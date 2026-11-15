@@ -48,6 +48,7 @@ mod backend;
 /// Source code syntax highlighting and callouts support.
 pub mod code;
 mod color_scheme;
+pub mod display;
 mod doctype;
 mod document_attributes;
 pub mod icon;
