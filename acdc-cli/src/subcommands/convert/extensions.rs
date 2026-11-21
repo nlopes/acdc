@@ -87,6 +87,9 @@ pub(super) struct DiagramArgs {
     /// Path to the trusted rackdiag renderer
     #[arg(long, value_name = "PATH")]
     rackdiag: Option<std::path::PathBuf>,
+    /// Path to the trusted nomnoml renderer
+    #[arg(long, value_name = "PATH")]
+    nomnoml: Option<std::path::PathBuf>,
     /// Path to the trusted bytefield-svg executable
     #[arg(long, value_name = "PATH")]
     bytefield_svg: Option<std::path::PathBuf>,
@@ -120,6 +123,7 @@ pub(super) struct DiagramArgs {
 impl DiagramArgs {
     fn configured_renderers(&self) -> impl Iterator<Item = (renderer::Renderer, &Path)> {
         [
+            (renderer::NOMNOML, self.nomnoml.as_deref()),
             (renderer::RACKDIAG, self.rackdiag.as_deref()),
             (renderer::PACKETDIAG, self.packetdiag.as_deref()),
             (renderer::NWDIAG, self.nwdiag.as_deref()),
