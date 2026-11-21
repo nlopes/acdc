@@ -5,9 +5,9 @@ use std::{fs, io, path::Path, process::Command};
 use acdc_parser::{DocumentAttributeValue, extensions::BlockStyle};
 
 use super::{
-    OutputDirectories, argument,
+    OutputDirectories,
     asset::{self, Format},
-    diagram_attribute, diagram_source, executable, has_option, image, style,
+    diagram_attribute, diagram_source, executable, image, style,
 };
 
 /// Register the `tikz` style for listing and literal blocks in trusted documents.
@@ -29,7 +29,7 @@ pub fn tikz<'a>(
         .transpose()?;
     style("TikZ", output_dir.into(), move |root, input| {
         let attrs = input.document_attributes;
-        let args = input.attributes();
+        let args = input.arguments;
         for key in ["lualatex", "pdflatex", "pdf2svg"] {
             if args.contains(key) || attrs.get(key).is_some() {
                 return Err(format!(
@@ -37,9 +37,9 @@ pub fn tikz<'a>(
                 ));
             }
         }
-        let command = argument(args, "command");
+        let command = args.text("command");
         for value in [
-            command,
+            command.as_deref(),
             attrs
                 .get("tikz-command")
                 .and_then(DocumentAttributeValue::text),
@@ -79,7 +79,8 @@ pub fn tikz<'a>(
         } else {
             None
         };
-        let preamble = argument(args, "preamble") == Some("true") || has_option(input, "preamble");
+        let preamble =
+            args.text("preamble").as_deref() == Some("true") || args.has_option("preamble");
         let document = latex_document(&diagram_source(input), preamble);
         let identity = [document.as_str()];
         image("tikz", root, input, format, identity, |scratch, output| {
