@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Builds with the optional `diagram` feature can convert WaveDrom and TikZ literal
+  blocks with `convert --extension diagram`. Supply `--wavedrom-cli PATH` for
+  WaveDrom or `--lualatex PATH` for TikZ. Add `--pdf2svg PATH` for TikZ SVG.
+  Rendering requires unsafe mode and a caller-selected executable.
+
 - Repeat `acdc convert --extension NAME` to select built-in extension packages.
   An unavailable package fails before acdc reads the input. Builds with no
   built-in packages hide the option from `--help`.
