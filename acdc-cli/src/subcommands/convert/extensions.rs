@@ -129,6 +129,9 @@ pub(super) struct DiagramArgs {
     /// Path to the trusted vhs renderer
     #[arg(long, value_name = "PATH")]
     vhs: Option<std::path::PathBuf>,
+    /// Path to the trusted gnuplot renderer
+    #[arg(long, value_name = "PATH")]
+    gnuplot: Option<std::path::PathBuf>,
     /// Path to the trusted bytefield-svg executable
     #[arg(long, value_name = "PATH")]
     bytefield_svg: Option<std::path::PathBuf>,
@@ -162,6 +165,7 @@ pub(super) struct DiagramArgs {
 impl DiagramArgs {
     fn configured_renderers(&self) -> impl Iterator<Item = (renderer::Renderer, &Path)> {
         [
+            (renderer::GNUPLOT, self.gnuplot.as_deref()),
             (renderer::TAPE, self.vhs.as_deref()),
             (renderer::DITAA, self.ditaa.as_deref()),
             (renderer::DIAGRAMS, self.diagrams_python.as_deref()),
