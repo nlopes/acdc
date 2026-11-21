@@ -1,12 +1,13 @@
 //! Render explicitly registered diagram styles into ordinary acdc image blocks.
 
 use std::{
+    borrow::Cow,
     fs, io,
     path::{Component, Path, PathBuf},
 };
 
 use acdc_parser::{
-    DocumentAttributeValue, SafeMode,
+    DocumentAttributeValue, SafeMode, Substitution, VERBATIM,
     ast::{AttributeValueRef, AttributesRef},
     extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput},
 };
@@ -45,7 +46,7 @@ impl<'a, P: AsRef<Path> + ?Sized> From<&'a P> for OutputDirectories<'a> {
 /// Register the `wavedrom` style for listing and literal blocks with a trusted renderer and an
 /// existing output directory (the directory containing the converted document).
 /// The caller installs the returned style in its registry. Rendering requires
-/// [`SafeMode::Unsafe`]. The body is passed verbatim to the executable.
+/// [`SafeMode::Unsafe`]. The body is verbatim unless its `subs` setting enables attributes.
 ///
 /// # Errors
 /// Returns an error if either path cannot be resolved or has the wrong file type.
@@ -125,6 +126,19 @@ where
     .with_positional_attributes(["target", "format"]))
 }
 
+fn diagram_source<'a>(input: &RawBlockInput<'a>) -> Cow<'a, str> {
+    let substitutions = match input.attributes().get("subs") {
+        Some(AttributeValueRef::Substitutions(spec)) => spec.resolve(VERBATIM),
+        _ => VERBATIM.to_vec(),
+    };
+    if substitutions.contains(&Substitution::Attributes) {
+        let attrs = input.document_attributes;
+        attrs.substitute_attributes(input.body, |name| attrs.get(name))
+    } else {
+        Cow::Borrowed(input.body)
+    }
+}
+
 /// A named or bound positional text value from a block's attribute list.
 fn argument<'a>(attributes: AttributesRef<'a>, name: &str) -> Option<&'a str> {
     attributes.get(name).and_then(AttributeValueRef::as_str)
@@ -162,13 +176,14 @@ fn render(
             ));
         }
     };
+    let source = diagram_source(input);
     image(
         "wavedrom",
         root,
         input,
         format,
-        input.body,
-        |scratch, output| wavedrom_cli::render(tool, input.body, format, scratch, output),
+        &source,
+        |scratch, output| wavedrom_cli::render(tool, &source, format, scratch, output),
     )
 }
 
