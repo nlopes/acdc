@@ -54,6 +54,9 @@ enum TimingMode {
 
 type RawAttributes<'a> = std::collections::HashMap<Cow<'a, str>, AttributeValue<'a>>;
 
+mod extensions;
+use extensions::{AssetBase, Selection};
+
 #[cfg(test)]
 #[path = "convert/pipeline_tests.rs"]
 mod pipeline_tests;
@@ -92,6 +95,10 @@ pub(crate) struct Args {
         hide = extension_flag_hidden()
     )]
     extensions: Vec<String>,
+
+    #[cfg(feature = "diagram")]
+    #[command(flatten)]
+    diagram: Box<extensions::DiagramArgs>,
 
     /// Backend output format
     ///
@@ -351,7 +358,10 @@ const BUILT_IN_EXTENSIONS: &[BuiltInExtension] = &[
 
 /// `--extension` names handled outside the catalog, for packages configured per
 /// input from their own options.
-const CONFIGURED_EXTENSIONS: &[&str] = &[];
+const CONFIGURED_EXTENSIONS: &[&str] = &[
+    #[cfg(feature = "diagram")]
+    "diagram",
+];
 
 /// Keep `--extension` out of `--help` until the build accepts a package name.
 const fn extension_flag_hidden() -> bool {
@@ -375,9 +385,7 @@ pub(crate) fn run(args: &Args) -> MietteResult<()> {
 fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResult<()> {
     let backend = args.backend.resolve(args.variant)?;
 
-    let extensions = available
-        .select(&args.extensions)
-        .map_err(|error| error::display(&error))?;
+    let extensions = Selection::new(args, available, backend.asset_base())?;
 
     #[cfg(feature = "pdf")]
     validate_pdf_options(args, backend)?;
@@ -410,7 +418,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
             args,
             &options,
             document_attributes,
-            extensions.as_ref(),
+            &extensions,
             move |opts, attrs| {
                 acdc_converters_html::Converter::new_with_variant(opts, attrs, variant)
             },
@@ -419,8 +427,13 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
         #[cfg(feature = "terminal")]
         Backend::Terminal => {
             // Terminal outputs to stdout with optional pager support
-            run_terminal_with_pager(args, &options, document_attributes, extensions.as_ref())
-                .map_err(|e| error::display(&e))
+            run_terminal_with_pager(
+                args,
+                &options,
+                document_attributes,
+                extensions.for_input(None),
+            )
+            .map_err(|e| error::display(&e))
         }
 
         #[cfg(feature = "manpage")]
@@ -428,7 +441,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
             args,
             &options,
             document_attributes,
-            extensions.as_ref(),
+            &extensions,
             acdc_converters_manpage::Converter::new,
         ),
 
@@ -437,7 +450,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
             args,
             &options,
             document_attributes,
-            extensions.as_ref(),
+            &extensions,
             move |opts, attrs| {
                 acdc_converters_markdown::Converter::new(opts, attrs)
                     .map(|converter| converter.with_variant(variant))
@@ -451,7 +464,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
                 args,
                 &options,
                 document_attributes,
-                extensions.as_ref(),
+                &extensions,
                 move |opts, attrs| {
                     acdc_converters_pdf::Converter::new(opts, attrs)
                         .map(|converter| converter.with_pdf_options(pdf_options.clone()))
@@ -631,7 +644,7 @@ fn run_converter<P, F>(
     args: &Args,
     base_options: &Options,
     document_attributes: OptionsBuilder,
-    extensions: Option<&Extensions>,
+    extensions: &Selection,
     make_converter: F,
 ) -> MietteResult<ConversionSummary>
 where
@@ -644,7 +657,7 @@ where
         let converter = configure_pipeline(
             make_converter(base_options.clone(), document_attributes)
                 .map_err(|e| error::display(&e))?,
-            extensions,
+            extensions.for_input(None),
             base_options.timings(),
         );
         let stdin = std::io::stdin();
@@ -663,7 +676,7 @@ where
         let converter = configure_pipeline(
             make_converter(base_options.clone(), document_attributes)
                 .map_err(|e| error::display(&e))?,
-            extensions,
+            extensions.for_input(Some(file)),
             base_options.timings(),
         );
         let parse_result = parse_with_report(&converter, file, || converter.parse_file(file));
@@ -775,7 +788,7 @@ fn run_multi_file<P, F>(
     base_options: &Options,
     document_attributes: &OptionsBuilder,
     files_to_process: &[PathBuf],
-    extensions: Option<&Extensions>,
+    extensions: &Selection,
     timings: Option<TimingMode>,
     make_converter: F,
 ) -> MietteResult<ConversionSummary>
@@ -804,7 +817,7 @@ where
         .map(|file| -> Result<_, P::Error> {
             let converter = configure_pipeline(
                 make_converter(converter_options.clone(), document_attributes.clone())?,
-                extensions,
+                extensions.for_input(Some(file)),
                 show_timings,
             );
             let entry = if show_timings {
@@ -1032,7 +1045,7 @@ mod tests {
         let cli = crate::Cli::try_parse_from(raw).map_err(|error| miette::miette!(error))?;
         match cli.command {
             Commands::Parse(_) => Err(miette::miette!("test command selected parse")),
-            Commands::Convert(args) => Ok(args),
+            Commands::Convert(args) => Ok(*args),
             #[cfg(feature = "execute")]
             Commands::Execute(_) => Err(miette::miette!("test command selected execute")),
             #[cfg(feature = "inspect")]
@@ -1890,6 +1903,24 @@ enum Backend {
     Markdown(MarkdownVariant),
     #[cfg(feature = "pdf")]
     Pdf,
+}
+
+impl Backend {
+    /// Directory this backend resolves linked images from.
+    fn asset_base(self) -> AssetBase {
+        match self {
+            #[cfg(feature = "html")]
+            Self::Html(_) => AssetBase::Output,
+            #[cfg(feature = "manpage")]
+            Self::Manpage => AssetBase::Output,
+            #[cfg(feature = "markdown")]
+            Self::Markdown(_) => AssetBase::Output,
+            #[cfg(feature = "terminal")]
+            Self::Terminal => AssetBase::WorkingDirectory,
+            #[cfg(feature = "pdf")]
+            Self::Pdf => AssetBase::Source,
+        }
+    }
 }
 
 impl Display for BackendArg {
