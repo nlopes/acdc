@@ -165,6 +165,21 @@ fn diagram_source<'a>(input: &RawBlockInput<'a>) -> Cow<'a, str> {
     }
 }
 
+fn requested_format<'a>(
+    input: &RawBlockInput<'a>,
+    adapter_attribute: &str,
+) -> Option<Cow<'a, str>> {
+    let attrs = input.document_attributes;
+    argument(input.attributes(), "format")
+        .map(Cow::Borrowed)
+        .or_else(|| {
+            attrs
+                .get(adapter_attribute)
+                .or_else(|| attrs.get("diagram-format"))
+                .map(|value| Cow::Borrowed(value.text().unwrap_or_default()))
+        })
+}
+
 /// A named or bound positional text value from a block's attribute list.
 fn argument<'a>(attributes: AttributesRef<'a>, name: &str) -> Option<&'a str> {
     attributes.get(name).and_then(AttributeValueRef::as_str)
@@ -188,12 +203,7 @@ fn render(
     if args.contains("wavedrom") || attrs.get("wavedrom").is_some() {
         return Err("set the WaveDrom executable when registering the style".into());
     }
-    let requested = argument(args, "format");
-    let format = match requested.or_else(|| {
-        attrs
-            .get("wavedrom-format")
-            .and_then(DocumentAttributeValue::text)
-    }) {
+    let format = match requested_format(input, "wavedrom-format").as_deref() {
         Some("png") => Format::Png,
         None | Some("svg") => Format::Svg,
         Some(other) => {
