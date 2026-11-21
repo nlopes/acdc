@@ -193,6 +193,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "acdc-extensions-diagram"
+version = "0.1.0"
+dependencies = [
+ "acdc-converters-core",
+ "acdc-converters-html",
+ "acdc-parser",
+ "base64 0.23.1",
+ "roxmltree",
+ "sha2",
+ "tempfile",
+ "wait-timeout",
+]
+
+[[package]]
 name = "acdc-extensions-lists"
 version = "0.1.0"
 dependencies = [
