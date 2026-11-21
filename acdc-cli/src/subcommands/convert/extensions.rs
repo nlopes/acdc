@@ -120,6 +120,9 @@ pub(super) struct DiagramArgs {
     /// Path to the trusted syntrax renderer
     #[arg(long, value_name = "PATH")]
     syntrax: Option<std::path::PathBuf>,
+    /// Path to the trusted diagrams-python renderer
+    #[arg(long, value_name = "PATH")]
+    diagrams_python: Option<std::path::PathBuf>,
     /// Path to the trusted bytefield-svg executable
     #[arg(long, value_name = "PATH")]
     bytefield_svg: Option<std::path::PathBuf>,
@@ -153,6 +156,7 @@ pub(super) struct DiagramArgs {
 impl DiagramArgs {
     fn configured_renderers(&self) -> impl Iterator<Item = (renderer::Renderer, &Path)> {
         [
+            (renderer::DIAGRAMS, self.diagrams_python.as_deref()),
             (renderer::SYNTRAX, self.syntrax.as_deref()),
             (renderer::SVGBOB, self.svgbob.as_deref()),
             (renderer::A2S, self.a2s.as_deref()),
