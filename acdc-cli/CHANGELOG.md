@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Builds with the optional `diagram` feature can convert WaveDrom and TikZ literal
+  blocks with `convert --extension diagram`. Supply `--wavedrom-cli PATH` for
+  WaveDrom or `--lualatex PATH` for TikZ. Add `--pdf2svg PATH` for TikZ SVG.
+  Rendering requires unsafe mode and a caller-selected executable.
+
 - The `terminal-images` feature shows images in terminals that support the
   kitty graphics protocol, such as kitty, Ghostty and Rex, including remote SVG
   badges with `network` and `-a allow-uri-read`. Images work through the
