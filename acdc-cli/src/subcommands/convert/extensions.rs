@@ -147,6 +147,9 @@ pub(super) struct DiagramArgs {
     /// Path to the trusted lilypond renderer
     #[arg(long, value_name = "PATH")]
     lilypond: Option<std::path::PathBuf>,
+    /// Path to the trusted erd renderer
+    #[arg(long, value_name = "PATH")]
+    erd: Option<std::path::PathBuf>,
     /// Path to the trusted bytefield-svg executable
     #[arg(long, value_name = "PATH")]
     bytefield_svg: Option<std::path::PathBuf>,
@@ -180,6 +183,7 @@ pub(super) struct DiagramArgs {
 impl DiagramArgs {
     fn configured_renderers(&self) -> impl Iterator<Item = (renderer::Renderer, &Path)> {
         [
+            (renderer::ERD, self.erd.as_deref()),
             (renderer::LILYPOND, self.lilypond.as_deref()),
             (renderer::OXDRAW, self.oxdraw.as_deref()),
             (renderer::MERMAID, self.mmdc.as_deref()),
@@ -359,9 +363,13 @@ impl DiagramArgs {
                 })?;
             registry.register(style).map_err(|e| error::display(&e))?;
         }
+        let companions: Vec<_> = [("dot", self.graphviz_dot.as_deref())]
+            .into_iter()
+            .filter_map(|(name, path)| path.map(|p| (name, p)))
+            .collect();
         for (renderer, tool) in self.configured_renderers() {
             let (style, file) = renderer
-                .processors(tool, output)
+                .processors_with_tools(tool, output, &companions)
                 .map_err(|e| miette::miette!("cannot configure {}: {e}", tool.display()))?;
             registry.register(style).map_err(|e| error::display(&e))?;
             registry.register(file).map_err(|e| error::display(&e))?;
