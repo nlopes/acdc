@@ -105,6 +105,9 @@ pub(super) struct DiagramArgs {
     /// Path to the trusted shaape renderer
     #[arg(long, value_name = "PATH")]
     shaape: Option<std::path::PathBuf>,
+    /// Path to the trusted symbolator renderer
+    #[arg(long, value_name = "PATH")]
+    symbolator: Option<std::path::PathBuf>,
     /// Path to the trusted bytefield-svg executable
     #[arg(long, value_name = "PATH")]
     bytefield_svg: Option<std::path::PathBuf>,
@@ -138,6 +141,7 @@ pub(super) struct DiagramArgs {
 impl DiagramArgs {
     fn configured_renderers(&self) -> impl Iterator<Item = (renderer::Renderer, &Path)> {
         [
+            (renderer::SYMBOLATOR, self.symbolator.as_deref()),
             (renderer::SHAAPE, self.shaape.as_deref()),
             (renderer::D2, self.d2.as_deref()),
             (renderer::GRAPHVIZ_PY, self.graphviz_py.as_deref()),
