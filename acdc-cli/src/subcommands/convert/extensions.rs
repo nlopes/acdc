@@ -153,6 +153,9 @@ pub(super) struct DiagramArgs {
     /// Path to the trusted roger renderer
     #[arg(long, value_name = "PATH")]
     roger: Option<std::path::PathBuf>,
+    /// Path to the trusted plantuml renderer
+    #[arg(long, value_name = "PATH")]
+    plantuml: Option<std::path::PathBuf>,
     /// Path to the trusted bytefield-svg executable
     #[arg(long, value_name = "PATH")]
     bytefield_svg: Option<std::path::PathBuf>,
@@ -186,6 +189,7 @@ pub(super) struct DiagramArgs {
 impl DiagramArgs {
     fn configured_renderers(&self) -> impl Iterator<Item = (renderer::Renderer, &Path)> {
         [
+            (renderer::PLANTUML, self.plantuml.as_deref()),
             (renderer::PENROSE, self.roger.as_deref()),
             (renderer::ERD, self.erd.as_deref()),
             (renderer::LILYPOND, self.lilypond.as_deref()),
