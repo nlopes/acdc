@@ -75,6 +75,9 @@ pub(super) struct DiagramArgs {
     /// Path to the trusted seqdiag renderer
     #[arg(long, value_name = "PATH")]
     seqdiag: Option<std::path::PathBuf>,
+    /// Path to the trusted actdiag renderer
+    #[arg(long, value_name = "PATH")]
+    actdiag: Option<std::path::PathBuf>,
     /// Path to the trusted bytefield-svg executable
     #[arg(long, value_name = "PATH")]
     bytefield_svg: Option<std::path::PathBuf>,
@@ -108,6 +111,7 @@ pub(super) struct DiagramArgs {
 impl DiagramArgs {
     fn configured_renderers(&self) -> impl Iterator<Item = (renderer::Renderer, &Path)> {
         [
+            (renderer::ACTDIAG, self.actdiag.as_deref()),
             (renderer::SEQDIAG, self.seqdiag.as_deref()),
             (renderer::BLOCKDIAG, self.blockdiag.as_deref()),
         ]
