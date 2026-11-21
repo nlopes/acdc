@@ -206,6 +206,7 @@ dependencies = [
  "roxmltree",
  "sha2",
  "tempfile",
+ "url",
 ]
 
 [[package]]
