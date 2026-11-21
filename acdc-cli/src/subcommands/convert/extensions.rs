@@ -93,6 +93,9 @@ pub(super) struct DiagramArgs {
     /// Path to the trusted smcat renderer
     #[arg(long, value_name = "PATH")]
     smcat: Option<std::path::PathBuf>,
+    /// Path to the trusted dbml-renderer renderer
+    #[arg(long, value_name = "PATH")]
+    dbml_renderer: Option<std::path::PathBuf>,
     /// Path to the trusted bytefield-svg executable
     #[arg(long, value_name = "PATH")]
     bytefield_svg: Option<std::path::PathBuf>,
@@ -126,6 +129,7 @@ pub(super) struct DiagramArgs {
 impl DiagramArgs {
     fn configured_renderers(&self) -> impl Iterator<Item = (renderer::Renderer, &Path)> {
         [
+            (renderer::DBML, self.dbml_renderer.as_deref()),
             (renderer::SMCAT, self.smcat.as_deref()),
             (renderer::NOMNOML, self.nomnoml.as_deref()),
             (renderer::RACKDIAG, self.rackdiag.as_deref()),
