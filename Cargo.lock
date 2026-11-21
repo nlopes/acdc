@@ -201,6 +201,7 @@ dependencies = [
  "acdc-parser",
  "base64 0.23.1",
  "lopdf",
+ "png",
  "roxmltree",
  "sha2",
  "tempfile",
