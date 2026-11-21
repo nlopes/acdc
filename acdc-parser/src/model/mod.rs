@@ -80,6 +80,7 @@ pub(crate) use token_assignment::{is_token_separator, split_tokens};
 #[derive(Default, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Document<'a> {
+    pub(crate) has_inline_macros: bool,
     pub(crate) generated_displays: crate::extensions::DisplayState<'a>,
     pub(crate) header: Option<Header<'a>>,
     /// Span of the leading attribute entries and comments of a document
