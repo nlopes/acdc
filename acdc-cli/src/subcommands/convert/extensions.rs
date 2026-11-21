@@ -135,6 +135,9 @@ pub(super) struct DiagramArgs {
     /// Path to the trusted umlet renderer
     #[arg(long, value_name = "PATH")]
     umlet: Option<std::path::PathBuf>,
+    /// Path to the trusted bpmn-js renderer
+    #[arg(long, value_name = "PATH")]
+    bpmn_js: Option<std::path::PathBuf>,
     /// Path to the trusted bytefield-svg executable
     #[arg(long, value_name = "PATH")]
     bytefield_svg: Option<std::path::PathBuf>,
@@ -168,6 +171,7 @@ pub(super) struct DiagramArgs {
 impl DiagramArgs {
     fn configured_renderers(&self) -> impl Iterator<Item = (renderer::Renderer, &Path)> {
         [
+            (renderer::BPMN, self.bpmn_js.as_deref()),
             (renderer::UMLET, self.umlet.as_deref()),
             (renderer::GNUPLOT, self.gnuplot.as_deref()),
             (renderer::TAPE, self.vhs.as_deref()),
