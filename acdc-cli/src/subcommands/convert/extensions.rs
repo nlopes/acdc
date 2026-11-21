@@ -144,6 +144,9 @@ pub(super) struct DiagramArgs {
     /// Path to the trusted oxdraw renderer
     #[arg(long, value_name = "PATH")]
     oxdraw: Option<std::path::PathBuf>,
+    /// Path to the trusted lilypond renderer
+    #[arg(long, value_name = "PATH")]
+    lilypond: Option<std::path::PathBuf>,
     /// Path to the trusted bytefield-svg executable
     #[arg(long, value_name = "PATH")]
     bytefield_svg: Option<std::path::PathBuf>,
@@ -177,6 +180,7 @@ pub(super) struct DiagramArgs {
 impl DiagramArgs {
     fn configured_renderers(&self) -> impl Iterator<Item = (renderer::Renderer, &Path)> {
         [
+            (renderer::LILYPOND, self.lilypond.as_deref()),
             (renderer::OXDRAW, self.oxdraw.as_deref()),
             (renderer::MERMAID, self.mmdc.as_deref()),
             (renderer::BPMN, self.bpmn_js.as_deref()),
