@@ -47,7 +47,8 @@ where
                                         | "scale"
                                         | "subs"
                                         | "svg-type"
-                                ) && !renderer_arguments.contains(&name)
+                                ) && (matches!(name, "width" | "height")
+                                    || !renderer_arguments.contains(&name))
                             });
                             if attributes.is_empty() {
                                 image
