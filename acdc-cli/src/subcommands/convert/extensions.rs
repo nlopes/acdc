@@ -153,6 +153,12 @@ impl DiagramArgs {
                 miette::miette!("cannot configure Graphviz with {}: {e}", tool.display())
             })?;
             registry.register(style).map_err(|e| error::display(&e))?;
+            let file_macro = acdc_extensions_diagram::graphviz_file(tool, output).map_err(|e| {
+                miette::miette!("cannot configure Graphviz with {}: {e}", tool.display())
+            })?;
+            registry
+                .register(file_macro)
+                .map_err(|e| error::display(&e))?;
         }
         if let Some(tool) = &self.wavedrom_cli {
             let style = acdc_extensions_diagram::wavedrom(tool, output).map_err(|e| {
