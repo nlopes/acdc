@@ -200,10 +200,10 @@ dependencies = [
  "acdc-converters-html",
  "acdc-parser",
  "base64 0.23.1",
+ "lopdf",
  "roxmltree",
  "sha2",
  "tempfile",
- "wait-timeout",
 ]
 
 [[package]]
