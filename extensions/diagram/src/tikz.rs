@@ -7,7 +7,7 @@ use acdc_parser::{DocumentAttributeValue, extensions::BlockStyle};
 use super::{
     OutputDirectories, argument,
     asset::{self, Format},
-    diagram_source, executable, has_option, image, style,
+    diagram_source, executable, has_option, image, requested_format, style,
 };
 
 /// Register the `tikz` style for listing and literal blocks in trusted documents.
@@ -51,12 +51,7 @@ pub fn tikz<'a>(
                 return Err("TikZ supports only command=lualatex".into());
             }
         }
-        let requested = argument(args, "format");
-        let format = match requested.or_else(|| {
-            attrs
-                .get("tikz-format")
-                .and_then(DocumentAttributeValue::text)
-        }) {
+        let format = match requested_format(input, "tikz-format").as_deref() {
             Some("svg") => Format::Svg,
             Some("pdf") => Format::Pdf,
             Some(other) => {
