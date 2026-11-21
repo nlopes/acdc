@@ -111,6 +111,9 @@ pub(super) struct DiagramArgs {
     /// Path to the trusted pintora renderer
     #[arg(long, value_name = "PATH")]
     pintora: Option<std::path::PathBuf>,
+    /// Path to the trusted a2s renderer
+    #[arg(long, value_name = "PATH")]
+    a2s: Option<std::path::PathBuf>,
     /// Path to the trusted bytefield-svg executable
     #[arg(long, value_name = "PATH")]
     bytefield_svg: Option<std::path::PathBuf>,
@@ -144,6 +147,7 @@ pub(super) struct DiagramArgs {
 impl DiagramArgs {
     fn configured_renderers(&self) -> impl Iterator<Item = (renderer::Renderer, &Path)> {
         [
+            (renderer::A2S, self.a2s.as_deref()),
             (renderer::PINTORA, self.pintora.as_deref()),
             (renderer::SYMBOLATOR, self.symbolator.as_deref()),
             (renderer::SHAAPE, self.shaape.as_deref()),
