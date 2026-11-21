@@ -189,6 +189,7 @@ pub(super) struct DiagramArgs {
 impl DiagramArgs {
     fn configured_renderers(&self) -> impl Iterator<Item = (renderer::Renderer, &Path)> {
         [
+            (renderer::SALT, self.plantuml.as_deref()),
             (renderer::PLANTUML, self.plantuml.as_deref()),
             (renderer::PENROSE, self.roger.as_deref()),
             (renderer::ERD, self.erd.as_deref()),
