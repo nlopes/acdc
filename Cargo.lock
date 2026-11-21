@@ -13,6 +13,7 @@ dependencies = [
  "acdc-converters-pdf",
  "acdc-converters-terminal",
  "acdc-execute",
+ "acdc-extensions-diagram",
  "acdc-extensions-lists",
  "acdc-lint",
  "acdc-parser",
