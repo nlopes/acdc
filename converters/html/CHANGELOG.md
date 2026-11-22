@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Terminal previews and replay moved to the `acdc-extensions-terminal`
+  extension. The `terminal` feature no longer renders them by itself: attach
+  `terminal_extension()` to the pipeline, or pass it to
+  `convert_to_writer_with_extensions()`. Without it, `[terminal]` blocks and
+  `:acdc-terminal:` source blocks render as ordinary listings, and `:csp:` no
+  longer allows the replay player script. The syntax, markup, safe-mode
+  fallback and warnings are unchanged.
+- `Error` no longer has `Terminal`, `TerminalGrid` and `TerminalReplay`
+  variants. Terminal rendering failures return `Error::Extension`.
+
 ### Added
 
 - A renderer can replace a block and keep its body attribute assignments in

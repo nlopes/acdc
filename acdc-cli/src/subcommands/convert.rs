@@ -332,6 +332,11 @@ const BUILT_IN_EXTENSIONS: &[BuiltInExtension] = &[
             .map(Extensions::from)
             .map_err(|error| error::display(&error))
     }),
+    #[cfg(feature = "html-terminal")]
+    (
+        "terminal",
+        || Ok(acdc_converters_html::terminal_extension()),
+    ),
 ];
 
 /// `--extension` names handled outside the catalog, for packages configured per

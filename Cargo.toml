@@ -17,6 +17,7 @@ members = [
   "converters/pdf/crates/*",
   "converters/terminal",
   "extensions/lists",
+  "extensions/terminal",
 ]
 default-members = [
   "acdc-cli",
@@ -34,6 +35,7 @@ default-members = [
   "converters/pdf/crates/*",
   "converters/terminal",
   "extensions/lists",
+  "extensions/terminal",
 ]
 resolver = "2"
 
@@ -51,6 +53,7 @@ acdc-converters-markdown = { path = "converters/markdown" }
 acdc-converters-pdf = { path = "converters/pdf", default-features = false }
 acdc-converters-terminal = { path = "converters/terminal", default-features = false }
 acdc-execute = { path = "acdc-execute", default-features = false }
+acdc-extensions-terminal = { path = "extensions/terminal" }
 acdc-lint = { path = "acdc-lint", default-features = false }
 acdc-parser = { path = "acdc-parser", default-features = false }
 acdc-extensions-lists = { path = "extensions/lists", default-features = false }

@@ -467,7 +467,8 @@ fn render_preformatted_content(
     render_preformatted_inlines(
         inlines.inlines(),
         source_language(attributes),
-        converter,
+        &converter.appearance,
+        crate::syntax::document_highlight_style(converter),
         |source| SourceLineOptions::from_attributes(attributes, source),
         diagnostics,
     )
@@ -476,7 +477,8 @@ fn render_preformatted_content(
 pub(crate) fn render_preformatted_inlines<'inline>(
     inlines: impl Iterator<Item = InlineRef<'inline>>,
     language: Option<&str>,
-    converter: &Converter<'_>,
+    appearance: &crate::Appearance,
+    highlight_style: Option<&str>,
     line_options: impl FnOnce(&str) -> SourceLineOptions,
     diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
 ) -> Result<String, Error> {
@@ -491,7 +493,8 @@ pub(crate) fn render_preformatted_inlines<'inline>(
             &source,
             language,
             &callouts,
-            converter,
+            appearance,
+            highlight_style,
             diagnostics,
         )?;
     } else {

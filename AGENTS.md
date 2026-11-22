@@ -51,7 +51,7 @@ crate; check the CLI manifest for backend and tool selection.
 | `network` | off | parser, html, pdf, terminal | Remote includes and HTML/PDF/terminal image access; caller permission and safe mode still apply |
 | `lists` | off | CLI | Makes native `list-of` macros available; requires explicit `--extension lists` activation |
 | `highlighting` | off | html, terminal | giallo source highlighting |
-| `terminal` | off | html | Renders terminal previews into HTML; the cli exposes it as `html-terminal` |
+| `terminal` | off | html | Makes the native terminal preview extension available as `terminal_extension()`; the cli exposes it as `html-terminal` and selects it with `--extension terminal` |
 | `emulator` | off | terminal | Runs terminal output through a libghostty-vt terminal emulator and captures the rendered screen grid (static previews + session replays); the cli exposes it as `terminal-emulator` |
 | `images` | off | terminal | Kitty graphics images for terminals that support the protocol, with SVG through resvg; the cli exposes it as `terminal-images` |
 
