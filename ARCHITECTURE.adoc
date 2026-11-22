@@ -118,6 +118,8 @@ The backend is configured before parsing so its attributes govern source
 processing. An `ExtensionCatalog` lists packages available in the application;
 explicit selection activates them and rejects unavailable names before reading
 input. Selected packages preserve selection order and their registration order.
+The CLI makes the native `terminal` package available when built with
+`html-terminal`; explicit `--extension terminal` selection activates it.
 
 `Pipeline` coordinates parser-owned source processing, committed callbacks,
 tree processors, and finalization for strings, files, and readers. Conversion
@@ -166,6 +168,11 @@ document through this rendering interface.
 Full HTML documents run docinfo hooks at the head, header, and footer, after
 file-based docinfo at each position. A hook supplies trusted backend markup and
 escapes any document values it inserts.
+
+`extensions/terminal` owns the terminal preview and replay implementation and
+player script. It uses these generic host services instead of terminal-specific
+branches in HTML's block rendering. The `terminal` HTML feature preserves build
+availability and script-constant exports; it does not activate a renderer.
 
 ==== Inline preprocessing
 

@@ -1,16 +1,23 @@
 use std::io::Write;
 
+use acdc_converters_core::Converter as _;
 #[cfg(feature = "highlighting")]
 use acdc_converters_core::{
-    ColorScheme, Converter as _,
+    ColorScheme,
     code::highlighting::{self, CommandLine, SessionBlock},
 };
-#[cfg(feature = "highlighting")]
 use acdc_parser::ast::DocumentAttributesRef;
 #[cfg(feature = "highlighting")]
 use giallo::ThemeVariant;
 
-use crate::{Converter, Error};
+use crate::{Appearance, Converter, Error};
+
+/// The document's `highlight-style`, which chooses the code theme.
+pub(crate) fn document_highlight_style<'a>(converter: &'a Converter<'_>) -> Option<&'a str> {
+    DocumentAttributesRef::from(converter.document_attributes())
+        .get("highlight-style")
+        .and_then(|value| value.text())
+}
 
 /// Highlight code and render to terminal.
 ///
@@ -22,11 +29,12 @@ pub(crate) fn highlight_text<W: Write + ?Sized>(
     code: &str,
     language: &str,
     callouts: &[(usize, usize)],
-    converter: &Converter<'_>,
+    appearance: &Appearance,
+    highlight_style: Option<&str>,
     diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
 ) -> Result<(), Error> {
     let mut diagnostics = diagnostics;
-    let theme = highlight_theme(converter, diagnostics.as_deref_mut());
+    let theme = highlight_theme(appearance, highlight_style, diagnostics.as_deref_mut());
     if highlighting::skip_highlighting(code, diagnostics.as_deref_mut()) {
         writer.write_all(code.as_bytes())?;
         return Ok(());
@@ -42,14 +50,12 @@ pub(crate) fn highlight_text<W: Write + ?Sized>(
 /// background: `dark-mode` describes a page, not the terminal showing it.
 #[cfg(feature = "highlighting")]
 fn highlight_theme(
-    converter: &Converter<'_>,
+    appearance: &Appearance,
+    highlight_style: Option<&str>,
     diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
 ) -> String {
-    let requested = DocumentAttributesRef::from(converter.document_attributes())
-        .get("highlight-style")
-        .and_then(|value| value.text())
-        .filter(|value| !value.is_empty());
-    let scheme = converter.appearance.theme.color_scheme();
+    let requested = highlight_style.filter(|value| !value.is_empty());
+    let scheme = appearance.theme.color_scheme();
     // A light or dark scheme resolves to one theme. giallo's terminal renderer
     // panics on a pair, so pick a side should that ever change.
     match highlighting::resolve_themes(requested, scheme, diagnostics) {
@@ -214,7 +220,8 @@ pub(crate) fn highlight_text<W: Write + ?Sized>(
     code: &str,
     _language: &str,
     _callouts: &[(usize, usize)],
-    _converter: &Converter<'_>,
+    _appearance: &Appearance,
+    _highlight_style: Option<&str>,
     _diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
 ) -> Result<(), Error> {
     write!(writer, "{code}")?;
@@ -246,7 +253,8 @@ mod tests {
                 &code,
                 "javascript",
                 &[],
-                &converter,
+                &converter.appearance,
+                None,
                 Some(&mut Diagnostics::new(&source, &mut warnings)),
             )?;
             assert_eq!(output, code.as_bytes());
@@ -277,13 +285,15 @@ mod tests {
         dark: bool,
         diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
     ) -> Result<String, Error> {
+        let converter = converter(style, dark)?;
         let mut output = Vec::new();
         highlight_text(
             &mut output,
             "fn main() { let answer = 42; }",
             "rust",
             &[],
-            &converter(style, dark)?,
+            &converter.appearance,
+            document_highlight_style(&converter),
             diagnostics,
         )?;
         Ok(String::from_utf8_lossy(&output).into_owned())
@@ -291,13 +301,15 @@ mod tests {
 
     /// The user and root prompt lines of `$ id` and `# id`.
     fn prompt_lines(style: Option<&str>, dark: bool) -> Result<(String, String), Error> {
+        let converter = converter(style, dark)?;
         let mut output = Vec::new();
         highlight_text(
             &mut output,
             "$ id\n# id",
             "console",
             &[],
-            &converter(style, dark)?,
+            &converter.appearance,
+            document_highlight_style(&converter),
             None,
         )?;
         let output = String::from_utf8_lossy(&output);
@@ -379,7 +391,8 @@ mod tests {
             &code,
             "console",
             &[],
-            &converter,
+            &converter.appearance,
+            None,
             Some(&mut Diagnostics::new(&source, &mut warnings)),
         )?;
         assert_eq!(output, code.as_bytes());
@@ -396,7 +409,8 @@ mod tests {
             "$ echo a \\\n  b\nplain output\n# id\n",
             "console",
             &[],
-            &converter,
+            &converter.appearance,
+            None,
             None,
         )?;
         let output = String::from_utf8_lossy(&output);
@@ -463,7 +477,15 @@ mod tests {
             " \n  \n",
         ] {
             let mut output = Vec::new();
-            highlight_text(&mut output, source, "plain", &[], &converter, None)?;
+            highlight_text(
+                &mut output,
+                source,
+                "plain",
+                &[],
+                &converter.appearance,
+                None,
+                None,
+            )?;
             // The plain grammar has no ANSI styles, so compare every byte.
             assert_eq!(output, source.as_bytes());
         }
@@ -476,7 +498,15 @@ mod tests {
         let converter = create_test_converter();
 
         let mut buffer = Vec::new();
-        highlight_text(&mut buffer, code, "rust", &[], &converter, None)?;
+        highlight_text(
+            &mut buffer,
+            code,
+            "rust",
+            &[],
+            &converter.appearance,
+            None,
+            None,
+        )?;
 
         // Just verify it doesn't crash and produces output
         assert!(!buffer.is_empty(), "Should produce highlighted output");
@@ -490,7 +520,15 @@ mod tests {
         let converter = create_test_converter();
 
         let mut buffer = Vec::new();
-        highlight_text(&mut buffer, code, "unknown_lang_xyz", &[], &converter, None)?;
+        highlight_text(
+            &mut buffer,
+            code,
+            "unknown_lang_xyz",
+            &[],
+            &converter.appearance,
+            None,
+            None,
+        )?;
 
         // Should fall back to plain text and not crash
         assert!(
@@ -507,7 +545,15 @@ mod tests {
         let converter = create_test_converter();
 
         let mut buffer = Vec::new();
-        highlight_text(&mut buffer, code, "python", &[], &converter, None)?;
+        highlight_text(
+            &mut buffer,
+            code,
+            "python",
+            &[],
+            &converter.appearance,
+            None,
+            None,
+        )?;
 
         assert!(!buffer.is_empty(), "Should produce highlighted output");
 
@@ -520,7 +566,15 @@ mod tests {
         let converter = create_test_converter();
 
         let mut buffer = Vec::new();
-        highlight_text(&mut buffer, code, "javascript", &[], &converter, None)?;
+        highlight_text(
+            &mut buffer,
+            code,
+            "javascript",
+            &[],
+            &converter.appearance,
+            None,
+            None,
+        )?;
 
         assert!(!buffer.is_empty(), "Should produce highlighted output");
 
