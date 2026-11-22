@@ -35,6 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `pagelsit::posts[]`, at its file and line. The line still renders as text.
   Add `--fail-on-warnings` to fail the conversion. Asciidoctor logs these
   lines only at debug level.
+- Builds with the optional `lists` feature accept `--extension lists`, which
+  turns `list-of::<element>[]` into linked lists of document elements in every
+  enabled backend. Files, stdin and batches keep formatted titles, stable links
+  and the empty-section option. Building with `lists` alone leaves the macro
+  inactive. The Ruby `enhanced_rendering` option is unsupported, because acdc
+  always keeps title formatting.
 
 ### Changed
 
