@@ -5,11 +5,12 @@ use std::{
 };
 
 use acdc_parser::{
-    ReferenceTarget, SectionKind,
+    SectionKind,
     ast::{
         BlockKind, BlockRef, DocumentRef, InlineRef, ReferenceTargetRef, SectionRef, StructuralRef,
         TocEntryRef,
     },
+    edit::ReferenceTarget,
 };
 
 use crate::encode_label;
@@ -210,7 +211,10 @@ fn take_section_for<'a>(
 mod tests {
     use std::collections::HashMap;
 
-    use acdc_parser::{ContentAttribute, Location, ReferenceTarget, Title, TocEntry};
+    use acdc_parser::{
+        Location,
+        edit::{ContentAttribute, ReferenceTarget, Title, TocEntry},
+    };
 
     use super::Anchors;
 

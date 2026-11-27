@@ -45,12 +45,12 @@ fn quote_parts<'a>(source: &'a str, nodes: &[InlineNode<'a>]) -> Option<Vec<Quot
                 reason = "Only paired quote delimiters are interchangeable"
             )]
             let (marker, role, id, children) = match node {
-                InlineNode::BoldText(span) => ('*', span.role, &span.id, &span.content),
-                InlineNode::ItalicText(span) => ('_', span.role, &span.id, &span.content),
-                InlineNode::MonospaceText(span) => ('`', span.role, &span.id, &span.content),
-                InlineNode::HighlightText(span) => ('#', span.role, &span.id, &span.content),
+                InlineNode::Bold(span) => ('*', span.role, &span.id, &span.content),
+                InlineNode::Italic(span) => ('_', span.role, &span.id, &span.content),
+                InlineNode::Monospace(span) => ('`', span.role, &span.id, &span.content),
+                InlineNode::Highlight(span) => ('#', span.role, &span.id, &span.content),
                 _ => {
-                    let text = if let InlineNode::PlainText(plain) = node {
+                    let text = if let InlineNode::Plain(plain) = node {
                         plain.content
                     } else {
                         let span = node.location();
@@ -78,10 +78,10 @@ fn quote_parts<'a>(source: &'a str, nodes: &[InlineNode<'a>]) -> Option<Vec<Quot
     if !nodes.iter().any(|node| {
         matches!(
             node,
-            InlineNode::BoldText(_)
-                | InlineNode::ItalicText(_)
-                | InlineNode::MonospaceText(_)
-                | InlineNode::HighlightText(_)
+            InlineNode::Bold(_)
+                | InlineNode::Italic(_)
+                | InlineNode::Monospace(_)
+                | InlineNode::Highlight(_)
         )
     }) {
         return None;
@@ -149,7 +149,7 @@ impl<'a> NaturalTargets<'a> {
 #[derive(Debug)]
 pub(super) struct ReferenceTextContext<'a> {
     pub(super) source: SourceView<'a>,
-    pub(super) passthroughs: Rc<[crate::Passthrough<'a>]>,
+    pub(super) passthroughs: Rc<[crate::InlinePassthrough<'a>]>,
 }
 
 #[derive(Clone, Debug)]
@@ -350,7 +350,7 @@ pub(super) fn resolve_shared<'a>(
             InlineRules::default(),
         )?
     } else {
-        vec![InlineNode::RawText(Raw {
+        vec![InlineNode::Raw(Raw {
             metadata: None,
             content: value.text,
             location: state.create_location(

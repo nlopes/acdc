@@ -1,12 +1,12 @@
 use std::borrow::Cow;
 
 use acdc_parser::{
-    CompatibilityMode, DiscreteHeading, Document, InlineNode, Location, Options, Plain, SafeMode,
-    Title,
+    CompatibilityMode, Location, Options, SafeMode,
     ast::{
         BlockKind, BlockRef, ContentRef, DiscreteHeadingRef, DocumentRef, ElementIdRef, IdOrigin,
         InlineKind, ReferenceTargetRef, StructuralRef, TocEntryRef,
     },
+    edit::{DiscreteHeading, Document, InlineNode, Plain, Title},
     parse, parse_file,
 };
 
@@ -574,7 +574,7 @@ fn block_ids_include_generated_discrete_heading_ids() -> Result<(), Error> {
     }
 
     let built = DiscreteHeading::new(
-        Title::new(vec![InlineNode::PlainText(Plain::new(
+        Title::new(vec![InlineNode::Plain(Plain::new(
             "Built",
             Location::default(),
         ))]),
