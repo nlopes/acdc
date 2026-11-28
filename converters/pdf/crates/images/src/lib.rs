@@ -187,6 +187,13 @@ pub fn resolve(urls: &[&str], config: &ResolveConfig) -> ImageResolutionReport {
     let mut accepted_bytes = 0;
     let mut bytes_exhausted = false;
     let mut urls = urls.iter().copied().peekable();
+    #[cfg_attr(
+        not(feature = "network"),
+        expect(
+            clippy::while_let_on_iterator,
+            reason = "with `network`, remote batching advances `urls` inside the loop"
+        )
+    )]
     while let Some(url) = urls.next() {
         if !seen.insert(url) {
             continue;
