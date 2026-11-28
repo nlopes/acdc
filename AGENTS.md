@@ -101,7 +101,7 @@ git push origin release-YYYY-MM-DD
 
 Use `release-YYYY-MM-DD.2` and so on for a second release on the same day. A release tag that isn't on `main`, has nothing to release, or has a bumped version without a changelog section fails before anything builds. Don't push `<crate>-v*` tags by hand: a crate with a tag counts as released. A failed build or CI run publishes nothing for the crates that failed; re-run the failed jobs or push a new release tag to retry. Crates that already published are skipped.
 
-The target and runner table, and what each archive holds, live in the `plan` job of `release.yml`. Pull requests and pushes to `main` that change `release.yml` build every crate without publishing.
+The target and runner table, and what each archive holds, live in the `plan` job of `release.yml`. Pull requests and pushes to `main` that change `release.yml` or `.cargo/config.toml` build every crate without publishing.
 
 ### Internal crates
 

@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer carries glyph data that nothing reads. PDF output doesn't change.
 - A panic now exits with status 101 instead of aborting the process.
 
+### Fixed
+
+- Windows binaries no longer need the Visual C++ Redistributable.
+
 ## [0.4.0] - 2026-11-28
 
 ### Breaking changes
