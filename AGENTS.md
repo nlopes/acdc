@@ -90,7 +90,7 @@ The only crate we publish in crates.io is `acdc-parser`. All other crates in thi
 
 ### Releases
 
-`acdc-cli`, `acdc-lsp`, `acdc-mcp`, and `acdc-editor-wasm` are released by pushing a `release-*` tag on a commit on `main`. `.github/workflows/release.yml` then releases each of these crates whose `<crate>-vX.Y.Z` tag doesn't exist yet. It runs the full CI and TCK on that commit while it builds, and publishes each crate's GitHub release once CI, TCK and all of that crate's builds pass. Each native crate is built for five targets with all features; the release notes come from the crate's `CHANGELOG.md`, and publishing creates the crate's tag. `acdc-parser` isn't released this way; publish it to crates.io, and cut its GitHub release, by hand.
+`acdc-cli`, `acdc-lsp`, `acdc-mcp`, and `acdc-editor-wasm` are released by pushing a `release-*` tag on a commit on `main`. `.github/workflows/release.yml` then releases each of these crates whose `<crate>-vX.Y.Z` tag doesn't exist yet. It runs the full CI and TCK on that commit while it builds, and publishes each crate's GitHub release once CI, TCK and all of that crate's builds pass. Each native crate is built for five targets with all features, and the Linux builds link against glibc 2.28 through cargo-zigbuild; the release notes come from the crate's `CHANGELOG.md`, and publishing creates the crate's tag. `acdc-parser` isn't released this way; publish it to crates.io, and cut its GitHub release, by hand.
 
 To release, bump each crate's version, move its `[Unreleased]` entries into `## [X.Y.Z] - YYYY-MM-DD`, and push to `main`. Then tag a commit on `main` and push the tag:
 
