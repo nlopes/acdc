@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Binaries are about 20 MB smaller. The emoji font bundled for PDF previews no
   longer carries glyph data that nothing reads. Previews don't change.
 
+### Fixed
+
+- A panic while handling a request no longer stops the server. The request
+  fails with an internal error instead.
+
 ## [0.4.1] - 2026-11-28
 
 ### Fixed
