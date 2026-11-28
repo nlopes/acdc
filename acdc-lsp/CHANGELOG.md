@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The HTML preview's `generator` meta tag names `acdc-lsp` and its version.
+
 ## [0.4.0] - 2026-11-28
 
 ### Breaking changes

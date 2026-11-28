@@ -8,7 +8,7 @@ use std::{
     sync::Arc,
 };
 
-use acdc_converters_core::{Converter as _, Diagnostics, Options};
+use acdc_converters_core::{Converter as _, Diagnostics, GeneratorMetadata, Options};
 use acdc_converters_html::{Converter, HtmlVariant};
 use acdc_parser::{IncludeLoader, SafeMode};
 use lol_html::{RewriteStrSettings, element, html_content::ContentType, rewrite_str};
@@ -251,7 +251,13 @@ fn render_html(
         .with_attribute("docinfo", false)
         .with_attribute("csp", true);
     let converter = Converter::new_with_variant(
-        Options::builder().safe_mode(SafeMode::Secure).build(),
+        Options::builder()
+            .safe_mode(SafeMode::Secure)
+            .generator_metadata(GeneratorMetadata::new(
+                env!("CARGO_PKG_NAME"),
+                env!("CARGO_PKG_VERSION"),
+            ))
+            .build(),
         parser_options,
         variant,
     )

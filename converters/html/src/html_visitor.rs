@@ -557,10 +557,19 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             r#"<head>
 <meta charset="UTF-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="generator" content="{}">"#,
-            self.converter.options.generator_metadata()
+<meta name="viewport" content="width=device-width, initial-scale=1.0">"#
         )?;
+
+        // The caller identifies itself; with no name there is nothing to credit.
+        let generator = self.converter.options.generator_metadata();
+        match (generator.name(), generator.version()) {
+            ("", _) => {}
+            (name, "") => writeln!(self.writer, r#"<meta name="generator" content="{name}">"#)?,
+            (name, version) => writeln!(
+                self.writer,
+                r#"<meta name="generator" content="{name} v{version}">"#
+            )?,
+        }
 
         if dark_mode {
             writeln!(self.writer, r#"<meta name="color-scheme" content="dark">"#)?;

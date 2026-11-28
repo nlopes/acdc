@@ -456,6 +456,29 @@ mod enabled {
     }
 
     #[test]
+    fn html_preview_names_the_language_server_as_its_generator() -> TestResult {
+        let project = Project::new("preview-generator")?;
+        let name = "generator.adoc";
+        let uri = project.uri(name)?;
+        let source = "= Generator\n\nBody\n";
+        fs::write(project.path().join(name), source)?;
+        let requests = Rc::new(RefCell::new(Vec::new()));
+        let mut client = client_with_preview(true, Rc::clone(&requests))?;
+        client.open_document(&uri, source)?;
+        execute(&mut client, &json!([uri]))?;
+        let preview = preview_uri(&requests)?;
+        let path = preview.to_file_path().ok_or("expected local preview")?;
+        let html = fs::read_to_string(&path)?;
+        let expected = format!(
+            r#"<meta name="generator" content="acdc-lsp v{}">"#,
+            env!("CARGO_PKG_VERSION")
+        );
+        assert!(html.contains(&expected), "{html}");
+        client.shutdown();
+        Ok(())
+    }
+
+    #[test]
     fn preview_uses_unsaved_includes_without_loading_stylesheet_or_docinfo_files() -> TestResult {
         let project = Project::new("preview-no-file-reads")?;
         fs::write(project.path().join("part.adoc"), "INCLUDESECRET\n")?;
