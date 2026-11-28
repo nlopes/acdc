@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Linux binaries need glibc 2.28 or later, instead of 2.35. They now run on
+  RHEL 8 and 9, Debian 10 and 11, and Ubuntu 20.04.
+
 ## [0.4.2] - 2026-11-28
 
 ### Changed
