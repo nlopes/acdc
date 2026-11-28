@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-11-28
+
 ### Changed
 
 - The bundled emoji font is the vector-only build of Noto Color Emoji 2.051.

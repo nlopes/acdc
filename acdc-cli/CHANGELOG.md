@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-11-28
+
 ### Changed
 
 - Binaries are about 20 MB smaller. The bundled emoji font for PDF output no
@@ -363,7 +365,8 @@ This is tagged but unreleased in crates.io for now.
 [#329]: https://github.com/nlopes/acdc/issues/329
 [#330]: https://github.com/nlopes/acdc/issues/330
 
-[Unreleased]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.4.0...HEAD
+[Unreleased]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.4.1...HEAD
+[0.4.1]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.4.0...acdc-cli-v0.4.1
 [0.4.0]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.3.0...acdc-cli-v0.4.0
 [0.3.0]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.2.0...acdc-cli-v0.3.0
 [0.2.0]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.1.0...acdc-cli-v0.2.0
