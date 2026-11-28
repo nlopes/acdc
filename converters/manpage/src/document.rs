@@ -12,9 +12,6 @@ use acdc_parser::{
 
 use crate::{Error, ManpageVisitor, escape::escape_quoted};
 
-/// The version of the acdc package (from Cargo.toml).
-const VERSION: &str = env!("CARGO_PKG_VERSION");
-
 const SEE_THE_AUTHOR_SECTION: &str = r#"[see the "AUTHOR(S)" section]"#;
 
 /// Format an author's full name for display.
@@ -162,6 +159,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         manmanual: &str,
     ) -> Result<(), Error> {
         let references = Rc::clone(&self.converter.references);
+        let generator = self.converter.options.generator_metadata();
         let w = self.writer_mut();
         writeln!(w, r#"'\" t"#)?;
 
@@ -192,7 +190,12 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
 
         write_comment_line(w, "Title", &title_for_comment)?;
         write_comment_line(w, "Author", &author_line)?;
-        write_comment_line(w, "Generator", &format!("acdc {VERSION}"))?;
+        // The caller identifies itself; with no name there is nothing to credit.
+        match (generator.name(), generator.version()) {
+            ("", _) => {}
+            (name, "") => write_comment_line(w, "Generator", name)?,
+            (name, version) => write_comment_line(w, "Generator", &format!("{name} {version}"))?,
+        }
         if let Some(date) = date {
             write_comment_line(w, "Date", date)?;
         }

@@ -121,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   empty.
 - Nested ordered lists use `a.`, `i.`, `A.` and `I.` by level. Wide markers
   such as `viii.` stay on the item's line.
+- The `Generator` comment now shows the acdc version, not the converter's own.
 
 #### Markdown
 

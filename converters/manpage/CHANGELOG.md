@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   starts at the item text, as in Asciidoctor.
 - Footnotes in AsciiDoc table cells now show, separate from the NOTES section.
 - Index terms now sort by shown labels.
+- The `Generator` comment now shows the acdc version, not the converter's own.
 
 ## [0.1.0] - 2026-10-10
 
