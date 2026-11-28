@@ -7,11 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-28
+
 ### Breaking changes
 
 - The `pre-spec-subs` Cargo feature is removed. Remove it from your feature
   lists. The compatibility mode now selects the language rules, and block
   `subs=` works in every build.
+- The HTML preview reads only `highlight-style` and `highlight-css` for
+  highlighting, with giallo theme names. Replace `syntect-style` and
+  `syntect-css`.
 
 ### Added
 
@@ -60,6 +65,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   folder or change the analysis backend.
 - On Windows, local `include::` targets no longer fail with a false error, and
   file links use normal drive URIs.
+
+### Output
+
+The HTML and PDF previews include these converter changes.
+
+#### HTML
+
+- `[%interactive]` checklists have clickable checkboxes. `[qanda]` lists show
+  as numbered questions, as in Asciidoctor.
+- Output applies `noheader`, `nofooter` and `nofootnotes`.
+- Links apply `opts=nofollow` and `opts=noopener`.
+- Highlighting uses giallo. The default theme is `github-light`, or
+  `github-dark` with `:dark-mode:`.
+- IDs, roles and titles can no longer inject HTML.
+- Footnotes in AsciiDoc table cells show their own text. Tables with mixed
+  widths, such as `cols="2*3,~"`, keep their proportions.
+
+#### PDF
+
+- Page breaks with `page-layout=portrait|landscape` change the orientation of
+  later pages.
+- A document can load up to 1,024 image sources and 100 MiB of image data.
+  Images over a limit show fallback text and a warning.
+- Typography such as `(C)`, `...` and `--` shows as symbols, also in
+  backticks, as in Asciidoctor PDF.
 
 ## [0.3.0] - 2026-10-10
 
@@ -256,7 +286,8 @@ Initial release of acdc-lsp, a Language Server Protocol implementation for Ascii
 - Diagnostics
 - Semantic tokens
 
-[Unreleased]: https://github.com/nlopes/acdc/compare/acdc-lsp-v0.3.0...HEAD
+[Unreleased]: https://github.com/nlopes/acdc/compare/acdc-lsp-v0.4.0...HEAD
+[0.4.0]: https://github.com/nlopes/acdc/compare/acdc-lsp-v0.3.0...acdc-lsp-v0.4.0
 [0.3.0]: https://github.com/nlopes/acdc/compare/acdc-lsp-v0.2.0...acdc-lsp-v0.3.0
 [0.2.0]: https://github.com/nlopes/acdc/compare/acdc-lsp-v0.1.0...acdc-lsp-v0.2.0
 [0.1.0]: https://github.com/nlopes/acdc/releases/tag/acdc-lsp-v0.1.0

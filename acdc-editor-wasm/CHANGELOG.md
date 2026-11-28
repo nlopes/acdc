@@ -7,12 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-28
+
 ### Breaking changes
 
 - The `pre-spec-subs` and `setext` Cargo features are removed. Remove them from
   your feature lists. The compatibility mode now selects the language rules,
   and block `subs=` works in every build. Every build recognizes and
   highlights underlined (setext) headings in Asciidoctor mode, the default.
+- The preview reads only `highlight-style` and `highlight-css` for highlighting,
+  with giallo theme names. Replace `syntect-style` and `syntect-css`.
 
 ### Added
 
@@ -36,6 +40,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and dark mode.
 - Line numbers stay aligned with wrapped source lines when you edit, scroll or
   resize the editor pane.
+
+### Output
+
+#### HTML
+
+- `[%interactive]` checklists have clickable checkboxes.
+- Links apply `opts=nofollow` and `opts=noopener`.
+- Highlighting uses giallo. The default theme is `github-light`, or
+  `github-dark` with `:dark-mode:`.
+- IDs, roles and titles can no longer inject HTML.
+- Footnotes in AsciiDoc table cells show their own text. Tables with mixed
+  widths, such as `cols="2*3,~"`, keep their proportions.
+- Substitutions, cross-references, lists, media and index terms match
+  Asciidoctor more closely.
 
 ## [0.6.0] - 2026-10-10
 
@@ -179,7 +197,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub Actions release workflow (`release-editor-wasm.yml`) for building
   with wasm-pack and publishing as GitHub Release assets
 
-[Unreleased]: https://github.com/nlopes/acdc/compare/acdc-editor-wasm-v0.6.0...HEAD
+[Unreleased]: https://github.com/nlopes/acdc/compare/acdc-editor-wasm-v0.7.0...HEAD
+[0.7.0]: https://github.com/nlopes/acdc/compare/acdc-editor-wasm-v0.6.0...acdc-editor-wasm-v0.7.0
 [0.6.0]: https://github.com/nlopes/acdc/compare/acdc-editor-wasm-v0.5.0...acdc-editor-wasm-v0.6.0
 [0.5.0]: https://github.com/nlopes/acdc/compare/acdc-editor-wasm-v0.4.0...acdc-editor-wasm-v0.5.0
 [0.4.0]: https://github.com/nlopes/acdc/compare/acdc-editor-wasm-v0.3.0...acdc-editor-wasm-v0.4.0

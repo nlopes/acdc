@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-28
+
 ### Breaking changes
 
 - Conversion recognizes underlined (setext) headings by default. This matches
@@ -15,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `pre-spec-subs` and `setext` Cargo features are removed. Remove them from
   your feature lists. The compatibility mode now selects the language rules,
   and block `subs=` works in every build.
+- HTML highlighting reads only `highlight-style` and `highlight-css`, with
+  giallo theme names. Replace `syntect-style` and `syntect-css`.
+- Manpage dates come from `docdate`, not `revdate`, as in Asciidoctor. Set
+  `docdate` to pin the printed date.
 
 ### Added
 
@@ -37,6 +43,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   back with `--theme`.
 - `convert --backend pdf --image-concurrency N` fetches up to `N` remote images
   at once. The default is 2.
+- `acdc lint` has three `document-structure` lints for attribute entries, on
+  by default: `attribute-name-not-normalized`, `header-only-attribute` and
+  `unset-attribute-value`.
 
 ### Changed
 
@@ -57,12 +66,75 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- HTML output now supports inline and interactive SVG images, and `data-uri`
-  embedding. Builds with `network` also embed remote images when you pass
-  `allow-uri-read`.
 - `inspect` now lists block controls in name order and shows the complete video
   target.
+- `acdc lint` reports fewer false positives from `counter-syntax`,
+  `attribute-url-prefix` and `one-sentence-per-line`. Image checks read the
+  parsed alt text.
+- `acdc execute` commands can use a `[[id]]` anchor as their ID. With
+  `subs=attributes`, attribute names in scripts follow the compatibility mode.
 - Windows release builds are back.
+
+### Output
+
+#### All backends
+
+- Footnotes in AsciiDoc table cells show their own text. Description lists
+  keep every term of a shared definition.
+- HTML, manpage and terminal tables with mixed widths, such as `cols="2*3,~"`,
+  keep their numeric proportions, as in Asciidoctor.
+- Blocks attached to a list item with `+` stay inside the item and line up
+  with its text.
+- Substitutions, character references, cross-references, captions, media links
+  and index terms match Asciidoctor more closely.
+
+#### HTML
+
+- `[%interactive]` checklists have clickable checkboxes. `[qanda]` lists show
+  as numbered questions, as in Asciidoctor.
+- Output applies `noheader`, `nofooter` and `nofootnotes`. Standalone output
+  applies `eqnums`.
+- SVG images support `opts=inline` and `opts=interactive`. `data-uri` embeds
+  images. Remote images also need `allow-uri-read` and a `network` build.
+- Links apply `opts=nofollow` and `opts=noopener`. File cross-references use
+  `relfileprefix` and `relfilesuffix`.
+- Highlighting uses giallo. The default theme is `github-light`, or
+  `github-dark` with `:dark-mode:`.
+- IDs, roles and titles can no longer inject HTML.
+
+#### PDF
+
+- Page breaks with `page-layout=portrait|landscape` change the orientation of
+  later pages. Themes can set page size, margins and orientation under `page`.
+- A document can load up to 1,024 image sources and 100 MiB of image data.
+  Images over a limit show fallback text and a warning, or an error with
+  `--strict`.
+- Typography such as `(C)`, `...` and `--` shows as symbols, also in
+  backticks, as in Asciidoctor PDF.
+- Nested ordered lists no longer inherit `start` or `%reversed`.
+
+#### Manpage
+
+- `xref:guide.adoc[]` uses the local `guide` label when one exists, as in
+  Asciidoctor.
+- A literal `NAME` heading no longer warns when `manname-title` is custom or
+  empty.
+- Nested ordered lists use `a.`, `i.`, `A.` and `I.` by level. Wide markers
+  such as `viii.` stay on the item's line.
+
+#### Markdown
+
+- Reversed ordered lists count up from `start`, with a warning. Markdown can't
+  number down.
+- Literal angle brackets, backslashes and ampersands stay visible. Block image
+  `title=` adds a caption.
+
+#### Terminal
+
+- Nested ordered lists use `a.`, `i.`, `A.` and `I.` by level. Ordered list
+  markers align to the widest one.
+- Lines selected with `highlight=` keep their background under syntax colors.
+- A colored inline span, such as monospace, restores the color around it.
 
 ## [0.3.0] - 2026-10-10
 
@@ -280,7 +352,8 @@ This is tagged but unreleased in crates.io for now.
 [#329]: https://github.com/nlopes/acdc/issues/329
 [#330]: https://github.com/nlopes/acdc/issues/330
 
-[Unreleased]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.3.0...HEAD
+[Unreleased]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.4.0...HEAD
+[0.4.0]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.3.0...acdc-cli-v0.4.0
 [0.3.0]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.2.0...acdc-cli-v0.3.0
 [0.2.0]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.1.0...acdc-cli-v0.2.0
 [0.1.0]: https://github.com/nlopes/acdc/releases/tag/acdc-cli-v0.1.0
