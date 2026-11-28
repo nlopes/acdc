@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-28
+
+### Changed
+
+- Explicit `subs=` settings on commands work in every build.
+
+### Fixed
+
+- With `subs=attributes`, attribute names in scripts now follow the parser's
+  rules for the compatibility mode.
+- Commands can now use a `[[id]]` anchor as their ID. An explicit `id=` still
+  takes precedence.
+
+## [0.1.0] - 2026-10-10
+
 ### Added
 
 - `acdc execute` runs listing and source blocks with the `command` role,
@@ -24,15 +39,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   title.
 - Diagnostics point to malformed commands and dependency errors, also in
   included files.
-
-### Changed
-
 - Planning which commands to run uses less temporary memory.
-- Explicit `subs=` settings on commands work in every build.
-
-### Fixed
-
-- With `subs=attributes`, attribute names in scripts now follow the parser's
-  rules for the compatibility mode.
-- Commands can now use a `[[id]]` anchor as their ID. An explicit `id=` still
-  takes precedence.

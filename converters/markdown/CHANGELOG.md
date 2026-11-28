@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-28
+
+### Changed
+
+- Reversed ordered lists, including `[qanda]` lists, now count up from `start`,
+  with a warning.
+- Copyright and trademark signs, ellipses, em dashes and apostrophes are written
+  as Unicode characters.
+
+### Fixed
+
+- Literal angle brackets, backslashes and ampersands now stay visible.
+- Passthroughs, `subs=`, character references, document attributes and lists
+  now match Asciidoctor more closely.
+- Cross-references, captions and titles now keep their formatting.
+- Blocks attached to a list item with `+` now stay inside the item.
+- Block image `title=` now adds a visible caption.
+- Same-named footnotes in separate AsciiDoc table cells now stay separate.
+- Index terms now sort by their shown labels.
+
+## [0.1.0] - 2026-10-10
+
 ### Added
 
 - Markdown output comes in two variants, `gfm` (the default) and `commonmark`.
@@ -21,8 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Block titles show as bold lines, with numbered or custom captions.
 - Quote, verse, literal, listing, source, example and abstract styles each get
   a Markdown form. Source blocks keep their callouts.
-- Ordered lists use `start`. Description, horizontal and Q&A lists show as
-  Markdown lists.
+- Ordered lists use `start` and `%reversed`. Description, horizontal and Q&A
+  lists show as Markdown lists.
 - GFM tables keep column alignment, spans, header rows and footers.
 - Images, audio and video keep alt text, titles, sizes and links.
 - Example blocks with `%collapsible` are written as `<details>` sections.
@@ -37,27 +59,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Reversed ordered lists, including `[qanda]` lists, now count up from `start`,
-  with a warning.
-- Copyright and trademark signs, ellipses, em dashes and apostrophes are written
-  as Unicode characters.
 - Nested blocks and AsciiDoc table cells convert faster.
 
 ### Fixed
 
-- Literal angle brackets, backslashes, ampersands and Markdown markers now stay
-  visible. Inline code and links stay valid Markdown.
-- Passthroughs, `subs=`, character references, document attributes and lists
-  now match Asciidoctor more closely.
+- Literal backslashes and Markdown markers now stay visible. Inline code and
+  links stay valid Markdown.
+- Passthroughs, character references, document attributes and lists now match
+  Asciidoctor more closely.
 - Section references now use `xrefstyle` and the `section-refsig`,
   `chapter-refsig`, `appendix-refsig` and `part-refsig` attributes.
   `xref:target[xrefstyle=short]` sets the style for one reference.
 - Numbered chapters use `chapter-signifier`.
 - Cross-references now resolve more targets and use `reftext`. Interdocument
   `xref:` macros link to the `.md` file.
-- Cross-references, captions, titles and link text now keep their formatting.
+- Cross-references and link text now keep their formatting.
 - `mailto:` links now percent-encode the subject and body.
 - Image, audio and video targets now use `imagesdir`.
-- Index terms now handle parentheses, brackets and escapes, and sort by their
-  shown labels.
+- Index terms now handle parentheses, brackets and escapes.
 - Output now uses one blank line between blocks and ends with a single newline.

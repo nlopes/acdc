@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-28
+
 ### Breaking changes
 
 - Highlighting reads only `highlight-style` and `highlight-css`. Use them
@@ -16,14 +18,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `[%interactive]` checklists have clickable checkboxes.
+- Output applies `noheader`, `nofooter` and `nofootnotes`. Standalone output
+  applies `eqnums`.
+- SVG images support `opts=inline` and `opts=interactive`. `data-uri` embeds
+  images.
+- Links apply `opts=nofollow` and `opts=noopener`. `window=_blank` adds
+  `noopener`.
+- File cross-references use `relfileprefix` and `relfilesuffix`.
+- `toc::[role=...]` sets the TOC class.
+
+### Changed
+
+- Highlighting uses giallo instead of syntect. The default theme is
+  `github-light`, or `github-dark` with `:dark-mode:`. Unknown themes show a
+  warning and use the default.
+- Source blocks with a line over 16 KiB skip highlighting, with a warning.
+- With `:highlight-css: class`, regenerate the HTML and CSS together when you
+  change themes.
+- Large tables of contents render faster.
+
+### Fixed
+
+- `[qanda]` lists show as numbered questions with answers, as in Asciidoctor.
+- Substitutions, passthroughs, character references and typography now match
+  Asciidoctor more closely, also in highlighted code.
+- Cross-references, links, sections, headers, titles and quotes now match
+  Asciidoctor more closely.
+- Lists, callouts, tables, footnotes, index terms, media and `html5s` output
+  now match Asciidoctor more closely.
+- Remote `data-uri` images need the `network` feature and `allow-uri-read`.
+  Image reads have a 20 MiB limit and a 10-second HTTP timeout.
+- IDs, roles and titles can no longer inject HTML.
+- The live editor builds for browser WASM again.
+
+## [0.1.0] - 2026-10-10
+
+### Added
+
 - `--backend html5s` writes semantic HTML5 with its own stylesheets, like
   [asciidoctor-html5s](https://github.com/jirutka/asciidoctor-html5s). It
   supports `html5s-force-stem-type`, `html5s-image-default-link` and
   `html5s-image-self-link-label`. ([#329])
-- `:source-highlighter:` turns on giallo highlighting (`highlighting` feature).
-  `:highlight-style:` picks the theme. The default is `github-light`, or
-  `github-dark` with `:dark-mode:`. `:highlight-css: class` uses CSS classes,
-  written to `acdc-highlight.css` with `:linkcss:`.
+- `:source-highlighter:` turns on syntect highlighting (`highlighting`
+  feature). `:highlight-style:` picks the theme. `:highlight-css: class` uses
+  CSS classes, written to `acdc-highlight.css` with `:linkcss:`.
 - `:dark-mode:` applies a dark color scheme. Standalone output supports a
   `:csp:` Content Security Policy, `:docinfo:` and Asciidoctor's stylesheet
   attributes, such as `:linkcss:`.
@@ -42,27 +81,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   they stay empty, as in Asciidoctor.
 - Icon macros take `set=` or `pack=` to pick a Font Awesome family.
   `:icon-set:` or `:icon-pack:` sets the default, `fa-solid`. ([#360])
-- Lists support `[%interactive]`, `start`, `%reversed` and marker styles.
-  Tables support spans, alignment, `frame`, `grid`, `stripes` and
-  `%autowidth`. `[%collapsible]` examples show as `<details>`.
-- Listing and literal blocks accept `subs=`. ([#280])
-- `latexmath:[]` and `asciimath:[]` work, and standalone HTML applies
-  `eqnums`.
+- With `:icons: font`, admonitions use Font Awesome 7 classes and the FA 7.2.0
+  CDN.
+- Lists support `start`, `%reversed` and marker styles. Tables support spans,
+  alignment, `frame`, `grid`, `stripes` and `%autowidth`. `[%collapsible]`
+  examples show as `<details>`.
+- Listing and literal blocks accept `subs=` with the `pre-spec-subs` feature.
+  ([#280])
+- `latexmath:[]` and `asciimath:[]` work.
 - Cross-references follow `xrefstyle` and signifiers such as `chapter-refsig`,
-  and resolve section titles. Links use `window=`, `opts=nofollow` and
-  `:hide-uri-scheme:`. ([#359])
+  and resolve section titles. Links use `window=` and `:hide-uri-scheme:`.
+  ([#359])
 - The backend name is `html5` or `html5s`, for conditionals.
 - Recoverable problems and unsupported content show as warnings.
 
 ### Changed
 
+- `highlight-style` and `highlight-css` replace `syntect-style` and
+  `syntect-css`. The old names still work, with a warning. Linked
+  highlighting CSS is now `acdc-highlight.css` instead of `acdc-syntect.css`.
 - HTML output streams to its destination, so memory stays flat on large
   documents.
-- Source blocks with a line over 16 KiB skip highlighting, with a warning.
-- With `:highlight-css: class`, regenerate the HTML and CSS together when you
-  change themes.
-- With `:icons: font`, admonitions use Font Awesome 7 classes and the FA 7.2.0
-  CDN.
 
 ### Fixed
 
@@ -72,12 +111,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Asciidoctor more closely. ([#357])
 - Lists, callouts, tables, footnotes, index terms, media and `html5s` output
   now match Asciidoctor more closely.
-- Remote `data-uri` images need the `network` feature and `allow-uri-read`.
-  Image reads have a 20 MiB limit and a 10-second HTTP timeout.
-- IDs, roles and titles can no longer inject HTML.
 - Keyboard, button and menu macros stay literal unless `experimental` is set,
   as in Asciidoctor.
-- The live editor builds for browser WASM again.
 
 [#360]: https://github.com/nlopes/acdc/issues/360
 [#357]: https://github.com/nlopes/acdc/issues/357

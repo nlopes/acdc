@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-28
+
+### Added
+
+- A source block with a line over 16 KiB isn't highlighted, and gets a
+  warning.
+
+### Changed
+
+- Plain text shows the parser's resolved typography and never applies it
+  twice.
+
+### Fixed
+
+- Cross-references now match Asciidoctor more closely, including captions,
+  `reftext` and inter-document targets.
+- Table column widths use one numeric scale, matching Asciidoctor. Footnotes
+  in AsciiDoc table cells now show their text.
+- Attribute values, including `imagesdir`, keep literal quotes.
+- YouTube and Vimeo URLs keep their playback options, matching Asciidoctor.
+
+## [0.1.0] - 2026-10-10
+
 ### Added
 
 - Cross-references support `xrefstyle=short`, `xrefstyle=full` and
@@ -17,8 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Attributes set or unset in the document body apply from that point on.
 - Converters report non-fatal problems as warnings.
 - Source blocks share `linenums`, `start` and `highlight` handling across
-  backends. A block with a line over 16 KiB isn't highlighted, and gets a
-  warning.
+  backends.
 - Terminal and manpage ordered lists number by their style, such as
   `loweralpha`. This matches Asciidoctor.
 - Plain-text headings and captions include every inline element. Non-HTML
@@ -27,8 +49,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Plain text shows the parser's resolved typography and never applies it
-  twice.
 - The `embedded` attribute is set only for embedded output. The output
   directory isn't exposed as an attribute.
 - Source blocks read the language only from position 2.
@@ -43,14 +63,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - TOCs use `toc2`, `toc-position`, `toc-placement` and `chapter-signifier`.
 - Index sections now generate anywhere, including book parts and AsciiDoc
   table cells.
-- Table column widths use one numeric scale, matching Asciidoctor. Footnotes
-  in AsciiDoc table cells now show their text.
 - Attributes passed with `-a` or through the parser API now override document
   entries. Fallbacks such as `lang=en` resolve as `{lang}` only when set.
-- Attribute values, including `imagesdir`, keep literal quotes. Relative media
-  URIs resolve against `imagesdir`.
-- Any `icons` value other than `font` selects image icons. YouTube and Vimeo
-  URLs keep their playback options, matching Asciidoctor.
+- Relative media URIs resolve against `imagesdir`.
+- Any `icons` value other than `font` selects image icons.
 - `mailto:` links percent-encode the subject and body. Unlike Asciidoctor
   2.0.26, acdc keeps literal `&` and passthrough text there.
 - Backslash escapes, passthrough arrows and em dashes now match Asciidoctor.

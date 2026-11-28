@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-10-10
+
 ### Added
 
 - Initial Typst-based PDF renderer. It bundles fallback fonts, and also uses
@@ -15,9 +17,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PDF output warns once for each text cluster that has no glyph after font
   fallback. The warning lists the Unicode code points that an extra font must
   cover.
-
-### Changed
-
-- PDF output keeps Typst's semantic structure tags, with the document language
-  and supported content roles. This tagged output doesn't claim PDF/UA-1
-  conformance.
+- PDF output includes Typst's semantic structure tags, with the document
+  language and supported content roles. This tagged output doesn't claim
+  PDF/UA-1 conformance.

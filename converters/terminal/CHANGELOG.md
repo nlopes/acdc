@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-28
+
+### Changed
+
+- Nested ordered lists without a style use `a.`, `i.`, `A.` and `I.` by
+  level. Ordered and callout list markers align to the widest one.
+- Lines selected with `highlight=` keep their background under syntax colors.
+- Source blocks with a line over 16 KiB show without highlighting, with a
+  warning.
+
+### Fixed
+
+- Lists, tables, footnotes and body attributes now match Asciidoctor more
+  closely.
+- Passthroughs, `subs=` and character references now give the same text as
+  Asciidoctor. Block `subs=` works in every build.
+- Cross-references, section titles and captions now keep their formatting.
+- Index terms now sort by their shown labels.
+- Blocks attached to a list item now line up with the item text.
+- A colored inline span, such as monospace, now restores the color around it.
+- In Draft mode, buttons show without the `experimental` attribute.
+
+## [0.1.0] - 2026-10-10
+
 ### Added
 
 - Typography shows as Unicode: dashes, arrows, ellipses, symbols, curved
@@ -15,8 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and admonition blocks are drawn as boxes, and text wraps inside them.
 - Document headers, tables of contents and section numbering work, including
   `sectnums`, `partnums` and appendices.
-- Lists use their explicit marker style and `start` value, and align their
-  markers.
+- Lists use their explicit marker style and `start` value.
 - Tables support `colspan`, `rowspan`, column alignment and styles, set widths
   and `%autowidth`.
 - Source blocks get syntax colors, line numbers and highlighted lines.
@@ -32,8 +55,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Output streams as it renders, so memory use stays flat on large documents.
   Conversion is also faster.
-- Source blocks with a line over 16 KiB show without highlighting, with a
-  warning.
 - `line-through` text uses terminal strike-through.
 - Building with `terminal-emulator` or `html-terminal` needs Zig 0.16.0.
 
@@ -42,7 +63,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Lists, tables, footnotes and body attributes now match Asciidoctor more
   closely.
 - Passthroughs, `subs=` and character references now give the same text as
-  Asciidoctor. Block `subs=` works in every build.
+  Asciidoctor.
 - Cross-references, section titles and captions now keep their formatting.
-- Index terms now handle parentheses, brackets and escapes, and sort by their
-  shown labels.
+- Index terms now handle parentheses, brackets and escapes.

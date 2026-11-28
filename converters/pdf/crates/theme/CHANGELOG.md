@@ -7,16 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-28
+
 ### Added
 
-- Initial PDF theme support, including page dimensions, margins and
-  orientation under `page`.
+- Themes can set page dimensions, margins and orientation under `page`.
 - `--emit-theme-config` writes every resolved theme setting as acdc YAML.
 - `--theme-format asciidoctor` converts Asciidoctor PDF 2.3.15 themes. Warnings
   name each unsupported setting. External parent themes and font catalogs
   aren't loaded.
+
+## [0.1.0] - 2026-10-10
+
+### Added
+
+- Initial PDF theme support.
 - Bundled fonts add bold italic text, italic code and symbols such as `⇒`. CJK
-  fonts still need `--font-dir`.
+  fonts need `--font-dir`.
 - Themes can style page headers and footers, code block sizes, index columns,
   tables, block margins, captions and book page breaks.
 - `page_numbering_start_at` sets where Arabic page numbers start. Earlier pages

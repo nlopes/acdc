@@ -32,7 +32,7 @@ dependencies = [
 
 [[package]]
 name = "acdc-converters-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "acdc-parser",
  "giallo",
@@ -56,7 +56,7 @@ dependencies = [
 
 [[package]]
 name = "acdc-converters-html"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "acdc-converters-core",
  "acdc-converters-dev",
@@ -80,7 +80,7 @@ dependencies = [
 
 [[package]]
 name = "acdc-converters-manpage"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "acdc-converters-core",
  "acdc-converters-dev",
@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "acdc-converters-markdown"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "acdc-converters-core",
  "acdc-converters-dev",
@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "acdc-converters-pdf"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "acdc-converters-core",
  "acdc-converters-dev",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "acdc-converters-terminal"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "acdc-converters-core",
  "acdc-converters-dev",
@@ -165,7 +165,7 @@ dependencies = [
 
 [[package]]
 name = "acdc-execute"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "acdc-converters-core",
  "acdc-parser",
@@ -177,7 +177,7 @@ dependencies = [
 
 [[package]]
 name = "acdc-lint"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "acdc-converters-core",
  "acdc-parser",
@@ -263,7 +263,7 @@ dependencies = [
 
 [[package]]
 name = "acdc-pdf-images"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "image",
@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "acdc-pdf-theme"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "serde",
@@ -305,7 +305,7 @@ dependencies = [
 
 [[package]]
 name = "acdc-pdf-typst"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "acdc-pdf-theme",
  "thiserror",

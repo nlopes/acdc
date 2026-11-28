@@ -7,9 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-28
+
 ### Added
 
-- PDF output loads local, remote, `file://` and `data:` images.
 - Remote images load two at a time by default. `--image-concurrency N` changes
   the number, and 1 loads them one at a time.
 
@@ -22,4 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A remote image that times out during download now reports a timeout.
 - Padded base64 data at exactly the byte limit is now accepted.
-- Percent-encoded local image paths, such as `%20`, now load.
+
+## [0.1.0] - 2026-10-10
+
+### Added
+
+- PDF output loads local, remote, `file://` and `data:` images.
+  Percent-encoded local image paths, such as `%20`, also load.

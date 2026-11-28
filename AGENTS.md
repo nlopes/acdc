@@ -101,4 +101,14 @@ git push origin release-YYYY-MM-DD
 
 Use `release-YYYY-MM-DD.2` and so on for a second release on the same day. A release tag that isn't on `main`, has nothing to release, or has a bumped version without a changelog section fails before anything builds. Don't push `<crate>-v*` tags by hand: a crate with a tag counts as released. A failed build or CI run publishes nothing for the crates that failed; re-run the failed jobs or push a new release tag to retry. Crates that already published are skipped.
 
-The target and runner table, and what each archive holds, live in the `plan` job of `release.yml`. Pull requests and pushes to `main` that change `release.yml` build every crate without publishing. The converters and `acdc-converters-dev` are internal workspace members only.
+The target and runner table, and what each archive holds, live in the `plan` job of `release.yml`. Pull requests and pushes to `main` that change `release.yml` build every crate without publishing.
+
+### Internal crates
+
+The converters, the `acdc-pdf-*` crates, `acdc-lint` and `acdc-execute` aren't released on their own; users get them inside the released crates. When you release, also bump every internal crate that changed and move its `[Unreleased]` entries into a version section with the release date, so each change sits under the version that shipped it. `acdc-converters-dev` is test-only and has no versions.
+
+Users never read the internal changelogs, so the released crates carry the summary:
+
+- Each released crate that includes converters gets an `### Output` section after its standard sections, with a `#### <backend>` heading per backend, summarizing the converters' new version sections. `acdc-cli` covers every backend, `acdc-lsp` covers HTML and PDF (preview), and `acdc-editor-wasm` covers HTML.
+- A backend's breaking changes go in the released crate's own `### Breaking changes`.
+- `acdc lint` and `acdc execute` changes go in the `acdc-cli` changelog's own sections.

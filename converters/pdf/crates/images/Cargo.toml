@@ -1,6 +1,6 @@
 [package]
 name = "acdc-pdf-images"
-version.workspace = true
+version = "0.2.0"
 edition.workspace = true
 license.workspace = true
 description = "Resolves and content-addresses images (local, remote, data URIs) for acdc PDF output."

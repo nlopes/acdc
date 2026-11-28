@@ -7,12 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-28
+
 ### Breaking changes
 
 - Dates now come from `docdate`, not `revdate`, as in Asciidoctor. Set
   `docdate` to pin the printed date. Default dates use `SOURCE_DATE_EPOCH` and
   source file timestamps. `reproducible` and `-a docdate!` leave the date out.
   Asciidoctor restores the default date for `-a docdate!`.
+
+### Changed
+
+- Block `subs=` works in every build.
+- Named character references, such as `&copy;`, show as characters.
+  Asciidoctor's manpage output leaves most of them as text.
+- Nested ordered lists default to `a.`, `i.`, `A.` and `I.` by level.
+  Asciidoctor's manpage backend uses `1.` at every level.
+
+### Fixed
+
+- Headers, sections, lists, tables, quotes, captions, media, substitutions and
+  spacing now match Asciidoctor more closely.
+- `xref:guide.adoc[]` now uses the local `guide` label when one exists, as in
+  Asciidoctor.
+- A literal `NAME` heading no longer warns when `manname-title` is custom or
+  empty.
+- Wide list markers such as `viii.` stay on the item's line. Attached content
+  starts at the item text, as in Asciidoctor.
+- Footnotes in AsciiDoc table cells now show, separate from the NOTES section.
+- Index terms now sort by shown labels.
+
+## [0.1.0] - 2026-10-10
 
 ### Added
 
@@ -21,6 +46,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `mansource` and `manmanual`.
 - Conversion sets the `manpage` backend, `man` file type and `.man` suffix
   attributes.
+- The printed date comes from `revdate`, or the source file's modification
+  date.
 - Convention problems and unsupported content show as warnings.
 - Sections support `%notitle`. Level 3 and deeper show as bold headings.
 - Lists support checklists, `start`, `%reversed` and list styles. Asciidoctor's
@@ -45,19 +72,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Output matches Asciidoctor much more closely. Paragraphs use `.sp`,
   monospace uses Courier (`\f(CR`), and level 2 headings keep their case.
 - Output streams, keeping memory flat on large documents.
-- Block `subs=` works in every build.
 - The `embedded` attribute is set only for embedded output.
-- Character references show as characters. Asciidoctor's manpage output leaves
-  most named ones as text.
-- Nested ordered lists default to `a.`, `i.`, `A.` and `I.` by level.
-  Asciidoctor's manpage backend uses `1.` at every level.
 
 ### Fixed
 
-- Headers, sections, lists, tables, quotes, captions, media, substitutions and
-  spacing now match Asciidoctor more closely.
+- Headers, sections, lists, tables, quotes, substitutions and spacing now match
+  Asciidoctor more closely.
 - Nested formatting now restores the outer font. Asciidoctor's manpage output
   doesn't.
 - Links, `mailto:` queries and macro escapes now match Asciidoctor more closely.
   Nested links no longer make groff abort.
-- Index terms now handle parentheses and brackets, and sort by shown labels.
+- Index terms now handle parentheses and brackets.
