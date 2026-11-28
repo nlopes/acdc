@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Binaries are about 20 MB smaller. The bundled emoji font for PDF output no
+  longer carries glyph data that nothing reads. PDF output doesn't change.
+
 ## [0.4.0] - 2026-11-28
 
 ### Breaking changes

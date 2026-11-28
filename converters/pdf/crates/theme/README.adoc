@@ -224,13 +224,13 @@ The bundled fonts retain their upstream license files, and tests parse every
 font to confirm its family, style, and weight. The syntax theme is exercised
 through its real Typst consumer.
 
-Noto Color Emoji is intentionally retained as an unconditional fallback. Its
-25,110,660-byte face accounts for most of the crate's asset size, but guarantees
-consistent, offline color emoji instead of missing-glyph boxes in default PDF
-output. The renderer shares its compile-time bytes and parsed face across
-renders, so that product choice does not also impose a fresh 25.1 MB heap copy
-or parse on every document. Making emoji optional should be reconsidered if
-binary download size becomes more important than identical offline output.
+Noto Color Emoji is intentionally retained as an unconditional fallback. It
+guarantees consistent, offline color emoji instead of missing-glyph boxes in
+default PDF output. The bundled face is the vector-only COLRv1 build, 4,991,984
+bytes. Builds that also carry an SVG table are about 24 MB, and Typst never
+reads that table, because it draws COLR glyphs first. A test rejects an emoji
+face with an SVG table. The renderer shares its compile-time bytes and parsed
+face across renders, so it doesn't parse the face again for every document.
 
 == Testing
 

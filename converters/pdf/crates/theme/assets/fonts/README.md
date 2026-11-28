@@ -26,6 +26,16 @@ The upstream project reserves the font name `Plex`.
 - Source: [IBM/plex, revision 763c36ef9117782905ae010056dfbe8fd2653a25](https://github.com/IBM/plex/blob/763c36ef9117782905ae010056dfbe8fd2653a25/packages/plex-math/fonts/complete/ttf/IBMPlexMath-Regular.ttf).
 - SHA-256: `10d07a23cb322725f83ca51748a4c7a61cf14caf2c4d880d793c65d3a1402533`.
 
+## Noto Color Emoji
+
+`Noto-COLRv1.ttf` is an unmodified upstream font, version 2.051, family
+`Noto Color Emoji`. It has vector COLRv1 glyphs only. Typst draws COLR glyphs
+before SVG ones, so don't replace it with a build that also has an SVG table:
+that adds about 19 MB to every binary and changes nothing in the PDF.
+
+- Source: [googlefonts/noto-emoji, tag v2.051](https://github.com/googlefonts/noto-emoji/blob/v2.051/fonts/Noto-COLRv1.ttf).
+- SHA-256: `0ae57fe58645638523ba35f388d93739d292539a9acb84df5700c81b1e1a28d2`.
+
 OFL permits embedding and subsetting the font in generated PDFs, including
 commercial documents, without changing the document's license. See the
 [official FAQ, sections 1.12 and 1.13](https://openfontlicense.org/ofl-faq/).

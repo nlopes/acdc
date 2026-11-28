@@ -49,6 +49,28 @@ fn bundled_fonts_cover_typography_arrows() -> Result<(), ttf_parser::FaceParsing
     Ok(())
 }
 
+#[test]
+fn bundled_emoji_font_has_only_the_colr_glyphs_typst_draws()
+-> Result<(), Box<dyn std::error::Error>> {
+    // Typst draws COLR glyphs before SVG ones, so an SVG table only adds size.
+    let emoji = embedded_fonts()
+        .iter()
+        .map(|bytes| Face::parse(bytes, 0))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .find(|face| font_family(face).as_deref() == Some("Noto Color Emoji"))
+        .ok_or("no bundled emoji font")?;
+    assert!(
+        emoji.tables().colr.is_some(),
+        "emoji font has no COLR table"
+    );
+    assert!(
+        emoji.tables().svg.is_none(),
+        "emoji font has an unused SVG table"
+    );
+    Ok(())
+}
+
 fn font_family(face: &Face<'_>) -> Option<String> {
     [name_id::TYPOGRAPHIC_FAMILY, name_id::FAMILY]
         .into_iter()

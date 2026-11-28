@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The bundled emoji font is the vector-only build of Noto Color Emoji 2.051.
+  Binaries with the PDF converter are about 20 MB smaller. PDF output doesn't
+  change.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

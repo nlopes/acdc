@@ -26,7 +26,7 @@ pub fn embedded_fonts() -> &'static [&'static [u8]] {
         face!("IBMPlexMono-Italic.ttf"),
         face!("IBMPlexMono-Bold.ttf"),
         face!("IBMPlexMono-BoldItalic.ttf"),
-        face!("NotoColorEmoji.ttf"),
+        face!("Noto-COLRv1.ttf"),
         face!("IBMPlexMath-Regular.ttf"),
         face!("IBMPlexSerif-BoldItalic.ttf"),
         face!("IBMPlexSans-BoldItalic.ttf"),
