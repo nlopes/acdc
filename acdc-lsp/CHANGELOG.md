@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A panic while handling a request no longer stops the server. The request
   fails with an internal error instead.
+- Windows binaries no longer need the Visual C++ Redistributable.
 
 ## [0.4.1] - 2026-11-28
 

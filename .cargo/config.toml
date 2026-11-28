@@ -1,0 +1,4 @@
+# Link the C runtime statically on Windows, so the binaries don't need the
+# Visual C++ Redistributable (VCRUNTIME140.dll) to start.
+[target.'cfg(all(target_os = "windows", target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

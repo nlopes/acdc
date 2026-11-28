@@ -13,9 +13,9 @@ on:
     # GitHub ignores `paths` for tag pushes, so every release tag runs this.
     tags: ['release-*']
     branches: [main]
-    paths: ['.github/workflows/release.yml']
+    paths: ['.github/workflows/release.yml', '.cargo/config.toml']
   pull_request:
-    paths: ['.github/workflows/release.yml']
+    paths: ['.github/workflows/release.yml', '.cargo/config.toml']
 
 permissions:
   contents: read
