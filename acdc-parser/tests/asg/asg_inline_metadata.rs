@@ -52,7 +52,12 @@ fn source_metadata_survives_checked_export_without_changing_native_values() -> R
 
 #[test]
 fn empty_span_roles_preserve_generic_highlights_without_inventing_controls() -> Result<(), Error> {
-    for role in [None, Some(""), Some(" \t"), Some("one one\u{a0}two")] {
+    for (role, tokens) in [
+        (None, &[][..]),
+        (Some(""), &[]),
+        (Some(" \t"), &[]),
+        (Some("one one\u{a0}two"), &["one", "one\u{a0}two"]),
+    ] {
         let mut span = Highlight::new(Vec::new(), FormattingForm::Constrained, Location::default());
         span.replace_role(role);
         let content = ContentAttribute::new(vec![InlineNode::HighlightText(span)]);
@@ -61,7 +66,6 @@ fn empty_span_roles_preserve_generic_highlights_without_inventing_controls() -> 
             value.pointer("/0/variant"),
             Some(&json!(if role.is_some() { "generic" } else { "mark" }))
         );
-        let tokens: Vec<_> = role.unwrap_or_default().split_whitespace().collect();
         assert_eq!(
             value
                 .get(0)

@@ -63,6 +63,7 @@ pub use tables::{
 };
 pub use title::{Subtitle, Title};
 pub use token_assignment::TokenAssignment;
+pub(crate) use token_assignment::{is_token_separator, split_tokens};
 
 /// An editable `AsciiDoc` document tree.
 ///

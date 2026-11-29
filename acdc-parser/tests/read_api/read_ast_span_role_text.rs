@@ -9,12 +9,12 @@ use acdc_parser::{
 
 #[test]
 fn exact_span_roles_keep_optional_presence_and_token_reads() {
-    for role in [
-        None,
-        Some(""),
-        Some(" \t\u{2003}"),
-        Some("one\ttwo\u{2003}one"),
-        Some("\"one\" &amp; <two>"),
+    for (role, expected) in [
+        (None, &[][..]),
+        (Some(""), &[]),
+        (Some(" \t\u{2003}"), &["\u{2003}"]),
+        (Some("one\ttwo\u{2003}one"), &["one", "two\u{2003}one"]),
+        (Some("\"one\" &amp; <two>"), &["\"one\"", "&amp;", "<two>"]),
     ] {
         macro_rules! check {
             ($owner:ident, $read:ident) => {{
@@ -27,12 +27,7 @@ fn exact_span_roles_keep_optional_presence_and_token_reads() {
                     assert_eq!(span.role().map(str::as_ptr), Some(text.as_ptr()));
                 }
                 let tokens = span.roles().iter().collect::<Vec<_>>();
-                assert_eq!(
-                    tokens,
-                    role.unwrap_or_default()
-                        .split_whitespace()
-                        .collect::<Vec<_>>()
-                );
+                assert_eq!(tokens, expected);
                 assert_eq!(span.roles().is_present(), role.is_some());
                 assert_eq!(span.attributes().contains("role"), role.is_some());
                 owner.replace_role(Some("updated\trole"));

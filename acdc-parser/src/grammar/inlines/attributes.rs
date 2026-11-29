@@ -46,8 +46,7 @@ fn media_metadata<'input>(
                 });
             }
             Some("role") => {
-                metadata.roles = value
-                    .split_whitespace()
+                metadata.roles = crate::model::split_tokens(value)
                     .map(|role| state.intern_str(role))
                     .collect();
             }
@@ -203,8 +202,7 @@ pub(super) fn insert_named_metadata<'a>(
             });
         }
         "role" => {
-            metadata.roles = value
-                .split_whitespace()
+            metadata.roles = crate::model::split_tokens(&value)
                 .map(|role| state.intern_str(role))
                 .collect();
         }

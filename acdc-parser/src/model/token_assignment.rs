@@ -1,5 +1,18 @@
 use serde::Serialize;
 
+/// Whether `c` separates role or option tokens: a space, tab, or line break.
+///
+/// Other invisible characters, such as a no-break space, are ordinary text.
+pub(crate) const fn is_token_separator(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\n' | '\r')
+}
+
+/// Split role text into tokens. A run of separators counts as one.
+pub(crate) fn split_tokens(text: &str) -> impl Iterator<Item = &str> {
+    text.split(is_token_separator)
+        .filter(|token| !token.is_empty())
+}
+
 /// An absent, explicitly empty, or populated role/option assignment.
 ///
 /// Tokens retain their order, duplicates and spelling. Construction does not
@@ -101,5 +114,32 @@ impl<'node, 'a> IntoIterator for &'node TokenAssignment<'a> {
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_tokens;
+
+    #[test]
+    fn splits_on_spaces_tabs_and_line_breaks() {
+        assert_eq!(
+            split_tokens(" one  two\tthree\r\nfour\n").collect::<Vec<_>>(),
+            ["one", "two", "three", "four"]
+        );
+    }
+
+    #[test]
+    fn keeps_other_invisible_characters_inside_tokens() {
+        assert_eq!(
+            split_tokens("one\u{a0}two \u{2003}\u{0b}\u{0c}").collect::<Vec<_>>(),
+            ["one\u{a0}two", "\u{2003}\u{0b}\u{0c}"]
+        );
+    }
+
+    #[test]
+    fn separators_alone_have_no_tokens() {
+        assert_eq!(split_tokens(" \t\r\n").next(), None);
+        assert_eq!(split_tokens("").next(), None);
     }
 }

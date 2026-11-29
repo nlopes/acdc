@@ -120,6 +120,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   includes, table cells and callout markers.
 - The warning for an anchor ID with whitespace, such as `[[not an anchor]]`,
   now points at the ID inside delimited blocks and AsciiDoc table cells.
+- Roles split only on spaces, tabs and line breaks, as in Asciidoctor. Other
+  Unicode spaces, such as a no-break space, stay inside the role.
 - An escaped `endif` directive, such as `\endif::[]`, now stays as text
   without its backslash, as in Asciidoctor.
 

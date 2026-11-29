@@ -22,6 +22,7 @@ mod read_ast_list_iterators;
 mod read_ast_lists;
 mod read_ast_media_boundaries;
 mod read_ast_notes;
+mod read_ast_role_separators;
 mod read_ast_span_role_text;
 mod read_ast_spans;
 mod read_ast_substitutions;

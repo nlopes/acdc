@@ -114,7 +114,7 @@ fn span_role_transfers_keep_whitespace_duplicates_and_empty_presence() {
                 assert_eq!($read::from(&span).role(), Some(source.as_str()));
                 assert_eq!(
                     $read::from(&span).roles().iter().collect::<Vec<_>>(),
-                    ["one", "two", "one"]
+                    ["one\u{2003}two", "one"]
                 );
                 let old = span.replace_role(Some(""));
                 assert_eq!($read::from(&span).role(), Some(""));

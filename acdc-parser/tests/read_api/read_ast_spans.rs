@@ -149,7 +149,7 @@ fn marks_and_generic_spans_keep_their_meaning(
             .roles()
             .iter()
             .collect::<Vec<_>>(),
-        ["one", "two", "one"]
+        ["one", "two\u{2003}one"]
     );
     Ok(())
 }
@@ -268,7 +268,7 @@ fn constructed_spans_keep_empty_identity_and_semantic_token_equality() -> Result
     };
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     let mut metadata = paragraph.take_metadata();
-    metadata.roles = vec!["one", "two", "one"].into();
+    metadata.roles = vec!["one", "two\u{2003}one"].into();
     paragraph.set_metadata(metadata)?;
     let span = BoldRef::from(&bold);
     assert_eq!(span.id().ok_or("empty id")?.as_str(), "");
@@ -278,7 +278,7 @@ fn constructed_spans_keep_empty_identity_and_semantic_token_equality() -> Result
         span.attributes().get("role"),
         ParagraphRef::from(&paragraph).attributes().get("role")
     );
-    bold.replace_role(Some(" \t\u{2003}"));
+    bold.replace_role(Some(" \t\r\n"));
     let span = BoldRef::from(&bold);
     assert!(span.roles().is_empty());
     assert!(span.roles().is_present());

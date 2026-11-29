@@ -489,7 +489,7 @@ fn restore_inline_metadata<'a>(
     {
         metadata.roles = take(&mut metadata.roles)
             .into_iter()
-            .flat_map(|role| restore(role).unwrap_or(role).split_whitespace())
+            .flat_map(|role| crate::model::split_tokens(restore(role).unwrap_or(role)))
             .collect();
     }
     if attributes

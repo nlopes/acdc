@@ -762,7 +762,7 @@ fn store_named_block_attribute<'input>(
             if state.options.compatibility_mode == CompatibilityMode::Asciidoctor {
                 metadata.roles.clear();
             }
-            metadata.roles.extend(value.split_whitespace());
+            metadata.roles.extend(crate::model::split_tokens(value));
             if state.options.compatibility_mode == CompatibilityMode::Draft {
                 unique(&mut metadata.roles);
             }
@@ -771,7 +771,7 @@ fn store_named_block_attribute<'input>(
             if state.options.compatibility_mode == CompatibilityMode::Draft {
                 metadata.options.extend(
                     value
-                        .split(|c: char| c == ',' || c.is_whitespace())
+                        .split(|c: char| c == ',' || crate::model::is_token_separator(c))
                         .filter(|value| !value.is_empty()),
                 );
                 unique(&mut metadata.options);
