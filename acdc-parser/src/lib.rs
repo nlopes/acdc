@@ -1452,7 +1452,7 @@ mod tests {
             }
             assert_ne!(*metadata, &retained, "an extra empty slot affects equality");
 
-            let mut edited = (*metadata).clone().with_style(Some("source"));
+            let mut edited = (*metadata).clone().with_style("source");
             edited
                 .attributes
                 .set("language".into(), AttributeValue::String("python".into()));

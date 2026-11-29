@@ -615,7 +615,7 @@ mod tests {
                 && section.id() == "target"
             {
                 let mut metadata = section.clone_metadata();
-                metadata.style = SectionKind::Appendix.as_style();
+                metadata.style = SectionKind::Appendix.as_style().map(Into::into);
                 section.set_metadata(metadata)?;
             }
         }
@@ -637,7 +637,7 @@ mod tests {
                 && section.id() == "target"
             {
                 let mut metadata = section.clone_metadata();
-                metadata.style = SectionKind::Normal.as_style();
+                metadata.style = SectionKind::Normal.as_style().map(Into::into);
                 section.set_metadata(metadata)?;
             }
         }
@@ -678,7 +678,7 @@ mod tests {
                     && section.id() == "target"
                 {
                     let mut metadata = section.clone_metadata();
-                    metadata.style = SectionKind::Appendix.as_style();
+                    metadata.style = SectionKind::Appendix.as_style().map(Into::into);
                     section.set_metadata(metadata)?;
                 }
             }

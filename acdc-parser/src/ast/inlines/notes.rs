@@ -6,7 +6,7 @@ impl<'doc> FootnoteRef<'doc> {
     /// The named footnote key; `None` for an anonymous note.
     #[must_use]
     pub fn id(self) -> Option<&'doc str> {
-        self.node.id
+        self.node.id.as_deref()
     }
 
     /// The assigned footnote number, shared by references to the same definition.

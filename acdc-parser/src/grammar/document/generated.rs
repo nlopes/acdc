@@ -335,7 +335,7 @@ pub(crate) fn replace_source<'a>(
             content_start: 0,
             content_end: source.len(),
             end: source.len(),
-            open_delim: delimited.delimiter,
+            open_delim: state.intern_text(&delimited.delimiter),
             close: None,
             content: source,
             kind,

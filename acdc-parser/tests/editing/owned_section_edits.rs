@@ -129,7 +129,7 @@ fn failed_metadata_replacements_leave_all_section_state_unchanged(
         "citetitle",
     ] {
         let mut metadata = edited.clone_metadata();
-        metadata.style = Some("appendix");
+        metadata.set_style("appendix");
         metadata.id = Some(Anchor::new("rejected", Location::default()));
         metadata.attributes.set(name.into(), "shadow".into());
         assert!(edited.set_metadata(metadata).is_err(), "{name}");
@@ -143,7 +143,7 @@ fn prepared_styles_and_numbering_follow_explicit_edits() -> Result<(), Error> {
     let parsed = parse(SOURCE, &Options::default())?;
     let mut edited = section(parsed.document(), 1)?;
     let mut metadata = edited.clone_metadata();
-    metadata.style = SectionKind::Appendix.as_style();
+    metadata.style = SectionKind::Appendix.as_style().map(Into::into);
     edited.set_metadata(metadata)?;
     let read = SectionRef::from(&edited);
     assert_eq!(read.kind(), SectionKind::Appendix);
@@ -166,7 +166,7 @@ fn prepared_styles_and_numbering_follow_explicit_edits() -> Result<(), Error> {
     let mut edited = section(DocumentRef::from(&document), 0)?;
     let mut metadata = edited.take_metadata();
     assert_eq!(SectionRef::from(&edited).kind(), SectionKind::Normal);
-    metadata.style = Some("custom");
+    metadata.set_style("custom");
     edited.set_metadata(metadata)?;
     assert_eq!(SectionRef::from(&edited).kind(), SectionKind::Normal);
     assert_eq!(SectionRef::from(&edited).style(), Some("custom"));

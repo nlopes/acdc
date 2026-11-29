@@ -35,7 +35,7 @@ macro_rules! media_contract {
                 let before = serde_json::to_value(&edited)?;
                 let metadata = edited.take_metadata();
                 let title = edited.take_title();
-                let target = edited.replace_source(Source::Name("replacement"));
+                let target = edited.replace_source(Source::name("replacement"));
                 assert!($read::from(&edited).title().is_none());
                 edited.set_metadata(metadata)?;
                 edited.set_title(title);
@@ -58,7 +58,7 @@ macro_rules! media_contract {
                 let expected = $read::from(&original).source().to_string();
                 let (target, metadata, title) = {
                     let mut local = owner(&parsed)?;
-                    let target = local.replace_source(Source::Name("replacement"));
+                    let target = local.replace_source(Source::name("replacement"));
                     let metadata = local.take_metadata();
                     let title = local.take_title();
                     drop(local);
@@ -119,7 +119,7 @@ macro_rules! media_contract {
             #[test]
             fn constructed_empty_titles_and_detached_metadata_remain_explicit() -> Result<(), Error>
             {
-                let mut edited = $owner::new(Source::Name("target"), Location::default());
+                let mut edited = $owner::new(Source::name("target"), Location::default());
                 assert!($read::from(&edited).title().is_none());
                 edited.set_title(Some(Content::default()));
                 assert!(

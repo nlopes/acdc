@@ -2115,7 +2115,11 @@ mod footnote_repair_tests {
                 document.set_blocks([Block::Paragraph(Paragraph::new(
                     (0..2)
                         .map(|_| {
-                            InlineNode::Footnote(Footnote::reference(id, 1, Location::default()))
+                            InlineNode::Footnote(Footnote::reference(
+                                id.map(Into::into),
+                                1,
+                                Location::default(),
+                            ))
                         })
                         .collect::<Vec<_>>(),
                     Location::default(),

@@ -67,7 +67,7 @@ fn unsupported_image_content_and_scalar_states_fail_by_property() -> Result<(), 
             .ok_or("numeric reference")?,
     );
     for property in ["alt", "tooltip"] {
-        let mut image = InlineImage::new(Source::Name("photo.png"), Location::default());
+        let mut image = InlineImage::new(Source::name("photo.png"), Location::default());
         if property == "alt" {
             image.alt = Some(Content::new(vec![invalid.clone()]));
         } else {
@@ -83,7 +83,7 @@ fn unsupported_image_content_and_scalar_states_fail_by_property() -> Result<(), 
         );
     }
     for attribute in [AttributeValue::None, AttributeValue::Bool(false)] {
-        let mut image = InlineImage::new(Source::Name("photo.png"), Location::default());
+        let mut image = InlineImage::new(Source::name("photo.png"), Location::default());
         image.set_attribute("custom".into(), attribute)?;
         let mut document = Document::default();
         document.blocks.push(Block::Paragraph(Paragraph::new(
@@ -100,7 +100,7 @@ fn unsupported_image_content_and_scalar_states_fail_by_property() -> Result<(), 
 #[test]
 fn block_image_metadata_cannot_shadow_promoted_content() {
     for name in ["alt", "title"] {
-        let mut image = crate::Image::new(Source::Name("photo.png"), Location::default());
+        let mut image = crate::Image::new(Source::name("photo.png"), Location::default());
         image
             .metadata
             .attributes

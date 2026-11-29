@@ -78,7 +78,7 @@ impl<'a> LocationMappingContext<'_, 'a> {
         {
             args.target = target;
             args.body = body;
-            call.literal.content = &source[..len];
+            call.literal.content = std::borrow::Cow::Borrowed(&source[..len]);
         }
         call.literal.location = location;
         Ok(())
@@ -356,9 +356,9 @@ fn map_locations<'a>(
             | InlineNode::UrlMacro(_)) => map_inline_macro(inline_macro, &ctx)?,
             InlineNode::LineBreak(lb) => lb.location = ctx.map_location(&lb.location)?,
             InlineNode::Raw(raw) => {
-                if contains_passthrough_placeholders(raw.content, processed) {
+                if contains_passthrough_placeholders(&raw.content, processed) {
                     let mut plain = Plain {
-                        content: raw.content,
+                        content: raw.content.clone(),
                         location: raw.location.clone(),
                         escaped: false,
                     };
@@ -368,7 +368,7 @@ fn map_locations<'a>(
                             if let InlineNode::Plain(plain) = node {
                                 *node = InlineNode::Raw(crate::Raw {
                                     metadata: None,
-                                    content: plain.content,
+                                    content: plain.content.clone(),
                                     location: plain.location.clone(),
                                     subs: raw.subs.clone(),
                                 });
@@ -408,7 +408,7 @@ fn resolve_profile_context<'a>(
         .processed
         .passthroughs
         .iter()
-        .any(|pass| pass.text.is_some_and(str::is_empty));
+        .any(|pass| pass.text.as_deref().is_some_and(str::is_empty));
     if !super::inlines::typography::needs_profile_context(&nodes, empty_profile) {
         return nodes;
     }
@@ -492,14 +492,14 @@ fn restore_reference_label_passthroughs<'a>(
             continue;
         }
         let replacement = match passthrough.kind {
-            PassthroughKind::AttributeRef => passthrough.text.unwrap_or_default(),
+            PassthroughKind::AttributeRef => passthrough.text.as_deref().unwrap_or_default(),
             PassthroughKind::Single
             | PassthroughKind::Double
             | PassthroughKind::Triple
             | PassthroughKind::Macro => state
                 .input
                 .get(passthrough.location.absolute_start..passthrough.location.absolute_end)
-                .or(passthrough.text)
+                .or(passthrough.text.as_deref())
                 .unwrap_or_default(),
         };
         restored = Some(current.replace(&placeholder, replacement));
@@ -523,7 +523,10 @@ fn restore_inline_metadata<'a>(
     {
         metadata.roles = take(&mut metadata.roles)
             .into_iter()
-            .flat_map(|role| crate::model::split_tokens(restore(role).unwrap_or(role)))
+            .flat_map(|role| {
+                let role = ctx.state.intern_text(&role);
+                crate::model::split_tokens(restore(role).unwrap_or(role))
+            })
             .collect();
     }
     if attributes
@@ -533,15 +536,18 @@ fn restore_inline_metadata<'a>(
     {
         attributes.options = take(&mut attributes.options)
             .into_iter()
-            .flat_map(|option| restore(option).unwrap_or(option).split(','))
+            .flat_map(|option| {
+                let option = ctx.state.intern_text(&option);
+                restore(option).unwrap_or(option).split(',')
+            })
             .map(str::trim)
             .filter(|option| !option.is_empty())
             .collect();
     }
     if let Some(id) = &mut metadata.id
-        && let Some(restored) = restore(id.id)
+        && let Some(restored) = restore(&id.id)
     {
-        id.id = restored;
+        id.id = restored.into();
     }
 }
 
@@ -627,7 +633,7 @@ fn restore_macro_passthroughs<'a>(
             if let Some(text) = value
                 && let Some(restored) = ctx.restore_passthrough_text(text)
             {
-                *value = Some(restored);
+                *value = Some(restored.into());
             }
         }
     }
@@ -700,7 +706,7 @@ fn restore_macro_passthroughs<'a>(
     if let Some(text) = text
         && let Some(restored) = ctx.restore_passthrough_text(text)
     {
-        *text = restored;
+        *text = restored.into();
     }
     Ok(())
 }
@@ -823,10 +829,10 @@ fn map_cross_reference_locations<'a>(
     xref.text =
         map_inline_locations(state, processed, take(xref.text.inlines_mut()), location)?.into();
     if !processed.passthroughs.is_empty() {
-        let restored = replace_passthrough_placeholders(xref.target, processed);
+        let restored = replace_passthrough_placeholders(&xref.target, processed);
         if restored != xref.target {
-            xref.target = state.intern_str(&restored);
-            xref.target_is_local = xref.source_syntax.target_is_local(xref.target);
+            xref.target = state.intern_str(&restored).into();
+            xref.target_is_local = xref.source_syntax.target_is_local(&xref.target);
             xref.resolve_natural_target = crate::model::NaturalLookup::Disabled;
         }
     }
@@ -996,7 +1002,7 @@ fn attribute_fragment<'a>(
             subs.resize(escaping, Substitution::SpecialChars);
             InlineNode::Raw(crate::Raw {
                 metadata: None,
-                content: ctx.state.intern_str(&content),
+                content: ctx.state.intern_str(&content).into(),
                 location,
                 subs,
             })
@@ -1060,7 +1066,7 @@ fn attribute_fragments<'a>(
                 .contains(&(plain.location.absolute_start + offset))
         });
         let raw = prepared.is_some_and(|fragment| fragment.special_chars == 0);
-        let raw_end = attribute_character_end(plain.content, offset, raw).filter(|end| {
+        let raw_end = attribute_character_end(&plain.content, offset, raw).filter(|end| {
             attribute_ranges.iter().any(|range| {
                 range.contains(&(plain.location.absolute_start + offset))
                     && plain.location.absolute_start + end <= range.end
@@ -1081,7 +1087,7 @@ fn attribute_fragments<'a>(
         };
         if cursor < offset {
             let mut fragment = plain.clone();
-            fragment.content = &plain.content[cursor..offset];
+            fragment.content = crate::model::sub_text(&plain.content, cursor..offset);
             fragment.location.absolute_start += cursor;
             fragment.location.absolute_end = plain.location.absolute_start + offset - 1;
             let expanded = map_plain_text_inline_locations(&mut fragment, ctx)?;
@@ -1116,7 +1122,7 @@ fn attribute_fragments<'a>(
     if !fragments.is_empty() {
         if cursor < plain.content.len() {
             let mut fragment = plain.clone();
-            fragment.content = &plain.content[cursor..];
+            fragment.content = crate::model::sub_text(&plain.content, cursor..);
             fragment.location.absolute_start += cursor;
             let expanded = map_plain_text_inline_locations(&mut fragment, ctx)?;
             fragments.extend(expanded.unwrap_or_else(|| vec![InlineNode::Plain(fragment)]));
@@ -1134,10 +1140,10 @@ fn map_plain_text_inline_locations<'a>(
         return Ok(Some(fragments));
     }
     plain.location = ctx.map_location(&plain.location)?;
-    if contains_passthrough_placeholders(plain.content, ctx.processed) {
+    if contains_passthrough_placeholders(&plain.content, ctx.processed) {
         // Passthrough locations use the mapped document coordinates as their base.
         let mut nodes = super::passthrough_processing::process_passthrough_placeholders(
-            plain.content,
+            ctx.state.intern_text(&plain.content),
             ctx.processed,
             ctx.state,
             &plain.location,
@@ -1190,8 +1196,8 @@ mod tests {
         assert_eq!(image.metadata.roles.as_slice(), ["hot", "cool"]);
         assert_eq!(image.macro_attributes.options.as_slice(), ["foo", "bar"]);
         assert_eq!(
-            image.metadata.id.as_ref().map(|anchor| anchor.id),
-            Some("image-id")
+            image.metadata.id.as_ref().map(|anchor| anchor.id.clone()),
+            Some("image-id".into())
         );
         Ok(())
     }

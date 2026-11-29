@@ -88,9 +88,9 @@ fn span_node(
     };
     result.insert("variant".into(), variant.into());
     if let Some(id) = id {
-        result.insert("id".into(), id.id.into());
+        result.insert("id".into(), id.id.clone().into());
     }
-    if let Some(role) = *role {
+    if let Some(role) = role {
         let roles: Vec<_> = crate::model::split_tokens(role).collect();
         result.insert("metadata".into(), serde_json::json!({"roles": roles}));
     }

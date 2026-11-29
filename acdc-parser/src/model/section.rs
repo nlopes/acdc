@@ -280,7 +280,7 @@ pub struct Section<'a> {
     /// The section's structural category (special-section style, or `Normal`).
     pub(crate) kind: SectionKind,
     numbering: SectionNumbering,
-    pub(crate) id: Option<&'a str>,
+    pub(crate) id: Option<Cow<'a, str>>,
     // Retain the origin of the assigned ID across semantic edits.
     pub(crate) id_generated: bool,
     pub(crate) id_settings: SectionIdSettings<'a>,
@@ -369,7 +369,7 @@ impl<'a> Section<'a> {
             self.id = None;
             self.id_generated = false;
         }
-        self.kind = SectionKind::from_style(metadata.style);
+        self.kind = SectionKind::from_style(metadata.style.as_deref());
         self.metadata = metadata;
         Ok(())
     }
@@ -442,15 +442,17 @@ impl<'a> Section<'a> {
     /// explicit one; this still derives one from its title.
     #[must_use]
     pub fn id(&self) -> Cow<'a, str> {
-        Self::explicit_id(&self.metadata).or(self.id).map_or_else(
-            || {
-                Cow::Owned(
-                    self.id_settings
-                        .derive(&self.metadata, self.title.as_inlines()),
-                )
-            },
-            Cow::Borrowed,
-        )
+        Self::explicit_id(&self.metadata)
+            .or(self.id.as_ref())
+            .map_or_else(
+                || {
+                    Cow::Owned(
+                        self.id_settings
+                            .derive(&self.metadata, self.title.as_inlines()),
+                    )
+                },
+                Cow::clone,
+            )
     }
 
     /// Return the section ID, or `None` when the section has none.
@@ -591,7 +593,7 @@ impl NumberingState {
 pub(crate) fn renumber_sections<'a>(
     blocks: &mut [Block<'a>],
     toc_entries: &mut [TocEntry<'a>],
-    references: &mut HashMap<&'a str, ReferenceTarget<'a>>,
+    references: &mut HashMap<Cow<'a, str>, ReferenceTarget<'a>>,
     is_book: bool,
 ) {
     let mut state = NumberingState::default();
@@ -630,7 +632,7 @@ pub(crate) fn renumber_sections<'a>(
                 .and_then(|index| unnamed_numbers.remove(index).2)
         } else {
             toc_numbers
-                .get_mut(entry.id)
+                .get_mut(&*entry.id)
                 .and_then(VecDeque::pop_front)
                 .unwrap_or_default()
         };
@@ -643,12 +645,12 @@ pub(crate) fn renumber_sections<'a>(
                 return None;
             }
             references
-                .get(reference.target)
-                .map(|canonical| (*id, canonical.section.clone()))
+                .get(&*reference.target)
+                .map(|canonical| (id.clone(), canonical.section.clone()))
         })
         .collect();
     for (id, section) in aliases {
-        if let Some(reference) = references.get_mut(id) {
+        if let Some(reference) = references.get_mut(&*id) {
             reference.section = section;
         }
     }
@@ -685,7 +687,7 @@ fn update_section_reference(
     section: &Section<'_>,
     name: &'static str,
     numbers: &SectionNumbers,
-    references: &mut HashMap<&str, ReferenceTarget<'_>>,
+    references: &mut HashMap<Cow<'_, str>, ReferenceTarget<'_>>,
 ) {
     if let Some(id) = section.effective_id()
         && let Some(reference) = references.get_mut(id.as_ref())
@@ -727,7 +729,7 @@ pub(crate) fn extension_reference_numbers(
 pub(crate) fn number_parsed_sections<'a>(
     blocks: &mut [Block<'a>],
     toc_entries: &mut [TocEntry<'a>],
-    references: &mut HashMap<&'a str, ReferenceTarget<'a>>,
+    references: &mut HashMap<Cow<'a, str>, ReferenceTarget<'a>>,
     is_book: bool,
 ) {
     let mut state = NumberingState::default();
@@ -750,8 +752,8 @@ pub(crate) fn number_parsed_sections<'a>(
             };
             toc_index += relative_index;
             if let Some(entry) = toc_entries.get_mut(toc_index) {
-                if let Some(id) = section.id {
-                    entry.id = id;
+                if let Some(id) = &section.id {
+                    entry.id.clone_from(id);
                 }
                 entry.xreflabel = section
                     .metadata
@@ -1082,10 +1084,10 @@ impl<'a> Section<'a> {
     fn append_id_from_inlines(inlines: &[InlineNode<'a>], append: &mut impl FnMut(&str)) {
         for node in inlines {
             match node {
-                InlineNode::Extension(call) => append(call.literal.content),
-                InlineNode::Plain(text) => append(text.content),
-                InlineNode::Raw(text) => append(text.content),
-                InlineNode::Verbatim(text) => append(text.content),
+                InlineNode::Extension(call) => append(&call.literal.content),
+                InlineNode::Plain(text) => append(&text.content),
+                InlineNode::Raw(text) => append(&text.content),
+                InlineNode::Verbatim(text) => append(&text.content),
                 InlineNode::Formatted(text) => {
                     Self::append_id_from_inlines(text.content.as_inlines(), append);
                 }
@@ -1116,7 +1118,7 @@ impl<'a> Section<'a> {
                 InlineNode::Autolink(autolink) => append(&autolink.url.to_string()),
                 InlineNode::CrossReference(xref) => {
                     if xref.text.is_empty() {
-                        append(xref.target);
+                        append(&xref.target);
                     } else {
                         Self::append_id_from_inlines(xref.text.as_inlines(), append);
                     }
@@ -1124,7 +1126,7 @@ impl<'a> Section<'a> {
                 InlineNode::IndexTerm(index_term) if index_term.is_visible() => {
                     Self::append_id_from_inlines(index_term.term(), append);
                 }
-                InlineNode::Passthrough(pass) => append(pass.text.unwrap_or_default()),
+                InlineNode::Passthrough(pass) => append(pass.text.as_deref().unwrap_or_default()),
                 InlineNode::KeyboardShortcut(keyboard) => {
                     for (index, key) in keyboard.keys.iter().enumerate() {
                         if index > 0 {
@@ -1161,8 +1163,8 @@ impl<'a> Section<'a> {
 
     /// Pick the explicit id if metadata provides one, else None. Shared by
     /// the arena-returning and `String`-returning variants below.
-    pub(crate) fn explicit_id(metadata: &BlockMetadata<'a>) -> Option<&'a str> {
-        metadata.heading_anchor().map(|anchor| anchor.id)
+    pub(crate) fn explicit_id<'m>(metadata: &'m BlockMetadata<'a>) -> Option<&'m Cow<'a, str>> {
+        metadata.heading_anchor().map(|anchor| &anchor.id)
     }
 
     /// Generate a section ID based on its title and metadata.
@@ -1177,7 +1179,8 @@ impl<'a> Section<'a> {
         title: &[InlineNode<'a>],
     ) -> SafeId<'a> {
         match Self::explicit_id(metadata) {
-            Some(id) => SafeId::Explicit(id),
+            Some(Cow::Borrowed(id)) => SafeId::Explicit(id),
+            Some(Cow::Owned(id)) => SafeId::Explicit(arena.alloc_str(id)),
             None => SafeId::Generated(arena.alloc_str(&Self::id_from_title(title))),
         }
     }
@@ -1336,7 +1339,7 @@ mod tests {
     #[test]
     fn test_id_from_title() {
         let inlines: &[InlineNode] = &[InlineNode::Plain(Plain {
-            content: "This is a title.",
+            content: "This is a title.".into(),
             location: Location::default(),
             escaped: false,
         })];
@@ -1345,7 +1348,7 @@ mod tests {
             "this_is_a_title".to_string()
         );
         let inlines: &[InlineNode] = &[InlineNode::Plain(Plain {
-            content: "This is a----title.",
+            content: "This is a----title.".into(),
             location: Location::default(),
             escaped: false,
         })];
@@ -1382,7 +1385,7 @@ mod tests {
         // Leading non-alphanumerics must be squeezed away so the `_` prefix
         // added by `SafeId::Generated` does not produce a doubled `__`.
         let inlines: &[InlineNode] = &[InlineNode::Plain(Plain {
-            content: "--  Specialized Environments",
+            content: "--  Specialized Environments".into(),
             location: Location::default(),
             escaped: false,
         })];
@@ -1402,7 +1405,7 @@ mod tests {
         // `_`), matching asciidoctor.
         let arena = Bump::new();
         let inlines: &[InlineNode] = &[InlineNode::Plain(Plain {
-            content: "---",
+            content: "---".into(),
             location: Location::default(),
             escaped: false,
         })];
@@ -1421,19 +1424,19 @@ mod tests {
     #[test]
     fn test_id_from_title_preserves_underscores() {
         let inlines: &[InlineNode] = &[InlineNode::Plain(Plain {
-            content: "CHART_BOT",
+            content: "CHART_BOT".into(),
             location: Location::default(),
             escaped: false,
         })];
         assert_eq!(Section::id_from_title(inlines), "chart_bot".to_string());
         let inlines: &[InlineNode] = &[InlineNode::Plain(Plain {
-            content: "haiku_robot",
+            content: "haiku_robot".into(),
             location: Location::default(),
             escaped: false,
         })];
         assert_eq!(Section::id_from_title(inlines), "haiku_robot".to_string());
         let inlines: &[InlineNode] = &[InlineNode::Plain(Plain {
-            content: "meme_transcriber",
+            content: "meme_transcriber".into(),
             location: Location::default(),
             escaped: false,
         })];
@@ -1447,7 +1450,7 @@ mod tests {
     fn test_section_generate_id() {
         let arena = Bump::new();
         let inlines: &[InlineNode] = &[InlineNode::Plain(Plain {
-            content: "This is a b__i__g title.",
+            content: "This is a b__i__g title.".into(),
             location: Location::default(),
             escaped: false,
         })];
@@ -1461,7 +1464,7 @@ mod tests {
         // metadata has a specific id in metadata.id
         let metadata = BlockMetadata {
             id: Some(Anchor {
-                id: "custom_id",
+                id: "custom_id".into(),
                 xreflabel: None,
                 location: Location::default(),
                 bibliography: false,
@@ -1478,7 +1481,7 @@ mod tests {
         // metadata has anchor in metadata.anchors (from [[id]] or [#id] syntax)
         let metadata = BlockMetadata {
             anchors: vec![Anchor {
-                id: "anchor_id",
+                id: "anchor_id".into(),
                 xreflabel: None,
                 location: Location::default(),
                 bibliography: false,
@@ -1496,7 +1499,7 @@ mod tests {
         let metadata = BlockMetadata {
             anchors: vec![
                 Anchor {
-                    id: "first_anchor",
+                    id: "first_anchor".into(),
                     xreflabel: None,
                     location: Location::default(),
                     bibliography: false,
@@ -1504,7 +1507,7 @@ mod tests {
                     bibliography_label: None,
                 },
                 Anchor {
-                    id: "last_anchor",
+                    id: "last_anchor".into(),
                     xreflabel: None,
                     location: Location::default(),
                     bibliography: false,
@@ -1522,7 +1525,7 @@ mod tests {
         // metadata.id takes precedence over metadata.anchors
         let metadata = BlockMetadata {
             id: Some(Anchor {
-                id: "from_id",
+                id: "from_id".into(),
                 xreflabel: None,
                 location: Location::default(),
                 bibliography: false,
@@ -1530,7 +1533,7 @@ mod tests {
                 bibliography_label: None,
             }),
             anchors: vec![Anchor {
-                id: "from_anchors",
+                id: "from_anchors".into(),
                 xreflabel: None,
                 location: Location::default(),
                 bibliography: false,

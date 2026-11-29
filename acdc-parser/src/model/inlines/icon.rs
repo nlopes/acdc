@@ -129,7 +129,8 @@ impl<'a> Icon<'a> {
     }
 
     /// Append a prepared option name without interpreting or splitting it.
-    pub fn push_option(&mut self, option: &'a str) {
+    pub fn push_option(&mut self, option: impl Into<Cow<'a, str>>) {
+        let option = option.into();
         self.macro_attributes.options.push(option);
     }
 

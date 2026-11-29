@@ -133,7 +133,7 @@ impl<'a> ParsedAttributeList<'a> {
             .options
             .extensions
             .as_ref()?
-            .raw_style(self.metadata.style?, kind.raw_context()?)?;
+            .raw_style(self.metadata.style.as_deref()?, kind.raw_context()?)?;
         self.metadata.alt_source.take()
     }
 
@@ -310,7 +310,7 @@ fn literal_attribute_inlines<'a>(
     } else {
         vec![InlineNode::Raw(crate::Raw {
             metadata: None,
-            content: source.text,
+            content: source.text.into(),
             location: state.create_block_location(
                 source.source_range.start,
                 source.source_range.end,
@@ -323,7 +323,7 @@ fn literal_attribute_inlines<'a>(
 
 fn unique(values: &mut crate::TokenAssignment<'_>) {
     let mut seen = std::collections::HashSet::new();
-    values.retain(|value| seen.insert(*value));
+    values.retain(|value| seen.insert(value.clone()));
 }
 
 /// Metadata accepted where title and document-attribute lines are not allowed.
@@ -540,13 +540,13 @@ pub(super) fn finish_block_parsing_metadata<'input>(
     } = attributes;
     metadata.source_context = crate::extensions::SourceContext::capture(state);
     crate::grammar::reference_text::resolve_metadata(state, &mut metadata)?;
-    let discrete = matches!(metadata.style, Some("discrete" | "float"));
+    let discrete = matches!(metadata.style.as_deref(), Some("discrete" | "float"));
     let substitutions = metadata.substitutions.as_ref().map_or_else(
         || SubstitutionPlan::for_mode(state.options.compatibility_mode),
         |spec| SubstitutionPlan::for_block_spec(spec, state.options.compatibility_mode),
     );
     let hardbreaks = substitutions.enabled(&Substitution::PostReplacements)
-        && (state.hardbreaks || metadata.options.contains(&"hardbreaks"));
+        && (state.hardbreaks || metadata.options.contains("hardbreaks"));
     resolve_caption_content(
         state,
         &mut metadata,
@@ -647,11 +647,11 @@ fn apply_block_style<'input>(
     for part in block_shorthand(value, attribute.quote, state.options.compatibility_mode) {
         let text = &value[part.range.clone()];
         match part.kind {
-            ShorthandKind::Style => metadata.style = Some(text),
+            ShorthandKind::Style => metadata.style = Some(text.into()),
             ShorthandKind::Id => {
                 let range = attribute.source_range(source_map, part.range)?;
                 metadata.id = Some(Anchor {
-                    id: text,
+                    id: text.into(),
                     xreflabel: None,
                     location: state.create_block_location(
                         content_start + range.start,
@@ -764,25 +764,25 @@ pub(super) fn route_block_positions<'a>(
         AttributeBlockForm::Delimited(DelimitedKind::Listing, language) => {
             if let Some(language) = language {
                 // A fence supplies its language without rekeying preceding positions.
-                metadata.style = Some("source");
+                metadata.style = Some("source".into());
                 extract_source_attributes(state, metadata, Some(language));
                 return;
             } else if metadata.style.is_none() && metadata.positional_attribute(0).is_some() {
-                metadata.style = Some("source");
+                metadata.style = Some("source".into());
             }
-            (metadata.style == Some("source"), false)
+            (metadata.style.as_deref() == Some("source"), false)
         }
         AttributeBlockForm::Delimited(DelimitedKind::Literal, _) => {
-            (metadata.style == Some("source"), false)
+            (metadata.style.as_deref() == Some("source"), false)
         }
         AttributeBlockForm::Delimited(DelimitedKind::Quote, _) => (false, true),
         AttributeBlockForm::Delimited(DelimitedKind::Open, _) | AttributeBlockForm::Paragraph => (
-            metadata.style == Some("source"),
-            matches!(metadata.style, Some("quote" | "verse")),
+            metadata.style.as_deref() == Some("source"),
+            matches!(metadata.style.as_deref(), Some("quote" | "verse")),
         ),
         AttributeBlockForm::NonParagraph => (
-            metadata.style == Some("source"),
-            metadata.style == Some("verse"),
+            metadata.style.as_deref() == Some("source"),
+            metadata.style.as_deref() == Some("verse"),
         ),
         AttributeBlockForm::Delimited(_, _) | AttributeBlockForm::Table => (false, false),
     };
@@ -809,7 +809,7 @@ fn extract_source_attributes<'a>(
     metadata: &mut BlockMetadata<'a>,
     fence_language: Option<&'a str>,
 ) {
-    if metadata.style != Some("source") {
+    if metadata.style.as_deref() != Some("source") {
         return;
     }
 
@@ -838,7 +838,7 @@ fn extract_source_attributes<'a>(
         }
     }
     if !metadata.attributes.contains_key("linenums")
-        && (metadata.options.contains(&"linenums")
+        && (metadata.options.contains("linenums")
             || state
                 .document_attributes
                 .contains_key("source-linenums-option"))
@@ -847,7 +847,7 @@ fn extract_source_attributes<'a>(
             .attributes
             .set("linenums".into(), AttributeValue::String(Cow::Borrowed("")));
     }
-    if !metadata.options.contains(&"nowrap")
+    if !metadata.options.contains("nowrap")
         && state.document_attributes.is_explicit("prewrap")
         && state.document_attributes.get("prewrap").is_none()
     {
@@ -866,7 +866,7 @@ fn store_named_block_attribute<'input>(
         "title" => {}
         RESERVED_NAMED_ATTRIBUTE_ID => {
             metadata.id = Some(Anchor {
-                id: value,
+                id: value.into(),
                 xreflabel: None,
                 location: location.unwrap_or_default(),
                 reftext_source: None,
@@ -902,7 +902,7 @@ fn store_named_block_attribute<'input>(
                     .extend(value.split(',').filter(|value| !value.is_empty()));
             }
         }
-        "style" => metadata.style = Some(value),
+        "style" => metadata.style = Some(value.into()),
         RESERVED_NAMED_ATTRIBUTE_SUBS => {
             let spec = parse_subs_attribute(value);
             for entry in spec.unsupported_entries() {
@@ -1085,7 +1085,7 @@ fn store_first_block_slot<'a>(
         BlockAttributeMode::Macro
             if !value.is_empty() || attribute.quote != AttributeQuote::Unquoted =>
         {
-            metadata.style = Some(value);
+            metadata.style = Some(value.into());
             let source = attribute.resolve_content(
                 value,
                 source_map,

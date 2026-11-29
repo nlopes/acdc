@@ -188,7 +188,7 @@ peg::parser! {
                 let placeholder = format!("���{index}���");
                 state.passthroughs.borrow_mut().push(InlinePassthrough {
                     attribute_fragments: Box::default(),
-                    text: Some(text),
+                    text: Some(text.into()),
                     substitutions: vec![Substitution::SpecialChars],
                     location: location.clone(),
                     kind: PassthroughKind::AttributeRef,
@@ -250,7 +250,7 @@ peg::parser! {
             let location = state.calculate_location(start, content, 2);
             state.passthroughs.borrow_mut().push(InlinePassthrough {
                 attribute_fragments: Box::default(),
-                text: Some(content),
+                text: Some(content.into()),
                 substitutions: vec![Substitution::SpecialChars],
                 location: location.clone(),
                 kind: PassthroughKind::Single,
@@ -271,7 +271,7 @@ peg::parser! {
                 let location = state.calculate_location(start, content, 4);
                 state.passthroughs.borrow_mut().push(InlinePassthrough {
                 attribute_fragments: Box::default(),
-                    text: Some(content),
+                    text: Some(content.into()),
                     // Converters apply special-character substitution to single and double passthroughs.
                     substitutions: vec![Substitution::SpecialChars].into_iter().collect(),
                     location: location.clone(),
@@ -294,7 +294,7 @@ peg::parser! {
                 let location = state.calculate_location(start, content, 6);
                 state.passthroughs.borrow_mut().push(InlinePassthrough {
                 attribute_fragments: Box::default(),
-                    text: Some(content),
+                    text: Some(content.into()),
                     substitutions: Vec::new(),
                     location: location.clone(),
                     kind: PassthroughKind::Triple,

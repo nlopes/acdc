@@ -29,7 +29,7 @@ fn document_copies_keep_catalogs_and_allow_independent_edits(
     copy.set_attributes(DocumentAttributes::default());
     copy.set_blocks([]);
     copy.set_footnotes([]);
-    copy.set_references([]);
+    copy.set_references(Vec::<(&str, acdc_parser::edit::ReferenceTarget<'_>)>::new());
     copy.set_toc_entries([]);
     copy.set_location(Location::default());
     assert_eq!(serde_json::to_value(original)?, before);

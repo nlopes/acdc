@@ -174,9 +174,9 @@ fn display_policy_is_captured_per_occurrence_without_changing_the_target(
 
 #[test]
 fn typed_owner_conversions_and_xref_exclusion_keep_distinct_contracts() -> Result<(), Error> {
-    let link = Link::new(Source::Name("guide"), Location::default());
-    let url = UrlMacro::new(Source::Name("target"), Location::default());
-    let mail = Mailto::new(Source::Name("team"), Location::default());
+    let link = Link::new(Source::name("guide"), Location::default());
+    let url = UrlMacro::new(Source::name("target"), Location::default());
+    let mail = Mailto::new(Source::name("team"), Location::default());
     for link in [
         HyperlinkRef::from(LinkRef::from(&link)),
         HyperlinkRef::from(UrlMacroRef::from(&url)),

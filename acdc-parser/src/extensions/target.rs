@@ -110,7 +110,7 @@ impl ExtensionParseResult {
                         .id = Some(anchor);
                 }
                 if let Block::Section(section) = block {
-                    section.id = Some(id);
+                    section.id = Some(id.into());
                     if document.references.get("").is_some_and(|reference| {
                         reference.section_category().is_some()
                             && reference.location.start == section.location.start
@@ -127,7 +127,7 @@ impl ExtensionParseResult {
                             && section.location.absolute_start <= entry.location.absolute_start
                             && section.location.absolute_end >= entry.location.absolute_end
                         {
-                            entry.id = id;
+                            entry.id = id.into();
                         }
                     }
                 }
@@ -142,7 +142,7 @@ impl ExtensionParseResult {
                         .and_then(|metadata| metadata.caption.clone()),
                 );
                 reference.section = section_reference;
-                document.references.insert(id, reference);
+                document.references.insert(id.into(), reference);
                 Ok(())
             })?;
         }

@@ -83,7 +83,11 @@ pub(super) fn finish<'a>(
         &xrefs,
         &mut references.natural_targets,
     )?;
-    let reference_ids = document.references.keys().copied().collect::<HashSet<_>>();
+    let reference_ids = document
+        .references
+        .keys()
+        .map(|id| state.intern_text(id))
+        .collect::<HashSet<_>>();
     validate_references(
         state,
         &mut document,

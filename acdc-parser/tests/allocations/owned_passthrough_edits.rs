@@ -89,7 +89,7 @@ fn raw_text_transfers_leave_interpretation_and_identity_unchanged() {
         assert_eq!(raw.clone_metadata(), Some(InlineMetadata::default()));
         previous
     };
-    assert!(std::ptr::eq(old, source.as_str()));
+    assert!(std::ptr::eq(&raw const *old, source.as_str()));
 }
 
 fn raw_substitution_transfers_keep_vector_storage_order_and_duplicates() {
@@ -132,7 +132,12 @@ fn pass_copies_keep_optional_text_kind_and_substitutions() {
             PassthroughKind::Macro,
             PassthroughKind::AttributeRef,
         ] {
-            let pass = InlinePassthrough::new(text, profile(), kind.clone(), Location::default());
+            let pass = InlinePassthrough::new(
+                text.map(Into::into),
+                profile(),
+                kind.clone(),
+                Location::default(),
+            );
             let copy = InlinePassthrough::from(InlinePassthroughRef::from(&pass));
             assert_eq!(copy, pass);
             assert_eq!(InlinePassthroughRef::from(&copy).text(), text);
@@ -152,19 +157,19 @@ fn pass_text_transfers_keep_absence_empty_and_source_lifetime_distinct() {
     let replacement = String::from("image:literal[]");
     let old = {
         let mut pass = InlinePassthrough::new(
-            Some(&source),
+            Some(source.as_str().into()),
             profile(),
             PassthroughKind::Macro,
             Location::default(),
         );
-        let old = pass.replace_text(Some(&replacement));
+        let old = pass.set_text(replacement.as_str());
         assert_eq!(
             InlinePassthroughRef::from(&pass).text(),
             Some(replacement.as_str())
         );
-        assert_eq!(pass.replace_text(Some("")), Some(replacement.as_str()));
+        assert_eq!(pass.set_text(""), Some(replacement.as_str().into()));
         assert_eq!(InlinePassthroughRef::from(&pass).text(), Some(""));
-        assert_eq!(pass.replace_text(None), Some(""));
+        assert_eq!(pass.take_text(), Some("".into()));
         assert_eq!(InlinePassthroughRef::from(&pass).text(), None);
         assert_eq!(
             InlinePassthroughRef::from(&pass)
@@ -174,14 +179,14 @@ fn pass_text_transfers_keep_absence_empty_and_source_lifetime_distinct() {
         );
         old
     };
-    assert_eq!(old, Some(source.as_str()));
+    assert_eq!(old, Some(source.as_str().into()));
 }
 
 fn pass_substitution_transfers_keep_vector_storage_order_and_duplicates() {
     let initial = profile();
     let original_pointer = initial.as_ptr();
     let mut pass = InlinePassthrough::new(
-        Some("<x>"),
+        Some("<x>".into()),
         initial,
         PassthroughKind::Macro,
         Location::default(),
@@ -203,7 +208,7 @@ fn pass_substitution_transfers_keep_vector_storage_order_and_duplicates() {
 
 fn pass_form_and_location_edits_do_not_process_or_reconstruct_text() {
     let mut pass = InlinePassthrough::new(
-        Some("*{literal}*"),
+        Some("*{literal}*".into()),
         profile(),
         PassthroughKind::Single,
         Location::default(),

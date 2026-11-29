@@ -1270,7 +1270,7 @@ mod tests {
     #[test]
     fn test_link_macro() -> Result<(), Error> {
         let link = InlineNode::Link(Box::new(Link::new(
-            Source::Name("https://example.com"),
+            Source::name("https://example.com"),
             Location::default(),
         )));
 
@@ -1285,7 +1285,7 @@ mod tests {
     #[test]
     fn test_image_macro_placeholder() -> Result<(), Error> {
         let image = InlineNode::Image(Box::new(InlineImage::new(
-            Source::Name("logo.png"),
+            Source::name("logo.png"),
             Location::default(),
         )));
 
@@ -1400,7 +1400,7 @@ mod tests {
                 vec![create_plain_text("underlined text")],
                 Location::default(),
             );
-            span.replace_role(Some("underline"));
+            span.set_role("underline");
             span
         });
 
@@ -1435,7 +1435,7 @@ mod tests {
                     vec![create_plain_text("styled text")],
                     Location::default(),
                 );
-                span.replace_role(Some(role));
+                span.set_role(role);
                 span
             });
             let output = render_paragraph(vec![highlight])?;

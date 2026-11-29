@@ -170,7 +170,7 @@ fn authoritative_fields_suppress_stale_scalars_and_generated_captions() -> Resul
     owner.metadata.caption = Some(Caption::Custom("document prefix".into()));
     assert!(!ParagraphRef::from(&owner).attributes().contains("caption"));
 
-    let mut inline = InlineImage::new(Source::Name("bird"), Location::default());
+    let mut inline = InlineImage::new(Source::name("bird"), Location::default());
     for name in ["attribution", "citetitle", "caption", "reftext", "subs"] {
         inline.set_attribute(name.into(), "extension".into())?;
         assert_eq!(

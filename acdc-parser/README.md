@@ -179,8 +179,10 @@ spelling.
 
 Copy only what you need with `Document::from(document_ref)`, `Block::from(block_ref)`,
 or a concrete owner's `From` conversion. Copies are independent trees but can
-still borrow text from the parse result. Use constructors, setters, and `take_*`
-methods to transfer prepared values. `Content::from(content_ref)` copies
+still borrow text from the parse result. Owned text is `Cow<str>`, so an edit can
+also hold text built after parsing, such as
+`Plain::new(format!("Revision {n}"), location)`. Use constructors, setters, and
+`take_*` methods to transfer prepared values. `Content::from(content_ref)` copies
 selected content; `into_inlines()` transfers it without copying.
 
 Owned fields are private. Use checked metadata/scalar setters so controls cannot
@@ -565,10 +567,11 @@ migration describes the last released API, 0.11.0.
 | `Block::DelimitedBlock` with a `DelimitedBlockType` body | One variant per kind, matching `BlockKind`: `Block::DelimitedExample(Example)`, `Block::DelimitedListing(Listing)`, `Block::DelimitedTable(Table)`, `Block::DelimitedStem(StemBlock)`, and so on |
 | `InlineNode::Macro(InlineMacro::Link(..))` | One variant per kind, matching `InlineKind`: `InlineNode::Link(..)` |
 | `InlineNode::BoldText(..)` and the other formatting variants, including curved quotations | `InlineNode::Formatted(..)`; read `InlineKind::Formatted` and branch on `FormatKind` |
-| The `role` field on formatting spans | `FormattedRef::roles()` tokens, split on spaces, tabs, and line breaks; set it with `edit::Formatted::replace_role()` |
+| The `role` field on formatting spans | `FormattedRef::roles()` tokens, split on spaces, tabs, and line breaks; set it with `edit::Formatted::set_role()` and clear it with `take_role()` |
 | `Title`, `Subtitle`, `Attribution`, and `CiteTitle` | `Option<edit::Content>`: `None` is absent and `Some(Content::default())` is present but empty. Title setters take and return `Option<Content>`; `with_title()` and the `Section`, `DiscreteHeading`, `Header`, and `TocEntry` constructors take `impl Into<Content>` |
 | `Vec<InlineNode>` content, such as paragraph bodies, link text, span content, list principals, footnote bodies, and index terms | `edit::Content`; parameters take `impl Into<Content>`, so a `Vec<InlineNode>` still converts, and `into_inlines()` returns the nodes |
-| The `Role` and `AttributeName` aliases | `&str` and `Cow<str>` |
+| The `Role` and `AttributeName` aliases | `Cow<str>` |
+| `&str` text in owned nodes, such as plain text, IDs, cross-reference targets, roles, markers, and `Source::Name` | `Cow<str>`; constructors and setters take `impl Into<Cow<str>>`, so a `&str` or `String` converts. Replaced text is returned as `Cow<str>`. Optional text has `set_*` / `take_*` pairs, such as `set_role()` / `take_role()`. Reads still return `&str`. Use `Source::name(..)` for a name source and `BlockMetadata::set_style()` for a style |
 | `Table` (rows only) and `StemContent` | The `Table` and `StemBlock` blocks, which also hold metadata, title and delimiter |
 | Feature-controlled language behavior | `CompatibilityMode`; remove `pre-spec-subs` and `setext` from dependency feature lists |
 

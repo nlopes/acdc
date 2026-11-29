@@ -598,7 +598,7 @@ fn extensions_generated_metadata_distinguishes_empty_values_and_unsets() -> Test
             metadata.roles.is_empty(),
             mode == CompatibilityMode::Asciidoctor
         );
-        assert!(metadata.options.contains(&"nowrap"));
+        assert!(metadata.options.contains("nowrap"));
         assert_eq!(
             metadata
                 .attributes

@@ -151,7 +151,7 @@ mod tests {
                 AttributeValue::String(Cow::Borrowed(*value)),
             );
         }
-        Ok(Image::new(Source::Name("image.png"), Location::default())
+        Ok(Image::new(Source::name("image.png"), Location::default())
             .with_metadata(BlockMetadata::new().with_attributes(values)?)?)
     }
 

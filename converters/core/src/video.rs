@@ -348,7 +348,7 @@ mod tests {
         options: Vec<&'a str>,
     ) -> Result<Video<'a>, Box<dyn std::error::Error>> {
         Ok(
-            Video::new(Source::Name(source), Location::default()).with_metadata(
+            Video::new(Source::name(source), Location::default()).with_metadata(
                 BlockMetadata::new()
                     .with_attributes(attributes)?
                     .with_options(options),
@@ -575,7 +575,7 @@ mod tests {
     fn test_empty_sources_returns_error() -> Result<(), Box<dyn std::error::Error>> {
         let mut attrs = ElementAttributes::default();
         attrs.insert_if_absent("poster".into(), "youtube".into());
-        let video = Video::new(Source::Name(""), Location::default())
+        let video = Video::new(Source::name(""), Location::default())
             .with_metadata(BlockMetadata::new().with_attributes(attrs)?)?;
 
         // Should return an error instead of panicking

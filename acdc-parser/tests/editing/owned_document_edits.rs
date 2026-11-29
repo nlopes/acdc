@@ -158,7 +158,7 @@ fn reference_transfer_preserves_prepared_values_and_last_duplicate_key(
     assert_eq!(DocumentRef::from(&document).references().len(), 1);
     let mut references = document.take_references();
     assert_eq!(references.len(), 1);
-    assert_eq!(references.next(), Some(("same", expected)));
+    assert_eq!(references.next(), Some(("same".into(), expected)));
     assert_eq!(references.next(), None);
     assert!(DocumentRef::from(&document).references().is_empty());
     Ok(())
@@ -178,7 +178,7 @@ fn default_parts_are_empty_and_replacement_is_explicit() {
     document.set_blocks([]);
     document.set_footnotes([]);
     document.set_toc_entries([]);
-    document.set_references([]);
+    document.set_references(Vec::<(&str, ReferenceTarget<'_>)>::new());
     document.set_location(Location::default());
     assert_eq!(document, Document::default());
     document.push_block(acdc_parser::edit::Block::Paragraph(

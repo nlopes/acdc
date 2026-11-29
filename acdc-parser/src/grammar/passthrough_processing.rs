@@ -74,12 +74,11 @@ pub(super) fn process_attribute_placeholder<'a>(
         return Vec::new();
     };
     pass.location = state.create_location(start, end);
-    process_passthrough(
-        pass.text.unwrap_or_default(),
-        &pass,
-        state,
-        state.inline_ctx.substitutions,
-    )
+    let text = pass
+        .text
+        .as_ref()
+        .map_or("", |text| state.intern_text(text));
+    process_passthrough(text, &pass, state, state.inline_ctx.substitutions)
 }
 
 /// Apply an inline passthrough's substitutions in source order.
@@ -169,7 +168,7 @@ pub(super) fn prepare_index_catalog<'a>(term: &mut IndexTerm<'a>, state: &Parser
                 if let InlineNode::Plain(plain) = node {
                     *node = InlineNode::Raw(Raw {
                         metadata: None,
-                        content: plain.content,
+                        content: std::mem::take(&mut plain.content),
                         location: plain.location.clone(),
                         subs: if plain.escaped {
                             vec![Substitution::SpecialChars]
@@ -321,7 +320,7 @@ fn process_intrinsic_attribute<'a>(
     if !plan.precedes(&Substitution::Attributes, &Substitution::SpecialChars) {
         return vec![
             whole(
-                raw.content,
+                state.intern_text(&raw.content),
                 state.options.compatibility_mode,
                 raw.location.clone(),
             )
@@ -350,7 +349,7 @@ fn process_passthrough_stages<'a>(
 ) -> Vec<InlineNode<'a>> {
     let raw = Raw {
         metadata: None,
-        content,
+        content: content.into(),
         location: passthrough_content_location(passthrough, content, state),
         subs: Vec::new(),
     };
@@ -369,7 +368,7 @@ fn process_passthrough_stages<'a>(
                 nodes.extend(process_raw_substitutions(
                     Raw {
                         metadata: None,
-                        content: &content[cursor..fragment.range.start],
+                        content: std::borrow::Cow::Borrowed(&content[cursor..fragment.range.start]),
                         ..raw.clone()
                     },
                     &remaining,
@@ -379,7 +378,7 @@ fn process_passthrough_stages<'a>(
             nodes.extend(process_attribute_fragment(
                 Raw {
                     metadata: None,
-                    content: &content[fragment.range.clone()],
+                    content: std::borrow::Cow::Borrowed(&content[fragment.range.clone()]),
                     ..raw.clone()
                 },
                 fragment,
@@ -391,7 +390,7 @@ fn process_passthrough_stages<'a>(
             nodes.extend(process_raw_substitutions(
                 Raw {
                     metadata: None,
-                    content: &content[cursor..],
+                    content: std::borrow::Cow::Borrowed(&content[cursor..]),
                     ..raw.clone()
                 },
                 &remaining,
@@ -420,7 +419,7 @@ fn process_passthrough_stages<'a>(
         push_raw_segment(&mut fragments, &raw, cursor, start, Vec::new(), state);
         fragments.push(InlineNode::Raw(Raw {
             metadata: None,
-            content: &content[start + 1..start + 2],
+            content: (&content[start + 1..start + 2]).into(),
             location: raw_segment_location(&raw, start, start + 2, state),
             subs: Vec::new(),
         }));
@@ -472,7 +471,7 @@ fn process_attribute_fragment<'a>(
     process_raw_substitutions(
         Raw {
             metadata: None,
-            content: text,
+            content: text.into(),
             location: child.create_block_location(0, text.len(), 0),
             subs: Vec::new(),
         },
@@ -618,7 +617,7 @@ fn restore_raw_character_references<'a>(
         let end = amp + length;
         // Keep encoded arrow tokens together for deferred replacements. A prior
         // escape stage instead protects the authored reference from that rule.
-        if is_encoded_arrow(raw.content, amp, end) && escaping == 0 {
+        if is_encoded_arrow(&raw.content, amp, end) && escaping == 0 {
             continue;
         }
         let mut start = if amp > cursor && raw.content.as_bytes().get(amp - 1) == Some(&b'\\') {
@@ -660,7 +659,7 @@ fn restore_raw_character_references<'a>(
         push_raw_segment(&mut fragments, raw, cursor, start, subs.clone(), state);
         fragments.push(InlineNode::Raw(Raw {
             metadata: None,
-            content: state.intern_str(&prepared),
+            content: state.intern_str(&prepared).into(),
             location,
             subs: reference_subs,
         }));
@@ -723,7 +722,7 @@ fn apply_inline_stage<'a>(
                 fragments.push(TextFragment::Symbol {
                     text: Raw {
                         metadata: None,
-                        content: symbol.kind.text(),
+                        content: symbol.kind.text().into(),
                         location: symbol.location,
                         subs: Vec::new(),
                     },
@@ -735,7 +734,9 @@ fn apply_inline_stage<'a>(
                 fragments.push(TextFragment::ReferenceTarget {
                     text: Raw {
                         metadata: None,
-                        content: state.intern_fmt(format_args!("{}", reference.kind())),
+                        content: state
+                            .intern_fmt(format_args!("{}", reference.kind()))
+                            .into(),
                         location: reference.location.clone(),
                         subs: Vec::new(),
                     },
@@ -911,7 +912,7 @@ fn raw_without_suffix<'a>(
         return None;
     }
     raw.location = raw_segment_location(&raw, 0, end, state);
-    raw.content = &raw.content[..end];
+    raw.content = crate::model::sub_text(&raw.content, ..end);
     Some(raw)
 }
 
@@ -920,7 +921,7 @@ fn raw_without_first_byte<'a>(mut raw: Raw<'a>, state: &ParserState<'_>) -> Opti
         return None;
     }
     raw.location = raw_segment_location(&raw, 1, raw.content.len(), state);
-    raw.content = &raw.content[1..];
+    raw.content = crate::model::sub_text(&raw.content, 1..);
     Some(raw)
 }
 
@@ -1088,13 +1089,17 @@ fn expand_raw_attributes<'a>(raw: &Raw<'a>, state: &ParserState<'a>) -> Vec<Inli
         if !resolved.inline_fragments().is_empty() {
             let passthrough = InlinePassthrough {
                 attribute_fragments: resolved.inline_fragments().into(),
-                text: Some(state.intern_str(&value)),
+                text: Some(state.intern_str(&value).into()),
                 substitutions: Vec::new(),
                 location: reference_location,
                 kind: PassthroughKind::AttributeRef,
             };
+            let text = passthrough
+                .text
+                .as_ref()
+                .map_or("", |text| state.intern_text(text));
             result.extend(process_passthrough(
-                passthrough.text.unwrap_or_default(),
+                text,
                 &passthrough,
                 state,
                 SubstitutionPlan::only(&Substitution::Attributes),
@@ -1134,14 +1139,14 @@ fn expand_prepared_attribute<'a>(
         if value_cursor < range.start {
             result.push(InlineNode::Raw(Raw {
                 metadata: None,
-                content: state.intern_str(&value[value_cursor..range.start]),
+                content: state.intern_str(&value[value_cursor..range.start]).into(),
                 location: location.clone(),
                 subs: vec![Substitution::SpecialChars],
             }));
         }
         result.push(InlineNode::Raw(Raw {
             metadata: None,
-            content: state.intern_str(&value[range.clone()]),
+            content: state.intern_str(&value[range.clone()]).into(),
             location: location.clone(),
             subs: vec![Substitution::SpecialChars; fragment.special_chars],
         }));
@@ -1150,7 +1155,7 @@ fn expand_prepared_attribute<'a>(
     if value_cursor < value.len() {
         result.push(InlineNode::Raw(Raw {
             metadata: None,
-            content: state.intern_str(&value[value_cursor..]),
+            content: state.intern_str(&value[value_cursor..]).into(),
             location,
             subs: vec![Substitution::SpecialChars],
         }));
@@ -1179,7 +1184,7 @@ fn escaped_raw_attribute_reference<'a>(
         source_start,
         InlineNode::Raw(Raw {
             metadata: None,
-            content: state.intern_str(&literal),
+            content: state.intern_str(&literal).into(),
             location: raw_segment_location(raw, source_start, end, state),
             subs: raw.subs.clone(),
         }),
@@ -1197,7 +1202,7 @@ fn push_raw_segment<'a>(
     if start < end {
         result.push(InlineNode::Raw(Raw {
             metadata: None,
-            content: &raw.content[start..end],
+            content: crate::model::sub_text(&raw.content, start..end),
             location: raw_segment_location(raw, start, end, state),
             subs,
         }));
@@ -1225,7 +1230,7 @@ fn raw_segment_location(
 fn raw_source_start(raw: &Raw<'_>, state: &ParserState<'_>) -> Option<usize> {
     let end = state.source_step(raw.location.absolute_end, RoundDirection::Forward);
     let original = state.source_slice(raw.location.absolute_start..end)?;
-    let escapes = original.strip_suffix(raw.content)?;
+    let escapes = original.strip_suffix(&*raw.content)?;
     escapes
         .bytes()
         .all(|byte| byte == b'\\')
@@ -1249,17 +1254,18 @@ fn parse_raw_stage<'a>(
         return Vec::new();
     }
 
-    let Some((mut parsed, warnings)) = parse_raw_inlines(raw.content, plan, state, &[]) else {
+    let content = state.intern_text(&raw.content);
+    let Some((mut parsed, warnings)) = parse_raw_inlines(content, plan, state, &[]) else {
         return vec![InlineNode::Raw(raw)];
     };
     for node in &mut parsed {
-        convert_plain_to_raw_with_source(node, &raw.subs, Some(raw.content));
+        convert_plain_to_raw_with_source(node, &raw.subs, Some(content));
         map_stage_locations(node, &raw, state);
     }
     for mut warning in warnings {
         if let Some(source) = &mut warning.location {
             let end = step_char(
-                raw.content,
+                &raw.content,
                 source.location.absolute_end,
                 RoundDirection::Forward,
             );
@@ -1305,7 +1311,7 @@ fn parse_raw_inlines<'a>(
 
 fn map_stage_locations(node: &mut InlineNode<'_>, raw: &Raw<'_>, state: &ParserState<'_>) {
     super::location_walk::walk_inline_locations_mut(node, &mut |location| {
-        let end = step_char(raw.content, location.absolute_end, RoundDirection::Forward);
+        let end = step_char(&raw.content, location.absolute_end, RoundDirection::Forward);
         *location = raw_segment_location(raw, location.absolute_start, end, state);
     });
 }
@@ -1330,7 +1336,7 @@ fn parse_raw_fragments<'a>(
     }
     let text: String = fragments
         .iter()
-        .map(|fragment| fragment.as_raw().content)
+        .map(|fragment| &*fragment.as_raw().content)
         .collect();
     let text = state.intern_str(&text);
     let mut cursor = 0;
@@ -1423,7 +1429,7 @@ fn restore_fragment_substitutions<'a>(
                     original_start
                         ..step_char(text, raw.location.absolute_end, RoundDirection::Forward),
                 )
-                .and_then(|source| source.find(raw.content))
+                .and_then(|source| source.find(&*raw.content))
                 .map_or(original_start, |offset| original_start + offset);
             let end = start + raw.content.len();
             for (index, (span, fragment)) in fragments.iter().enumerate() {
@@ -1446,7 +1452,7 @@ fn restore_fragment_substitutions<'a>(
                     {
                         let text = Raw {
                             metadata: None,
-                            content: fragment.content,
+                            content: fragment.content.clone(),
                             location: Location {
                                 absolute_start: span.start,
                                 absolute_end: step_char(text, span.end, RoundDirection::Backward),
@@ -1459,7 +1465,10 @@ fn restore_fragment_substitutions<'a>(
                     } else {
                         result.push(InlineNode::Raw(Raw {
                             metadata: None,
-                            content: &raw.content[left - start..right - start],
+                            content: crate::model::sub_text(
+                                &raw.content,
+                                left - start..right - start,
+                            ),
                             location: Location {
                                 absolute_start: if left == start { original_start } else { left },
                                 absolute_end: step_char(text, right, RoundDirection::Backward),
@@ -1493,13 +1502,13 @@ fn convert_plain_to_raw_with_source(
         if let Some(source) = source {
             let start = plain.location.absolute_start;
             let end = start + plain.content.len();
-            if source.get(start..end) == Some(plain.content) {
+            if source.get(start..end) == Some(&plain.content) {
                 plain.location.absolute_end = step_char(source, end, RoundDirection::Backward);
             }
         }
         *node = InlineNode::Raw(Raw {
             metadata: None,
-            content: plain.content,
+            content: std::mem::take(&mut plain.content),
             location: plain.location.clone(),
             subs: subs.to_vec(),
         });
@@ -1607,7 +1616,7 @@ pub(super) fn parse_text_for_quotes_in<'a>(
         .any(|b| matches!(b, b'*' | b'_' | b'`' | b'#' | b'^' | b'~' | b'"' | b'\''))
     {
         return vec![InlineNode::Plain(Plain {
-            content,
+            content: content.into(),
             location: Location::default(),
             escaped: false,
         })];
@@ -1622,7 +1631,7 @@ pub(super) fn parse_text_for_quotes_in<'a>(
             "quotes-only PEG parse failed, falling back to plain text"
         );
         vec![InlineNode::Plain(Plain {
-            content,
+            content: content.into(),
             location: Location::default(),
             escaped: false,
         })]
@@ -1638,7 +1647,7 @@ fn plain_text_at<'a>(
 ) -> InlineNode<'a> {
     let start = base_location.absolute_start + offset;
     InlineNode::Plain(Plain {
-        content: text,
+        content: text.into(),
         location: state.create_block_location(start, start + text.len(), 0),
         escaped: false,
     })
@@ -1683,7 +1692,7 @@ pub(super) fn process_passthrough_placeholders<'a>(
             // Process the passthrough content using original string positions from passthrough.location
             if let Some(passthrough_content) = &passthrough.text {
                 let processed_nodes = process_passthrough(
-                    passthrough_content,
+                    state.intern_text(passthrough_content),
                     passthrough,
                     state,
                     processed.attribute_substitutions,
@@ -1740,10 +1749,11 @@ fn merge_adjacent_plain_text_nodes<'a>(
                         == current_plain.location.absolute_start =>
             {
                 // Merge current plain text with the last one
-                last_plain.content = state.intern_fmt(format_args!(
+                last_plain.content = (state.intern_fmt(format_args!(
                     "{}{}",
                     last_plain.content, current_plain.content
-                ));
+                )))
+                .into();
                 // Extend the location to cover both nodes
                 last_plain.location.absolute_end = current_plain.location.absolute_end;
                 last_plain.location.end = current_plain.location.end;

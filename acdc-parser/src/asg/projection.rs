@@ -131,7 +131,7 @@ pub(super) fn project_inlines(
         let projected = if let InlineNode::Verbatim(text) = value
             && settings.literal
         {
-            let mut result = literal(settings.text_name(), text.content);
+            let mut result = literal(settings.text_name(), &text.content);
             metadata::location(&mut result, &text.location, &at)
                 .map_err(|error| error.with_context("verbatim text", &text.location))?;
             Value::Object(result)
@@ -160,7 +160,7 @@ fn inline_value(
         InlineNode::Extension(_) => {
             return Err(unsupported(path, "inline macro requires conversion"));
         }
-        InlineNode::Plain(text) => literal(settings.text_name(), text.content),
+        InlineNode::Plain(text) => literal(settings.text_name(), &text.content),
         InlineNode::Verbatim(_) => {
             return Err(unsupported(
                 path,
@@ -302,14 +302,14 @@ fn project_header(header: &Header<'_>, profile: Profile) -> Result<Value, Error>
                     .iter()
                     .map(|author| {
                         let mut author_node = Map::from_iter([
-                            ("firstname".into(), author.first_name.into()),
-                            ("lastname".into(), author.last_name.into()),
-                            ("initials".into(), author.initials.into()),
+                            ("firstname".into(), author.first_name.clone().into()),
+                            ("lastname".into(), author.last_name.clone().into()),
+                            ("initials".into(), author.initials.clone().into()),
                         ]);
-                        if let Some(middle) = author.middle_name {
+                        if let Some(middle) = author.middle_name.as_deref() {
                             author_node.insert("middlename".into(), middle.into());
                         }
-                        if let Some(email) = author.email {
+                        if let Some(email) = author.email.as_deref() {
                             author_node.insert("address".into(), email.into());
                         }
                         Value::Object(author_node)
@@ -495,12 +495,12 @@ impl<'a, 'doc> Export<'a, 'doc> {
             Block::Paragraph(paragraph) => self.paragraph(paragraph, at, false)?,
             Block::Section(section) => self.section(section, at)?,
             Block::UnorderedList(list) => {
-                let mut result = self.list(&list.items, list.marker, "unordered", at)?;
+                let mut result = self.list(&list.items, &list.marker, "unordered", at)?;
                 self.block_metadata(&mut result, &list.metadata, Some(&list.title), at)?;
                 result
             }
             Block::OrderedList(list) => {
-                let mut result = self.list(&list.items, list.marker, "ordered", at)?;
+                let mut result = self.list(&list.items, &list.marker, "ordered", at)?;
                 self.block_metadata(&mut result, &list.metadata, Some(&list.title), at)?;
                 result
             }
@@ -681,11 +681,11 @@ impl<'a, 'doc> Export<'a, 'doc> {
         for (id, reference) in references {
             let at = pointer("/references", id);
             let target_id = if self.profile == Profile::Acdc {
-                reference.target
+                reference.target.clone()
             } else {
-                *id
+                id.clone()
             };
-            let target = self.targets.get(target_id).ok_or_else(|| {
+            let target = self.targets.get(&*target_id).ok_or_else(|| {
                 unsupported(&at, "reference data has no supported exported owner")
                     .with_context("reference", &reference.location)
             })?;
@@ -727,10 +727,10 @@ impl<'a, 'doc> Export<'a, 'doc> {
                 let owner = target
                     .owner
                     .as_ref()
-                    .or_else(|| owners.get(target_id))
+                    .or_else(|| owners.get(&*target_id))
                     .ok_or_else(|| unsupported(&at, "inline reference has no exported identity"))?;
                 registrations.insert(
-                    (*id).into(),
+                    (*id).clone().into(),
                     super::identities::registration(reference, owner, independent_label, &at)?,
                 );
             }
@@ -747,7 +747,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
             let at = pointer("/toc_entries", &index.to_string());
             let target = self
                 .targets
-                .get(entry.id)
+                .get(&*entry.id)
                 .and_then(|target| target.section)
                 .or_else(|| {
                     if !entry.id.is_empty() {
@@ -798,8 +798,8 @@ fn raw_literal(raw: &crate::Raw<'_>, path: &str) -> Result<Node, Error> {
         }
     }
     Ok(match raw.subs.as_slice() {
-        [] => literal("raw", raw.content),
-        [Substitution::SpecialChars] => literal("text", raw.content),
+        [] => literal("raw", &raw.content),
+        [Substitution::SpecialChars] => literal("text", &raw.content),
         _ => {
             return Err(unsupported(
                 &pointer(path, "substitutions"),
@@ -838,7 +838,7 @@ mod tests {
     fn unresolved_macro_and_callout_owners_are_rejected() {
         let pass = InlineNode::Passthrough(InlinePassthrough {
             attribute_fragments: Box::default(),
-            text: Some("literal"),
+            text: Some("literal".into()),
             substitutions: Vec::new(),
             location: Location::default(),
             kind: PassthroughKind::Macro,

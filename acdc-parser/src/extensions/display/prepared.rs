@@ -201,18 +201,16 @@ fn build_label<'a>(
 
 fn trim_caption(nodes: &mut Vec<InlineNode<'_>>) {
     while let Some(node) = nodes.last_mut() {
-        let text = if let InlineNode::Plain(text) = node {
-            let trimmed = text.content.trim_end();
-            text.replace_text(trimmed);
-            trimmed
+        let content = if let InlineNode::Plain(text) = node {
+            &mut text.content
         } else if let InlineNode::Raw(text) = node {
-            let trimmed = text.content.trim_end();
-            text.replace_text(trimmed);
-            trimmed
+            &mut text.content
         } else {
             break;
         };
-        if !text.is_empty() {
+        let length = content.trim_end().len();
+        *content = crate::model::sub_text(content, ..length);
+        if length > 0 {
             break;
         }
         nodes.pop();
@@ -225,7 +223,7 @@ fn repair(document: &mut Document<'_>) -> Result<(), Error> {
         .iter()
         .map(|(id, reference)| {
             (
-                *id,
+                id.clone(),
                 (reference.occurrence.clone(), reference.section.clone()),
             )
         })

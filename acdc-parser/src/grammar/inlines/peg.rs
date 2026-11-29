@@ -111,7 +111,7 @@ peg::parser! {
 
         rule escaped_passthrough_attributes() -> InlineNode<'input>
         = check_macros() check_passthrough_attributes() "\\" content:$(inline_attributes()) &attributed_passthrough_index(0) {
-            InlineNode::Plain(Plain { content, escaped: true, location: state.create_block_location(span_start, span_end, state.inline_ctx.offset) })
+            InlineNode::Plain(Plain { content: content.into(), escaped: true, location: state.create_block_location(span_start, span_end, state.inline_ctx.offset) })
         }
 
         rule attributed_passthrough_match()
@@ -128,7 +128,7 @@ peg::parser! {
             };
             Ok(InlineNode::Raw(Raw {
                 metadata: Some(Box::new(crate::InlineMetadata { roles, id })),
-                content: pass.text.unwrap_or_default(),
+                content: pass.text.clone().unwrap_or_default(),
                 subs: pass.substitutions.clone(),
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
             }))
@@ -178,7 +178,7 @@ peg::parser! {
         = check_macros() node:(
             "\\" &footnote_match() content:$("footnote:" id()? "[") {
                 InlineNode::Plain(Plain {
-                    content,
+                    content: content.into(),
                     location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                     escaped: false,
                 })
@@ -191,7 +191,7 @@ peg::parser! {
             &("\\"+ verbatim_link_match(true)) node:escaped_syntax() { node }
             / "\\" content:$(check_autolinks() inline_autolink_match(true)) {
                 InlineNode::Plain(Plain {
-                    content,
+                    content: content.into(),
                     location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                     escaped: false,
                 })
@@ -254,7 +254,7 @@ peg::parser! {
             [_]
         )+) {
             InlineNode::Plain(Plain {
-                content,
+                content: content.into(),
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                 escaped: false,
             })
@@ -320,7 +320,7 @@ peg::parser! {
         {
             tracing::debug!(input_len = content.len(), "Found quotes-only plain text inline");
             InlineNode::Plain(Plain {
-                content,
+                content: content.into(),
                 location: state.create_block_location(start_pos, end, state.inline_ctx.offset),
                 escaped: false,
             })
@@ -403,7 +403,7 @@ peg::parser! {
         rule escaped_superscript_subscript() -> InlineNode<'input>
         = check_catalog_escape() check_quotes() "\\" content:escaped_super_sub_pattern() {
             InlineNode::Plain(Plain {
-                content,
+                content: content.into(),
                 location: state.create_location(span_start + state.inline_ctx.offset, span_end + state.inline_ctx.offset),
                 escaped: true,
             })
@@ -424,7 +424,7 @@ peg::parser! {
             ));
             InlineNode::Raw(Raw {
                 metadata: None,
-                content: &content[escapes..],
+                content: std::borrow::Cow::Borrowed(&content[escapes..]),
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                 subs: vec![Substitution::SpecialChars],
             })
@@ -454,7 +454,7 @@ peg::parser! {
             };
             InlineNode::Raw(Raw {
                 metadata: None,
-                content: &content[escapes.min(content.len() - 1)..],
+                content: (&content[escapes.min(content.len() - 1)..]).into(),
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                 subs: vec![Substitution::SpecialChars],
             })
@@ -480,9 +480,9 @@ peg::parser! {
             // closing brace prevents URI recognition before attributes expand.
             InlineNode::Plain(Plain {
                 content: if escapes.len() == 1 && macro_token_allowed(state, span_start, 1) {
-                    content
+                    content.into()
                 } else {
-                    &state.input[span_start..span_end]
+                    std::borrow::Cow::Borrowed(&state.input[span_start..span_end])
                 },
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                 escaped: false,
@@ -490,7 +490,7 @@ peg::parser! {
         }
         / check_catalog_escape() "\\" content:escaped_content() {
             InlineNode::Plain(Plain {
-                content,
+                content: content.into(),
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                 escaped: false,
             })
@@ -584,7 +584,7 @@ peg::parser! {
                 vec![]
             } else if content_str.trim().is_empty() {
                 vec![InlineNode::Plain(Plain {
-                    content: content_str,
+                    content: content_str.into(),
                     location: state.create_block_location(content_start, end - 1, state.inline_ctx.offset),
                     escaped: false,
                 })]
@@ -606,7 +606,7 @@ peg::parser! {
                     registration_source(state, IndexTermSegment { text: content_str, start: content_start }).0
                 }),
                 registration_substitutions,
-                id,
+                id: id.map(Into::into),
                 content: Some(content.into()),
                 number: 0,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
@@ -620,7 +620,7 @@ peg::parser! {
                     Some(state.create_error_source_location(footnote.location.clone())),
                 ));
                 return Ok(InlineNode::Plain(Plain {
-                    content: state.intern_fmt(format_args!("[{id}]")),
+                    content: state.intern_fmt(format_args!("[{id}]")).into(),
                     location: footnote.location,
                     escaped: false,
                 }));
@@ -702,7 +702,7 @@ peg::parser! {
             let location = state.create_block_location(span_start, span_end, state.inline_ctx.offset);
             InlineNode::Passthrough(InlinePassthrough {
                 attribute_fragments: Box::default(),
-                text: Some(content),
+                text: Some(content.into()),
                 substitutions: substitutions.into_iter().filter_map(|s| parse_substitution(s.trim())).collect(),
                 location,
                 kind: PassthroughKind::Macro,
@@ -822,7 +822,7 @@ peg::parser! {
         rule escaped_index_prefix() -> InlineNode<'input>
         = escapes:$("\\"+) &index_term_concealed_content() "(" {
             InlineNode::Plain(Plain {
-                content: state.intern_fmt(format_args!("{}(", &escapes[..escapes.len() - 1])),
+                content: state.intern_fmt(format_args!("{}(", &escapes[..escapes.len() - 1])).into(),
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                 escaped: false,
             })
@@ -1021,8 +1021,8 @@ peg::parser! {
             Ok(InlineNode::Mailto(Box::new(Mailto {
                 text: text.into(),
                 tooltip,
-                subject,
-                body,
+                subject: subject.map(Into::into),
+                body: body.map(Into::into),
                 target: target_source,
                 metadata,
                 macro_attributes,
@@ -1245,7 +1245,7 @@ peg::parser! {
             };
 
             InlineNode::Stem(Stem {
-                content,
+                content: content.into(),
                 notation,
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
             })
@@ -1372,7 +1372,7 @@ peg::parser! {
         rule literal_link_target() -> InlineNode<'input>
         = content:$(literal_link_target_match()) {
             InlineNode::Plain(Plain {
-                content,
+                content: content.into(),
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                 escaped: false,
             })
@@ -1411,7 +1411,7 @@ peg::parser! {
                 };
                 xref.source_syntax = crate::model::XrefSourceSyntax::Shorthand;
             }
-            xref.target_is_local = xref.source_syntax.target_is_local(xref.target);
+            xref.target_is_local = xref.source_syntax.target_is_local(&xref.target);
             xref.xrefstyle = crate::XrefStyle::from_attribute(
                 state
                     .document_attributes
@@ -1475,7 +1475,7 @@ peg::parser! {
             if !state.options.compatibility_mode.legacy_controls_enabled(&state.document_attributes) {
                 xref.source_syntax = crate::model::XrefSourceSyntax::Macro;
             }
-            xref.target_is_local = xref.source_syntax.target_is_local(xref.target);
+            xref.target_is_local = xref.source_syntax.target_is_local(&xref.target);
             // A per-reference `xrefstyle=` wins over the document's, including
             // an unrecognized one, which Asciidoctor treats as `basic`.
             xref.xrefstyle = crate::XrefStyle::from_attribute(
@@ -1559,8 +1559,8 @@ peg::parser! {
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Bold,
                 content: content.into(),
-                role,
-                id,
+                role: role.map(Into::into),
+                id: id.map(Box::new),
                 form: FormattingForm::Unconstrained,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             }))
@@ -1688,8 +1688,8 @@ peg::parser! {
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Bold,
                 content: content.into(),
-                role,
-                id,
+                role: role.map(Into::into),
+                id: id.map(Box::new),
                 form: FormattingForm::Constrained,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             }))
@@ -1759,8 +1759,8 @@ peg::parser! {
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Italic,
                 content: content.into(),
-                role,
-                id,
+                role: role.map(Into::into),
+                id: id.map(Box::new),
                 form: FormattingForm::Constrained,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             }))
@@ -1805,8 +1805,8 @@ peg::parser! {
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Italic,
                 content: content.into(),
-                role,
-                id,
+                role: role.map(Into::into),
+                id: id.map(Box::new),
                 form: FormattingForm::Unconstrained,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             }))
@@ -1840,8 +1840,8 @@ peg::parser! {
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Monospace,
                 content: content.into(),
-                role,
-                id,
+                role: role.map(Into::into),
+                id: id.map(Box::new),
                 form: FormattingForm::Unconstrained,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             }))
@@ -1907,8 +1907,8 @@ peg::parser! {
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Monospace,
                 content: content.into(),
-                role,
-                id,
+                role: role.map(Into::into),
+                id: id.map(Box::new),
                 form: FormattingForm::Constrained,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             }))
@@ -1953,8 +1953,8 @@ peg::parser! {
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Highlight,
                 content: content.into(),
-                role,
-                id,
+                role: role.map(Into::into),
+                id: id.map(Box::new),
                 form: FormattingForm::Unconstrained,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             }))
@@ -2015,8 +2015,8 @@ peg::parser! {
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Highlight,
                 content: content.into(),
-                role,
-                id,
+                role: role.map(Into::into),
+                id: id.map(Box::new),
                 form: FormattingForm::Constrained,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             }))
@@ -2062,8 +2062,8 @@ peg::parser! {
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Superscript,
                 content: content.into(),
-                role,
-                id,
+                role: role.map(Into::into),
+                id: id.map(Box::new),
                 form: FormattingForm::Unconstrained,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             }))
@@ -2098,8 +2098,8 @@ peg::parser! {
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Subscript,
                 content: content.into(),
-                role,
-                id,
+                role: role.map(Into::into),
+                id: id.map(Box::new),
                 form: FormattingForm::Unconstrained,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             }))
@@ -2134,8 +2134,8 @@ peg::parser! {
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::DoubleQuoted,
                 content: content.into(),
-                role,
-                id,
+                role: role.map(Into::into),
+                id: id.map(Box::new),
                 form: FormattingForm::Unconstrained,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             }))
@@ -2170,8 +2170,8 @@ peg::parser! {
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::SingleQuoted,
                 content: content.into(),
-                role,
-                id,
+                role: role.map(Into::into),
+                id: id.map(Box::new),
                 form: FormattingForm::Unconstrained,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             }))
@@ -2217,7 +2217,7 @@ peg::parser! {
         rule escaped_anchor_macro() -> InlineNode<'input>
         = "\\" content:$(anchor_macro_pattern()) {
             InlineNode::Plain(Plain {
-                content,
+                content: content.into(),
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                 escaped: false,
             })
@@ -2286,7 +2286,7 @@ peg::parser! {
             let source = reftext.map(|(start, text)| crate::grammar::reference_text::capture_inline(state, text, start + state.inline_ctx.offset, true));
             let xreflabel = source.map(|id| crate::grammar::reference_text::resolve(state, id)).transpose().map_err(|_| "reference label")?;
             Ok(InlineNode::Anchor(Anchor {
-                id: substituted_id,
+                id: substituted_id.into(),
                 xreflabel,
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                 reftext_source: source,
@@ -2322,7 +2322,7 @@ peg::parser! {
                 Err("valid bibliography anchor")
             } else {
                 Ok(InlineNode::Plain(Plain {
-                    content: syntax,
+                    content: syntax.into(),
                     location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                     escaped: false,
                 }))
@@ -2386,7 +2386,7 @@ peg::parser! {
             // Note: Backslash escape stripping (e.g., \^ -> ^) is handled by the converter,
             // not here, so that verbatim contexts (like monospace) preserve backslashes.
             InlineNode::Plain(Plain {
-                content,
+                content: content.into(),
                 location: state.create_block_location(start_pos, end, state.inline_ctx.offset),
                 escaped: false,
             })
@@ -2680,7 +2680,7 @@ peg::parser! {
             = source:
         (
             p:passthrough_placeholder() {
-                Source::Name(p)
+                Source::name(p)
             }
             / u:url() {?
                 let interned = state.intern_cow(u);
@@ -2697,7 +2697,7 @@ peg::parser! {
             = source:
         (
             p:passthrough_placeholder() {
-                Source::Name(p)
+                Source::name(p)
             }
             / u:media_url() {?
                 let interned = state.intern_cow(u);

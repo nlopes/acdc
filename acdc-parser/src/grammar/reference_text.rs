@@ -26,7 +26,7 @@ pub(super) struct NaturalTargets<'a> {
 #[derive(Hash, Eq, PartialEq)]
 enum QuotePart<'a> {
     Text(Cow<'a, str>),
-    Open(char, Option<&'a str>, Option<&'a str>),
+    Open(char, Option<Cow<'a, str>>, Option<Cow<'a, str>>),
     Close,
 }
 
@@ -62,7 +62,7 @@ fn quote_parts<'a>(source: &'a str, nodes: &[InlineNode<'a>]) -> Option<Vec<Quot
             };
             let Some((marker, span)) = quoted else {
                 let text = if let InlineNode::Plain(plain) = node {
-                    plain.content
+                    plain.content.clone()
                 } else {
                     let span = node.location();
                     let end = super::utf8_utils::step_char(
@@ -70,19 +70,19 @@ fn quote_parts<'a>(source: &'a str, nodes: &[InlineNode<'a>]) -> Option<Vec<Quot
                         span.absolute_end,
                         super::utf8_utils::RoundDirection::Forward,
                     );
-                    source.get(span.absolute_start..end)?
+                    Cow::Borrowed(source.get(span.absolute_start..end)?)
                 };
                 if let Some(QuotePart::Text(previous)) = parts.last_mut() {
-                    previous.to_mut().push_str(text);
+                    previous.to_mut().push_str(&text);
                 } else {
-                    parts.push(QuotePart::Text(Cow::Borrowed(text)));
+                    parts.push(QuotePart::Text(text));
                 }
                 continue;
             };
             parts.push(QuotePart::Open(
                 marker,
-                span.role,
-                span.id.as_ref().map(|id| id.id),
+                span.role.clone(),
+                span.id.as_ref().map(|id| id.id.clone()),
             ));
             append(source, span.content.as_inlines(), parts)?;
             parts.push(QuotePart::Close);
@@ -357,7 +357,7 @@ pub(super) fn resolve_shared<'a>(
     } else {
         vec![InlineNode::Raw(Raw {
             metadata: None,
-            content: value.text,
+            content: value.text.into(),
             location: state.create_location(
                 value.source_map.map_position(0)?,
                 value.source_map.map_end_position(value.text.len() - 1)?,
@@ -422,12 +422,12 @@ fn restore_passthroughs<'a>(
     for (index, passthrough) in context.passthroughs.iter().enumerate() {
         let placeholder = format!("���{index}���");
         let replacement = if passthrough.kind == crate::PassthroughKind::AttributeRef {
-            passthrough.text.unwrap_or_default()
+            passthrough.text.as_deref().unwrap_or_default()
         } else {
             context
                 .source
                 .get(passthrough.location.absolute_start..passthrough.location.absolute_end)
-                .or(passthrough.text)
+                .or(passthrough.text.as_deref())
                 .unwrap_or_default()
         };
         for (start, _) in value.text.match_indices(&placeholder) {

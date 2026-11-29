@@ -106,7 +106,7 @@ impl<'tree, 'source> Planner<'tree, 'source, '_> {
                 && !plain.escaped
             {
                 let start = self.text.len();
-                self.text.push_str(plain.content);
+                self.text.push_str(&plain.content);
                 self.fragments.push(Fragment {
                     node: index,
                     range: start..self.text.len(),
@@ -140,15 +140,23 @@ impl<'tree, 'source> Planner<'tree, 'source, '_> {
             let edges = Edges {
                 start: self.at_start
                     && self.fragments.first().is_none_or(|fragment| {
-                        source_start(fragment.plain.content, &fragment.plain.location, self.state)
-                            .is_none_or(|start| !late_boundary(self.state, start))
+                        source_start(
+                            &fragment.plain.content,
+                            &fragment.plain.location,
+                            self.state,
+                        )
+                        .is_none_or(|start| !late_boundary(self.state, start))
                     }),
                 end: at_end
                     && self.fragments.last().is_none_or(|fragment| {
-                        source_start(fragment.plain.content, &fragment.plain.location, self.state)
-                            .is_none_or(|start| {
-                                !late_boundary(self.state, start + fragment.plain.content.len())
-                            })
+                        source_start(
+                            &fragment.plain.content,
+                            &fragment.plain.location,
+                            self.state,
+                        )
+                        .is_none_or(|start| {
+                            !late_boundary(self.state, start + fragment.plain.content.len())
+                        })
                     }),
             };
             let edits = replacements(
@@ -191,24 +199,27 @@ impl<'tree, 'source> Planner<'tree, 'source, '_> {
             return false;
         };
         covered.iter().all(|fragment| {
-            source_start(fragment.plain.content, &fragment.plain.location, self.state).is_none_or(
-                |start| {
-                    let local = intersection(&range, &fragment.range);
-                    structural_token_allowed(
-                        self.state,
-                        &Substitution::Replacements,
-                        start + local.start - fragment.range.start,
-                        local.len(),
-                    )
-                },
+            source_start(
+                &fragment.plain.content,
+                &fragment.plain.location,
+                self.state,
             )
+            .is_none_or(|start| {
+                let local = intersection(&range, &fragment.range);
+                structural_token_allowed(
+                    self.state,
+                    &Substitution::Replacements,
+                    start + local.start - fragment.range.start,
+                    local.len(),
+                )
+            })
         }) && !covered.windows(2).any(|pair| {
             let [left, right] = pair else {
                 return false;
             };
-            let left_end = source_start(left.plain.content, &left.plain.location, self.state)
+            let left_end = source_start(&left.plain.content, &left.plain.location, self.state)
                 .map(|start| start + left.plain.content.len());
-            let right_start = source_start(right.plain.content, &right.plain.location, self.state);
+            let right_start = source_start(&right.plain.content, &right.plain.location, self.state);
             self.state
                 .empty_attribute_offsets
                 .iter()
@@ -287,9 +298,9 @@ fn apply<'a>(
                 let mut resolved = Vec::new();
                 append_resolved(
                     &mut resolved,
-                    plain.content,
+                    state.intern_text(&plain.content),
                     &plain.location,
-                    source_start(plain.content, &plain.location, state),
+                    source_start(&plain.content, &plain.location, state),
                     edits,
                     None,
                     state,

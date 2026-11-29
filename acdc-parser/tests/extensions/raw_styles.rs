@@ -20,7 +20,7 @@ fn sketch() -> BlockStyle {
             assert_eq!(calls, 1);
             assert_eq!(block.context, RawBlockContext::Listing);
             assert_eq!(block.body, "  {label} *raw* <1>\n\nfootnote:[from body]\n");
-            assert_eq!(block.metadata.style, Some("sketch"));
+            assert_eq!(block.metadata.style, Some("sketch".into()));
             assert_eq!(
                 block.title.map(super::TitleSource::raw_source),
                 Some("{label} *sketch*")

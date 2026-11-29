@@ -51,7 +51,7 @@ fn caption_context_uses_the_current_form_and_style(
     .zip(expected)
     {
         let metadata = block.metadata_mut().ok_or("block with editable style")?;
-        metadata.style = style;
+        metadata.style = style.map(Into::into);
         let before = serde_json::to_value(&block)?;
         assert_eq!(
             CaptionKind::for_block(BlockRef::from(&block)),

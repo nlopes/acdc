@@ -24,7 +24,7 @@ pub const ICON_SIZES: &[&str] = &["1x", "2x", "3x", "4x", "5x", "lg", "fw"];
 #[non_exhaustive]
 pub struct InlinePassthrough<'a> {
     pub(crate) attribute_fragments: Box<[crate::model::AttributeInlineFragment]>,
-    pub(crate) text: Option<&'a str>,
+    pub(crate) text: Option<Cow<'a, str>>,
     pub(crate) substitutions: Vec<Substitution>,
     pub(crate) location: Location,
     pub(crate) kind: PassthroughKind,
@@ -34,7 +34,7 @@ impl<'a> InlinePassthrough<'a> {
     /// Construct a passthrough value without processing its text or substitutions.
     #[must_use]
     pub fn new(
-        text: Option<&'a str>,
+        text: Option<Cow<'a, str>>,
         substitutions: Vec<Substitution>,
         kind: PassthroughKind,
         location: Location,
@@ -48,10 +48,17 @@ impl<'a> InlinePassthrough<'a> {
         }
     }
 
-    /// Replace optional text without processing it or replaying earlier attribute values.
-    pub fn replace_text(&mut self, text: Option<&'a str>) -> Option<&'a str> {
+    /// Set the text without processing it or replaying earlier attribute values,
+    /// returning the previous text. Empty text stays present.
+    pub fn set_text(&mut self, text: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.attribute_fragments = Box::default();
-        std::mem::replace(&mut self.text, text)
+        self.text.replace(text.into())
+    }
+
+    /// Remove the text, leaving it absent.
+    pub fn take_text(&mut self) -> Option<Cow<'a, str>> {
+        self.attribute_fragments = Box::default();
+        self.text.take()
     }
 
     /// Replace the ordered substitutions without processing the text.
@@ -104,7 +111,7 @@ pub struct Footnote<'a> {
     pub(crate) definition_source: Option<&'a str>,
     /// Capture the body before later substitutions; consumed after source mapping.
     pub(crate) registration_substitutions: Option<crate::model::substitution::SubstitutionPlan>,
-    pub(crate) id: Option<&'a str>,
+    pub(crate) id: Option<Cow<'a, str>>,
     pub(crate) content: Option<Content<'a>>,
     pub(crate) number: u32,
     pub(crate) location: Location,
@@ -129,7 +136,7 @@ impl<'a> Footnote<'a> {
     /// Construct a reference without retaining a definition body.
     /// The key, number and location are preserved until explicit document repair.
     #[must_use]
-    pub fn reference(id: Option<&'a str>, number: u32, location: Location) -> Self {
+    pub fn reference(id: Option<Cow<'a, str>>, number: u32, location: Location) -> Self {
         Self {
             definition_source: None,
             registration_substitutions: None,
@@ -140,10 +147,17 @@ impl<'a> Footnote<'a> {
         }
     }
 
-    /// Replace the named key without registering a definition or resolving references.
-    pub fn replace_id(&mut self, id: Option<&'a str>) -> Option<&'a str> {
+    /// Set the named key without registering a definition or resolving references,
+    /// returning the previous key.
+    pub fn set_id(&mut self, id: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.clear_registration_source();
-        std::mem::replace(&mut self.id, id)
+        self.id.replace(id.into())
+    }
+
+    /// Remove the named key, making the footnote anonymous.
+    pub fn take_id(&mut self) -> Option<Cow<'a, str>> {
+        self.clear_registration_source();
+        self.id.take()
     }
 
     /// Replace prepared content without parsing it or updating registered definitions.
@@ -186,7 +200,7 @@ impl<'a> Footnote<'a> {
 #[non_exhaustive]
 pub struct FootnoteDefinition<'a> {
     pub(crate) registration_substitutions: Option<crate::model::substitution::SubstitutionPlan>,
-    pub(crate) id: Option<&'a str>,
+    pub(crate) id: Option<Cow<'a, str>>,
     pub(crate) content: Content<'a>,
     pub(crate) number: u32,
     pub(crate) location: Location,
@@ -206,9 +220,14 @@ impl<'a> FootnoteDefinition<'a> {
         }
     }
 
-    /// Replace the named key without changing tree occurrences.
-    pub fn replace_id(&mut self, id: Option<&'a str>) -> Option<&'a str> {
-        std::mem::replace(&mut self.id, id)
+    /// Set the named key without changing tree occurrences, returning the previous key.
+    pub fn set_id(&mut self, id: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+        self.id.replace(id.into())
+    }
+
+    /// Remove the named key, making the definition anonymous.
+    pub fn take_id(&mut self) -> Option<Cow<'a, str>> {
+        self.id.take()
     }
 
     /// Replace prepared content without parsing it or updating tree occurrences.
@@ -400,7 +419,7 @@ pub struct CrossReference<'a> {
     /// matching ID; references to fully included sources contain the fragment ID.
     /// An empty local target addresses the document top. Unresolved references
     /// retain their reference text or fragment ID.
-    pub(crate) target: &'a str,
+    pub(crate) target: Cow<'a, str>,
     /// Whether `target` addresses this document, even when its ID is missing.
     /// Set this together with `target` when changing a reference destination.
     pub(crate) target_is_local: bool,
@@ -423,10 +442,12 @@ impl<'a> CrossReference<'a> {
     /// to local targets; paths with extensions or schemes default to external.
     /// Use `set_target_is_local` for an ID that resembles a filename.
     #[must_use]
-    pub fn new(target: &'a str, location: Location) -> Self {
+    pub fn new(target: impl Into<Cow<'a, str>>, location: Location) -> Self {
+        let target = target.into();
+        let target_is_local = Self::is_local_target(&target);
         Self {
             target,
-            target_is_local: Self::is_local_target(target),
+            target_is_local,
             text: Vec::new().into(),
             location,
             xrefstyle: XrefStyle::Default,
@@ -525,7 +546,8 @@ impl<'a> CrossReference<'a> {
     }
 
     /// Append a prepared option name without interpreting or splitting it.
-    pub fn push_option(&mut self, option: &'a str) {
+    pub fn push_option(&mut self, option: impl Into<Cow<'a, str>>) {
+        let option = option.into();
         self.macro_attributes.options.push(option);
     }
 
@@ -564,7 +586,8 @@ impl<'a> CrossReference<'a> {
 
     /// Replace the effective destination, keeping its local/external classification.
     /// Use `set_target_is_local` to change that classification explicitly.
-    pub fn replace_target(&mut self, target: &'a str) -> &'a str {
+    pub fn replace_target(&mut self, target: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+        let target = target.into();
         self.resolve_natural_target = NaturalLookup::Disabled;
         self.source_syntax = XrefSourceSyntax::Literal;
         std::mem::replace(&mut self.target, target)
@@ -864,7 +887,7 @@ impl<'a> Autolink<'a> {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Stem<'a> {
-    pub(crate) content: &'a str,
+    pub(crate) content: Cow<'a, str>,
     pub(crate) notation: StemNotation,
     pub(crate) location: Location,
 }
@@ -872,7 +895,12 @@ pub struct Stem<'a> {
 impl<'a> Stem<'a> {
     /// Construct a protected formula without interpreting its text.
     #[must_use]
-    pub fn new(content: &'a str, notation: StemNotation, location: Location) -> Self {
+    pub fn new(
+        content: impl Into<Cow<'a, str>>,
+        notation: StemNotation,
+        location: Location,
+    ) -> Self {
+        let content = content.into();
         Self {
             content,
             notation,
@@ -881,7 +909,8 @@ impl<'a> Stem<'a> {
     }
 
     /// Replace formula text without changing its notation or source span.
-    pub fn replace_text(&mut self, content: &'a str) -> &'a str {
+    pub fn replace_text(&mut self, content: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+        let content = content.into();
         std::mem::replace(&mut self.content, content)
     }
 
@@ -1061,7 +1090,8 @@ impl<'a> IndexTerm<'a> {
     }
 
     /// Append a prepared option name without interpreting or splitting it.
-    pub fn push_option(&mut self, option: &'a str) {
+    pub fn push_option(&mut self, option: impl Into<Cow<'a, str>>) {
+        let option = option.into();
         self.macro_attributes.options.push(option);
     }
 
@@ -1280,7 +1310,7 @@ mod passthrough_edit_tests {
                 source: None,
             }]
             .into(),
-            text: Some("text"),
+            text: Some("text".into()),
             substitutions: vec![Substitution::Attributes],
             location: Location::default(),
             kind: PassthroughKind::AttributeRef,
@@ -1302,9 +1332,9 @@ mod passthrough_edit_tests {
     #[test]
     fn replacing_text_does_not_reuse_ranges_into_the_old_text() {
         let mut pass = expanded();
-        assert_eq!(pass.replace_text(Some("λ")), Some("text"));
+        assert_eq!(pass.set_text("λ"), Some("text".into()));
         assert!(pass.attribute_fragments.is_empty());
-        assert_eq!(pass.text, Some("λ"));
+        assert_eq!(pass.text, Some("λ".into()));
         assert_eq!(pass.substitutions, [Substitution::Attributes]);
     }
 
@@ -1316,7 +1346,7 @@ mod passthrough_edit_tests {
             [Substitution::Attributes]
         );
         assert!(pass.attribute_fragments.is_empty());
-        assert_eq!(pass.text, Some("text"));
+        assert_eq!(pass.text, Some("text".into()));
         let mut pass = expanded();
         assert_eq!(pass.take_substitutions(), [Substitution::Attributes]);
         assert!(pass.attribute_fragments.is_empty());
@@ -1324,7 +1354,7 @@ mod passthrough_edit_tests {
         let mut pass = expanded();
         pass.set_kind(PassthroughKind::Macro);
         assert!(pass.attribute_fragments.is_empty());
-        assert_eq!(pass.text, Some("text"));
+        assert_eq!(pass.text, Some("text".into()));
     }
 }
 
@@ -1364,7 +1394,7 @@ mod prepared_note_tests {
         assert!(note.definition_source.is_none());
         assert!(note.registration_substitutions.is_none());
         let mut note = pending();
-        note.replace_id(Some("new"));
+        note.set_id("new");
         assert!(note.definition_source.is_none());
         assert!(note.registration_substitutions.is_none());
     }

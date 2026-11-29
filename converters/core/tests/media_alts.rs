@@ -15,9 +15,9 @@ type TestError = Box<dyn std::error::Error>;
 #[test]
 fn image_and_icon_fallbacks_keep_distinct_target_policies() -> Result<(), TestError> {
     for (source, image, icon) in [
-        (Source::Name("heart"), "heart", "heart"),
-        (Source::Name("arrow_left"), "arrow left", "arrow left"),
-        (Source::Name("folder/name.svg"), "name", "folder/name.svg"),
+        (Source::name("heart"), "heart", "heart"),
+        (Source::name("arrow_left"), "arrow left", "arrow left"),
+        (Source::name("folder/name.svg"), "name", "folder/name.svg"),
         (
             Source::Path(PathBuf::from("images/my_photo.jpeg")),
             "my photo",
@@ -75,7 +75,7 @@ fn explicit_and_empty_alternatives_outlive_temporary_sources() -> Result<(), Tes
                 .as_ref()
                 .map_or_else(Content::default, |parsed| Content::from(parsed.content()));
             let target = String::from("fallback-name");
-            let source = Source::Name(&target);
+            let source = Source::name(target.as_str());
             (
                 media::image_alt(&source, Some(&alt)),
                 icon::alt(&source, Some(&alt)).into_owned(),
@@ -100,7 +100,7 @@ fn explicit_and_empty_alternatives_outlive_temporary_sources() -> Result<(), Tes
 fn owner_icon_fallback_borrows_the_name_beyond_the_source_wrapper() {
     let name = String::from("heart");
     let alt = {
-        let source = Source::Name(&name);
+        let source = Source::name(name.as_str());
         icon::alt(&source, None)
     };
     assert!(matches!(alt, Cow::Borrowed(_)));
@@ -110,7 +110,7 @@ fn owner_icon_fallback_borrows_the_name_beyond_the_source_wrapper() {
 #[test]
 fn typed_icon_alternatives_do_not_borrow_temporary_content() -> Result<(), TestError> {
     let name = String::from("heart");
-    let source = Source::Name(&name);
+    let source = Source::name(name.as_str());
     let target = SourceRef::from(&source);
     let fallback = icon::alt_from_content(target, None);
     assert!(matches!(fallback, Cow::Borrowed(_)));
@@ -128,7 +128,7 @@ fn typed_icon_alternatives_do_not_borrow_temporary_content() -> Result<(), TestE
 
 #[test]
 fn raw_alternatives_decode_only_unescaped_numeric_references() {
-    let source = Source::Name("fallback");
+    let source = Source::name("fallback");
     let target = SourceRef::from(&source);
     for (subs, expected) in [
         (vec![], "Bird &"),
@@ -181,7 +181,7 @@ fn image_alternatives_preserve_parser_selected_boundaries() -> Result<(), TestEr
         let tooltip_content = prepared.take_tooltip().ok_or("missing tooltip")?;
         let alt = &alt_content;
         let tooltip = &tooltip_content;
-        let source = prepared.replace_source(Source::Name(""));
+        let source = prepared.replace_source(Source::name(""));
         let expected = "© → --";
         assert_eq!(media::image_alt(&source, Some(alt)), expected);
         assert_eq!(
@@ -216,7 +216,7 @@ fn icon_alternatives_preserve_parser_selected_boundaries() -> Result<(), TestErr
         let mut prepared = icon.as_ref().clone();
         let alt_content = prepared.take_alt().ok_or("missing alt")?;
         let alt = &alt_content;
-        let source = prepared.replace_target(Source::Name(""));
+        let source = prepared.replace_target(Source::name(""));
         assert_eq!(
             acdc_converters_core::icon::alt(&source, Some(alt)),
             "© → --"

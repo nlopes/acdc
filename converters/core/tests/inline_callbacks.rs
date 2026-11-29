@@ -363,7 +363,10 @@ fn standalone_content_reads_preserve_source_spans_and_borrowed_text() -> Result<
                 if let (InlineKind::Plain(typed), InlineNode::Plain(owner)) = (typed.kind(), owner)
                 {
                     let mut copy = owner.clone();
-                    assert!(std::ptr::eq(typed.text(), copy.replace_text("")));
+                    assert!(std::ptr::eq(
+                        typed.text(),
+                        &raw const *copy.replace_text("")
+                    ));
                 }
             }
             assert_eq!(

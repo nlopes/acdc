@@ -65,7 +65,9 @@ fn empty_span_roles_preserve_generic_highlights_without_inventing_controls() -> 
             Vec::new(),
             Location::default(),
         );
-        span.replace_role(role);
+        if let Some(role) = role {
+            span.set_role(role);
+        }
         let content = Content::new(vec![InlineNode::Formatted(span)]);
         let value = extended(&content)?;
         assert_eq!(
@@ -115,7 +117,7 @@ fn nested_unsupported_values_still_report_their_own_path() -> Result<(), Error> 
         value.pointer("/blocks/0/inlines/0/tooltip/0/name"),
         Some(&json!("stem"))
     );
-    let mut link = Link::new(Source::Name("target"), Location::default());
+    let mut link = Link::new(Source::name("target"), Location::default());
     let invalid = acdc_parser::edit::CharacterReference::new(
         acdc_parser::CharacterReferenceKind::Numeric(0),
         Location::default(),
@@ -127,7 +129,7 @@ fn nested_unsupported_values_still_report_their_own_path() -> Result<(), Error> 
     assert!(
         matches!(extended(&Content::new(vec![InlineNode::Link(Box::new(link))])), Err(asg::Error::Unsupported{path,..}) if path == "/0/tooltip/0")
     );
-    let mut link = Link::new(Source::Name("target"), Location::default());
+    let mut link = Link::new(Source::name("target"), Location::default());
     link.set_attribute("literal".into(), "\"keep\"".to_owned().into())?;
     let value = extended(&Content::new(vec![InlineNode::Link(Box::new(link))]))?;
     assert_eq!(

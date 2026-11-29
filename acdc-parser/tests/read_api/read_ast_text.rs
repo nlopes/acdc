@@ -184,7 +184,7 @@ fn retained_pass_reads_preserve_content_and_empty_values(
             .is_none()
     );
     let mut absent = owner.clone();
-    absent.replace_text(None);
+    absent.take_text();
     absent.set_kind(PassthroughKind::AttributeRef);
     let substitutions = vec![
         Substitution::Replacements,

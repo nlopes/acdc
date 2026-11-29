@@ -216,7 +216,7 @@ fn split_heading_anchor<'a>(
         .map(|id| reference_text::resolve(state, id))
         .transpose()?;
     let anchor = Anchor {
-        id: found.id,
+        id: found.id.into(),
         xreflabel,
         location: state.create_location(start + found.span.start, start + found.span.end),
         reftext_source,

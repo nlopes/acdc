@@ -328,8 +328,8 @@ impl BlockCursor {
         let columns = settings
             .ncols
             .unwrap_or_else(|| inferred_columns(first, &settings.separator));
-        let header = !metadata.metadata.options.contains(&"noheader")
-            && (metadata.metadata.options.contains(&"header")
+        let header = !metadata.metadata.options.contains("noheader")
+            && (metadata.metadata.options.contains("header")
                 || implicit_header(&lines, &settings.separator));
         let separator = settings.separator.chars().next().unwrap_or('|');
         let mut reader = TableReader {

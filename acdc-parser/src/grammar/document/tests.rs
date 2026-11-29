@@ -258,7 +258,7 @@ v2.9, 01-09-2024: Fall incarnation
     assert_eq!(
         header.title.as_inlines()[0],
         InlineNode::Plain(Plain {
-            content: "Document Title",
+            content: "Document Title".into(),
             location: Location {
                 absolute_start: 34,
                 absolute_end: 47,
@@ -270,15 +270,18 @@ v2.9, 01-09-2024: Fall incarnation
     );
     assert_eq!(header.authors.len(), 2);
     assert_eq!(header.authors[0].first_name, "Lorn Kismet");
-    assert_eq!(header.authors[0].middle_name, Some("R."));
+    assert_eq!(header.authors[0].middle_name, Some("R.".into()));
     assert_eq!(header.authors[0].last_name, "Lee");
     assert_eq!(header.authors[0].initials, "LRL");
-    assert_eq!(header.authors[0].email, Some("kismet@asciidoctor.org"));
+    assert_eq!(
+        header.authors[0].email,
+        Some("kismet@asciidoctor.org".into())
+    );
     assert_eq!(header.authors[1].first_name, "Norberto");
-    assert_eq!(header.authors[1].middle_name, Some("M."));
+    assert_eq!(header.authors[1].middle_name, Some("M.".into()));
     assert_eq!(header.authors[1].last_name, "Lopes");
     assert_eq!(header.authors[1].initials, "NML");
-    assert_eq!(header.authors[1].email, Some("nlopesml@gmail.com"));
+    assert_eq!(header.authors[1].email, Some("nlopesml@gmail.com".into()));
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(
         state.document_attributes.text("revdate"),
@@ -315,15 +318,15 @@ fn test_authors() -> Result<(), Error> {
 
     assert_eq!(result.len(), 2);
     assert_eq!(result[0].first_name, "Lorn Kismet");
-    assert_eq!(result[0].middle_name, Some("R."));
+    assert_eq!(result[0].middle_name, Some("R.".into()));
     assert_eq!(result[0].last_name, "Lee");
     assert_eq!(result[0].initials, "LRL");
-    assert_eq!(result[0].email, Some("kismet@asciidoctor.org"));
+    assert_eq!(result[0].email, Some("kismet@asciidoctor.org".into()));
     assert_eq!(result[1].first_name, "Norberto");
-    assert_eq!(result[1].middle_name, Some("M."));
+    assert_eq!(result[1].middle_name, Some("M.".into()));
     assert_eq!(result[1].last_name, "Lopes");
     assert_eq!(result[1].initials, "NML");
-    assert_eq!(result[1].email, Some("nlopesml@gmail.com"));
+    assert_eq!(result[1].email, Some("nlopesml@gmail.com".into()));
     Ok(())
 }
 
@@ -334,10 +337,10 @@ fn test_author() -> Result<(), Error> {
     let mut state = ParserState::new_for_test(input);
     let result = document_parser::author(input, &mut state)?;
     assert_eq!(result.first_name, "Norberto");
-    assert_eq!(result.middle_name, Some("M."));
+    assert_eq!(result.middle_name, Some("M.".into()));
     assert_eq!(result.last_name, "Lopes supa dough");
     assert_eq!(result.initials, "NML");
-    assert_eq!(result.email, Some("nlopesml@gmail.com"));
+    assert_eq!(result.email, Some("nlopesml@gmail.com".into()));
     Ok(())
 }
 
@@ -374,7 +377,7 @@ fn test_compound_middle_name() -> Result<(), Error> {
     let mut state = ParserState::new_for_test(input);
     let result = document_parser::author(input, &mut state)?;
     assert_eq!(result.first_name, "First");
-    assert_eq!(result.middle_name, Some("Middle Name"));
+    assert_eq!(result.middle_name, Some("Middle Name".into()));
     assert_eq!(result.last_name, "Last");
     assert_eq!(result.initials, "FML");
     Ok(())
@@ -512,7 +515,7 @@ fn test_document_title() -> Result<(), Error> {
     assert_eq!(
         result.0.as_inlines()[0],
         InlineNode::Plain(Plain {
-            content: "Document Title",
+            content: "Document Title".into(),
             location: Location {
                 absolute_start: 2,
                 absolute_end: 15,
@@ -535,7 +538,7 @@ fn test_document_title_and_subtitle() -> Result<(), Error> {
         result,
         (
             TitleSlot::new(vec![InlineNode::Plain(Plain {
-                content: "Document Title",
+                content: "Document Title".into(),
                 location: Location {
                     absolute_start: 2,
                     absolute_end: 15,
@@ -545,7 +548,7 @@ fn test_document_title_and_subtitle() -> Result<(), Error> {
                 escaped: false,
             })]),
             Some(Content::new(vec![InlineNode::Plain(Plain {
-                content: "And a subtitle",
+                content: "And a subtitle".into(),
                 location: Location {
                     absolute_start: 18,
                     absolute_end: 31,
@@ -572,7 +575,7 @@ Lorn_Kismet R. Lee <kismet@asciidoctor.org>; Norberto M. Lopes <nlopesml@gmail.c
     assert_eq!(
         result.title.as_inlines()[0],
         InlineNode::Plain(Plain {
-            content: "Document Title",
+            content: "Document Title".into(),
             location: Location {
                 absolute_start: 2,
                 absolute_end: 15,
@@ -584,15 +587,18 @@ Lorn_Kismet R. Lee <kismet@asciidoctor.org>; Norberto M. Lopes <nlopesml@gmail.c
     );
     assert_eq!(result.authors.len(), 2);
     assert_eq!(result.authors[0].first_name, "Lorn Kismet");
-    assert_eq!(result.authors[0].middle_name, Some("R."));
+    assert_eq!(result.authors[0].middle_name, Some("R.".into()));
     assert_eq!(result.authors[0].last_name, "Lee");
     assert_eq!(result.authors[0].initials, "LRL");
-    assert_eq!(result.authors[0].email, Some("kismet@asciidoctor.org"));
+    assert_eq!(
+        result.authors[0].email,
+        Some("kismet@asciidoctor.org".into())
+    );
     assert_eq!(result.authors[1].first_name, "Norberto");
-    assert_eq!(result.authors[1].middle_name, Some("M."));
+    assert_eq!(result.authors[1].middle_name, Some("M.".into()));
     assert_eq!(result.authors[1].last_name, "Lopes");
     assert_eq!(result.authors[1].initials, "NML");
-    assert_eq!(result.authors[1].email, Some("nlopesml@gmail.com"));
+    assert_eq!(result.authors[1].email, Some("nlopesml@gmail.com".into()));
     Ok(())
 }
 
@@ -613,7 +619,7 @@ fn test_title_only_document_is_doctitle() -> Result<(), Error> {
     assert_eq!(
         header.title.as_inlines()[0],
         InlineNode::Plain(Plain {
-            content: "Doc Title",
+            content: "Doc Title".into(),
             location: Location {
                 absolute_start: 2,
                 absolute_end: 10,
@@ -653,7 +659,7 @@ fn test_document_empty_attribute_list_with_discrete() -> Result<(), Error> {
     let metadata = document_parser::attributes(input, &mut state)?.metadata;
     assert_eq!(metadata.id, None);
     // The `discrete` style is retained so a discrete heading renders it as a class.
-    assert_eq!(metadata.style, Some("discrete"));
+    assert_eq!(metadata.style, Some("discrete".into()));
     assert_eq!(metadata.roles.as_slice(), [] as [&str; 0]);
     assert_eq!(metadata.options.as_slice(), [] as [&str; 0]);
     Ok(())
@@ -668,7 +674,7 @@ fn test_document_attribute_with_id() -> Result<(), Error> {
     assert_eq!(
         metadata.id,
         Some(Anchor {
-            id: "my-id",
+            id: "my-id".into(),
             xreflabel: None,
             location: Location {
                 absolute_start: 4,
@@ -682,9 +688,9 @@ fn test_document_attribute_with_id() -> Result<(), Error> {
         })
     );
     assert_eq!(metadata.style, None);
-    assert!(metadata.roles.contains(&"admin"));
-    assert!(metadata.options.contains(&"read"));
-    assert!(metadata.options.contains(&"write"));
+    assert!(metadata.roles.contains("admin"));
+    assert!(metadata.options.contains("read"));
+    assert!(metadata.options.contains("write"));
     Ok(())
 }
 
@@ -697,7 +703,7 @@ fn test_document_attribute_with_id_mixed() -> Result<(), Error> {
     assert_eq!(
         metadata.id,
         Some(Anchor {
-            id: "myid",
+            id: "myid".into(),
             xreflabel: None,
             location: Location {
                 absolute_start: 8,
@@ -710,10 +716,10 @@ fn test_document_attribute_with_id_mixed() -> Result<(), Error> {
             bibliography: false,
         })
     );
-    assert_eq!(metadata.style, Some("astyle"));
-    assert!(metadata.roles.contains(&"admin"));
-    assert!(metadata.options.contains(&"read"));
-    assert!(metadata.options.contains(&"write"));
+    assert_eq!(metadata.style, Some("astyle".into()));
+    assert!(metadata.roles.contains("admin"));
+    assert!(metadata.options.contains("read"));
+    assert!(metadata.options.contains("write"));
     Ok(())
 }
 
@@ -726,7 +732,7 @@ fn test_document_attribute_with_id_mixed_with_quotes() -> Result<(), Error> {
     assert_eq!(
         metadata.id,
         Some(Anchor {
-            id: "myid",
+            id: "myid".into(),
             xreflabel: None,
             location: Location {
                 absolute_start: 8,
@@ -739,10 +745,10 @@ fn test_document_attribute_with_id_mixed_with_quotes() -> Result<(), Error> {
             bibliography: false,
         })
     );
-    assert_eq!(metadata.style, Some("astyle"));
-    assert!(metadata.roles.contains(&"admin"));
-    assert!(metadata.options.contains(&"read"));
-    assert!(metadata.options.contains(&"write"));
+    assert_eq!(metadata.style, Some("astyle".into()));
+    assert!(metadata.roles.contains("admin"));
+    assert!(metadata.options.contains("read"));
+    assert!(metadata.options.contains("write"));
     Ok(())
 }
 
@@ -755,7 +761,7 @@ fn test_shorthand_id_role_combined() -> Result<(), Error> {
     assert_eq!(
         metadata.id,
         Some(Anchor {
-            id: "bracket-id",
+            id: "bracket-id".into(),
             xreflabel: None,
             location: Location {
                 absolute_start: 2,
@@ -769,7 +775,7 @@ fn test_shorthand_id_role_combined() -> Result<(), Error> {
         })
     );
     assert_eq!(metadata.style, None);
-    assert!(metadata.roles.contains(&"some-role"));
+    assert!(metadata.roles.contains("some-role"));
     Ok(())
 }
 
@@ -782,7 +788,7 @@ fn test_shorthand_id_role_option_combined() -> Result<(), Error> {
     assert_eq!(
         metadata.id,
         Some(Anchor {
-            id: "my-id",
+            id: "my-id".into(),
             xreflabel: None,
             location: Location {
                 absolute_start: 2,
@@ -796,8 +802,8 @@ fn test_shorthand_id_role_option_combined() -> Result<(), Error> {
         })
     );
     assert_eq!(metadata.style, None);
-    assert!(metadata.roles.contains(&"my-role"));
-    assert!(metadata.options.contains(&"my-option"));
+    assert!(metadata.roles.contains("my-role"));
+    assert!(metadata.options.contains("my-option"));
     Ok(())
 }
 
@@ -807,10 +813,13 @@ fn test_shorthand_multiple_roles() -> Result<(), Error> {
     let input = "[#my-id.role-one.role-two]";
     let mut state = ParserState::new_for_test(input);
     let metadata = document_parser::attributes(input, &mut state)?.metadata;
-    assert_eq!(metadata.id.as_ref().map(|a| a.id), Some("my-id"));
+    assert_eq!(
+        metadata.id.as_ref().map(|a| a.id.clone()),
+        Some("my-id".into())
+    );
     assert_eq!(metadata.style, None);
-    assert!(metadata.roles.contains(&"role-one"));
-    assert!(metadata.roles.contains(&"role-two"));
+    assert!(metadata.roles.contains("role-one"));
+    assert!(metadata.roles.contains("role-two"));
     Ok(())
 }
 
@@ -820,9 +829,12 @@ fn test_shorthand_style_id_role() -> Result<(), Error> {
     let input = "[quote#my-id.my-role]";
     let mut state = ParserState::new_for_test(input);
     let metadata = document_parser::attributes(input, &mut state)?.metadata;
-    assert_eq!(metadata.id.as_ref().map(|a| a.id), Some("my-id"));
-    assert_eq!(metadata.style, Some("quote"));
-    assert!(metadata.roles.contains(&"my-role"));
+    assert_eq!(
+        metadata.id.as_ref().map(|a| a.id.clone()),
+        Some("my-id".into())
+    );
+    assert_eq!(metadata.style, Some("quote".into()));
+    assert!(metadata.roles.contains("my-role"));
     Ok(())
 }
 
@@ -834,8 +846,8 @@ fn test_shorthand_just_roles() -> Result<(), Error> {
     let metadata = document_parser::attributes(input, &mut state)?.metadata;
     assert_eq!(metadata.id, None);
     assert_eq!(metadata.style, None);
-    assert!(metadata.roles.contains(&"role-one"));
-    assert!(metadata.roles.contains(&"role-two"));
+    assert!(metadata.roles.contains("role-one"));
+    assert!(metadata.roles.contains("role-two"));
     Ok(())
 }
 
@@ -1378,11 +1390,11 @@ fn test_macro_attributes_allow_literal_special_chars() -> Result<(), Error> {
             .as_ref()
             .and_then(|content| content.as_inlines().first())
             .and_then(|node| if let InlineNode::Plain(text) = node {
-                Some(text.content)
+                Some(text.content.clone())
             } else {
                 None
             }),
-        Some("Diablo 4 picture of Lilith."),
+        Some("Diablo 4 picture of Lilith.".into()),
         "Trailing period should be preserved in alt text"
     );
 
@@ -1396,11 +1408,11 @@ fn test_macro_attributes_allow_literal_special_chars() -> Result<(), Error> {
             .as_ref()
             .and_then(|content| content.as_inlines().first())
             .and_then(|node| if let InlineNode::Plain(text) = node {
-                Some(text.content)
+                Some(text.content.clone())
             } else {
                 None
             }),
-        Some(".role"),
+        Some(".role".into()),
         ".role should be literal alt text, not a CSS class"
     );
     assert!(
@@ -1418,11 +1430,11 @@ fn test_macro_attributes_allow_literal_special_chars() -> Result<(), Error> {
             .as_ref()
             .and_then(|content| content.as_inlines().first())
             .and_then(|node| if let InlineNode::Plain(text) = node {
-                Some(text.content)
+                Some(text.content.clone())
             } else {
                 None
             }),
-        Some("Issue #42"),
+        Some("Issue #42".into()),
         "#42 should be preserved as literal text"
     );
     assert!(
@@ -1992,7 +2004,7 @@ fn list_principals_keep_plus_prefixed_text(
             let InlineNode::Plain(plain) = node else {
                 unreachable!("expected plain text, got {node:?}");
             };
-            plain.content
+            plain.content.clone()
         })
         .collect();
     assert_eq!(text, format!("Zoom In\n{line}"));
@@ -2119,7 +2131,7 @@ fn natural_title_cross_references_resolve_to_section_ids() -> Result<(), Error> 
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some(xref.target)
+                Some(xref.target.clone())
             })
         })
         .collect::<Vec<_>>();
@@ -2167,7 +2179,7 @@ fn natural_title_cross_references_resolve_to_discrete_heading_ids() -> Result<()
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some(xref.target)
+                Some(xref.target.clone())
             })
         })
         .collect::<Vec<_>>();
@@ -2306,7 +2318,7 @@ fn compat_mode_skips_natural_title_cross_reference_resolution() -> Result<(), Er
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some(xref.target)
+                Some(xref.target.clone())
             })
         })
         .collect::<Vec<_>>();
@@ -2346,7 +2358,7 @@ fn compat_mode_natural_reference_resolution_follows_source_position() -> Result<
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some(xref.target)
+                Some(xref.target.clone())
             })
         })
         .collect::<Vec<_>>();
@@ -2388,7 +2400,7 @@ fn interdocument_xref_macro_targets_are_not_naturally_resolved() -> Result<(), E
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some(xref.target)
+                Some(xref.target.clone())
             })
         })
         .collect::<Vec<_>>();
@@ -2420,7 +2432,7 @@ fn natural_title_cross_references_resolve_setext_section_ids() -> Result<(), Err
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some(xref.target)
+                Some(xref.target.clone())
             })
         })
         .collect::<Vec<_>>();
@@ -2445,7 +2457,7 @@ fn captioned_references_keep_source_order_xrefstyle_and_target_caption() -> Resu
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some((xref.target, xref.xrefstyle, xref.caption_label))
+                Some((&*xref.target, xref.xrefstyle, xref.caption_label))
             })
         })
         .collect::<Vec<_>>();

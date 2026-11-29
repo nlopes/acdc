@@ -186,7 +186,7 @@ impl<'doc> CommentRef<'doc> {
     /// Retained comment text, without inline parsing or whitespace normalization.
     #[must_use]
     pub fn text(self) -> &'doc str {
-        self.node.content
+        &self.node.content
     }
 }
 

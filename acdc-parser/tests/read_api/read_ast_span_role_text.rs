@@ -27,13 +27,15 @@ fn span_roles_read_as_tokens_with_optional_presence() {
                 Vec::new(),
                 Location::default(),
             );
-            owner.replace_role(role);
+            if let Some(role) = role {
+                owner.set_role(role);
+            }
             let span = FormattedRef::from(&owner);
             assert_eq!(span.kind(), kind);
             assert_eq!(span.roles().iter().collect::<Vec<_>>(), expected);
             assert_eq!(span.roles().is_present(), role.is_some());
             assert_eq!(span.attributes().contains("role"), role.is_some());
-            owner.replace_role(Some("updated\trole"));
+            owner.set_role("updated\trole");
             assert_eq!(
                 FormattedRef::from(&owner)
                     .roles()
@@ -55,7 +57,7 @@ fn role_tokens_borrow_the_owner_source_after_the_handle_is_dropped() {
             Vec::new(),
             Location::default(),
         );
-        span.replace_role(Some(&text));
+        span.set_role(text.as_str());
         span
     };
     let tokens = {

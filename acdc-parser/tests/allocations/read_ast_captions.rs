@@ -193,7 +193,7 @@ fn caption_reads_preserve_registered_snapshots_after_owner_edits() -> Result<(),
     );
     let mut references: std::collections::HashMap<_, _> = document.take_references().collect();
     references.insert(
-        "alias",
+        "alias".into(),
         references.get("figure").ok_or("alias target")?.clone(),
     );
     document.set_references(references);

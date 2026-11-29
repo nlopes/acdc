@@ -3370,7 +3370,7 @@ mod tests {
         let mut styled_paragraph = Paragraph::new(Vec::new(), Location::default());
         styled_paragraph.set_title(Some(title("Built source paragraph")));
         let mut metadata = styled_paragraph.take_metadata();
-        metadata.style = Some("source");
+        metadata.set_style("source");
         styled_paragraph.set_metadata(metadata)?;
 
         let mut document = Document::default();
@@ -3461,7 +3461,7 @@ mod tests {
         )?;
         let mut parsed_stored = acdc_parser::edit::Document::from(parsed.document());
         let parsed_blocks: Vec<_> = parsed_stored.take_blocks().collect();
-        let caller_built = Image::new(Source::Name("missing-two.svg"), Location::default())
+        let caller_built = Image::new(Source::name("missing-two.svg"), Location::default())
             .with_title(title("Caller-built figure"));
         let Some(parsed_figure) = parsed_blocks.first().cloned() else {
             return Err(IoError::other("expected a block image").into());

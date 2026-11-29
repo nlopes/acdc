@@ -62,7 +62,7 @@ fn leaf_inputs_can_be_dropped_before_the_visitor() -> Result<(), TestError> {
                 } else if let InlineNode::Footnote(note) = node {
                     // Caller-created footnotes can use IDs outside the source grammar.
                     let mut note = note.clone();
-                    note.replace_id(Some("temporary\"note"));
+                    note.set_id("temporary\"note");
                     visitor.render_footnote(&traversal, (&note).into(), &options)?;
                     macros += 1;
                 }
@@ -154,7 +154,11 @@ fn retained_pass_skips_absent_and_empty_text_but_propagates_write_errors() -> Re
     };
     for text in [None, Some("")] {
         let mut pass = pass.clone();
-        pass.replace_text(text);
+        if let Some(text) = text {
+            pass.set_text(text);
+        } else {
+            pass.take_text();
+        }
         visitor.render_pass((&pass).into())?;
     }
     assert!(matches!(
@@ -192,7 +196,7 @@ fn span_warning_order_and_inline_state_survive_a_write_error() -> Result<(), Tes
                     Vec::new(),
                     Location::default(),
                 );
-                span.replace_role(Some(&role));
+                span.set_role(role.as_str());
                 span
             });
             assert!(matches!(

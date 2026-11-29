@@ -96,7 +96,7 @@ pub struct BlockMetadata<'a> {
     #[serde(default, skip_serializing_if = "TokenAssignment::is_absent")]
     pub options: TokenAssignment<'a>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub style: Option<&'a str>,
+    pub style: Option<Cow<'a, str>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<Anchor<'a>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -244,23 +244,39 @@ impl<'a> BlockMetadata<'a> {
 
     /// Set prepared options, including an explicit empty assignment.
     #[must_use]
-    pub fn with_options(mut self, options: Vec<&'a str>) -> Self {
+    pub fn with_options(mut self, options: impl Into<TokenAssignment<'a>>) -> Self {
         self.options = options.into();
         self
     }
 
     /// Set prepared roles, including an explicit empty assignment.
     #[must_use]
-    pub fn with_roles(mut self, roles: Vec<&'a str>) -> Self {
+    pub fn with_roles(mut self, roles: impl Into<TokenAssignment<'a>>) -> Self {
         self.roles = roles.into();
         self
     }
 
     /// Set the style.
     #[must_use]
-    pub fn with_style(mut self, style: Option<&'a str>) -> Self {
-        self.style = style;
+    pub fn with_style(mut self, style: impl Into<Cow<'a, str>>) -> Self {
+        self.style = Some(style.into());
         self
+    }
+
+    /// The block style, such as `source` or `verse`.
+    #[must_use]
+    pub fn style(&self) -> Option<&str> {
+        self.style.as_deref()
+    }
+
+    /// Set the block style, returning the previous one.
+    pub fn set_style(&mut self, style: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+        self.style.replace(style.into())
+    }
+
+    /// Remove the block style, leaving it unset.
+    pub fn take_style(&mut self) -> Option<Cow<'a, str>> {
+        self.style.take()
     }
 
     /// Set the ID.
@@ -332,7 +348,7 @@ impl<'a> BlockMetadata<'a> {
 
     pub(crate) fn move_positional_attributes_to_attributes(&mut self) {
         let positional_attributes = std::mem::take(&mut self.positional_attributes);
-        if self.style != Some("source") {
+        if self.style.as_deref() != Some("source") {
             for attribute in &positional_attributes {
                 if !attribute.value.is_empty() {
                     self.attributes.insert_if_absent(
@@ -462,7 +478,7 @@ fn serialize_caption_content<S: serde::Serializer>(
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
 pub struct ElementId<'a> {
-    pub id: &'a str,
+    pub id: Cow<'a, str>,
     #[serde(skip_serializing_if = "Location::is_unknown")]
     pub location: Location,
 }
@@ -470,7 +486,8 @@ pub struct ElementId<'a> {
 impl<'a> ElementId<'a> {
     /// Create an ID at its source location.
     #[must_use]
-    pub fn new(id: &'a str, location: Location) -> Self {
+    pub fn new(id: impl Into<Cow<'a, str>>, location: Location) -> Self {
+        let id = id.into();
         Self { id, location }
     }
 }

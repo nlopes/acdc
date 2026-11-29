@@ -286,10 +286,10 @@ pub(super) struct FootnoteTracker<'a> {
     next_number: u32,
     // Ordinary documents need no shared counter allocation.
     shared_next_number: Option<Rc<Cell<u32>>>,
-    named_footnotes: HashMap<&'a str, NamedFootnote<'a>>,
+    named_footnotes: HashMap<Cow<'a, str>, NamedFootnote<'a>>,
     // Catalog names available to a host-owned inline edit. Authored definitions
     // in that edit still parse normally and can replace a removed definition.
-    retained_names: Option<Rc<HashMap<&'a str, u32>>>,
+    retained_names: Option<Rc<HashMap<Cow<'a, str>, u32>>>,
     /// Footnote numbers whose stored entry has already had its location/content
     /// finalized to document-absolute coordinates (see [`Self::finalize`]). The first
     /// occurrence of a number wins, so a later bare reference of a named footnote does
@@ -345,7 +345,7 @@ impl<'a> FootnoteTracker<'a> {
         self.next_number = next_number;
         let names: HashMap<_, _> = definitions
             .iter()
-            .filter_map(|note| Some((note.id?, note.number)))
+            .filter_map(|note| Some((note.id.clone()?, note.number)))
             .collect();
         self.retained_names = (!names.is_empty()).then(|| Rc::new(names));
     }
@@ -355,7 +355,7 @@ impl<'a> FootnoteTracker<'a> {
     /// when a repeated definition has different captured text.
     fn finalize(&mut self, footnote: &mut Footnote<'a>) -> Option<Location> {
         let conflict = footnote.definition_source.take().and_then(|body| {
-            let entry = self.named_footnotes.get_mut(footnote.id?)?;
+            let entry = self.named_footnotes.get_mut(footnote.id.as_deref()?)?;
             if let Some((original, location)) = &entry.definition {
                 (body != *original).then(|| location.clone())
             } else {
@@ -384,7 +384,7 @@ impl<'a> FootnoteTracker<'a> {
     /// Assign a number, reusing named definitions. Return false for an undefined reference.
     #[tracing::instrument(skip_all, fields(node_count = footnote.content.as_ref().map_or(0, crate::Content::len), named = footnote.id.is_some()))]
     pub(crate) fn push(&mut self, footnote: &mut Footnote<'a>) -> bool {
-        if let Some(id) = footnote.id
+        if let Some(id) = footnote.id.as_deref()
             && let Some(existing) = self.named_footnotes.get(id)
         {
             footnote.number = existing.number;
@@ -397,6 +397,7 @@ impl<'a> FootnoteTracker<'a> {
         if content.is_empty() {
             if let Some(number) = footnote
                 .id
+                .as_deref()
                 .and_then(|id| self.retained_names.as_ref()?.get(id))
             {
                 footnote.number = *number;
@@ -406,9 +407,9 @@ impl<'a> FootnoteTracker<'a> {
             return false;
         }
         footnote.number = self.next_number();
-        if let Some(id) = footnote.id {
+        if let Some(id) = &footnote.id {
             self.named_footnotes.insert(
-                id,
+                id.clone(),
                 NamedFootnote {
                     number: footnote.number,
                     definition: None,
@@ -417,7 +418,7 @@ impl<'a> FootnoteTracker<'a> {
         }
         self.footnotes.push(FootnoteDefinition {
             registration_substitutions: footnote.registration_substitutions,
-            id: footnote.id,
+            id: footnote.id.clone(),
             content: content.clone(),
             number: footnote.number,
             location: footnote.location.clone(),
@@ -447,11 +448,11 @@ impl<'a> ParserState<'a> {
     pub(crate) fn finalize_footnote(&self, footnote: &mut Footnote<'a>) {
         if self.scope == ParserScope::Document
             && let Some(first) = self.footnote_tracker.borrow_mut().finalize(footnote)
-            && let Some(id) = footnote.id
+            && let Some(id) = &footnote.id
         {
             self.add_warning(Warning::new(
                 WarningKind::ConflictingFootnote {
-                    id: id.to_owned(),
+                    id: id.to_string(),
                     first: Box::new(self.create_error_source_location(first)),
                 },
                 Some(self.create_error_source_location(footnote.location.clone())),
@@ -466,6 +467,17 @@ impl<'a> ParserState<'a> {
     /// resulting `InlineNode`s can be returned.
     pub(crate) fn intern_str(&self, s: &str) -> &'a str {
         self.arena.alloc_str(s)
+    }
+
+    /// Read owned-tree text with the arena lifetime.
+    ///
+    /// Parsed nodes hold borrowed text, which passes through without a copy.
+    /// Caller-supplied owned text is interned into the arena.
+    pub(crate) fn intern_text(&self, text: &Cow<'a, str>) -> &'a str {
+        match text {
+            Cow::Borrowed(text) => text,
+            Cow::Owned(text) => self.arena.alloc_str(text),
+        }
     }
 
     /// Promote a `Cow<'b, str>` to `&'a str`. `Owned` variants are interned

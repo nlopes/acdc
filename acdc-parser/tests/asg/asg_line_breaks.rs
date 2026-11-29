@@ -67,7 +67,7 @@ fn prepared_content_attributes_keep_breaks_without_markup_or_fake_locations() ->
         InlineNode::LineBreak(LineBreak::new(Location::default())),
         InlineNode::Plain(Plain::new("Right", Location::default())),
     ];
-    let mut image = InlineImage::new(Source::Name("bird.svg"), Location::default());
+    let mut image = InlineImage::new(Source::name("bird.svg"), Location::default());
     image.set_alt(Some(Content::new(nodes.clone())));
     image.set_tooltip(Some(Content::new(nodes.clone())));
     let paragraph = Paragraph::new(

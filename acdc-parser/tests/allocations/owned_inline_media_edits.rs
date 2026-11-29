@@ -1,13 +1,16 @@
 //! Prepared image and icon edits keep content separate from checked macro controls.
 
-use std::hint::black_box;
+use std::{borrow::Cow, hint::black_box};
 
 use acdc_parser::{
     AttributeValue, CompatibilityMode, ElementAttributes, Location, Options, Position,
     ast::{
         AttributeValueRef, BlockKind, ContentRef, IconRef, InlineImageRef, InlineKind, SourceKind,
     },
-    edit::{Content, ElementId, Icon, InlineImage, InlineMetadata, InlineNode, Plain, Source},
+    edit::{
+        Content, ElementId, Icon, InlineImage, InlineMetadata, InlineNode, Plain, Source,
+        TokenAssignment,
+    },
     parse,
 };
 use stats_alloc::Region;
@@ -34,7 +37,7 @@ fn media_labels_transfer_without_formatting_or_losing_empty_presence() -> Result
             let nodes = vec![plain(&source)];
             let pointer = nodes.as_ptr();
             let (alt, tooltip) = {
-                let mut node = $owner::new(Source::Name("target"), Location::default());
+                let mut node = $owner::new(Source::name("target"), Location::default());
                 assert!($read::from(&node).alt().is_none());
                 assert!($read::from(&node).tooltip().is_none());
                 node.set_alt(Some(Content::new(nodes)));
@@ -59,7 +62,7 @@ fn media_labels_transfer_without_formatting_or_losing_empty_presence() -> Result
 fn media_bulk_controls_are_checked_atomically_with_all_reserved_aliases() -> Result<(), Error> {
     macro_rules! check {
         ($owner:ident, $read:ident, $variant:ident, $replace:ident, $source:ident) => {
-            let mut node = $owner::new(Source::Name("target"), Location::default());
+            let mut node = $owner::new(Source::name("target"), Location::default());
             node.set_attribute("width".into(), AttributeValue::from("12"))?;
             node.set_alt(Some(Content::default()));
             node.set_tooltip(Some(Content::new(vec![plain("Tooltip")])));
@@ -126,13 +129,14 @@ fn media_option_and_metadata_transfers_keep_buffers_and_source_lifetimes() {
     let replacement = String::from("replacement");
     macro_rules! check {
         ($owner:ident, $read:ident, $variant:ident, $replace:ident, $source:ident) => {
-            let options = vec![source.as_str(), "", source.as_str()];
+            let options: Vec<Cow<'_, str>> =
+                vec![source.as_str().into(), "".into(), source.as_str().into()];
             let pointer = options.as_ptr();
-            let roles = vec![replacement.as_str()];
+            let roles: Vec<Cow<'_, str>> = vec![replacement.as_str().into()];
             let roles_pointer = roles.as_ptr();
             let (old, roles) = {
-                let mut node = $owner::new(Source::Name("target"), Location::default());
-                node.replace_options(options);
+                let mut node = $owner::new(Source::name("target"), Location::default());
+                node.replace_options(TokenAssignment::new(options));
                 let old = node.replace_options(vec![replacement.as_str()]);
                 node.push_option("");
                 assert_eq!(
@@ -141,7 +145,7 @@ fn media_option_and_metadata_transfers_keep_buffers_and_source_lifetimes() {
                 );
                 assert!($read::from(&node).options().is_empty());
                 let mut metadata = InlineMetadata::default();
-                metadata.roles = roles.into();
+                metadata.roles = TokenAssignment::new(roles);
                 node.set_metadata(metadata);
                 let copy = node.clone_metadata();
                 assert_eq!(
@@ -170,13 +174,13 @@ fn media_target_replacement_keeps_original_url_spelling_and_does_not_fetch() -> 
     macro_rules! check {
         ($owner:ident, $read:ident, $variant:ident, $replace:ident, $source:ident) => {
             let old = {
-                let mut node = $owner::new(Source::Name("old"), Location::default());
-                assert_eq!(node.$replace(Source::Url(url.clone())), Source::Name("old"));
+                let mut node = $owner::new(Source::name("old"), Location::default());
+                assert_eq!(node.$replace(Source::Url(url.clone())), Source::name("old"));
                 assert_eq!(
                     $read::from(&node).$source().kind(),
                     SourceKind::Url(source.as_str())
                 );
-                node.$replace(Source::Name("new"))
+                node.$replace(Source::name("new"))
             };
             assert_eq!(old, Source::Url(url.clone()));
             assert_eq!(old.to_string(), source);
@@ -192,7 +196,7 @@ fn media_location_edits_keep_id_and_content_locations() -> Result<(), Error> {
     let replacement = Location::point(Position::new(8, 9));
     macro_rules! check {
         ($owner:ident, $read:ident, $variant:ident, $replace:ident, $source:ident) => {
-            let mut node = $owner::new(Source::Name("target"), original.clone());
+            let mut node = $owner::new(Source::name("target"), original.clone());
             node.set_alt(Some(Content::new(vec![InlineNode::Plain(Plain::new(
                 "Alt",
                 original.clone(),
@@ -270,8 +274,8 @@ fn selected_media_copies_keep_native_json_and_do_not_register_edits(
 }
 
 fn selected_empty_named_media_copies_allocate_nothing() {
-    let image = InlineImage::new(Source::Name("image"), Location::default());
-    let icon = Icon::new(Source::Name("icon"), Location::default());
+    let image = InlineImage::new(Source::name("image"), Location::default());
+    let icon = Icon::new(Source::name("icon"), Location::default());
     let region = Region::new(ALLOCATOR);
     let copies = black_box((
         InlineImage::from(InlineImageRef::from(&image)),
@@ -292,7 +296,7 @@ fn scalar_control_transfers_keep_the_original_name_and_value_lifetimes() -> Resu
             attributes.set(name.as_str().into(), AttributeValue::from(source.as_str()));
             let pointer = std::ptr::from_ref(attributes.get(&name).ok_or("prepared control")?);
             let transferred = {
-                let mut node = $owner::new(Source::Name("target"), Location::default());
+                let mut node = $owner::new(Source::name("target"), Location::default());
                 node.set_attributes(attributes)?;
                 node.take_attributes()
             };

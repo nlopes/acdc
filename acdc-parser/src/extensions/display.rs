@@ -1,6 +1,7 @@
 //! Frozen selections and declarative inline display requests.
 
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     sync::Arc,
 };
@@ -81,7 +82,7 @@ impl DisplayRequest {
             .generated_displays
             .selection(target.selection)
             .ok_or_else(|| failure(origin, "display selection is absent"))?;
-        let mut xref = CrossReference::new(selection.id, origin.location.clone());
+        let mut xref = CrossReference::new(selection.id.clone(), origin.location.clone());
         xref.target_is_local = true;
         xref.generated_display = Some(Box::new(GeneratedDisplay {
             selection: Arc::clone(selection),
@@ -101,7 +102,7 @@ impl DisplayRequest {
 #[derive(Clone, Debug, PartialEq)]
 struct Selection<'a> {
     target: usize,
-    id: &'a str,
+    id: Cow<'a, str>,
     title: TitleSlot<'a>,
 }
 
@@ -115,7 +116,7 @@ pub(crate) struct GeneratedDisplay<'a> {
 
 #[derive(Clone, Debug, PartialEq)]
 struct ResolvedTarget<'a> {
-    id: &'a str,
+    id: Cow<'a, str>,
     caption: Option<Caption<'a>>,
     missing: bool,
 }
@@ -167,7 +168,8 @@ impl DocumentEditor<'_> {
                 .ok_or_else(|| failure(&origin, "target is absent"))?;
             let selected = Selection {
                 target: target.slot,
-                id: super::query::output_id(block)
+                id: super::query::output_id_text(block)
+                    .cloned()
                     .ok_or_else(|| failure(&origin, "output ID is absent"))?,
                 title: block.title().cloned().unwrap_or_default(),
             };
@@ -221,7 +223,7 @@ impl<'doc> GeneratedDisplayRef<'doc> {
             .resolved
             .as_ref()
             .filter(|target| !target.missing)
-            .map_or(self.0.selection.id, |target| target.id)
+            .map_or(&*self.0.selection.id, |target| &*target.id)
     }
     #[must_use]
     pub fn is_missing(self) -> bool {
@@ -292,7 +294,7 @@ impl ExtensionParseResult {
                     && let Some(target) = resolved.get(&display.selection.target)
                 {
                     active = true;
-                    xref.target = target.id;
+                    xref.target.clone_from(&target.id);
                     display.resolved = Some(target.clone());
                     if target.missing {
                         remapping.push((
@@ -343,7 +345,7 @@ fn resolve_targets<'a>(
         let found = path.and_then(|path| {
             let block = path.get(&document.blocks)?;
             Some(ResolvedTarget {
-                id: super::query::output_id(block)?,
+                id: super::query::output_id_text(block)?.clone(),
                 caption: block
                     .metadata()
                     .and_then(|metadata| metadata.caption.clone()),
@@ -361,7 +363,7 @@ fn resolve_targets<'a>(
                 id.push('_');
             }
             ResolvedTarget {
-                id: arena.alloc_str(&id),
+                id: Cow::Borrowed(arena.alloc_str(&id)),
                 caption: None,
                 missing: true,
             }

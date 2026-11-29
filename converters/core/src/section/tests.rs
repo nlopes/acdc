@@ -24,7 +24,7 @@ fn assert_detection(blocks: &[Block<'_>], expected: bool) {
 fn index_section() -> Result<Block<'static>, Error> {
     let mut section = Section::new(Content::default(), 1, Vec::new(), Location::default());
     let mut metadata = section.take_metadata();
-    metadata.style = SectionKind::Index.as_style();
+    metadata.style = SectionKind::Index.as_style().map(Into::into);
     section.set_metadata(metadata)?;
     Ok(Block::Section(section))
 }
@@ -137,7 +137,7 @@ fn index_detection_preserves_constructed_compound_and_list_boundaries() -> Resul
     section.set_blocks([]);
     assert_detection(&[Block::Section(section.clone())], false);
     let mut metadata = section.take_metadata();
-    metadata.style = Some("index");
+    metadata.set_style("index");
     section.set_metadata(metadata)?;
     assert_detection(&[Block::Section(section)], true);
 

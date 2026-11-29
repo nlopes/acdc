@@ -33,7 +33,10 @@ fn video_copies_preserve_parsed_values_and_allow_independent_edits(
         copy.source.to_string(),
         "RvRhUHTV_8k,_SvwdK_HibQ,SGqg_ZzThDU"
     );
-    assert_eq!(copy.metadata.id.as_ref().map(|id| id.id), Some("clip"));
+    assert_eq!(
+        copy.metadata.id.as_ref().map(|id| id.id.clone()),
+        Some("clip".into())
+    );
     assert_eq!(VideoRef::from(&copy).title(), video.title());
     assert_eq!(VideoRef::from(&copy).location(), video.location());
     copy.metadata.roles.push("copied");
@@ -42,7 +45,7 @@ fn video_copies_preserve_parsed_values_and_allow_independent_edits(
         .attributes
         .set("custom".into(), "changed".into());
     copy.title = TitleSlot::default();
-    copy.source = Source::Name("changed");
+    copy.source = Source::name("changed");
     assert!(!video.roles().contains("copied"));
     assert!(video.options().contains("loop"));
     assert_eq!(serde_json::to_value(parsed.document_storage())?, before);

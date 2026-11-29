@@ -190,7 +190,7 @@ mod tests {
     #[test]
     fn extract_link_macro_with_text() {
         let link = InlineNode::Link(Box::new(
-            Link::new(Source::Name("https://example.com"), Location::default())
+            Link::new(Source::name("https://example.com"), Location::default())
                 .with_text(vec![plain("Example")]),
         ));
         let title = [plain("See "), link];
@@ -200,7 +200,7 @@ mod tests {
     #[test]
     fn extract_link_macro_without_text() {
         let link = InlineNode::Link(Box::new(Link::new(
-            Source::Name("https://example.com"),
+            Source::name("https://example.com"),
             Location::default(),
         )));
         let title = [link];

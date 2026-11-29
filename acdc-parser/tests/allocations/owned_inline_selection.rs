@@ -71,11 +71,11 @@ fn macro_values(source: &str) -> Vec<InlineNode<'_>> {
     vec![
         InlineNode::Footnote(edit::Footnote::new(vec![plain(source)], 7, loc.clone())),
         InlineNode::Icon(Box::new(edit::Icon::new(
-            edit::Source::Name(source),
+            edit::Source::name(source),
             loc.clone(),
         ))),
         InlineNode::Image(Box::new(edit::InlineImage::new(
-            edit::Source::Name(source),
+            edit::Source::name(source),
             loc.clone(),
         ))),
         InlineNode::KeyboardShortcut(edit::KeyboardShortcut::new(
@@ -89,23 +89,23 @@ fn macro_values(source: &str) -> Vec<InlineNode<'_>> {
             loc.clone(),
         )),
         InlineNode::UrlMacro(Box::new(edit::UrlMacro::new(
-            edit::Source::Name(source),
+            edit::Source::name(source),
             loc.clone(),
         ))),
         InlineNode::Link(Box::new(edit::Link::new(
-            edit::Source::Name(source),
+            edit::Source::name(source),
             loc.clone(),
         ))),
         InlineNode::Mailto(Box::new(edit::Mailto::new(
-            edit::Source::Name(source),
+            edit::Source::name(source),
             loc.clone(),
         ))),
-        InlineNode::Autolink(edit::Autolink::new(edit::Source::Name(source), loc.clone())),
+        InlineNode::Autolink(edit::Autolink::new(edit::Source::name(source), loc.clone())),
         InlineNode::CrossReference(Box::new(
             edit::CrossReference::new(source, loc.clone()).with_text(vec![plain(source)]),
         )),
         InlineNode::Passthrough(edit::InlinePassthrough::new(
-            Some(source),
+            Some(source.into()),
             vec![parser::Substitution::Quotes],
             parser::PassthroughKind::Macro,
             loc.clone(),

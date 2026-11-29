@@ -117,7 +117,7 @@ impl<'a> InlinePreprocessorParserState<'a> {
         );
         self.passthroughs.borrow_mut().push(InlinePassthrough {
             attribute_fragments: Box::default(),
-            text: Some(source),
+            text: Some(source.into()),
             substitutions: vec![Substitution::SpecialChars],
             location,
             kind: PassthroughKind::Triple,
@@ -265,7 +265,7 @@ impl<'a> InlinePreprocessorParserState<'a> {
         );
         self.passthroughs.borrow_mut().push(InlinePassthrough {
             attribute_fragments: Box::default(),
-            text: Some(content),
+            text: Some(content.into()),
             substitutions,
             location,
             kind,
@@ -340,7 +340,7 @@ impl<'a> InlinePreprocessorParserState<'a> {
             let location = self.location_from_offsets(source_start + start, source_start + end + 1);
             self.passthroughs.borrow_mut().push(InlinePassthrough {
                 attribute_fragments: Box::default(),
-                text: Some(content),
+                text: Some(content.into()),
                 substitutions: vec![Substitution::SpecialChars],
                 location: location.clone(),
                 kind: PassthroughKind::Single,
@@ -450,7 +450,9 @@ impl<'a> InlinePreprocessorParserState<'a> {
             let absolute_end = location.absolute_end;
             self.passthroughs.borrow_mut().push(InlinePassthrough {
                 attribute_fragments: resolved.inline_fragments().into(),
-                text: Some(self.arena.alloc_str(value.as_ref())),
+                text: Some(std::borrow::Cow::Borrowed(
+                    self.arena.alloc_str(value.as_ref()),
+                )),
                 substitutions: Vec::new(),
                 location,
                 kind: PassthroughKind::AttributeRef,

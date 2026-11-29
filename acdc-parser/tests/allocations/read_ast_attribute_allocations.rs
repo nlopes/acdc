@@ -49,7 +49,7 @@ fn block_content_and_substitution_reads_do_not_allocate() -> Result<(), Box<dyn 
 
 fn direct_attribute_reads_do_not_allocate_for_owned_text_or_content()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut image = InlineImage::new(Source::Name("bird"), Location::default());
+    let mut image = InlineImage::new(Source::name("bird"), Location::default());
     image.set_attribute(
         String::from("custom").into(),
         String::from("\"owned text\"").into(),
@@ -98,7 +98,7 @@ fn span_attribute_reads_split_role_text_without_allocating() {
             ))],
             Location::default(),
         );
-        prepared_span.replace_role(Some("one\ttwo\u{2003}one"));
+        prepared_span.set_role("one\ttwo\u{2003}one");
         prepared_span.set_id(Some(acdc_parser::edit::ElementId::new(
             "span",
             Location::default(),
@@ -132,7 +132,7 @@ fn span_attribute_reads_split_role_text_without_allocating() {
 
 fn icon_reads_borrow_content_and_controls_without_allocating()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut icon = Icon::new(Source::Name("star"), Location::default());
+    let mut icon = Icon::new(Source::name("star"), Location::default());
     icon.set_attribute(String::from("custom").into(), String::from("owned").into())?;
     icon.set_attribute("size".into(), "2x".into())?;
     let mut icon_metadata = icon.take_metadata();
@@ -164,7 +164,7 @@ fn icon_reads_borrow_content_and_controls_without_allocating()
 }
 
 fn hyperlink_reads_do_not_allocate() -> Result<(), Box<dyn std::error::Error>> {
-    let mut link = acdc_parser::edit::Link::new(Source::Name("guide.adoc"), Location::default());
+    let mut link = acdc_parser::edit::Link::new(Source::name("guide.adoc"), Location::default());
     link.set_attribute(
         String::from("window").into(),
         String::from("reading").into(),
@@ -175,9 +175,9 @@ fn hyperlink_reads_do_not_allocate() -> Result<(), Box<dyn std::error::Error>> {
     link.push_option("first");
     link.set_tooltip(Some(Content::default()));
     let mut mail =
-        acdc_parser::edit::Mailto::new(Source::Name("mailto:a@example.org"), Location::default());
-    mail.replace_subject(Some("Hello & café"));
-    mail.replace_body(Some(""));
+        acdc_parser::edit::Mailto::new(Source::name("mailto:a@example.org"), Location::default());
+    mail.set_subject("Hello & café");
+    mail.set_body("");
     let region = Region::new(ALLOCATOR);
     let link = acdc_parser::ast::LinkRef::from(&link);
     black_box(link.target().kind());

@@ -4,6 +4,7 @@ mod author_attribute_repair;
 mod caption_repair;
 mod detached_edit_contract;
 mod footnote_rebuild;
+mod generated_text_edits;
 mod index_registration_edits;
 mod owned_body_edits;
 mod owned_boundary_edits;

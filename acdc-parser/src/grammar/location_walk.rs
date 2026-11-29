@@ -527,7 +527,9 @@ where
         // The formatted-text variants are distinct struct types, so each needs its own
         // arm (they can't share an or-pattern binding).
         match node {
-            InlineNode::Formatted(t) => self.formatting(&mut t.id, t.content.inlines_mut())?,
+            InlineNode::Formatted(t) => {
+                self.formatting(t.id.as_deref_mut(), t.content.inlines_mut())?;
+            }
             InlineNode::Footnote(f) => {
                 if self.footnote_bodies
                     && let Some(content) = &mut f.content
@@ -603,7 +605,7 @@ where
 
     fn formatting(
         &mut self,
-        id: &mut Option<crate::ElementId<'a>>,
+        id: Option<&mut crate::ElementId<'a>>,
         content: &mut [InlineNode<'a>],
     ) -> Result<(), E> {
         if let Some(id) = id {

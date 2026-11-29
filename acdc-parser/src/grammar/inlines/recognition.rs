@@ -350,9 +350,9 @@ pub(super) fn record_url_boundary(
         Some(InlineUrlBoundary::Protected(end))
     } else if *substitution == Substitution::Attributes {
         let text = if let InlineNode::Plain(text) = node {
-            Some(text.content)
+            Some(text.content.clone())
         } else if let InlineNode::Raw(text) = node {
-            Some(text.content)
+            Some(text.content.clone())
         } else {
             None
         };

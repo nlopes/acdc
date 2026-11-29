@@ -29,7 +29,7 @@ fn ordinary_runs_preserve_complete_and_incomplete_placeholders() {
 #[test]
 fn ordinary_runs_leave_profiled_attribute_effects_to_the_grammar() {
     let mut pass = InlinePassthrough::new(
-        Some("footnote:[note]"),
+        Some("footnote:[note]".into()),
         vec![Substitution::Macros],
         PassthroughKind::AttributeRef,
         Location::default(),

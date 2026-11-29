@@ -343,14 +343,14 @@ pub(super) fn build_delimited_block_with_parser<'input>(
 ) -> Result<Block<'input>, Error> {
     let close_delimiter_location = resolve_delimited_close(state, p)?;
     let resolved = DelimitedParams {
-        kind: p.kind.with_style(block_metadata.metadata.style),
+        kind: p.kind.with_style(block_metadata.metadata.style.as_deref()),
         ..*p
     };
     let p = &resolved;
     let shell = Delimited {
         metadata: block_metadata.metadata.clone(),
         body: (),
-        delimiter: p.open_delim,
+        delimiter: p.open_delim.into(),
         title: block_metadata.title.clone(),
         location: state.create_block_location(p.start, p.end, p.offset),
         open_delimiter_location: Some(state.create_location(
@@ -393,7 +393,7 @@ fn build_delimited_example<'input>(
         parser,
     )?;
     // An admonition style (NOTE/TIP/…) turns the example block into an admonition.
-    if let Some(style) = block_metadata.metadata.style
+    if let Some(style) = block_metadata.metadata.style.as_deref()
         && let Ok(variant) = style.parse::<AdmonitionVariant>()
     {
         shell.metadata.style = None;
@@ -412,7 +412,7 @@ fn comment_body<'input>(
     p: &DelimitedParams<'input>,
 ) -> Vec<InlineNode<'input>> {
     vec![InlineNode::Plain(Plain {
-        content: p.content,
+        content: p.content.into(),
         location: state.create_block_location(p.content_start, p.content_end, p.offset),
         escaped: false,
     })]
@@ -439,7 +439,7 @@ fn build_delimited_open<'input>(
     parser: &mut impl ContentParser<'input>,
 ) -> Result<Block<'input>, Error> {
     shell.metadata.move_positional_attributes_to_attributes();
-    if block_metadata.metadata.style == Some("comment") {
+    if block_metadata.metadata.style.as_deref() == Some("comment") {
         shell.metadata.style = None;
         let body = comment_body(state, p);
         return Ok(Block::DelimitedComment(DelimitedComment(
@@ -486,9 +486,12 @@ fn build_delimited_pass<'input>(
     p: &DelimitedParams<'input>,
 ) -> Block<'input> {
     let metadata = &mut shell.metadata;
-    if matches!(metadata.style, Some("stem" | "latexmath" | "asciimath")) {
+    if matches!(
+        metadata.style.as_deref(),
+        Some("stem" | "latexmath" | "asciimath")
+    ) {
         let notation = metadata.take_next_positional_attribute();
-        let notation = match metadata.style {
+        let notation = match metadata.style.as_deref() {
             Some("latexmath") => StemNotation::Latexmath,
             Some("asciimath") => StemNotation::Asciimath,
             _ => StemNotation::resolve(
@@ -525,9 +528,10 @@ fn build_delimited_pass<'input>(
         });
         metadata.move_positional_attributes_to_attributes();
         metadata.style = None;
-        Block::DelimitedStem(StemBlock(
-            shell.with_body(StemContent { content, notation }),
-        ))
+        Block::DelimitedStem(StemBlock(shell.with_body(StemContent {
+            content: content.into(),
+            notation,
+        })))
     } else {
         metadata.move_positional_attributes_to_attributes();
         let content_location =
@@ -535,7 +539,7 @@ fn build_delimited_pass<'input>(
         let content = super::super::passthrough_processing::process_block_passthrough(
             Raw {
                 metadata: None,
-                content: p.content,
+                content: p.content.into(),
                 location: content_location,
                 subs: Vec::new(),
             },
@@ -556,7 +560,7 @@ fn build_delimited_quote<'input>(
 ) -> Result<Block<'input>, Error> {
     shell.metadata.move_positional_attributes_to_attributes();
 
-    if shell.metadata.style == Some("verse") {
+    if shell.metadata.style.as_deref() == Some("verse") {
         let (inlines, _) = process_inlines(
             state,
             block_metadata,

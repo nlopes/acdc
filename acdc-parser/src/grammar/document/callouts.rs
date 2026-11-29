@@ -139,7 +139,7 @@ fn verbatim_without_callouts<'a>(
     content.push_str(text);
     (
         vec![InlineNode::Verbatim(Verbatim {
-            content: content.into_bump_str(),
+            content: content.into_bump_str().into(),
             location,
         })],
         Vec::new(),
@@ -177,7 +177,7 @@ impl<'a> VerbatimSegment<'a> {
         let source_end = std::mem::take(&mut self.source_end);
         let content = std::mem::replace(&mut self.content, BumpString::new_in(state.arena));
         Some(InlineNode::Verbatim(Verbatim {
-            content: content.into_bump_str(),
+            content: content.into_bump_str().into(),
             location: state.create_block_location(source_start, source_end, base_offset),
         }))
     }

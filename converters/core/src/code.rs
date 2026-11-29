@@ -30,7 +30,7 @@ impl SourceLineOptions {
     #[cfg(test)]
     fn resolve(metadata: &BlockMetadata<'_>, source: &str) -> Self {
         Self::resolve_values(
-            metadata.style == Some("source"),
+            metadata.style() == Some("source"),
             metadata.attributes.contains_key("linenums")
                 || (&metadata.options)
                     .into_iter()
@@ -188,7 +188,7 @@ fn update_highlighted_line(lines: &mut [bool], line: usize, exclude: bool) {
 #[cfg(test)]
 fn detect_language<'a, 'b: 'a>(metadata: &'a BlockMetadata<'b>) -> Option<&'a str> {
     language_for_style(
-        metadata.style.map(AttributeValueRef::Text),
+        metadata.style.as_deref().map(AttributeValueRef::Text),
         metadata
             .attributes
             .get("language")
@@ -262,7 +262,7 @@ mod tests {
             );
         }
         BlockMetadata::new()
-            .with_style(Some("source"))
+            .with_style("source")
             .with_attributes(values)
     }
 
@@ -295,7 +295,7 @@ mod tests {
     #[test]
     fn resolves_option_line_number_form() {
         let options = BlockMetadata::new()
-            .with_style(Some("source"))
+            .with_style("source")
             .with_options(vec!["linenums"]);
         assert_eq!(
             SourceLineOptions::resolve(&options, "source").line_number_start,

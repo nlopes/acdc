@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     sync::Arc,
 };
@@ -11,10 +12,10 @@ use crate::{
 };
 
 struct RebuiltReferences<'a> {
-    entries: HashMap<&'a str, ReferenceTarget<'a>>,
+    entries: HashMap<Cow<'a, str>, ReferenceTarget<'a>>,
     toc: Vec<TocEntry<'a>>,
     occurrences: Occurrences,
-    automatic: Vec<&'a str>,
+    automatic: Vec<Cow<'a, str>>,
     needs_document_top: bool,
     preserve_numbers: bool,
 }
@@ -36,7 +37,9 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
     }
 
     fn section(&mut self, section: &mut Section<'a>, record_toc: bool) -> Result<(), Self::Error> {
-        let id = Section::explicit_id(&section.metadata).or(section.id);
+        let id = Section::explicit_id(&section.metadata)
+            .or(section.id.as_ref())
+            .cloned();
         // A section parsed while `sectids` was unset has no ID and no target.
         let id = if id.is_none() && !section.id_settings.sectids {
             None
@@ -48,15 +51,15 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
         // Every section takes an occurrence, in the order `AssignSections` uses.
         let occurrence = self.occurrences.key(section);
         let label = reference_walk::metadata_xreflabel(&section.metadata);
-        if let Some(id) = id {
-            self.entries.entry(id).or_insert_with(|| {
+        if let Some(id) = &id {
+            self.entries.entry(id.clone()).or_insert_with(|| {
                 let mut location = section.location.clone();
                 location.end.clone_from(&section.heading_location.end);
                 location.absolute_end = section
                     .heading_location
                     .absolute_end
                     .max(location.absolute_start);
-                let mut reference = ReferenceTarget::new(id, location);
+                let mut reference = ReferenceTarget::new(id.clone(), location);
                 reference.occurrence = Some(occurrence.clone());
                 reference.title = Some(Content::new(section.title.clone().into_inlines()));
                 reference.xreflabel = displayed_reference_label(label);
@@ -86,9 +89,9 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
         if reference_walk::discrete_heading_anchor(self, heading)? {
             return Ok(());
         }
-        if let Some(id) = heading.id {
-            self.entries.entry(id).or_insert_with(|| {
-                let mut reference = ReferenceTarget::new(id, heading.location.clone());
+        if let Some(id) = &heading.id {
+            self.entries.entry(id.clone()).or_insert_with(|| {
+                let mut reference = ReferenceTarget::new(id.clone(), heading.location.clone());
                 reference.xreflabel = displayed_reference_label(
                     reference_walk::metadata_xreflabel(&heading.metadata),
                 );
@@ -108,21 +111,21 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
         caption: Option<Caption<'a>>,
     ) -> Result<(), Self::Error> {
         self.entries
-            .entry(anchor.id)
+            .entry(anchor.id.clone())
             .or_insert_with(|| ReferenceTarget::for_anchor(anchor, label, title, caption));
         Ok(())
     }
 
-    fn untitled(&mut self, id: &'a str, location: &Location) -> Result<(), Self::Error> {
+    fn untitled(&mut self, id: &Cow<'a, str>, location: &Location) -> Result<(), Self::Error> {
         self.entries
-            .entry(id)
-            .or_insert_with(|| ReferenceTarget::new(id, location.clone()));
+            .entry(id.clone())
+            .or_insert_with(|| ReferenceTarget::new(id.clone(), location.clone()));
         Ok(())
     }
 
     fn cross_reference(&mut self, reference: &CrossReference<'a>) -> Result<(), Self::Error> {
         if reference.text.is_empty() {
-            self.automatic.push(reference.target);
+            self.automatic.push(reference.target.clone());
         }
         self.needs_document_top |= reference.target.is_empty() && reference.target_is_local;
         Ok(())
@@ -160,7 +163,7 @@ impl<'a> ReferenceVisitor<'a> for AssignSections {
     fn section(&mut self, section: &mut Section<'a>, _record_toc: bool) -> Result<(), Self::Error> {
         section.occurrence = Some(self.occurrences.key(section));
         if let Some(id) = Section::explicit_id(&section.metadata) {
-            section.id = Some(id);
+            section.id = Some(id.clone());
             section.id_generated = false;
         }
         Ok(())
@@ -254,7 +257,7 @@ impl Document<'_> {
         if let Some(header) = &self.header {
             reference_walk::header(&mut rebuilt, header)?;
             if let Some(anchor) = header.metadata.heading_anchor()
-                && let Some(reference) = rebuilt.entries.get_mut(anchor.id)
+                && let Some(reference) = rebuilt.entries.get_mut(&*anchor.id)
             {
                 let prepared = document_reference(self)?;
                 reference.xreflabel = prepared.xreflabel;
@@ -263,31 +266,33 @@ impl Document<'_> {
         }
         reference_walk::blocks(&mut rebuilt, &mut self.blocks, true)?;
         if rebuilt.needs_document_top {
-            rebuilt.entries.insert("", document_reference(self)?);
+            rebuilt
+                .entries
+                .insert(Cow::Borrowed(""), document_reference(self)?);
         }
         for target in &rebuilt.automatic {
             let canonical = rebuilt
                 .entries
-                .get(target)
-                .map(|reference| reference.target)
+                .get(&**target)
+                .map(|reference| reference.target.clone())
                 .or_else(|| {
                     self.references
-                        .get(target)
+                        .get(&**target)
                         .filter(|reference| reference.target != *target)
-                        .map(|reference| reference.target)
+                        .map(|reference| reference.target.clone())
                 });
-            if let Some(reference) = canonical.and_then(|target| rebuilt.entries.get_mut(target))
+            if let Some(reference) = canonical.and_then(|target| rebuilt.entries.get_mut(&*target))
                 && reference.bibliography
             {
                 reference.automatic_citation = true;
             }
         }
-        for (&alias, reference) in &self.references {
-            if alias != reference.target
-                && !rebuilt.entries.contains_key(alias)
-                && let Some(canonical) = rebuilt.entries.get(reference.target).cloned()
+        for (alias, reference) in &self.references {
+            if *alias != reference.target
+                && !rebuilt.entries.contains_key(&**alias)
+                && let Some(canonical) = rebuilt.entries.get(&*reference.target).cloned()
             {
-                rebuilt.entries.insert(alias, canonical);
+                rebuilt.entries.insert(alias.clone(), canonical);
             }
         }
         reference_walk::blocks(

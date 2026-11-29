@@ -33,7 +33,7 @@ use super::{
 ///     match source {
 ///         Source::Path(path) => path.display().to_string(),
 ///         Source::Url(url) => url.to_string(),
-///         Source::Name(name) => (*name).to_string(),
+///         Source::Name(name) => name.to_string(),
 ///     }
 /// }
 /// ```
@@ -42,7 +42,7 @@ use super::{
 ///
 /// ```
 /// # use acdc_parser::edit::Source;
-/// # let source = Source::Name("example");
+/// # let source = Source::name("example");
 /// let source_str = source.to_string();
 /// ```
 ///
@@ -50,7 +50,7 @@ use super::{
 ///
 /// - `Path(PathBuf)` - Local filesystem path (e.g., `images/photo.png`)
 /// - `Url(SourceUrl)` - Remote URL, retaining its original spelling for display
-/// - `Name(&str)` - Simple identifier (e.g., icon names like `heart`, `github`)
+/// - `Name(Cow<str>)` - Simple identifier (e.g., icon names like `heart`, `github`)
 #[derive(Clone, Debug, PartialEq)]
 pub enum Source<'a> {
     /// A filesystem path (relative or absolute).
@@ -58,7 +58,7 @@ pub enum Source<'a> {
     /// A URL (http, https, ftp, etc.).
     Url(SourceUrl<'a>),
     /// A simple name (used for icon names, menu targets, etc.).
-    Name(&'a str),
+    Name(Cow<'a, str>),
 }
 
 /// A parsed URL that preserves the author's original input for display.
@@ -71,7 +71,7 @@ pub enum Source<'a> {
 #[derive(Clone, Debug)]
 pub struct SourceUrl<'a> {
     url: url::Url,
-    original: &'a str,
+    original: Cow<'a, str>,
 }
 
 impl<'a> SourceUrl<'a> {
@@ -80,13 +80,14 @@ impl<'a> SourceUrl<'a> {
     /// # Errors
     ///
     /// Returns an error if the input is not a valid URL.
-    pub fn new(original: &'a str) -> Result<Self, url::ParseError> {
-        let url = url::Url::parse(original)?;
+    pub fn new(original: impl Into<Cow<'a, str>>) -> Result<Self, url::ParseError> {
+        let original = original.into();
+        let url = url::Url::parse(&original)?;
         Ok(Self { url, original })
     }
 
     pub(crate) fn original(&self) -> &str {
-        self.original
+        &self.original
     }
 
     /// Get the underlying `url::Url`.
@@ -140,6 +141,13 @@ impl<'a> From<SourceUrl<'a>> for Source<'a> {
 }
 
 impl<'a> Source<'a> {
+    /// A simple name, such as an icon name or a menu target, without
+    /// classifying it as a path or URL.
+    #[must_use]
+    pub fn name(name: impl Into<Cow<'a, str>>) -> Self {
+        Self::Name(name.into())
+    }
+
     /// Construct a `Source` from a borrowed string, classifying it as either a
     /// URL or a filesystem path based on its scheme.
     ///
@@ -168,7 +176,7 @@ impl<'a> Source<'a> {
             Ok(Source::Path(std::path::PathBuf::from(value)))
         } else {
             // Contains special characters or spaces - treat as a name
-            Ok(Source::Name(value))
+            Ok(Source::name(value))
         }
     }
 }
@@ -528,7 +536,8 @@ impl<'a> InlineImage<'a> {
     }
 
     /// Append a prepared option name without interpreting or splitting it.
-    pub fn push_option(&mut self, option: &'a str) {
+    pub fn push_option(&mut self, option: impl Into<Cow<'a, str>>) {
+        let option = option.into();
         self.macro_attributes.options.push(option);
     }
 

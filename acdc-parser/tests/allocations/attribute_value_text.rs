@@ -27,7 +27,7 @@ fn all_value_kinds_keep_their_semantics_without_allocating() -> Result<(), Error
         },
         Location::default(),
     );
-    let mut image = InlineImage::new(Source::Name("bird"), Location::default());
+    let mut image = InlineImage::new(Source::name("bird"), Location::default());
     let mut metadata = image.take_metadata();
     metadata.roles = vec!["one", "two"].into();
     image.set_metadata(metadata);

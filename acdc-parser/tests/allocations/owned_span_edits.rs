@@ -49,7 +49,7 @@ fn all_concrete_span_copies_keep_both_forms_and_every_prepared_value() -> Result
                 vec![plain("λ *prepared*")],
                 Location::default(),
             );
-            original.replace_role(Some("one  two one"));
+            original.set_role("one  two one");
             original.set_id(Some(ElementId::new(
                 "span",
                 Location::point(Position::new(3, 4)),
@@ -110,19 +110,19 @@ fn span_role_transfers_keep_whitespace_duplicates_and_empty_presence() {
                 Vec::new(),
                 Location::default(),
             );
-            assert_eq!(span.replace_role(Some(&source)), None);
+            assert_eq!(span.set_role(source.as_str()), None);
             assert_eq!(
                 FormattedRef::from(&span).roles().iter().collect::<Vec<_>>(),
                 ["one\u{2003}two", "one"]
             );
-            let old = span.replace_role(Some(""));
+            let old = span.set_role("");
             assert!(FormattedRef::from(&span).roles().is_present());
             assert!(FormattedRef::from(&span).roles().is_empty());
-            assert_eq!(span.replace_role(None), Some(""));
+            assert_eq!(span.take_role(), Some("".into()));
             assert!(!FormattedRef::from(&span).roles().is_present());
             old
         };
-        assert_eq!(old, Some(source.as_str()));
+        assert_eq!(old, Some(source.as_str().into()));
     }
 }
 
@@ -167,11 +167,11 @@ fn span_copy_edits_do_not_change_original_children_identity_or_form() -> Result<
             vec![plain("original")],
             Location::default(),
         );
-        original.replace_role(Some("source"));
+        original.set_role("source");
         original.set_id(Some(ElementId::new("original", Location::default())));
         let mut copy = Formatted::from(FormattedRef::from(&original));
         copy.set_form(FormattingForm::Unconstrained);
-        copy.replace_role(Some("copy"));
+        copy.set_role("copy");
         copy.take_id();
         copy.take_content();
         copy.push_inline(plain("copy"));
@@ -210,9 +210,9 @@ fn highlight_marking_depends_on_identity_presence_even_when_empty() {
         Location::default(),
     );
     assert!(FormattedRef::from(&span).is_marked());
-    span.replace_role(Some(""));
+    span.set_role("");
     assert!(!FormattedRef::from(&span).is_marked());
-    span.replace_role(None);
+    span.take_role();
     assert!(FormattedRef::from(&span).is_marked());
     span.set_id(Some(ElementId::new("", Location::default())));
     assert!(!FormattedRef::from(&span).is_marked());
@@ -245,7 +245,7 @@ fn selected_span_copies_keep_native_json() -> Result<(), Error> {
             vec![plain("λ *prepared*")],
             Location::default(),
         );
-        original.replace_role(Some(""));
+        original.set_role("");
         original.set_id(Some(ElementId::new("span", Location::default())));
         let copy = Formatted::from(FormattedRef::from(&original));
         assert_eq!(

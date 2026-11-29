@@ -77,7 +77,7 @@ fn catalog_reads_match_registered_values_and_preserve_json(
         assert_eq!(entries.len(), owner.toc_entries.len());
         assert_eq!(
             entries.next_back().map(TocEntryRef::id),
-            owner.toc_entries.last().map(|entry| entry.id)
+            owner.toc_entries.last().map(|entry| &*entry.id)
         );
         for (entry, original) in doc.toc_entries().zip(&owner.toc_entries) {
             assert_eq!(entry.id(), original.id);
@@ -153,7 +153,14 @@ fn catalog_snapshots_preserve_registered_state_without_refreshing(
             );
         }
         let mut entries: Vec<_> = doc.toc_entries().map(TocEntry::from).collect();
-        assert_eq!(references, original.references);
+        assert_eq!(
+            references,
+            original
+                .references
+                .iter()
+                .map(|(id, reference)| (&**id, reference.clone()))
+                .collect()
+        );
         assert_eq!(entries, original.toc_entries);
         let original_references = original.references.clone();
         let original_entries = original.toc_entries.clone();

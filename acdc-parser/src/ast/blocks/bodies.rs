@@ -89,7 +89,7 @@ macro_rules! delimited_source {
                 /// The retained delimiter; empty for a form without one.
                 #[must_use]
                 pub fn delimiter(self) -> &'doc str {
-                    self.node.delimiter
+                    &self.node.delimiter
                 }
 
                 /// The opening delimiter's source span, if retained.
@@ -171,7 +171,7 @@ impl<'doc> StemBlockRef<'doc> {
     /// The formula text, without rendering.
     #[must_use]
     pub fn text(self) -> &'doc str {
-        self.body.content
+        &self.body.content
     }
 
     /// The formula's resolved notation.

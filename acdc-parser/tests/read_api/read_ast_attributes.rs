@@ -156,7 +156,7 @@ fn scalar_values_and_owned_names_are_read_without_cloning_or_stripping_quotes() 
 
 #[test]
 fn image_fields_keep_absent_empty_and_contextual_names_distinct() -> Result<(), Error> {
-    let mut inline = InlineImage::new(Source::Name("bird"), Location::default());
+    let mut inline = InlineImage::new(Source::name("bird"), Location::default());
     assert!(InlineImageRef::from(&inline).attributes().is_empty());
     inline.set_tooltip(Some(Content::default()));
     let mut inline_metadata = inline.take_metadata();
@@ -202,7 +202,7 @@ fn handles_and_iterators_support_shared_reads_after_temporary_handles() {
     handle::<AttributesRef<'_>>();
     handle::<AttributeValueRef<'_>>();
     handle::<TokensRef<'_>>();
-    let mut image = InlineImage::new(Source::Name("bird"), Location::default());
+    let mut image = InlineImage::new(Source::name("bird"), Location::default());
     let mut image_metadata = image.take_metadata();
     image_metadata.roles = vec!["one", "two"].into();
     image.set_metadata(image_metadata);

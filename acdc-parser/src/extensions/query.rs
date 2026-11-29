@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     num::NonZeroU32,
 };
@@ -51,17 +52,21 @@ impl BlockContext {
     fn of(block: &Block<'_>) -> Self {
         match block {
             Block::Section(_) => Self::Section,
-            Block::Paragraph(block) => Self::styled(block.metadata.style, Self::Paragraph),
+            Block::Paragraph(block) => {
+                Self::styled(block.metadata.style.as_deref(), Self::Paragraph)
+            }
             Block::DelimitedExample(_) => Self::Example,
-            Block::DelimitedOpen(block) => Self::styled(block.0.metadata.style, Self::Open),
+            Block::DelimitedOpen(block) => {
+                Self::styled(block.0.metadata.style.as_deref(), Self::Open)
+            }
             Block::DelimitedSidebar(_) => Self::Sidebar,
             Block::DelimitedQuote(_) => Self::Quote,
             Block::DelimitedVerse(_) => Self::Verse,
-            Block::DelimitedListing(block) => match block.0.metadata.style {
+            Block::DelimitedListing(block) => match block.0.metadata.style.as_deref() {
                 Some("literal") => Self::Literal,
                 _ => Self::Listing,
             },
-            Block::DelimitedLiteral(block) => match block.0.metadata.style {
+            Block::DelimitedLiteral(block) => match block.0.metadata.style.as_deref() {
                 Some("listing" | "source") => Self::Listing,
                 _ => Self::Literal,
             },
@@ -174,11 +179,11 @@ impl TargetIndex {
         let names: HashMap<_, _> = document
             .references
             .iter()
-            .filter_map(|(id, reference)| Some((*id, reference.section.as_ref()?.name)))
+            .filter_map(|(id, reference)| Some((id.clone(), reference.section.as_ref()?.name)))
             .collect();
         crate::grammar::walk_document_inline_nodes_mut(document, &mut |inline| {
             if let InlineNode::CrossReference(xref) = inline {
-                xref.refresh_signifier(names.get(xref.target).copied());
+                xref.refresh_signifier(names.get(&*xref.target).copied());
             }
         });
     }
@@ -472,11 +477,15 @@ impl<'doc> BlockView<'doc> {
     }
 }
 
-pub(super) fn output_id<'a>(block: &Block<'a>) -> Option<&'a str> {
+pub(super) fn output_id<'b>(block: &'b Block<'_>) -> Option<&'b str> {
+    output_id_text(block).map(|id| &**id)
+}
+
+pub(super) fn output_id_text<'b, 'a>(block: &'b Block<'a>) -> Option<&'b Cow<'a, str>> {
     let id = if let Block::Section(section) = block {
-        crate::Section::explicit_id(&section.metadata).or(section.id)
+        crate::Section::explicit_id(&section.metadata).or(section.id.as_ref())
     } else {
-        block.anchor().map(|anchor| anchor.id)
+        block.anchor().map(|anchor| &anchor.id)
     };
     id.filter(|id| !id.is_empty())
 }

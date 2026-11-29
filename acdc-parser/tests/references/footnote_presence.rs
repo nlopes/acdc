@@ -8,7 +8,7 @@ type Error = Box<dyn std::error::Error>;
 
 #[test]
 fn references_and_empty_definitions_have_distinct_content_and_json() -> Result<(), Error> {
-    let reference = Footnote::reference(Some("key"), 7, Location::default());
+    let reference = Footnote::reference(Some("key".into()), 7, Location::default());
     let empty = Footnote::new(Vec::new(), 7, Location::default());
     assert!(FootnoteRef::from(&reference).content().is_none());
     assert!(
@@ -56,7 +56,7 @@ fn body_transfers_preserve_presence_and_the_original_buffer() -> Result<(), Erro
 fn canonical_definitions_always_have_a_body_and_transfer_independently() -> Result<(), Error> {
     let source = String::from("body");
     let mut definition = FootnoteDefinition::new(Vec::new(), 3, Location::default());
-    definition.replace_id(Some(&source));
+    definition.set_id(source.as_str());
     definition.push_inline(InlineNode::Plain(Plain::new(&source, Location::default())));
     let read = FootnoteDefinitionRef::from(&definition);
     let mut copy = FootnoteDefinition::from(read);

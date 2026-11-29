@@ -1,5 +1,7 @@
 //! Anchor and reference types for `AsciiDoc` documents.
 
+use std::borrow::Cow;
+
 use std::{
     hash::{Hash, Hasher},
     sync::Arc,
@@ -80,7 +82,7 @@ pub(crate) enum DocumentReferenceLabel {
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Anchor<'a> {
-    pub(crate) id: &'a str,
+    pub(crate) id: Cow<'a, str>,
     pub(crate) xreflabel: Option<Content<'a>>,
     pub(crate) location: Location,
     // Key into parser-owned input, cleared before returning the AST.
@@ -123,7 +125,8 @@ impl<'a> Anchor<'a> {
 
     /// Create a new anchor with the given ID and location.
     #[must_use]
-    pub fn new(id: &'a str, location: Location) -> Self {
+    pub fn new(id: impl Into<Cow<'a, str>>, location: Location) -> Self {
+        let id = id.into();
         Self {
             id,
             xreflabel: None,
@@ -142,7 +145,8 @@ impl<'a> Anchor<'a> {
     }
 
     /// Replace the ID without renaming document catalog entries or xref targets.
-    pub fn replace_id(&mut self, id: &'a str) -> &'a str {
+    pub fn replace_id(&mut self, id: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+        let id = id.into();
         std::mem::replace(&mut self.id, id)
     }
 
@@ -217,7 +221,7 @@ impl<'a> Anchor<'a> {
 pub struct TocEntry<'a> {
     pub(crate) occurrence: Option<SectionOccurrence>,
     /// Unique identifier for this section (used for anchor links)
-    pub(crate) id: &'a str,
+    pub(crate) id: Cow<'a, str>,
     /// Title of the section
     pub(crate) title: TitleSlot<'a>,
     /// Section level (1 for top-level, 2 for subsection, etc.)
@@ -234,7 +238,7 @@ pub struct TocEntry<'a> {
 
 impl<'a> TocEntry<'a> {
     pub(crate) fn for_section(
-        id: &'a str,
+        id: impl Into<Cow<'a, str>>,
         title: TitleSlot<'a>,
         level: u8,
         xreflabel: Option<Content<'a>>,
@@ -243,7 +247,7 @@ impl<'a> TocEntry<'a> {
     ) -> Self {
         Self {
             occurrence: None,
-            id,
+            id: id.into(),
             title,
             level,
             xreflabel,
@@ -327,7 +331,7 @@ pub(crate) struct SectionReference {
 pub struct ReferenceTarget<'a> {
     pub(crate) occurrence: Option<SectionOccurrence>,
     pub(crate) document_label: Option<DocumentReferenceLabel>,
-    pub(crate) target: &'a str,
+    pub(crate) target: Cow<'a, str>,
     /// Optional prepared cross-reference label from target metadata or document
     /// `reftext`.
     /// When set, it is the reference text; otherwise converters
@@ -419,7 +423,7 @@ impl<'a> ReferenceTarget<'a> {
                     anchor.location.clone(),
                 )));
         }
-        let mut reference = Self::new(anchor.id, anchor.location.clone());
+        let mut reference = Self::new(anchor.id.clone(), anchor.location.clone());
         reference.xreflabel = xreflabel;
         reference.title = title.map(|title| Content::new(title.into_inlines()));
         reference.caption = caption;
@@ -429,7 +433,8 @@ impl<'a> ReferenceTarget<'a> {
 
     /// Construct a registered target without display content or derived classifications.
     #[must_use]
-    pub fn new(target: &'a str, location: Location) -> Self {
+    pub fn new(target: impl Into<Cow<'a, str>>, location: Location) -> Self {
+        let target = target.into();
         Self {
             occurrence: None,
             document_label: None,
@@ -445,7 +450,8 @@ impl<'a> ReferenceTarget<'a> {
     }
 
     /// Replace the canonical target without renaming lookup keys or editing its owner.
-    pub fn replace_target(&mut self, target: &'a str) -> &'a str {
+    pub fn replace_target(&mut self, target: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+        let target = target.into();
         std::mem::replace(&mut self.target, target)
     }
 
@@ -491,7 +497,13 @@ impl<'a> ReferenceTarget<'a> {
 impl<'a> TocEntry<'a> {
     /// Construct a normal prepared TOC entry without a reference label or assigned number.
     #[must_use]
-    pub fn new(id: &'a str, title: impl Into<Content<'a>>, level: u8, location: Location) -> Self {
+    pub fn new(
+        id: impl Into<Cow<'a, str>>,
+        title: impl Into<Content<'a>>,
+        level: u8,
+        location: Location,
+    ) -> Self {
+        let id = id.into();
         Self::for_section(
             id,
             TitleSlot::from(Some(title.into())),
@@ -503,7 +515,8 @@ impl<'a> TocEntry<'a> {
     }
 
     /// Replace the ID without renaming reference-map keys or editing a heading.
-    pub fn replace_id(&mut self, id: &'a str) -> &'a str {
+    pub fn replace_id(&mut self, id: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+        let id = id.into();
         std::mem::replace(&mut self.id, id)
     }
 

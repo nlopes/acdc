@@ -53,8 +53,8 @@ fn ingest_author_attribute<'a>(
     {
         if let Some(first) = header.authors.first_mut() {
             let email = attrs.text("email");
-            if first.email != email {
-                first.email = email.map(|value| &*arena.alloc_str(value));
+            if first.email != email.map(Into::into) {
+                first.email = email.map(|value| &*arena.alloc_str(value)).map(Into::into);
             }
         }
         return false;
@@ -81,11 +81,11 @@ fn ingest_author_attribute<'a>(
     let mut authors: Vec<Author<'a>> = parsed
         .into_iter()
         .map(|a| Author {
-            first_name: arena.alloc_str(a.first_name),
-            middle_name: a.middle_name.map(|m| &*arena.alloc_str(m)),
-            last_name: arena.alloc_str(a.last_name),
-            initials: arena.alloc_str(a.initials),
-            email: a.email.map(|e| &*arena.alloc_str(e)),
+            first_name: std::borrow::Cow::Borrowed(arena.alloc_str(&a.first_name)),
+            middle_name: a.middle_name.map(|m| &*arena.alloc_str(&m)).map(Into::into),
+            last_name: std::borrow::Cow::Borrowed(arena.alloc_str(&a.last_name)),
+            initials: std::borrow::Cow::Borrowed(arena.alloc_str(&a.initials)),
+            email: a.email.map(|e| &*arena.alloc_str(&e)).map(Into::into),
         })
         .collect();
 
@@ -93,7 +93,7 @@ fn ingest_author_attribute<'a>(
         && first.email.is_none()
         && let Some(email) = attrs.text("email")
     {
-        first.email = Some(arena.alloc_str(email));
+        first.email = Some(std::borrow::Cow::Borrowed(arena.alloc_str(email)));
     }
     header.authors = authors;
     true

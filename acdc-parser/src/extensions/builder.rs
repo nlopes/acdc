@@ -216,7 +216,7 @@ impl BlockBuilder {
         for warning in prepared.warnings {
             state.add_warning(warning);
         }
-        if let Some(kind) = self.caption_kind(metadata.style) {
+        if let Some(kind) = self.caption_kind(metadata.style.as_deref()) {
             metadata.caption = Some(Caption::resolve(
                 &metadata,
                 extension
@@ -255,11 +255,11 @@ impl BlockBuilder {
         mut inline: impl FnMut(InlineSpec) -> Result<Vec<InlineNode<'a>>, crate::Error>,
     ) -> Result<Block<'a>, crate::Error> {
         if let Some(id) = self.id {
-            metadata.id = Some(Anchor::new(arena.alloc_str(&id), location.clone()));
+            metadata.id = Some(Anchor::new(&*arena.alloc_str(&id), location.clone()));
         }
         let plain = |text: &str| {
             vec![InlineNode::Plain(Plain {
-                content: arena.alloc_str(text),
+                content: std::borrow::Cow::Borrowed(arena.alloc_str(text)),
                 location: location.clone(),
                 escaped: true,
             })]
@@ -321,12 +321,12 @@ fn build_list<'a>(
     Block::UnorderedList(UnorderedList {
         title,
         metadata,
-        marker: "*",
+        marker: "*".into(),
         items: items
             .into_iter()
             .map(|principal| ListItem {
                 level: 1,
-                marker: "*",
+                marker: "*".into(),
                 checked: None,
                 principal: principal.into(),
                 blocks: Vec::new(),
@@ -346,7 +346,10 @@ fn build_verbatim<'a>(
     title: TitleSlot<'a>,
 ) -> Block<'a> {
     let text = arena.alloc_str(text);
-    let nodes = vec![InlineNode::Verbatim(Verbatim::new(text, location.clone()))];
+    let nodes = vec![InlineNode::Verbatim(Verbatim::new(
+        &*text,
+        location.clone(),
+    ))];
     let mut block = Delimited::new(
         crate::Content::new(nodes),
         if listing { "----" } else { "...." },

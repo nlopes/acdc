@@ -4,10 +4,10 @@ use super::{WordContext, has_candidate, source_start, structural_token_allowed};
 
 pub(super) fn needs_resolution(node: &InlineNode<'_>, ordinary: bool) -> bool {
     if let InlineNode::Plain(text) = node {
-        return ordinary && !text.escaped && has_candidate(text.content);
+        return ordinary && !text.escaped && has_candidate(&text.content);
     }
     if let InlineNode::Raw(raw) = node {
-        return raw.subs.contains(&Substitution::Replacements) && needs_context(raw.content);
+        return raw.subs.contains(&Substitution::Replacements) && needs_context(&raw.content);
     }
     if let InlineNode::IndexTerm(term) = node {
         return matches!(&term.kind, IndexTermKind::Flow(nodes) if nodes.as_inlines().iter().any(|node| needs_resolution(node, ordinary)));
@@ -17,10 +17,10 @@ pub(super) fn needs_resolution(node: &InlineNode<'_>, ordinary: bool) -> bool {
 
 pub(super) fn needs_word_context(node: &InlineNode<'_>) -> bool {
     if let InlineNode::Plain(text) = node {
-        return !text.escaped && needs_context(text.content);
+        return !text.escaped && needs_context(&text.content);
     }
     if let InlineNode::Raw(raw) = node {
-        return raw.subs.contains(&Substitution::Replacements) && needs_context(raw.content);
+        return raw.subs.contains(&Substitution::Replacements) && needs_context(&raw.content);
     }
     if let InlineNode::IndexTerm(term) = node {
         return matches!(&term.kind, IndexTermKind::Flow(nodes) if nodes.as_inlines().iter().any(needs_word_context));
@@ -75,10 +75,10 @@ impl Edge {
 fn edge(node: &InlineNode<'_>, first: bool, state: &ParserState<'_>) -> Edge {
     match node {
         InlineNode::Extension(call) => {
-            text_edge(call.literal.content, &call.literal.location, first, state)
+            text_edge(&call.literal.content, &call.literal.location, first, state)
         }
-        InlineNode::Plain(text) => text_edge(text.content, &text.location, first, state),
-        InlineNode::Raw(raw) => text_edge(raw.content, &raw.location, first, state),
+        InlineNode::Plain(text) => text_edge(&text.content, &text.location, first, state),
+        InlineNode::Raw(raw) => text_edge(&raw.content, &raw.location, first, state),
         InlineNode::Symbol(symbol) => {
             let text = symbol.kind.text();
             let character = if first {

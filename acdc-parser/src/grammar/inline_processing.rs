@@ -364,7 +364,7 @@ fn inline_context(
     rules.set(InlineRules::AUTOLINKS, autolinks);
     rules.set(
         InlineRules::PRESERVE_BLANK_LINES,
-        block_metadata.metadata.style == Some("verse")
+        block_metadata.metadata.style.as_deref() == Some("verse")
             || rules.contains(InlineRules::PRESERVE_BLANK_LINES),
     );
     rules.set(
@@ -409,7 +409,7 @@ fn parse_processed_inlines<'a>(
             .is_some_and(|r| r.custom_inlines().any(|(_, m)| text.contains(&m.prefix)))
     {
         return Ok(vec![InlineNode::Plain(Plain {
-            content: text,
+            content: text.into(),
             escaped: false,
             location: Location {
                 absolute_start: 0,

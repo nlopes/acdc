@@ -21,7 +21,7 @@ fn video_copies_keep_empty_values_extensions_and_unresolved_metadata() -> Result
         .anchors
         .push(Anchor::new("alias", Location::default()));
     metadata.caption = Some(Caption::CustomContent(Content::default()));
-    let video = Video::new(Source::Name("clip"), Location::default())
+    let video = Video::new(Source::name("clip"), Location::default())
         .with_title(Content::new(Vec::new()))
         .with_metadata(metadata)?;
     let mut copy = Video::from(VideoRef::from(&video));
@@ -43,7 +43,7 @@ fn video_copies_keep_empty_values_extensions_and_unresolved_metadata() -> Result
     assert_eq!(metadata.anchors.len(), 1);
     assert!(metadata.attributes.contains_key("alt"));
     assert!(metadata.caption.is_some());
-    let absent = Video::new(Source::Name("untitled"), Location::default());
+    let absent = Video::new(Source::name("untitled"), Location::default());
     assert!(Video::from(VideoRef::from(&absent)).take_title().is_none());
     Ok(())
 }

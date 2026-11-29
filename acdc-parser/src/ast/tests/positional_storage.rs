@@ -1,11 +1,11 @@
 use crate::{Block, CompatibilityMode, InlineNode, Options, parse};
 type Error = Box<dyn std::error::Error>;
 
-fn attribute_text<'a>(node: &InlineNode<'a>) -> Result<&'a str, Error> {
+fn attribute_text<'n>(node: &'n InlineNode<'_>) -> Result<&'n str, Error> {
     if let InlineNode::Plain(text) = node {
-        Ok(text.content)
+        Ok(&text.content)
     } else if let InlineNode::Raw(text) = node {
-        Ok(text.content)
+        Ok(&text.content)
     } else {
         Err("expected literal attribute text".into())
     }

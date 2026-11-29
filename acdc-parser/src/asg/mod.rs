@@ -209,7 +209,7 @@ fn target(source: &Source<'_>, path: &str) -> Result<String, Error> {
             )
         }),
         Source::Url(value) => Ok(value.to_string()),
-        Source::Name(value) => Ok((*value).into()),
+        Source::Name(value) => Ok(value.to_string()),
     }
 }
 

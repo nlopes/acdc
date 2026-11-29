@@ -99,7 +99,7 @@ impl<'a> DelimitedConstruction<'a> {
         state: &mut ParserState<'a>,
     ) -> Result<(Block<'a>, Option<ContentRequest<'a>>), Error> {
         let p = &self.params;
-        if let Some(style) = self.metadata.metadata.style
+        if let Some(style) = self.metadata.metadata.style.as_deref()
             && let Some(registry) = &state.options.extensions
             && let Some(context) = p.kind.raw_context()
             && let Some((processor, descriptor)) = registry.raw_style(style, context)

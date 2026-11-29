@@ -31,7 +31,7 @@ pub(super) fn resolve<'a>(
             if ordinary && text.content.contains('&') {
                 resolve_text(
                     &mut result,
-                    text.content,
+                    state.intern_text(&text.content),
                     &text.location,
                     None,
                     text.escaped,
@@ -44,7 +44,7 @@ pub(super) fn resolve<'a>(
             if raw.content.contains('&') && raw.subs.contains(&Substitution::Replacements) {
                 resolve_text(
                     &mut result,
-                    raw.content,
+                    state.intern_text(&raw.content),
                     &raw.location,
                     Some(&raw.subs),
                     false,
@@ -129,13 +129,13 @@ fn resolve_text<'a>(
         if let Some(subs) = raw_subs {
             InlineNode::Raw(Raw {
                 metadata: None,
-                content: &text[range.clone()],
+                content: std::borrow::Cow::Borrowed(&text[range.clone()]),
                 location: locate(range),
                 subs: subs.to_vec(),
             })
         } else {
             InlineNode::Plain(Plain {
-                content: &text[range.clone()],
+                content: std::borrow::Cow::Borrowed(&text[range.clone()]),
                 location: locate(range),
                 escaped,
             })
@@ -165,7 +165,7 @@ fn resolve_text<'a>(
             }
             Value::Literal(content, escaping) => result.push(InlineNode::Raw(Raw {
                 metadata: None,
-                content,
+                content: content.into(),
                 location,
                 subs: if escaping {
                     vec![Substitution::SpecialChars]

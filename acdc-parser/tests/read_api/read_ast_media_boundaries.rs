@@ -330,7 +330,7 @@ fn constructed_owners_preserve_empty_content_and_scalar_controls() -> Result<(),
         let anchors = read.anchors();
         scope.spawn(move || assert_eq!(anchors.count(), 2));
     });
-    let video = Video::new(Source::Name(""), Location::default());
+    let video = Video::new(Source::name(""), Location::default());
     let video = VideoRef::from(&video);
     assert_eq!(video.source().kind(), SourceKind::Name(""));
     assert!(video.title().is_none());

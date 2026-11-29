@@ -143,7 +143,7 @@ fn inline_macro_token_presence_survives_parsing(
 
 #[test]
 fn prepared_transfers_keep_empty_assignments_and_reset_the_previous_owner() {
-    let mut node = Link::new(Source::Name("target"), Location::default());
+    let mut node = Link::new(Source::name("target"), Location::default());
     assert!(node.replace_options(Vec::new()).is_absent());
     let mut metadata = InlineMetadata::default();
     metadata.roles = TokenAssignment::new(Vec::new());
@@ -236,7 +236,7 @@ fn empty_span_roles_stay_distinct_from_absence_in_asg() -> Result<(), Error> {
         Vec::new(),
         Location::default(),
     );
-    span.replace_role(Some(""));
+    span.set_role("");
     let content = Content::new(vec![InlineNode::Formatted(span)]);
     let value = asg::export_inlines_with_profile(ContentRef::from(&content), Profile::Acdc)?;
     assert_eq!(

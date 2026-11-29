@@ -42,11 +42,11 @@ impl<'a> Normalization<'a> {
         let InlineNode::CrossReference(xref) = node else {
             return Ok(());
         };
-        let target = &mut xref.target;
+        let target = state.intern_text(&xref.target);
         let location = &xref.location;
         if !self.processors.is_empty() && !excluded(target) {
-            let key = (location.absolute_start, location.absolute_end, *target);
-            *target = match self.rewritten.entry(key) {
+            let key = (location.absolute_start, location.absolute_end, target);
+            let normalized = match self.rewritten.entry(key) {
                 Entry::Occupied(entry) => *entry.get(),
                 Entry::Vacant(entry) => {
                     let source = state.create_error_source_location(location.clone());
@@ -55,20 +55,22 @@ impl<'a> Normalization<'a> {
                     *entry.insert(
                         replacement
                             .as_deref()
-                            .map_or(*target, |value| state.intern_str(value)),
+                            .map_or(target, |value| state.intern_str(value)),
                     )
                 }
             };
+            xref.target = normalized.into();
         }
+        let target = state.intern_text(&xref.target);
         if self.force_local
             && let Some((path, fragment)) = target.split_once('#')
             && !fragment.is_empty()
             && !excluded(path)
         {
-            *target = fragment;
+            xref.target = fragment.into();
             xref.source_syntax = XrefSourceSyntax::LocalFragment;
         }
-        xref.target_is_local = xref.source_syntax.target_is_local(xref.target);
+        xref.target_is_local = xref.source_syntax.target_is_local(&xref.target);
         Ok(())
     }
 }

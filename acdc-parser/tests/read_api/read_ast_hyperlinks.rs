@@ -155,7 +155,7 @@ fn dedicated_hyperlink_attributes_cannot_be_shadowed(
 ) -> Result<(), Error> {
     macro_rules! check {
         ($ty:ident, $read:ident) => {{
-            let mut owner = $ty::new(Source::Name("target"), Location::default());
+            let mut owner = $ty::new(Source::name("target"), Location::default());
             assert_eq!(
                 owner
                     .set_attribute(name.into(), "shadow".into())
@@ -195,7 +195,7 @@ fn dedicated_hyperlink_attributes_cannot_be_shadowed(
     let mut map = ElementAttributes::default();
     map.set(name.into(), "shadow".into());
     assert!(
-        Link::new(Source::Name("target"), Location::default())
+        Link::new(Source::name("target"), Location::default())
             .with_attributes(map)
             .is_err()
     );
@@ -230,7 +230,7 @@ fn empty_link_text_keeps_automatic_display_policy() -> Result<(), Error> {
 
 #[test]
 fn transferring_scalar_controls_preserves_dedicated_metadata() -> Result<(), Error> {
-    let mut link = Link::new(Source::Name("guide.adoc"), Location::default());
+    let mut link = Link::new(Source::name("guide.adoc"), Location::default());
     let mut metadata = link.take_metadata();
     metadata.roles.push("resource");
     link.set_metadata(metadata);

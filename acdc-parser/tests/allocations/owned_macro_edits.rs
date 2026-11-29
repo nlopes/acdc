@@ -402,10 +402,13 @@ fn xref_transfers_keep_buffers_source_lifetimes_and_display_snapshots() -> Resul
         let content = node.take_text().into_inlines();
         assert_eq!(content.as_ptr(), pointer);
         assert!(CrossReferenceRef::from(&node).text().is_empty());
-        let mut options = Vec::with_capacity(2);
-        options.push("first");
+        let mut options: Vec<std::borrow::Cow<'_, str>> = Vec::with_capacity(2);
+        options.push("first".into());
         let pointer = options.as_ptr();
-        assert!(node.replace_options(options).is_absent());
+        assert!(
+            node.replace_options(acdc_parser::edit::TokenAssignment::new(options))
+                .is_absent()
+        );
         node.push_option("");
         let options = node.take_options().into_tokens().ok_or("options")?;
         assert_eq!(options.as_ptr(), pointer);

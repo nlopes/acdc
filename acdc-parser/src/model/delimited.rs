@@ -6,6 +6,8 @@
 //! internal code group them in one or-pattern (see [`compound_block`] and
 //! [`verbatim_block`]).
 
+use std::borrow::Cow;
+
 use super::Content;
 use serde::{
     Serialize,
@@ -20,7 +22,7 @@ use crate::{ColumnFormat, Location, ReservedAttribute, TablePresentation, TableR
 pub(crate) struct Delimited<'a, B> {
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) body: B,
-    pub(crate) delimiter: &'a str,
+    pub(crate) delimiter: Cow<'a, str>,
     pub(crate) title: TitleSlot<'a>,
     pub(crate) location: Location,
     pub(crate) open_delimiter_location: Option<Location>,
@@ -99,7 +101,7 @@ impl<'a, B> Delimited<'a, B> {
         Self {
             metadata: BlockMetadata::default(),
             body,
-            delimiter,
+            delimiter: delimiter.into(),
             title: TitleSlot::default(),
             location,
             open_delimiter_location: None,
@@ -220,13 +222,14 @@ macro_rules! delimited_kind {
 
             /// The delimiter spelling, such as `====` or `!===`.
             #[must_use]
-            pub fn delimiter(&self) -> &'a str {
-                self.0.delimiter
+            pub fn delimiter(&self) -> &str {
+                &self.0.delimiter
             }
 
             /// Replace delimiter spelling without reparsing the body or relocating its spans.
-            pub fn set_delimiter(&mut self, delimiter: &'a str) {
-                self.0.delimiter = delimiter;
+            pub fn set_delimiter(&mut self, delimiter: impl Into<Cow<'a, str>>) {
+                let delimiter = delimiter.into();
+                self.0.delimiter = delimiter.into();
             }
 
             /// Replace delimiter spans without relocating the body or the block span.
@@ -429,7 +432,8 @@ delimited_kind!(
 impl<'a> StemBlock<'a> {
     /// Create a STEM block with the default delimiter.
     #[must_use]
-    pub fn new(text: &'a str, notation: StemNotation, location: Location) -> Self {
+    pub fn new(text: impl Into<Cow<'a, str>>, notation: StemNotation, location: Location) -> Self {
+        let text = text.into();
         Self(Delimited::new(
             StemContent::new(text, notation),
             "++++",
@@ -439,8 +443,8 @@ impl<'a> StemBlock<'a> {
 
     /// The prepared formula text.
     #[must_use]
-    pub fn text(&self) -> &'a str {
-        self.0.body.content
+    pub fn text(&self) -> &str {
+        &self.0.body.content
     }
 
     /// The stored formula notation.
@@ -450,7 +454,8 @@ impl<'a> StemBlock<'a> {
     }
 
     /// Replace protected formula text and return its previous value.
-    pub fn replace_text(&mut self, text: &'a str) -> &'a str {
+    pub fn replace_text(&mut self, text: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+        let text = text.into();
         std::mem::replace(&mut self.0.body.content, text)
     }
 

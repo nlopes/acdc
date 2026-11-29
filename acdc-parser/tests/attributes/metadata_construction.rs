@@ -86,9 +86,9 @@ fn owner_builders_check_raw_metadata_even_when_dedicated_fields_are_absent(
         Vec::new(),
         Location::default()
     ));
-    rejected!(Audio::new(Source::Name("audio"), Location::default()));
-    rejected!(Video::new(Source::Name("video"), Location::default()));
-    rejected!(Image::new(Source::Name("image"), Location::default()));
+    rejected!(Audio::new(Source::name("audio"), Location::default()));
+    rejected!(Video::new(Source::name("video"), Location::default()));
+    rejected!(Image::new(Source::name("image"), Location::default()));
     assert_eq!(metadata, before);
     Ok(())
 }
@@ -100,7 +100,7 @@ fn image_alt_is_reserved_with_absent_empty_and_present_content(
 ) -> Result<(), Error> {
     let mut metadata = BlockMetadata::new();
     metadata.attributes.set("alt".into(), "shadow".into());
-    let mut image = Image::new(Source::Name("image"), Location::default());
+    let mut image = Image::new(Source::name("image"), Location::default());
     image.set_alt(alt);
     let error = image
         .with_metadata(metadata)
@@ -119,19 +119,19 @@ fn extensions_stay_contextual_and_typed_values_are_preserved() -> Result<(), Err
     metadata.id = Some(Anchor::new("id", Location::default()));
     metadata.roles.push("wide");
     metadata.options.push("loop");
-    metadata.style = Some("");
+    metadata.set_style("");
     metadata.reftext = Some(Content::default());
     let video =
-        Video::new(Source::Name("video"), Location::default()).with_metadata(metadata.clone())?;
+        Video::new(Source::name("video"), Location::default()).with_metadata(metadata.clone())?;
     let audio =
-        Audio::new(Source::Name("audio"), Location::default()).with_metadata(metadata.clone())?;
+        Audio::new(Source::name("audio"), Location::default()).with_metadata(metadata.clone())?;
     assert_eq!(video.clone_metadata(), metadata);
     assert_eq!(audio.clone_metadata(), metadata);
     let image =
-        Image::new(Source::Name("image"), Location::default()).with_metadata(metadata.clone());
+        Image::new(Source::name("image"), Location::default()).with_metadata(metadata.clone());
     assert_eq!(image.err().ok_or("image alt accepted")?.name, "alt");
     metadata.attributes.remove("alt");
-    let mut image = Image::new(Source::Name("image"), Location::default());
+    let mut image = Image::new(Source::name("image"), Location::default());
     image.set_alt(Some(Content::default()));
     image.set_title(Some(Content::default()));
     let image = image.with_metadata(metadata.clone())?;

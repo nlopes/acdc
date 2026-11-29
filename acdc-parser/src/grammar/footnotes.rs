@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     convert::Infallible,
@@ -42,9 +43,9 @@ pub enum FootnoteRebuildError {
     NumberOverflow { location: Location },
 }
 
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+#[derive(Clone, Debug, Hash, PartialEq, Eq)]
 enum Key<'a> {
-    Named(&'a str),
+    Named(Cow<'a, str>),
     Anonymous(u32),
 }
 
@@ -56,11 +57,11 @@ enum Registration {
 
 #[derive(Default)]
 struct Bindings<'a> {
-    numbers: HashMap<(u32, Option<&'a str>), Option<u32>>,
+    numbers: HashMap<(u32, Option<Cow<'a, str>>), Option<u32>>,
 }
 
 impl<'a> Bindings<'a> {
-    fn record(&mut self, old: u32, id: Option<&'a str>, new: u32) {
+    fn record(&mut self, old: u32, id: Option<Cow<'a, str>>, new: u32) {
         self.numbers
             .entry((old, id))
             .and_modify(|value| {
@@ -73,11 +74,11 @@ impl<'a> Bindings<'a> {
 
     fn rebind(&self, node: &mut InlineNode<'a>) -> Result<(), FootnoteRebuildError> {
         if let InlineNode::Footnote(note) = node {
-            match self.numbers.get(&(note.number, note.id)) {
+            match self.numbers.get(&(note.number, note.id.clone())) {
                 Some(Some(number)) => note.number = *number,
                 Some(None) => {
                     return Err(FootnoteRebuildError::AmbiguousOwner {
-                        id: note.id.map(str::to_owned),
+                        id: note.id.as_deref().map(str::to_owned),
                         number: note.number,
                         location: note.location.clone(),
                     });
@@ -92,7 +93,7 @@ impl<'a> Bindings<'a> {
 struct Rebuilder<'a, 'work> {
     last_number: &'work Cell<u32>,
     bindings: &'work RefCell<Bindings<'a>>,
-    named: HashMap<&'a str, FootnoteDefinition<'a>>,
+    named: HashMap<Cow<'a, str>, FootnoteDefinition<'a>>,
     anonymous: HashMap<u32, Vec<FootnoteDefinition<'a>>>,
     registrations: HashMap<Key<'a>, Registration>,
     definitions: Vec<FootnoteDefinition<'a>>,
@@ -116,16 +117,16 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
         };
         let definition = FootnoteDefinition {
             registration_substitutions: None,
-            id: note.id,
+            id: note.id.clone(),
             content: content.clone(),
             number: note.number,
             location: note.location.clone(),
         };
-        if let Some(id) = note.id {
-            if self.named.contains_key(id) {
+        if let Some(id) = &note.id {
+            if self.named.contains_key(&**id) {
                 return;
             }
-            self.named.insert(id, definition);
+            self.named.insert(id.clone(), definition);
         } else if authored || !self.anonymous.contains_key(&note.number) {
             self.anonymous
                 .entry(note.number)
@@ -146,7 +147,7 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
         definition: FootnoteDefinition<'a>,
         authored_anonymous: &HashSet<u32>,
     ) {
-        if let Some(id) = definition.id {
+        if let Some(id) = definition.id.clone() {
             self.named.entry(id).or_insert(definition);
         } else if !authored_anonymous.contains(&definition.number) {
             self.anonymous
@@ -157,8 +158,8 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
     }
 
     fn key(&self, note: &Footnote<'a>) -> Result<Option<Key<'a>>, FootnoteRebuildError> {
-        if let Some(id) = note.id {
-            return Ok(Some(Key::Named(id)));
+        if let Some(id) = &note.id {
+            return Ok(Some(Key::Named(id.clone())));
         }
         let candidates = self.anonymous.get(&note.number);
         if candidates.is_some_and(|values| values.len() > 1) {
@@ -179,11 +180,11 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
         note: &Footnote<'a>,
     ) -> Option<FootnoteDefinition<'a>> {
         match key {
-            Some(Key::Named(id)) => self.named.get(id).cloned(),
+            Some(Key::Named(id)) => self.named.get(&*id).cloned(),
             Some(Key::Anonymous(number)) => self.anonymous.get(&number)?.first().cloned(),
             None => Some(FootnoteDefinition {
                 registration_substitutions: None,
-                id: note.id,
+                id: note.id.clone(),
                 content: note.content.clone()?,
                 number: note.number,
                 location: note.location.clone(),
@@ -193,33 +194,33 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
 
     fn visit(&mut self, note: &mut Footnote<'a>) -> Result<(), FootnoteRebuildError> {
         let key = self.key(note)?;
-        if let Some(state) = key.and_then(|key| self.registrations.get(&key)) {
+        if let Some(state) = key.as_ref().and_then(|key| self.registrations.get(key)) {
             match *state {
                 Registration::Assigned(number) => {
                     self.bindings
                         .borrow_mut()
-                        .record(note.number, note.id, number);
+                        .record(note.number, note.id.clone(), number);
                     note.number = number;
                     note.content = None;
                     return Ok(());
                 }
                 Registration::Visiting => {
                     return Err(FootnoteRebuildError::CyclicDefinition {
-                        id: note.id.map(str::to_owned),
+                        id: note.id.as_deref().map(str::to_owned),
                         number: note.number,
                         location: note.location.clone(),
                     });
                 }
             }
         }
-        let mut definition =
-            self.definition(key, note)
-                .ok_or_else(|| FootnoteRebuildError::MissingDefinition {
-                    id: note.id.map(str::to_owned),
-                    number: note.number,
-                    location: note.location.clone(),
-                })?;
-        if let Some(key) = key {
+        let mut definition = self.definition(key.clone(), note).ok_or_else(|| {
+            FootnoteRebuildError::MissingDefinition {
+                id: note.id.as_deref().map(str::to_owned),
+                number: note.number,
+                location: note.location.clone(),
+            }
+        })?;
+        if let Some(key) = key.clone() {
             self.registrations.insert(key, Registration::Visiting);
         }
         try_walk_content_footnote_roots_mut(definition.content.inlines_mut(), &mut |child| {
@@ -233,10 +234,10 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
         self.last_number.set(number);
         self.bindings
             .borrow_mut()
-            .record(definition.number, definition.id, number);
+            .record(definition.number, definition.id.clone(), number);
         self.bindings
             .borrow_mut()
-            .record(note.number, note.id, number);
+            .record(note.number, note.id.clone(), number);
         definition.number = number;
         note.number = number;
         note.content = Some(definition.content.clone());

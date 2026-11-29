@@ -152,8 +152,9 @@ mod tests {
         ))]);
         doc.set_header(Some(Header::new(title, Location::default()).with_authors(
             vec![
-            Author::from_parts("John", Some("M"), "Doe", "JMD").with_email("johndoe@example.com"),
-        ],
+                Author::from_parts("John", Some("M".into()), "Doe", "JMD")
+                    .with_email("johndoe@example.com"),
+            ],
         )));
         doc.set_blocks(vec![]);
         let buffer = Vec::new();

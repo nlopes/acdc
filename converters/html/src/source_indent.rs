@@ -245,7 +245,7 @@ mod tests {
             ] {
                 let mut paragraph = Paragraph::new(Vec::new(), Location::default());
                 let mut metadata = paragraph.take_metadata();
-                metadata.style = style;
+                metadata.style = style.map(Into::into);
                 metadata.attributes.set("style".into(), "source".into());
                 let fallback = matches!(
                     local,

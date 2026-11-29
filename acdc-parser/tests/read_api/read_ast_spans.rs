@@ -288,7 +288,7 @@ fn constructed_spans_keep_empty_identity_and_semantic_token_equality() -> Result
             Vec::new(),
             Location::default(),
         );
-        span.replace_role(Some("one\ttwo\u{2003}one"));
+        span.set_role("one\ttwo\u{2003}one");
         span.set_id(Some(acdc_parser::edit::ElementId::new(
             "",
             Location::default(),
@@ -307,7 +307,7 @@ fn constructed_spans_keep_empty_identity_and_semantic_token_equality() -> Result
         span.attributes().get("role"),
         ParagraphRef::from(&paragraph).attributes().get("role")
     );
-    bold.replace_role(Some(" \t\r\n"));
+    bold.set_role(" \t\r\n");
     let span = FormattedRef::from(&bold);
     assert!(span.roles().is_empty());
     assert!(span.roles().is_present());
@@ -319,9 +319,9 @@ fn constructed_spans_keep_empty_identity_and_semantic_token_equality() -> Result
         Location::default(),
     );
     assert!(FormattedRef::from(&highlight).is_marked());
-    highlight.replace_role(Some(""));
+    highlight.set_role("");
     assert!(!FormattedRef::from(&highlight).is_marked());
-    highlight.replace_role(None);
+    highlight.take_role();
     highlight.set_id(Some(acdc_parser::edit::ElementId::new(
         "",
         Location::default(),

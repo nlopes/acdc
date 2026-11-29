@@ -31,7 +31,7 @@ fn prepared_cells_reject_foreign_bindings_and_duplicate_global_numbers() -> Resu
     let mut document = Document::from(parsed.document());
     document.push_block(Block::Paragraph(Paragraph::new(
         vec![InlineNode::Footnote(Footnote::reference(
-            Some("same"),
+            Some("same".into()),
             1,
             Location::default(),
         ))],

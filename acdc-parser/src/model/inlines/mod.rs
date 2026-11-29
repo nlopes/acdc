@@ -490,7 +490,7 @@ where
 fn serialize_raw<S: Serializer>(raw: &Raw<'_>, map: &mut S::SerializeMap) -> Result<(), S::Error> {
     map.serialize_entry("name", "raw")?;
     map.serialize_entry("type", "string")?;
-    map.serialize_entry("value", raw.content)?;
+    map.serialize_entry("value", &*raw.content)?;
     if let Some(metadata) = raw
         .metadata
         .as_ref()
@@ -510,7 +510,7 @@ fn serialize_pass<S: Serializer>(
 ) -> Result<(), S::Error> {
     map.serialize_entry("name", "pass")?;
     map.serialize_entry("type", "inline")?;
-    if let Some(text) = pass.text {
+    if let Some(text) = pass.text.as_deref() {
         map.serialize_entry("text", text)?;
     }
     if !pass.substitutions.is_empty() {

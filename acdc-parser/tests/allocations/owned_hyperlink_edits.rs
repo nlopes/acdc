@@ -1,6 +1,6 @@
 //! Prepared hyperlink edits preserve labels, raw query values and declaration snapshots.
 
-use std::hint::black_box;
+use std::{borrow::Cow, hint::black_box};
 
 use acdc_parser::{
     AttributeValue, ElementAttributes, Location, Options, Position,
@@ -10,7 +10,7 @@ use acdc_parser::{
     },
     edit::{
         Autolink, Content, ElementId, InlineMetadata, InlineNode, Link, Mailto, Plain, Source,
-        UrlMacro,
+        TokenAssignment, UrlMacro,
     },
     parse,
 };
@@ -43,7 +43,7 @@ fn hyperlink_labels_transfer_prepared_buffers_without_parsing_or_registration() 
             next.push(plain(&replacement));
             let next_pointer = next.as_ptr();
             let (old, taken) = {
-                let mut link = $owner::new(Source::Name("target"), Location::default());
+                let mut link = $owner::new(Source::name("target"), Location::default());
                 assert!($read::from(&link).text().is_empty());
                 assert!(link.replace_text(original).is_empty());
                 let old = link.replace_text(next);
@@ -69,7 +69,7 @@ fn hyperlink_tooltips_keep_absence_empty_presence_and_original_source_lifetimes(
             let nodes = vec![plain(&source)];
             let pointer = nodes.as_ptr();
             let taken = {
-                let mut link = $owner::new(Source::Name("target"), Location::default());
+                let mut link = $owner::new(Source::name("target"), Location::default());
                 assert!($read::from(&link).tooltip().is_none());
                 link.set_tooltip(Some(Content::default()));
                 assert!(
@@ -92,7 +92,7 @@ fn hyperlink_tooltips_keep_absence_empty_presence_and_original_source_lifetimes(
 fn hyperlink_scalar_replacement_rejects_reserved_aliases_atomically() -> Result<(), Error> {
     macro_rules! check {
         ($owner:ident, $read:ident, $variant:ident) => {
-            let mut link = $owner::new(Source::Name("target"), Location::default());
+            let mut link = $owner::new(Source::name("target"), Location::default());
             link.replace_text(vec![plain("Label")]);
             link.set_tooltip(Some(Content::default()));
             link.replace_options(vec!["first", "first", ""]);
@@ -154,13 +154,14 @@ fn hyperlink_metadata_options_and_scalar_transfers_outlive_the_previous_owner() 
     let replacement = String::from("replacement");
     macro_rules! check {
         ($owner:ident, $read:ident, $variant:ident) => {
-            let options = vec![source.as_str(), "", source.as_str()];
+            let options: Vec<Cow<'_, str>> =
+                vec![source.as_str().into(), "".into(), source.as_str().into()];
             let pointer = options.as_ptr();
-            let roles = vec![replacement.as_str()];
+            let roles: Vec<Cow<'_, str>> = vec![replacement.as_str().into()];
             let roles_pointer = roles.as_ptr();
             let (old, roles, scalar) = {
-                let mut link = $owner::new(Source::Name("target"), Location::default());
-                link.replace_options(options);
+                let mut link = $owner::new(Source::name("target"), Location::default());
+                link.replace_options(TokenAssignment::new(options));
                 let old = link.replace_options(vec![replacement.as_str()]);
                 link.push_option("");
                 assert_eq!(
@@ -169,7 +170,7 @@ fn hyperlink_metadata_options_and_scalar_transfers_outlive_the_previous_owner() 
                 );
                 assert!($read::from(&link).options().is_empty());
                 let mut metadata = InlineMetadata::default();
-                metadata.roles = roles.into();
+                metadata.roles = TokenAssignment::new(roles);
                 link.set_metadata(metadata);
                 assert_eq!(
                     link.clone_metadata().roles.into_tokens().ok_or("roles")?,
@@ -208,7 +209,7 @@ fn hyperlink_target_and_location_edits_preserve_other_prepared_values() -> Resul
     macro_rules! check {
         ($owner:ident, $read:ident, $variant:ident) => {
             let taken = {
-                let mut link = $owner::new(Source::Name("original"), original.clone());
+                let mut link = $owner::new(Source::name("original"), original.clone());
                 link.replace_text(vec![InlineNode::Plain(Plain::new(
                     "Label",
                     original.clone(),
@@ -218,7 +219,7 @@ fn hyperlink_target_and_location_edits_preserve_other_prepared_values() -> Resul
                 link.set_metadata(metadata);
                 assert_eq!(
                     link.replace_target(target.clone()),
-                    Source::Name("original")
+                    Source::name("original")
                 );
                 link.set_location(replacement.clone());
                 let read = $read::from(&link);
@@ -232,7 +233,7 @@ fn hyperlink_target_and_location_edits_preserve_other_prepared_values() -> Resul
                     Location::from(read.text().inlines().next().ok_or("label")?.location()),
                     original
                 );
-                link.replace_target(Source::Name("new"))
+                link.replace_target(Source::name("new"))
             };
             assert_eq!(taken, target);
             assert_eq!(taken.to_string(), source);
@@ -246,19 +247,21 @@ fn mail_query_edits_keep_absence_empty_and_unencoded_values() -> Result<(), Erro
     let source = String::from("a&b=%20+λ\nnext");
     for initial in [None, Some(""), Some(source.as_str())] {
         let (subject, body) = {
-            let mut mail = Mailto::new(Source::Name("reader@example.invalid"), Location::default());
-            assert_eq!(mail.replace_subject(initial), None);
-            assert_eq!(mail.replace_body(initial), None);
+            let mut mail = Mailto::new(Source::name("reader@example.invalid"), Location::default());
+            if let Some(initial) = initial {
+                assert_eq!(mail.set_subject(initial), None);
+                assert_eq!(mail.set_body(initial), None);
+            }
             assert_eq!(MailtoRef::from(&mail).subject(), initial);
             assert_eq!(MailtoRef::from(&mail).body(), initial);
             mail.set_attribute("subject".into(), "extension".into())?;
             mail.set_attribute("body".into(), "extension".into())?;
             assert_eq!(MailtoRef::from(&mail).subject(), initial);
             assert_eq!(MailtoRef::from(&mail).body(), initial);
-            (mail.replace_subject(None), mail.replace_body(None))
+            (mail.take_subject(), mail.take_body())
         };
-        assert_eq!(subject, initial);
-        assert_eq!(body, initial);
+        assert_eq!(subject, initial.map(Into::into));
+        assert_eq!(body, initial.map(Into::into));
     }
     Ok(())
 }
@@ -267,7 +270,7 @@ fn prepared_autolink_edits_keep_source_flags_and_location() {
     let source = String::from("target");
     let location = Location::point(Position::new(4, 7));
     let taken = {
-        let mut link = Autolink::new(Source::Name(&source), Location::default());
+        let mut link = Autolink::new(Source::name(source.as_str()), Location::default());
         assert!(!AutolinkRef::from(&link).is_bracketed());
         assert!(!AutolinkRef::from(&link).hides_uri_scheme());
         link.set_bracketed(true);
@@ -275,7 +278,7 @@ fn prepared_autolink_edits_keep_source_flags_and_location() {
         link.set_location(location.clone());
         let copy = Autolink::from(AutolinkRef::from(&link));
         assert_eq!(copy, link);
-        let old = link.replace_target(Source::Name("new"));
+        let old = link.replace_target(Source::name("new"));
         assert!(AutolinkRef::from(&link).is_bracketed());
         assert!(AutolinkRef::from(&link).hides_uri_scheme());
         assert_eq!(
@@ -288,7 +291,7 @@ fn prepared_autolink_edits_keep_source_flags_and_location() {
         assert!(!AutolinkRef::from(&link).hides_uri_scheme());
         old
     };
-    assert_eq!(taken, Source::Name(source.as_str()));
+    assert_eq!(taken, Source::name(source.as_str()));
 }
 
 fn selected_hyperlink_copies_preserve_native_json_and_declaration_snapshots(
@@ -327,7 +330,7 @@ fn selected_hyperlink_copies_preserve_native_json_and_declaration_snapshots(
                 if let InlineKind::Link(link) = inline.kind() {
                     let mut copy = Link::from(link);
                     flags.push(link.hides_uri_scheme());
-                    copy.replace_target(Source::Name("new"));
+                    copy.replace_target(Source::name("new"));
                     assert_eq!(
                         LinkRef::from(&copy).hides_uri_scheme(),
                         link.hides_uri_scheme()
@@ -341,7 +344,7 @@ fn selected_hyperlink_copies_preserve_native_json_and_declaration_snapshots(
                 } else if let InlineKind::UrlMacro(url) = inline.kind() {
                     let mut copy = UrlMacro::from(url);
                     flags.push(url.hides_uri_scheme());
-                    copy.replace_target(Source::Name("new"));
+                    copy.replace_target(Source::name("new"));
                     assert_eq!(
                         UrlMacroRef::from(&copy).hides_uri_scheme(),
                         url.hides_uri_scheme()
@@ -358,7 +361,7 @@ fn selected_hyperlink_copies_preserve_native_json_and_declaration_snapshots(
                     let mut copy = Autolink::from(link);
                     let original = copy.clone();
                     flags.push(link.hides_uri_scheme());
-                    copy.replace_target(Source::Name("new"));
+                    copy.replace_target(Source::name("new"));
                     assert_eq!(
                         AutolinkRef::from(&copy).hides_uri_scheme(),
                         link.hides_uri_scheme()
@@ -381,10 +384,10 @@ fn selected_hyperlink_copies_preserve_native_json_and_declaration_snapshots(
 }
 
 fn selected_empty_named_hyperlink_copies_allocate_nothing() {
-    let link = Link::new(Source::Name("link"), Location::default());
-    let url = UrlMacro::new(Source::Name("url"), Location::default());
-    let mail = Mailto::new(Source::Name("mail"), Location::default());
-    let auto = Autolink::new(Source::Name("auto"), Location::default());
+    let link = Link::new(Source::name("link"), Location::default());
+    let url = UrlMacro::new(Source::name("url"), Location::default());
+    let mail = Mailto::new(Source::name("mail"), Location::default());
+    let auto = Autolink::new(Source::name("auto"), Location::default());
     let region = Region::new(ALLOCATOR);
     let copies = black_box((
         Link::from(LinkRef::from(&link)),

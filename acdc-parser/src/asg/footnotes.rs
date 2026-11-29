@@ -30,7 +30,7 @@ pub(super) fn occurrence(note: &Footnote<'_>, path: &str) -> Result<Map<String, 
             .into(),
         ),
     ]);
-    if let Some(id) = note.id {
+    if let Some(id) = note.id.as_deref() {
         result.insert("id".into(), id.into());
     }
     Ok(result)
@@ -75,7 +75,7 @@ pub(super) fn validate_scope(
             )
             .with_context("footnote", &note.location));
         }
-        if note.id.is_some_and(|id| !names.insert(id)) {
+        if note.id.as_deref().is_some_and(|id| !names.insert(id)) {
             return Err(unsupported(
                 &pointer(&at, "id"),
                 "registered footnote IDs must be unique within their owner",
@@ -124,7 +124,7 @@ pub(super) fn project_definitions(
                 inlines(note.content.as_inlines(), &pointer(&at, "inlines"), profile)?,
             ),
         ]);
-        if let Some(id) = note.id {
+        if let Some(id) = note.id.as_deref() {
             node.insert("id".into(), id.into());
         }
         metadata::location(&mut node, &note.location, &at)
@@ -149,7 +149,7 @@ fn check_note(
         )
         .with_context("footnote", &note.location)
     })?;
-    if note.id != definition.id()
+    if note.id != definition.id().map(Into::into)
         || note
             .content
             .as_ref()

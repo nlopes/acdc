@@ -563,11 +563,11 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
                     .authors
                     .iter()
                     .map(|author| crate::Author {
-                        first_name: author.first_name,
-                        middle_name: author.middle_name,
-                        last_name: author.last_name,
-                        initials: author.initials,
-                        email: author.email,
+                        first_name: author.first_name.clone(),
+                        middle_name: author.middle_name.as_deref().map(Into::into),
+                        last_name: author.last_name.clone(),
+                        initials: author.initials.clone(),
+                        email: author.email.as_deref().map(Into::into),
                     })
                     .collect(),
                 location: header.location.clone(),

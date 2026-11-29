@@ -54,7 +54,7 @@ fn moving_and_removing_blocks_refreshes_numbers_and_aliases_without_replaying_at
             .ok_or("two")?
             .1
             .clone();
-        references.push(("alias", two));
+        references.push(("alias".into(), two));
         document.set_references(references);
         let mut blocks: Vec<_> = document.take_blocks().collect();
         let second = blocks

@@ -213,7 +213,7 @@ impl<'doc> AnchorRef<'doc> {
     /// The anchor's ID text.
     #[must_use]
     pub fn id(self) -> &'doc str {
-        self.node.id
+        &self.node.id
     }
 
     /// Supplied reference text, including explicitly empty content.

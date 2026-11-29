@@ -24,7 +24,7 @@ fn first_icon(content: ContentRef<'_>) -> Result<IconRef<'_>, Error> {
 fn reserved_icon_attributes_cannot_shadow_dedicated_values(
     #[values("alt", "title", "id", "role", "roles", "opts", "options")] name: &str,
 ) -> Result<(), Error> {
-    let mut icon = Icon::new(Source::Name("star"), Location::default());
+    let mut icon = Icon::new(Source::name("star"), Location::default());
     icon.set_alt(Some(Content::default()));
     let mut metadata = icon.take_metadata();
     metadata.id = Some(ElementId::new("id", Location::default()));
@@ -52,7 +52,7 @@ fn reserved_icon_attributes_cannot_shadow_dedicated_values(
 
 #[test]
 fn constructed_icons_keep_independent_content_and_controls() -> Result<(), Error> {
-    let mut icon = Icon::new(Source::Name(""), Location::default());
+    let mut icon = Icon::new(Source::name(""), Location::default());
     assert!(IconRef::from(&icon).attributes().is_empty());
     icon.set_alt(Some(Content::default()));
     icon.set_tooltip(Some(Content::default()));

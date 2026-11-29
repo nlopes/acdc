@@ -63,7 +63,7 @@ pub(super) fn build_quote_with_parser<'a>(
     parser: &mut impl ContentParser<'a>,
 ) -> Result<Block<'a>, Error> {
     let mut metadata = block_metadata.metadata.clone();
-    metadata.style = Some("quote");
+    metadata.style = Some("quote".into());
     if let Some(attribution) = &params.attribution {
         let (author, _) = process_inlines(
             state,
@@ -121,7 +121,7 @@ pub(super) fn build_quote_with_parser<'a>(
     Ok(Block::DelimitedQuote(Quote(Delimited {
         source_text: None,
         metadata,
-        delimiter,
+        delimiter: delimiter.into(),
         body: blocks,
         title: block_metadata.title.clone(),
         location: state.create_block_location(params.start, params.end, params.offset),

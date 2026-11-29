@@ -1507,7 +1507,7 @@ mod tests {
         ] {
             let mut block = Paragraph::new(Vec::new(), Location::default());
             let mut metadata = block.take_metadata();
-            metadata.style = Some(style);
+            metadata.style = Some(style.into());
             block.set_metadata(metadata)?;
             assert_eq!(
                 super::is_terminal_session(ParagraphRef::from(&block).attributes()),

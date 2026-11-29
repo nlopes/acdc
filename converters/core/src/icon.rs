@@ -40,7 +40,7 @@ use crate::TraversalContext;
 pub fn alt<'a>(target: &Source<'a>, content: Option<&Content<'_>>) -> Cow<'a, str> {
     resolve_alt(
         || match target {
-            Source::Name(name) => Cow::Borrowed(*name),
+            Source::Name(name) => name.clone(),
             Source::Path(_) | Source::Url(_) => Cow::Owned(target.to_string()),
         },
         content.map(ContentRef::from),
@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn default_alt_can_outlive_the_source_wrapper() {
         let text = {
-            let target = Source::Name("arrow");
+            let target = Source::name("arrow");
             alt(&target, None)
         };
         assert!(matches!(text, Cow::Borrowed("arrow")));
@@ -276,7 +276,7 @@ mod tests {
 
     #[test]
     fn alt_prefers_explicit_text_then_normalizes_the_target() {
-        let target = Source::Name("arrow-left");
+        let target = Source::name("arrow-left");
         assert_eq!(alt(&target, None), "arrow left");
         let content = Content::new(vec![acdc_parser::edit::InlineNode::Plain(
             acdc_parser::edit::Plain::new("Back", acdc_parser::Location::default()),
@@ -287,7 +287,7 @@ mod tests {
     #[test]
     fn image_source_honors_directory_and_type_attributes() -> Result<(), Box<dyn std::error::Error>>
     {
-        let target = Source::Name("arrow-left");
+        let target = Source::name("arrow-left");
         let mut attributes = std::collections::HashMap::<
             std::borrow::Cow<'_, str>,
             acdc_parser::AttributeValue<'_>,

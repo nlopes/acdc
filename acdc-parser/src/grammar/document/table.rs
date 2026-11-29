@@ -357,7 +357,7 @@ fn parse_table_with_cells<'input>(
         true,
     )?;
 
-    let mut has_header = block_metadata.metadata.options.contains(&"header");
+    let mut has_header = block_metadata.metadata.options.contains("header");
 
     // Keep the source span of an incomplete row for the warning.
     let mut dropped_span = None;
@@ -387,10 +387,10 @@ fn parse_table_with_cells<'input>(
     }
 
     // An explicit `noheader` overrides header detection.
-    if block_metadata.metadata.options.contains(&"noheader") {
+    if block_metadata.metadata.options.contains("noheader") {
         has_header = false;
     }
-    let has_footer = block_metadata.metadata.options.contains(&"footer");
+    let has_footer = block_metadata.metadata.options.contains("footer");
 
     let mut header = None;
     let mut footer = None;
@@ -577,7 +577,7 @@ fn parse_table_with_cells<'input>(
     Ok(Block::DelimitedTable(crate::model::Table(Delimited {
         source_text: None,
         metadata: metadata.clone(),
-        delimiter: state.intern_str(open_delim),
+        delimiter: state.intern_str(open_delim).into(),
         body: table,
         title: block_metadata.title.clone(),
         location,
@@ -756,7 +756,7 @@ fn parse_table_cell_with_parser<'a>(
         };
         let blocks = vec![Block::Paragraph(Paragraph::new(
             vec![InlineNode::Verbatim(Verbatim {
-                content,
+                content: content.into(),
                 location: location.clone(),
             })],
             location,

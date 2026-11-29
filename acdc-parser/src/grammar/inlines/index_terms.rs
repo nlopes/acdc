@@ -271,7 +271,7 @@ pub(super) fn expand_escaped_index_terms<'a>(
         let parsed = parse_index_term_inlines(
             state,
             IndexTermSegment {
-                text: plain.content,
+                text: state.intern_text(&plain.content),
                 start: plain.location.absolute_start + escapes,
             }
             .into(),

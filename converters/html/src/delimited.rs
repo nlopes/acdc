@@ -1228,7 +1228,7 @@ mod tests {
         attributes.insert_if_absent("language".into(), AttributeValue::String("bash".into()));
 
         let metadata = BlockMetadata::new()
-            .with_style(Some("source"))
+            .with_style("source")
             .with_attributes(attributes)?;
 
         let block = Block::DelimitedListing(
@@ -1267,7 +1267,7 @@ mod tests {
 
     #[test]
     fn test_literal_block_with_style_attribute() -> Result<(), Box<dyn std::error::Error>> {
-        let metadata = BlockMetadata::new().with_style(Some("verse"));
+        let metadata = BlockMetadata::new().with_style("verse");
 
         let block = Block::DelimitedLiteral(
             Literal::new(create_test_inlines("literal text"), Location::default())

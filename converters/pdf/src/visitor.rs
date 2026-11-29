@@ -850,7 +850,7 @@ mod poster_tests {
         metadata.id = Some(Anchor::new("clip", Location::default()));
         metadata.roles.push("wide");
         metadata.options.push("loop");
-        let video = Video::new(Source::Name("clip"), Location::default())
+        let video = Video::new(Source::name("clip"), Location::default())
             .with_title(Content::new(Vec::new()))
             .with_metadata(metadata)?;
         let before = video.clone();
@@ -883,7 +883,7 @@ mod poster_tests {
     #[test]
     fn poster_input_rejects_conflicting_caller_metadata() -> Result<(), Box<dyn std::error::Error>>
     {
-        let mut video = Video::new(Source::Name("clip"), Location::default());
+        let mut video = Video::new(Source::name("clip"), Location::default());
         let mut metadata = video.clone_metadata();
         metadata.attributes.set("roles".into(), "shadow".into());
         let before = video.clone();

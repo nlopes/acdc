@@ -206,7 +206,7 @@ fn apply_with_primary(
     let mut metadata = Map::new();
     let at = pointer(&pointer(path, "metadata"), "attributes");
     let mut attributes = scalar_attributes(&value.attributes, &at)?;
-    if let Some(style) = value.style {
+    if let Some(style) = value.style.as_deref() {
         attributes.insert("style".into(), style.into());
     }
     for (index, slot) in value.raw_positional_attributes().iter().enumerate() {
@@ -230,7 +230,7 @@ fn apply_with_primary(
                 value
                     .roles
                     .iter()
-                    .map(|role| Value::String((*role).into()))
+                    .map(|role| Value::String(role.to_string()))
                     .collect(),
             ),
         );
@@ -242,7 +242,7 @@ fn apply_with_primary(
                 value
                     .options
                     .iter()
-                    .map(|option| Value::String((*option).into()))
+                    .map(|option| Value::String(option.to_string()))
                     .collect(),
             ),
         );
@@ -264,7 +264,7 @@ pub(super) fn apply_inline(
     path: &str,
 ) -> Result<(), Error> {
     if let Some(id) = &value.id {
-        node.insert("id".into(), id.id.into());
+        node.insert("id".into(), id.id.clone().into());
     }
     let mut metadata = Map::new();
     let attributes = scalar_attributes(

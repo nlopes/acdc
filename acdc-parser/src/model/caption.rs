@@ -163,7 +163,7 @@ fn caption_source<'value, 'a>(
     attributes: &'value DocumentAttributes<'a>,
     kind: CaptionKind,
 ) -> CaptionSource<'value, 'a> {
-    if kind == CaptionKind::Example && metadata.options.contains(&"collapsible") {
+    if kind == CaptionKind::Example && metadata.options.contains("collapsible") {
         return CaptionSource::Custom(None);
     }
 
@@ -207,7 +207,7 @@ impl<'a> Caption<'a> {
         kind: CaptionKind,
     ) -> Self {
         if let Some(caption @ Self::CustomContent(_)) = &metadata.caption {
-            if kind == CaptionKind::Example && metadata.options.contains(&"collapsible") {
+            if kind == CaptionKind::Example && metadata.options.contains("collapsible") {
                 return Self::Custom(Cow::Borrowed(""));
             }
             return caption.clone();

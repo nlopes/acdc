@@ -27,7 +27,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         grid::validate(table, path)?;
         let mut result = node("table", "block");
         result.insert("form".into(), "delimited".into());
-        result.insert("delimiter".into(), block.delimiter.into());
+        result.insert("delimiter".into(), block.delimiter.clone().into());
         let formats = table.columns.iter().map(column_format).collect();
         result.insert("columns".into(), Value::Array(formats));
         if let Some(header) = &table.header {

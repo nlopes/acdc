@@ -41,7 +41,9 @@ mod tests {
             Vec::new(),
             Location::default(),
         );
-        span.replace_role(role);
+        if let Some(role) = role {
+            span.set_role(role);
+        }
         role_text(FormattedRef::from(&span).roles()).map(Cow::into_owned)
     }
 

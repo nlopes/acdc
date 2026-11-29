@@ -173,7 +173,7 @@ fn standalone_image_export_checks_the_selected_profile() -> Result<(), Error> {
     assert!(
         matches!(asg::export_inlines(paragraph.content()),Err(asg::Error::Unsupported {path,..}) if path=="/0")
     );
-    let mut image = InlineImage::new(Source::Name("photo.png"), Location::default());
+    let mut image = InlineImage::new(Source::name("photo.png"), Location::default());
     image.set_attribute("flag".into(), AttributeValue::Bool(true))?;
     image.set_attribute("width".into(), AttributeValue::String("003".into()))?;
     let value = asg::export_inlines_with_profile(

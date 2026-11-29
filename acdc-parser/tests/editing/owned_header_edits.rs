@@ -136,10 +136,10 @@ fn author_edits_do_not_replay_author_derived_document_attributes(
     assert_eq!(authors.len(), 1);
     let mut author = authors.next().ok_or("author")?;
     author.set_first_name("New");
-    author.set_middle_name(None);
+    author.take_middle_name();
     author.set_last_name("Name");
     author.set_initials("NN");
-    author.set_email(None);
+    author.take_email();
     let read = AuthorRef::from(&author);
     assert_eq!(read.first_name(), "New");
     assert_eq!(read.middle_name(), None);
@@ -172,10 +172,10 @@ fn author_edits_do_not_replay_author_derived_document_attributes(
 fn author_setters_keep_display_ready_text_without_normalization() {
     let mut author = Author::from_parts("First", None, "Last", "FL");
     author.set_first_name(" First ");
-    author.set_middle_name(Some("Middle"));
+    author.set_middle_name("Middle");
     author.set_last_name("Last-Name");
     author.set_initials("F.M.");
-    author.set_email(Some("person+tag@example.org"));
+    author.set_email("person+tag@example.org");
     let read = AuthorRef::from(&author);
     assert_eq!(read.first_name(), " First ");
     assert_eq!(read.middle_name(), Some("Middle"));

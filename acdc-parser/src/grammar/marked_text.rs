@@ -8,7 +8,7 @@ pub(super) trait MarkedText<'a>: Sized {
     type Content: LocationMappable<'a>;
 
     /// Get the optional cross-reference ID.
-    fn id(&self) -> Option<&'a str>;
+    fn id(&self) -> Option<&std::borrow::Cow<'a, str>>;
 
     fn id_mut(&mut self) -> Option<&mut ElementId<'a>>;
 
@@ -60,12 +60,12 @@ impl<'a> LocationMappable<'a> for Vec<InlineNode<'a>> {
 impl<'a> MarkedText<'a> for crate::Formatted<'a> {
     type Content = Vec<InlineNode<'a>>;
 
-    fn id(&self) -> Option<&'a str> {
-        self.id.as_ref().map(|id| id.id)
+    fn id(&self) -> Option<&std::borrow::Cow<'a, str>> {
+        self.id.as_ref().map(|id| &id.id)
     }
 
     fn id_mut(&mut self) -> Option<&mut ElementId<'a>> {
-        self.id.as_mut()
+        self.id.as_deref_mut()
     }
 
     fn location(&self) -> &Location {

@@ -22,10 +22,10 @@ pub(super) fn finish_replacement_stage<'a>(
     edges: Edges,
 ) -> Vec<InlineNode<'a>> {
     let (prefix, suffix, length) = if let [raw] = fragments.as_slice() {
-        let (prefix, suffix) = super::super::inlines::typography::pending_word_edges(raw.content);
+        let (prefix, suffix) = super::super::inlines::typography::pending_word_edges(&raw.content);
         (prefix, suffix, raw.content.len())
     } else {
-        let text: String = fragments.iter().map(|raw| raw.content).collect();
+        let text: String = fragments.iter().map(|raw| &*raw.content).collect();
         let (prefix, suffix) = super::super::inlines::typography::pending_word_edges(&text);
         (prefix, suffix, text.len())
     };
@@ -54,7 +54,7 @@ pub(super) fn finish_replacement_stage<'a>(
                 if begin < stop {
                     destination.push(Raw {
                         metadata: None,
-                        content: &raw.content[begin - start..stop - start],
+                        content: crate::model::sub_text(&raw.content, begin - start..stop - start),
                         location: super::raw_segment_location(
                             &raw,
                             begin - start,
@@ -105,7 +105,7 @@ pub(super) fn resolve_fragments<'a>(
     }) {
         return fragments.into_iter().map(InlineNode::Raw).collect();
     }
-    let text: String = fragments.iter().map(|raw| raw.content).collect();
+    let text: String = fragments.iter().map(|raw| &*raw.content).collect();
     let mut offset = 0;
     let spans = fragments
         .iter()
@@ -213,7 +213,7 @@ fn append_encoded_literal<'a>(
     } else {
         result.push(InlineNode::Raw(Raw {
             metadata: None,
-            content: decoded,
+            content: decoded.into(),
             location: locate(text, fragments, original, state),
             subs: vec![Substitution::SpecialChars],
         }));
@@ -252,7 +252,7 @@ fn append_fragments<'a>(
         first = false;
         result.push(InlineNode::Raw(Raw {
             metadata: None,
-            content: &text[left..right],
+            content: std::borrow::Cow::Borrowed(&text[left..right]),
             location: locate(text, fragments, start..right, state),
             subs: raw
                 .subs

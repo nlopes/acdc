@@ -97,6 +97,15 @@ pub(super) struct ParagraphParams<'a> {
     pub(super) admonition: Option<(String, usize, usize)>,
 }
 
+/// A paragraph whose style names an admonition, such as `[NOTE]`.
+fn style_admonition(metadata: &BlockMetadata<'_>, start: usize) -> Option<(String, usize, usize)> {
+    metadata
+        .style
+        .as_deref()
+        .filter(|style| matches!(*style, "NOTE" | "TIP" | "IMPORTANT" | "CAUTION" | "WARNING"))
+        .map(|style| (style.to_string(), start, start))
+}
+
 pub(super) fn build_paragraph<'a>(
     state: &mut ParserState<'a>,
     block_metadata: &BlockParsingMetadata<'a>,
@@ -111,13 +120,13 @@ pub(super) fn build_paragraph<'a>(
         admonition,
     } = params;
     let is_styled_verbatim = matches!(
-        block_metadata.metadata.style,
+        block_metadata.metadata.style.as_deref(),
         Some("source" | "listing" | "literal")
     );
 
     // A `[comment]`-styled paragraph is a comment that produces no
     // output; keep its raw text on the `Comment` for tooling.
-    if block_metadata.metadata.style == Some("comment") {
+    if block_metadata.metadata.style.as_deref() == Some("comment") {
         return Ok(comment_paragraph(
             content,
             state.create_block_location(start, end, offset),
@@ -125,11 +134,13 @@ pub(super) fn build_paragraph<'a>(
         ));
     }
 
+    let authored_style = block_metadata
+        .metadata
+        .style
+        .as_ref()
+        .map(|style| state.intern_text(style));
     let selected_style = if content.starts_with([' ', '\t']) {
-        let Some(style) = indented_style(
-            state.options.compatibility_mode,
-            block_metadata.metadata.style,
-        ) else {
+        let Some(style) = indented_style(state.options.compatibility_mode, authored_style) else {
             return get_literal_paragraph(
                 state,
                 content,
@@ -142,7 +153,7 @@ pub(super) fn build_paragraph<'a>(
         };
         Some(style)
     } else {
-        block_metadata.metadata.style
+        authored_style
     };
 
     let source_text = content;
@@ -150,7 +161,7 @@ pub(super) fn build_paragraph<'a>(
         process_block_passthrough(
             Raw {
                 metadata: None,
-                content,
+                content: content.into(),
                 location: state.create_block_location(content_start, end, offset),
                 subs: Vec::new(),
             },
@@ -167,13 +178,8 @@ pub(super) fn build_paragraph<'a>(
 
     let title = block_metadata.title.clone();
 
-    let admonition = admonition.or_else(|| {
-        block_metadata
-            .metadata
-            .style
-            .filter(|style| matches!(*style, "NOTE" | "TIP" | "IMPORTANT" | "CAUTION" | "WARNING"))
-            .map(|style| (style.to_string(), content_start, content_start))
-    });
+    let admonition =
+        admonition.or_else(|| style_admonition(&block_metadata.metadata, content_start));
     if let Some((variant, admonition_start, admonition_end)) = admonition {
         let Ok(parsed_variant) = AdmonitionVariant::from_str(&variant) else {
             tracing::error!("invalid admonition variant");
@@ -199,7 +205,7 @@ pub(super) fn build_paragraph<'a>(
     } else {
         let mut metadata = block_metadata.metadata.clone();
         metadata.move_positional_attributes_to_attributes();
-        metadata.style = selected_style;
+        metadata.style = selected_style.map(Into::into);
 
         tracing::debug!(node_count = content.len(), "found paragraph block");
         Ok(Block::Paragraph(Paragraph {
@@ -261,7 +267,7 @@ fn comment_paragraph<'a>(
 ) -> Block<'a> {
     Block::Comment(Comment {
         kind: CommentKind::Paragraph,
-        content,
+        content: content.into(),
         location,
         prefix_events: metadata.prefix_events.clone(),
     })

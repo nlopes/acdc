@@ -147,6 +147,9 @@ fn missing_assigned_identity_fails_before_changing_tree_or_catalogs() -> Result<
     assert_eq!(
         std::collections::HashMap::from(DocumentRef::from(&document).references()),
         references
+            .iter()
+            .map(|(id, reference)| (&**id, reference.clone()))
+            .collect()
     );
     assert_eq!(
         DocumentRef::from(&document)
@@ -170,7 +173,7 @@ fn aliases_follow_surviving_canonical_targets_and_disappear_with_the_target() ->
             .ok_or("target")?,
     );
     let mut references: Vec<_> = document.take_references().collect();
-    references.push(("alias", target));
+    references.push(("alias".into(), target));
     document.set_references(references);
     document.rebuild_references_and_toc()?;
     let read = DocumentRef::from(&document);
@@ -453,6 +456,9 @@ fn repeated_rebuilds_preserve_owned_equality_and_give_only_copies_new_identity()
     assert_eq!(
         std::collections::HashMap::from(DocumentRef::from(&document).references()),
         references
+            .iter()
+            .map(|(id, reference)| (&**id, reference.clone()))
+            .collect()
     );
     assert_eq!(
         DocumentRef::from(&document)

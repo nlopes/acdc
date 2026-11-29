@@ -14,16 +14,16 @@ fn mail_queries_follow_current_optional_values_and_outlive_them() {
             String::from("team@example.test?SUBJECT=Old&%62ody=Old&cc=team%40example.test");
         let subject = String::from("One & two");
         let body = String::from("first\rsecond\nthird\r\nfourth");
-        let mut mail = Mailto::new(Source::Name(&target), Location::default());
-        mail.replace_subject(Some(&subject));
-        mail.replace_body(Some(&body));
+        let mut mail = Mailto::new(Source::name(target.as_str()), Location::default());
+        mail.set_subject(subject.as_str());
+        mail.set_body(body.as_str());
         let both = mailto_target(MailtoRef::from(&mail));
-        mail.replace_body(Some(""));
+        mail.set_body("");
         let empty_body = mailto_target(MailtoRef::from(&mail));
-        mail.replace_body(None);
+        mail.take_body();
         let absent_body = mailto_target(MailtoRef::from(&mail));
-        mail.replace_subject(None);
-        mail.replace_body(Some(&body));
+        mail.take_subject();
+        mail.set_body(body.as_str());
         let absent_subject = mailto_target(MailtoRef::from(&mail));
         (both, empty_body, absent_body, absent_subject)
     };
@@ -55,7 +55,7 @@ fn icon_image_sources_outlive_the_target_and_attribute_snapshot()
             .build()?
             .into_document_attributes();
         let target = String::from("arrow-left");
-        let source = Source::Name(&target);
+        let source = Source::name(target.as_str());
         image_source(
             &TraversalContext::new(&attributes),
             SourceRef::from(&source),

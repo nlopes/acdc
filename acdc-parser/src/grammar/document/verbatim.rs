@@ -104,7 +104,7 @@ pub(super) fn resolve_verbatim_inlines<'a>(
             xml_tail = false;
             if prefix != 0 {
                 resolved.push(InlineNode::Verbatim(Verbatim {
-                    content: &text.content[..prefix],
+                    content: crate::model::sub_text(&text.content, ..prefix),
                     location: state.create_block_location(
                         text.location.absolute_start,
                         text.location.absolute_start + prefix,
@@ -115,21 +115,22 @@ pub(super) fn resolve_verbatim_inlines<'a>(
             let guard = (substitutions
                 .precedes(&Substitution::Callouts, &Substitution::Replacements)
                 && matches!(inlines.peek(), Some(InlineNode::Callout(_))))
-            .then(|| callout_guard(text.content, comment_prefix))
+            .then(|| callout_guard(&text.content, comment_prefix))
             .flatten();
             let end = guard.unwrap_or(text.content.len());
+            let content = state.intern_text(&text.content);
             resolved.extend(process_verbatim_inlines(
                 state,
                 &metadata,
                 text.location.absolute_start + prefix,
-                &text.content[prefix..end],
+                &content[prefix..end],
             )?);
             if guard.is_some() {
                 // A callout guard is already consumed when later replacements run.
                 let start = match resolved.last() {
                     Some(InlineNode::Verbatim(last))
                         if last.location.absolute_end + 1 == text.location.absolute_start + end
-                            && text.content[..end].ends_with(last.content) =>
+                            && text.content[..end].ends_with(&*last.content) =>
                     {
                         let start = end - last.content.len();
                         resolved.pop();
@@ -138,7 +139,7 @@ pub(super) fn resolve_verbatim_inlines<'a>(
                     _ => end,
                 };
                 resolved.push(InlineNode::Verbatim(Verbatim {
-                    content: &text.content[start..],
+                    content: crate::model::sub_text(&text.content, start..),
                     location: state.create_block_location(
                         text.location.absolute_start + start,
                         text.location.absolute_start + text.content.len(),
@@ -192,7 +193,7 @@ pub(super) fn get_literal_paragraph<'input>(
     );
     let mut metadata = block_metadata.metadata.clone();
     metadata.move_positional_attributes_to_attributes();
-    metadata.style = Some("literal");
+    metadata.style = Some("literal".into());
     let location = state.create_block_location(start, end, offset);
 
     let substitutions = verbatim_substitutions(block_metadata);
@@ -208,7 +209,7 @@ pub(super) fn get_literal_paragraph<'input>(
         for node in &mut inlines {
             if let InlineNode::Verbatim(text) = node {
                 *node = InlineNode::Plain(Plain {
-                    content: text.content,
+                    content: text.content.clone(),
                     location: location.clone(),
                     escaped: false,
                 });
@@ -233,7 +234,7 @@ pub(super) fn get_literal_paragraph<'input>(
                     return;
                 };
                 let mut first = true;
-                *content = state.intern_join(
+                *content = (state.intern_join(
                     content.split_inclusive('\n').map(|line| {
                         let strip = !first || starts_line;
                         first = false;
@@ -249,7 +250,8 @@ pub(super) fn get_literal_paragraph<'input>(
                         }
                     }),
                     "",
-                );
+                ))
+                .into();
             });
         }
     }

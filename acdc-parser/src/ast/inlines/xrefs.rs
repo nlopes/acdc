@@ -17,7 +17,7 @@ impl<'doc> CrossReferenceRef<'doc> {
     /// Effective target after local reference resolution.
     #[must_use]
     pub fn target(self) -> &'doc str {
-        self.node.target
+        &self.node.target
     }
 
     /// Whether the target addresses this document, even if no matching ID exists.

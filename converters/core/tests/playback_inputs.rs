@@ -20,7 +20,7 @@ fn video<'a>(
         attributes.set(key.into(), value.into());
     }
     Ok(
-        Video::new(Source::Name(target), Location::default()).with_metadata(
+        Video::new(Source::name(target), Location::default()).with_metadata(
             BlockMetadata::new()
                 .with_attributes(attributes)?
                 .with_options(options),
@@ -188,7 +188,7 @@ fn range_results_outlive_temporary_attribute_values() -> Result<(), Box<dyn std:
     let range = {
         let source = String::from("track.ogg");
         let start = String::from("\"5\"");
-        let mut audio = Audio::new(Source::Name(&source), Location::default());
+        let mut audio = Audio::new(Source::name(source.as_str()), Location::default());
         let mut metadata = audio.take_metadata();
         metadata
             .attributes

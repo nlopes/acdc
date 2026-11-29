@@ -114,11 +114,12 @@ impl BlockCursor {
             Err(error) => return Ok(Err(error)),
         };
         loop {
+            let marker = state.intern_text(&item.marker);
             item.blocks = match self.collect_list_children(
                 input,
                 state,
                 metadata,
-                (list_kind, base_marker, item.marker),
+                (list_kind, base_marker, marker),
                 accepted,
             )? {
                 Ok(blocks) => blocks,

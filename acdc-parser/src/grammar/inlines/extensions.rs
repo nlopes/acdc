@@ -182,7 +182,7 @@ pub(super) fn clip<'a>(
     node: InlineNode<'a>,
 ) -> peg::RuleResult<InlineNode<'a>> {
     if let Some(candidates) = &state.inline_candidates
-        && matches!(&node, InlineNode::Plain(plain) if !plain.escaped && state.input.get(start..end).is_some_and(|source| std::ptr::eq(plain.content,source)))
+        && matches!(&node, InlineNode::Plain(plain) if !plain.escaped && state.input.get(start..end).is_some_and(|source| std::ptr::eq(&raw const *plain.content, source)))
     {
         let index = candidates.offsets.partition_point(|c| c.start <= start);
         if let Some(call) = candidates.offsets.get(index).filter(|c| c.start < end) {

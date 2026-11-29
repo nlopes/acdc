@@ -54,7 +54,7 @@ mod tests {
 
     #[test]
     fn missing_audio_source_warns_once() -> Result<(), Error> {
-        let audio = Audio::new(Source::Name(""), Location::default());
+        let audio = Audio::new(Source::name(""), Location::default());
         let converter = crate::create_test_converter();
         let mut warnings = Vec::new();
         let source = acdc_converters_core::WarningSource::new("terminal");

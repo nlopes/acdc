@@ -60,18 +60,21 @@ pub(crate) fn set_author_attrs<'a>(
 pub(crate) fn build_author_full_name(author: &Author) -> String {
     let mut name = String::with_capacity(
         author.first_name.len()
-            + author.middle_name.map_or(0, |middle| middle.len() + 1)
+            + author
+                .middle_name
+                .as_deref()
+                .map_or(0, |middle| middle.len() + 1)
             + author.last_name.len()
             + 1,
     );
-    name.push_str(author.first_name);
+    name.push_str(&author.first_name);
     if let Some(middle) = &author.middle_name {
         name.push(' ');
         name.push_str(middle);
     }
     if !author.last_name.is_empty() {
         name.push(' ');
-        name.push_str(author.last_name);
+        name.push_str(&author.last_name);
     }
     name
 }
@@ -104,14 +107,14 @@ fn write_author_attrs<'a>(
             }
         };
         assign(field("author"), full_name.into());
-        assign(field("firstname"), Cow::Borrowed(author.first_name));
-        if let Some(middle) = author.middle_name {
-            assign(field("middlename"), Cow::Borrowed(middle));
+        assign(field("firstname"), author.first_name.clone());
+        if let Some(middle) = &author.middle_name {
+            assign(field("middlename"), middle.clone());
         }
-        assign(field("lastname"), Cow::Borrowed(author.last_name));
-        assign(field("authorinitials"), Cow::Borrowed(author.initials));
-        if let Some(email) = author.email {
-            assign(field("email"), Cow::Borrowed(email));
+        assign(field("lastname"), author.last_name.clone());
+        assign(field("authorinitials"), author.initials.clone());
+        if let Some(email) = &author.email {
+            assign(field("email"), email.clone());
         }
     }
 }

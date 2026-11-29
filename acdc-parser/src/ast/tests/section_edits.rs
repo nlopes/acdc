@@ -2,7 +2,7 @@ use crate::{Block, Document, Options, ReferenceTarget, parse};
 type Error = Box<dyn std::error::Error>;
 
 fn section_reference<'d, 'a>(
-    references: &'d std::collections::HashMap<&str, ReferenceTarget<'a>>,
+    references: &'d std::collections::HashMap<std::borrow::Cow<'a, str>, ReferenceTarget<'a>>,
     id: &str,
 ) -> Result<&'d ReferenceTarget<'a>, Error> {
     references
@@ -58,7 +58,7 @@ fn section_kind_reads_preserve_an_inconsistent_private_storage_snapshot() {
         Vec::new(),
         crate::Location::default(),
     );
-    section.metadata.style = Some("index");
+    section.metadata.set_style("index");
     assert_eq!(
         crate::ast::SectionRef::from(&section).kind(),
         crate::SectionKind::Normal

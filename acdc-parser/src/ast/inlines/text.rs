@@ -12,7 +12,7 @@ impl<'doc> PlainRef<'doc> {
     /// The parsed text, without rendering or reconstructing source escapes.
     #[must_use]
     pub fn text(self) -> &'doc str {
-        self.node.content
+        &self.node.content
     }
 
     /// Whether an escape prevented this text from becoming inline formatting.
@@ -45,7 +45,7 @@ impl<'doc> RawRef<'doc> {
     /// The passthrough text, without rendering.
     #[must_use]
     pub fn text(self) -> &'doc str {
-        self.node.content
+        &self.node.content
     }
 
     /// The text and remaining substitutions as a shared view.
@@ -54,7 +54,7 @@ impl<'doc> RawRef<'doc> {
     /// roles, and source location remain available on this raw inline node.
     #[must_use]
     pub fn text_part(self) -> TextPartRef<'doc> {
-        TextPartRef::new(self.node.content, &self.node.subs)
+        TextPartRef::new(&self.node.content, &self.node.subs)
     }
 
     /// Remaining substitutions in order, including repeated entries.
@@ -69,7 +69,7 @@ impl<'doc> VerbatimRef<'doc> {
     /// The literal or code text, with its retained whitespace.
     #[must_use]
     pub fn text(self) -> &'doc str {
-        self.node.content
+        &self.node.content
     }
 }
 
@@ -79,7 +79,7 @@ impl<'doc> InlinePassthroughRef<'doc> {
     /// standalone inline parsing can retain a passthrough macro.
     #[must_use]
     pub fn text(self) -> Option<&'doc str> {
-        self.node.text
+        self.node.text.as_deref()
     }
 
     /// The retained passthrough form, without reconstructing delimiters.

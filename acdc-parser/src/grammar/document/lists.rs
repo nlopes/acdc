@@ -13,7 +13,7 @@ use crate::{
     model::ListLevel,
 };
 use bumpalo::collections::String as BumpString;
-use std::collections::VecDeque;
+use std::{borrow::Cow, collections::VecDeque};
 
 use super::metadata::order_block_prefix_events;
 
@@ -93,7 +93,9 @@ pub(super) fn build_ordinary_list<'a>(
     layout: OrdinaryListLayout,
     items: Vec<ListItem<'a>>,
 ) -> Block<'a> {
-    let marker = items.first().map_or("", |item| item.marker);
+    let marker = items
+        .first()
+        .map_or(Cow::Borrowed(""), |item| item.marker.clone());
     let title = if layout.has_own_metadata {
         metadata.title.clone()
     } else {
@@ -305,7 +307,7 @@ impl<'a> DescriptionItemSource<'a> {
         let term = DescriptionListTerm {
             anchors: Vec::new(),
             content: term.into(),
-            delimiter,
+            delimiter: delimiter.into(),
             delimiter_location: Some(delimiter_location),
             location: state.create_block_location(term_start, delim_end, offset),
         };
@@ -390,7 +392,7 @@ impl<'a> ListItemHead<'a> {
                 principal: principal.into(),
                 blocks: super::metadata::order_block_prefix_events(blocks),
                 level,
-                marker: self.marker,
+                marker: self.marker.into(),
                 checked: self.checked,
                 location: state.create_location(self.start + offset, end + offset),
             },
@@ -584,8 +586,10 @@ pub(super) fn find_dlist_marker(bytes: &[u8], pos: usize) -> bool {
     false
 }
 
-fn item_delimiter<'a>(item: &DescriptionListItem<'a>) -> &'a str {
-    item.terms.first().map_or("", |term| term.delimiter)
+fn item_delimiter<'input>(item: &DescriptionListItem<'input>) -> Cow<'input, str> {
+    item.terms
+        .first()
+        .map_or(Cow::Borrowed(""), |term| term.delimiter.clone())
 }
 
 fn group_description_terms(items: Vec<DescriptionListItem<'_>>) -> Vec<DescriptionListItem<'_>> {
@@ -620,26 +624,26 @@ fn description_list_location(items: &[DescriptionListItem<'_>]) -> Location {
 
 fn nest_description_list_items<'input>(
     items: &mut VecDeque<DescriptionListItem<'input>>,
-    delimiter: &'input str,
-    ancestors: &mut Vec<&'input str>,
+    delimiter: &Cow<'input, str>,
+    ancestors: &mut Vec<Cow<'input, str>>,
 ) -> Vec<DescriptionListItem<'input>> {
     let mut nested = Vec::new();
 
     while items
         .front()
-        .is_some_and(|item| item_delimiter(item) == delimiter)
+        .is_some_and(|item| item_delimiter(item) == *delimiter)
     {
         let Some(mut item) = items.pop_front() else {
             break;
         };
 
         if let Some(child_delimiter) = items.front().map(item_delimiter)
-            && child_delimiter != delimiter
+            && child_delimiter != *delimiter
             && !ancestors.contains(&child_delimiter)
         {
             // A new delimiter starts one child level; only an ancestor delimiter unwinds it.
-            ancestors.push(delimiter);
-            let children = nest_description_list_items(items, child_delimiter, ancestors);
+            ancestors.push(delimiter.clone());
+            let children = nest_description_list_items(items, &child_delimiter, ancestors);
             ancestors.pop();
             let location = description_list_location(&children);
             item.location.absolute_end = location.absolute_end;
@@ -677,6 +681,6 @@ pub(super) fn build_description_list_topology(
     }
 
     let mut items = VecDeque::from(items);
-    let delimiter = items.front().map_or("", item_delimiter);
-    nest_description_list_items(&mut items, delimiter, &mut Vec::new())
+    let delimiter = items.front().map_or(Cow::Borrowed(""), item_delimiter);
+    nest_description_list_items(&mut items, &delimiter, &mut Vec::new())
 }

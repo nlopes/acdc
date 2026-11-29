@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use serde::{
     Serialize,
     ser::{SerializeMap, Serializer},
@@ -81,8 +83,9 @@ impl FormatKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Formatted<'a> {
     pub(crate) kind: FormatKind,
-    pub(crate) role: Option<&'a str>,
-    pub(crate) id: Option<ElementId<'a>>,
+    pub(crate) role: Option<Cow<'a, str>>,
+    // Span IDs are rare; boxing keeps every inline node smaller.
+    pub(crate) id: Option<Box<ElementId<'a>>>,
     pub(crate) form: FormattingForm,
     pub(crate) content: Content<'a>,
     pub(crate) location: Location,
@@ -135,19 +138,25 @@ impl<'a> Formatted<'a> {
         self.content.push(inline);
     }
 
-    /// Replace retained role text, distinguishing absence from an empty value.
-    pub fn replace_role(&mut self, role: Option<&'a str>) -> Option<&'a str> {
-        std::mem::replace(&mut self.role, role)
+    /// Set the retained role text, returning the previous value. An empty
+    /// role stays present.
+    pub fn set_role(&mut self, role: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+        self.role.replace(role.into())
+    }
+
+    /// Remove the role text, leaving it absent.
+    pub fn take_role(&mut self) -> Option<Cow<'a, str>> {
+        self.role.take()
     }
 
     /// Replace the span's ID without updating reference catalogs.
     pub fn set_id(&mut self, id: Option<ElementId<'a>>) {
-        self.id = id;
+        self.id = id.map(Box::new);
     }
 
     /// Transfer the ID, leaving the span without one.
     pub fn take_id(&mut self) -> Option<ElementId<'a>> {
-        self.id.take()
+        self.id.take().map(|id| *id)
     }
 
     /// Set the retained source form without changing inline content.
@@ -225,7 +234,7 @@ impl Serialize for LineBreak {
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Plain<'a> {
-    pub(crate) content: &'a str,
+    pub(crate) content: Cow<'a, str>,
     pub(crate) location: Location,
     /// Whether an escape prevented this text from being parsed as inline formatting.
     ///
@@ -236,7 +245,8 @@ pub struct Plain<'a> {
 impl<'a> Plain<'a> {
     /// Construct prepared ordinary text without parsing inline syntax.
     #[must_use]
-    pub fn new(content: &'a str, location: Location) -> Self {
+    pub fn new(content: impl Into<Cow<'a, str>>, location: Location) -> Self {
+        let content = content.into();
         Self {
             content,
             location,
@@ -257,7 +267,8 @@ impl<'a> Plain<'a> {
     }
 
     /// Replace prepared text, retaining its escape decision and source span.
-    pub fn replace_text(&mut self, content: &'a str) -> &'a str {
+    pub fn replace_text(&mut self, content: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+        let content = content.into();
         std::mem::replace(&mut self.content, content)
     }
 
@@ -297,7 +308,7 @@ impl Serialize for Plain<'_> {
 pub struct Raw<'a> {
     /// Identity on an attributed passthrough; absent on ordinary raw text.
     pub(crate) metadata: Option<Box<crate::InlineMetadata<'a>>>,
-    pub(crate) content: &'a str,
+    pub(crate) content: Cow<'a, str>,
     pub(crate) location: Location,
     /// The passthrough substitutions that the converter applies to this text, in order.
     ///
@@ -312,7 +323,12 @@ pub struct Raw<'a> {
 impl<'a> Raw<'a> {
     /// Construct prepared passthrough text with its remaining substitutions.
     #[must_use]
-    pub fn new(content: &'a str, substitutions: Vec<Substitution>, location: Location) -> Self {
+    pub fn new(
+        content: impl Into<Cow<'a, str>>,
+        substitutions: Vec<Substitution>,
+        location: Location,
+    ) -> Self {
+        let content = content.into();
         Self {
             metadata: None,
             content,
@@ -322,7 +338,8 @@ impl<'a> Raw<'a> {
     }
 
     /// Replace prepared text, keeping its substitutions, identity and source span.
-    pub fn replace_text(&mut self, content: &'a str) -> &'a str {
+    pub fn replace_text(&mut self, content: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+        let content = content.into();
         std::mem::replace(&mut self.content, content)
     }
 
@@ -366,19 +383,21 @@ impl<'a> Raw<'a> {
 /// represented by separate [`CalloutMarker`] nodes rather than remaining in this text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Verbatim<'a> {
-    pub(crate) content: &'a str,
+    pub(crate) content: Cow<'a, str>,
     pub(crate) location: Location,
 }
 
 impl<'a> Verbatim<'a> {
     /// Construct prepared literal or code text without parsing inline syntax.
     #[must_use]
-    pub fn new(content: &'a str, location: Location) -> Self {
+    pub fn new(content: impl Into<Cow<'a, str>>, location: Location) -> Self {
+        let content = content.into();
         Self { content, location }
     }
 
     /// Replace prepared literal text and return the previous text.
-    pub fn replace_text(&mut self, content: &'a str) -> &'a str {
+    pub fn replace_text(&mut self, content: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+        let content = content.into();
         std::mem::replace(&mut self.content, content)
     }
 

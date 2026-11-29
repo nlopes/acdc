@@ -93,7 +93,7 @@ fn compound_driver_commits_parents_before_constructing_children() -> TestResult 
                 if let Block::Paragraph(paragraph) = block
                     && let [InlineNode::Plain(plain)] = paragraph.content.as_inlines()
                 {
-                    paragraphs.push(plain.content);
+                    paragraphs.push(plain.content.clone());
                 }
                 Ok(())
             },
@@ -282,7 +282,7 @@ fn table_driver_commits_each_duplicate_with_isolated_attributes() -> TestResult 
                             .iter()
                             .filter_map(|node| {
                                 if let InlineNode::Plain(plain) = node {
-                                    Some(plain.content)
+                                    Some(plain.content.clone())
                                 } else {
                                     None
                                 }
@@ -807,7 +807,7 @@ fn abbreviated_quote_driver_commits_children_in_source_order(#[case] input: &str
                             .iter()
                             .filter_map(|node| {
                                 if let InlineNode::Plain(text) = node {
-                                    Some(text.content)
+                                    Some(text.content.clone())
                                 } else {
                                     None
                                 }

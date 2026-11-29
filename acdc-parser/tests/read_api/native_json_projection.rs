@@ -85,9 +85,12 @@ fn macros_have_one_projection_at_each_serialization_boundary(
     }
     if let InlineNode::Passthrough(pass) = node {
         let mut copy = pass.clone();
-        let text = copy.replace_text(None);
+        let text = copy.take_text();
         let substitutions = copy.take_substitutions();
-        assert_eq!(expected.get("text").and_then(Value::as_str), text);
+        assert_eq!(
+            expected.get("text").and_then(Value::as_str),
+            text.as_deref()
+        );
         if !substitutions.is_empty() {
             assert_eq!(
                 expected.get("substitutions"),

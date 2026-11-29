@@ -59,7 +59,7 @@ fn complete_video_targets_and_provider_controls_survive_both_profiles() -> Resul
 #[test]
 fn video_source_variants_preserve_original_target_text() -> Result<(), Error> {
     for source in [
-        Source::Name("first,,third,"),
+        Source::name("first,,third,"),
         Source::Path("movie.mp4".into()),
         Source::Url(SourceUrl::new(
             "HTTPS://Example.org/Video%20A.mp4?x=1,2#t=3",

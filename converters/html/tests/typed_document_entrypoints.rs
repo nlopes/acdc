@@ -54,6 +54,38 @@ fn parsed_and_constructed_documents_share_conversion_entrypoints()
     Ok(())
 }
 
+#[test]
+fn edited_documents_render_generated_text() -> Result<(), Box<dyn std::error::Error>> {
+    let converter = Converter::new(
+        Options::builder().embedded(true).build(),
+        acdc_parser::Options::builder(),
+    )?;
+    let parsed = parse("First paragraph.", converter.parser_options())?;
+    let mut edited = Document::from(parsed.document());
+    let mut blocks: Vec<_> = edited.take_blocks().collect();
+    let Some(Block::Paragraph(paragraph)) = blocks.first_mut() else {
+        return Err("expected a paragraph".into());
+    };
+    let count = 2;
+    let mut content: Vec<_> = paragraph.take_content().collect();
+    content.push(InlineNode::Plain(Plain::new(
+        format!(" Edited {count} times."),
+        Location::default(),
+    )));
+    paragraph.set_content(content);
+    edited.set_blocks(blocks);
+    let options = RenderOptions {
+        embedded: true,
+        ..RenderOptions::default()
+    };
+    let html = converter.convert_to_string(DocumentRef::from(&edited), &options)?;
+    assert!(
+        html.contains("<p>First paragraph. Edited 2 times.</p>"),
+        "{html}"
+    );
+    Ok(())
+}
+
 struct ListRequest;
 
 impl BlockMacroProcessor for ListRequest {

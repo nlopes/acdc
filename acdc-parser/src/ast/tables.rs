@@ -75,7 +75,7 @@ impl<'doc> TableRef<'doc> {
     /// The retained table delimiter, such as `|===` or `!===`.
     #[must_use]
     pub fn delimiter(self) -> &'doc str {
-        self.block.delimiter
+        &self.block.delimiter
     }
 
     /// The opening delimiter's source span, if retained.

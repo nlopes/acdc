@@ -1,4 +1,4 @@
-use std::{collections::HashMap, convert::Infallible};
+use std::{borrow::Cow, collections::HashMap, convert::Infallible};
 
 use crate::{
     Anchor, BlockMetadata, Caption, CaptionKind, CaptionRepairError, Content, Document, Header,
@@ -9,7 +9,7 @@ use crate::{
 
 #[derive(Default)]
 struct Captions<'a> {
-    entries: HashMap<&'a str, Option<Caption<'a>>>,
+    entries: HashMap<Cow<'a, str>, Option<Caption<'a>>>,
 }
 
 impl<'a> ReferenceVisitor<'a> for Captions<'a> {
@@ -17,14 +17,14 @@ impl<'a> ReferenceVisitor<'a> for Captions<'a> {
 
     fn header(&mut self, header: &Header<'a>) -> Result<(), Self::Error> {
         if let Some(anchor) = header.metadata.heading_anchor() {
-            self.entries.entry(anchor.id).or_insert(None);
+            self.entries.entry(anchor.id.clone()).or_insert(None);
         }
         Ok(())
     }
 
     fn section(&mut self, section: &mut Section<'a>, _record_toc: bool) -> Result<(), Self::Error> {
-        if let Some(id) = Section::explicit_id(&section.metadata).or(section.id) {
-            self.entries.entry(id).or_insert(None);
+        if let Some(id) = Section::explicit_id(&section.metadata).or(section.id.as_ref()) {
+            self.entries.entry(id.clone()).or_insert(None);
         }
         Ok(())
     }
@@ -37,12 +37,12 @@ impl<'a> ReferenceVisitor<'a> for Captions<'a> {
         _title: Option<TitleSlot<'a>>,
         caption: Option<Caption<'a>>,
     ) -> Result<(), Self::Error> {
-        self.entries.entry(anchor.id).or_insert(caption);
+        self.entries.entry(anchor.id.clone()).or_insert(caption);
         Ok(())
     }
 
-    fn untitled(&mut self, id: &'a str, _location: &Location) -> Result<(), Self::Error> {
-        self.entries.entry(id).or_insert(None);
+    fn untitled(&mut self, id: &Cow<'a, str>, _location: &Location) -> Result<(), Self::Error> {
+        self.entries.entry(id.clone()).or_insert(None);
         Ok(())
     }
 }
@@ -96,7 +96,7 @@ impl Document<'_> {
         reference_walk::blocks(&mut captions, &mut self.blocks, true)
             .unwrap_or_else(|never| match never {});
         for reference in self.references.values_mut() {
-            reference.caption = captions.entries.get(reference.target).cloned().flatten();
+            reference.caption = captions.entries.get(&*reference.target).cloned().flatten();
         }
         Ok(())
     }

@@ -139,11 +139,11 @@ fn prepare<'a>(
         |input| inline_context.state(input, &owner.arena),
     )?;
     attributes.metadata.source_context = Some(std::sync::Arc::new(context));
-    let kind = builder.caption_kind(attributes.metadata.style);
+    let kind = builder.caption_kind(attributes.metadata.style.as_deref());
     let id = builder
         .id
         .as_deref()
-        .or_else(|| attributes.metadata.id_anchor().map(|anchor| anchor.id));
+        .or_else(|| attributes.metadata.id_anchor().map(|anchor| &*anchor.id));
     check_id(document, original, id, replacing, origin)?;
     let mut block = builder
         .clone()

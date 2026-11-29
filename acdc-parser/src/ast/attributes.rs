@@ -597,7 +597,7 @@ impl<'doc> AttributesRef<'doc> {
                 .as_ref()
                 .and_then(|metadata| metadata.id.as_ref())
                 .map(ElementIdRef::from),
-            Owner::Formatted(node) => node.id.as_ref().map(ElementIdRef::from),
+            Owner::Formatted(node) => node.id.as_deref().map(ElementIdRef::from),
             Owner::InlineImage(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
             Owner::Icon(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
             Owner::CrossReference(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
@@ -610,7 +610,7 @@ impl<'doc> AttributesRef<'doc> {
                 .heading_anchor()
                 .map(ElementIdRef::from)
                 .or_else(|| {
-                    node.id.map(|id| {
+                    node.id.as_deref().map(|id| {
                         ElementIdRef::without_location(
                             id,
                             if node.id_generated {
@@ -628,6 +628,7 @@ impl<'doc> AttributesRef<'doc> {
                 .or_else(|| {
                     // The parser assigns only generated IDs to discrete headings.
                     node.id
+                        .as_deref()
                         .map(|id| ElementIdRef::without_location(id, IdOrigin::Generated))
                 }),
             Owner::Header(node) => node.metadata.heading_anchor().map(ElementIdRef::from),
@@ -680,7 +681,7 @@ impl<'doc> AttributesRef<'doc> {
             Owner::Raw(node) => {
                 TokensRef::new(node.metadata.as_ref().map(|metadata| &metadata.roles))
             }
-            Owner::Formatted(node) => TokensRef::from_text(node.role),
+            Owner::Formatted(node) => TokensRef::from_text(node.role.as_deref()),
             Owner::InlineImage(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::Icon(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::CrossReference(node) => TokensRef::new(Some(&node.metadata.roles)),
@@ -732,6 +733,7 @@ impl<'doc> AttributesRef<'doc> {
     }
 
     pub(super) fn style(self) -> Option<&'doc str> {
-        self.metadata().and_then(|metadata| metadata.style)
+        self.metadata()
+            .and_then(|metadata| metadata.style.as_deref())
     }
 }

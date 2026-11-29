@@ -5550,7 +5550,7 @@ mod tests {
         width: &'static str,
     ) -> Result<acdc_parser::edit::Image<'static>, Box<dyn std::error::Error>> {
         let mut image = acdc_parser::edit::Image::new(
-            acdc_parser::edit::Source::Name("bird"),
+            acdc_parser::edit::Source::name("bird"),
             acdc_parser::Location::default(),
         );
         let mut metadata = image.take_metadata();
@@ -5715,7 +5715,7 @@ mod tests {
             Box<dyn std::error::Error>,
         > {
             let mut image = acdc_parser::edit::Image::new(
-                acdc_parser::edit::Source::Name("bird"),
+                acdc_parser::edit::Source::name("bird"),
                 acdc_parser::Location::default(),
             );
             let mut metadata = image.take_metadata();
@@ -5766,7 +5766,7 @@ mod tests {
     #[test]
     fn block_image_alignment_follows_float_attribute_and_role_precedence()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut image = Image::new(Source::Name("example"), Location::default());
+        let mut image = Image::new(Source::name("example"), Location::default());
         assert_eq!(
             block_image_alignment(Some(ImageRef::from(&image).attributes())),
             BlockImageAlignment::Left

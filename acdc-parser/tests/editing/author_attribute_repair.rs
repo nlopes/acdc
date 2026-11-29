@@ -38,7 +38,7 @@ fn changed_authors_need_explicit_repair_and_do_not_replay_selected_content() -> 
             &mut document,
             vec![Author::from_parts(
                 "Élodie",
-                Some("M"),
+                Some("M".into()),
                 "Durand",
                 "prepared",
             )],
@@ -146,7 +146,7 @@ fn locked_and_default_caller_fields_remain_distinct_from_generated_fields() -> R
             let parsed = parse("= T\nAlice Smith\n\nBody\n", &builder.build()?)?;
             let mut document = Document::from(parsed.document());
             let mut author = Author::from_parts("New", None, "Writer", "NW");
-            author.set_email(Some("new@example.org"));
+            author.set_email("new@example.org");
             replace_authors(&mut document, vec![author])?;
             document.rebuild_author_attributes();
             let read = DocumentRef::from(&document);
@@ -191,8 +191,8 @@ fn adding_prepared_authors_overrides_only_the_implicit_count_default() -> Result
 
 #[test]
 fn prepared_empty_parts_and_optional_values_are_not_normalized() -> Result<(), Error> {
-    let mut author = Author::from_parts("", Some(""), "", "supplied");
-    author.set_email(Some(""));
+    let mut author = Author::from_parts("", Some("".into()), "", "supplied");
+    author.set_email("");
     let mut document = Document::default();
     document.set_header(Some(
         Header::new(Content::default(), Location::default()).with_authors(vec![author]),

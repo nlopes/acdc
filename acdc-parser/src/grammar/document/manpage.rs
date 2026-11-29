@@ -136,14 +136,14 @@ fn extract_plain_text(nodes: &[InlineNode]) -> String {
     let mut result = String::new();
     for node in nodes {
         match node {
-            InlineNode::Extension(call) => result.push_str(call.literal.content),
-            InlineNode::Plain(text) => result.push_str(text.content),
+            InlineNode::Extension(call) => result.push_str(&call.literal.content),
+            InlineNode::Plain(text) => result.push_str(&text.content),
             InlineNode::Symbol(symbol) => result.push_str(symbol.kind.text()),
             InlineNode::CharacterReference(reference) => {
                 result.push_str(&reference.kind().to_string());
             }
-            InlineNode::Raw(text) => result.push_str(text.content),
-            InlineNode::Verbatim(text) => result.push_str(text.content),
+            InlineNode::Raw(text) => result.push_str(&text.content),
+            InlineNode::Verbatim(text) => result.push_str(&text.content),
             InlineNode::Formatted(span) => {
                 result.push_str(&extract_plain_text(span.content.as_inlines()));
             }

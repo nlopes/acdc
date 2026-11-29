@@ -88,15 +88,15 @@ fn registered_bodies_have_one_owner_and_occurrences_keep_identity() -> Result<()
 #[test]
 fn empty_and_catalog_only_definitions_keep_number_and_presence() -> Result<(), Error> {
     let mut definition = FootnoteDefinition::new(Vec::new(), 7, Location::default());
-    definition.replace_id(Some("empty"));
+    definition.set_id("empty");
     let mut note = Footnote::new(Vec::new(), 7, Location::default());
-    note.replace_id(Some("empty"));
+    note.set_id("empty");
     let document = document(
         vec![definition.clone()],
         vec![
             note,
-            Footnote::reference(Some("empty"), 7, Location::default()),
-            Footnote::reference(Some("empty"), 0, Location::default()),
+            Footnote::reference(Some("empty".into()), 7, Location::default()),
+            Footnote::reference(Some("empty".into()), 0, Location::default()),
         ],
     );
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

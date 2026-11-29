@@ -76,7 +76,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         path: &str,
         literal: bool,
     ) -> Result<Node, Error> {
-        let name = match value.metadata.style {
+        let name = match value.metadata.style.as_deref() {
             Some("source" | "listing") => "listing",
             Some("literal") => "literal",
             Some("verse") => "verse",
@@ -123,8 +123,8 @@ impl<'a, 'doc> Export<'a, 'doc> {
         value: &'a Delimited<'doc, B>,
         quote: bool,
         path: &str,
-    ) -> Result<Option<&'doc str>, Error> {
-        let marker = matches!(value.delimiter, "\"" | ">").then_some(value.delimiter);
+    ) -> Result<Option<&'a str>, Error> {
+        let marker = matches!(&*value.delimiter, "\"" | ">").then_some(&*value.delimiter);
         if value.delimiter.is_empty()
             || (marker.is_some() && (self.profile == Profile::Upstream || !quote))
         {
@@ -183,7 +183,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
             result.insert("marker".into(), marker.into());
         } else {
             result.insert("form".into(), "delimited".into());
-            result.insert("delimiter".into(), value.delimiter.into());
+            result.insert("delimiter".into(), value.delimiter.clone().into());
         }
         result.insert(body.into(), content);
         self.block_metadata(&mut result, &value.metadata, Some(&value.title), path)?;
@@ -204,7 +204,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         }
         let mut result = node("stem", "block");
         result.insert("form".into(), "delimited".into());
-        result.insert("delimiter".into(), block.delimiter.into());
+        result.insert("delimiter".into(), block.delimiter.clone().into());
         self.block_metadata(&mut result, &block.metadata, Some(&block.title), path)?;
         let escaping = block.metadata.substitutions.as_ref().is_none_or(|spec| {
             spec.contains(
@@ -212,7 +212,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                 &[crate::Substitution::SpecialChars],
             )
         });
-        super::super::math::apply(&mut result, content.content, &content.notation, escaping);
+        super::super::math::apply(&mut result, &content.content, &content.notation, escaping);
         Ok(result)
     }
 
@@ -270,11 +270,11 @@ impl<'a, 'doc> Export<'a, 'doc> {
         result.insert("level".into(), value.level.into());
         self.block_metadata(&mut result, &value.metadata, Some(&value.title), path)?;
         if metadata::anchor(&value.metadata).is_none()
-            && let Some(id) = value.id
+            && let Some(id) = &value.id
         {
-            result.insert("id".into(), id.into());
+            result.insert("id".into(), id.as_ref().into());
             self.insert_target(
-                id.into(),
+                id.clone().into(),
                 Target {
                     owner: Some(path.into()),
                     title: Some(&value.title),
@@ -323,7 +323,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                 );
             }
             self.insert_target(
-                primary.id.into(),
+                primary.id.clone().into(),
                 Target {
                     owner: Some(path.into()),
                     title: value.title.is_present().then_some(&value.title),
@@ -364,7 +364,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                     "bibliography identity has no supported upstream mapping",
                 ));
             }
-            result.insert("id".into(), anchor.id.into());
+            result.insert("id".into(), anchor.id.clone().into());
             if let Some(label) = &anchor.xreflabel {
                 result.insert(
                     "reftext".into(),
@@ -372,7 +372,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                 );
             }
             self.insert_target(
-                anchor.id.into(),
+                anchor.id.clone().into(),
                 Target {
                     owner: Some(path.into()),
                     title: title.filter(|title| title.is_present()),
@@ -386,7 +386,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         if self.profile == Profile::Acdc {
             for (index, anchor) in anchors.iter().skip(1).enumerate() {
                 self.insert_target(
-                    anchor.id.into(),
+                    anchor.id.clone().into(),
                     Target {
                         owner: Some(pointer(&pointer(path, "anchors"), &index.to_string())),
                         title: title.filter(|title| title.is_present()),

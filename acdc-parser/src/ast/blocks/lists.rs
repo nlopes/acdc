@@ -104,7 +104,7 @@ macro_rules! marked_list {
                 /// The retained list marker, without rendered numbering.
                 #[must_use]
                 pub fn marker(self) -> &'doc str {
-                    self.node.marker
+                    &self.node.marker
                 }
             }
         )+
@@ -150,7 +150,7 @@ impl<'doc> ListItemRef<'doc> {
     /// The item's retained marker, without rendered numbering.
     #[must_use]
     pub fn marker(self) -> &'doc str {
-        self.node.marker
+        &self.node.marker
     }
 
     /// Checklist state; `None` distinguishes an ordinary item from an unchecked one.
@@ -193,7 +193,7 @@ impl<'doc> DescriptionListTermRef<'doc> {
     /// The retained delimiter, such as `::` or `;;`.
     #[must_use]
     pub fn delimiter(self) -> &'doc str {
-        self.node.delimiter
+        &self.node.delimiter
     }
 
     /// The delimiter's original source span, if retained.

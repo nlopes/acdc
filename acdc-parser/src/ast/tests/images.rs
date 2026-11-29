@@ -132,7 +132,7 @@ fn images_preserve_independent_content_and_identity(
         8
     );
 
-    let mut image = Image::new(Source::Name("bird"), Location::default());
+    let mut image = Image::new(Source::name("bird"), Location::default());
     assert!(ImageRef::from(&image).alt().is_none());
     assert!(ImageRef::from(&image).title().is_none());
     image.alt = Some(Content::default());
@@ -141,7 +141,7 @@ fn images_preserve_independent_content_and_identity(
             .alt()
             .is_some_and(ContentRef::is_empty)
     );
-    let mut inline = InlineImage::new(Source::Name("bird"), Location::default());
+    let mut inline = InlineImage::new(Source::name("bird"), Location::default());
     assert!(InlineImageRef::from(&inline).alt().is_none());
     assert!(InlineImageRef::from(&inline).tooltip().is_none());
     inline.tooltip = Some(Content::default());

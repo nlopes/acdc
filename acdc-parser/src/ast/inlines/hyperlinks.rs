@@ -182,13 +182,13 @@ impl<'doc> MailtoRef<'doc> {
     /// The second positional value, before URI encoding. An empty value stays present.
     #[must_use]
     pub fn subject(self) -> Option<&'doc str> {
-        self.node.subject
+        self.node.subject.as_deref()
     }
 
     /// The third positional value, before URI encoding. An empty value stays present.
     #[must_use]
     pub fn body(self) -> Option<&'doc str> {
-        self.node.body
+        self.node.body.as_deref()
     }
 }
 

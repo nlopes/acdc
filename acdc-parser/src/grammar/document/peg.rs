@@ -675,7 +675,7 @@ peg::parser! {
             = name:author_name() email:author_email()? {
                 let mut author = name;
                 if let Some(email_addr) = email {
-                    author.email = Some(email_addr);
+                    author.email = Some(email_addr.into());
                 }
                 author
             }
@@ -947,7 +947,7 @@ peg::parser! {
             Ok(Block::Comment(Comment {
                 kind: CommentKind::Line,
                 prefix_events: None,
-                content,
+                content: content.into(),
                 location: state.create_location(span_start + offset, end + offset),
             }))
         }
@@ -977,7 +977,7 @@ peg::parser! {
             Ok(Block::Comment(Comment {
                 kind: CommentKind::Line,
                 prefix_events: None,
-                content,
+                content: content.into(),
                 location: state.create_location(span_start + offset, end + offset),
             }))
         }
@@ -1092,7 +1092,7 @@ peg::parser! {
             // `float` is a legacy alias for the `discrete` block style (older
             // AsciiDoc called these "floating titles"). Surface its use so authors
             // can migrate to `discrete`. Only the style form reaches this rule.
-            if block_metadata.metadata.style == Some("float") {
+            if block_metadata.metadata.style.as_deref() == Some("float") {
                 let warning_location = state.create_error_source_location(
                     state.create_block_location(span_start, span_end, offset),
                 );
@@ -1156,9 +1156,9 @@ peg::parser! {
         })
         content:section_content(mode, offset, Some(expected_child_level(
             section_level.1,
-            SectionKind::from_style(block_metadata.metadata.style),
+            SectionKind::from_style(block_metadata.metadata.style.as_deref()),
             is_book_doctype(&state.document_attributes),
-        )), Some(SectionKind::from_style(block_metadata.metadata.style)))?
+        )), Some(SectionKind::from_style(block_metadata.metadata.style.as_deref())))?
         {
             let ParsedSectionHeader { title, anchor, numbering, reference_text, id_settings, heading_location } = section_header?;
             tracing::debug!(offset, "parsing section block");
@@ -1200,7 +1200,7 @@ peg::parser! {
 
             // Classify the section before the post-parse numbering pass applies
             // special-section rules to the complete section tree.
-            let kind = SectionKind::from_style(block_metadata.metadata.style);
+            let kind = SectionKind::from_style(block_metadata.metadata.style.as_deref());
 
             let mut metadata = block_metadata.metadata;
             attach_heading_anchor(&mut metadata, anchor);
@@ -1299,15 +1299,15 @@ peg::parser! {
         })
         content:section_content(mode, offset, Some(expected_child_level(
             setext_level,
-            SectionKind::from_style(block_metadata.metadata.style),
+            SectionKind::from_style(block_metadata.metadata.style.as_deref()),
             is_book_doctype(&state.document_attributes),
-        )), Some(SectionKind::from_style(block_metadata.metadata.style)))?
+        )), Some(SectionKind::from_style(block_metadata.metadata.style.as_deref())))?
         {
             let ParsedSectionHeader { title, anchor, numbering, reference_text, id_settings, heading_location } = section_header?;
             let location = state.create_block_location(span_start, span_end, offset);
 
             // Classify the section by its style (see the ATX section rule).
-            let kind = SectionKind::from_style(block_metadata.metadata.style);
+            let kind = SectionKind::from_style(block_metadata.metadata.style.as_deref());
 
             let mut metadata = block_metadata.metadata;
             attach_heading_anchor(&mut metadata, anchor);
@@ -1378,7 +1378,7 @@ peg::parser! {
                     }
                 }
             }
-            let media_ahead = media_ahead && !style_overrides_block_form(state.options.compatibility_mode, attributes.metadata.style);
+            let media_ahead = media_ahead && !style_overrides_block_form(state.options.compatibility_mode, attributes.metadata.style.as_deref());
             let media_attributes = if media_ahead {
                 media_attributes_ahead(state, block_start, offset).map(|raw| -> Result<_, Error> {
                     let parsed = parse_block_attribute_list(
@@ -1393,11 +1393,12 @@ peg::parser! {
                     route_block_positions(state, &mut attributes, form);
                 }
             } else {
+                let style = attributes.metadata.style.as_ref().map(|style| state.intern_text(style));
                 attributes.metadata.style = select_heading_style(
                     attributes.metadata.first_source.as_ref().map(|source| source.source),
-                    attributes.metadata.style,
+                    style,
                     state.options.compatibility_mode,
-                );
+                ).map(Into::into);
             }
             let image_ahead = media_ahead && state.source_tail(block_start + offset).is_some_and(|tail| tail.starts_with("image::"));
             let style_alt = attributes.take_style_alt(state, form);
@@ -1451,7 +1452,7 @@ peg::parser! {
 
         rule metadata_comment_line(offset: usize) -> MetadataComment<'input>
         = start:position!() "//" !"/" content:$([^'\n']*) end:position!() (eol() / ![_]) {
-            MetadataComment::Line(Comment { kind: CommentKind::Line, prefix_events: None, content, location: state.create_location(start + offset, end + offset) })
+            MetadataComment::Line(Comment { kind: CommentKind::Line, prefix_events: None, content: content.into(), location: state.create_location(start + offset, end + offset) })
         }
         / start:position!() params:comment_block_params(start, offset) { MetadataComment::Delimited(params) }
 
@@ -1802,7 +1803,7 @@ peg::parser! {
 
         rule structural_block_boundaries(block_metadata: &BlockParsingMetadata<'input>)
         = {?
-            if style_overrides_block_form(state.options.compatibility_mode, block_metadata.metadata.style) {
+            if style_overrides_block_form(state.options.compatibility_mode, block_metadata.metadata.style.as_deref()) {
                 Err("verbatim paragraph style")
             } else {
                 Ok(())
@@ -2195,7 +2196,7 @@ peg::parser! {
             Ok(Block::Paragraph(Paragraph {
                 metadata: block_metadata.metadata.clone(),
                 title: block_metadata.title.clone(),
-                content: vec![InlineNode::Plain(Plain { content, location, escaped: false })].into(),
+                content: vec![InlineNode::Plain(Plain { content: content.into(), location, escaped: false })].into(),
                 location: state.create_block_location(start, span_end, offset),
                 source_text: Some(content),
             }))
@@ -3562,7 +3563,7 @@ peg::parser! {
             // `end` is captured before the trailing eol() so the anchor's
             // location doesn't include the newline.
             Anchor {
-                id: substituted_id,
+                id: substituted_id.into(),
                 xreflabel: None,
                 location: state.create_location(span_start + offset, end + offset),
                 reftext_source: reftext,
@@ -3608,7 +3609,7 @@ peg::parser! {
             let source = reftext.map(|(start, text)| crate::grammar::reference_text::capture_inline(state, text, start + offset, true));
             let xreflabel = source.map(|id| crate::grammar::reference_text::resolve(state, id)).transpose().map_err(|_| "reference label")?;
             Ok(InlineNode::Anchor(Anchor {
-                id: substituted_id,
+                id: substituted_id.into(),
                 xreflabel,
                 location: state.create_block_location(span_start, span_end, offset),
                 reftext_source: source,
@@ -3628,7 +3629,7 @@ peg::parser! {
                 Err("valid bibliography anchor")
             } else {
                 Ok(InlineNode::Plain(Plain {
-                    content: syntax,
+                    content: syntax.into(),
                     location: state.create_block_location(span_start, span_end, offset),
                     escaped: false,
                 }))

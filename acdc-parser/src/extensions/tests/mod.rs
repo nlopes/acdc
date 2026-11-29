@@ -83,7 +83,7 @@ fn paragraph_text(block: &Block<'_>) -> String {
         .iter()
         .filter_map(|node| {
             if let InlineNode::Plain(text) = node {
-                Some(text.content)
+                Some(text.content.clone())
             } else {
                 None
             }

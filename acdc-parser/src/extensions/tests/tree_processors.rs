@@ -498,7 +498,7 @@ fn extensions_tree_order_and_snapshot_selection() -> TestResult {
             .metadata()
             .ok_or("missing metadata")?
             .roles
-            .contains(&"kept")
+            .contains("kept")
     );
     let Block::UnorderedList(list) = view.storage() else {
         panic!("expected list")
@@ -509,7 +509,7 @@ fn extensions_tree_order_and_snapshot_selection() -> TestResult {
         .flat_map(|item| item.principal.as_inlines().iter())
         .filter_map(|inline| {
             if let InlineNode::Plain(text) = inline {
-                Some(text.content)
+                Some(text.content.clone())
             } else {
                 None
             }

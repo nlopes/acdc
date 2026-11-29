@@ -28,7 +28,7 @@ fn link_attributes_keep_empty_nontext_and_quoted_values_after_owner_edits() -> R
         ),
         (AttributeValue::from(" "), " target=\" \""),
     ] {
-        let mut link = Link::new(Source::Name("destination"), Location::default());
+        let mut link = Link::new(Source::name("destination"), Location::default());
         link.set_attribute("window".into(), window)?;
         link.set_attribute("target".into(), "'alias'".into())?;
         assert_eq!(
@@ -86,7 +86,7 @@ fn media_link_controls_keep_their_own_window_and_option_rules()
             " target=\"'review'\" rel=\"nofollow noopener\"",
         ),
     ] {
-        let mut image = Image::new(Source::Name("sample"), Location::default());
+        let mut image = Image::new(Source::name("sample"), Location::default());
         let mut metadata = image.take_metadata();
         metadata.attributes.set("target".into(), "alias".into());
         metadata.options = vec!["nofollow", "noopener"].into();
@@ -161,7 +161,7 @@ fn hyperlink_options_control_rel_without_changing_window_fallbacks() -> Result<(
             " target=\"review&quot; &amp; &lt;pane&gt;\"",
         ),
     ] {
-        let mut link = Link::new(Source::Name("destination"), Location::default());
+        let mut link = Link::new(Source::name("destination"), Location::default());
         if let Some(window) = window {
             link.set_attribute("window".into(), window.into())?;
         }
@@ -185,7 +185,7 @@ fn shared_scalar_reads_preserve_decoded_text() -> Result<(), Box<dyn std::error:
         "\"α\"tail",
         "é😀 & <pane>",
     ] {
-        let mut image = Image::new(Source::Name("sample"), Location::default());
+        let mut image = Image::new(Source::name("sample"), Location::default());
         let mut metadata = image.take_metadata();
         metadata.attributes.set("align".into(), value.into());
         image.set_metadata(metadata)?;

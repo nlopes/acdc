@@ -116,7 +116,7 @@ fn extension(value: &InlineNode<'_>, path: &str, settings: InlineContext) -> Res
                 ("name".into(), "stem".into()),
                 ("type".into(), "inline".into()),
             ]);
-            super::math::apply(&mut result, value.content, &value.notation, true);
+            super::math::apply(&mut result, &value.content, &value.notation, true);
             Ok(result)
         }
         InlineNode::KeyboardShortcut(_) | InlineNode::Button(_) | InlineNode::MenuPath(_) => {
@@ -165,7 +165,7 @@ fn cross_reference(
         ),
         (!default_signifier(xref), "signifier"),
         (
-            xref.target_is_local != CrossReference::is_local_target(xref.target),
+            xref.target_is_local != CrossReference::is_local_target(&xref.target),
             "target_is_local",
         ),
     ] {
@@ -184,7 +184,7 @@ fn cross_reference(
     }
     let mut node = reference(
         "xref",
-        xref.target,
+        &xref.target,
         xref.text.as_inlines(),
         None,
         path,
@@ -371,12 +371,15 @@ fn mailto_target(link: &Mailto<'_>, original: &str) -> String {
             format!("{address}?{query}")
         };
     }
-    for (name, value) in [("subject", link.subject), ("body", link.body)] {
+    for (name, value) in [
+        ("subject", link.subject.as_deref()),
+        ("body", link.body.as_deref()),
+    ] {
         if let Some(value) = value {
             let normalized;
             let value = if name == "body" {
                 normalized = value.replace("\r\n", "\n").replace(['\r', '\n'], "\r\n");
-                &normalized
+                normalized.as_str()
             } else {
                 value
             };

@@ -69,7 +69,7 @@ pub use tables::{
 };
 pub(crate) use title::TitleSlot;
 pub use token_assignment::TokenAssignment;
-pub(crate) use token_assignment::{is_token_separator, split_tokens};
+pub(crate) use token_assignment::{is_token_separator, split_tokens, sub_text};
 
 /// An editable `AsciiDoc` document tree.
 ///
@@ -106,7 +106,7 @@ pub struct Document<'a> {
     /// document title or label when a reference addresses the document top.
     /// Like `toc_entries` and
     /// `footnotes`, this is not serialized.
-    pub(crate) references: HashMap<&'a str, ReferenceTarget<'a>>,
+    pub(crate) references: HashMap<Cow<'a, str>, ReferenceTarget<'a>>,
     pub(crate) location: Location,
 }
 
@@ -178,17 +178,20 @@ impl<'a> Document<'a> {
     ///
     /// If a key occurs more than once, the last value wins. Stored title presence
     /// and source identity are preserved; catalog coherence is not checked.
-    pub fn set_references(
+    pub fn set_references<K: Into<Cow<'a, str>>>(
         &mut self,
-        references: impl IntoIterator<Item = (&'a str, ReferenceTarget<'a>)>,
+        references: impl IntoIterator<Item = (K, ReferenceTarget<'a>)>,
     ) {
-        self.references = references.into_iter().collect();
+        self.references = references
+            .into_iter()
+            .map(|(target, reference)| (target.into(), reference))
+            .collect();
     }
 
     /// Remove reference snapshots without changing target elements.
     pub fn take_references(
         &mut self,
-    ) -> impl ExactSizeIterator<Item = (&'a str, ReferenceTarget<'a>)> + use<'a> {
+    ) -> impl ExactSizeIterator<Item = (Cow<'a, str>, ReferenceTarget<'a>)> + use<'a> {
         std::mem::take(&mut self.references).into_iter()
     }
 
@@ -221,11 +224,13 @@ impl<'a> Document<'a> {
         let section_names = self
             .references
             .iter()
-            .filter_map(|(target, reference)| Some((*target, reference.section.as_ref()?.name)))
+            .filter_map(|(target, reference)| {
+                Some((target.clone(), reference.section.as_ref()?.name))
+            })
             .collect::<HashMap<_, _>>();
         crate::grammar::walk_document_inline_nodes_mut(self, &mut |inline| {
             if let InlineNode::CrossReference(xref) = inline {
-                xref.refresh_signifier(section_names.get(xref.target).copied());
+                xref.refresh_signifier(section_names.get(&*xref.target).copied());
             }
         });
     }
@@ -279,14 +284,14 @@ pub struct Header<'a> {
 #[non_exhaustive]
 pub struct Author<'a> {
     #[serde(rename = "firstname")]
-    pub(crate) first_name: &'a str,
+    pub(crate) first_name: Cow<'a, str>,
     #[serde(skip_serializing_if = "Option::is_none", rename = "middlename")]
-    pub(crate) middle_name: Option<&'a str>,
+    pub(crate) middle_name: Option<Cow<'a, str>>,
     #[serde(rename = "lastname")]
-    pub(crate) last_name: &'a str,
-    pub(crate) initials: &'a str,
+    pub(crate) last_name: Cow<'a, str>,
+    pub(crate) initials: Cow<'a, str>,
     #[serde(skip_serializing_if = "Option::is_none", rename = "address")]
-    pub(crate) email: Option<&'a str>,
+    pub(crate) email: Option<Cow<'a, str>>,
 }
 
 impl<'a> Header<'a> {
@@ -394,28 +399,45 @@ impl<'a> Header<'a> {
 
 impl<'a> Author<'a> {
     /// Replace the prepared first name without normalization.
-    pub fn set_first_name(&mut self, first_name: &'a str) {
+    pub fn set_first_name(&mut self, first_name: impl Into<Cow<'a, str>>) {
+        let first_name = first_name.into();
         self.first_name = first_name;
     }
 
-    /// Replace or remove the prepared middle name without normalization.
-    pub fn set_middle_name(&mut self, middle_name: Option<&'a str>) {
-        self.middle_name = middle_name;
+    /// Set the prepared middle name without normalization, returning the previous one.
+    pub fn set_middle_name(
+        &mut self,
+        middle_name: impl Into<Cow<'a, str>>,
+    ) -> Option<Cow<'a, str>> {
+        self.middle_name.replace(middle_name.into())
+    }
+
+    /// Remove the middle name.
+    pub fn take_middle_name(&mut self) -> Option<Cow<'a, str>> {
+        self.middle_name.take()
     }
 
     /// Replace the prepared last name without normalization.
-    pub fn set_last_name(&mut self, last_name: &'a str) {
+    pub fn set_last_name(&mut self, last_name: impl Into<Cow<'a, str>>) {
+        let last_name = last_name.into();
         self.last_name = last_name;
     }
 
     /// Replace prepared initials without recomputing them from the name.
-    pub fn set_initials(&mut self, initials: &'a str) {
+    pub fn set_initials(&mut self, initials: impl Into<Cow<'a, str>>) {
+        let initials = initials.into();
         self.initials = initials;
     }
 
-    /// Replace or remove the email address without updating document attributes.
-    pub fn set_email(&mut self, email: Option<&'a str>) {
-        self.email = email;
+    /// Set the email address without updating document attributes, returning the
+    /// previous one.
+    pub fn set_email(&mut self, email: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+        self.email.replace(email.into())
+    }
+
+    /// Remove the email address without updating document attributes.
+    pub fn take_email(&mut self) -> Option<Cow<'a, str>> {
+        self.email.take()
     }
 
     /// Assemble an author from already-prepared name parts. No normalization
@@ -423,11 +445,14 @@ impl<'a> Author<'a> {
     /// responsible for providing the display-ready strings they want.
     #[must_use]
     pub fn from_parts(
-        first_name: &'a str,
-        middle_name: Option<&'a str>,
-        last_name: &'a str,
-        initials: &'a str,
+        first_name: impl Into<Cow<'a, str>>,
+        middle_name: Option<Cow<'a, str>>,
+        last_name: impl Into<Cow<'a, str>>,
+        initials: impl Into<Cow<'a, str>>,
     ) -> Self {
+        let first_name = first_name.into();
+        let last_name = last_name.into();
+        let initials = initials.into();
         Self {
             first_name,
             middle_name,
@@ -458,37 +483,38 @@ impl<'a> Author<'a> {
 
         Self {
             first_name: if first_processed == first_name {
-                first_name
+                Cow::Borrowed(first_name)
             } else {
-                arena.alloc_str(&first_processed)
+                Cow::Borrowed(arena.alloc_str(&first_processed))
             },
             middle_name: middle_name
                 .zip(middle_processed.as_ref())
                 .map(|(orig, proc)| {
                     if proc == orig {
-                        orig
+                        Cow::Borrowed(orig)
                     } else {
-                        &*arena.alloc_str(proc)
+                        Cow::Borrowed(&*arena.alloc_str(proc))
                     }
                 }),
-            last_name: last_name
-                .zip(last_processed.as_ref())
-                .map_or("", |(orig, proc)| {
+            last_name: last_name.zip(last_processed.as_ref()).map_or(
+                Cow::Borrowed(""),
+                |(orig, proc)| {
                     if proc == orig {
-                        orig
+                        Cow::Borrowed(orig)
                     } else {
-                        arena.alloc_str(proc)
+                        Cow::Borrowed(&*arena.alloc_str(proc))
                     }
-                }),
-            initials: arena.alloc_str(&initials),
+                },
+            ),
+            initials: Cow::Borrowed(arena.alloc_str(&initials)),
             email: None,
         }
     }
 
     /// Set the email address.
     #[must_use]
-    pub fn with_email(mut self, email: &'a str) -> Self {
-        self.set_email(Some(email));
+    pub fn with_email(mut self, email: impl Into<Cow<'a, str>>) -> Self {
+        self.set_email(email);
         self
     }
 
@@ -529,7 +555,7 @@ pub enum CommentKind {
 #[non_exhaustive]
 pub struct Comment<'a> {
     pub(crate) kind: CommentKind,
-    pub(crate) content: &'a str,
+    pub(crate) content: Cow<'a, str>,
     pub(crate) location: Location,
     // Styled paragraph comments must retain preceding source events without metadata.
     pub(crate) prefix_events: Option<Box<BlockPrefixEvents<'a>>>,
@@ -846,7 +872,7 @@ pub struct DiscreteHeading<'a> {
     pub(crate) title: TitleSlot<'a>,
     pub(crate) level: u8,
     // Assigned by the reference catalog when the heading has no explicit ID.
-    pub(crate) id: Option<&'a str>,
+    pub(crate) id: Option<Cow<'a, str>>,
     pub(crate) id_settings: section::SectionIdSettings<'a>,
     // Retained until the reference catalog registers the heading.
     pub(crate) reference_text: Option<&'a str>,
@@ -1119,15 +1145,18 @@ impl FromStr for StemNotation {
 /// The formula and notation stored in a [`StemBlock`].
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub(crate) struct StemContent<'a> {
-    pub(crate) content: &'a str,
+    pub(crate) content: Cow<'a, str>,
     pub(crate) notation: StemNotation,
 }
 
 impl<'a> StemContent<'a> {
     /// Create a new stem content with the given content and notation.
     #[must_use]
-    pub(crate) fn new(content: &'a str, notation: StemNotation) -> Self {
-        Self { content, notation }
+    pub(crate) fn new(content: impl Into<Cow<'a, str>>, notation: StemNotation) -> Self {
+        Self {
+            content: content.into(),
+            notation,
+        }
     }
 }
 

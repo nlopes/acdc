@@ -1,5 +1,7 @@
 //! List types for `AsciiDoc` documents.
 
+use std::borrow::Cow;
+
 use super::Content;
 use serde::{
     Serialize,
@@ -35,7 +37,7 @@ pub enum ListItemCheckedStatus {
 #[non_exhaustive]
 pub struct ListItem<'a> {
     pub(crate) level: ListLevel,
-    pub(crate) marker: &'a str,
+    pub(crate) marker: Cow<'a, str>,
     pub(crate) checked: Option<ListItemCheckedStatus>,
     /// Principal text - inline content that appears immediately after the list marker
     pub(crate) principal: Content<'a>,
@@ -81,7 +83,7 @@ pub struct DescriptionListTerm<'a> {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) anchors: Vec<Anchor<'a>>,
     pub(crate) content: Content<'a>,
-    pub(crate) delimiter: &'a str,
+    pub(crate) delimiter: Cow<'a, str>,
     #[serde(skip)]
     pub(crate) delimiter_location: Option<Location>,
     pub(crate) location: Location,
@@ -114,7 +116,7 @@ pub struct UnorderedList<'a> {
     pub(crate) title: TitleSlot<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) items: Vec<ListItem<'a>>,
-    pub(crate) marker: &'a str,
+    pub(crate) marker: Cow<'a, str>,
     pub(crate) location: Location,
 }
 
@@ -125,7 +127,7 @@ pub struct OrderedList<'a> {
     pub(crate) title: TitleSlot<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) items: Vec<ListItem<'a>>,
-    pub(crate) marker: &'a str,
+    pub(crate) marker: Cow<'a, str>,
     pub(crate) location: Location,
 }
 
@@ -270,18 +272,20 @@ macro_rules! marked_lists {
             impl<'a> $name<'a> {
                 /// Construct a list from prepared items and retained marker spelling.
                 #[must_use]
-                pub fn new(items: Vec<ListItem<'a>>, marker: &'a str, location: Location) -> Self {
+                pub fn new(items: Vec<ListItem<'a>>, marker: impl Into<Cow<'a, str>>, location: Location) -> Self {
+                    let marker = marker.into();
                     Self {
                         title: TitleSlot::default(),
                         metadata: BlockMetadata::default(),
                         items,
-                        marker,
+                        marker: marker.into(),
                         location,
                     }
                 }
 
                 /// Replace marker spelling without changing item markers, levels or numbering.
-                pub fn replace_marker(&mut self, marker: &'a str) -> &'a str {
+                pub fn replace_marker(&mut self, marker: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+                    let marker = marker.into();
                     std::mem::replace(&mut self.marker, marker)
                 }
             }
@@ -370,9 +374,10 @@ impl<'a> ListItem<'a> {
     pub fn new(
         principal: impl Into<Content<'a>>,
         level: ListLevel,
-        marker: &'a str,
+        marker: impl Into<Cow<'a, str>>,
         location: Location,
     ) -> Self {
+        let marker = marker.into();
         let principal = principal.into();
         Self {
             principal,
@@ -390,7 +395,8 @@ impl<'a> ListItem<'a> {
     }
 
     /// Replace marker spelling without deriving a new level or checklist state.
-    pub fn replace_marker(&mut self, marker: &'a str) -> &'a str {
+    pub fn replace_marker(&mut self, marker: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+        let marker = marker.into();
         std::mem::replace(&mut self.marker, marker)
     }
 
@@ -521,7 +527,12 @@ impl<'a> DescriptionListDefinition<'a> {
 impl<'a> DescriptionListTerm<'a> {
     /// Construct a term with prepared content and retained delimiter spelling.
     #[must_use]
-    pub fn new(term: impl Into<Content<'a>>, delimiter: &'a str, location: Location) -> Self {
+    pub fn new(
+        term: impl Into<Content<'a>>,
+        delimiter: impl Into<Cow<'a, str>>,
+        location: Location,
+    ) -> Self {
+        let delimiter = delimiter.into();
         let term = term.into();
         Self {
             content: term,
@@ -550,7 +561,8 @@ impl<'a> DescriptionListTerm<'a> {
     }
 
     /// Replace delimiter spelling without relocating its span or reparsing the entry.
-    pub fn replace_delimiter(&mut self, delimiter: &'a str) -> &'a str {
+    pub fn replace_delimiter(&mut self, delimiter: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+        let delimiter = delimiter.into();
         std::mem::replace(&mut self.delimiter, delimiter)
     }
 

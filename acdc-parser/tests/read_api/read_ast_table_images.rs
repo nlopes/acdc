@@ -299,7 +299,7 @@ fn source_reads_preserve_url_spelling_and_target_kind() -> Result<(), Error> {
     let url = Source::Url(SourceUrl::new(spelling)?);
     assert_eq!(SourceRef::from(&url).kind(), SourceKind::Url(spelling));
     assert_eq!(SourceRef::from(&url).to_string(), spelling);
-    let name = Source::Name("video-name");
+    let name = Source::name("video-name");
     assert_eq!(
         SourceRef::from(&name).kind(),
         SourceKind::Name("video-name")

@@ -196,9 +196,9 @@ fn mailto_queries_keep_unrelated_headers_and_encode_values() -> Result<(), Error
         );
     }
     let mut mail =
-        acdc_parser::edit::Mailto::new(Source::Name("a@example.org"), Location::default());
-    mail.replace_subject(Some("Subject"));
-    mail.replace_body(Some("First\nsecond\rthird\r\nfourth"));
+        acdc_parser::edit::Mailto::new(Source::name("a@example.org"), Location::default());
+    mail.set_subject("Subject");
+    mail.set_body("First\nsecond\rthird\r\nfourth");
     let value = asg::export_inlines(ContentRef::from(&Content::new(vec![InlineNode::Mailto(
         Box::new(mail),
     )])))?;
@@ -259,7 +259,7 @@ fn unsupported_reference_properties_fail_at_the_property() -> Result<(), Error> 
             "{source}"
         );
     }
-    let mut link = Link::new(Source::Name("target"), Location::default());
+    let mut link = Link::new(Source::name("target"), Location::default());
     link.set_attribute("custom/~".into(), AttributeValue::Bool(false))?;
     assert!(
         matches!(asg::export_inlines(ContentRef::from(&Content::new(vec![InlineNode::Link(Box::new(link))]))), Err(asg::Error::Unsupported {path, ..})

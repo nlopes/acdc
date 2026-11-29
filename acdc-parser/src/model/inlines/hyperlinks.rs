@@ -116,9 +116,9 @@ pub struct Mailto<'a> {
     pub(crate) text: Content<'a>,
     pub(crate) target: Source<'a>,
     /// The second positional argument, before URI encoding.
-    pub(crate) subject: Option<&'a str>,
+    pub(crate) subject: Option<Cow<'a, str>>,
     /// The third positional argument, before URI encoding.
-    pub(crate) body: Option<&'a str>,
+    pub(crate) body: Option<Cow<'a, str>>,
     pub(crate) metadata: InlineMetadata<'a>,
     pub(crate) macro_attributes: MacroAttributes<'a>,
     pub(crate) location: Location,
@@ -239,7 +239,8 @@ macro_rules! hyperlink_controls {
             }
 
             /// Append a prepared option name without interpreting or splitting it.
-            pub fn push_option(&mut self, option: &'a str) {
+            pub fn push_option(&mut self, option: impl Into<Cow<'a, str>>) {
+                let option = option.into();
                 self.macro_attributes.options.push(option);
             }
 
@@ -308,13 +309,25 @@ impl UrlMacro<'_> {
 }
 
 impl<'a> Mailto<'a> {
-    /// Replace the optional subject without URI encoding or changing named controls.
-    pub fn replace_subject(&mut self, subject: Option<&'a str>) -> Option<&'a str> {
-        std::mem::replace(&mut self.subject, subject)
+    /// Set the subject without URI encoding or changing named controls,
+    /// returning the previous value.
+    pub fn set_subject(&mut self, subject: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+        self.subject.replace(subject.into())
     }
 
-    /// Replace the optional body without URI encoding or changing named controls.
-    pub fn replace_body(&mut self, body: Option<&'a str>) -> Option<&'a str> {
-        std::mem::replace(&mut self.body, body)
+    /// Remove the subject, leaving it absent.
+    pub fn take_subject(&mut self) -> Option<Cow<'a, str>> {
+        self.subject.take()
+    }
+
+    /// Set the body without URI encoding or changing named controls,
+    /// returning the previous value.
+    pub fn set_body(&mut self, body: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+        self.body.replace(body.into())
+    }
+
+    /// Remove the body, leaving it absent.
+    pub fn take_body(&mut self) -> Option<Cow<'a, str>> {
+        self.body.take()
     }
 }

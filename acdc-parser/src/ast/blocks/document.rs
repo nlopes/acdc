@@ -161,31 +161,31 @@ impl<'doc> AuthorRef<'doc> {
     /// The first name.
     #[must_use]
     pub fn first_name(self) -> &'doc str {
-        self.author.first_name
+        &self.author.first_name
     }
 
     /// The middle name, when present.
     #[must_use]
     pub fn middle_name(self) -> Option<&'doc str> {
-        self.author.middle_name
+        self.author.middle_name.as_deref()
     }
 
     /// The last name; empty for a single-name author.
     #[must_use]
     pub fn last_name(self) -> &'doc str {
-        self.author.last_name
+        &self.author.last_name
     }
 
     /// The stored initials, without recomputing them from the names.
     #[must_use]
     pub fn initials(self) -> &'doc str {
-        self.author.initials
+        &self.author.initials
     }
 
     /// The email address, when present.
     #[must_use]
     pub fn email(self) -> Option<&'doc str> {
-        self.author.email
+        self.author.email.as_deref()
     }
 }
 
@@ -325,7 +325,7 @@ impl<'doc> FootnoteDefinitionRef<'doc> {
     /// The named footnote key; `None` for an anonymous note.
     #[must_use]
     pub fn id(self) -> Option<&'doc str> {
-        self.node.id
+        self.node.id.as_deref()
     }
 
     /// The assigned number referenced by footnote occurrences.

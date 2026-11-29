@@ -122,7 +122,7 @@ fn media_targets_and_retained_slots_are_read_from_owners() -> Result<(), Error> 
     }
     let mut document = Document::default();
     document.push_block(Block::Image(Image::new(
-        Source::Name("photo.png"),
+        Source::name("photo.png"),
         Location::default(),
     )));
     assert_eq!(
@@ -224,7 +224,7 @@ fn uncaptioned_library_listing_forms_are_supported() -> Result<(), Error> {
         } else {
             let mut paragraph = acdc_parser::edit::Paragraph::new(content, Location::default());
             let mut metadata = paragraph.take_metadata();
-            metadata.style = Some("source");
+            metadata.set_style("source");
             paragraph.set_metadata(metadata)?;
             Block::Paragraph(paragraph)
         };

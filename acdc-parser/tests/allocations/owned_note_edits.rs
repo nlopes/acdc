@@ -176,8 +176,8 @@ fn footnote_content_transfers_keep_buffers_source_lifetimes_and_assigned_numbers
     let (old, taken, old_id) = {
         let mut note = Footnote::new(original, 17, Location::default());
         assert_eq!(FootnoteRef::from(&note).id(), None);
-        note.replace_id(Some(&source));
-        let old_id = note.replace_id(Some(&replacement));
+        note.set_id(source.as_str());
+        let old_id = note.set_id(replacement.as_str());
         let old = note.replace_content(Some(next.into()));
         assert_eq!(FootnoteRef::from(&note).number(), 17);
         note.push_inline(plain("tail"));
@@ -201,7 +201,7 @@ fn footnote_content_transfers_keep_buffers_source_lifetimes_and_assigned_numbers
     assert_eq!(old.as_ptr(), original_pointer);
     assert_eq!(old, [plain(&source)]);
     assert_eq!(taken, [plain(&replacement), plain("tail")]);
-    assert_eq!(old_id, Some(source.as_str()));
+    assert_eq!(old_id, Some(source.as_str().into()));
     let mut note = Footnote::new(Vec::new(), 0, Location::default());
     let next = vec![plain(&replacement)];
     let pointer = next.as_ptr();
@@ -234,7 +234,7 @@ fn editing_copied_notes_does_not_reregister_or_renumber_document_snapshots(
             let mut copy = Footnote::from(note);
             assert_eq!(copy, original);
             observations.push((note.id(), note.number(), note.content().is_none()));
-            copy.replace_id(Some("unregistered"));
+            copy.set_id("unregistered");
             copy.replace_content(Some(vec![plain("{unexpanded} *unparsed*")].into()));
             copy.set_number(99);
             assert_eq!(

@@ -144,8 +144,8 @@ impl<'a> DiscreteHeading<'a> {
     /// fallback without collision checks. A heading parsed while `sectids` was
     /// unset has no ID unless it has an explicit one.
     pub(crate) fn effective_id(&self) -> Option<Cow<'a, str>> {
-        if let Some(id) = Section::explicit_id(&self.metadata).or(self.id) {
-            return Some(Cow::Borrowed(id));
+        if let Some(id) = Section::explicit_id(&self.metadata).or(self.id.as_ref()) {
+            return Some(id.clone());
         }
         self.id_settings
             .sectids
@@ -224,7 +224,8 @@ impl<'a> ThematicBreak<'a> {
 impl<'a> Comment<'a> {
     /// Construct a comment without interpreting or normalizing its text.
     #[must_use]
-    pub fn new(kind: CommentKind, text: &'a str, location: Location) -> Self {
+    pub fn new(kind: CommentKind, text: impl Into<Cow<'a, str>>, location: Location) -> Self {
+        let text = text.into();
         Self {
             kind,
             content: text,
@@ -239,7 +240,8 @@ impl<'a> Comment<'a> {
     }
 
     /// Replace comment text and transfer the previous text's source borrow.
-    pub fn replace_text(&mut self, text: &'a str) -> &'a str {
+    pub fn replace_text(&mut self, text: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+        let text = text.into();
         std::mem::replace(&mut self.content, text)
     }
 }
