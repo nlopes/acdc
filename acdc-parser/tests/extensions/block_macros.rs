@@ -10,7 +10,7 @@ use acdc_parser::{
     },
 };
 
-type TestResult = Result<(), Box<dyn std::error::Error>>;
+use super::{ObserveLogo, TestResult};
 
 struct Defer;
 impl BlockMacroProcessor for Defer {
@@ -383,16 +383,6 @@ fn extensions_preserve_scoped_include_assignments_and_origins() -> TestResult {
     Ok(())
 }
 
-struct ObserveLogo;
-
-impl TreeProcessor for ObserveLogo {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
-        assert_eq!(editor.query().select(BlockContext::Image).count(), 1);
-        assert_eq!(editor.query().select(BlockContext::Extension).count(), 0);
-        Ok(())
-    }
-}
-
 #[test]
 fn committed_macro_returns_an_ordinary_image_at_its_include_location() -> TestResult {
     let directory = tempfile::tempdir()?;
@@ -534,15 +524,3 @@ fn invalid_direct_macro_output_reports_the_included_invocation() -> TestResult {
     }
     Ok(())
 }
-
-#[path = "extensions/raw_styles.rs"]
-mod raw_styles;
-
-#[path = "extensions/compound_styles.rs"]
-mod compound_styles;
-
-#[path = "extensions/parity.rs"]
-mod parity;
-
-#[path = "extensions/recovery.rs"]
-mod recovery;

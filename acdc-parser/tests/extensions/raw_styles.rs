@@ -3,7 +3,7 @@ use acdc_parser::{
     ast::{BlockKind, BlockRef, InlineKind},
     extensions::{
         BlockBuilder, BlockContext, BlockStyle, BlockStyleOutput, RawBlockContext, RawBlockInput,
-        RegistrationError, Registry, TreeProcessorRegistration,
+        RegistrationError, Registry, TitleSource, TreeProcessorRegistration,
     },
 };
 
@@ -22,7 +22,7 @@ fn sketch() -> BlockStyle {
             assert_eq!(block.body, "  {label} *raw* <1>\n\nfootnote:[from body]\n");
             assert_eq!(block.metadata.style, Some("sketch".into()));
             assert_eq!(
-                block.title.map(super::TitleSource::raw_source),
+                block.title.map(TitleSource::raw_source),
                 Some("{label} *sketch*")
             );
             assert_eq!(
@@ -92,7 +92,7 @@ fn style_builds_an_image_from_raw_included_source_before_tree_processing() -> Te
         assert!(image.roles().contains("wide"));
         assert_eq!(image.source().to_string(), "brand.svg");
         assert_eq!(
-            view.title_source().map(super::TitleSource::raw_source),
+            view.title_source().map(TitleSource::raw_source),
             Some("{label} *sketch*")
         );
         let parsed = result.finish()?;
