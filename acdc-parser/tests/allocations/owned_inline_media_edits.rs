@@ -7,9 +7,7 @@ use acdc_parser::{
     ast::{
         AttributeValueRef, BlockKind, ContentRef, IconRef, InlineImageRef, InlineKind, SourceKind,
     },
-    edit::{
-        ContentAttribute, ElementId, Icon, InlineImage, InlineMetadata, InlineNode, Plain, Source,
-    },
+    edit::{Content, ElementId, Icon, InlineImage, InlineMetadata, InlineNode, Plain, Source},
     parse,
 };
 use stats_alloc::Region;
@@ -39,8 +37,8 @@ fn media_labels_transfer_without_formatting_or_losing_empty_presence() -> Result
                 let mut node = $owner::new(Source::Name("target"), Location::default());
                 assert!($read::from(&node).alt().is_none());
                 assert!($read::from(&node).tooltip().is_none());
-                node.set_alt(Some(ContentAttribute::new(nodes)));
-                node.set_tooltip(Some(ContentAttribute::default()));
+                node.set_alt(Some(Content::new(nodes)));
+                node.set_tooltip(Some(Content::default()));
                 assert!(
                     $read::from(&node)
                         .tooltip()
@@ -51,7 +49,7 @@ fn media_labels_transfer_without_formatting_or_losing_empty_presence() -> Result
             let alt = alt.ok_or("alt")?.into_inlines();
             assert_eq!(alt.as_ptr(), pointer);
             assert_eq!(alt, [plain(&source)]);
-            assert_eq!(tooltip, Some(ContentAttribute::default()));
+            assert_eq!(tooltip, Some(Content::default()));
         };
     }
     all_media!(check);
@@ -63,8 +61,8 @@ fn media_bulk_controls_are_checked_atomically_with_all_reserved_aliases() -> Res
         ($owner:ident, $read:ident, $variant:ident, $replace:ident, $source:ident) => {
             let mut node = $owner::new(Source::Name("target"), Location::default());
             node.set_attribute("width".into(), AttributeValue::from("12"))?;
-            node.set_alt(Some(ContentAttribute::default()));
-            node.set_tooltip(Some(ContentAttribute::new(vec![plain("Tooltip")])));
+            node.set_alt(Some(Content::default()));
+            node.set_tooltip(Some(Content::new(vec![plain("Tooltip")])));
             node.replace_options(vec!["first", "first", ""]);
             let mut metadata = InlineMetadata::default();
             metadata.id = Some(ElementId::new("id", Location::default()));
@@ -195,9 +193,10 @@ fn media_location_edits_keep_id_and_content_locations() -> Result<(), Error> {
     macro_rules! check {
         ($owner:ident, $read:ident, $variant:ident, $replace:ident, $source:ident) => {
             let mut node = $owner::new(Source::Name("target"), original.clone());
-            node.set_alt(Some(ContentAttribute::new(vec![InlineNode::Plain(
-                Plain::new("Alt", original.clone()),
-            )])));
+            node.set_alt(Some(Content::new(vec![InlineNode::Plain(Plain::new(
+                "Alt",
+                original.clone(),
+            ))])));
             let mut metadata = InlineMetadata::default();
             metadata.id = Some(ElementId::new("id", id_location.clone()));
             node.set_metadata(metadata);
@@ -250,7 +249,7 @@ fn selected_media_copies_keep_native_json_and_do_not_register_edits(
                         .pointer(&format!("/blocks/0/inlines/{index}"))
                         .ok_or("native inline")?
                 );
-                copy.set_alt(Some(ContentAttribute::default()));
+                copy.set_alt(Some(Content::default()));
                 copy.set_tooltip(None);
                 drop(copy.take_metadata());
                 drop(copy.take_options());

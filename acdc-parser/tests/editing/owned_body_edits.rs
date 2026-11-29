@@ -4,8 +4,8 @@ use acdc_parser::{
     AdmonitionVariant, CompatibilityMode, Location, Options, StemNotation, TableFrame,
     ast::{AdmonitionRef, BlockKind, ContentRef, ExampleRef, ListingRef, TableRef},
     edit::{
-        Admonition, Block, BlockMetadata, DelimitedComment, Example, Listing, Literal, Open,
-        Paragraph, Passthrough, Quote, Sidebar, StemBlock, Table, Title, Verse,
+        Admonition, Block, BlockMetadata, Content, DelimitedComment, Example, Listing, Literal,
+        Open, Paragraph, Passthrough, Quote, Sidebar, StemBlock, Table, Verse,
     },
     parse,
 };
@@ -96,7 +96,7 @@ fn every_delimited_body_round_trips_without_a_placeholder_api() -> Result<(), Er
         ($block:expr, $transfer:ident) => {{
             let mut block = $block;
             block.set_delimiter("----");
-            block.set_title(Title::new(Vec::new()));
+            block.set_title(Some(Content::default()));
             assert_eq!($transfer!(block.clone()), block);
             let before = serde_json::to_value(&block)?;
             let expected = block.clone();
@@ -300,7 +300,7 @@ fn simple_and_compound_admonitions_keep_form_and_empty_title_on_round_trip(
                 .is_some(),
             simple
         );
-        admonition.set_title(Title::new(Vec::new()));
+        admonition.set_title(Some(Content::default()));
         assert!(
             AdmonitionRef::from(&admonition)
                 .title()

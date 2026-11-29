@@ -6,12 +6,13 @@
 //! internal code group them in one or-pattern (see [`compound_block`] and
 //! [`verbatim_block`]).
 
+use super::Content;
 use serde::{
     Serialize,
     ser::{SerializeMap, Serializer},
 };
 
-use super::{Block, BlockMetadata, InlineNode, StemContent, StemNotation, TableContent, Title};
+use super::{Block, BlockMetadata, InlineNode, StemContent, StemNotation, TableContent, TitleSlot};
 use crate::{ColumnFormat, Location, ReservedAttribute, TablePresentation, TableRow};
 
 /// Fields shared by every delimited block, with a typed body.
@@ -20,7 +21,7 @@ pub(crate) struct Delimited<'a, B> {
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) body: B,
     pub(crate) delimiter: &'a str,
-    pub(crate) title: Title<'a>,
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) location: Location,
     pub(crate) open_delimiter_location: Option<Location>,
     pub(crate) close_delimiter_location: Option<Location>,
@@ -84,7 +85,7 @@ pub(crate) trait DelimitedBody {
 }
 
 impl DelimitedBody for Vec<Block<'_>> {}
-impl DelimitedBody for Vec<InlineNode<'_>> {}
+impl DelimitedBody for Content<'_> {}
 impl DelimitedBody for StemContent<'_> {}
 
 impl DelimitedBody for TableContent<'_> {
@@ -99,7 +100,7 @@ impl<'a, B> Delimited<'a, B> {
             metadata: BlockMetadata::default(),
             body,
             delimiter,
-            title: Title::default(),
+            title: TitleSlot::default(),
             location,
             open_delimiter_location: None,
             close_delimiter_location: None,
@@ -201,20 +202,20 @@ macro_rules! delimited_kind {
 
             /// Set the title.
             #[must_use]
-            pub fn with_title(mut self, title: Title<'a>) -> Self {
-                self.set_title(title);
+            pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
+                self.set_title(Some(title.into()));
                 self
             }
 
             /// Replace the title, including an explicitly empty value.
-            pub fn set_title(&mut self, title: Title<'a>) {
-                self.0.title = title;
+            pub fn set_title(&mut self, title: Option<Content<'a>>) {
+                self.0.title = TitleSlot::from(title);
             }
 
             /// Remove the title, leaving it absent.
             #[must_use]
-            pub fn take_title(&mut self) -> Title<'a> {
-                std::mem::take(&mut self.0.title)
+            pub fn take_title(&mut self) -> Option<Content<'a>> {
+                std::mem::take(&mut self.0.title).into_content()
             }
 
             /// The delimiter spelling, such as `====` or `!===`.
@@ -302,7 +303,8 @@ macro_rules! inline_kind {
         impl<'a> $kind<'a> {
             /// Create a block with the default delimiter.
             #[must_use]
-            pub fn new(content: Vec<InlineNode<'a>>, location: Location) -> Self {
+            pub fn new(content: impl Into<Content<'a>>, location: Location) -> Self {
+                let content = content.into();
                 Self(Delimited::new(content, $delimiter, location))
             }
 
@@ -320,7 +322,7 @@ macro_rules! inline_kind {
             pub fn take_content(
                 &mut self,
             ) -> impl DoubleEndedIterator<Item = InlineNode<'a>> + ExactSizeIterator + use<'a> {
-                std::mem::take(&mut self.0.body).into_iter()
+                std::mem::take(&mut self.0.body).into_inlines().into_iter()
             }
         }
     };
@@ -360,7 +362,7 @@ compound_kind!(
 
 /// A listing block (`----`), typically source code.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Listing<'a>(pub(crate) Delimited<'a, Vec<InlineNode<'a>>>);
+pub struct Listing<'a>(pub(crate) Delimited<'a, Content<'a>>);
 
 inline_kind!(
     Listing as DelimitedListing,
@@ -371,7 +373,7 @@ inline_kind!(
 
 /// A literal block (`....`) rendered with its whitespace preserved.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Literal<'a>(pub(crate) Delimited<'a, Vec<InlineNode<'a>>>);
+pub struct Literal<'a>(pub(crate) Delimited<'a, Content<'a>>);
 
 inline_kind!(
     Literal as DelimitedLiteral,
@@ -382,7 +384,7 @@ inline_kind!(
 
 /// A passthrough block (`++++`) passed to the output without substitutions.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Passthrough<'a>(pub(crate) Delimited<'a, Vec<InlineNode<'a>>>);
+pub struct Passthrough<'a>(pub(crate) Delimited<'a, Content<'a>>);
 
 inline_kind!(
     Passthrough as DelimitedPassthrough,
@@ -393,7 +395,7 @@ inline_kind!(
 
 /// A verse block (`____` with the `verse` style) that preserves line breaks.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Verse<'a>(pub(crate) Delimited<'a, Vec<InlineNode<'a>>>);
+pub struct Verse<'a>(pub(crate) Delimited<'a, Content<'a>>);
 
 inline_kind!(
     Verse as DelimitedVerse,
@@ -405,7 +407,7 @@ inline_kind!(
 // The retained comment body keeps its historical `blocks` key in serialized output.
 /// A delimited comment block (`////`), which is not rendered.
 #[derive(Clone, Debug, PartialEq)]
-pub struct DelimitedComment<'a>(pub(crate) Delimited<'a, Vec<InlineNode<'a>>>);
+pub struct DelimitedComment<'a>(pub(crate) Delimited<'a, Content<'a>>);
 
 inline_kind!(
     DelimitedComment as DelimitedComment,
@@ -588,7 +590,7 @@ macro_rules! compound_block {
 }
 
 /// Match the delimited kinds whose body is rendered inline content, binding
-/// their shared `Delimited<'_, Vec<InlineNode>>`. Delimited comments are
+/// their shared `Delimited<'_, Content>`. Delimited comments are
 /// matched separately because they are not rendered.
 macro_rules! verbatim_block {
     ($binding:pat) => {
@@ -600,7 +602,7 @@ macro_rules! verbatim_block {
 }
 
 /// Match every delimited kind whose body is inline content, including
-/// delimited comments, binding their shared `Delimited<'_, Vec<InlineNode>>`.
+/// delimited comments, binding their shared `Delimited<'_, Content>`.
 macro_rules! inline_body_block {
     ($binding:pat) => {
         $crate::Block::DelimitedComment($crate::model::DelimitedComment($binding))

@@ -7,7 +7,7 @@ use acdc_converters_core::{
 use acdc_parser::{
     Location, Options, XrefCaptionLabel, XrefStyle,
     ast::CrossReferenceRef,
-    edit::{ContentAttribute, CrossReference},
+    edit::{Content, CrossReference},
     parse,
 };
 
@@ -91,7 +91,7 @@ fn empty_labels_and_external_classification_keep_precedence() -> Result<(), Test
     let parsed = parse("[#target]\n== A title\n\nBody.\n", &Options::default())?;
     let parsed_references = std::collections::HashMap::from(parsed.document().references());
     let mut reference = parsed_references.get("target").ok_or("target")?.clone();
-    reference.set_xreflabel(Some(ContentAttribute::default()));
+    reference.set_xreflabel(Some(Content::default()));
     let guard = XrefGuard::default();
     let mut occurrence = CrossReference::new("target", Location::default());
     let display = resolve_reference(

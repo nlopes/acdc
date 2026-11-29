@@ -1,7 +1,7 @@
 use serde_json::{Map, Value};
 
 use crate::{
-    ContentAttribute, CrossReference, ElementAttributes, InlineMetadata, InlineNode, Mailto,
+    Content, CrossReference, ElementAttributes, InlineMetadata, InlineNode, Mailto,
     XrefCaptionLabel, XrefSignifier, XrefStyle,
 };
 
@@ -26,7 +26,7 @@ pub(super) fn project(
                 reference(
                     "link",
                     &target,
-                    &$link.text,
+                    ($link.text).as_inlines(),
                     Some(display_target(&target, $link.hides_uri_scheme())),
                     path,
                     settings,
@@ -49,7 +49,7 @@ pub(super) fn project(
                 reference(
                     "link",
                     &mailto_target(link, &original),
-                    &link.text,
+                    link.text.as_inlines(),
                     Some(mailto_address(&original).unwrap_or(&original)),
                     path,
                     settings,
@@ -182,7 +182,14 @@ fn cross_reference(
             "document label context has no supported upstream mapping",
         ));
     }
-    let mut node = reference("xref", xref.target, &xref.text, None, path, settings)?;
+    let mut node = reference(
+        "xref",
+        xref.target,
+        xref.text.as_inlines(),
+        None,
+        path,
+        settings,
+    )?;
     if let Some(content) = &xref.document_reftext {
         node.insert(
             "document_reftext".into(),
@@ -259,7 +266,7 @@ fn with_metadata(
     value: &InlineMetadata<'_>,
     attributes: &ElementAttributes<'_>,
     options: &crate::TokenAssignment<'_>,
-    tooltip: Option<&ContentAttribute<'_>>,
+    tooltip: Option<&Content<'_>>,
     path: &str,
     settings: InlineContext,
 ) -> Result<Node, Error> {
@@ -285,7 +292,7 @@ fn check(
     metadata: &InlineMetadata<'_>,
     attributes: &ElementAttributes<'_>,
     options: &crate::TokenAssignment<'_>,
-    tooltip: Option<&ContentAttribute<'_>>,
+    tooltip: Option<&Content<'_>>,
     path: &str,
 ) -> Result<(), Error> {
     for (present, property) in [

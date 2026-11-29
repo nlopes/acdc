@@ -5,7 +5,7 @@ use std::{hint::black_box, ptr};
 use acdc_parser::{
     CompatibilityMode, Options,
     ast::{AuthorRef, HeaderRef},
-    edit::{Author, Document, Header, Title},
+    edit::{Author, Content, Document, Header},
     parse,
 };
 use stats_alloc::Region;
@@ -37,7 +37,7 @@ fn selected_copies_keep_values_and_edits_leave_the_parse_unchanged(
         serde_json::to_value(&copy)?,
         serde_json::to_value(&expected)?
     );
-    copy.set_title(Title::new(Vec::new()));
+    copy.set_title(Some(Content::default()));
     let mut metadata = copy.clone().take_metadata();
     metadata.roles.push("selected");
     copy.set_metadata(metadata)?;
@@ -128,18 +128,15 @@ fn copies_preserve_legacy_title_and_subtitle_presence(
         &source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    for title in [Title::default(), Title::new(Vec::new())] {
-        for subtitle in [None, Some(Title::default()), Some(Title::new(Vec::new()))] {
+    for title in [None, Some(Content::default())] {
+        for subtitle in [None, Some(Content::default())] {
             let mut header = Header::from(parsed.document().header().ok_or("header")?);
             header.set_title(title.clone());
             header.set_subtitle(subtitle.clone());
             let mut copy = Header::from(HeaderRef::from(&header));
             assert_eq!(copy, header);
-            assert_eq!(copy.take_title().is_present(), title.is_present());
-            assert_eq!(
-                copy.take_subtitle().as_ref().map(Title::is_present),
-                subtitle.as_ref().map(Title::is_present)
-            );
+            assert_eq!(copy.take_title(), title);
+            assert_eq!(copy.take_subtitle(), subtitle);
         }
     }
     Ok(())

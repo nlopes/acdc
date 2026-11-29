@@ -47,7 +47,7 @@ fn leaf_inputs_can_be_dropped_before_the_visitor() -> Result<(), TestError> {
             );
             let fragment = parse_inline(&source, &Options::default())?;
             let fragment_inlines =
-                acdc_parser::edit::ContentAttribute::from(fragment.content()).into_inlines();
+                acdc_parser::edit::Content::from(fragment.content()).into_inlines();
             let mut macros = 0;
             for node in fragment_inlines.as_slice() {
                 if let InlineNode::Passthrough(pass) = node {
@@ -148,8 +148,7 @@ fn retained_pass_skips_absent_and_empty_text_but_propagates_write_errors() -> Re
         Diagnostics::new(&source, &mut warnings),
     );
     let fragment = parse_inline(r"pass:m[pass:[content\]]", &Options::default())?;
-    let fragment_inlines =
-        acdc_parser::edit::ContentAttribute::from(fragment.content()).into_inlines();
+    let fragment_inlines = acdc_parser::edit::Content::from(fragment.content()).into_inlines();
     let Some(InlineNode::Passthrough(pass)) = fragment_inlines.as_slice().first() else {
         return Err("expected a retained passthrough".into());
     };
@@ -439,8 +438,7 @@ fn retained_pass_uses_its_own_escaping_setting() -> Result<(), TestError> {
         Diagnostics::new(&source, &mut warnings),
     );
     let fragment = parse_inline(r"pass:m[pass:c[<tag> & raw\]]", &Options::default())?;
-    let fragment_inlines =
-        acdc_parser::edit::ContentAttribute::from(fragment.content()).into_inlines();
+    let fragment_inlines = acdc_parser::edit::Content::from(fragment.content()).into_inlines();
     let node = fragment_inlines.as_slice().first().ok_or("passthrough")?;
     let InlineNode::Passthrough(pass) = node else {
         return Err("unprocessed pass macro".into());

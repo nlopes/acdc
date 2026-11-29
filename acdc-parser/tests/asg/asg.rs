@@ -3,7 +3,7 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options, OptionsBuilder, asg,
     ast::ContentRef,
-    edit::{Block, ContentAttribute, Document, Header, Paragraph, Title},
+    edit::{Block, Content, Document, Header, Paragraph},
     parse,
 };
 use serde_json::{Value, json};
@@ -27,7 +27,7 @@ fn asg_preserves_present_empty_header_titles() -> Result<(), Error> {
     let mut document = Document::default();
     document.set_location(Location::from(parsed.document().location()));
     document.set_header(Some(Header::new(
-        Title::new(Vec::new()),
+        Content::default(),
         Location::from(acdc_parser::ast::DocumentRef::from(&document).location()),
     )));
     let value = asg::export_document((&document).into())?;
@@ -131,7 +131,7 @@ fn asg_does_not_run_pending_passthrough_operations() {
         ),
     )];
     assert!(
-        matches!(asg::export_inlines(ContentRef::from(&ContentAttribute::new(nodes.to_vec()))), Err(asg::Error::Unsupported { path, .. }) if path == "/0/substitutions")
+        matches!(asg::export_inlines(ContentRef::from(&Content::new(nodes.to_vec()))), Err(asg::Error::Unsupported { path, .. }) if path == "/0/substitutions")
     );
 }
 
@@ -172,7 +172,7 @@ fn asg_preserves_endpoint_include_chains_and_unicode_columns() -> Result<(), Err
     let nodes = [acdc_parser::edit::InlineNode::Plain(
         acdc_parser::edit::Plain::new("α", source.clone()).with_escaped(true),
     )];
-    let value = asg::export_inlines(ContentRef::from(&ContentAttribute::new(nodes.to_vec())))?;
+    let value = asg::export_inlines(ContentRef::from(&Content::new(nodes.to_vec())))?;
     assert_eq!(
         value.pointer("/0/location/0/file"),
         Some(&json!(["outer.adoc", "α.adoc"]))
@@ -187,7 +187,7 @@ fn asg_preserves_endpoint_include_chains_and_unicode_columns() -> Result<(), Err
         acdc_parser::edit::Plain::new("α", source).with_escaped(true),
     )];
     assert!(matches!(
-        asg::export_inlines(ContentRef::from(&ContentAttribute::new(nodes.to_vec()))),
+        asg::export_inlines(ContentRef::from(&Content::new(nodes.to_vec()))),
         Err(asg::Error::InvalidLocation { .. })
     ));
     Ok(())
@@ -259,14 +259,12 @@ fn asg_exports_use_the_audited_schema_pin() -> Result<(), Error> {
 
 #[test]
 fn asg_distinguishes_absent_and_present_empty_section_titles() -> Result<(), Error> {
-    for (title, present) in [(Title::default(), false), (Title::new(Vec::new()), true)] {
+    for (title, present) in [(None, false), (Some(Content::default()), true)] {
         let mut document = Document::default();
-        document.push_block(Block::Section(acdc_parser::edit::Section::new(
-            title,
-            1,
-            Vec::new(),
-            Location::default(),
-        )));
+        let mut section =
+            acdc_parser::edit::Section::new(Content::default(), 1, Vec::new(), Location::default());
+        section.set_title(title);
+        document.push_block(Block::Section(section));
         let result = asg::export_document((&document).into());
         if present {
             assert_eq!(result?.pointer("/blocks/0/title"), Some(&json!([])));
@@ -285,7 +283,7 @@ fn asg_rejects_verbatim_without_a_literal_block_mapping() {
         acdc_parser::edit::Verbatim::new("  literal\ntext  ", Location::default()),
     )];
     assert!(
-        matches!(asg::export_inlines(ContentRef::from(&ContentAttribute::new(nodes.to_vec()))), Err(asg::Error::Unsupported { path, .. }) if path == "/0")
+        matches!(asg::export_inlines(ContentRef::from(&Content::new(nodes.to_vec()))), Err(asg::Error::Unsupported { path, .. }) if path == "/0")
     );
     let mut document = Document::default();
     document.push_block(Block::Paragraph(Paragraph::new(

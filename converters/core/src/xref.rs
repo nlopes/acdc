@@ -5,7 +5,7 @@ use std::{borrow::Cow, cell::Cell, rc::Rc};
 use acdc_parser::{
     XrefCaptionLabel, XrefSignifier, XrefStyle,
     ast::{CaptionRef, ContentRef, CrossReferenceRef, InlineKind, ReferenceTargetRef},
-    edit::{ContentAttribute, InlineNode},
+    edit::{Content, InlineNode},
 };
 
 /// Display content for an automatic cross-reference.
@@ -350,7 +350,7 @@ pub fn with_caption_prefix<R>(
     let Some((start, prefix)) = caption_suffix_start(content) else {
         return render(content);
     };
-    let mut nodes = ContentAttribute::from(content).into_inlines();
+    let mut nodes = Content::from(content).into_inlines();
     if prefix.is_empty() {
         nodes.truncate(start);
     } else {
@@ -361,7 +361,7 @@ pub fn with_caption_prefix<R>(
             node.replace_text(prefix);
         }
     }
-    render(ContentRef::from(&ContentAttribute::new(nodes)))
+    render(ContentRef::from(&Content::new(nodes)))
 }
 
 fn caption_suffix_start(content: ContentRef<'_>) -> Option<(usize, &str)> {
@@ -549,13 +549,19 @@ mod tests {
         let references: std::collections::HashMap<_, _> = snapshot.take_references().collect();
         let mut xrefs = paragraph_xrefs(&blocks);
         for mut footnote in footnotes {
-            xrefs.extend(footnote.take_content().into_iter().filter_map(|inline| {
-                if let InlineNode::CrossReference(xref) = inline {
-                    Some(*xref)
-                } else {
-                    None
-                }
-            }));
+            xrefs.extend(
+                footnote
+                    .take_content()
+                    .into_inlines()
+                    .into_iter()
+                    .filter_map(|inline| {
+                        if let InlineNode::CrossReference(xref) = inline {
+                            Some(*xref)
+                        } else {
+                            None
+                        }
+                    }),
+            );
         }
         xrefs
             .into_iter()
@@ -658,7 +664,7 @@ mod tests {
             let mut document = cloned_document(&parsed_document);
             let mut footnotes: Vec<_> = document.take_footnotes().collect();
             for footnote in &mut footnotes {
-                let mut content = footnote.take_content();
+                let mut content = footnote.take_content().into_inlines();
                 for inline in &mut content {
                     if let InlineNode::CrossReference(xref) = inline {
                         xref.set_signifier(signifier);

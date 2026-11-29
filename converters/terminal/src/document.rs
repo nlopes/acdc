@@ -120,7 +120,7 @@ mod tests {
     use acdc_converters_core::{Diagnostics, WarningSource, visitor::DocumentVisitor};
     use acdc_parser::{
         Location,
-        edit::{Author, Block, Document, Header, InlineNode, Paragraph, Plain, Section, Title},
+        edit::{Author, Block, Content, Document, Header, InlineNode, Paragraph, Plain, Section},
     };
 
     #[test]
@@ -146,7 +146,7 @@ mod tests {
     #[test]
     fn test_render_document_with_header() -> Result<(), Error> {
         let mut doc = Document::default();
-        let title = Title::new(vec![InlineNode::Plain(Plain::new(
+        let title = Content::new(vec![InlineNode::Plain(Plain::new(
             "Title",
             Location::default(),
         ))]);
@@ -185,7 +185,7 @@ mod tests {
                 Location::default(),
             )),
             Block::Section(Section::new(
-                Title::new(vec![InlineNode::Plain(Plain::new(
+                Content::new(vec![InlineNode::Plain(Plain::new(
                     "Section",
                     Location::default(),
                 ))]),

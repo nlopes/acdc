@@ -1,6 +1,6 @@
 use crate::{
-    Caption, CompatibilityMode, ContentAttribute, InlineImage, Location, Options, Paragraph,
-    Source, SubstitutionSpec,
+    Caption, CompatibilityMode, Content, InlineImage, Location, Options, Paragraph, Source,
+    SubstitutionSpec,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef, InlineImageRef,
         ParagraphRef, SubstitutionSpecKind, SubstitutionSpecRef,
@@ -148,10 +148,10 @@ fn authoritative_fields_suppress_stale_scalars_and_generated_captions() -> Resul
     let absent = ParagraphRef::from(&owner).attributes();
     inventory(absent);
     assert!(absent.is_empty());
-    owner.metadata.attribution = Some(ContentAttribute::default());
-    owner.metadata.citetitle = Some(ContentAttribute::default());
-    owner.metadata.reftext = Some(ContentAttribute::default());
-    owner.metadata.caption = Some(Caption::CustomContent(ContentAttribute::default()));
+    owner.metadata.attribution = Some(Content::default());
+    owner.metadata.citetitle = Some(Content::default());
+    owner.metadata.reftext = Some(Content::default());
+    owner.metadata.caption = Some(Caption::CustomContent(Content::default()));
     owner.metadata.substitutions = Some(SubstitutionSpec::Explicit(Vec::new()));
     let present = ParagraphRef::from(&owner).attributes();
     inventory(present);

@@ -1,7 +1,7 @@
 //! Shared builders for shorthand and Markdown blockquotes.
 
 use crate::{
-    Attribution, Block, CiteTitle, Error,
+    Block, Content, Error,
     grammar::{ParserState, helpers::BlockParsingMetadata, inline_processing::process_inlines},
     model::{Delimited, Quote},
 };
@@ -73,7 +73,7 @@ pub(super) fn build_quote_with_parser<'a>(
             params.offset,
             attribution.author,
         )?;
-        metadata.attribution = Some(Attribution::new(author));
+        metadata.attribution = Some(Content::new(author));
         if let Some((citation, start)) = attribution.citation {
             let (citation, _) = process_inlines(
                 state,
@@ -83,7 +83,7 @@ pub(super) fn build_quote_with_parser<'a>(
                 params.offset,
                 citation,
             )?;
-            metadata.citetitle = Some(CiteTitle::new(citation));
+            metadata.citetitle = Some(Content::new(citation));
         }
     }
     let (content, content_start, delimiter, skip_empty, error_context) = match &params.source {

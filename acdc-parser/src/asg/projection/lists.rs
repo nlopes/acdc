@@ -61,7 +61,11 @@ impl<'a, 'doc> Export<'a, 'doc> {
         result.insert("marker".into(), value.marker.into());
         result.insert(
             "principal".into(),
-            inlines(&value.principal, &pointer(path, "principal"), self.profile)?,
+            inlines(
+                value.principal.as_inlines(),
+                &pointer(path, "principal"),
+                self.profile,
+            )?,
         );
         result.insert(
             "blocks".into(),
@@ -124,7 +128,11 @@ impl<'a, 'doc> Export<'a, 'doc> {
         }
         result.insert(
             "principal".into(),
-            inlines(&value.principal, &pointer(path, "principal"), self.profile)?,
+            inlines(
+                value.principal.as_inlines(),
+                &pointer(path, "principal"),
+                self.profile,
+            )?,
         );
         result.insert(
             "blocks".into(),
@@ -202,7 +210,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                     .enumerate()
                     .map(|(index, term)| {
                         inlines(
-                            &term.content,
+                            term.content.as_inlines(),
                             &pointer(&pointer(path, "terms"), &index.to_string()),
                             self.profile,
                         )
@@ -214,7 +222,11 @@ impl<'a, 'doc> Export<'a, 'doc> {
             if let Some(principal) = &definition.principal {
                 result.insert(
                     "principal".into(),
-                    inlines(principal, &pointer(path, "principal"), self.profile)?,
+                    inlines(
+                        principal.as_inlines(),
+                        &pointer(path, "principal"),
+                        self.profile,
+                    )?,
                 );
             } else if self.profile == Profile::Upstream && definition.blocks.is_empty() {
                 return Err(unsupported(

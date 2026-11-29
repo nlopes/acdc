@@ -41,9 +41,9 @@ impl<'a> ReferenceVisitor<'a> for Uses<'a> {
     fn anchor(
         &mut self,
         anchor: &crate::Anchor<'a>,
-        _: Option<&crate::ContentAttribute<'a>>,
+        _: Option<&crate::Content<'a>>,
         _: Option<&crate::BlockMetadata<'a>>,
-        _: Option<crate::Title<'a>>,
+        _: Option<crate::TitleSlot<'a>>,
         _: Option<crate::Caption<'a>>,
     ) -> Result<(), Self::Error> {
         self.register(anchor.id, &anchor.location);

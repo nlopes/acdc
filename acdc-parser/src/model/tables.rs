@@ -1,12 +1,12 @@
 //! Table types for `AsciiDoc` documents.
 
 use serde::{Serialize, Serializer};
+use std::borrow::Cow;
 
 use crate::ast::AttributeValueRef;
 
 use super::{
-    AttributeName, Block, BlockMetadata, DocumentAttributeAssignment, FootnoteDefinition,
-    location::Location,
+    Block, BlockMetadata, DocumentAttributeAssignment, FootnoteDefinition, location::Location,
 };
 
 /// The outer border applied to a table.
@@ -412,7 +412,7 @@ pub struct TableCell<'a> {
     )]
     pub(crate) footnotes: Option<Vec<FootnoteDefinition<'a>>>,
     #[serde(skip)]
-    pub(crate) initial_attributes: Vec<(AttributeName<'a>, DocumentAttributeAssignment<'a>)>,
+    pub(crate) initial_attributes: Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>,
     pub(crate) content: Vec<Block<'a>>,
     /// Number of columns this cell spans (default 1).
     /// Specified in `AsciiDoc` with `n+|` syntax (e.g., `2+|` for colspan=2).

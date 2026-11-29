@@ -3,7 +3,7 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options,
     ast::{AuthorRef, ContentRef, DocumentRef, ElementIdRef, HeaderRef},
-    edit::{Author, Document, Header, Title},
+    edit::{Author, Content, Document, Header},
     parse,
 };
 
@@ -24,7 +24,8 @@ fn transfer(mut header: Header<'_>) -> Result<Header<'_>, Error> {
     assert!(read.roles().is_empty());
     drop(header);
 
-    let mut rebuilt = Header::new(title, Location::default());
+    let mut rebuilt = Header::new(Content::default(), Location::default());
+    rebuilt.set_title(title);
     rebuilt.set_metadata(metadata)?;
     rebuilt.set_subtitle(subtitle);
     rebuilt.set_authors(authors);
@@ -104,16 +105,16 @@ fn title_and_subtitle_presence_survive_replacement_and_transfer(
     let mut header = Document::from(parsed.document())
         .take_header()
         .ok_or("header")?;
-    header.set_title(Title::new(Vec::new()));
-    header.set_subtitle(Some(Title::default()));
+    header.set_title(Some(Content::default()));
+    header.set_subtitle(Some(Content::default()));
     let rebuilt = transfer(header)?;
     let read = HeaderRef::from(&rebuilt);
     assert!(read.title().is_some_and(ContentRef::is_empty));
     assert!(read.subtitle().is_some_and(ContentRef::is_empty));
     let mut rebuilt = rebuilt;
-    assert!(rebuilt.take_title().is_present());
+    assert!(rebuilt.take_title().is_some());
     assert!(rebuilt.take_subtitle().is_some());
-    rebuilt.set_title(Title::default());
+    rebuilt.set_title(None);
     rebuilt.set_subtitle(None);
     assert!(HeaderRef::from(&rebuilt).title().is_none());
     assert!(HeaderRef::from(&rebuilt).subtitle().is_none());

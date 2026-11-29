@@ -1,7 +1,7 @@
 use acdc_parser::{
     AttributeValue, CompatibilityMode, Location, Options, SafeMode,
     ast::{AttributeValueRef, BlockKind, ContentRef, IconRef, InlineKind},
-    edit::{ContentAttribute, ElementId, Icon, Source},
+    edit::{Content, ElementId, Icon, Source},
     parse_file,
 };
 
@@ -25,7 +25,7 @@ fn reserved_icon_attributes_cannot_shadow_dedicated_values(
     #[values("alt", "title", "id", "role", "roles", "opts", "options")] name: &str,
 ) -> Result<(), Error> {
     let mut icon = Icon::new(Source::Name("star"), Location::default());
-    icon.set_alt(Some(ContentAttribute::default()));
+    icon.set_alt(Some(Content::default()));
     let mut metadata = icon.take_metadata();
     metadata.id = Some(ElementId::new("id", Location::default()));
     metadata.roles.push("role");
@@ -54,8 +54,8 @@ fn reserved_icon_attributes_cannot_shadow_dedicated_values(
 fn constructed_icons_keep_independent_content_and_controls() -> Result<(), Error> {
     let mut icon = Icon::new(Source::Name(""), Location::default());
     assert!(IconRef::from(&icon).attributes().is_empty());
-    icon.set_alt(Some(ContentAttribute::default()));
-    icon.set_tooltip(Some(ContentAttribute::default()));
+    icon.set_alt(Some(Content::default()));
+    icon.set_tooltip(Some(Content::default()));
     let mut metadata = icon.take_metadata();
     metadata.id = Some(ElementId::new("", Location::default()));
     icon.set_metadata(metadata);

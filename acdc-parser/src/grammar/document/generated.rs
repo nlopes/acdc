@@ -5,8 +5,8 @@ use std::rc::Rc;
 use bumpalo::Bump;
 
 use crate::{
-    BlockMetadata, ContentAttribute, Error, FootnoteDefinition, Location, Options, SourceLocation,
-    Title, Warning,
+    BlockMetadata, Content, Error, FootnoteDefinition, Location, Options, SourceLocation,
+    TitleSlot, Warning,
     extensions::{BlockBuilder, ExtensionBlock, SourceContext},
     grammar::{BlockAttributeMode, ParserState},
 };
@@ -41,8 +41,8 @@ impl<'a> Context<'_, 'a> {
 
 pub(crate) struct Prepared<'a> {
     pub(crate) metadata: BlockMetadata<'a>,
-    pub(crate) title: Title<'a>,
-    pub(crate) alt: Option<ContentAttribute<'a>>,
+    pub(crate) title: TitleSlot<'a>,
+    pub(crate) alt: Option<Content<'a>>,
     pub(crate) explicit_alt: bool,
     pub(crate) warnings: Vec<Warning>,
 }
@@ -85,7 +85,7 @@ pub(crate) fn prepare<'a>(
     arena: &'a Bump,
     builder: &BlockBuilder,
     mut inherited: BlockMetadata<'a>,
-    title: Title<'a>,
+    title: TitleSlot<'a>,
     origin: &SourceLocation,
     location: &Location,
     make_state: impl FnOnce(&'a str) -> Result<ParserState<'a>, Error>,
@@ -164,7 +164,7 @@ fn finish<'a>(
     state: &mut ParserState<'a>,
     builder: &BlockBuilder,
     mut attributes: ParsedAttributeList<'a>,
-    inherited_title: Title<'a>,
+    inherited_title: TitleSlot<'a>,
 ) -> Result<Prepared<'a>, Error> {
     if !builder.is_image() {
         let form = if builder.is_verbatim() {
@@ -225,7 +225,7 @@ fn unset(prepared: &mut Prepared<'_>, name: &str) {
         "role" | "roles" => prepared.metadata.roles = crate::TokenAssignment::default(),
         "opts" | "options" => prepared.metadata.options = crate::TokenAssignment::default(),
         "style" => prepared.metadata.style = None,
-        "title" => prepared.title = Title::default(),
+        "title" => prepared.title = TitleSlot::default(),
         "caption" => prepared.metadata.caption = None,
         "reftext" => prepared.metadata.reftext = None,
         "subs" => prepared.metadata.substitutions = None,
@@ -285,7 +285,7 @@ fn remap<'a>(
     }
 }
 
-fn remap_content(content: &mut ContentAttribute<'_>, origin: &Location) {
+fn remap_content(content: &mut Content<'_>, origin: &Location) {
     for inline in content.inlines_mut() {
         crate::grammar::location_walk::walk_inline_locations_mut(inline, &mut |location| {
             *location = origin.clone();
@@ -320,9 +320,10 @@ pub(crate) fn replace_source<'a>(
     };
     let nodes = if let crate::Block::Paragraph(paragraph) = block {
         paragraph.content =
-            crate::grammar::process_inlines(&mut state, &parsing, 0, source.len(), 0, source)?.0;
+            (crate::grammar::process_inlines(&mut state, &parsing, 0, source.len(), 0, source)?.0)
+                .into();
         paragraph.source_text = Some(source);
-        &mut paragraph.content
+        paragraph.content.inlines_mut()
     } else if let crate::Block::DelimitedListing(crate::Listing(delimited))
     | crate::Block::DelimitedLiteral(crate::Literal(delimited)) = block
     {
@@ -339,14 +340,15 @@ pub(crate) fn replace_source<'a>(
             content: source,
             kind,
         };
-        delimited.body = super::verbatim::verbatim_inlines(
+        delimited.body = (super::verbatim::verbatim_inlines(
             &mut state,
             &parsing,
             &mut delimited.metadata,
             &params,
-        )?;
+        )?)
+        .into();
         delimited.source_text = Some(source);
-        &mut delimited.body
+        delimited.body.inlines_mut()
     } else {
         return Err(Error::Extension(
             Box::new(origin.clone()),

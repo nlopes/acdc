@@ -39,9 +39,10 @@ fn poster_image<'a>(
     metadata
         .attributes
         .set("link".into(), target.to_owned().into());
-    Ok(Image::new(Source::from_str_borrowed(poster)?, location)
-        .with_title(video.take_title())
-        .with_metadata(metadata)?)
+    let mut image =
+        Image::new(Source::from_str_borrowed(poster)?, location).with_metadata(metadata)?;
+    image.set_title(video.take_title());
+    Ok(image)
 }
 
 fn revision_text(attributes: &TraversalContext<'_>) -> Option<String> {
@@ -833,7 +834,7 @@ mod poster_tests {
     use super::*;
     use acdc_parser::{
         ElementAttributes, Location,
-        edit::{Anchor, BlockMetadata, ContentAttribute, Title},
+        edit::{Anchor, BlockMetadata, Content},
     };
 
     #[test]
@@ -845,12 +846,12 @@ mod poster_tests {
         attributes.set("link".into(), "old".into());
         attributes.set("custom".into(), "".into());
         let mut metadata = BlockMetadata::new().with_attributes(attributes)?;
-        metadata.caption = Some(Caption::CustomContent(ContentAttribute::default()));
+        metadata.caption = Some(Caption::CustomContent(Content::default()));
         metadata.id = Some(Anchor::new("clip", Location::default()));
         metadata.roles.push("wide");
         metadata.options.push("loop");
         let video = Video::new(Source::Name("clip"), Location::default())
-            .with_title(Title::new(Vec::new()))
+            .with_title(Content::new(Vec::new()))
             .with_metadata(metadata)?;
         let before = video.clone();
         let image = poster_image(VideoRef::from(&video), "poster.svg", "clip.mp4#t=2")?;

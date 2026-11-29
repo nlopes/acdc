@@ -3,8 +3,8 @@
 use acdc_parser::{
     AdmonitionVariant, ElementAttributes, Location,
     edit::{
-        Admonition, Anchor, Audio, BlockMetadata, ContentAttribute, Example, Header, Image,
-        InlineNode, Paragraph, Plain, Section, Source, Title, Video,
+        Admonition, Anchor, Audio, BlockMetadata, Content, Example, Header, Image, InlineNode,
+        Paragraph, Plain, Section, Source, Video,
     },
 };
 
@@ -72,10 +72,10 @@ fn owner_builders_check_raw_metadata_even_when_dedicated_fields_are_absent(
             );
         };
     }
-    rejected!(Header::new(Title::default(), Location::default()));
+    rejected!(Header::new(Content::default(), Location::default()));
     rejected!(Paragraph::new(Vec::new(), Location::default()));
     rejected!(Section::new(
-        Title::default(),
+        Content::default(),
         1,
         Vec::new(),
         Location::default()
@@ -95,8 +95,8 @@ fn owner_builders_check_raw_metadata_even_when_dedicated_fields_are_absent(
 
 #[rstest::rstest]
 fn image_alt_is_reserved_with_absent_empty_and_present_content(
-    #[values(None, Some(ContentAttribute::default()), Some(ContentAttribute::new(vec![InlineNode::Plain(Plain::new("real", Location::default()))])))]
-    alt: Option<ContentAttribute<'static>>,
+    #[values(None, Some(Content::default()), Some(Content::new(vec![InlineNode::Plain(Plain::new("real", Location::default()))])))]
+    alt: Option<Content<'static>>,
 ) -> Result<(), Error> {
     let mut metadata = BlockMetadata::new();
     metadata.attributes.set("alt".into(), "shadow".into());
@@ -120,7 +120,7 @@ fn extensions_stay_contextual_and_typed_values_are_preserved() -> Result<(), Err
     metadata.roles.push("wide");
     metadata.options.push("loop");
     metadata.style = Some("");
-    metadata.reftext = Some(ContentAttribute::default());
+    metadata.reftext = Some(Content::default());
     let video =
         Video::new(Source::Name("video"), Location::default()).with_metadata(metadata.clone())?;
     let audio =
@@ -132,8 +132,8 @@ fn extensions_stay_contextual_and_typed_values_are_preserved() -> Result<(), Err
     assert_eq!(image.err().ok_or("image alt accepted")?.name, "alt");
     metadata.attributes.remove("alt");
     let mut image = Image::new(Source::Name("image"), Location::default());
-    image.set_alt(Some(ContentAttribute::default()));
-    image.set_title(Title::new(Vec::new()));
+    image.set_alt(Some(Content::default()));
+    image.set_title(Some(Content::default()));
     let image = image.with_metadata(metadata.clone())?;
     assert_eq!(image.clone_metadata(), metadata);
     assert!(acdc_parser::ast::ImageRef::from(&image).alt().is_some());

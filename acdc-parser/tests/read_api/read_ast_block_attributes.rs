@@ -5,7 +5,7 @@ use acdc_parser::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, HeaderRef, InlineKind,
         SubstitutionEntryRef, SubstitutionSpecKind, SubstitutionSpecRef,
     },
-    edit::{Caption, ContentAttribute, Paragraph},
+    edit::{Caption, Content, Paragraph},
     parse, parse_file,
 };
 
@@ -17,13 +17,12 @@ fn header_metadata_and_document_assignments_stay_distinct() -> Result<(), Error>
         "= Document\n:reftext: document value\n\nBody.",
         &Options::default(),
     )?;
-    let mut header =
-        acdc_parser::edit::Header::new(acdc_parser::edit::Title::default(), Location::default());
+    let mut header = acdc_parser::edit::Header::new(Content::default(), Location::default());
     let mut metadata = header.take_metadata();
-    metadata.reftext = Some(ContentAttribute::default());
-    metadata.attribution = Some(ContentAttribute::default());
-    metadata.citetitle = Some(ContentAttribute::default());
-    metadata.caption = Some(Caption::CustomContent(ContentAttribute::default()));
+    metadata.reftext = Some(Content::default());
+    metadata.attribution = Some(Content::default());
+    metadata.citetitle = Some(Content::default());
+    metadata.caption = Some(Caption::CustomContent(Content::default()));
     metadata.substitutions = Some(SubstitutionSpec::Modifiers(Vec::new()));
     header.set_metadata(metadata)?;
     let attributes = HeaderRef::from(&header).attributes();

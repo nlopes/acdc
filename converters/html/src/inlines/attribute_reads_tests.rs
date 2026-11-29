@@ -1,7 +1,7 @@
 use acdc_parser::{
     AttributeValue, Location,
     ast::{AttributeValueRef, ContentRef, ImageRef, LinkRef},
-    edit::{ContentAttribute, ElementId, Image, Link, Source},
+    edit::{Content, ElementId, Image, Link, Source},
 };
 
 use super::{link_class_attr, link_control_attributes, link_id_attr, tooltip_attribute};
@@ -121,7 +121,7 @@ fn media_link_controls_keep_their_own_window_and_option_rules()
 
 #[test]
 fn tooltip_attributes_keep_absent_and_present_empty_content_distinct() {
-    let empty = ContentAttribute::default();
+    let empty = Content::default();
     assert_eq!(tooltip_attribute(None), "");
     assert_eq!(
         tooltip_attribute(Some(ContentRef::from(&empty))),

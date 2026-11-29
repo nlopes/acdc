@@ -1,8 +1,9 @@
 use crate::{
-    AttributeName, AttributeValue, ContentAttribute, ElementAttributes, InlineMetadata, Location,
-    ReservedAttribute, Source,
+    AttributeValue, Content, ElementAttributes, InlineMetadata, Location, ReservedAttribute,
+    Source,
     model::metadata::{InlineMetadataView, MacroAttributes},
 };
+use std::borrow::Cow;
 
 /// An inline icon with independent content, identity, and macro controls.
 ///
@@ -27,9 +28,9 @@ use crate::{
 #[non_exhaustive]
 pub struct Icon<'a> {
     /// Explicit alternative content; the target supplies the default.
-    pub(crate) alt: Option<ContentAttribute<'a>>,
+    pub(crate) alt: Option<Content<'a>>,
     /// Hover content supplied by `title=`.
-    pub(crate) tooltip: Option<ContentAttribute<'a>>,
+    pub(crate) tooltip: Option<Content<'a>>,
     pub(crate) target: Source<'a>,
     pub(crate) metadata: InlineMetadata<'a>,
     pub(crate) macro_attributes: MacroAttributes<'a>,
@@ -66,7 +67,7 @@ impl<'a> Icon<'a> {
     /// Use prepared content, metadata, or option edits instead.
     pub fn set_attribute(
         &mut self,
-        name: AttributeName<'a>,
+        name: Cow<'a, str>,
         value: AttributeValue<'a>,
     ) -> Result<(), ReservedAttribute> {
         self.macro_attributes.set(name, value, &["alt", "title"])
@@ -150,24 +151,24 @@ impl<'a> Icon<'a> {
     }
 
     /// Set prepared alternative content; absence selects the converter's fallback.
-    pub fn set_alt(&mut self, alt: Option<ContentAttribute<'a>>) {
+    pub fn set_alt(&mut self, alt: Option<Content<'a>>) {
         self.alt = alt;
     }
 
     /// Transfer alternative content, leaving it absent.
     #[must_use]
-    pub fn take_alt(&mut self) -> Option<ContentAttribute<'a>> {
+    pub fn take_alt(&mut self) -> Option<Content<'a>> {
         self.alt.take()
     }
 
     /// Set prepared hover content, retaining absent versus explicitly empty values.
-    pub fn set_tooltip(&mut self, tooltip: Option<ContentAttribute<'a>>) {
+    pub fn set_tooltip(&mut self, tooltip: Option<Content<'a>>) {
         self.tooltip = tooltip;
     }
 
     /// Transfer hover content, leaving it absent.
     #[must_use]
-    pub fn take_tooltip(&mut self) -> Option<ContentAttribute<'a>> {
+    pub fn take_tooltip(&mut self) -> Option<Content<'a>> {
         self.tooltip.take()
     }
 

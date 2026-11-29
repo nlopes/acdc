@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use crate::{AttributeName, Author, Document, DocumentAttributes};
+use crate::{Author, Document, DocumentAttributes};
 
 impl Document<'_> {
     /// Refresh author-derived attributes from the prepared header authors.
@@ -87,7 +87,7 @@ fn write_author_attrs<'a>(
     let all_names: Vec<String> = authors.iter().map(build_author_full_name).collect();
     // First registration retains existing defaults. Rebuilding an overridden
     // author refreshes derived name fields while preserving explicit fields.
-    let mut assign = |name: AttributeName<'a>, value: Cow<'a, str>| {
+    let mut assign = |name: Cow<'a, str>, value: Cow<'a, str>| {
         if refresh {
             attrs.set_derived_text(name, value);
         } else {
@@ -96,7 +96,7 @@ fn write_author_attrs<'a>(
     };
     assign("authors".into(), all_names.join(", ").into());
     for (i, (author, full_name)) in authors.iter().zip(all_names).enumerate() {
-        let field = |name: &'static str| -> AttributeName<'a> {
+        let field = |name: &'static str| -> Cow<'a, str> {
             if i == 0 {
                 name.into()
             } else {

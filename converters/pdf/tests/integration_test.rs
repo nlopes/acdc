@@ -316,8 +316,8 @@ fn unresolved_tables_preserve_body_and_nested_cell_decoration() -> Result<(), Er
             .with_header(source.header().map(unresolved_row).transpose()?)
             .with_footer(source.footer().map(unresolved_row).transpose()?)
             .with_columns(original.take_columns().collect())
-            .with_title(original.take_title())
             .with_metadata(original.take_metadata())?;
+        table.set_title(original.take_title());
         table.set_delimiter(source.delimiter());
         table.set_location(Location::from(source.location()));
         table.set_delimiter_locations(
@@ -1968,13 +1968,15 @@ fn named_pdf_destinations_keep_caller_built_document_titles() -> Result<(), Erro
         parsed.document().header().ok_or("missing fixture header")?,
     );
     let mut document = Document::default();
-    document.set_header(Some(
-        acdc_parser::edit::Header::new(
-            header.take_title(),
+    document.set_header(Some({
+        let mut rebuilt = acdc_parser::edit::Header::new(
+            acdc_parser::edit::Content::default(),
             acdc_parser::Location::from(acdc_parser::ast::HeaderRef::from(&header).location()),
         )
-        .with_metadata(header.take_metadata())?,
-    ));
+        .with_metadata(header.take_metadata())?;
+        rebuilt.set_title(header.take_title());
+        rebuilt
+    }));
     document.set_attributes(acdc_parser::DocumentAttributes::from(
         parsed.document().attributes(),
     ));
@@ -4418,7 +4420,7 @@ fn rebuilt_selected_include_catalogs_keep_first_public_and_separate_toc_destinat
 fn rebuilt_toc_does_not_link_to_a_same_id_paragraph_with_equal_source_spans() -> Result<(), Error> {
     use acdc_parser::{
         Location,
-        edit::{Block, InlineNode, Plain, Title},
+        edit::{Block, Content, InlineNode, Plain},
     };
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let parsed = parse(
@@ -4429,7 +4431,7 @@ fn rebuilt_toc_does_not_link_to_a_same_id_paragraph_with_equal_source_spans() ->
         let mut blocks: Vec<_> = document.take_blocks().collect();
         for block in &mut blocks {
             let prepared_title = || {
-                Title::new(vec![InlineNode::Plain(Plain::new(
+                Content::new(vec![InlineNode::Plain(Plain::new(
                     "Same",
                     Location::default(),
                 ))])
@@ -4438,7 +4440,7 @@ fn rebuilt_toc_does_not_link_to_a_same_id_paragraph_with_equal_source_spans() ->
                 let mut metadata = paragraph.clone_metadata();
                 if metadata.id.is_some() {
                     paragraph.set_location(Location::default());
-                    paragraph.set_title(prepared_title());
+                    paragraph.set_title(Some(prepared_title()));
                     if let Some(anchor) = &mut metadata.id {
                         anchor.set_location(Location::default());
                     }
@@ -4449,7 +4451,7 @@ fn rebuilt_toc_does_not_link_to_a_same_id_paragraph_with_equal_source_spans() ->
                 }
             } else if let Block::Section(section) = block {
                 section.set_location(Location::default());
-                section.set_title(prepared_title());
+                section.set_title(Some(prepared_title()));
             }
         }
         document.set_blocks(blocks);

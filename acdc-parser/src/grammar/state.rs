@@ -382,7 +382,7 @@ impl<'a> FootnoteTracker<'a> {
     }
 
     /// Assign a number, reusing named definitions. Return false for an undefined reference.
-    #[tracing::instrument(skip_all, fields(node_count = footnote.content.as_ref().map_or(0, Vec::len), named = footnote.id.is_some()))]
+    #[tracing::instrument(skip_all, fields(node_count = footnote.content.as_ref().map_or(0, crate::Content::len), named = footnote.id.is_some()))]
     pub(crate) fn push(&mut self, footnote: &mut Footnote<'a>) -> bool {
         if let Some(id) = footnote.id
             && let Some(existing) = self.named_footnotes.get(id)

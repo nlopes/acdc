@@ -37,7 +37,7 @@ fn index_reads_preserve_hierarchy_and_relationships(
         "indexterm:[Primary,\"\",Tertiary,see-also=\"One,Two\"]",
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::IndexTerm(owner)] = parsed_inlines.as_slice() else {
         return Err("index term".into());
     };
@@ -73,7 +73,7 @@ fn index_reads_preserve_hierarchy_and_relationships(
 #[case("indexterm:[Hidden]", false)]
 fn index_reads_cover_each_form(#[case] source: &str, #[case] visible: bool) -> Result<(), Error> {
     let parsed = parse_inline(source, &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::IndexTerm(owner)] = parsed_inlines.as_slice() else {
         return Err("index term".into());
     };
@@ -118,7 +118,7 @@ fn index_catalog_reads_preserve_registration_time_labels() -> Result<(), Error> 
 #[test]
 fn index_reads_preserve_empty_see_target() -> Result<(), Error> {
     let parsed = parse_inline("indexterm2:[Visible,see=\"\"]", &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::IndexTerm(owner)] = parsed_inlines.as_slice() else {
         return Err("index term".into());
     };

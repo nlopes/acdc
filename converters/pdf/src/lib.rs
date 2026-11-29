@@ -1797,8 +1797,8 @@ mod tests {
     use acdc_parser::{
         Location,
         edit::{
-            Block, BlockMetadata, Example, Image, InlineNode, Listing, Paragraph, Plain, Source,
-            Title,
+            Block, BlockMetadata, Content, Example, Image, InlineNode, Listing, Paragraph, Plain,
+            Source,
         },
         parse,
     };
@@ -1808,8 +1808,8 @@ mod tests {
     use super::*;
     use acdc_parser::edit::Document;
 
-    fn title(content: &'static str) -> Title<'static> {
-        Title::new(vec![InlineNode::Plain(Plain::new(
+    fn title(content: &'static str) -> Content<'static> {
+        Content::new(vec![InlineNode::Plain(Plain::new(
             content,
             Location::default(),
         ))])
@@ -3328,7 +3328,7 @@ mod tests {
         let Some(Block::DelimitedExample(mut title_added)) = parsed_blocks.first().cloned() else {
             return Err(IoError::other("expected a delimited example").into());
         };
-        title_added.set_title(title("Added later"));
+        title_added.set_title(Some(title("Added later")));
 
         let mut document = Document::default();
         document.set_attributes(acdc_parser::DocumentAttributes::from(
@@ -3368,7 +3368,7 @@ mod tests {
             Listing::new(Vec::new(), Location::default()).with_title(title("Built listing")),
         );
         let mut styled_paragraph = Paragraph::new(Vec::new(), Location::default());
-        styled_paragraph.set_title(title("Built source paragraph"));
+        styled_paragraph.set_title(Some(title("Built source paragraph")));
         let mut metadata = styled_paragraph.take_metadata();
         metadata.style = Some("source");
         styled_paragraph.set_metadata(metadata)?;
@@ -3417,7 +3417,7 @@ mod tests {
         // Keep the parsed table body but drop the parsed block's metadata, title and spans.
         let mut caller_built = parsed_table.clone();
         caller_built.set_metadata(BlockMetadata::default())?;
-        caller_built.set_title(title("Caller-built table"));
+        caller_built.set_title(Some(title("Caller-built table")));
         caller_built.set_location(Location::default());
         caller_built.set_delimiter_locations(None, None);
 
@@ -4743,7 +4743,7 @@ mod footnote_repair_tests {
                     .map(|_| {
                         InlineNode::Footnote(Footnote::reference(None, 1, Location::default()))
                     })
-                    .collect(),
+                    .collect::<Vec<_>>(),
                 Location::default(),
             ))]);
             document.rebuild_footnotes()?;

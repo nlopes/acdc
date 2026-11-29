@@ -450,7 +450,13 @@ fn map_anchor_locations<'a>(
     } = *ctx;
     anchor.location = ctx.map_location(&anchor.location)?;
     if let Some(label) = &mut anchor.bibliography_label {
-        label.content = map_inline_locations(state, processed, take(&mut label.content), location)?;
+        label.content = (map_inline_locations(
+            state,
+            processed,
+            take(label.content.inlines_mut()),
+            location,
+        )?)
+        .into();
         // Citation registration uses source lines before passthrough extraction.
         label.source = anchor
             .location
@@ -717,7 +723,13 @@ fn map_inline_macro<'a>(
         InlineNode::Footnote(footnote) => {
             footnote.location = ctx.map_location(&footnote.location)?;
             if let Some(content) = &mut footnote.content {
-                *content = map_inline_locations(state, processed, take(content), location)?;
+                *content = (map_inline_locations(
+                    state,
+                    processed,
+                    take(content.inlines_mut()),
+                    location,
+                )?)
+                .into();
             }
             state.finalize_footnote(footnote);
         }
@@ -726,21 +738,31 @@ fn map_inline_macro<'a>(
             if let Some(id) = &mut url.metadata.id {
                 id.location = ctx.map_location(&id.location)?;
             }
-            url.text = map_inline_locations(state, processed, take(&mut url.text), location)?;
+            url.text =
+                (map_inline_locations(state, processed, take(url.text.inlines_mut()), location)?)
+                    .into();
         }
         InlineNode::Mailto(mailto) => {
             mailto.location = ctx.map_location(&mailto.location)?;
             if let Some(id) = &mut mailto.metadata.id {
                 id.location = ctx.map_location(&id.location)?;
             }
-            mailto.text = map_inline_locations(state, processed, take(&mut mailto.text), location)?;
+            mailto.text = (map_inline_locations(
+                state,
+                processed,
+                take(mailto.text.inlines_mut()),
+                location,
+            )?)
+            .into();
         }
         InlineNode::Link(link) => {
             link.location = ctx.map_location(&link.location)?;
             if let Some(id) = &mut link.metadata.id {
                 id.location = ctx.map_location(&id.location)?;
             }
-            link.text = map_inline_locations(state, processed, take(&mut link.text), location)?;
+            link.text =
+                (map_inline_locations(state, processed, take(link.text.inlines_mut()), location)?)
+                    .into();
         }
         InlineNode::Icon(icon) => {
             icon.location = ctx.map_location(&icon.location)?;
@@ -798,7 +820,8 @@ fn map_cross_reference_locations<'a>(
     if let Some(id) = &mut xref.metadata.id {
         id.location = ctx.map_location(&id.location)?;
     }
-    xref.text = map_inline_locations(state, processed, take(&mut xref.text), location)?;
+    xref.text =
+        map_inline_locations(state, processed, take(xref.text.inlines_mut()), location)?.into();
     if !processed.passthroughs.is_empty() {
         let restored = replace_passthrough_placeholders(xref.target, processed);
         if restored != xref.target {
@@ -827,30 +850,52 @@ fn map_index_term_locations<'a>(
     }
     match &mut index_term.kind {
         IndexTermKind::Flow(term) => {
-            *term = map_inline_locations(state, processed, take(term), location)?;
+            *term = (map_inline_locations(state, processed, take(term.inlines_mut()), location)?)
+                .into();
         }
         IndexTermKind::Concealed {
             term,
             secondary,
             tertiary,
         } => {
-            *term = map_inline_locations(state, processed, take(term), location)?;
+            *term = (map_inline_locations(state, processed, take(term.inlines_mut()), location)?)
+                .into();
             if let Some(secondary) = secondary {
-                *secondary = map_inline_locations(state, processed, take(secondary), location)?;
+                *secondary = (map_inline_locations(
+                    state,
+                    processed,
+                    take(secondary.inlines_mut()),
+                    location,
+                )?)
+                .into();
             }
             if let Some(tertiary) = tertiary {
-                *tertiary = map_inline_locations(state, processed, take(tertiary), location)?;
+                *tertiary = (map_inline_locations(
+                    state,
+                    processed,
+                    take(tertiary.inlines_mut()),
+                    location,
+                )?)
+                .into();
             }
         }
     }
     if let Some(relationship) = &mut index_term.relationship {
         match relationship {
             IndexTermRelationship::See { target } => {
-                *target = map_inline_locations(state, processed, take(target), location)?;
+                *target =
+                    (map_inline_locations(state, processed, take(target.inlines_mut()), location)?)
+                        .into();
             }
             IndexTermRelationship::SeeAlso { targets } => {
                 for target in targets {
-                    *target = map_inline_locations(state, processed, take(target), location)?;
+                    *target = (map_inline_locations(
+                        state,
+                        processed,
+                        take(target.inlines_mut()),
+                        location,
+                    )?)
+                    .into();
                 }
             }
         }
@@ -1132,7 +1177,7 @@ mod tests {
                     None
                 }
             })
-            .flatten()
+            .flat_map(|content| content.as_inlines().iter())
             .find_map(|node| {
                 if let InlineNode::Image(image) = node {
                     Some(image)
@@ -1166,11 +1211,13 @@ mod tests {
 
         let first = para
             .content
+            .as_inlines()
             .first()
             .ok_or("missing first inline")?
             .location();
         let second = para
             .content
+            .as_inlines()
             .get(1)
             .ok_or("missing second inline")?
             .location();
@@ -1224,7 +1271,7 @@ mod tests {
                 else {
                     return Err("expected a paragraph".into());
                 };
-                let Some(InlineNode::Plain(plain)) = paragraph.content.last() else {
+                let Some(InlineNode::Plain(plain)) = paragraph.content.as_inlines().last() else {
                     return Err("expected trailing text".into());
                 };
                 assert_eq!(plain.content, character);

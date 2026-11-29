@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use crate::{
-    Anchor, BlockMetadata, DocumentAttributes, Error, Location, Title, Warning, WarningKind,
+    Anchor, BlockMetadata, DocumentAttributes, Error, Location, TitleSlot, Warning, WarningKind,
     document_attribute::is_name_word_char,
     grammar::{
         ParserState, helpers::BlockParsingMetadata, inline_processing::process_inlines,
@@ -158,7 +158,7 @@ fn trailing_anchor(title: &str) -> Option<TrailingAnchor<'_>> {
 
 /// A heading's parsed title and the anchor that ended its line.
 pub(super) struct HeadingTitle<'a> {
-    pub(super) title: Title<'a>,
+    pub(super) title: TitleSlot<'a>,
     /// The title text that natural cross-references match.
     pub(super) natural: &'a str,
     /// The anchor that gives the heading its ID; see [`split_heading_anchor`].
@@ -184,7 +184,7 @@ pub(super) fn parse_heading_title<'a>(
     );
     let (content, natural) = process_inlines(state, block_metadata, start, end, offset, text)?;
     Ok(HeadingTitle {
-        title: Title::new(content).with_source(retained),
+        title: TitleSlot::new(content).with_source(retained),
         natural,
         anchor,
     })

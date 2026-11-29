@@ -8,19 +8,19 @@ fn formatted_content<'source>(
     if let InlineNode::Formatted(mut span) = node.clone()
         && span.kind() == FormatKind::Bold
     {
-        Ok(span.take_content())
+        Ok(span.take_content().into_inlines())
     } else if let InlineNode::Formatted(mut span) = node.clone()
         && span.kind() == FormatKind::Italic
     {
-        Ok(span.take_content())
+        Ok(span.take_content().into_inlines())
     } else if let InlineNode::Formatted(mut span) = node.clone()
         && span.kind() == FormatKind::Monospace
     {
-        Ok(span.take_content())
+        Ok(span.take_content().into_inlines())
     } else if let InlineNode::Formatted(mut span) = node.clone()
         && span.kind() == FormatKind::Highlight
     {
-        Ok(span.take_content())
+        Ok(span.take_content().into_inlines())
     } else {
         Err(format!("expected formatting, got {node:?}").into())
     }
@@ -61,7 +61,7 @@ fn link_formatting_boundaries_keep_complete_labels_and_source_spans(
     };
     let source = format!("{marker}Before {link} end{marker}");
     let parsed = parse_inline(&source, &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [outer] = parsed_inlines.as_slice() else {
         return Err(format!(
             "expected one complete formatted span: {:?}",
@@ -89,7 +89,8 @@ fn link_formatting_boundaries_keep_complete_labels_and_source_spans(
         link.clone().take_text()
     } else {
         return Err(format!("expected a complete link: {node:?}").into());
-    };
+    }
+    .into_inlines();
     let [inner, InlineNode::Plain(after)] = text.as_slice() else {
         return Err(format!("expected independently formatted label: {text:?}").into());
     };

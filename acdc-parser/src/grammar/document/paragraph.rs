@@ -189,7 +189,7 @@ pub(super) fn build_paragraph<'a>(
             parsed_variant,
             Paragraph {
                 source_text: Some(source_text),
-                content,
+                content: content.into(),
                 metadata: block_metadata.metadata.clone(),
                 title,
                 location: state.create_block_location(content_start, end, offset),
@@ -204,7 +204,7 @@ pub(super) fn build_paragraph<'a>(
         tracing::debug!(node_count = content.len(), "found paragraph block");
         Ok(Block::Paragraph(Paragraph {
             source_text: Some(source_text),
-            content,
+            content: content.into(),
             metadata,
             title,
             location: state.create_block_location(start, end, offset),

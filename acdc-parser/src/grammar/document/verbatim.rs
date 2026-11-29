@@ -29,7 +29,7 @@ pub(super) fn build_delimited_verbatim<'input>(
     p: &DelimitedParams<'input>,
 ) -> Result<Block<'input>, Error> {
     let inlines = verbatim_inlines(state, block_metadata, &mut shell.metadata, p)?;
-    let block = shell.with_body(inlines);
+    let block = shell.with_body(crate::Content::new(inlines));
     Ok(if p.kind == DelimitedKind::Literal {
         Block::DelimitedLiteral(Literal(block))
     } else {
@@ -255,7 +255,7 @@ pub(super) fn get_literal_paragraph<'input>(
     }
     Ok(Block::Paragraph(Paragraph {
         source_text: Some(content),
-        content: inlines,
+        content: inlines.into(),
         metadata,
         title: block_metadata.title.clone(),
         location,

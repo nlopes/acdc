@@ -91,7 +91,7 @@ fn has_dash(nodes: &[InlineNode<'_>]) -> bool {
             return !plain.escaped && plain.content.contains('-');
         }
         if let InlineNode::IndexTerm(term) = node {
-            return matches!(&term.kind, IndexTermKind::Flow(nodes) if has_dash(nodes));
+            return matches!(&term.kind, IndexTermKind::Flow(nodes) if has_dash(nodes.as_inlines()));
         }
         false
     })
@@ -116,7 +116,7 @@ impl<'tree, 'source> Planner<'tree, 'source, '_> {
             }
             if let InlineNode::IndexTerm(term) = node {
                 if let IndexTermKind::Flow(nodes) = &term.kind {
-                    self.collect(nodes, Some(index));
+                    self.collect(nodes.as_inlines(), Some(index));
                 }
                 continue;
             }
@@ -304,7 +304,7 @@ fn apply<'a>(
             let original = (term.catalog.is_none() && snapshots.get(index) == Some(&true))
                 .then(|| Box::new((**term).clone()));
             if let IndexTermKind::Flow(nodes) = &mut term.kind {
-                *nodes = apply(take(nodes), changes, snapshots, next, state);
+                *nodes = apply(take(nodes.inlines_mut()), changes, snapshots, next, state).into();
             }
             if let Some(original) = original {
                 term.catalog = Some(original);

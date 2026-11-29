@@ -16,7 +16,7 @@ fn index_metadata_has_one_owner_and_consistent_reads(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [_, inline @ InlineNode::IndexTerm(owner)] = parsed_inlines.as_slice() else {
         return Err("index term".into());
     };
@@ -68,7 +68,7 @@ fn index_metadata_has_one_owner_and_consistent_reads(
 
 #[test]
 fn index_control_edits_cannot_shadow_labels_or_metadata() -> Result<(), Error> {
-    let mut owner = IndexTerm::new(IndexTermKind::Flow(Vec::new()), Location::default());
+    let mut owner = IndexTerm::new(IndexTermKind::Flow(Vec::new().into()), Location::default());
     for name in [
         "id", "role", "roles", "opts", "options", "terms", "see", "see-also",
     ] {
@@ -269,13 +269,12 @@ fn index_quoted_labels_keep_authored_escape_ranges(
     #[case] authored: &str,
 ) -> Result<(), Error> {
     let parsed = parse_inline(source, &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [_, InlineNode::IndexTerm(owner)] = parsed_inlines.as_slice() else {
         return Err("index term".into());
     };
     let content =
-        acdc_parser::edit::ContentAttribute::from(IndexTermRef::from(owner.as_ref()).term())
-            .into_inlines();
+        acdc_parser::edit::Content::from(IndexTermRef::from(owner.as_ref()).term()).into_inlines();
     let [InlineNode::Plain(label)] = content.as_slice() else {
         return Err(format!("label: {:?}", content.as_slice()).into());
     };
@@ -300,7 +299,7 @@ fn index_unquoted_none_controls_are_ignored(
         "indexterm2:[Visible,custom=before,custom=None,removed=None,title=\"None\",see=None,see-also=Target]",
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::IndexTerm(owner)] = parsed_inlines.as_slice() else {
         return Err("index term".into());
     };

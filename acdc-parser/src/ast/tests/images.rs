@@ -1,6 +1,6 @@
 use crate::{
-    Block, CompatibilityMode, ContentAttribute, ElementId, FormatKind, Image, InlineImage,
-    InlineNode, Location, Options, Source,
+    Block, CompatibilityMode, Content, ElementId, FormatKind, Image, InlineImage, InlineNode,
+    Location, Options, Source,
     ast::{
         BlockKind, BlockRef, ContentRef, FormattedRef, ImageRef, InlineImageRef, InlineKind,
         InlineRef, TableRef,
@@ -95,7 +95,7 @@ fn images_preserve_independent_content_and_identity(
     let Some(Block::Paragraph(paragraph)) = parsed.document_storage().blocks.get(1) else {
         return Err("missing owner paragraph".into());
     };
-    let Some(InlineNode::Image(owner)) = paragraph.content.first() else {
+    let Some(InlineNode::Image(owner)) = paragraph.content.as_inlines().first() else {
         return Err("missing owner image".into());
     };
     assert_eq!(
@@ -135,7 +135,7 @@ fn images_preserve_independent_content_and_identity(
     let mut image = Image::new(Source::Name("bird"), Location::default());
     assert!(ImageRef::from(&image).alt().is_none());
     assert!(ImageRef::from(&image).title().is_none());
-    image.alt = Some(ContentAttribute::default());
+    image.alt = Some(Content::default());
     assert!(
         ImageRef::from(&image)
             .alt()
@@ -144,7 +144,7 @@ fn images_preserve_independent_content_and_identity(
     let mut inline = InlineImage::new(Source::Name("bird"), Location::default());
     assert!(InlineImageRef::from(&inline).alt().is_none());
     assert!(InlineImageRef::from(&inline).tooltip().is_none());
-    inline.tooltip = Some(ContentAttribute::default());
+    inline.tooltip = Some(Content::default());
     inline.metadata.id = Some(ElementId::new("constructed", Location::default()));
     assert!(
         InlineImageRef::from(&inline)

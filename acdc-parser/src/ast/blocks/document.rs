@@ -337,7 +337,7 @@ impl<'doc> FootnoteDefinitionRef<'doc> {
     /// The registered body, with the defining occurrence's source locations.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {
-        ContentRef::new(&self.node.content)
+        ContentRef::new(self.node.content.as_inlines())
     }
 }
 

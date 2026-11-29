@@ -1,10 +1,7 @@
 use acdc_parser::{
     CompatibilityMode, FormatKind, Location, Options,
     ast::{AnchorRef, AttributeValueRef, BlockKind, ContentRef, DocumentRef, InlineKind},
-    edit::{
-        Anchor, BlockMetadata, ContentAttribute, Document, InlineNode, Plain, ReferenceRepairError,
-        Title,
-    },
+    edit::{Anchor, BlockMetadata, Content, Document, InlineNode, Plain, ReferenceRepairError},
     parse,
 };
 
@@ -124,7 +121,7 @@ fn authored_header_content_survives_export_and_reference_repair(
         label.inlines().next().ok_or("label inline")?.kind(),
         InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
     ));
-    let prepared_label = ContentAttribute::from(label);
+    let prepared_label = Content::from(label);
     #[cfg(feature = "asg")]
     {
         let asg =
@@ -174,7 +171,7 @@ fn changed_header_ids_keep_the_prepared_document_label(
         &source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let label = ContentAttribute::from(
+    let label = Content::from(
         parsed
             .document()
             .references()
@@ -188,10 +185,10 @@ fn changed_header_ids_keep_the_prepared_document_label(
     header.set_metadata(
         BlockMetadata::new().with_id(Some(Anchor::new("renamed", Location::default()))),
     )?;
-    header.set_title(Title::new(vec![InlineNode::Plain(Plain::new(
+    header.set_title(Some(Content::new(vec![InlineNode::Plain(Plain::new(
         "Changed",
         Location::default(),
-    ))]));
+    ))])));
     document.set_header(Some(header));
     document.rebuild_references_and_toc()?;
     let read = DocumentRef::from(&document);

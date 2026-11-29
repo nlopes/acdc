@@ -9,7 +9,7 @@ macro_rules! list_contract {
             use acdc_parser::{
                 CompatibilityMode, Options, ParseResult,
                 ast::{ContentRef, $read},
-                edit::{Block, Title, $owner},
+                edit::{Block, Content, $owner},
                 parse,
             };
 
@@ -116,12 +116,12 @@ macro_rules! list_contract {
                 let mut list = $new;
                 assert!($read::from(&list).title().is_none());
                 assert_eq!($read::from(&list).items().count(), 0);
-                list.set_title(Title::new(Vec::new()));
+                list.set_title(Some(Content::default()));
                 assert!($read::from(&list).title().is_some_and(ContentRef::is_empty));
-                assert!(list.take_title().is_present());
+                assert!(list.take_title().is_some());
                 assert!($read::from(&list).title().is_none());
                 let list = list
-                    .with_title(Title::new(Vec::new()))
+                    .with_title(Content::new(Vec::new()))
                     .with_metadata(acdc_parser::edit::BlockMetadata::new())?;
                 assert!($read::from(&list).title().is_some_and(ContentRef::is_empty));
                 Ok(())

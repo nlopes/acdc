@@ -9,7 +9,7 @@ macro_rules! media_contract {
             use acdc_parser::{
                 CompatibilityMode, Location, Options, ParseResult,
                 ast::{AttributeValueRef, ContentRef, $read},
-                edit::{Block, Source, Title, $owner},
+                edit::{Block, Content, Source, $owner},
                 parse,
             };
 
@@ -121,7 +121,7 @@ macro_rules! media_contract {
             {
                 let mut edited = $owner::new(Source::Name("target"), Location::default());
                 assert!($read::from(&edited).title().is_none());
-                edited.set_title(Title::new(Vec::new()));
+                edited.set_title(Some(Content::default()));
                 assert!(
                     $read::from(&edited)
                         .title()
@@ -137,7 +137,7 @@ macro_rules! media_contract {
                     return Err("custom control".into());
                 };
                 assert_eq!(value.as_ptr(), pointer);
-                assert!(edited.take_title().is_present());
+                assert!(edited.take_title().is_some());
                 assert!($read::from(&edited).title().is_none());
                 edited.set_location(Location::default());
                 Ok(())
@@ -179,7 +179,7 @@ fn image_alt_and_caption_title_keep_distinct_absent_empty_and_prepared_content(
     use acdc_parser::{
         Location, Options,
         ast::{ContentRef, ImageRef},
-        edit::{Block, ContentAttribute, Plain},
+        edit::{Block, Content, Plain},
         parse,
     };
     let parsed = parse(
@@ -194,13 +194,13 @@ fn image_alt_and_caption_title_keep_distinct_absent_empty_and_prepared_content(
     assert!(ImageRef::from(&image).alt().is_none());
     assert!(ImageRef::from(&image).title().is_some());
     image.set_alt(Some(alt));
-    image.set_alt(Some(ContentAttribute::default()));
+    image.set_alt(Some(Content::default()));
     assert!(
         ImageRef::from(&image)
             .alt()
             .is_some_and(ContentRef::is_empty)
     );
-    image.set_alt(Some(ContentAttribute::new(vec![
+    image.set_alt(Some(Content::new(vec![
         acdc_parser::edit::InlineNode::Plain(Plain::new("*literal* {name}", Location::default())),
     ])));
     assert_eq!(

@@ -91,7 +91,7 @@ fn span_content_transfers_keep_buffers_and_original_source_lifetimes() {
             let old = span.replace_content(new);
             let transferred = span.take_content();
             assert!(FormattedRef::from(&span).content().is_empty());
-            (old, transferred)
+            (old.into_inlines(), transferred.into_inlines())
         };
         assert_eq!(old.as_ptr(), initial_pointer);
         assert_eq!(transferred.as_ptr(), replacement_pointer);

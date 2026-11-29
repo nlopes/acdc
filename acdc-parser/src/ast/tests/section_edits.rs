@@ -53,7 +53,7 @@ fn renumbering_the_sections_refreshes_the_catalog() -> Result<(), Error> {
 #[test]
 fn section_kind_reads_preserve_an_inconsistent_private_storage_snapshot() {
     let mut section = crate::Section::new(
-        crate::Title::default(),
+        crate::Content::default(),
         1,
         Vec::new(),
         crate::Location::default(),

@@ -12,11 +12,12 @@ use acdc_parser::{
 
 fn code_inline_children<'source>(node: &InlineNode<'source>) -> Option<Vec<InlineNode<'source>>> {
     Some(match node.clone() {
-        InlineNode::Formatted(mut span) => span.take_content(),
+        InlineNode::Formatted(mut span) => span.take_content().into_inlines(),
         InlineNode::IndexTerm(mut term) if term.is_visible() => {
-            if let IndexTermKind::Flow(content) = term.replace_kind(IndexTermKind::Flow(Vec::new()))
+            if let IndexTermKind::Flow(content) =
+                term.replace_kind(IndexTermKind::Flow(Vec::new().into()))
             {
-                content
+                content.into_inlines()
             } else {
                 return None;
             }
@@ -64,8 +65,7 @@ fn typed_code_content_preserves_selection_and_locations() -> Result<(), Box<dyn 
             ("indexterm2:[visible]", "visible"),
         ] {
             let parsed = parse_inline(input, &options)?;
-            let parsed_inlines =
-                acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+            let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
             let [node] = parsed_inlines.as_slice() else {
                 return Err(format!("expected one node: {input}").into());
             };
@@ -100,8 +100,7 @@ fn typed_code_content_preserves_selection_and_locations() -> Result<(), Box<dyn 
             "pass:[raw]",
         ] {
             let parsed = parse_inline(input, &options)?;
-            let parsed_inlines =
-                acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+            let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
             assert!(!parsed_inlines.as_slice().is_empty(), "{mode:?} {input}");
             for node in parsed_inlines.as_slice() {
                 assert!(
@@ -122,8 +121,7 @@ fn typed_code_content_keeps_present_empty_formatting() -> Result<(), Box<dyn Err
             "[.keep]*bold*",
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
-        let parsed_inlines =
-            acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
         let [InlineNode::Formatted(span)] = parsed_inlines.as_slice() else {
             return Err("expected bold text".into());
         };

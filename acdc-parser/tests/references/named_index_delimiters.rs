@@ -31,11 +31,11 @@ fn named_index_delimiters_preserve_registration_time_macro_text() -> Result<(), 
     let label = "Before https://example.org[Link] after";
     let source = format!("indexterm2:[{label}]");
     let parsed = parse_inline(&source, &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::IndexTerm(term)] = parsed_inlines.as_slice() else {
         return Err("expected index term".into());
     };
-    let content = acdc_parser::edit::ContentAttribute::from(
+    let content = acdc_parser::edit::Content::from(
         acdc_parser::ast::IndexTermRef::from(term.as_ref())
             .catalog()
             .term(),
@@ -93,7 +93,7 @@ fn named_index_delimiters_preserve_complete_children_and_source_spans(
     };
     let source = format!("α {outer}[{label}] ω");
     let parsed = parse_inline(&source, &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [_, InlineNode::IndexTerm(term), InlineNode::Plain(tail)] = parsed_inlines.as_slice()
     else {
         return Err(format!(
@@ -112,7 +112,7 @@ fn named_index_delimiters_preserve_complete_children_and_source_spans(
                 .absolute_end()],
         format!("{outer}[{label}]")
     );
-    let content = acdc_parser::edit::ContentAttribute::from(
+    let content = acdc_parser::edit::Content::from(
         acdc_parser::ast::IndexTermRef::from(term.as_ref()).term(),
     )
     .into_inlines();

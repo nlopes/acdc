@@ -139,7 +139,7 @@ vectors with `.into()`. Transfers retain presence; `into_tokens()` returns
 `None` for absence and `Some(Vec::new())` for an empty assignment.
 
 Missing content is `None`; explicitly empty content is `Some` with no inlines.
-`Title::default()` is absent; `Title::new(Vec::new())` is present and empty.
+A `None` title is absent; `Some(Content::default())` is present and empty.
 An image's alt stays separate from its caption and tooltip. Converters choose
 filename fallbacks and escape output attributes. The parser resolves supported
 content substitutions using the selected compatibility mode and declaration
@@ -180,7 +180,7 @@ spelling.
 Copy only what you need with `Document::from(document_ref)`, `Block::from(block_ref)`,
 or a concrete owner's `From` conversion. Copies are independent trees but can
 still borrow text from the parse result. Use constructors, setters, and `take_*`
-methods to transfer prepared values. `ContentAttribute::from(content_ref)` copies
+methods to transfer prepared values. `Content::from(content_ref)` copies
 selected content; `into_inlines()` transfers it without copying.
 
 Owned fields are private. Use checked metadata/scalar setters so controls cannot
@@ -553,7 +553,7 @@ migration describes the last released API, 0.11.0.
 | In 0.11 | Now |
 | --- | --- |
 | `parsed.document().blocks` and other public storage fields | `parsed.document().blocks()` and typed `ast::*Ref` reads; match `BlockKind` / `InlineKind` |
-| Borrowed slices and `Deref` on content/title | `ContentRef::from(&content)` or `title.content()`, then `inlines()` |
+| Borrowed slices and `Deref` on content/title | `ContentRef::from(&content)`, then `inlines()` |
 | Inline-result backing slices | `parsed.content()` |
 | Struct literals or field writes | Constructors and prepared setters/transfers; use `From` to copy a selected typed read |
 | Common metadata maps for all values | `attributes()` for one typed inventory; dedicated content retains its semantic owner |
@@ -566,6 +566,9 @@ migration describes the last released API, 0.11.0.
 | `InlineNode::Macro(InlineMacro::Link(..))` | One variant per kind, matching `InlineKind`: `InlineNode::Link(..)` |
 | `InlineNode::BoldText(..)` and the other formatting variants, including curved quotations | `InlineNode::Formatted(..)`; read `InlineKind::Formatted` and branch on `FormatKind` |
 | The `role` field on formatting spans | `FormattedRef::roles()` tokens, split on spaces, tabs, and line breaks; set it with `edit::Formatted::replace_role()` |
+| `Title`, `Subtitle`, `Attribution`, and `CiteTitle` | `Option<edit::Content>`: `None` is absent and `Some(Content::default())` is present but empty. Title setters take and return `Option<Content>`; `with_title()` and the `Section`, `DiscreteHeading`, `Header`, and `TocEntry` constructors take `impl Into<Content>` |
+| `Vec<InlineNode>` content, such as paragraph bodies, link text, span content, list principals, footnote bodies, and index terms | `edit::Content`; parameters take `impl Into<Content>`, so a `Vec<InlineNode>` still converts, and `into_inlines()` returns the nodes |
+| The `Role` and `AttributeName` aliases | `&str` and `Cow<str>` |
 | `Table` (rows only) and `StemContent` | The `Table` and `StemBlock` blocks, which also hold metadata, title and delimiter |
 | Feature-controlled language behavior | `CompatibilityMode`; remove `pre-spec-subs` and `setext` from dependency feature lists |
 

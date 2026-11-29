@@ -1287,7 +1287,7 @@ mod title_media_tests {
     };
     use acdc_parser::{
         AttributeValue, CompatibilityMode, Location, Options as ParserOptions,
-        edit::{Anchor, Block, Document, Section, Title},
+        edit::{Anchor, Block, Content, Document, Section},
         parse, parse_inline,
     };
 
@@ -1603,12 +1603,12 @@ mod title_media_tests {
                 parsed.document().attributes(),
             ));
             document.set_blocks(vec![
-                Block::Section(Section::new(
-                    section.clone().take_title(),
-                    1,
-                    Vec::new(),
-                    Location::default(),
-                )),
+                Block::Section({
+                    let mut copy =
+                        Section::new(Content::default(), 1, Vec::new(), Location::default());
+                    copy.set_title(section.clone().take_title());
+                    copy
+                }),
                 discrete_blocks
                     .first()
                     .ok_or("expected discrete heading")?
@@ -1741,7 +1741,7 @@ mod title_media_tests {
         let attributes = Some(acdc_parser::ast::ParagraphRef::from(&paragraph).attributes());
         visitor.render_captioned_title_with_wrapper(
             &mut context,
-            Title::default().content(),
+            None,
             attributes,
             Some(CaptionKind::Figure),
             "<caption>",
@@ -1751,7 +1751,7 @@ mod title_media_tests {
         assert_eq!(visitor.writer, [] as [u8; 0]);
         visitor.render_captioned_title_with_wrapper(
             &mut context,
-            Title::new(Vec::new()).content(),
+            Some(ContentRef::from(&Content::default())),
             attributes,
             Some(CaptionKind::Figure),
             "<caption>",
@@ -1962,7 +1962,7 @@ mod title_media_tests {
     {
         use acdc_parser::{
             ast::ParagraphRef,
-            edit::{Caption, ContentAttribute, Paragraph},
+            edit::{Caption, Content, Paragraph},
         };
         let converter = Rc::new(Converter::new(
             ConverterOptions::default(),
@@ -1985,7 +1985,7 @@ mod title_media_tests {
                 0,
             ),
             (Caption::Custom("".into()), "", 0),
-            (Caption::CustomContent(ContentAttribute::default()), "", 0),
+            (Caption::CustomContent(Content::default()), "", 0),
             (Caption::Unnumbered, "", 0),
             (
                 Caption::Numbered {
@@ -2011,7 +2011,7 @@ mod title_media_tests {
             paragraph.set_metadata(metadata)?;
             visitor.render_captioned_title_with_wrapper(
                 &mut context,
-                Title::new(Vec::new()).content(),
+                Some(ContentRef::from(&Content::default())),
                 Some(ParagraphRef::from(&paragraph).attributes()),
                 Some(CaptionKind::Figure),
                 "",
@@ -2026,7 +2026,7 @@ mod title_media_tests {
         paragraph.set_metadata(metadata)?;
         visitor.render_captioned_title_with_wrapper(
             &mut context,
-            Title::new(Vec::new()).content(),
+            Some(ContentRef::from(&Content::default())),
             Some(ParagraphRef::from(&paragraph).attributes()),
             Some(CaptionKind::Figure),
             "",
@@ -2117,7 +2117,7 @@ mod footnote_repair_tests {
                         .map(|_| {
                             InlineNode::Footnote(Footnote::reference(id, 1, Location::default()))
                         })
-                        .collect(),
+                        .collect::<Vec<_>>(),
                     Location::default(),
                 ))]);
                 document.rebuild_footnotes()?;

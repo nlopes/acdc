@@ -1,6 +1,6 @@
 use crate::{
     Admonition, AdmonitionForm, Anchor, BlockMetadata, DiscreteHeading, Image, Paragraph, Source,
-    ThematicBreak, Title,
+    ThematicBreak, TitleSlot,
     model::{Delimited, StemContent},
 };
 
@@ -14,7 +14,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         &mut self,
         result: &mut Node,
         value: &'a BlockMetadata<'doc>,
-        title: Option<&'a Title<'doc>>,
+        title: Option<&'a TitleSlot<'doc>>,
         path: &str,
     ) -> Result<(), Error> {
         metadata::apply(self.profile, result, value, path)?;
@@ -105,7 +105,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         }
         self.block_metadata(&mut result, &value.metadata, Some(&value.title), path)?;
         let content = body_inlines(
-            &value.content,
+            value.content.as_inlines(),
             &value.metadata,
             path,
             literal || matches!(name, "listing" | "literal" | "verse"),
@@ -139,13 +139,19 @@ impl<'a, 'doc> Export<'a, 'doc> {
     /// Project a delimited block whose body is inline content.
     pub(super) fn delimited_inlines(
         &mut self,
-        value: &'a Delimited<'doc, Vec<crate::InlineNode<'doc>>>,
+        value: &'a Delimited<'doc, crate::Content<'doc>>,
         name: &'static str,
         literal: bool,
         path: &str,
     ) -> Result<Node, Error> {
         let marker = self.delimited_marker(value, false, path)?;
-        let content = body_inlines(&value.body, &value.metadata, path, literal, self.profile)?;
+        let content = body_inlines(
+            value.body.as_inlines(),
+            &value.metadata,
+            path,
+            literal,
+            self.profile,
+        )?;
         self.delimited_node(value, marker, name, "inlines", content, path)
     }
 
@@ -214,7 +220,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         &mut self,
         name: &str,
         source: Option<&Source<'_>>,
-        title: Option<&'a Title<'doc>>,
+        title: Option<&'a TitleSlot<'doc>>,
         value: &'a BlockMetadata<'doc>,
         path: &str,
     ) -> Result<Node, Error> {
@@ -335,7 +341,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         &mut self,
         result: &mut Node,
         anchors: &'a [Anchor<'doc>],
-        title: Option<&'a Title<'doc>>,
+        title: Option<&'a TitleSlot<'doc>>,
         path: &str,
     ) -> Result<(), Error> {
         if self.profile == Profile::Upstream && anchors.len() > 1 {

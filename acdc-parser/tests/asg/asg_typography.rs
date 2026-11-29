@@ -2,7 +2,7 @@
 
 use acdc_parser::{
     CompatibilityMode, FormatKind, FormattingForm, Location, Options, asg,
-    edit::{Block, Document, ElementId, Formatted, InlineNode, Paragraph, Plain, Title},
+    edit::{Block, Content, Document, ElementId, Formatted, InlineNode, Paragraph, Plain},
     parse_file, parse_inline,
 };
 use serde_json::{Value, json};
@@ -105,7 +105,7 @@ fn prepared_spans_keep_metadata_empty_content_and_unknown_locations() -> Result<
         Location::default(),
     );
     let paragraph = Paragraph::new(vec![InlineNode::Formatted(quotation)], Location::default())
-        .with_title(Title::new(vec![InlineNode::Formatted(superscript)]));
+        .with_title(Content::new(vec![InlineNode::Formatted(superscript)]));
     let mut document = Document::default();
     document.push_block(Block::Paragraph(paragraph));
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

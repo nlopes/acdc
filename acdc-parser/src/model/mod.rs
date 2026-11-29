@@ -1,4 +1,5 @@
 //! The data models for the `AsciiDoc` document.
+use std::borrow::Cow;
 use std::{collections::HashMap, fmt::Display, str::FromStr, string::ToString};
 
 use bumpalo::Bump;
@@ -14,10 +15,9 @@ pub(crate) use anchor::{
     displayed_reference_label,
 };
 mod attributes;
-mod attribution;
 mod boundaries;
 pub(crate) mod caption;
-pub(crate) mod content_attribute;
+pub(crate) mod content;
 mod delimited;
 mod inlines;
 mod lists;
@@ -38,12 +38,11 @@ pub(crate) use attributes::{
     canonical_attribute_name, default_document_attribute_values,
 };
 pub use attributes::{
-    AttributeName, AttributeValue, DocumentAttributeAssignment, DocumentAttributeValue,
-    DocumentAttributes, ElementAttributes, MAX_SECTION_LEVELS, MAX_TOC_LEVELS,
+    AttributeValue, DocumentAttributeAssignment, DocumentAttributeValue, DocumentAttributes,
+    ElementAttributes, MAX_SECTION_LEVELS, MAX_TOC_LEVELS,
 };
-pub use attribution::{Attribution, CiteTitle};
 pub use caption::{Caption, CaptionKind};
-pub use content_attribute::ContentAttribute;
+pub use content::Content;
 pub(crate) use delimited::{Delimited, compound_block, inline_body_block, verbatim_block};
 pub use delimited::{
     DelimitedComment, Example, Listing, Literal, Open, Passthrough, Quote, Sidebar, StemBlock,
@@ -60,7 +59,7 @@ pub use media::{Audio, Image, InlineImage, Source, SourceUrl, Video};
 pub(crate) use metadata::{
     AttributePosition, BlockPrefixEvents, MacroAttributes, PositionalAttribute,
 };
-pub use metadata::{BlockMetadata, ElementId, InlineMetadata, ReservedAttribute, Role};
+pub use metadata::{BlockMetadata, ElementId, InlineMetadata, ReservedAttribute};
 pub use section::*;
 pub use substitution::*;
 pub(crate) use tables::TableContent;
@@ -68,7 +67,7 @@ pub use tables::{
     ColumnFormat, ColumnStyle, ColumnWidth, HorizontalAlignment, TableCell, TableFrame, TableGrid,
     TablePresentation, TableRow, TableStripes, VerticalAlignment,
 };
-pub use title::{Subtitle, Title};
+pub(crate) use title::TitleSlot;
 pub use token_assignment::TokenAssignment;
 pub(crate) use token_assignment::{is_token_separator, split_tokens};
 
@@ -266,10 +265,10 @@ impl<'a> Document<'a> {
 pub struct Header<'a> {
     #[serde(skip_serializing_if = "BlockMetadata::is_empty_for_serialization")]
     pub(crate) metadata: BlockMetadata<'a>,
-    #[serde(skip_serializing_if = "Title::is_empty")]
-    pub(crate) title: Title<'a>,
+    #[serde(skip_serializing_if = "TitleSlot::is_empty")]
+    pub(crate) title: TitleSlot<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) subtitle: Option<Subtitle<'a>>,
+    pub(crate) subtitle: Option<Content<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) authors: Vec<Author<'a>>,
     pub(crate) location: Location,
@@ -293,10 +292,10 @@ pub struct Author<'a> {
 impl<'a> Header<'a> {
     /// Create a new header with the given title and location.
     #[must_use]
-    pub fn new(title: Title<'a>, location: Location) -> Self {
+    pub fn new(title: impl Into<Content<'a>>, location: Location) -> Self {
         Self {
             metadata: BlockMetadata::default(),
-            title,
+            title: TitleSlot::from(Some(title.into())),
             subtitle: None,
             authors: Vec::new(),
             location,
@@ -317,8 +316,8 @@ impl<'a> Header<'a> {
 
     /// Set the subtitle.
     #[must_use]
-    pub fn with_subtitle(mut self, subtitle: Subtitle<'a>) -> Self {
-        self.set_subtitle(Some(subtitle));
+    pub fn with_subtitle(mut self, subtitle: impl Into<Content<'a>>) -> Self {
+        self.set_subtitle(Some(subtitle.into()));
         self
     }
 
@@ -354,24 +353,24 @@ impl<'a> Header<'a> {
     }
 
     /// Replace the title, including an explicitly empty value.
-    pub fn set_title(&mut self, title: Title<'a>) {
-        self.title = title;
+    pub fn set_title(&mut self, title: Option<Content<'a>>) {
+        self.title = TitleSlot::from(title);
     }
 
     /// Remove the title, leaving it absent.
     #[must_use]
-    pub fn take_title(&mut self) -> Title<'a> {
-        std::mem::take(&mut self.title)
+    pub fn take_title(&mut self) -> Option<Content<'a>> {
+        std::mem::take(&mut self.title).into_content()
     }
 
     /// Replace the optional subtitle. `Some` retains explicit empty content.
-    pub fn set_subtitle(&mut self, subtitle: Option<Subtitle<'a>>) {
+    pub fn set_subtitle(&mut self, subtitle: Option<Content<'a>>) {
         self.subtitle = subtitle;
     }
 
     /// Remove and return the optional subtitle.
     #[must_use]
-    pub fn take_subtitle(&mut self) -> Option<Subtitle<'a>> {
+    pub fn take_subtitle(&mut self) -> Option<Content<'a>> {
         self.subtitle.take()
     }
 
@@ -708,7 +707,7 @@ impl<'a> Block<'a> {
 
     /// This block's title, if one was supplied (used as the cross-reference
     /// text when an `<<id>>` to this block has no explicit label).
-    pub(crate) fn title(&self) -> Option<&Title<'a>> {
+    pub(crate) fn title(&self) -> Option<&TitleSlot<'a>> {
         let title = match self {
             Block::Extension(e) => &e.title,
             Block::Section(b) => &b.title,
@@ -770,7 +769,7 @@ impl Block<'_> {
 #[derive(Clone, PartialEq)]
 #[non_exhaustive]
 pub struct DocumentAttribute<'a> {
-    pub(crate) name: AttributeName<'a>,
+    pub(crate) name: Cow<'a, str>,
     pub(crate) location: Location,
     assignment: DocumentAttributeAssignment<'a>,
     accepted: bool,
@@ -778,7 +777,7 @@ pub struct DocumentAttribute<'a> {
 
 impl<'a> DocumentAttribute<'a> {
     pub(crate) fn accepted(
-        name: AttributeName<'a>,
+        name: Cow<'a, str>,
         applied: DocumentAttributeAssignment<'a>,
         location: Location,
     ) -> Self {
@@ -790,7 +789,7 @@ impl<'a> DocumentAttribute<'a> {
         }
     }
 
-    pub(crate) fn rejected(name: AttributeName<'a>, location: Location) -> Self {
+    pub(crate) fn rejected(name: Cow<'a, str>, location: Location) -> Self {
         Self {
             name,
             location,
@@ -844,7 +843,7 @@ impl Serialize for DocumentAttribute<'_> {
 #[non_exhaustive]
 pub struct DiscreteHeading<'a> {
     pub(crate) metadata: BlockMetadata<'a>,
-    pub(crate) title: Title<'a>,
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) level: u8,
     // Assigned by the reference catalog when the heading has no explicit ID.
     pub(crate) id: Option<&'a str>,
@@ -859,7 +858,7 @@ pub struct DiscreteHeading<'a> {
 #[non_exhaustive]
 pub struct ThematicBreak<'a> {
     pub(crate) anchors: Vec<Anchor<'a>>,
-    pub(crate) title: Title<'a>,
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) location: Location,
 }
 
@@ -887,7 +886,7 @@ impl Serialize for ThematicBreak<'_> {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct PageBreak<'a> {
-    pub(crate) title: Title<'a>,
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) location: Location,
 }
@@ -961,8 +960,8 @@ impl Serialize for TableOfContents<'_> {
 #[non_exhaustive]
 pub struct Paragraph<'a> {
     pub(crate) metadata: BlockMetadata<'a>,
-    pub(crate) title: Title<'a>,
-    pub(crate) content: Vec<InlineNode<'a>>,
+    pub(crate) title: TitleSlot<'a>,
+    pub(crate) content: Content<'a>,
     pub(crate) location: Location,
     pub(crate) source_text: Option<&'a str>,
 }
@@ -979,10 +978,11 @@ impl PartialEq for Paragraph<'_> {
 impl<'a> Paragraph<'a> {
     /// Create a new paragraph with the given content and location.
     #[must_use]
-    pub fn new(content: Vec<InlineNode<'a>>, location: Location) -> Self {
+    pub fn new(content: impl Into<Content<'a>>, location: Location) -> Self {
+        let content = content.into();
         Self {
             metadata: BlockMetadata::default(),
-            title: Title::default(),
+            title: TitleSlot::default(),
             content,
             location,
             source_text: None,
@@ -1012,8 +1012,8 @@ impl<'a> Paragraph<'a> {
 
     /// Set the title.
     #[must_use]
-    pub fn with_title(mut self, title: Title<'a>) -> Self {
-        self.set_title(title);
+    pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
+        self.set_title(Some(title.into()));
         self
     }
     /// Replace metadata without shadowing the title or common metadata fields.
@@ -1042,14 +1042,14 @@ impl<'a> Paragraph<'a> {
     }
 
     /// Replace the title, including an explicitly empty value.
-    pub fn set_title(&mut self, title: Title<'a>) {
-        self.title = title;
+    pub fn set_title(&mut self, title: Option<Content<'a>>) {
+        self.title = TitleSlot::from(title);
     }
 
     /// Remove the title, leaving it absent.
     #[must_use]
-    pub fn take_title(&mut self) -> Title<'a> {
-        std::mem::take(&mut self.title)
+    pub fn take_title(&mut self) -> Option<Content<'a>> {
+        std::mem::take(&mut self.title).into_content()
     }
 
     /// Replace prepared content, retaining the original source snapshot.
@@ -1068,7 +1068,7 @@ impl<'a> Paragraph<'a> {
     pub fn take_content(
         &mut self,
     ) -> impl DoubleEndedIterator<Item = InlineNode<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.content).into_iter()
+        std::mem::take(&mut self.content).into_inlines().into_iter()
     }
 
     /// Replace the paragraph span without relocating content or its source snapshot.

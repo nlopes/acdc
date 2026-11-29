@@ -2,7 +2,7 @@
 
 use acdc_parser::{
     CompatibilityMode, Location, Options, StemNotation, asg,
-    edit::{Block, ContentAttribute, Document, InlineNode, Stem, StemBlock},
+    edit::{Block, Content, Document, InlineNode, Stem, StemBlock},
     parse, parse_file, parse_inline,
 };
 use serde_json::{Value, json};
@@ -65,7 +65,7 @@ fn inline_formulas_keep_placement_notation_and_literal_content() -> Result<(), E
 fn prepared_empty_and_literal_formulas_share_the_block_content_policy() -> Result<(), Error> {
     for notation in [StemNotation::Asciimath, StemNotation::Latexmath] {
         for formula in ["", "$x$ *bold* {attribute} &amp; <x> α"] {
-            let content = ContentAttribute::new(vec![InlineNode::Stem(Stem::new(
+            let content = Content::new(vec![InlineNode::Stem(Stem::new(
                 formula,
                 notation.clone(),
                 Location::default(),

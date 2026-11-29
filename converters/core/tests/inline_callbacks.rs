@@ -7,7 +7,7 @@ use acdc_converters_core::{
 use acdc_parser::{
     CompatibilityMode, FormatKind, Location, Options,
     ast::{BlockKind, BlockRef, ContentRef, HeaderRef, InlineKind, InlineRef},
-    edit::{ContentAttribute, InlineNode, Plain},
+    edit::{Content, InlineNode, Plain},
     parse, parse_inline,
 };
 
@@ -72,11 +72,10 @@ fn constructed_inline_sequence_visits_only_selected_direct_nodes() -> Result<(),
     let mut visitor = ConstructedTrace::default();
     {
         let fragment = parse_inline(SOURCE, &Options::default())?;
-        let fragment_inlines =
-            acdc_parser::edit::ContentAttribute::from(fragment.content()).into_inlines();
+        let fragment_inlines = acdc_parser::edit::Content::from(fragment.content()).into_inlines();
         visitor.visit_inline_nodes(
             &mut context,
-            ContentRef::from(&ContentAttribute::new(fragment_inlines.as_slice().to_vec())),
+            ContentRef::from(&Content::new(fragment_inlines.as_slice().to_vec())),
         )?;
     }
     assert_eq!(
@@ -103,11 +102,11 @@ fn constructed_inline_errors_stop_the_sequence_and_retain_attribute_borrows() ->
         {
             let fragment = parse_inline(SOURCE, &Options::default())?;
             let fragment_inlines =
-                acdc_parser::edit::ContentAttribute::from(fragment.content()).into_inlines();
+                acdc_parser::edit::Content::from(fragment.content()).into_inlines();
             assert_eq!(
                 visitor.visit_inline_nodes(
                     &mut context,
-                    ContentRef::from(&ContentAttribute::new(fragment_inlines.as_slice().to_vec()))
+                    ContentRef::from(&Content::new(fragment_inlines.as_slice().to_vec()))
                 ),
                 Err("stop")
             );
@@ -148,8 +147,7 @@ fn owner_formatting_span_policy_covers_eight_spans_and_excludes_nested_fields() 
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         for (source, expected) in SPANS {
             let parsed = parse_inline(source, &options)?;
-            let parsed_inlines =
-                acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+            let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
             assert_eq!(
                 parsed_inlines.as_slice().iter().any(is_formatting_span),
                 *expected,
@@ -255,10 +253,10 @@ fn typed_and_constructed_inline_sequences_agree_after_temporary_fragments_are_dr
                 let source = String::from(SOURCE);
                 let fragment = parse_inline(&source, &options)?;
                 let fragment_inlines =
-                    acdc_parser::edit::ContentAttribute::from(fragment.content()).into_inlines();
+                    acdc_parser::edit::Content::from(fragment.content()).into_inlines();
                 let expected = owner.visit_inline_nodes(
                     &mut context,
-                    ContentRef::from(&ContentAttribute::new(fragment_inlines.as_slice().to_vec())),
+                    ContentRef::from(&Content::new(fragment_inlines.as_slice().to_vec())),
                 );
                 let actual = typed.visit_inline_nodes(&mut context, fragment.content());
                 assert_eq!(actual, expected);
@@ -285,7 +283,7 @@ fn typed_trait_objects_accept_constructed_text_shorter_than_the_document() -> Re
     let visitor: &mut dyn InlineVisitor<'_, Error = &'static str> = &mut trace;
     {
         let normalized = String::from("normalized");
-        let fragment = ContentAttribute::new(vec![InlineNode::Plain(Plain::new(
+        let fragment = Content::new(vec![InlineNode::Plain(Plain::new(
             &normalized,
             Location::default(),
         ))]);
@@ -295,7 +293,7 @@ fn typed_trait_objects_accept_constructed_text_shorter_than_the_document() -> Re
         let fragment = parse_inline(" fragment", &Options::default())?;
         visitor.visit_inline_nodes(&mut context, fragment.content())?;
     }
-    let empty = ContentAttribute::default();
+    let empty = Content::default();
     visitor.visit_inline_nodes(&mut context, ContentRef::from(&empty))?;
     assert_eq!(trace.0.text, "normalized fragment");
     assert_eq!(trace.0.entries.len(), 2);
@@ -357,7 +355,7 @@ fn standalone_content_reads_preserve_source_spans_and_borrowed_text() -> Result<
         for (source, expected) in SPANS {
             let fragment = parse_inline(source, &options)?;
             let fragment_inlines =
-                acdc_parser::edit::ContentAttribute::from(fragment.content()).into_inlines();
+                acdc_parser::edit::Content::from(fragment.content()).into_inlines();
             let read = fragment.content();
             assert_eq!(read.inlines().len(), fragment_inlines.as_slice().len());
             for (typed, owner) in read.inlines().zip(fragment_inlines.as_slice()) {

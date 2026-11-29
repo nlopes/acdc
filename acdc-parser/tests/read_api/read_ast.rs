@@ -4,7 +4,7 @@ use acdc_parser::{
         BlockKind, BlockRef, ContentRef, DocumentRef, FormattedRef, InlineKind, InlineRef,
         LocationRef, ParagraphRef, SectionRef,
     },
-    edit::{Paragraph, Title},
+    edit::{Content, Paragraph},
     parse, parse_file,
 };
 
@@ -92,7 +92,7 @@ fn read_sections_titles_and_bodies_after_the_input_is_dropped(
 fn constructed_titles_keep_presence_without_copying_the_owner() {
     let missing = Paragraph::new(Vec::new(), Location::default());
     assert!(ParagraphRef::from(&missing).title().is_none());
-    let mut empty = missing.with_title(Title::new(Vec::new()));
+    let mut empty = missing.with_title(Content::new(Vec::new()));
     assert!(
         ParagraphRef::from(&empty)
             .title()
@@ -102,8 +102,7 @@ fn constructed_titles_keep_presence_without_copying_the_owner() {
     assert!(
         empty
             .take_title()
-            .content()
-            .is_some_and(ContentRef::is_empty)
+            .is_some_and(|title| ContentRef::from(&title).is_empty())
     );
 }
 

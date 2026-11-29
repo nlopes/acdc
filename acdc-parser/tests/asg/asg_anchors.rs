@@ -2,7 +2,7 @@
 
 use acdc_parser::{
     CompatibilityMode, Location, Options, asg,
-    edit::{Anchor, Block, ContentAttribute, Document, InlineNode, Paragraph, Plain},
+    edit::{Anchor, Block, Content, Document, InlineNode, Paragraph, Plain},
     parse, parse_file,
 };
 use serde_json::{Value, json};
@@ -65,10 +65,9 @@ fn prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_s
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     let mut metadata = paragraph.take_metadata();
     metadata.id = Some(Anchor::new("id", Location::default()));
-    metadata.anchors = vec![
-        Anchor::new("id", Location::default()).with_reftext(Some(ContentAttribute::default())),
-    ];
-    metadata.reftext = Some(ContentAttribute::new(vec![InlineNode::Plain(Plain::new(
+    metadata.anchors =
+        vec![Anchor::new("id", Location::default()).with_reftext(Some(Content::default()))];
+    metadata.reftext = Some(Content::new(vec![InlineNode::Plain(Plain::new(
         "Selected",
         Location::default(),
     ))]));
@@ -91,7 +90,7 @@ fn prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_s
 
 #[test]
 fn anchor_children_and_bibliography_keep_explicit_boundaries() -> Result<(), Error> {
-    let invalid = ContentAttribute::new(vec![InlineNode::CharacterReference(
+    let invalid = Content::new(vec![InlineNode::CharacterReference(
         acdc_parser::edit::CharacterReference::new(
             acdc_parser::CharacterReferenceKind::Numeric(0),
             Location::default(),
@@ -132,7 +131,7 @@ fn anchor_children_and_bibliography_keep_explicit_boundaries() -> Result<(), Err
 
 #[test]
 fn unused_primary_anchor_label_does_not_replace_effective_reference_text() -> Result<(), Error> {
-    let invalid = ContentAttribute::new(vec![InlineNode::CharacterReference(
+    let invalid = Content::new(vec![InlineNode::CharacterReference(
         acdc_parser::edit::CharacterReference::new(
             acdc_parser::CharacterReferenceKind::Numeric(0),
             Location::default(),
@@ -142,7 +141,7 @@ fn unused_primary_anchor_label_does_not_replace_effective_reference_text() -> Re
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     let mut metadata = paragraph.take_metadata();
     metadata.id = Some(Anchor::new("id", Location::default()).with_reftext(Some(invalid)));
-    metadata.reftext = Some(ContentAttribute::new(vec![InlineNode::Plain(Plain::new(
+    metadata.reftext = Some(Content::new(vec![InlineNode::Plain(Plain::new(
         "Selected",
         Location::default(),
     ))]));

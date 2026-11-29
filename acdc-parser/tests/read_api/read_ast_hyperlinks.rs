@@ -4,7 +4,7 @@ use acdc_parser::{
         AttributeValueRef, BlockKind, BlockRef, InlineKind, InlineRef, LinkRef, MailtoRef,
         UrlMacroRef,
     },
-    edit::{ContentAttribute, InlineNode, Link, Mailto, Source, UrlMacro},
+    edit::{Content, InlineNode, Link, Mailto, Source, UrlMacro},
     parse_inline,
 };
 
@@ -24,7 +24,7 @@ fn hyperlink_reads_preserve_metadata_and_content(
         &source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [inline] = parsed_inlines.as_slice() else {
         return Err("one inline".into());
     };
@@ -126,8 +126,7 @@ fn mail_payload_remains_unencoded_and_separate_from_named_extensions() -> Result
         ),
     ] {
         let parsed = parse_inline(source, &Options::default())?;
-        let parsed_inlines =
-            acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
         let [InlineNode::Mailto(owner)] = parsed_inlines.as_slice() else {
             return Err("mailto".into());
         };
@@ -175,7 +174,7 @@ fn dedicated_hyperlink_attributes_cannot_be_shadowed(
             );
             assert!($read::from(&owner).attributes().is_empty());
             owner.set_attribute("custom".into(), "".into())?;
-            owner.set_tooltip(Some(ContentAttribute::default()));
+            owner.set_tooltip(Some(Content::default()));
             let mut metadata = owner.take_metadata();
             metadata.roles.push("one");
             owner.set_metadata(metadata);
@@ -236,7 +235,7 @@ fn transferring_scalar_controls_preserves_dedicated_metadata() -> Result<(), Err
     metadata.roles.push("resource");
     link.set_metadata(metadata);
     link.push_option("nofollow");
-    link.set_tooltip(Some(ContentAttribute::default()));
+    link.set_tooltip(Some(Content::default()));
     link.set_attribute("old".into(), "discarded".into())?;
     let mut controls = ElementAttributes::default();
     controls.set("window".into(), "reading".into());

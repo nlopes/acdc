@@ -39,7 +39,7 @@ fn common_reads_preserve_targets_labels_and_source_forms(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let before = serde_json::to_value(parsed_inlines.as_slice())?;
     let [owner] = parsed_inlines.as_slice() else {
         return Err("one hyperlink".into());
@@ -107,8 +107,7 @@ fn common_reads_keep_mail_payload_and_metadata_on_the_concrete_form(
             source,
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
-        let parsed_inlines =
-            acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
         let link = InlineRef::from(parsed_inlines.as_slice().first().ok_or("inline")?)
             .as_hyperlink()
             .ok_or("hyperlink")?;
@@ -186,7 +185,7 @@ fn typed_owner_conversions_and_xref_exclusion_keep_distinct_contracts() -> Resul
         assert!(link.text().is_empty());
     }
     let parsed = parse_inline("<team@example.org>", &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::Autolink(owner)] = parsed_inlines.as_slice() else {
         return Err("autolink".into());
     };
@@ -204,7 +203,7 @@ fn typed_owner_conversions_and_xref_exclusion_keep_distinct_contracts() -> Resul
         "xref:part[] xref:guide.adoc#part[] image:a.png[] text",
         &Options::default(),
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     assert!(
         parsed_inlines
             .as_slice()

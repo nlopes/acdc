@@ -17,8 +17,7 @@ fn standalone_ui_macros_follow_mode_and_caller_activation() -> Result<(), Error>
             }
             let parsed =
                 parse_inline("kbd:[Ctrl+C] btn:[Save] menu:File[Open]", &builder.build()?)?;
-            let parsed_inlines =
-                acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+            let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
             let count = parsed_inlines
                 .as_slice()
                 .iter()
@@ -101,8 +100,7 @@ fn caller_legacy_control_warns_once_and_document_locks_still_apply() -> Result<(
             assert!(warning.source_location().is_none());
         }
         let inline = parse_inline("link:https://example.org[Label,title=Tip]", &options)?;
-        let inline_inlines =
-            acdc_parser::edit::ContentAttribute::from(inline.content()).into_inlines();
+        let inline_inlines = acdc_parser::edit::Content::from(inline.content()).into_inlines();
         assert_eq!(
             inline
                 .warnings()

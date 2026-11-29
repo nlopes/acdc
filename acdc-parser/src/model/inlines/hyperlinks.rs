@@ -1,8 +1,9 @@
 use crate::{
-    AttributeName, AttributeValue, ContentAttribute, ElementAttributes, InlineMetadata, InlineNode,
-    Location, ReservedAttribute, Source,
+    AttributeValue, Content, ElementAttributes, InlineMetadata, InlineNode, Location,
+    ReservedAttribute, Source,
     model::metadata::{InlineMetadataView, MacroAttributes},
 };
+use std::borrow::Cow;
 
 /// An explicit link with optional label content.
 ///
@@ -27,8 +28,8 @@ use crate::{
 #[non_exhaustive]
 pub struct Link<'a> {
     /// Hover content supplied by `title=`.
-    pub(crate) tooltip: Option<ContentAttribute<'a>>,
-    pub(crate) text: Vec<InlineNode<'a>>,
+    pub(crate) tooltip: Option<Content<'a>>,
+    pub(crate) text: Content<'a>,
     pub(crate) target: Source<'a>,
     pub(crate) metadata: InlineMetadata<'a>,
     pub(crate) macro_attributes: MacroAttributes<'a>,
@@ -41,7 +42,7 @@ impl<'a> Link<'a> {
     #[must_use]
     pub fn new(target: Source<'a>, location: Location) -> Self {
         Self {
-            text: Vec::new(),
+            text: Vec::new().into(),
             tooltip: None,
             target,
             metadata: InlineMetadata::default(),
@@ -53,7 +54,8 @@ impl<'a> Link<'a> {
 
     /// Sets the link text as inline nodes.
     #[must_use]
-    pub fn with_text(mut self, text: Vec<InlineNode<'a>>) -> Self {
+    pub fn with_text(mut self, text: impl Into<Content<'a>>) -> Self {
+        let text = text.into();
         self.replace_text(text);
         self
     }
@@ -82,8 +84,8 @@ impl<'a> Link<'a> {
 #[non_exhaustive]
 pub struct UrlMacro<'a> {
     /// Hover content supplied by `title=`.
-    pub(crate) tooltip: Option<ContentAttribute<'a>>,
-    pub(crate) text: Vec<InlineNode<'a>>,
+    pub(crate) tooltip: Option<Content<'a>>,
+    pub(crate) text: Content<'a>,
     pub(crate) target: Source<'a>,
     pub(crate) metadata: InlineMetadata<'a>,
     pub(crate) macro_attributes: MacroAttributes<'a>,
@@ -110,8 +112,8 @@ impl UrlMacro<'_> {
 #[non_exhaustive]
 pub struct Mailto<'a> {
     /// Hover content supplied by `title=`.
-    pub(crate) tooltip: Option<ContentAttribute<'a>>,
-    pub(crate) text: Vec<InlineNode<'a>>,
+    pub(crate) tooltip: Option<Content<'a>>,
+    pub(crate) text: Content<'a>,
     pub(crate) target: Source<'a>,
     /// The second positional argument, before URI encoding.
     pub(crate) subject: Option<&'a str>,
@@ -127,7 +129,7 @@ impl<'a> UrlMacro<'a> {
     #[must_use]
     pub fn new(target: Source<'a>, location: Location) -> Self {
         Self {
-            text: Vec::new(),
+            text: Vec::new().into(),
             tooltip: None,
             target,
             location,
@@ -143,7 +145,7 @@ impl<'a> Mailto<'a> {
     #[must_use]
     pub fn new(target: Source<'a>, location: Location) -> Self {
         Self {
-            text: Vec::new(),
+            text: Vec::new().into(),
             tooltip: None,
             target,
             location,
@@ -169,7 +171,7 @@ macro_rules! hyperlink_controls {
             /// # Errors
             /// Rejects `title`, `id`, `role`/`roles`, and `opts`/`options`.
             /// Use prepared tooltip, metadata, or option edits instead.
-            pub fn set_attribute(&mut self, name: AttributeName<'a>, value: AttributeValue<'a>) -> Result<(), ReservedAttribute> {
+            pub fn set_attribute(&mut self, name: Cow<'a, str>, value: AttributeValue<'a>) -> Result<(), ReservedAttribute> {
                 self.macro_attributes.set(name, value, &["title"])
             }
 
@@ -189,12 +191,13 @@ macro_rules! hyperlink_controls {
 
             /// Replace prepared label content without parsing or updating registrations.
             /// An empty label selects automatic display text.
-            pub fn replace_text(&mut self, text: Vec<InlineNode<'a>>) -> Vec<InlineNode<'a>> {
+            pub fn replace_text(&mut self, text: impl Into<Content<'a>>) -> Content<'a> {
+                let text = text.into();
                 std::mem::replace(&mut self.text, text)
             }
 
             /// Transfer the label, leaving automatic display text selected.
-            pub fn take_text(&mut self) -> Vec<InlineNode<'a>> {
+            pub fn take_text(&mut self) -> Content<'a> {
                 std::mem::take(&mut self.text)
             }
 
@@ -258,13 +261,13 @@ macro_rules! hyperlink_controls {
             }
 
             /// Set prepared hover content, retaining absent versus explicitly empty values.
-            pub fn set_tooltip(&mut self, tooltip: Option<ContentAttribute<'a>>) {
+            pub fn set_tooltip(&mut self, tooltip: Option<Content<'a>>) {
                 self.tooltip = tooltip;
             }
 
             /// Transfer hover content, leaving it absent.
             #[must_use]
-            pub fn take_tooltip(&mut self) -> Option<ContentAttribute<'a>> {
+            pub fn take_tooltip(&mut self) -> Option<Content<'a>> {
                 self.tooltip.take()
             }
 

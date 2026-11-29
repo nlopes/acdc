@@ -5,7 +5,7 @@ use std::{fmt::Write, hint::black_box};
 use acdc_parser::{
     CommentKind, CompatibilityMode, Location, Options, SectionKind,
     ast::{BlockKind, BlockRef, ReferenceTargetRef, TocEntryRef},
-    edit::{Block, Caption, Comment, ContentAttribute, ReferenceTarget, Title, TocEntry},
+    edit::{Block, Caption, Comment, Content, ReferenceTarget, TocEntry},
     parse,
 };
 use stats_alloc::Region;
@@ -83,12 +83,7 @@ fn selected_copies_and_part_round_trips_preserve_all_catalog_snapshots(
 
 fn reference_presence_keeps_empty_titles_labels_and_captions() {
     let mut reference = ReferenceTarget::new("target", Location::default());
-    for (title, present) in [
-        (None, None),
-        (Some(Title::default()), Some(true)),
-        (Some(Title::new(Vec::new())), Some(true)),
-    ] {
-        let title = title.map(|title| ContentAttribute::new(title.into_inlines()));
+    for (title, present) in [(None, None), (Some(Content::default()), Some(true))] {
         reference.set_title(title.clone());
         assert_eq!(
             ReferenceTargetRef::from(&reference).title().is_some(),
@@ -100,7 +95,7 @@ fn reference_presence_keeps_empty_titles_labels_and_captions() {
             assert!(content.is_empty());
         }
     }
-    for label in [None, Some(ContentAttribute::new(Vec::new()))] {
+    for label in [None, Some(Content::new(Vec::new()))] {
         reference.set_xreflabel(label.clone());
         assert_eq!(
             ReferenceTargetRef::from(&reference).xreflabel().is_some(),
@@ -111,7 +106,7 @@ fn reference_presence_keeps_empty_titles_labels_and_captions() {
     }
     for caption in [
         None,
-        Some(Caption::CustomContent(ContentAttribute::new(Vec::new()))),
+        Some(Caption::CustomContent(Content::new(Vec::new()))),
         Some(Caption::Unnumbered),
     ] {
         reference.set_caption(caption.clone());
@@ -156,8 +151,8 @@ fn reference_content_transfers_outlive_the_previous_record(
 fn constructed_toc_entry_preserves_empty_content_and_source_lifetime() -> Result<(), Error> {
     let id = String::from("original");
     let previous = {
-        let mut entry = TocEntry::new(&id, Title::new(Vec::new()), 1, Location::default());
-        entry.set_xreflabel(Some(ContentAttribute::new(Vec::new())));
+        let mut entry = TocEntry::new(&id, Content::default(), 1, Location::default());
+        entry.set_xreflabel(Some(Content::new(Vec::new())));
         entry.set_level(4);
         entry.set_kind(SectionKind::Appendix);
         entry.set_location(Location::default());
@@ -167,7 +162,7 @@ fn constructed_toc_entry_preserves_empty_content_and_source_lifetime() -> Result
         assert!(read.number().is_none());
         assert!(read.title().ok_or("title")?.is_empty());
         assert!(read.xreflabel().ok_or("label")?.is_empty());
-        assert!(entry.take_title().is_present());
+        assert!(entry.take_title().is_some());
         assert!(TocEntryRef::from(&entry).title().is_none());
         entry.replace_id("replacement")
     };

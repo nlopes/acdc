@@ -6,8 +6,7 @@
 use std::{collections::HashMap, convert::Infallible, marker::PhantomData, sync::Arc};
 
 use crate::model::{
-    Anchor, Block, BlockMetadata, ContentAttribute, Document, Header, InlineNode, Location,
-    TableCell,
+    Anchor, Block, BlockMetadata, Content, Document, Header, InlineNode, Location, TableCell,
 };
 
 /// Visit every location in a whole document.
@@ -119,7 +118,7 @@ pub(crate) fn walk_inline_nodes_mut<'a, F: FnMut(&mut InlineNode<'a>)>(
 pub(super) fn walk_reference_texts_mut<'a, E>(
     header: &mut Option<Header<'a>>,
     blocks: &mut [Block<'a>],
-    visit: &mut impl FnMut(&mut Option<ContentAttribute<'a>>, &mut Option<usize>) -> Result<(), E>,
+    visit: &mut impl FnMut(&mut Option<Content<'a>>, &mut Option<usize>) -> Result<(), E>,
 ) -> Result<(), E> {
     let mut walker = AstWalker::new(|_| Ok(()), |_| Ok(()), visit, |_| Ok(true));
     if let Some(header) = header {
@@ -130,14 +129,14 @@ pub(super) fn walk_reference_texts_mut<'a, E>(
 
 pub(super) fn walk_document_reference_texts_mut<'a, E>(
     document: &mut Document<'a>,
-    visit: &mut impl FnMut(&mut Option<ContentAttribute<'a>>, &mut Option<usize>) -> Result<(), E>,
+    visit: &mut impl FnMut(&mut Option<Content<'a>>, &mut Option<usize>) -> Result<(), E>,
 ) -> Result<(), E> {
     AstWalker::new(|_| Ok(()), |_| Ok(()), visit, |_| Ok(true)).document(document)
 }
 
 pub(super) fn walk_inline_reference_texts_mut<'a, E>(
     inlines: &mut [InlineNode<'a>],
-    visit: &mut impl FnMut(&mut Option<ContentAttribute<'a>>, &mut Option<usize>) -> Result<(), E>,
+    visit: &mut impl FnMut(&mut Option<Content<'a>>, &mut Option<usize>) -> Result<(), E>,
 ) -> Result<(), E> {
     AstWalker::new(|_| Ok(()), |_| Ok(()), visit, |_| Ok(true)).inlines(inlines)
 }
@@ -272,7 +271,7 @@ pub(super) fn try_walk_scoped_inline_nodes_mut<'a, E>(
     }
     walker.blocks(blocks)?;
     for definition in footnotes {
-        walker.inlines(&mut definition.content)?;
+        walker.inlines(definition.content.inlines_mut())?;
     }
     Ok(())
 }
@@ -286,14 +285,14 @@ struct AstWalker<'a, FL, FI, FR, FC> {
     visit_reference_text: FR,
     visit_cell: FC,
     inline_lifetime: PhantomData<fn(&mut InlineNode<'a>)>,
-    document_labels: HashMap<*const ContentAttribute<'a>, Arc<ContentAttribute<'a>>>,
+    document_labels: HashMap<*const Content<'a>, Arc<Content<'a>>>,
 }
 
 impl<'a, FL, FI, FR, FC, E> AstWalker<'a, FL, FI, FR, FC>
 where
     FL: FnMut(&mut Location) -> Result<(), E>,
     FI: FnMut(&mut InlineNode<'a>) -> Result<(), E>,
-    FR: FnMut(&mut Option<ContentAttribute<'a>>, &mut Option<usize>) -> Result<(), E>,
+    FR: FnMut(&mut Option<Content<'a>>, &mut Option<usize>) -> Result<(), E>,
     FC: FnMut(&mut TableCell<'a>) -> Result<bool, E>,
 {
     fn new(visit_location: FL, visit_inline: FI, visit_reference_text: FR, visit_cell: FC) -> Self {
@@ -328,7 +327,7 @@ where
         // parsing, so they are safe to remap here like the rest.)
         for footnote in &mut doc.footnotes {
             (self.visit_location)(&mut footnote.location)?;
-            self.inlines(&mut footnote.content)?;
+            self.inlines(footnote.content.inlines_mut())?;
         }
         for entry in &mut doc.toc_entries {
             (self.visit_location)(&mut entry.location)?;
@@ -368,14 +367,14 @@ where
         if self.include_derived
             && let Some(label) = &mut anchor.bibliography_label
         {
-            self.inlines(&mut label.content)?;
+            self.inlines(label.content.inlines_mut())?;
         }
         Ok(())
     }
 
     fn reference_text(
         &mut self,
-        content: &mut Option<ContentAttribute<'a>>,
+        content: &mut Option<Content<'a>>,
         source: &mut Option<usize>,
     ) -> Result<(), E> {
         (self.visit_reference_text)(content, source)?;
@@ -404,14 +403,14 @@ where
             Block::Paragraph(p) => {
                 self.metadata(&mut p.metadata)?;
                 self.inlines(p.title.inlines_mut())?;
-                self.inlines(&mut p.content)?;
+                self.inlines(p.content.inlines_mut())?;
             }
             Block::UnorderedList(l) => {
                 self.metadata(&mut l.metadata)?;
                 self.inlines(l.title.inlines_mut())?;
                 for item in &mut l.items {
                     (self.visit_location)(&mut item.location)?;
-                    self.inlines(&mut item.principal)?;
+                    self.inlines(item.principal.inlines_mut())?;
                     self.blocks(&mut item.blocks)?;
                 }
             }
@@ -420,7 +419,7 @@ where
                 self.inlines(l.title.inlines_mut())?;
                 for item in &mut l.items {
                     (self.visit_location)(&mut item.location)?;
-                    self.inlines(&mut item.principal)?;
+                    self.inlines(item.principal.inlines_mut())?;
                     self.blocks(&mut item.blocks)?;
                 }
             }
@@ -435,7 +434,7 @@ where
                 for item in &mut l.items {
                     (self.visit_location)(&mut item.location)?;
                     (self.visit_location)(&mut item.callout.location)?;
-                    self.inlines(&mut item.principal)?;
+                    self.inlines(item.principal.inlines_mut())?;
                     self.blocks(&mut item.blocks)?;
                 }
             }
@@ -499,12 +498,12 @@ where
                 for anchor in &mut term.anchors {
                     self.anchor(anchor)?;
                 }
-                self.inlines(&mut term.content)?;
+                self.inlines(term.content.inlines_mut())?;
             }
             if let Some(definition) = &mut item.definition {
                 (self.visit_location)(&mut definition.location)?;
                 if let Some(principal) = &mut definition.principal {
-                    self.inlines(principal)?;
+                    self.inlines(principal.inlines_mut())?;
                 }
                 self.blocks(&mut definition.blocks)?;
             }
@@ -528,31 +527,31 @@ where
         // The formatted-text variants are distinct struct types, so each needs its own
         // arm (they can't share an or-pattern binding).
         match node {
-            InlineNode::Formatted(t) => self.formatting(&mut t.id, &mut t.content)?,
+            InlineNode::Formatted(t) => self.formatting(&mut t.id, t.content.inlines_mut())?,
             InlineNode::Footnote(f) => {
                 if self.footnote_bodies
                     && let Some(content) = &mut f.content
                 {
-                    self.inlines(content)?;
+                    self.inlines(content.inlines_mut())?;
                 }
             }
             InlineNode::Link(l) => {
                 if let Some(id) = &mut l.metadata.id {
                     (self.visit_location)(&mut id.location)?;
                 }
-                self.inlines(&mut l.text)?;
+                self.inlines(l.text.inlines_mut())?;
             }
             InlineNode::UrlMacro(u) => {
                 if let Some(id) = &mut u.metadata.id {
                     (self.visit_location)(&mut id.location)?;
                 }
-                self.inlines(&mut u.text)?;
+                self.inlines(u.text.inlines_mut())?;
             }
             InlineNode::Mailto(m) => {
                 if let Some(id) = &mut m.metadata.id {
                     (self.visit_location)(&mut id.location)?;
                 }
-                self.inlines(&mut m.text)?;
+                self.inlines(m.text.inlines_mut())?;
             }
             InlineNode::CrossReference(x) => self.cross_reference(x)?,
             InlineNode::IndexTerm(term) => self.index_term(term)?,
@@ -586,7 +585,7 @@ where
                 if self.include_derived
                     && let Some(label) = &mut anchor.bibliography_label
                 {
-                    self.inlines(&mut label.content)?;
+                    self.inlines(label.content.inlines_mut())?;
                 }
             }
             InlineNode::Raw(raw) => {
@@ -634,7 +633,7 @@ where
         if let Some(id) = &mut x.metadata.id {
             (self.visit_location)(&mut id.location)?;
         }
-        self.inlines(&mut x.text)?;
+        self.inlines(x.text.inlines_mut())?;
         Ok(())
     }
 
@@ -643,27 +642,29 @@ where
             (self.visit_location)(&mut id.location)?;
         }
         match &mut term.kind {
-            crate::IndexTermKind::Flow(term) => self.inlines(term)?,
+            crate::IndexTermKind::Flow(term) => self.inlines(term.inlines_mut())?,
             crate::IndexTermKind::Concealed {
                 term,
                 secondary,
                 tertiary,
             } => {
-                self.inlines(term)?;
+                self.inlines(term.inlines_mut())?;
                 if let Some(secondary) = secondary {
-                    self.inlines(secondary)?;
+                    self.inlines(secondary.inlines_mut())?;
                 }
                 if let Some(tertiary) = tertiary {
-                    self.inlines(tertiary)?;
+                    self.inlines(tertiary.inlines_mut())?;
                 }
             }
         }
         if let Some(relationship) = &mut term.relationship {
             match relationship {
-                crate::IndexTermRelationship::See { target } => self.inlines(target)?,
+                crate::IndexTermRelationship::See { target } => {
+                    self.inlines(target.inlines_mut())?;
+                }
                 crate::IndexTermRelationship::SeeAlso { targets } => {
                     for target in targets {
-                        self.inlines(target)?;
+                        self.inlines(target.inlines_mut())?;
                     }
                 }
             }
@@ -719,12 +720,12 @@ where
     /// comment bodies that are only walked for derived data.
     fn inline_body(
         &mut self,
-        d: &mut crate::model::Delimited<'a, Vec<InlineNode<'a>>>,
+        d: &mut crate::model::Delimited<'a, crate::Content<'a>>,
         visit_body: bool,
     ) -> Result<(), E> {
         self.delimited_fields(d)?;
         if visit_body {
-            self.inlines(&mut d.body)?;
+            self.inlines(d.body.inlines_mut())?;
         }
         Ok(())
     }
@@ -760,7 +761,7 @@ where
                     {
                         for definition in footnotes {
                             (self.visit_location)(&mut definition.location)?;
-                            self.inlines(&mut definition.content)?;
+                            self.inlines(definition.content.inlines_mut())?;
                         }
                     }
                 }
@@ -794,7 +795,11 @@ mod tests {
         let Some(Block::Paragraph(paragraph)) = parsed.document_storage().blocks.first() else {
             return Err("expected a paragraph".into());
         };
-        let original = paragraph.content.first().ok_or("missing inline")?;
+        let original = paragraph
+            .content
+            .as_inlines()
+            .first()
+            .ok_or("missing inline")?;
         let mut expected = Vec::new();
         walk_inline_locations_mut(&mut original.clone(), &mut |location| {
             expected.push(location.clone());

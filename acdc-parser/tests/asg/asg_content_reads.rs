@@ -3,7 +3,7 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options, asg,
     ast::{BlockKind, ContentRef, InlineKind},
-    edit::{ContentAttribute, InlineNode, Plain},
+    edit::{Content, InlineNode, Plain},
     parse, parse_inline,
 };
 use serde_json::json;
@@ -133,7 +133,7 @@ fn absent_and_present_empty_image_content_remain_distinct() -> Result<(), Error>
 #[test]
 fn caller_built_content_exports_literal_text_without_reparsing() -> Result<(), Error> {
     for text in [None, Some("*literal* {name} α")] {
-        let content = ContentAttribute::new(
+        let content = Content::new(
             text.into_iter()
                 .map(|content| InlineNode::Plain(Plain::new(content, Location::default())))
                 .collect(),

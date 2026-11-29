@@ -6,7 +6,7 @@ use acdc_parser::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef, InlineImageRef,
         InlineKind, InlineRef, ParagraphRef, TokensRef,
     },
-    edit::{ContentAttribute, ElementId, InlineImage, Paragraph, Source},
+    edit::{Content, ElementId, InlineImage, Paragraph, Source},
     parse,
 };
 
@@ -158,7 +158,7 @@ fn scalar_values_and_owned_names_are_read_without_cloning_or_stripping_quotes() 
 fn image_fields_keep_absent_empty_and_contextual_names_distinct() -> Result<(), Error> {
     let mut inline = InlineImage::new(Source::Name("bird"), Location::default());
     assert!(InlineImageRef::from(&inline).attributes().is_empty());
-    inline.set_tooltip(Some(ContentAttribute::default()));
+    inline.set_tooltip(Some(Content::default()));
     let mut inline_metadata = inline.take_metadata();
     inline_metadata.id = Some(ElementId::new("", Location::default()));
     inline.set_metadata(inline_metadata);

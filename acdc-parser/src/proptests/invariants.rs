@@ -241,7 +241,7 @@ fn walk_block_locations(block: &Block, visitor: &mut impl FnMut(&Location, &str)
             }
         }
         Block::Paragraph(para) => {
-            for inline in &para.content {
+            for inline in para.content.as_inlines() {
                 walk_inline_locations(inline, visitor);
             }
         }
@@ -295,7 +295,7 @@ fn walk_block_locations(block: &Block, visitor: &mut impl FnMut(&Location, &str)
         | Block::DelimitedPassthrough(crate::model::Passthrough(delimited))
         | Block::DelimitedVerse(crate::model::Verse(delimited)) => {
             walk_delimited_frame_locations(delimited, visitor);
-            for inline in &delimited.body {
+            for inline in delimited.body.as_inlines() {
                 walk_inline_locations(inline, visitor);
             }
         }
@@ -328,13 +328,17 @@ fn walk_description_list_locations(
         visitor(&item.location, "description list item");
         for term in &item.terms {
             visitor(&term.location, "description term");
-            for inline in &term.content {
+            for inline in term.content.as_inlines() {
                 walk_inline_locations(inline, visitor);
             }
         }
         if let Some(definition) = &item.definition {
             visitor(&definition.location, "description definition");
-            for inline in definition.principal.iter().flatten() {
+            for inline in definition
+                .principal
+                .iter()
+                .flat_map(|content| content.as_inlines().iter())
+            {
                 walk_inline_locations(inline, visitor);
             }
             for child in &definition.blocks {
@@ -383,7 +387,7 @@ fn walk_inline_locations(inline: &InlineNode, visitor: &mut impl FnMut(&Location
 
     match inline {
         InlineNode::Formatted(t) => {
-            for child in &t.content {
+            for child in t.content.as_inlines() {
                 walk_inline_locations(child, visitor);
             }
         }
@@ -463,7 +467,7 @@ fn verify_block_monotonic(block: &Block) {
             verify_monotonic_positions("Section child", &section.content);
         }
         Block::Paragraph(para) => {
-            verify_inline_monotonic("Paragraph", &para.content);
+            verify_inline_monotonic("Paragraph", para.content.as_inlines());
         }
         Block::Admonition(admonition) => {
             verify_monotonic_positions("Admonition child", &admonition.blocks);
@@ -481,7 +485,7 @@ fn verify_block_monotonic(block: &Block) {
         | Block::DelimitedPassthrough(crate::model::Passthrough(delimited))
         | Block::DelimitedVerse(crate::model::Verse(delimited)) => {
             let inlines = &delimited.body;
-            verify_inline_monotonic("DelimitedBlock", inlines);
+            verify_inline_monotonic("DelimitedBlock", inlines.as_inlines());
         }
         Block::DelimitedTable(crate::model::Table(delimited)) => {
             let table = &delimited.body;
@@ -498,24 +502,30 @@ fn verify_block_monotonic(block: &Block) {
         }
         Block::UnorderedList(list) => {
             for item in &list.items {
-                verify_inline_monotonic("UnorderedList item principal", &item.principal);
+                verify_inline_monotonic(
+                    "UnorderedList item principal",
+                    item.principal.as_inlines(),
+                );
                 verify_monotonic_positions("UnorderedList item child", &item.blocks);
             }
         }
         Block::OrderedList(list) => {
             for item in &list.items {
-                verify_inline_monotonic("OrderedList item principal", &item.principal);
+                verify_inline_monotonic("OrderedList item principal", item.principal.as_inlines());
                 verify_monotonic_positions("OrderedList item child", &item.blocks);
             }
         }
         Block::DescriptionList(list) => {
             for item in &list.items {
                 for term in &item.terms {
-                    verify_inline_monotonic("DescriptionList term", &term.content);
+                    verify_inline_monotonic("DescriptionList term", term.content.as_inlines());
                 }
                 if let Some(definition) = &item.definition {
                     if let Some(principal) = &definition.principal {
-                        verify_inline_monotonic("DescriptionList principal", principal);
+                        verify_inline_monotonic(
+                            "DescriptionList principal",
+                            principal.as_inlines(),
+                        );
                     }
                     verify_monotonic_positions("DescriptionList description", &definition.blocks);
                 }
@@ -523,7 +533,7 @@ fn verify_block_monotonic(block: &Block) {
         }
         Block::CalloutList(list) => {
             for item in &list.items {
-                verify_inline_monotonic("CalloutList item principal", &item.principal);
+                verify_inline_monotonic("CalloutList item principal", item.principal.as_inlines());
                 verify_monotonic_positions("CalloutList item child", &item.blocks);
             }
         }

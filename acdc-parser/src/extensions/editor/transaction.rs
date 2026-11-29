@@ -6,7 +6,7 @@ use super::super::{
 };
 use super::DocumentEditor;
 use crate::{
-    Block, BlockMetadata, Caption, Document, Error, SourceLocation, Title, Warning,
+    Block, BlockMetadata, Caption, Document, Error, SourceLocation, TitleSlot, Warning,
     grammar::GeneratedContext, parsed::OwnedInput,
 };
 
@@ -126,7 +126,7 @@ fn prepare<'a>(
             original.title().cloned().unwrap_or_default(),
         )
     } else {
-        (BlockMetadata::default(), Title::default())
+        (BlockMetadata::default(), TitleSlot::default())
     };
     inherited.prefix_events = None;
     let mut attributes = crate::grammar::prepare_generated(
@@ -210,12 +210,12 @@ fn prepare_source<'a>(
     origin: &SourceLocation,
 ) -> Result<Prepared<'a>, Error> {
     let source = match &builder.content {
-        super::super::builder::Content::Paragraph(source)
-        | super::super::builder::Content::Literal(source)
-        | super::super::builder::Content::Listing(source) => owner.arena.alloc_str(source),
-        super::super::builder::Content::Image(_)
-        | super::super::builder::Content::UnorderedList(_)
-        | super::super::builder::Content::ParagraphInlines(_) => {
+        super::super::builder::BuilderBody::Paragraph(source)
+        | super::super::builder::BuilderBody::Literal(source)
+        | super::super::builder::BuilderBody::Listing(source) => owner.arena.alloc_str(source),
+        super::super::builder::BuilderBody::Image(_)
+        | super::super::builder::BuilderBody::UnorderedList(_)
+        | super::super::builder::BuilderBody::ParagraphInlines(_) => {
             return Err(failure(origin, "source body is unsupported"));
         }
     };

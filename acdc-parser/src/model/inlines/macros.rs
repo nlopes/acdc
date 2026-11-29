@@ -1,10 +1,11 @@
+use std::borrow::Cow;
 use std::{fmt, num::NonZeroUsize, sync::Arc};
 
 use serde::Serialize;
 
 use crate::{
-    AttributeName, AttributeValue, ContentAttribute, ElementAttributes, InlineMetadata, InlineNode,
-    Location, ReservedAttribute, Source, StemNotation, Substitution,
+    AttributeValue, Content, ElementAttributes, InlineMetadata, InlineNode, Location,
+    ReservedAttribute, Source, StemNotation, Substitution,
     model::metadata::{InlineMetadataView, MacroAttributes},
 };
 
@@ -104,7 +105,7 @@ pub struct Footnote<'a> {
     /// Capture the body before later substitutions; consumed after source mapping.
     pub(crate) registration_substitutions: Option<crate::model::substitution::SubstitutionPlan>,
     pub(crate) id: Option<&'a str>,
-    pub(crate) content: Option<Vec<InlineNode<'a>>>,
+    pub(crate) content: Option<Content<'a>>,
     pub(crate) number: u32,
     pub(crate) location: Location,
 }
@@ -113,7 +114,8 @@ impl<'a> Footnote<'a> {
     /// Construct an anonymous note with prepared content and an assigned number.
     /// This does not register or renumber notes in a document.
     #[must_use]
-    pub fn new(content: Vec<InlineNode<'a>>, number: u32, location: Location) -> Self {
+    pub fn new(content: impl Into<Content<'a>>, number: u32, location: Location) -> Self {
+        let content = content.into();
         Self {
             definition_source: None,
             registration_substitutions: None,
@@ -145,23 +147,22 @@ impl<'a> Footnote<'a> {
     }
 
     /// Replace prepared content without parsing it or updating registered definitions.
-    pub fn replace_content(
-        &mut self,
-        content: Option<Vec<InlineNode<'a>>>,
-    ) -> Option<Vec<InlineNode<'a>>> {
+    pub fn replace_content(&mut self, content: Option<Content<'a>>) -> Option<Content<'a>> {
         self.clear_registration_source();
         std::mem::replace(&mut self.content, content)
     }
 
     /// Transfer the retained body, leaving a reference without a definition.
-    pub fn take_content(&mut self) -> Option<Vec<InlineNode<'a>>> {
+    pub fn take_content(&mut self) -> Option<Content<'a>> {
         self.replace_content(None)
     }
 
     /// Append a prepared inline, creating a definition body if this was a reference.
     pub fn push_inline(&mut self, inline: InlineNode<'a>) {
         self.clear_registration_source();
-        self.content.get_or_insert_with(Vec::new).push(inline);
+        self.content
+            .get_or_insert_with(Content::default)
+            .push(inline);
     }
 
     /// Replace the assigned number without renumbering other occurrences or catalogs.
@@ -186,7 +187,7 @@ impl<'a> Footnote<'a> {
 pub struct FootnoteDefinition<'a> {
     pub(crate) registration_substitutions: Option<crate::model::substitution::SubstitutionPlan>,
     pub(crate) id: Option<&'a str>,
-    pub(crate) content: Vec<InlineNode<'a>>,
+    pub(crate) content: Content<'a>,
     pub(crate) number: u32,
     pub(crate) location: Location,
 }
@@ -194,7 +195,8 @@ pub struct FootnoteDefinition<'a> {
 impl<'a> FootnoteDefinition<'a> {
     /// Construct an anonymous registered body without adding any tree occurrences.
     #[must_use]
-    pub fn new(content: Vec<InlineNode<'a>>, number: u32, location: Location) -> Self {
+    pub fn new(content: impl Into<Content<'a>>, number: u32, location: Location) -> Self {
+        let content = content.into();
         Self {
             registration_substitutions: None,
             id: None,
@@ -210,13 +212,14 @@ impl<'a> FootnoteDefinition<'a> {
     }
 
     /// Replace prepared content without parsing it or updating tree occurrences.
-    pub fn replace_content(&mut self, content: Vec<InlineNode<'a>>) -> Vec<InlineNode<'a>> {
+    pub fn replace_content(&mut self, content: impl Into<Content<'a>>) -> Content<'a> {
+        let content = content.into();
         self.registration_substitutions = None;
         std::mem::replace(&mut self.content, content)
     }
 
     /// Transfer the body, leaving an explicitly empty definition.
-    pub fn take_content(&mut self) -> Vec<InlineNode<'a>> {
+    pub fn take_content(&mut self) -> Content<'a> {
         self.replace_content(Vec::new())
     }
 
@@ -240,36 +243,36 @@ impl<'a> FootnoteDefinition<'a> {
 /// A `Button` represents an inline button in a document.
 ///
 /// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::{Button, ContentAttribute}};
-/// let mut owner = Button::new(ContentAttribute::default(), Location::default());
-/// owner.label = ContentAttribute::default();
+/// use acdc_parser::{Location, edit::{Button, Content}};
+/// let mut owner = Button::new(Content::default(), Location::default());
+/// owner.label = Content::default();
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Button<'a> {
-    pub(crate) label: ContentAttribute<'a>,
+    pub(crate) label: Content<'a>,
     pub(crate) location: Location,
 }
 
 /// An inline menu navigation path.
 ///
 /// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::{ContentAttribute, MenuPath}};
-/// let mut owner = MenuPath::new(ContentAttribute::default(), Vec::new(), Location::default());
+/// use acdc_parser::{Location, edit::{Content, MenuPath}};
+/// let mut owner = MenuPath::new(Content::default(), Vec::new(), Location::default());
 /// owner.items = Vec::new();
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct MenuPath<'a> {
-    pub(crate) target: ContentAttribute<'a>,
-    pub(crate) items: Vec<ContentAttribute<'a>>,
+    pub(crate) target: Content<'a>,
+    pub(crate) items: Vec<Content<'a>>,
     pub(crate) location: Location,
 }
 
 /// An inline keyboard shortcut.
 ///
 /// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::{ContentAttribute, KeyboardShortcut}};
+/// use acdc_parser::{Location, edit::{Content, KeyboardShortcut}};
 /// let mut owner = KeyboardShortcut::new(Vec::new(), Location::default());
 /// owner.keys = Vec::new();
 /// ```
@@ -291,12 +294,12 @@ impl<'a> KeyboardShortcut<'a> {
 impl<'a> Button<'a> {
     /// Construct a button from a prepared label, including an empty label.
     #[must_use]
-    pub fn new(label: ContentAttribute<'a>, location: Location) -> Self {
+    pub fn new(label: Content<'a>, location: Location) -> Self {
         Self { label, location }
     }
 
     /// Replace prepared label content without parsing or registration.
-    pub fn replace_label(&mut self, label: ContentAttribute<'a>) -> ContentAttribute<'a> {
+    pub fn replace_label(&mut self, label: Content<'a>) -> Content<'a> {
         std::mem::replace(&mut self.label, label)
     }
 
@@ -309,11 +312,7 @@ impl<'a> Button<'a> {
 impl<'a> MenuPath<'a> {
     /// Construct a menu from a prepared target and ordered item labels.
     #[must_use]
-    pub fn new(
-        target: ContentAttribute<'a>,
-        items: Vec<ContentAttribute<'a>>,
-        location: Location,
-    ) -> Self {
+    pub fn new(target: Content<'a>, items: Vec<Content<'a>>, location: Location) -> Self {
         Self {
             target,
             items,
@@ -322,22 +321,22 @@ impl<'a> MenuPath<'a> {
     }
 
     /// Replace the prepared menu name without interpreting its content.
-    pub fn replace_target(&mut self, target: ContentAttribute<'a>) -> ContentAttribute<'a> {
+    pub fn replace_target(&mut self, target: Content<'a>) -> Content<'a> {
         std::mem::replace(&mut self.target, target)
     }
 
     /// Transfer prepared item labels, retaining their allocation and empty positions.
-    pub fn replace_items(&mut self, items: Vec<ContentAttribute<'a>>) -> Vec<ContentAttribute<'a>> {
+    pub fn replace_items(&mut self, items: Vec<Content<'a>>) -> Vec<Content<'a>> {
         std::mem::replace(&mut self.items, items)
     }
 
     /// Transfer the item sequence, leaving it empty.
-    pub fn take_items(&mut self) -> Vec<ContentAttribute<'a>> {
+    pub fn take_items(&mut self) -> Vec<Content<'a>> {
         std::mem::take(&mut self.items)
     }
 
     /// Append one prepared item without splitting or parsing it.
-    pub fn push_item(&mut self, item: ContentAttribute<'a>) {
+    pub fn push_item(&mut self, item: Content<'a>) {
         self.items.push(item);
     }
 
@@ -370,7 +369,7 @@ impl<'a> KeyboardShortcut<'a> {
 }
 
 /// One key label in a keyboard shortcut.
-type Key<'a> = ContentAttribute<'a>;
+type Key<'a> = Content<'a>;
 
 /// A `CrossReference` represents an inline cross-reference (xref) in a document.
 ///
@@ -405,7 +404,7 @@ pub struct CrossReference<'a> {
     /// Whether `target` addresses this document, even when its ID is missing.
     /// Set this together with `target` when changing a reference destination.
     pub(crate) target_is_local: bool,
-    pub(crate) text: Vec<InlineNode<'a>>,
+    pub(crate) text: Content<'a>,
     pub(crate) location: Location,
     pub(crate) xrefstyle: XrefStyle,
     pub(crate) caption_label: XrefCaptionLabel<'a>,
@@ -414,7 +413,7 @@ pub struct CrossReference<'a> {
     pub(crate) metadata: InlineMetadata<'a>,
     pub(crate) macro_attributes: MacroAttributes<'a>,
     pub(crate) caption_label_snapshot_id: Option<NonZeroUsize>,
-    pub(crate) document_reftext: Option<Arc<ContentAttribute<'a>>>,
+    pub(crate) document_reftext: Option<Arc<Content<'a>>>,
     pub(crate) resolve_natural_target: NaturalLookup,
     pub(crate) source_syntax: XrefSourceSyntax,
 }
@@ -428,7 +427,7 @@ impl<'a> CrossReference<'a> {
         Self {
             target,
             target_is_local: Self::is_local_target(target),
-            text: Vec::new(),
+            text: Vec::new().into(),
             location,
             xrefstyle: XrefStyle::Default,
             caption_label: XrefCaptionLabel::AtTarget,
@@ -447,7 +446,7 @@ impl<'a> CrossReference<'a> {
     /// Replace the document label captured at this reference's source position.
     /// `None` uses the target's header snapshot; empty content uses its title.
     /// This has no effect on explicit text or targets outside the document header.
-    pub fn set_document_reftext(&mut self, content: Option<ContentAttribute<'a>>) {
+    pub fn set_document_reftext(&mut self, content: Option<Content<'a>>) {
         self.document_reftext = content.map(Arc::new);
     }
 
@@ -464,7 +463,7 @@ impl<'a> CrossReference<'a> {
     /// Use the dedicated edit methods instead.
     pub fn set_attribute(
         &mut self,
-        name: AttributeName<'a>,
+        name: Cow<'a, str>,
         value: AttributeValue<'a>,
     ) -> Result<(), ReservedAttribute> {
         self.macro_attributes.set(name, value, &["xrefstyle"])
@@ -548,12 +547,13 @@ impl<'a> CrossReference<'a> {
     }
 
     /// Replace prepared explicit text; empty text selects automatic display.
-    pub fn replace_text(&mut self, text: Vec<InlineNode<'a>>) -> Vec<InlineNode<'a>> {
+    pub fn replace_text(&mut self, text: impl Into<Content<'a>>) -> Content<'a> {
+        let text = text.into();
         std::mem::replace(&mut self.text, text)
     }
 
     /// Transfer explicit text, leaving automatic display selected.
-    pub fn take_text(&mut self) -> Vec<InlineNode<'a>> {
+    pub fn take_text(&mut self) -> Content<'a> {
         std::mem::take(&mut self.text)
     }
 
@@ -611,7 +611,8 @@ impl<'a> CrossReference<'a> {
 
     /// Sets the cross-reference display text as inline nodes.
     #[must_use]
-    pub fn with_text(mut self, text: Vec<InlineNode<'a>>) -> Self {
+    pub fn with_text(mut self, text: impl Into<Content<'a>>) -> Self {
+        let text = text.into();
         self.replace_text(text);
         self
     }
@@ -900,17 +901,17 @@ impl<'a> Stem<'a> {
 #[non_exhaustive]
 pub enum IndexTermKind<'a> {
     /// A single term that is visible in the document and included in the index.
-    Flow(Vec<InlineNode<'a>>),
+    Flow(Content<'a>),
     /// Hidden from output, supports hierarchical entries.
     Concealed {
         /// The primary inline label.
-        term: Vec<InlineNode<'a>>,
+        term: Content<'a>,
         /// The secondary inline label, if present.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        secondary: Option<Vec<InlineNode<'a>>>,
+        secondary: Option<Content<'a>>,
         /// The tertiary inline label, if present.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        tertiary: Option<Vec<InlineNode<'a>>>,
+        tertiary: Option<Content<'a>>,
     },
 }
 
@@ -922,12 +923,12 @@ pub enum IndexTermRelationship<'a> {
     /// Readers should use the target term instead of this entry.
     See {
         /// The replacement index term.
-        target: Vec<InlineNode<'a>>,
+        target: Content<'a>,
     },
     /// Readers can also consult the related terms.
     SeeAlso {
         /// The related index terms.
-        targets: Vec<Vec<InlineNode<'a>>>,
+        targets: Vec<Content<'a>>,
     },
 }
 
@@ -995,7 +996,7 @@ impl<'a> IndexTerm<'a> {
     /// Use the dedicated edit methods instead.
     pub fn set_attribute(
         &mut self,
-        name: AttributeName<'a>,
+        name: Cow<'a, str>,
         value: AttributeValue<'a>,
     ) -> Result<(), ReservedAttribute> {
         self.macro_attributes
@@ -1155,26 +1156,26 @@ impl<'a> IndexTerm<'a> {
         mut visit: impl FnMut(&mut Vec<InlineNode<'a>>) -> Result<(), E>,
     ) -> Result<(), E> {
         match &mut self.kind {
-            IndexTermKind::Flow(term) => visit(term)?,
+            IndexTermKind::Flow(term) => visit(term.inlines_mut())?,
             IndexTermKind::Concealed {
                 term,
                 secondary,
                 tertiary,
             } => {
-                visit(term)?;
+                visit(term.inlines_mut())?;
                 if let Some(secondary) = secondary {
-                    visit(secondary)?;
+                    visit(secondary.inlines_mut())?;
                 }
                 if let Some(tertiary) = tertiary {
-                    visit(tertiary)?;
+                    visit(tertiary.inlines_mut())?;
                 }
             }
         }
         match &mut self.relationship {
-            Some(IndexTermRelationship::See { target }) => visit(target)?,
+            Some(IndexTermRelationship::See { target }) => visit(target.inlines_mut())?,
             Some(IndexTermRelationship::SeeAlso { targets }) => {
                 for target in targets {
-                    visit(target)?;
+                    visit(target.inlines_mut())?;
                 }
             }
             None => {}
@@ -1195,7 +1196,7 @@ impl<'a> IndexTerm<'a> {
     #[must_use]
     pub(crate) fn term(&self) -> &[InlineNode<'a>] {
         match &self.kind {
-            IndexTermKind::Flow(term) | IndexTermKind::Concealed { term, .. } => term,
+            IndexTermKind::Flow(term) | IndexTermKind::Concealed { term, .. } => term.as_inlines(),
         }
     }
 
@@ -1204,7 +1205,9 @@ impl<'a> IndexTerm<'a> {
     pub(crate) fn secondary(&self) -> Option<&[InlineNode<'a>]> {
         match &self.kind {
             IndexTermKind::Flow(_) => None,
-            IndexTermKind::Concealed { secondary, .. } => secondary.as_deref(),
+            IndexTermKind::Concealed { secondary, .. } => {
+                secondary.as_ref().map(Content::as_inlines)
+            }
         }
     }
 
@@ -1213,7 +1216,7 @@ impl<'a> IndexTerm<'a> {
     pub(crate) fn tertiary(&self) -> Option<&[InlineNode<'a>]> {
         match &self.kind {
             IndexTermKind::Flow(_) => None,
-            IndexTermKind::Concealed { tertiary, .. } => tertiary.as_deref(),
+            IndexTermKind::Concealed { tertiary, .. } => tertiary.as_ref().map(Content::as_inlines),
         }
     }
 
@@ -1349,7 +1352,7 @@ mod prepared_note_tests {
     #[test]
     fn prepared_note_edits_discard_old_registration_sources() {
         let mut note = pending();
-        note.replace_content(Some(Vec::new()));
+        note.replace_content(Some(Vec::new().into()));
         assert!(note.definition_source.is_none());
         assert!(note.registration_substitutions.is_none());
         let mut note = pending();
@@ -1401,10 +1404,9 @@ mod ownership_tests {
     #[test]
     fn prepared_index_edits_keep_registration_plan_and_labels() {
         let kind = |text| {
-            IndexTermKind::Flow(vec![InlineNode::Plain(Plain::new(
-                text,
-                Location::default(),
-            ))])
+            IndexTermKind::Flow(
+                vec![InlineNode::Plain(Plain::new(text, Location::default()))].into(),
+            )
         };
         let mut node = IndexTerm::new(kind("Displayed"), Location::default());
         node.catalog = Some(Box::new(IndexTerm::new(
@@ -1418,7 +1420,9 @@ mod ownership_tests {
         assert_eq!(copied.catalog, node.catalog);
         assert_eq!(copied.catalog_substitutions, Some(plan));
         copied.replace_kind(kind("Edited"));
-        copied.replace_relationship(Some(IndexTermRelationship::See { target: Vec::new() }));
+        copied.replace_relationship(Some(IndexTermRelationship::See {
+            target: Vec::new().into(),
+        }));
         assert_eq!(copied.catalog, node.catalog);
         assert_eq!(copied.catalog_substitutions, Some(plan));
         copied.replace_relationship(None);

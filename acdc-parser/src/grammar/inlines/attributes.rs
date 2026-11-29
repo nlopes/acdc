@@ -3,7 +3,7 @@
 use std::{borrow::Cow, ops::Range};
 
 use crate::{
-    Anchor, BlockMetadata, ContentAttribute, ElementId, Error, InlineMetadata,
+    Anchor, BlockMetadata, Content, ElementId, Error, InlineMetadata,
     grammar::{
         ParserState,
         attributes::{AttributeQuote, ScannedAttribute, scan_attribute_list},
@@ -82,7 +82,7 @@ pub(super) fn parse_content<'a>(
     source: &'a str,
     start: usize,
     quote: AttributeQuote,
-) -> Result<ContentAttribute<'a>, Error> {
+) -> Result<Content<'a>, Error> {
     let metadata = BlockParsingMetadata {
         substitutions: state.inline_ctx.substitutions,
         ..BlockParsingMetadata::default()
@@ -97,13 +97,13 @@ pub(super) fn parse_content<'a>(
     } else {
         super::text::parse_bracket_label(state, &metadata, source, start, quote, None)
     };
-    parsed.map(ContentAttribute::new)
+    parsed.map(Content::new)
 }
 
 pub(super) struct MediaContent<'a> {
     pub(super) metadata: BlockMetadata<'a>,
-    pub(super) alt: Option<ContentAttribute<'a>>,
-    pub(super) tooltip: Option<ContentAttribute<'a>>,
+    pub(super) alt: Option<Content<'a>>,
+    pub(super) tooltip: Option<Content<'a>>,
 }
 
 pub(super) fn process_media_content<'a>(

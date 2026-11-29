@@ -1,8 +1,8 @@
 //! Block styles, attributes, anchors, and captions.
 
 use crate::{
-    Anchor, AttributeValue, Block, BlockMetadata, CompatibilityMode, ContentAttribute, Error,
-    InlineNode, Location, Title, Warning, WarningKind,
+    Anchor, AttributeValue, Block, BlockMetadata, CompatibilityMode, Content, Error, InlineNode,
+    Location, TitleSlot, Warning, WarningKind,
     ast::BlockRef,
     document_attribute::AttributeDeclaration,
     grammar::{
@@ -124,7 +124,7 @@ impl<'a> ParsedAttributeList<'a> {
         &mut self,
         state: &ParserState<'a>,
         form: AttributeBlockForm<'_>,
-    ) -> Option<Box<crate::model::content_attribute::PendingContentAttribute<'a>>> {
+    ) -> Option<Box<crate::model::content::PendingContentAttribute<'a>>> {
         self.metadata.alt_source.as_ref()?;
         let AttributeBlockForm::Delimited(kind, _) = form else {
             return None;
@@ -222,7 +222,7 @@ pub(super) fn resolve_title<'a>(
     state: &mut ParserState<'a>,
     source: TitleSource<'a>,
     offset: usize,
-) -> Result<Title<'a>, Error> {
+) -> Result<TitleSlot<'a>, Error> {
     let retained = retain_metadata_title(state, &source, offset);
     let inlines = match source {
         TitleSource::Dot { source, start, end } => {
@@ -244,7 +244,7 @@ pub(super) fn resolve_title<'a>(
         }
         TitleSource::Attribute(source) => process_attribute_inlines(state, &source)?,
     };
-    Ok(Title::new(inlines).with_source(retained))
+    Ok(TitleSlot::new(inlines).with_source(retained))
 }
 
 fn retain_metadata_title<'a>(
@@ -529,7 +529,7 @@ pub(super) fn media_attributes_ahead<'input>(
 pub(super) fn finish_block_parsing_metadata<'input>(
     state: &mut ParserState<'input>,
     attributes: ParsedAttributeList<'input>,
-    title: Title<'input>,
+    title: TitleSlot<'input>,
     parent_section_level: Option<SectionLevel>,
 ) -> Result<BlockParsingMetadata<'input>, Error> {
     let ParsedAttributeList {
@@ -1143,26 +1143,26 @@ fn resolve_quoted_content<'a>(
     state: &mut ParserState<'a>,
     source: &ResolvedContentAttribute<'a>,
     mode: BlockAttributeMode,
-) -> Result<ContentAttribute<'a>, Error> {
+) -> Result<Content<'a>, Error> {
     let inlines =
         if matches!(mode, BlockAttributeMode::Block) && source.quote == AttributeQuote::Single {
             process_attribute_inlines(state, source)?
         } else {
             literal_attribute_inlines(state, source)
         };
-    Ok(ContentAttribute::new(inlines))
+    Ok(Content::new(inlines))
 }
 
 fn capture_content_input<'a>(
     state: &ParserState<'a>,
     value: ResolvedContentAttribute<'a>,
     mode: BlockAttributeMode,
-) -> crate::model::content_attribute::PendingContentAttribute<'a> {
+) -> crate::model::content::PendingContentAttribute<'a> {
     let source = value.text;
     let mut inputs = state.attribute_sources.borrow_mut();
     let input = inputs.len();
     inputs.push(value);
-    crate::model::content_attribute::PendingContentAttribute {
+    crate::model::content::PendingContentAttribute {
         source,
         input,
         mode,
@@ -1171,8 +1171,8 @@ fn capture_content_input<'a>(
 
 fn resolve_image_alt<'a>(
     state: &mut ParserState<'a>,
-    source: crate::model::content_attribute::PendingContentAttribute<'a>,
-) -> Result<ContentAttribute<'a>, Error> {
+    source: crate::model::content::PendingContentAttribute<'a>,
+) -> Result<Content<'a>, Error> {
     let value = state
         .attribute_sources
         .borrow()
@@ -1185,9 +1185,7 @@ fn resolve_image_alt<'a>(
             )
         })?;
     if state.options.compatibility_mode == CompatibilityMode::Draft {
-        return Ok(ContentAttribute::new(literal_attribute_inlines(
-            state, &value,
-        )));
+        return Ok(Content::new(literal_attribute_inlines(state, &value)));
     }
     let formatted =
         matches!(source.mode, BlockAttributeMode::Block) && value.quote == AttributeQuote::Single;
@@ -1220,7 +1218,7 @@ fn resolve_image_alt<'a>(
         &value.attributes,
         InlineRules::default() | InlineRules::ISOLATED_TEXT,
     )?;
-    Ok(ContentAttribute::new(nodes))
+    Ok(Content::new(nodes))
 }
 
 fn resolve_caption_content<'a>(
@@ -1242,7 +1240,7 @@ pub(super) fn resolve_block_content_attributes<'a>(
     attributes: &mut ParsedAttributeList<'a>,
     media: Option<&BlockMetadata<'a>>,
     image: bool,
-) -> Result<Option<ContentAttribute<'a>>, Error> {
+) -> Result<Option<Content<'a>>, Error> {
     let metadata = &mut attributes.metadata;
     if let Some(media) = media
         && media.reftext_source.is_some()

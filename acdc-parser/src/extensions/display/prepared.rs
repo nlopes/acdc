@@ -119,7 +119,7 @@ impl<'doc> PreparedDocument<'doc> {
                         } else {
                             resolve(GeneratedDisplayRef(&display))
                         };
-                        xref.text = build_label(&owner.arena, &display, label);
+                        xref.text = build_label(&owner.arena, &display, label).into();
                         // A present-empty label must not fall back to generic reftext.
                         if xref.text.is_empty() {
                             xref.text.push(plain("", &display.origin.location));

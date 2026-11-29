@@ -2,9 +2,10 @@
 
 use std::borrow::Cow;
 
+use super::Content;
 use super::{
     Anchor, BlockMetadata, Comment, CommentKind, DiscreteHeading, DocumentAttribute, Location,
-    PageBreak, Section, TableOfContents, ThematicBreak, Title, section::SectionIdSettings,
+    PageBreak, Section, TableOfContents, ThematicBreak, TitleSlot, section::SectionIdSettings,
 };
 
 macro_rules! metadata_edits {
@@ -59,21 +60,21 @@ macro_rules! title_edits {
         $(
             impl<'a> $name<'a> {
                 /// Replace the prepared title, including an explicitly empty value.
-                pub fn set_title(&mut self, title: Title<'a>) {
-                    self.title = title;
+                pub fn set_title(&mut self, title: Option<Content<'a>>) {
+                    self.title = TitleSlot::from(title);
                 }
 
                 /// Attach a prepared title without parsing or registering content.
                 #[must_use]
-                pub fn with_title(mut self, title: Title<'a>) -> Self {
-                    self.set_title(title);
+                pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
+                    self.set_title(Some(title.into()));
                     self
                 }
 
                 /// Remove the title, leaving it absent.
                 #[must_use]
-                pub fn take_title(&mut self) -> Title<'a> {
-                    std::mem::take(&mut self.title)
+                pub fn take_title(&mut self) -> Option<Content<'a>> {
+                    std::mem::take(&mut self.title).into_content()
                 }
             }
         )+
@@ -107,10 +108,10 @@ location_edits!(
 impl<'a> DiscreteHeading<'a> {
     /// Construct a discrete heading without assigning an ID or registering a target.
     #[must_use]
-    pub fn new(title: Title<'a>, level: u8, location: Location) -> Self {
+    pub fn new(title: impl Into<Content<'a>>, level: u8, location: Location) -> Self {
         Self {
             metadata: BlockMetadata::default(),
-            title,
+            title: TitleSlot::from(Some(title.into())),
             level,
             id: None,
             id_settings: SectionIdSettings::default(),
@@ -121,7 +122,7 @@ impl<'a> DiscreteHeading<'a> {
 
     pub(crate) fn parsed(
         metadata: BlockMetadata<'a>,
-        title: Title<'a>,
+        title: TitleSlot<'a>,
         level: u8,
         id_settings: SectionIdSettings<'a>,
         location: Location,
@@ -168,7 +169,7 @@ impl PageBreak<'_> {
     #[must_use]
     pub fn new(location: Location) -> Self {
         Self {
-            title: Title::default(),
+            title: TitleSlot::default(),
             metadata: BlockMetadata::default(),
             location,
         }

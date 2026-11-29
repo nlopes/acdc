@@ -95,7 +95,7 @@ macro_rules! hyperlink_reads {
             /// Parsed label content. Empty content uses automatic display text.
             #[must_use]
             pub fn text(self) -> ContentRef<'doc> {
-                ContentRef::new(&self.node.text)
+                ContentRef::new(self.node.text.as_inlines())
             }
 
             /// Hover content supplied by `title=`, including an explicitly empty value.

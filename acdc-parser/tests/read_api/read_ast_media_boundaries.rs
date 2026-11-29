@@ -6,9 +6,7 @@ use acdc_parser::{
         AnchorRef, AttributeValueRef, AudioRef, BlockKind, ContentRef, InlineKind, SourceKind,
         ThematicBreakRef, VideoRef,
     },
-    edit::{
-        Anchor, Audio, Caption, ContentAttribute, Source, SourceUrl, ThematicBreak, Title, Video,
-    },
+    edit::{Anchor, Audio, Caption, Content, Source, SourceUrl, ThematicBreak, Video},
     parse, parse_file,
 };
 
@@ -298,9 +296,9 @@ fn constructed_owners_preserve_empty_content_and_scalar_controls() -> Result<(),
         Source::Url(SourceUrl::new("https://EXAMPLE.org:443/music")?),
         Location::default(),
     );
-    audio.set_title(Title::new(Vec::new()));
+    audio.set_title(Some(Content::default()));
     let mut metadata = audio.take_metadata();
-    metadata.caption = Some(Caption::CustomContent(ContentAttribute::default()));
+    metadata.caption = Some(Caption::CustomContent(Content::default()));
     metadata.attributes.set("custom".into(), false.into());
     metadata
         .attributes

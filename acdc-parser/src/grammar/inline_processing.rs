@@ -676,7 +676,7 @@ fn parse_bibliography_label<'a>(
     }
     Ok(Some(Box::new(BibliographyLabel {
         source: Some(label),
-        content,
+        content: content.into(),
     })))
 }
 

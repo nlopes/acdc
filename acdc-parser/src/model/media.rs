@@ -1,5 +1,6 @@
 //! Media types for `AsciiDoc` documents (images, audio, video).
 
+use std::borrow::Cow;
 use std::fmt::Display;
 
 use serde::{
@@ -7,15 +8,15 @@ use serde::{
     ser::{SerializeMap, Serializer},
 };
 
-use crate::{ContentAttribute, Error, SourceLocation};
+use crate::{Content, Error, SourceLocation};
 
 use super::{
-    attributes::{AttributeName, AttributeValue, ElementAttributes},
+    attributes::{AttributeValue, ElementAttributes},
     location::{Location, Position},
     metadata::{
         BlockMetadata, InlineMetadata, InlineMetadataView, MacroAttributes, ReservedAttribute,
     },
-    title::Title,
+    title::TitleSlot,
 };
 
 /// The source location for media content (images, audio, video).
@@ -210,7 +211,7 @@ impl Serialize for Source<'_> {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Audio<'a> {
-    pub(crate) title: Title<'a>,
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) source: Source<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) location: Location,
@@ -221,7 +222,7 @@ impl<'a> Audio<'a> {
     #[must_use]
     pub fn new(source: Source<'a>, location: Location) -> Self {
         Self {
-            title: Title::default(),
+            title: TitleSlot::default(),
             source,
             metadata: BlockMetadata::default(),
             location,
@@ -230,8 +231,8 @@ impl<'a> Audio<'a> {
 
     /// Set the title.
     #[must_use]
-    pub fn with_title(mut self, title: Title<'a>) -> Self {
-        self.set_title(title);
+    pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
+        self.set_title(Some(title.into()));
         self
     }
 
@@ -252,7 +253,7 @@ impl<'a> Audio<'a> {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Video<'a> {
-    pub(crate) title: Title<'a>,
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) source: Source<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) location: Location,
@@ -263,7 +264,7 @@ impl<'a> Video<'a> {
     #[must_use]
     pub fn new(source: Source<'a>, location: Location) -> Self {
         Self {
-            title: Title::default(),
+            title: TitleSlot::default(),
             source,
             metadata: BlockMetadata::default(),
             location,
@@ -272,8 +273,8 @@ impl<'a> Video<'a> {
 
     /// Set the title.
     #[must_use]
-    pub fn with_title(mut self, title: Title<'a>) -> Self {
-        self.set_title(title);
+    pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
+        self.set_title(Some(title.into()));
         self
     }
 
@@ -295,9 +296,9 @@ impl<'a> Video<'a> {
 #[non_exhaustive]
 pub struct Image<'a> {
     /// Explicit alternative content. `None` selects the filename fallback.
-    pub(crate) alt: Option<ContentAttribute<'a>>,
+    pub(crate) alt: Option<Content<'a>>,
     /// The block caption title, independent of alternative text.
-    pub(crate) title: Title<'a>,
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) source: Source<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) location: Location,
@@ -308,7 +309,7 @@ impl<'a> Image<'a> {
     #[must_use]
     pub fn new(source: Source<'a>, location: Location) -> Self {
         Self {
-            title: Title::default(),
+            title: TitleSlot::default(),
             alt: None,
             source,
             metadata: BlockMetadata::default(),
@@ -318,8 +319,8 @@ impl<'a> Image<'a> {
 
     /// Set the title.
     #[must_use]
-    pub fn with_title(mut self, title: Title<'a>) -> Self {
-        self.set_title(title);
+    pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
+        self.set_title(Some(title.into()));
         self
     }
 
@@ -336,13 +337,13 @@ impl<'a> Image<'a> {
     }
 
     /// Replace explicit alternative content. `None` selects the filename fallback.
-    pub fn set_alt(&mut self, alt: Option<ContentAttribute<'a>>) {
+    pub fn set_alt(&mut self, alt: Option<Content<'a>>) {
         self.alt = alt;
     }
 
     /// Remove and return explicit alternative content without realizing its fallback.
     #[must_use]
-    pub fn take_alt(&mut self) -> Option<ContentAttribute<'a>> {
+    pub fn take_alt(&mut self) -> Option<Content<'a>> {
         self.alt.take()
     }
 }
@@ -375,14 +376,14 @@ macro_rules! block_media_edits {
                 }
 
                 /// Replace prepared title content without rebuilding captions or registrations.
-                pub fn set_title(&mut self, title: Title<'a>) {
-                    self.title = title;
+                pub fn set_title(&mut self, title: Option<Content<'a>>) {
+                    self.title = TitleSlot::from(title);
                 }
 
                 /// Remove the title, leaving it absent.
                 #[must_use]
-                pub fn take_title(&mut self) -> Title<'a> {
-                    std::mem::take(&mut self.title)
+                pub fn take_title(&mut self) -> Option<Content<'a>> {
+                    std::mem::take(&mut self.title).into_content()
                 }
 
                 /// Replace the complete target and return its previous prepared value.
@@ -426,9 +427,9 @@ block_media_edits!(Audio => ["title"], Video => ["title"], Image => ["title", "a
 #[non_exhaustive]
 pub struct InlineImage<'a> {
     /// Explicit alternative text. `None` selects the converter's filename fallback.
-    pub(crate) alt: Option<ContentAttribute<'a>>,
+    pub(crate) alt: Option<Content<'a>>,
     /// Hover text supplied by the inline macro's `title=` attribute.
-    pub(crate) tooltip: Option<ContentAttribute<'a>>,
+    pub(crate) tooltip: Option<Content<'a>>,
     pub(crate) source: Source<'a>,
     pub(crate) metadata: InlineMetadata<'a>,
     pub(crate) macro_attributes: MacroAttributes<'a>,
@@ -465,7 +466,7 @@ impl<'a> InlineImage<'a> {
     /// Use prepared content, metadata, or option edits instead.
     pub fn set_attribute(
         &mut self,
-        name: AttributeName<'a>,
+        name: Cow<'a, str>,
         value: AttributeValue<'a>,
     ) -> Result<(), ReservedAttribute> {
         self.macro_attributes.set(name, value, &["alt", "title"])
@@ -549,24 +550,24 @@ impl<'a> InlineImage<'a> {
     }
 
     /// Set prepared alternative content; absence selects the converter's fallback.
-    pub fn set_alt(&mut self, alt: Option<ContentAttribute<'a>>) {
+    pub fn set_alt(&mut self, alt: Option<Content<'a>>) {
         self.alt = alt;
     }
 
     /// Transfer alternative content, leaving it absent.
     #[must_use]
-    pub fn take_alt(&mut self) -> Option<ContentAttribute<'a>> {
+    pub fn take_alt(&mut self) -> Option<Content<'a>> {
         self.alt.take()
     }
 
     /// Set prepared hover content, retaining absent versus explicitly empty values.
-    pub fn set_tooltip(&mut self, tooltip: Option<ContentAttribute<'a>>) {
+    pub fn set_tooltip(&mut self, tooltip: Option<Content<'a>>) {
         self.tooltip = tooltip;
     }
 
     /// Transfer hover content, leaving it absent.
     #[must_use]
-    pub fn take_tooltip(&mut self) -> Option<ContentAttribute<'a>> {
+    pub fn take_tooltip(&mut self) -> Option<Content<'a>> {
         self.tooltip.take()
     }
 

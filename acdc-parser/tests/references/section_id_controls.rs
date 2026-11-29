@@ -6,7 +6,7 @@ use acdc_parser::{
         BlockKind, BlockRef, ContentRef, DiscreteHeadingRef, DocumentRef, ElementIdRef, IdOrigin,
         InlineKind, ReferenceTargetRef, StructuralRef, TocEntryRef,
     },
-    edit::{DiscreteHeading, Document, InlineNode, Plain, Title},
+    edit::{DiscreteHeading, Document, InlineNode, Plain},
     parse, parse_file,
 };
 
@@ -574,10 +574,7 @@ fn block_ids_include_generated_discrete_heading_ids() -> Result<(), Error> {
     }
 
     let built = DiscreteHeading::new(
-        Title::new(vec![InlineNode::Plain(Plain::new(
-            "Built",
-            Location::default(),
-        ))]),
+        vec![InlineNode::Plain(Plain::new("Built", Location::default()))],
         1,
         Location::default(),
     );

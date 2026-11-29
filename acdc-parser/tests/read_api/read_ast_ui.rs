@@ -4,7 +4,7 @@ use acdc_parser::{
         BlockKind, ButtonRef, ContentRef, DocumentRef, InlineKind, KeyboardShortcutRef,
         MenuPathRef, StemRef,
     },
-    edit::{ContentAttribute, InlineNode, KeyboardShortcut},
+    edit::{Content, InlineNode, KeyboardShortcut},
     parse, parse_file, parse_inline,
 };
 
@@ -159,7 +159,7 @@ fn ui_payloads_keep_attribute_like_text_and_empty_values(
     }
     assert_eq!(empty, 2);
     let none = KeyboardShortcut::new(Vec::new(), Location::default());
-    let one = KeyboardShortcut::new(vec![ContentAttribute::default()], Location::default());
+    let one = KeyboardShortcut::new(vec![Content::default()], Location::default());
     assert!(KeyboardShortcutRef::from(&none).keys().next().is_none());
     let mut keys = KeyboardShortcutRef::from(&one).keys();
     assert!(keys.next().ok_or("present empty key")?.is_empty());
@@ -216,12 +216,12 @@ fn constructed_and_cloned_owners_use_the_same_reads() -> Result<(), Error> {
         "btn:[Label] kbd:[Ctrl+S] menu:File[Open] stem:[x]",
         &options,
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let mut families = 0;
     for inline in parsed_inlines.as_slice() {
         if let InlineNode::Button(owner) = inline {
             let mut owner = owner.clone();
-            owner.replace_label(ContentAttribute::default());
+            owner.replace_label(Content::default());
             assert!(ButtonRef::from(&owner).label().is_empty());
             families += 1;
         } else if let InlineNode::KeyboardShortcut(owner) = inline {
@@ -235,8 +235,8 @@ fn constructed_and_cloned_owners_use_the_same_reads() -> Result<(), Error> {
             families += 1;
         } else if let InlineNode::MenuPath(owner) = inline {
             let mut owner = owner.clone();
-            owner.replace_target(ContentAttribute::default());
-            owner.replace_items(vec![ContentAttribute::default()]);
+            owner.replace_target(Content::default());
+            owner.replace_items(vec![Content::default()]);
             assert!(MenuPathRef::from(&owner).target().is_empty());
             assert!(
                 MenuPathRef::from(&owner)

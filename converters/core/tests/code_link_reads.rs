@@ -314,8 +314,7 @@ fn code_text_keeps_displayed_content_and_required_markers() -> Result<(), Error>
         );
         for (source, expected, linked) in cases {
             let input = parse_inline(source, &options)?;
-            let input_inlines =
-                acdc_parser::edit::ContentAttribute::from(input.content()).into_inlines();
+            let input_inlines = acdc_parser::edit::Content::from(input.content()).into_inlines();
             let result = code_inline_text(
                 input_inlines.as_slice(),
                 document.document().references(),
@@ -339,8 +338,7 @@ fn code_text_consumes_temporary_typed_input_once() -> Result<(), Error> {
     let result = {
         let source = String::from("*Temporary* <<target>>");
         let input = parse_inline(&source, &Options::default())?;
-        let input_inlines =
-            acdc_parser::edit::ContentAttribute::from(input.content()).into_inlines();
+        let input_inlines = acdc_parser::edit::Content::from(input.content()).into_inlines();
         let mut visited = 0;
         let nodes = input.content().inlines().inspect(|_| visited += 1);
         let result = code_inline_text(nodes, document.document().references(), "html");

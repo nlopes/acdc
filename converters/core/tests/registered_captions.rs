@@ -7,7 +7,7 @@ use acdc_converters_core::{
 use acdc_parser::{
     CompatibilityMode, FormatKind, Location, Options, XrefStyle,
     ast::{CaptionRef, ContentRef, InlineKind},
-    edit::{Caption, ContentAttribute, CrossReference},
+    edit::{Caption, Content, CrossReference},
     parse,
 };
 
@@ -28,7 +28,7 @@ fn registered_caption_content_keeps_formatting_policy_and_recursion_guard() -> R
         let Some(CaptionRef::CustomContent(original)) = reference.caption() else {
             return Err("expected parsed caption".into());
         };
-        let before = ContentAttribute::from(original);
+        let before = Content::from(original);
         let guard = XrefGuard::default();
         let mut xref = CrossReference::new("target", Location::default());
         for style in [XrefStyle::Short, XrefStyle::Full] {
@@ -60,7 +60,7 @@ fn registered_caption_content_keeps_formatting_policy_and_recursion_guard() -> R
             ));
             drop(display);
             assert!(!guard.is_resolving());
-            assert_eq!(ContentAttribute::from(original), before);
+            assert_eq!(Content::from(original), before);
         }
     }
     Ok(())
@@ -100,7 +100,7 @@ fn custom_caption_suffix_does_not_change_formatted_punctuation() -> Result<(), E
             let Some(CaptionRef::CustomContent(prefix)) = reference.caption() else {
                 return Err(format!("expected parsed caption: {source}").into());
             };
-            let original = ContentAttribute::from(prefix);
+            let original = Content::from(prefix);
             let text = with_caption_prefix(prefix, |prefix| {
                 InlineTextTransform::default().content_to_string(prefix)
             });
@@ -126,7 +126,7 @@ fn empty_or_unnumbered_registered_captions_keep_title_fallback() -> Result<(), E
         None,
         Some(Caption::Unnumbered),
         Some(Caption::Custom("".into())),
-        Some(Caption::CustomContent(ContentAttribute::default())),
+        Some(Caption::CustomContent(Content::default())),
         Some(Caption::Numbered {
             kind: acdc_parser::CaptionKind::Figure,
             label: "Figure".into(),

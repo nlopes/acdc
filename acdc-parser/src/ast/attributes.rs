@@ -64,7 +64,7 @@ enum Owner<'doc> {
     Section(&'doc Section<'doc>),
     Delimited {
         metadata: &'doc BlockMetadata<'doc>,
-        title: &'doc crate::Title<'doc>,
+        title: &'doc crate::TitleSlot<'doc>,
     },
     Admonition(&'doc Admonition<'doc>),
     UnorderedList(&'doc UnorderedList<'doc>),
@@ -471,9 +471,9 @@ impl<'doc> AttributesRef<'doc> {
             Field::See | Field::SeeAlso => {
                 if let Owner::IndexTerm(node) = self.owner {
                     match (&node.relationship, field) {
-                        (Some(IndexTermRelationship::See { target }), Field::See) => {
-                            Some(AttributeValueRef::Content(ContentRef::new(target)))
-                        }
+                        (Some(IndexTermRelationship::See { target }), Field::See) => Some(
+                            AttributeValueRef::Content(ContentRef::new(target.as_inlines())),
+                        ),
                         (Some(IndexTermRelationship::SeeAlso { targets }), Field::SeeAlso) => {
                             Some(AttributeValueRef::ContentList(ContentListRef::new(targets)))
                         }

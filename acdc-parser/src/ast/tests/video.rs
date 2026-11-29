@@ -1,5 +1,5 @@
 use crate::{
-    Block, CompatibilityMode, Options, Source, Title, Video,
+    Block, CompatibilityMode, Options, Source, TitleSlot, Video,
     ast::{BlockKind, VideoRef},
     parse,
 };
@@ -41,7 +41,7 @@ fn video_copies_preserve_parsed_values_and_allow_independent_edits(
     copy.metadata
         .attributes
         .set("custom".into(), "changed".into());
-    copy.title = Title::default();
+    copy.title = TitleSlot::default();
     copy.source = Source::Name("changed");
     assert!(!video.roles().contains("copied"));
     assert!(video.options().contains("loop"));

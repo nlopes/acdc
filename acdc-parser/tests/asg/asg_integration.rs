@@ -3,8 +3,8 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options, asg,
     edit::{
-        Anchor, Block, ContentAttribute, Document, Footnote, FootnoteDefinition, IndexTerm,
-        IndexTermKind, InlineNode, Paragraph, Plain, ReferenceTarget,
+        Anchor, Block, Content, Document, Footnote, FootnoteDefinition, IndexTerm, IndexTermKind,
+        InlineNode, Paragraph, Plain, ReferenceTarget,
     },
     parse, parse_file,
 };
@@ -31,8 +31,8 @@ fn document(content: Vec<InlineNode<'static>>) -> Document<'static> {
 }
 
 fn captured(content: Vec<InlineNode<'static>>) -> InlineNode<'static> {
-    let mut term = IndexTerm::new(IndexTermKind::Flow(content), Location::default());
-    term.replace_kind(IndexTermKind::Flow(text("Current")));
+    let mut term = IndexTerm::new(IndexTermKind::Flow(content.into()), Location::default());
+    term.replace_kind(IndexTermKind::Flow(text("Current").into()));
     InlineNode::IndexTerm(Box::new(term))
 }
 
@@ -163,7 +163,7 @@ fn independent_labels_and_extra_anchors_cannot_hide_dangling_notes() -> Result<(
             .ok_or("target")?,
     );
     let mut alias = primary.clone();
-    alias.set_xreflabel(Some(ContentAttribute::new(vec![note(9, Some("missing"))])));
+    alias.set_xreflabel(Some(Content::new(vec![note(9, Some("missing"))])));
     let mut value = Document::from(parsed.document());
     value.set_references([("target", primary), ("alias/~", alias)]);
     assert!(
@@ -172,10 +172,10 @@ fn independent_labels_and_extra_anchors_cannot_hide_dangling_notes() -> Result<(
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     let mut metadata = paragraph.take_metadata();
     metadata.id = Some(Anchor::new("primary", Location::default()));
-    metadata.reftext = Some(ContentAttribute::new(text("Selected")));
+    metadata.reftext = Some(Content::new(text("Selected")));
     metadata.anchors = vec![
         Anchor::new("extra", Location::default())
-            .with_reftext(Some(ContentAttribute::new(vec![note(9, Some("missing"))]))),
+            .with_reftext(Some(Content::new(vec![note(9, Some("missing"))]))),
     ];
     paragraph.set_metadata(metadata)?;
     let mut value = Document::default();
@@ -190,7 +190,7 @@ fn independent_labels_and_extra_anchors_cannot_hide_dangling_notes() -> Result<(
 
 #[test]
 fn standalone_catalog_notes_still_require_document_context() {
-    let content = ContentAttribute::new(vec![captured(vec![note(0, Some("unresolved"))])]);
+    let content = Content::new(vec![captured(vec![note(0, Some("unresolved"))])]);
     assert!(matches!(
         asg::export_inlines_with_profile((&content).into(), asg::Profile::Acdc),
         Err(asg::Error::Unsupported {

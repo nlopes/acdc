@@ -1,7 +1,7 @@
 use acdc_parser::{
     CompatibilityMode, Options,
     ast::{ContentRef, IndexTermRef, InlineKind},
-    edit::{ContentAttribute, InlineNode},
+    edit::{Content, InlineNode},
     parse, parse_inline,
 };
 
@@ -43,7 +43,7 @@ fn named_index_controls_stay_out_of_visible_labels(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let term = index(parsed_inlines.as_slice())?;
     assert!(term.is_visible());
     assert_eq!(text(term.term())?, expected);
@@ -75,7 +75,7 @@ fn index_hierarchy_uses_physical_slots(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let term = index(parsed_inlines.as_slice())?;
     assert!(!term.is_visible());
     assert_eq!(text(term.term())?, "Primary");
@@ -123,9 +123,9 @@ fn discarded_index_controls_and_relationships_do_not_register_footnotes() -> Res
 fn named_index_controls_preserve_complete_child_labels() -> Result<(), Error> {
     let source = "indexterm2:[Before link:guide.adoc[Child,role=child] after,custom=outer]";
     let parsed = parse_inline(source, &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let term = index(parsed_inlines.as_slice())?;
-    let content = ContentAttribute::from(term.term()).into_inlines();
+    let content = Content::from(term.term()).into_inlines();
     let [
         InlineNode::Plain(before),
         InlineNode::Link(link),
@@ -136,8 +136,8 @@ fn named_index_controls_preserve_complete_child_labels() -> Result<(), Error> {
     };
     assert_eq!(acdc_parser::ast::PlainRef::from(before).text(), "Before ");
     assert_eq!(
-        text(ContentRef::from(&ContentAttribute::new(
-            link.clone().take_text()
+        text(ContentRef::from(&Content::new(
+            link.clone().take_text().into_inlines()
         )))?,
         "Child"
     );

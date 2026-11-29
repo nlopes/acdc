@@ -34,7 +34,7 @@ fn resolved_symbols_retain_text_in_both_formats() {
     for format in [Format::Plain, Format::Asciidoc] {
         assert_eq!(
             super::inline_text(
-                acdc_parser::ast::ContentRef::from(&acdc_parser::edit::ContentAttribute::new(
+                acdc_parser::ast::ContentRef::from(&acdc_parser::edit::Content::new(
                     content.to_vec()
                 )),
                 format
@@ -74,7 +74,7 @@ fn character_references_preserve_asciidoc_and_decode_plain_text() -> Result<(), 
         )];
         assert_eq!(
             super::inline_text(
-                acdc_parser::ast::ContentRef::from(&acdc_parser::edit::ContentAttribute::new(
+                acdc_parser::ast::ContentRef::from(&acdc_parser::edit::Content::new(
                     content.to_vec()
                 )),
                 Format::Asciidoc
@@ -83,7 +83,7 @@ fn character_references_preserve_asciidoc_and_decode_plain_text() -> Result<(), 
         );
         assert_eq!(
             super::inline_text(
-                acdc_parser::ast::ContentRef::from(&acdc_parser::edit::ContentAttribute::new(
+                acdc_parser::ast::ContentRef::from(&acdc_parser::edit::Content::new(
                     content.to_vec()
                 )),
                 Format::Plain

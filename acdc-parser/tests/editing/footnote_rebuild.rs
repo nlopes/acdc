@@ -12,7 +12,7 @@ type Error = Box<dyn std::error::Error>;
 
 fn note<'a>(id: Option<&'a str>, body: Option<Vec<InlineNode<'a>>>, number: u32) -> InlineNode<'a> {
     let mut note = Footnote::reference(id, number, Location::default());
-    note.replace_content(body);
+    note.replace_content(body.map(Into::into));
     InlineNode::Footnote(note)
 }
 

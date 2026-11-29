@@ -387,8 +387,7 @@ mod tests {
         for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
             let options = Options::builder().with_compatibility_mode(mode).build()?;
             let parsed = parse_inline("*bold*", &options)?;
-            let parsed_inlines =
-                acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+            let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
             let [InlineNode::Formatted(span)] = parsed_inlines.as_slice() else {
                 return Err("expected one formatting span".into());
             };

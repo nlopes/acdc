@@ -3,14 +3,14 @@
 use acdc_parser::{
     CompatibilityMode, FormatKind, FormattingForm, Location, Options, asg,
     ast::ContentRef,
-    edit::{ContentAttribute, Document, ElementId, Formatted, InlineNode, Link, Source},
+    edit::{Content, Document, ElementId, Formatted, InlineNode, Link, Source},
     parse, parse_file, parse_inline,
 };
 use serde_json::{Value, json};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
-fn extended(content: &ContentAttribute<'_>) -> Result<Value, asg::Error> {
+fn extended(content: &Content<'_>) -> Result<Value, asg::Error> {
     asg::export_inlines_with_profile(ContentRef::from(content), asg::Profile::Acdc)
 }
 
@@ -66,7 +66,7 @@ fn empty_span_roles_preserve_generic_highlights_without_inventing_controls() -> 
             Location::default(),
         );
         span.replace_role(role);
-        let content = ContentAttribute::new(vec![InlineNode::Formatted(span)]);
+        let content = Content::new(vec![InlineNode::Formatted(span)]);
         let value = extended(&content)?;
         assert_eq!(
             value.pointer("/0/variant"),
@@ -98,7 +98,7 @@ fn empty_span_roles_preserve_generic_highlights_without_inventing_controls() -> 
         Location::default(),
     );
     span.set_id(Some(ElementId::new("", Location::default())));
-    let value = extended(&ContentAttribute::new(vec![InlineNode::Formatted(span)]))?;
+    let value = extended(&Content::new(vec![InlineNode::Formatted(span)]))?;
     assert_eq!(value.pointer("/0/id"), Some(&json!("")));
     assert_eq!(value.pointer("/0/form"), Some(&json!("unconstrained")));
     Ok(())
@@ -121,17 +121,15 @@ fn nested_unsupported_values_still_report_their_own_path() -> Result<(), Error> 
         Location::default(),
     )
     .ok_or("numeric reference")?;
-    link.set_tooltip(Some(ContentAttribute::new(vec![
-        InlineNode::CharacterReference(invalid),
-    ])));
+    link.set_tooltip(Some(Content::new(vec![InlineNode::CharacterReference(
+        invalid,
+    )])));
     assert!(
-        matches!(extended(&ContentAttribute::new(vec![InlineNode::Link(Box::new(link))])), Err(asg::Error::Unsupported{path,..}) if path == "/0/tooltip/0")
+        matches!(extended(&Content::new(vec![InlineNode::Link(Box::new(link))])), Err(asg::Error::Unsupported{path,..}) if path == "/0/tooltip/0")
     );
     let mut link = Link::new(Source::Name("target"), Location::default());
     link.set_attribute("literal".into(), "\"keep\"".to_owned().into())?;
-    let value = extended(&ContentAttribute::new(vec![InlineNode::Link(Box::new(
-        link,
-    ))]))?;
+    let value = extended(&Content::new(vec![InlineNode::Link(Box::new(link))]))?;
     assert_eq!(
         value
             .get(0)

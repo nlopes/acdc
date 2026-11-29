@@ -80,7 +80,7 @@ metadata_contract!(
     DiscreteHeading,
     "[discrete#local.note]\n== A *heading*",
     acdc_parser::edit::DiscreteHeading::new(
-        acdc_parser::edit::Title::default(),
+        acdc_parser::edit::Content::default(),
         2,
         acdc_parser::Location::default()
     )
@@ -109,7 +109,7 @@ fn boundary_titles_keep_absent_empty_and_formatted_content(
     use acdc_parser::{
         Location, Options,
         ast::{BlockRef, ContentRef},
-        edit::{Block, PageBreak, ThematicBreak, Title},
+        edit::{Block, Content, PageBreak, ThematicBreak},
         parse,
     };
     let parsed = parse(
@@ -125,6 +125,7 @@ fn boundary_titles_keep_absent_empty_and_formatted_content(
     heading.set_level(3);
     heading.set_title(title.clone());
     heading.set_location(Location::default());
+    let title = title.ok_or("heading title")?;
     let mut page = PageBreak::new(Location::default()).with_title(title.clone());
     let mut rule = ThematicBreak::new(Location::default()).with_title(title);
     let page_title = page.take_title();
@@ -142,11 +143,11 @@ fn boundary_titles_keep_absent_empty_and_formatted_content(
                 .is_some_and(|title| !title.is_empty())
         );
         if let Block::DiscreteHeading(owner) = &mut block {
-            owner.set_title(Title::new(Vec::new()));
+            owner.set_title(Some(Content::default()));
         } else if let Block::PageBreak(owner) = &mut block {
-            owner.set_title(Title::new(Vec::new()));
+            owner.set_title(Some(Content::default()));
         } else if let Block::ThematicBreak(owner) = &mut block {
-            owner.set_title(Title::new(Vec::new()));
+            owner.set_title(Some(Content::default()));
         } else {
             return Err("title kind".into());
         }
@@ -164,7 +165,7 @@ fn boundary_titles_keep_absent_empty_and_formatted_content(
         } else {
             return Err("title kind".into());
         };
-        assert!(removed.is_present());
+        assert!(removed.is_some());
         assert!(BlockRef::from(&block).title().is_none());
     }
     Ok(())

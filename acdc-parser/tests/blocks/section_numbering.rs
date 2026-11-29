@@ -1,7 +1,7 @@
 use acdc_parser::{
     Location, Options,
     ast::{BlockKind, BlockRef, DocumentRef, SectionRef, TocEntryRef},
-    edit::{Block, Document, Section, Title},
+    edit::{Block, Content, Document, Section},
     parse,
 };
 
@@ -174,13 +174,14 @@ fn caller_created_sections_are_explicit_and_renumberable() -> Result<(), Error> 
     let mut document = Document::default();
     document.set_blocks(vec![
         Block::Section(Section::new(
-            Title::default(),
+            Content::default(),
             1,
             Vec::new(),
             Location::default(),
         )),
         Block::Section(
-            Section::new(Title::default(), 1, Vec::new(), Location::default()).with_numbering(true),
+            Section::new(Content::default(), 1, Vec::new(), Location::default())
+                .with_numbering(true),
         ),
     ]);
 

@@ -3,7 +3,7 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options, SectionKind,
     ast::{BlockKind, ContentRef, DocumentRef, IdOrigin, SectionRef},
-    edit::{Anchor, Block, Document, Section, Title},
+    edit::{Anchor, Block, Content, Document, Section},
     parse,
 };
 
@@ -62,7 +62,7 @@ fn semantic_edits_retain_assigned_ids_and_leave_catalogs_unchanged(
     metadata.roles.push("edited");
     metadata.attributes.set("custom".into(), "value".into());
     let mut edited = edited.with_metadata(metadata)?;
-    edited.set_title(Title::new(Vec::new()));
+    edited.set_title(Some(Content::default()));
     edited.set_level(3);
     edited.set_location(Location::default());
     let read = SectionRef::from(&edited);

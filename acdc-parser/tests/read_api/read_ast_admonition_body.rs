@@ -3,7 +3,7 @@
 use acdc_parser::{
     AdmonitionVariant, CompatibilityMode, Location, Options,
     ast::{AdmonitionRef, BlockKind, ContentRef},
-    edit::{Admonition, Block, BlockMetadata, Paragraph, Title},
+    edit::{Admonition, Block, BlockMetadata, Content, Paragraph},
     parse,
 };
 
@@ -59,7 +59,7 @@ fn constructed_admonitions_require_an_explicit_paragraph_form() -> Result<(), Er
         .with_options(vec!["unbreakable"]);
     let paragraph = Paragraph::new(Vec::new(), Location::default())
         .with_metadata(metadata.clone())?
-        .with_title(Title::new(Vec::new()));
+        .with_title(Content::new(Vec::new()));
     let admonition = Admonition::from_paragraph(
         AdmonitionVariant::Tip,
         paragraph.clone(),

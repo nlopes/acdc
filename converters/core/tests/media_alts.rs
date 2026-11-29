@@ -6,7 +6,7 @@ use acdc_converters_core::{icon, media};
 use acdc_parser::{
     Location, Options, Substitution,
     ast::{ContentRef, SourceRef},
-    edit::{ContentAttribute, InlineNode, Raw, Source, SourceUrl},
+    edit::{Content, InlineNode, Raw, Source, SourceUrl},
     parse_inline,
 };
 
@@ -73,9 +73,7 @@ fn explicit_and_empty_alternatives_outlive_temporary_sources() -> Result<(), Tes
                 .transpose()?;
             let alt = parsed
                 .as_ref()
-                .map_or_else(ContentAttribute::default, |parsed| {
-                    ContentAttribute::from(parsed.content())
-                });
+                .map_or_else(Content::default, |parsed| Content::from(parsed.content()));
             let target = String::from("fallback-name");
             let source = Source::Name(&target);
             (
@@ -120,7 +118,7 @@ fn typed_icon_alternatives_do_not_borrow_temporary_content() -> Result<(), TestE
     let alt = {
         let markup = String::from("*Bird* ->");
         let parsed = parse_inline(&markup, &Options::default())?;
-        let content = ContentAttribute::from(parsed.content());
+        let content = Content::from(parsed.content());
         icon::alt_from_content(target, Some(ContentRef::from(&content)))
     };
     assert!(matches!(alt, Cow::Owned(_)));
@@ -136,7 +134,7 @@ fn raw_alternatives_decode_only_unescaped_numeric_references() {
         (vec![], "Bird &"),
         (vec![Substitution::SpecialChars], "Bird &#38;"),
     ] {
-        let alt = ContentAttribute::new(vec![InlineNode::Raw(Raw::new(
+        let alt = Content::new(vec![InlineNode::Raw(Raw::new(
             "Bird &#38;",
             subs,
             Location::default(),
@@ -174,8 +172,7 @@ fn image_alternatives_preserve_parser_selected_boundaries() -> Result<(), TestEr
             "image:bird.png[alt=\"(C) -> --\",title=\"(C) -> --\"]",
             &options,
         )?;
-        let parsed_inlines =
-            acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
         let [InlineNode::Image(image)] = parsed_inlines.as_slice() else {
             return Err("expected inline image".into());
         };
@@ -212,8 +209,7 @@ fn icon_alternatives_preserve_parser_selected_boundaries() -> Result<(), TestErr
             "icon:heart[alt=\"(C) -> --\",title=\"(C) -> --\"]",
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
-        let parsed_inlines =
-            acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
         let [InlineNode::Icon(icon)] = parsed_inlines.as_slice() else {
             return Err("expected icon".into());
         };

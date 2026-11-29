@@ -1,7 +1,7 @@
 use acdc_parser::{
     Location, Options, SymbolKind,
     ast::{ContentRef, InlineKind},
-    edit::{ContentAttribute, InlineNode, Symbol},
+    edit::{Content, InlineNode, Symbol},
     parse,
 };
 
@@ -18,7 +18,7 @@ fn symbol_reads_and_native_json_project_one_semantic_value() -> Result<(), Error
             .ok_or("missing source block")?
             .location(),
     );
-    let content = ContentAttribute::new(vec![InlineNode::Symbol(Symbol::new(
+    let content = Content::new(vec![InlineNode::Symbol(Symbol::new(
         SymbolKind::Copyright,
         location.clone(),
     ))]);

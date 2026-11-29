@@ -4,7 +4,7 @@ use acdc_converters_core::xref::{XrefDisplay, XrefGuard, resolve_reference};
 use acdc_parser::{
     CompatibilityMode, Location, Options, XrefCaptionLabel, XrefSignifier, XrefStyle,
     ast::{ContentRef, CrossReferenceRef, InlineKind, ReferenceTargetRef},
-    edit::{ContentAttribute, CrossReference, Title},
+    edit::{Content, CrossReference},
     parse,
 };
 
@@ -174,11 +174,11 @@ fn typed_xrefs_preserve_empty_titles_labels_and_temporary_overrides() -> Result<
     let original = parsed_references.get("figure").ok_or("figure")?;
     for title in [
         None,
-        Some(ContentAttribute::new(Title::default().into_inlines())),
-        Some(ContentAttribute::new(Title::new(Vec::new()).into_inlines())),
+        Some(Content::new(Content::default().into_inlines())),
+        Some(Content::new(Content::default().into_inlines())),
         original.clone().take_title(),
     ] {
-        for label in [None, Some(ContentAttribute::default())] {
+        for label in [None, Some(Content::default())] {
             let mut reference = original.clone();
             reference.set_title(title.clone());
             reference.set_xreflabel(label.clone());

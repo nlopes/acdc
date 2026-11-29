@@ -80,7 +80,8 @@ fn checklist_and_nested_unsupported_content_report_their_own_paths() -> Result<(
     };
     list.items.first_mut().ok_or("item")?.principal = vec![InlineNode::Callout(
         CalloutMarker::explicit(1, Location::default()),
-    )];
+    )]
+    .into();
     assert!(
         matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, construct: Some("callout"), ..})
         if path == "/blocks/0/items/0/principal/0")
@@ -169,7 +170,7 @@ fn list_attachments_cannot_gain_sections() -> Result<(), Error> {
         .ok_or("item")?
         .blocks
         .push(Block::Section(crate::Section::new(
-            crate::Title::new(Vec::new()),
+            crate::Content::new(Vec::new()),
             1,
             Vec::new(),
             Location::default(),

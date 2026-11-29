@@ -7,7 +7,7 @@ use std::{
 };
 
 use crate::{
-    AttributeName, Block, Document, DocumentAttributeAssignment, DocumentAttributes, Error,
+    Block, Document, DocumentAttributeAssignment, DocumentAttributes, Error,
     document_attribute::{AttributeDeclaration, RawAttributeValue},
     grammar::{
         LineMap, ParserState,
@@ -25,7 +25,7 @@ use super::{
     lists::{ListKind, ListPhase, OrdinaryListKind},
 };
 
-pub(crate) type Assignments<'a> = Vec<(AttributeName<'a>, DocumentAttributeAssignment<'a>)>;
+pub(crate) type Assignments<'a> = Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>;
 #[derive(Default)]
 struct SourceUpdates<'a> {
     assignments: RefCell<Assignments<'static>>,

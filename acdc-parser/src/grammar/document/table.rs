@@ -6,10 +6,10 @@ mod streaming;
 mod tests;
 
 use crate::{
-    AttributeName, AttributeValue, Block, ColumnFormat, ColumnStyle, ColumnWidth,
-    DocumentAttribute, DocumentAttributeAssignment, Error, FormatKind, HorizontalAlignment,
-    InlineNode, Location, Paragraph, TableCell, TablePresentation, TableRow, Verbatim,
-    VerticalAlignment, Warning, WarningKind,
+    AttributeValue, Block, ColumnFormat, ColumnStyle, ColumnWidth, DocumentAttribute,
+    DocumentAttributeAssignment, Error, FormatKind, HorizontalAlignment, InlineNode, Location,
+    Paragraph, TableCell, TablePresentation, TableRow, Verbatim, VerticalAlignment, Warning,
+    WarningKind,
     blocks::table::{CellSpecifier, MAX_TABLE_COLUMNS},
     grammar::{
         ParserState,
@@ -24,7 +24,7 @@ use crate::{
 };
 use std::{borrow::Cow, cell::RefCell, rc::Rc};
 
-pub(super) type InitialAttributes<'a> = Vec<(AttributeName<'a>, DocumentAttributeAssignment<'a>)>;
+pub(super) type InitialAttributes<'a> = Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>;
 
 /// The matched closing delimiter, or an unterminated table.
 /// An unterminated table ends at end of input and produces a warning.
@@ -592,7 +592,7 @@ pub(super) fn finalize_footnotes(blocks: &mut [Block<'_>]) {
             for definition in definitions {
                 super::references::finalize_footnote_text(
                     &mut definition.registration_substitutions,
-                    &mut definition.content,
+                    definition.content.inlines_mut(),
                 );
             }
         }
@@ -644,9 +644,9 @@ impl<'a> PreparedTableCellParagraph<'a> {
         if let PreparedCellContent::Inlines(inlines) = &self.content
             && inlines.is_simple_text()
             && let Block::Paragraph(paragraph) = block
-            && simple_cell_nodes(&paragraph.content)
+            && simple_cell_nodes(paragraph.content.as_inlines())
         {
-            self.content = PreparedCellContent::Simple(paragraph.content.clone());
+            self.content = PreparedCellContent::Simple(paragraph.content.clone().into_inlines());
         }
     }
 }
@@ -660,7 +660,7 @@ fn simple_cell_nodes(nodes: &[InlineNode<'_>]) -> bool {
                 FormatKind::Bold | FormatKind::Italic | FormatKind::Monospace
             ) =>
         {
-            text.id.is_none() && simple_cell_nodes(&text.content)
+            text.id.is_none() && simple_cell_nodes(text.content.as_inlines())
         }
         InlineNode::Autolink(_)
         | InlineNode::Button(_)
@@ -860,7 +860,7 @@ fn parse_table_cell_with_parser<'a>(
 pub(super) fn normalize_nested_header<'a>(
     state: &mut ParserState<'a>,
     header: Vec<Result<Block<'a>, Error>>,
-    initial_attributes: &mut Vec<(AttributeName<'a>, DocumentAttributeAssignment<'a>)>,
+    initial_attributes: &mut Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>,
 ) -> Result<Vec<Block<'a>>, Error> {
     let mut header = header.into_iter().collect::<Result<Vec<_>, _>>()?;
     let normalized = crate::document_attribute::normalize_toc_attributes(Rc::make_mut(

@@ -95,7 +95,9 @@ pub(super) fn validate_scope(
         ));
     }
     for note in definitions {
-        visit(&note.content, &mut |child| check_note(child, &index, path))?;
+        visit(note.content.as_inlines(), &mut |child| {
+            check_note(child, &index, path)
+        })?;
     }
     check_cycles(&index, path)
 }
@@ -119,7 +121,7 @@ pub(super) fn project_definitions(
             ("number".into(), json!(note.number)),
             (
                 "inlines".into(),
-                inlines(&note.content, &pointer(&at, "inlines"), profile)?,
+                inlines(note.content.as_inlines(), &pointer(&at, "inlines"), profile)?,
             ),
         ]);
         if let Some(id) = note.id {
@@ -151,7 +153,7 @@ fn check_note(
         || note
             .content
             .as_ref()
-            .is_some_and(|content| content.as_slice() != definition.content().as_inlines())
+            .is_some_and(|content| content.as_inlines() != definition.content().as_inlines())
     {
         return Err(unsupported(path, "footnote occurrence disagrees with its registered body; repair the document explicitly")
             .with_context("footnote", &note.location));

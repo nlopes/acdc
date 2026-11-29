@@ -1,7 +1,7 @@
 use crate::{
-    AttributeValue, Block, Caption, CharacterReference, CharacterReferenceKind, ContentAttribute,
-    Document, FormatKind, Header, InlineImage, InlineNode, Location, Options, Paragraph, Source,
-    Title, asg, parse,
+    AttributeValue, Block, Caption, CharacterReference, CharacterReferenceKind, Content, Document,
+    FormatKind, Header, InlineImage, InlineNode, Location, Options, Paragraph, Source, TitleSlot,
+    asg, parse,
 };
 use serde_json::{Value, json};
 
@@ -23,19 +23,19 @@ fn image_support_composes_through_every_supported_content_owner() -> Result<(), 
         return Err("paragraph".into());
     };
     assert!(
-        matches!(source.content.first(), Some(InlineNode::Formatted(span)) if span.kind() == FormatKind::Bold)
+        matches!(source.content.as_inlines().first(), Some(InlineNode::Formatted(span)) if span.kind() == FormatKind::Bold)
     );
     let mut paragraph = Paragraph::new(source.content.clone(), Location::default());
-    paragraph.title = Title::new(source.content.clone());
-    paragraph.metadata.reftext = Some(ContentAttribute::new(source.content.clone()));
-    paragraph.metadata.attribution = Some(ContentAttribute::new(source.content.clone()));
-    paragraph.metadata.citetitle = Some(ContentAttribute::new(source.content.clone()));
-    paragraph.metadata.caption = Some(Caption::CustomContent(ContentAttribute::new(
-        source.content.clone(),
+    paragraph.title = TitleSlot::new(source.content.clone().into_inlines());
+    paragraph.metadata.reftext = Some(Content::new(source.content.clone().into_inlines()));
+    paragraph.metadata.attribution = Some(Content::new(source.content.clone().into_inlines()));
+    paragraph.metadata.citetitle = Some(Content::new(source.content.clone().into_inlines()));
+    paragraph.metadata.caption = Some(Caption::CustomContent(Content::new(
+        source.content.clone().into_inlines(),
     )));
     let mut document = Document {
         header: Some(Header::new(
-            Title::new(source.content.clone()),
+            crate::Content::new(source.content.clone().into_inlines()),
             Location::default(),
         )),
         ..Document::default()
@@ -69,9 +69,9 @@ fn unsupported_image_content_and_scalar_states_fail_by_property() -> Result<(), 
     for property in ["alt", "tooltip"] {
         let mut image = InlineImage::new(Source::Name("photo.png"), Location::default());
         if property == "alt" {
-            image.alt = Some(ContentAttribute::new(vec![invalid.clone()]));
+            image.alt = Some(Content::new(vec![invalid.clone()]));
         } else {
-            image.tooltip = Some(ContentAttribute::new(vec![invalid.clone()]));
+            image.tooltip = Some(Content::new(vec![invalid.clone()]));
         }
         let mut document = Document::default();
         document.blocks.push(Block::Paragraph(Paragraph::new(

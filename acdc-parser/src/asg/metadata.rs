@@ -1,8 +1,8 @@
 use serde_json::{Map, Value};
 
 use crate::{
-    Anchor, AttributeValue, BlockMetadata, Comment, ContentAttribute, ElementAttributes,
-    InlineMetadata, Location, Title,
+    Anchor, AttributeValue, BlockMetadata, Comment, Content, ElementAttributes, InlineMetadata,
+    Location, TitleSlot,
 };
 
 use super::{Error, Profile, content, pointer, projection::inlines, unsupported};
@@ -52,9 +52,7 @@ pub(super) fn location_property(
     Ok(())
 }
 
-pub(super) fn label<'a, 'doc>(
-    value: &'a BlockMetadata<'doc>,
-) -> Option<&'a ContentAttribute<'doc>> {
+pub(super) fn label<'a, 'doc>(value: &'a BlockMetadata<'doc>) -> Option<&'a Content<'doc>> {
     value.reftext.as_ref().or_else(|| {
         value
             .anchors
@@ -69,7 +67,7 @@ pub(super) fn anchor<'a, 'doc>(value: &'a BlockMetadata<'doc>) -> Option<&'a Anc
 
 pub(super) fn title(
     node: &mut Map<String, Value>,
-    value: &Title<'_>,
+    value: &TitleSlot<'_>,
     path: &str,
     profile: Profile,
 ) -> Result<(), Error> {
@@ -358,7 +356,7 @@ mod tests {
     use super::{Error, Profile, check};
     use crate::{
         BlockMetadata, DocumentAttribute, DocumentAttributeAssignment, Location,
-        grammar::BlockAttributeMode, model::content_attribute::PendingContentAttribute,
+        grammar::BlockAttributeMode, model::content::PendingContentAttribute,
     };
 
     #[test]

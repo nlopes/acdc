@@ -1,6 +1,6 @@
 use std::{array, iter::FusedIterator, option, slice};
 
-use crate::{Anchor, BlockMetadata, ContentAttribute, IndexTermRelationship, InlineNode};
+use crate::{Anchor, BlockMetadata, Content, IndexTermRelationship};
 
 use super::{AnchorRef, BlockKind, ContentRef, InlineKind, InlineRef, StructuralRef};
 
@@ -218,20 +218,20 @@ impl<'doc> InlineRef<'doc> {
             InlineKind::Anchor(node) => node.field_iter(),
             InlineKind::Button(node) => Fields::one(owner, ButtonLabel, Some(node.label())),
             InlineKind::KeyboardShortcut(node) => Fields {
-                tail: Tail::Attributes(KeyboardKey, node.node.keys.iter()),
+                tail: Tail::Values(KeyboardKey, node.node.keys.iter()),
                 ..Fields::empty(owner)
             },
             InlineKind::MenuPath(node) => Fields {
-                tail: Tail::Attributes(MenuItem, node.node.items.iter()),
+                tail: Tail::Values(MenuItem, node.node.items.iter()),
                 ..Fields::one(owner, MenuTarget, Some(node.target()))
             },
             InlineKind::IndexTerm(node) => {
                 let (see, tail) = match node.node.relationship.as_ref() {
                     Some(IndexTermRelationship::See { target }) => {
-                        (Some(ContentRef::new(target)), Tail::Empty)
+                        (Some(ContentRef::new(target.as_inlines())), Tail::Empty)
                     }
                     Some(IndexTermRelationship::SeeAlso { targets }) => {
-                        (None, Tail::Nodes(IndexSeeAlso, targets.iter()))
+                        (None, Tail::Values(IndexSeeAlso, targets.iter()))
                     }
                     None => (None, Tail::Empty),
                 };
@@ -357,8 +357,7 @@ impl<'doc> Fields<'doc> {
 #[derive(Debug)]
 enum Tail<'doc> {
     Empty,
-    Attributes(ContentRole, slice::Iter<'doc, ContentAttribute<'doc>>),
-    Nodes(ContentRole, slice::Iter<'doc, Vec<InlineNode<'doc>>>),
+    Values(ContentRole, slice::Iter<'doc, Content<'doc>>),
     Anchors(
         std::iter::Chain<option::IntoIter<&'doc Anchor<'doc>>, slice::Iter<'doc, Anchor<'doc>>>,
     ),
@@ -385,8 +384,7 @@ impl<'doc> Iterator for Fields<'doc> {
         }
         let (role, content) = match &mut self.tail {
             Tail::Empty => return None,
-            Tail::Attributes(role, values) => (*role, ContentRef::from(values.next()?)),
-            Tail::Nodes(role, values) => (*role, ContentRef::new(values.next()?)),
+            Tail::Values(role, values) => (*role, ContentRef::from(values.next()?)),
             Tail::Anchors(anchors) => {
                 return anchors.find_map(|anchor| AnchorRef::from(anchor).field_iter().next());
             }

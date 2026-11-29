@@ -20,7 +20,7 @@ fn attribute_only_link_role_is_not_display_text() -> TestResult {
         "link:https://example.com[role=include]",
         &Options::default(),
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::Link(link)] = parsed_inlines.as_slice() else {
         return Err(unexpected(
             "expected one link macro",
@@ -34,7 +34,7 @@ fn attribute_only_link_role_is_not_display_text() -> TestResult {
             .to_string(),
         "https://example.com"
     );
-    assert_eq!(link.clone().take_text(), []);
+    assert!(link.clone().take_text().is_empty());
     assert_eq!(link.clone_attributes().iter().count(), 0);
     assert_eq!(
         link.clone_metadata()
@@ -50,7 +50,7 @@ fn attribute_only_link_role_is_not_display_text() -> TestResult {
 #[test]
 fn attribute_only_url_role_is_not_display_text() -> TestResult {
     let parsed = parse_inline("https://example.com[role=include]", &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::UrlMacro(url)] = parsed_inlines.as_slice() else {
         return Err(unexpected(
             "expected one URL macro",
@@ -64,7 +64,7 @@ fn attribute_only_url_role_is_not_display_text() -> TestResult {
             .to_string(),
         "https://example.com"
     );
-    assert_eq!(url.clone().take_text(), []);
+    assert!(url.clone().take_text().is_empty());
     assert_eq!(url.clone_attributes().iter().count(), 0);
     assert_eq!(
         url.clone_metadata().roles.into_tokens().unwrap_or_default(),
@@ -77,7 +77,7 @@ fn attribute_only_url_role_is_not_display_text() -> TestResult {
 #[test]
 fn attribute_like_mailto_content_remains_display_text() -> TestResult {
     let parsed = parse_inline("mailto:joe@example.com[role=include]", &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::Mailto(mailto)] = parsed_inlines.as_slice() else {
         return Err(unexpected(
             "expected one mailto macro",
@@ -91,7 +91,7 @@ fn attribute_like_mailto_content_remains_display_text() -> TestResult {
             .to_string(),
         "mailto:joe@example.com"
     );
-    assert_plain_text(&mailto.clone().take_text(), "role=include")?;
+    assert_plain_text(&mailto.clone().take_text().into_inlines(), "role=include")?;
     assert!(mailto.clone_attributes().is_empty());
 
     Ok(())
@@ -103,7 +103,7 @@ fn quoted_named_attribute_syntax_remains_link_text() -> TestResult {
         "link:https://example.com[\"role=include\"]",
         &Options::default(),
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::Link(link)] = parsed_inlines.as_slice() else {
         return Err(unexpected(
             "expected one link macro",
@@ -111,7 +111,7 @@ fn quoted_named_attribute_syntax_remains_link_text() -> TestResult {
         ));
     };
 
-    assert_plain_text(&link.clone().take_text(), "role=include")?;
+    assert_plain_text(&link.clone().take_text().into_inlines(), "role=include")?;
     assert!(link.clone_attributes().is_empty());
 
     Ok(())
@@ -123,7 +123,7 @@ fn positional_value_without_named_attribute_remains_link_text() -> TestResult {
         "link:https://example.com[Example,positional-id]",
         &Options::default(),
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::Link(link)] = parsed_inlines.as_slice() else {
         return Err(unexpected(
             "expected one link macro",
@@ -131,7 +131,10 @@ fn positional_value_without_named_attribute_remains_link_text() -> TestResult {
         ));
     };
 
-    assert_plain_text(&link.clone().take_text(), "Example,positional-id")?;
+    assert_plain_text(
+        &link.clone().take_text().into_inlines(),
+        "Example,positional-id",
+    )?;
     assert!(link.clone_attributes().is_empty());
 
     Ok(())
@@ -143,7 +146,7 @@ fn link_with_text_and_attributes_parses_both() -> TestResult {
         "link:https://example.com[Example,role=external,window=_blank]",
         &Options::default(),
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::Link(link)] = parsed_inlines.as_slice() else {
         return Err(unexpected(
             "expected one link macro",
@@ -157,7 +160,7 @@ fn link_with_text_and_attributes_parses_both() -> TestResult {
             .to_string(),
         "https://example.com"
     );
-    assert_plain_text(&link.clone().take_text(), "Example")?;
+    assert_plain_text(&link.clone().take_text().into_inlines(), "Example")?;
     assert_eq!(link.clone_attributes().iter().count(), 1);
     assert_eq!(
         link.clone_metadata()
@@ -180,7 +183,7 @@ fn url_with_text_and_attributes_parses_both() -> TestResult {
         "https://example.com[Example,role=external,window=_blank]",
         &Options::default(),
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::UrlMacro(url)] = parsed_inlines.as_slice() else {
         return Err(unexpected(
             "expected one URL macro",
@@ -194,7 +197,7 @@ fn url_with_text_and_attributes_parses_both() -> TestResult {
             .to_string(),
         "https://example.com"
     );
-    assert_plain_text(&url.clone().take_text(), "Example")?;
+    assert_plain_text(&url.clone().take_text().into_inlines(), "Example")?;
     assert_eq!(url.clone_attributes().iter().count(), 1);
     assert_eq!(
         url.clone_metadata().roles.into_tokens().unwrap_or_default(),
@@ -214,7 +217,7 @@ fn mailto_with_text_and_attributes_parses_both() -> TestResult {
         "mailto:joe@example.com[Joe,role=include]",
         &Options::default(),
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [InlineNode::Mailto(mailto)] = parsed_inlines.as_slice() else {
         return Err(unexpected(
             "expected one mailto macro",
@@ -228,7 +231,7 @@ fn mailto_with_text_and_attributes_parses_both() -> TestResult {
             .to_string(),
         "mailto:joe@example.com"
     );
-    assert_plain_text(&mailto.clone().take_text(), "Joe")?;
+    assert_plain_text(&mailto.clone().take_text().into_inlines(), "Joe")?;
     assert_eq!(mailto.clone_attributes().iter().count(), 0);
     assert_eq!(
         mailto

@@ -5,8 +5,8 @@ use acdc_parser::{
     AdmonitionVariant, ColumnStyle, CompatibilityMode, Location, Options, SectionKind,
     ast::BlockRef,
     edit::{
-        Admonition, Block, ColumnFormat, Example, Open, Quote, Section, Sidebar, Table, TableRow,
-        Title,
+        Admonition, Block, ColumnFormat, Content, Example, Open, Quote, Section, Sidebar, Table,
+        TableRow,
     },
     parse,
 };
@@ -22,7 +22,7 @@ fn assert_detection(blocks: &[Block<'_>], expected: bool) {
 }
 
 fn index_section() -> Result<Block<'static>, Error> {
-    let mut section = Section::new(Title::default(), 1, Vec::new(), Location::default());
+    let mut section = Section::new(Content::default(), 1, Vec::new(), Location::default());
     let mut metadata = section.take_metadata();
     metadata.style = SectionKind::Index.as_style();
     section.set_metadata(metadata)?;
@@ -128,7 +128,7 @@ fn index_detection_preserves_constructed_compound_and_list_boundaries() -> Resul
         true,
     );
     let mut section = Section::new(
-        Title::default(),
+        Content::default(),
         1,
         vec![index_section()?],
         Location::default(),
@@ -284,7 +284,7 @@ fn typed_index_detection_accepts_short_lived_and_single_pass_inputs() -> Result<
     }
     let blocks = [
         Block::Section(Section::new(
-            Title::default(),
+            Content::default(),
             1,
             Vec::new(),
             Location::default(),

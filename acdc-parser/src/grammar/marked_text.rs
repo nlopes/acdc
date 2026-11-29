@@ -15,8 +15,8 @@ pub(super) trait MarkedText<'a>: Sized {
     /// Get an immutable reference to the location
     fn location(&self) -> &Location;
 
-    /// Get an immutable reference to the content.
-    fn content(&self) -> &Self::Content;
+    /// The node's inline content.
+    fn content(&self) -> &[InlineNode<'a>];
 
     /// Get a mutable reference to the location
     fn location_mut(&mut self) -> &mut Location;
@@ -72,8 +72,8 @@ impl<'a> MarkedText<'a> for crate::Formatted<'a> {
         &self.location
     }
 
-    fn content(&self) -> &Self::Content {
-        &self.content
+    fn content(&self) -> &[InlineNode<'a>] {
+        self.content.as_inlines()
     }
 
     fn location_mut(&mut self) -> &mut Location {
@@ -81,7 +81,7 @@ impl<'a> MarkedText<'a> for crate::Formatted<'a> {
     }
 
     fn content_mut(&mut self) -> &mut Self::Content {
-        &mut self.content
+        self.content.inlines_mut()
     }
 }
 

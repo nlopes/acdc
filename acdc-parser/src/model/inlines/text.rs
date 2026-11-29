@@ -3,9 +3,10 @@ use serde::{
     ser::{SerializeMap, Serializer},
 };
 
-use crate::{ElementId, Location, Role, Substitution};
+use crate::{ElementId, Location, Substitution};
 
 use super::InlineNode;
+use crate::model::Content;
 
 /// The form of an inline formatting element (how it was expressed in the source)
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -80,10 +81,10 @@ impl FormatKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Formatted<'a> {
     pub(crate) kind: FormatKind,
-    pub(crate) role: Option<Role<'a>>,
+    pub(crate) role: Option<&'a str>,
     pub(crate) id: Option<ElementId<'a>>,
     pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
+    pub(crate) content: Content<'a>,
     pub(crate) location: Location,
 }
 
@@ -93,9 +94,10 @@ impl<'a> Formatted<'a> {
     pub fn new(
         kind: FormatKind,
         form: FormattingForm,
-        content: Vec<InlineNode<'a>>,
+        content: impl Into<Content<'a>>,
         location: Location,
     ) -> Self {
+        let content = content.into();
         Self {
             kind,
             role: None,
@@ -118,12 +120,13 @@ impl<'a> Formatted<'a> {
     }
 
     /// Replace prepared content without updating document registrations.
-    pub fn replace_content(&mut self, content: Vec<InlineNode<'a>>) -> Vec<InlineNode<'a>> {
+    pub fn replace_content(&mut self, content: impl Into<Content<'a>>) -> Content<'a> {
+        let content = content.into();
         std::mem::replace(&mut self.content, content)
     }
 
     /// Transfer direct inline content, leaving the span empty.
-    pub fn take_content(&mut self) -> Vec<InlineNode<'a>> {
+    pub fn take_content(&mut self) -> Content<'a> {
         std::mem::take(&mut self.content)
     }
 
@@ -133,7 +136,7 @@ impl<'a> Formatted<'a> {
     }
 
     /// Replace retained role text, distinguishing absence from an empty value.
-    pub fn replace_role(&mut self, role: Option<Role<'a>>) -> Option<Role<'a>> {
+    pub fn replace_role(&mut self, role: Option<&'a str>) -> Option<&'a str> {
         std::mem::replace(&mut self.role, role)
     }
 

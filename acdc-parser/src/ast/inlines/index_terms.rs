@@ -19,7 +19,7 @@ impl<'doc> From<&'doc IndexTermRelationship<'doc>> for IndexTermRelationshipRef<
     fn from(relationship: &'doc IndexTermRelationship<'doc>) -> Self {
         match relationship {
             IndexTermRelationship::See { target } => Self::See {
-                target: ContentRef::new(target),
+                target: ContentRef::new(target.as_inlines()),
             },
             IndexTermRelationship::SeeAlso { targets } => Self::SeeAlso {
                 targets: ContentListRef::new(targets),

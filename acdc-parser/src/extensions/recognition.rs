@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use crate::{
     AttributeValue, Block, BlockMetadata, DocumentAttributes, ElementAttributes, Error, Location,
-    Substitution, Title, apply_attribute_substitutions, grammar::ParserState,
+    Substitution, TitleSlot, apply_attribute_substitutions, grammar::ParserState,
 };
 
 use super::{ExtensionBlock, MacroInvocation, MacroTarget};
@@ -13,7 +13,7 @@ pub(crate) fn recognize<'a>(
     target: &'a str,
     arguments: &'a str,
     metadata: BlockMetadata<'a>,
-    title: Title<'a>,
+    title: TitleSlot<'a>,
     location: Location,
 ) -> Result<Block<'a>, Error> {
     let (processor, descriptor) = state

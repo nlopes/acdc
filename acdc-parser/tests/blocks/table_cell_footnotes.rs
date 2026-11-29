@@ -26,7 +26,7 @@ fn catalog<'a>(
 }
 
 fn catalog_values(doc: DocumentRef<'_>) -> Vec<Vec<serde_json::Value>> {
-    cells(doc).into_iter().map(|cell| cell.footnotes().map(|note| serde_json::json!({"id": note.id(), "number": note.number(), "content": acdc_parser::edit::ContentAttribute::from(note.content()), "location": Location::from(note.location())})).collect::<Vec<_>>()).collect::<Vec<_>>()
+    cells(doc).into_iter().map(|cell| cell.footnotes().map(|note| serde_json::json!({"id": note.id(), "number": note.number(), "content": acdc_parser::edit::Content::from(note.content()), "location": Location::from(note.location())})).collect::<Vec<_>>()).collect::<Vec<_>>()
 }
 
 fn table(values: &[&str]) -> String {
@@ -225,9 +225,8 @@ fn prepared_cell_repair_uses_local_catalogs_and_one_number_sequence(
     }) {
         assert_eq!(catalog(owner.footnotes()), [(Some("same"), number)]);
         let definition = owner.footnotes().next().ok_or("definition")?;
-        let content = serde_json::to_string(&acdc_parser::edit::ContentAttribute::from(
-            definition.content(),
-        ))?;
+        let content =
+            serde_json::to_string(&acdc_parser::edit::Content::from(definition.content()))?;
         assert!(content.contains(body));
     }
     let before = serde_json::to_value(DocumentRef::from(&edited))?;
@@ -320,9 +319,7 @@ fn derived_reference_titles_keep_the_source_owners_number_binding(
 fn nested_document_labels_rebind_each_footnote_once() -> Result<(), Error> {
     use acdc_parser::{
         ast::InlineKind,
-        edit::{
-            Block, ContentAttribute, CrossReference, Document, Footnote, InlineNode, Paragraph,
-        },
+        edit::{Block, Content, CrossReference, Document, Footnote, InlineNode, Paragraph},
     };
     let source = format!(
         "= Notes\n\nfootnote:same[Outer.]\n\n{}",
@@ -330,13 +327,13 @@ fn nested_document_labels_rebind_each_footnote_once() -> Result<(), Error> {
     );
     let parsed = parse(&source, &Options::default())?;
     let mut inner = CrossReference::new("", Location::default());
-    inner.set_document_reftext(Some(ContentAttribute::new(vec![InlineNode::Footnote(
+    inner.set_document_reftext(Some(Content::new(vec![InlineNode::Footnote(
         Footnote::reference(Some("same"), 1, Location::default()),
     )])));
     let mut outer = CrossReference::new("", Location::default());
-    outer.set_document_reftext(Some(ContentAttribute::new(vec![
-        InlineNode::CrossReference(Box::new(inner)),
-    ])));
+    outer.set_document_reftext(Some(Content::new(vec![InlineNode::CrossReference(
+        Box::new(inner),
+    )])));
     let mut edited = Document::from(parsed.document());
     let mut blocks = edited.take_blocks();
     let outer_note = blocks.next().ok_or("outer note")?;

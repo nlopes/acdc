@@ -7,7 +7,7 @@ use acdc_converters_core::{
 use acdc_parser::{
     CompatibilityMode, Options,
     ast::{BlockKind, BlockRef, ContentRef, DocumentRef, HeaderRef},
-    edit::{Block, Document, Header},
+    edit::{Block, Content, Document, Header},
     parse,
 };
 
@@ -312,7 +312,9 @@ fn attribute_only_preambles_remain_unwrapped_after_owner_edits() -> Result<(), E
     let mut document = Document::default();
     let mut header = parsed_document.take_header().ok_or("header")?;
     let location = acdc_parser::Location::from(HeaderRef::from(&header).location());
-    document.set_header(Some(Header::new(header.take_title(), location)));
+    let mut rebuilt = Header::new(Content::default(), location);
+    rebuilt.set_title(header.take_title());
+    document.set_header(Some(rebuilt));
     document.set_attributes(parsed_document.take_attributes());
     document.set_blocks(
         parsed_document

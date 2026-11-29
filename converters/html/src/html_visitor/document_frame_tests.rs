@@ -6,7 +6,7 @@ use acdc_converters_core::{
 };
 use acdc_parser::{
     Location, Options,
-    edit::{Document, Header},
+    edit::{Content, Document, Header},
     parse,
 };
 
@@ -29,10 +29,10 @@ fn frame_preserves_document_converter_and_replay_snapshots_after_owner_edits()
         for (explicit, expected_id) in [(false, "last"), (true, "first")] {
             let mut document = Document::default();
             let mut original = Header::from(parsed.document().header().ok_or("expected a header")?);
-            document.set_header(Some(
-                Header::new(original.take_title(), Location::default())
-                    .with_metadata(original.take_metadata())?,
-            ));
+            let mut header = Header::new(Content::default(), Location::default())
+                .with_metadata(original.take_metadata())?;
+            header.set_title(original.take_title());
+            document.set_header(Some(header));
             document.set_attributes(acdc_parser::DocumentAttributes::from(
                 parsed.document().attributes(),
             ));

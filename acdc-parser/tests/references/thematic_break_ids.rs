@@ -1,7 +1,7 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options, WarningKind,
     ast::{AnchorRef, BlockRef, ContentRef, DocumentRef, InlineKind, ReferenceTargetRef},
-    edit::{Anchor, Block, ContentAttribute, Document, Plain, ThematicBreak},
+    edit::{Anchor, Block, Content, Document, Plain, ThematicBreak},
     parse,
 };
 
@@ -174,7 +174,7 @@ fn prepared_selection_does_not_invent_registration_or_source_locations() -> Resu
     let mut rule = ThematicBreak::new(Location::default());
     rule.set_anchors([
         Anchor::new("first", Location::default()),
-        Anchor::new("second", Location::default()).with_reftext(Some(ContentAttribute::new(vec![
+        Anchor::new("second", Location::default()).with_reftext(Some(Content::new(vec![
             acdc_parser::edit::InlineNode::Plain(Plain::new("Selected", Location::default())),
         ]))),
     ]);

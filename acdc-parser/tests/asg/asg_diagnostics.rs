@@ -3,7 +3,7 @@
 
 use acdc_parser::{
     Location, asg,
-    edit::{Block, Document, Header, Paragraph, Title},
+    edit::{Block, Content, Document, Header, Paragraph},
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -11,7 +11,9 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 #[test]
 fn absent_header_title_reports_the_required_property() {
     let mut document = Document::default();
-    document.set_header(Some(Header::new(Title::default(), Location::default())));
+    let mut header = Header::new(Content::default(), Location::default());
+    header.set_title(None);
+    document.set_header(Some(header));
     assert!(
         matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..}) if path == "/header/title")
     );

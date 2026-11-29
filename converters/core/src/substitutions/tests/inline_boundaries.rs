@@ -23,8 +23,7 @@ fn sibling_context_preserves_invisible_nodes_and_formatting_barriers() -> Result
     ] {
         let literal = format!("pass:c,q,m[{}]", source.replace(']', r"\]"));
         let parsed = parse_inline(&literal, &Options::default())?;
-        let parsed_inlines =
-            acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
         // Exercise the boundary helper before replacements consume the source.
         // The explicit profile retains markup structure without replacing dashes.
         let nodes = parsed_inlines

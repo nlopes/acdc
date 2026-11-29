@@ -176,7 +176,7 @@ fn rebuilt_shared_definition_keeps_one_catalog_and_repairs_atomically(
     let item = groups.first_mut().ok_or("group")?;
     let mut definition = item.take_definition().ok_or("definition")?;
     definition.push_block(Block::Section(acdc_parser::edit::Section::new(
-        acdc_parser::edit::Title::new(Vec::new()),
+        acdc_parser::edit::Content::default(),
         1,
         Vec::new(),
         acdc_parser::Location::default(),

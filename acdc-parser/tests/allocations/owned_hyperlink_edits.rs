@@ -9,8 +9,8 @@ use acdc_parser::{
         SourceKind, UrlMacroRef,
     },
     edit::{
-        Autolink, ContentAttribute, ElementId, InlineMetadata, InlineNode, Link, Mailto, Plain,
-        Source, UrlMacro,
+        Autolink, Content, ElementId, InlineMetadata, InlineNode, Link, Mailto, Plain, Source,
+        UrlMacro,
     },
     parse,
 };
@@ -50,7 +50,7 @@ fn hyperlink_labels_transfer_prepared_buffers_without_parsing_or_registration() 
                 link.push_inline(plain("tail"));
                 let taken = link.take_text();
                 assert!($read::from(&link).text().is_empty());
-                (old, taken)
+                (old.into_inlines(), taken.into_inlines())
             };
             assert_eq!(old.as_ptr(), original_pointer);
             assert_eq!(taken.as_ptr(), next_pointer);
@@ -71,14 +71,14 @@ fn hyperlink_tooltips_keep_absence_empty_presence_and_original_source_lifetimes(
             let taken = {
                 let mut link = $owner::new(Source::Name("target"), Location::default());
                 assert!($read::from(&link).tooltip().is_none());
-                link.set_tooltip(Some(ContentAttribute::default()));
+                link.set_tooltip(Some(Content::default()));
                 assert!(
                     $read::from(&link)
                         .tooltip()
                         .is_some_and(ContentRef::is_empty)
                 );
-                assert_eq!(link.take_tooltip(), Some(ContentAttribute::default()));
-                link.set_tooltip(Some(ContentAttribute::new(nodes)));
+                assert_eq!(link.take_tooltip(), Some(Content::default()));
+                link.set_tooltip(Some(Content::new(nodes)));
                 link.take_tooltip().ok_or("tooltip")?.into_inlines()
             };
             assert_eq!(taken.as_ptr(), pointer);
@@ -94,7 +94,7 @@ fn hyperlink_scalar_replacement_rejects_reserved_aliases_atomically() -> Result<
         ($owner:ident, $read:ident, $variant:ident) => {
             let mut link = $owner::new(Source::Name("target"), Location::default());
             link.replace_text(vec![plain("Label")]);
-            link.set_tooltip(Some(ContentAttribute::default()));
+            link.set_tooltip(Some(Content::default()));
             link.replace_options(vec!["first", "first", ""]);
             let mut metadata = InlineMetadata::default();
             metadata.id = Some(ElementId::new("id", Location::default()));

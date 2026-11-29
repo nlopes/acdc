@@ -7,7 +7,7 @@ mod description;
 use crate::{
     Block, BlockMetadata, CalloutList, CalloutListItem, CalloutMarker, DescriptionList,
     DescriptionListDefinition, DescriptionListItem, DescriptionListTerm, Error, InlineNode,
-    ListItem, ListItemCheckedStatus, Location, OrderedList, Title, UnorderedList, Warning,
+    ListItem, ListItemCheckedStatus, Location, OrderedList, TitleSlot, UnorderedList, Warning,
     WarningKind,
     grammar::{ParserState, helpers::BlockParsingMetadata},
     model::ListLevel,
@@ -97,7 +97,7 @@ pub(super) fn build_ordinary_list<'a>(
     let title = if layout.has_own_metadata {
         metadata.title.clone()
     } else {
-        Title::default()
+        TitleSlot::default()
     };
     let metadata = if layout.has_own_metadata {
         metadata.metadata.clone()
@@ -209,7 +209,7 @@ impl<'a> CalloutItemHead<'a> {
         Ok((
             CalloutListItem {
                 callout,
-                principal,
+                principal: principal.into(),
                 blocks: super::metadata::order_block_prefix_events(blocks),
                 location: state.create_location(self.start + offset, end + offset),
             },
@@ -304,7 +304,7 @@ impl<'a> DescriptionItemSource<'a> {
         let delimiter_location = state.create_block_location(delim_start, delim_end, offset);
         let term = DescriptionListTerm {
             anchors: Vec::new(),
-            content: term,
+            content: term.into(),
             delimiter,
             delimiter_location: Some(delimiter_location),
             location: state.create_block_location(term_start, delim_end, offset),
@@ -327,7 +327,7 @@ impl<'a> DescriptionItemSource<'a> {
                 location
             };
             Some(DescriptionListDefinition {
-                principal,
+                principal: principal.map(Into::into),
                 blocks,
                 location,
             })
@@ -387,7 +387,7 @@ impl<'a> ListItemHead<'a> {
         };
         Ok((
             ListItem {
-                principal,
+                principal: principal.into(),
                 blocks: super::metadata::order_block_prefix_events(blocks),
                 level,
                 marker: self.marker,
@@ -652,7 +652,7 @@ fn nest_description_list_items<'input>(
             definition
                 .blocks
                 .push(Block::DescriptionList(DescriptionList {
-                    title: Title::default(),
+                    title: TitleSlot::default(),
                     metadata: BlockMetadata::default(),
                     items: children,
                     location,

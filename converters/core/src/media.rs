@@ -4,7 +4,7 @@ use std::{borrow::Cow, path::Path};
 
 use acdc_parser::{
     ast::{AttributeValueRef, AttributesRef, ContentRef, SourceRef},
-    edit::{ContentAttribute, Source},
+    edit::{Content, Source},
 };
 use relative_path::RelativePath;
 
@@ -94,7 +94,7 @@ pub fn resolve_target(target: &str, attributes: &TraversalContext<'_>) -> String
 
 /// Use explicit alternative text, including an empty value, or the filename.
 #[must_use]
-pub fn image_alt<'a>(source: &Source<'_>, alt: Option<&ContentAttribute<'_>>) -> Cow<'a, str> {
+pub fn image_alt<'a>(source: &Source<'_>, alt: Option<&Content<'_>>) -> Cow<'a, str> {
     Cow::Owned(image_alt_from_content(
         source.into(),
         alt.map(ContentRef::from),

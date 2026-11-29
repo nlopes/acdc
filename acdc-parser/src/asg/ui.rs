@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use crate::{ContentAttribute, InlineNode};
+use crate::{Content, InlineNode};
 
 use super::{
     Error, pointer,
@@ -78,11 +78,7 @@ pub(super) fn project(
     ]))
 }
 
-fn labels(
-    values: &[ContentAttribute<'_>],
-    path: &str,
-    settings: InlineContext,
-) -> Result<Value, Error> {
+fn labels(values: &[Content<'_>], path: &str, settings: InlineContext) -> Result<Value, Error> {
     values
         .iter()
         .enumerate()

@@ -184,28 +184,28 @@ pub(crate) use error::{CaptionRepairError, ReferenceRepairError};
 pub use error::{Error, SourceLocation};
 pub use grammar::parse_inline_formatting;
 pub use model::{
-    AdmonitionForm, AdmonitionVariant, AttributeName, AttributeValue, CalloutMarkerKind,
-    CaptionKind, CharacterReferenceKind, ColumnStyle, ColumnWidth, CommentKind,
-    DocumentAttributeAssignment, DocumentAttributeValue, DocumentAttributes, ElementAttributes,
-    FormatKind, FormattingForm, HEADER, HorizontalAlignment, ICON_SIZES, ListItemCheckedStatus,
-    Location, MAX_SECTION_LEVELS, MAX_TOC_LEVELS, NORMAL, PassthroughKind, Position, SectionKind,
-    StemNotation, Substitution, SubstitutionOp, SubstitutionSpec, SymbolKind, TableFrame,
-    TableGrid, TablePresentation, TableStripes, UNNUMBERED_SECTION_STYLES, VERBATIM,
-    VerticalAlignment, XrefCaptionLabel, XrefSignifier, XrefStyle, apply_attribute_substitutions,
+    AdmonitionForm, AdmonitionVariant, AttributeValue, CalloutMarkerKind, CaptionKind,
+    CharacterReferenceKind, ColumnStyle, ColumnWidth, CommentKind, DocumentAttributeAssignment,
+    DocumentAttributeValue, DocumentAttributes, ElementAttributes, FormatKind, FormattingForm,
+    HEADER, HorizontalAlignment, ICON_SIZES, ListItemCheckedStatus, Location, MAX_SECTION_LEVELS,
+    MAX_TOC_LEVELS, NORMAL, PassthroughKind, Position, SectionKind, StemNotation, Substitution,
+    SubstitutionOp, SubstitutionSpec, SymbolKind, TableFrame, TableGrid, TablePresentation,
+    TableStripes, UNNUMBERED_SECTION_STYLES, VERBATIM, VerticalAlignment, XrefCaptionLabel,
+    XrefSignifier, XrefStyle, apply_attribute_substitutions,
 };
 // Owned tree types are public through `edit`; internal code uses them from the root.
 pub(crate) use model::{
-    Admonition, Anchor, Attribution, Audio, Author, Autolink, Block, BlockMetadata, Button,
-    CalloutList, CalloutListItem, CalloutMarker, Caption, CharacterReference, CiteTitle,
-    ColumnFormat, Comment, ContentAttribute, CrossReference, DelimitedComment, DescriptionList,
-    DescriptionListDefinition, DescriptionListItem, DescriptionListTerm, DiscreteHeading, Document,
-    DocumentAttribute, ElementId, Example, Footnote, FootnoteDefinition, Formatted, Header, Icon,
-    Image, IndexTerm, IndexTermKind, IndexTermRelationship, InlineImage, InlineMetadata,
-    InlineNode, InlinePassthrough, KeyboardShortcut, LineBreak, Link, ListItem, Listing, Literal,
-    Mailto, MenuPath, Open, OrderedList, PageBreak, Paragraph, Passthrough, Plain, Quote, Raw,
-    ReferenceTarget, ReservedAttribute, Role, Section, Sidebar, Source, StandaloneCurvedApostrophe,
-    Stem, StemBlock, Subtitle, Symbol, Table, TableCell, TableOfContents, TableRow, ThematicBreak,
-    Title, TocEntry, TokenAssignment, UnorderedList, UrlMacro, Verbatim, Verse, Video,
+    Admonition, Anchor, Audio, Author, Autolink, Block, BlockMetadata, Button, CalloutList,
+    CalloutListItem, CalloutMarker, Caption, CharacterReference, ColumnFormat, Comment, Content,
+    CrossReference, DelimitedComment, DescriptionList, DescriptionListDefinition,
+    DescriptionListItem, DescriptionListTerm, DiscreteHeading, Document, DocumentAttribute,
+    ElementId, Example, Footnote, FootnoteDefinition, Formatted, Header, Icon, Image, IndexTerm,
+    IndexTermKind, IndexTermRelationship, InlineImage, InlineMetadata, InlineNode,
+    InlinePassthrough, KeyboardShortcut, LineBreak, Link, ListItem, Listing, Literal, Mailto,
+    MenuPath, Open, OrderedList, PageBreak, Paragraph, Passthrough, Plain, Quote, Raw,
+    ReferenceTarget, ReservedAttribute, Section, Sidebar, Source, StandaloneCurvedApostrophe, Stem,
+    StemBlock, Symbol, Table, TableCell, TableOfContents, TableRow, ThematicBreak, TitleSlot,
+    TocEntry, TokenAssignment, UnorderedList, UrlMacro, Verbatim, Verse, Video,
 };
 pub use options::{CompatibilityMode, Options, OptionsBuilder, SafeMode};
 pub use parsed::{ConditionalEvaluation, OwnedSource, ParseInlineResult, ParseResult};
@@ -964,7 +964,7 @@ mod tests {
                 parsed.warnings()
             );
             assert!(parsed.document_storage().blocks.iter().any(|block| matches!(
-                block, Block::Paragraph(paragraph) if paragraph.content.iter().any(|inline| matches!(inline,
+                block, Block::Paragraph(paragraph) if paragraph.content.as_inlines().iter().any(|inline| matches!(inline,
                     InlineNode::Plain(text) if text.content == "Body."))
             )));
         }
@@ -1025,7 +1025,7 @@ mod tests {
                 .expect("paragraph");
 
             assert!(matches!(
-                paragraph.content.as_slice(),
+                paragraph.content.as_inlines(),
                 [
                     InlineNode::Plain(_),
                     InlineNode::LineBreak(_),
@@ -1091,7 +1091,11 @@ mod tests {
                 }
             })
             .expect("listing block from the indented include");
-        let loc = inlines.first().expect("listing content inline").location();
+        let loc = inlines
+            .as_inlines()
+            .first()
+            .expect("listing content inline")
+            .location();
 
         assert_eq!(loc.start.line, 1, "origin line");
         assert_eq!(
@@ -1478,10 +1482,16 @@ mod tests {
             let Some(Block::Paragraph(paragraph)) = parsed.document_storage().blocks.first() else {
                 panic!("expected a paragraph");
             };
-            let Some(InlineNode::CrossReference(xref)) = paragraph.content.first() else {
+            let Some(InlineNode::CrossReference(xref)) = paragraph.content.as_inlines().first()
+            else {
                 panic!("expected an xref");
             };
-            let location = xref.text.first().ok_or("expected xref text")?.location();
+            let location = xref
+                .text
+                .as_inlines()
+                .first()
+                .ok_or("expected xref text")?
+                .location();
             assert_eq!(
                 source.get(location.absolute_start..=location.absolute_end),
                 Some(expected)
@@ -1595,13 +1605,13 @@ mod tests {
             panic!("expected main, outer, and inner paragraphs");
         };
         assert!(
-            matches!(&main.content[..], [InlineNode::Plain(text)] if text.content == "Main paragraph.")
+            matches!(main.content.as_inlines(), [InlineNode::Plain(text)] if text.content == "Main paragraph.")
         );
         assert!(
-            matches!(&outer.content[..], [InlineNode::Plain(text)] if text.content == "Outer paragraph.")
+            matches!(outer.content.as_inlines(), [InlineNode::Plain(text)] if text.content == "Outer paragraph.")
         );
         assert!(
-            matches!(&inner.content[..], [InlineNode::Plain(text)] if text.content == "Inner paragraph.")
+            matches!(inner.content.as_inlines(), [InlineNode::Plain(text)] if text.content == "Inner paragraph.")
         );
         // Primary content has no include chain.
         assert!(main.location.start.file.is_none());

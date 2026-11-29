@@ -3,7 +3,7 @@
 use acdc_parser::{
     CaptionKind, Location, Options, asg,
     ast::DocumentRef,
-    edit::{Block, Caption, ContentAttribute, Document, Paragraph, Plain, Title},
+    edit::{Block, Caption, Content, Document, Paragraph, Plain},
     parse,
 };
 use serde_json::{Value, json};
@@ -18,10 +18,10 @@ fn export(document: DocumentRef<'_>) -> Result<Value, asg::Error> {
 fn content_presence_and_caption_variants_do_not_collapse() -> Result<(), Error> {
     let mut document = Document::default();
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    paragraph.set_title(Title::new(Vec::new()));
+    paragraph.set_title(Some(Content::default()));
     let mut metadata = paragraph.take_metadata();
-    metadata.attribution = Some(ContentAttribute::default());
-    metadata.citetitle = Some(ContentAttribute::default());
+    metadata.attribution = Some(Content::default());
+    metadata.citetitle = Some(Content::default());
     for (caption, expected) in [
         (None, None),
         (
@@ -39,7 +39,7 @@ fn content_presence_and_caption_variants_do_not_collapse() -> Result<(), Error> 
             ),
         ),
         (
-            Some(Caption::CustomContent(ContentAttribute::default())),
+            Some(Caption::CustomContent(Content::default())),
             Some(json!({"kind":"custom","prefix":[]})),
         ),
         (
@@ -75,9 +75,9 @@ fn content_presence_and_caption_variants_do_not_collapse() -> Result<(), Error> 
 fn programmatic_literal_content_is_not_parsed_again() -> Result<(), Error> {
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     let mut metadata = paragraph.take_metadata();
-    metadata.attribution = Some(ContentAttribute::new(vec![
-        acdc_parser::edit::InlineNode::Plain(Plain::new("*literal* {name}", Location::default())),
-    ]));
+    metadata.attribution = Some(Content::new(vec![acdc_parser::edit::InlineNode::Plain(
+        Plain::new("*literal* {name}", Location::default()),
+    )]));
     paragraph.set_metadata(metadata)?;
     let mut document = Document::default();
     document.push_block(Block::Paragraph(paragraph));

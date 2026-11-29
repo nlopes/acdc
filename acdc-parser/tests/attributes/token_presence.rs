@@ -227,7 +227,7 @@ fn empty_span_roles_stay_distinct_from_absence_in_asg() -> Result<(), Error> {
         FormattingForm,
         asg::{self, Profile},
         ast::ContentRef,
-        edit::{ContentAttribute, InlineNode},
+        edit::{Content, InlineNode},
     };
 
     let mut span = Formatted::new(
@@ -237,7 +237,7 @@ fn empty_span_roles_stay_distinct_from_absence_in_asg() -> Result<(), Error> {
         Location::default(),
     );
     span.replace_role(Some(""));
-    let content = ContentAttribute::new(vec![InlineNode::Formatted(span)]);
+    let content = Content::new(vec![InlineNode::Formatted(span)]);
     let value = asg::export_inlines_with_profile(ContentRef::from(&content), Profile::Acdc)?;
     assert_eq!(
         value.pointer("/0/metadata/roles"),
@@ -255,14 +255,14 @@ fn asg_rejects_empty_passthrough_roles_without_a_mapping() {
     use acdc_parser::{
         asg::{self, Profile},
         ast::ContentRef,
-        edit::{ContentAttribute, InlineNode, Raw},
+        edit::{Content, InlineNode, Raw},
     };
 
     let mut raw = Raw::new("text", Vec::new(), Location::default());
     let mut metadata = InlineMetadata::default();
     metadata.roles = Vec::new().into();
     raw.set_metadata(Some(metadata));
-    let content = ContentAttribute::new(vec![InlineNode::Raw(raw)]);
+    let content = Content::new(vec![InlineNode::Raw(raw)]);
     for profile in [Profile::Upstream, Profile::Acdc] {
         assert!(
             matches!(asg::export_inlines_with_profile(ContentRef::from(&content), profile), Err(asg::Error::Unsupported { path, .. }) if path == "/0/metadata/roles")

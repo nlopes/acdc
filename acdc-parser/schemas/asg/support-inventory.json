@@ -399,19 +399,6 @@
       },
       "strict_export_group": "pending-content"
     },
-    "src/model/attributes.rs::AttributeName": {
-      "shape": {
-        "kind": "alias",
-        "fields": [],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "candidate",
-        "upstream": "#/$defs/blockMetadata/properties/attributes"
-      },
-      "properties": {},
-      "strict_export_group": "block-metadata"
-    },
     "src/model/attributes.rs::AttributeTextFragment": {
       "shape": {
         "kind": "struct",
@@ -781,30 +768,6 @@
       },
       "strict_export_group": "document-values"
     },
-    "src/model/attribution.rs::Attribution": {
-      "shape": {
-        "kind": "alias",
-        "fields": [],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "parsed-caption-attribution-citation-content-has-no"
-      },
-      "properties": {},
-      "strict_export_group": "decorations"
-    },
-    "src/model/attribution.rs::CiteTitle": {
-      "shape": {
-        "kind": "alias",
-        "fields": [],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "parsed-caption-attribution-citation-content-has-no"
-      },
-      "properties": {},
-      "strict_export_group": "decorations"
-    },
     "src/model/caption.rs::Caption": {
       "shape": {
         "kind": "enum",
@@ -954,7 +917,7 @@
       },
       "strict_export_group": "decorations"
     },
-    "src/model/content_attribute.rs::ContentAttribute": {
+    "src/model/content.rs::Content": {
       "shape": {
         "kind": "struct",
         "fields": [
@@ -974,7 +937,7 @@
       },
       "strict_export_group": "core"
     },
-    "src/model/content_attribute.rs::PendingContentAttribute": {
+    "src/model/content.rs::PendingContentAttribute": {
       "shape": {
         "kind": "struct",
         "fields": [
@@ -3622,19 +3585,6 @@
       },
       "strict_export_group": "source-state"
     },
-    "src/model/metadata.rs::Role": {
-      "shape": {
-        "kind": "alias",
-        "fields": [],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "candidate",
-        "upstream": "#/$defs/blockMetadata/properties/roles"
-      },
-      "properties": {},
-      "strict_export_group": "block-metadata"
-    },
     "src/model/mod.rs::Author": {
       "shape": {
         "kind": "struct",
@@ -5614,20 +5564,7 @@
       },
       "strict_export_group": "tables"
     },
-    "src/model/title.rs::Subtitle": {
-      "shape": {
-        "kind": "alias",
-        "fields": [],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "candidate",
-        "upstream": "#/$defs/inlines"
-      },
-      "properties": {},
-      "strict_export_group": "unsupported-owners"
-    },
-    "src/model/title.rs::Title": {
+    "src/model/title.rs::TitleSlot": {
       "shape": {
         "kind": "struct",
         "fields": [

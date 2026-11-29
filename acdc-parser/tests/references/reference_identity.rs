@@ -1,7 +1,7 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options,
     ast::{ReferenceTargetRef, TocEntryRef},
-    edit::{ContentAttribute, ReferenceTarget, Title, TocEntry},
+    edit::{Content, ReferenceTarget, TocEntry},
     parse, parse_file,
 };
 
@@ -36,9 +36,8 @@ fn canonical_target_is_independent_of_lookup_keys_and_retains_source_lifetime() 
 #[test]
 fn reference_titles_have_one_presence_boundary() {
     let mut reference = ReferenceTarget::new("target", Location::default());
-    for legacy in [None, Some(Title::default()), Some(Title::new(Vec::new()))] {
-        let present = legacy.is_some();
-        let prepared = legacy.map(|title| ContentAttribute::new(title.into_inlines()));
+    for prepared in [None, Some(Content::default())] {
+        let present = prepared.is_some();
         reference.set_title(prepared.clone());
         assert_eq!(
             ReferenceTargetRef::from(&reference).title().is_some(),
@@ -69,12 +68,13 @@ fn toc_matching_requires_target_present_title_and_heading_end() -> Result<(), Er
     reference.replace_target(entry.id());
     reference.set_title(None);
     assert!(!ReferenceTargetRef::from(&reference).matches_toc_entry(entry));
-    reference.set_title(entry.title().map(ContentAttribute::from));
+    reference.set_title(entry.title().map(Content::from));
     reference.set_location(Location::default());
     assert!(!ReferenceTargetRef::from(&reference).matches_toc_entry(entry));
-    let absent = TocEntry::new("target", Title::default(), 1, Location::default());
+    let mut absent = TocEntry::new("target", Content::default(), 1, Location::default());
+    absent.set_title(None);
     let mut empty = ReferenceTarget::new("target", Location::default());
-    empty.set_title(Some(ContentAttribute::default()));
+    empty.set_title(Some(Content::default()));
     assert!(!ReferenceTargetRef::from(&empty).matches_toc_entry(TocEntryRef::from(&absent)));
     Ok(())
 }

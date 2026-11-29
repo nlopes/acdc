@@ -118,7 +118,7 @@ fn typed_text_writing_accepts_temporary_inputs_and_appends_to_the_writer() -> Re
 #[test]
 fn typed_catalog_projection_keeps_explicit_empty_labels() -> Result<(), Error> {
     use acdc_converters_core::xref::reference_text;
-    use acdc_parser::{ast::ReferencesRef, edit::ContentAttribute};
+    use acdc_parser::{ast::ReferencesRef, edit::Content};
 
     fn project(references: ReferencesRef<'_>, content: acdc_parser::ast::ContentRef<'_>) -> String {
         InlineTextTransform::default()
@@ -137,7 +137,7 @@ fn typed_catalog_projection_keeps_explicit_empty_labels() -> Result<(), Error> {
     catalog
         .get_mut("target")
         .ok_or("target")?
-        .set_xreflabel(Some(ContentAttribute::new(Vec::new())));
+        .set_xreflabel(Some(Content::new(Vec::new())));
     let references = ReferencesRef::from(&catalog);
     assert!(
         reference_text(references.get("target").ok_or("target")?)

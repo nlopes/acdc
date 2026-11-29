@@ -17,7 +17,10 @@ fn document(
     let mut document = Document::default();
     document.set_footnotes(notes);
     document.push_block(Block::Paragraph(Paragraph::new(
-        occurrences.into_iter().map(InlineNode::Footnote).collect(),
+        occurrences
+            .into_iter()
+            .map(InlineNode::Footnote)
+            .collect::<Vec<_>>(),
         Location::default(),
     )));
     document

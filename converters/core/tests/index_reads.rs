@@ -52,7 +52,7 @@ fn visit_index_terms<E>(
                     | _ => None,
                 };
                 if let Some(children) = children {
-                    walk(&children, transform, offset, visit)?;
+                    walk(&children.into_inlines(), transform, offset, visit)?;
                     continue;
                 }
             }
@@ -73,9 +73,9 @@ fn visit_index_terms<E>(
 fn primary_content<'a>(term: &IndexTerm<'a>) -> Vec<InlineNode<'a>> {
     let mut prepared = term.clone();
     if let IndexTermKind::Flow(term) | IndexTermKind::Concealed { term, .. } =
-        prepared.replace_kind(IndexTermKind::Flow(Vec::new()))
+        prepared.replace_kind(IndexTermKind::Flow(Vec::new().into()))
     {
-        term
+        term.into_inlines()
     } else {
         Vec::new()
     }
@@ -117,8 +117,7 @@ fn discovery_preserves_utf8_offsets_visibility_and_newlines() -> Result<(), Erro
             ),
         ] {
             let parsed = parse_inline(source, &options)?;
-            let parsed_inlines =
-                acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+            let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
             assert_eq!(
                 collect(parsed_inlines.as_slice()),
                 expected
@@ -151,8 +150,7 @@ fn discovery_descends_only_into_the_supported_display_content() -> Result<(), Er
             "footnote:[indexterm:[term]]",
         ] {
             let parsed = parse_inline(source, &options)?;
-            let parsed_inlines =
-                acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+            let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
             assert_eq!(
                 collect(parsed_inlines.as_slice()),
                 [(String::from("term"), 0)],
@@ -170,10 +168,10 @@ fn text(value: &'static str) -> InlineNode<'static> {
 fn term(visible: bool, label: Vec<InlineNode<'static>>) -> IndexTerm<'static> {
     IndexTerm::new(
         if visible {
-            IndexTermKind::Flow(label)
+            IndexTermKind::Flow(label.into())
         } else {
             IndexTermKind::Concealed {
-                term: label,
+                term: label.into(),
                 secondary: None,
                 tertiary: None,
             }
@@ -191,18 +189,18 @@ fn discovery_does_not_register_label_hierarchy_or_relationship_content() {
     let nested = node(term(true, vec![text("Nested")]));
     let mut outer = term(true, vec![nested.clone()]);
     outer.replace_relationship(Some(IndexTermRelationship::See {
-        target: vec![nested.clone()],
+        target: vec![nested.clone()].into(),
     }));
     let mut hidden = IndexTerm::new(
         IndexTermKind::Concealed {
-            term: vec![text("Hidden")],
-            secondary: Some(vec![nested.clone()]),
-            tertiary: Some(vec![nested.clone()]),
+            term: vec![text("Hidden")].into(),
+            secondary: Some(vec![nested.clone()].into()),
+            tertiary: Some(vec![nested.clone()].into()),
         },
         Location::default(),
     );
     hidden.replace_relationship(Some(IndexTermRelationship::SeeAlso {
-        targets: vec![vec![nested]],
+        targets: vec![vec![nested].into()],
     }));
     let nodes = [
         text("é "),
@@ -226,7 +224,7 @@ fn owner_callback_stops_at_the_first_error() -> Result<(), Error> {
         "indexterm:[first] *indexterm:[second]* indexterm:[last]",
         &Options::default(),
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let mut found = Vec::new();
     let result = visit_index_terms(parsed_inlines.as_slice(), &mut |term, offset| {
         found.push((
@@ -250,7 +248,7 @@ fn owner_callback_stops_at_the_first_error() -> Result<(), Error> {
 #[test]
 fn owner_callbacks_keep_the_original_term_references() -> Result<(), Error> {
     let parsed = parse_inline("indexterm:[first] indexterm:[second]", &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let mut expected = parsed_inlines.as_slice().iter().filter_map(|node| {
         if let InlineNode::IndexTerm(term) = node {
             Some(term.as_ref())
@@ -325,8 +323,7 @@ fn discovery_offsets_count_resolved_reference_characters() -> Result<(), Error> 
             r"&#169; indexterm2:[&#65;lpha] \&#169; indexterm:[hidden] *&#x1f600;* indexterm2:[last]",
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
-        let parsed_inlines =
-            acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
         assert_eq!(
             collect(parsed_inlines.as_slice()),
             [

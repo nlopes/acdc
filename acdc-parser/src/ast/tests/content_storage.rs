@@ -1,4 +1,4 @@
-use crate::{Block, ContentAttribute, FormatKind, InlineNode, Options, Title, parse};
+use crate::{Block, Content, FormatKind, InlineNode, Options, TitleSlot, parse};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -15,7 +15,7 @@ fn replacing_a_title_cannot_leave_its_old_named_value() -> Result<(), Error> {
     assert!(!original.metadata.attributes.contains_key("title"));
 
     let mut changed = original.clone();
-    changed.title = Title::new(Vec::new());
+    changed.title = TitleSlot::new(Vec::new());
     let json = serde_json::to_value(&changed)?;
     assert!(
         json.pointer("/metadata/attributes")
@@ -36,7 +36,7 @@ fn replacing_a_title_cannot_leave_its_old_named_value() -> Result<(), Error> {
             .ok_or("missing JSON value")?,
         serde_json::json!([])
     );
-    changed.title = Title::default();
+    changed.title = TitleSlot::default();
     assert!(serde_json::to_value(&changed)?.get("title").is_none());
     Ok(())
 }
@@ -70,12 +70,9 @@ fn content_attributes_serialize_only_their_selected_inline_content() -> Result<(
     ));
     assert_eq!(
         attribution,
-        &ContentAttribute::new(attribution.as_inlines().to_vec())
+        &Content::new(attribution.as_inlines().to_vec())
     );
-    assert_eq!(
-        citation,
-        &ContentAttribute::new(citation.as_inlines().to_vec())
-    );
+    assert_eq!(citation, &Content::new(citation.as_inlines().to_vec()));
 
     let json = serde_json::to_value(quote)?;
     assert!(json.pointer("/metadata/attributes").is_none());

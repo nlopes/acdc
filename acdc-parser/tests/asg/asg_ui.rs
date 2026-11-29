@@ -3,7 +3,7 @@
 use acdc_parser::{
     CharacterReferenceKind, CompatibilityMode, FormatKind, FormattingForm, Location, Options, asg,
     edit::{
-        Block, Button, CharacterReference, ContentAttribute, Document, Formatted, InlineNode,
+        Block, Button, CharacterReference, Content, Document, Formatted, InlineNode,
         KeyboardShortcut, MenuPath, Paragraph, Plain,
     },
     parse, parse_file,
@@ -13,15 +13,15 @@ use std::{fs, path::Path};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
-fn plain(text: &'static str) -> ContentAttribute<'static> {
-    ContentAttribute::new(vec![InlineNode::Plain(Plain::new(
+fn plain(text: &'static str) -> Content<'static> {
+    Content::new(vec![InlineNode::Plain(Plain::new(
         text,
         Location::default(),
     ))])
 }
 
-fn invalid() -> Result<ContentAttribute<'static>, Error> {
-    Ok(ContentAttribute::new(vec![InlineNode::CharacterReference(
+fn invalid() -> Result<Content<'static>, Error> {
+    Ok(Content::new(vec![InlineNode::CharacterReference(
         CharacterReference::new(CharacterReferenceKind::Numeric(0), Location::default())
             .ok_or("numeric reference")?,
     )]))
@@ -61,7 +61,7 @@ fn source_interface_labels_keep_component_order_and_nested_content() -> Result<(
 
 #[test]
 fn prepared_labels_preserve_empty_components_and_inline_structure() -> Result<(), Error> {
-    let formatted = ContentAttribute::new(vec![InlineNode::Formatted(Formatted::new(
+    let formatted = Content::new(vec![InlineNode::Formatted(Formatted::new(
         FormatKind::Bold,
         FormattingForm::Constrained,
         vec![InlineNode::Plain(Plain::new(
@@ -75,16 +75,12 @@ fn prepared_labels_preserve_empty_components_and_inline_structure() -> Result<()
         vec![
             InlineNode::Button(Button::new(plain("*literal*"), Location::default())),
             InlineNode::KeyboardShortcut(KeyboardShortcut::new(
-                vec![
-                    ContentAttribute::default(),
-                    formatted.clone(),
-                    ContentAttribute::default(),
-                ],
+                vec![Content::default(), formatted.clone(), Content::default()],
                 Location::default(),
             )),
             InlineNode::MenuPath(MenuPath::new(
-                ContentAttribute::default(),
-                vec![ContentAttribute::default(), formatted],
+                Content::default(),
+                vec![Content::default(), formatted],
                 Location::default(),
             )),
         ],
@@ -133,7 +129,7 @@ fn nested_label_errors_and_footnotes_keep_their_owners() -> Result<(), Error> {
             "/0/items/0/0",
         ),
     ] {
-        let content = ContentAttribute::new(vec![value]);
+        let content = Content::new(vec![value]);
         assert!(
             matches!(asg::export_inlines_with_profile((&content).into(), asg::Profile::Acdc), Err(asg::Error::Unsupported{path:actual,..}) if actual == path)
         );

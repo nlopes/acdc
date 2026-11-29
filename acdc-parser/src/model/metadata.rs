@@ -1,5 +1,6 @@
 //! Block metadata types for `AsciiDoc` documents.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde::Serialize;
@@ -9,15 +10,12 @@ use crate::{CompatibilityMode, TokenAssignment};
 use super::{
     Block,
     anchor::Anchor,
-    attributes::{AttributeName, AttributeValue, ElementAttributes},
-    attribution::{Attribution, CiteTitle},
+    attributes::{AttributeValue, ElementAttributes},
     caption::Caption,
-    content_attribute::ContentAttribute,
+    content::Content,
     location::Location,
     substitution::{Substitution, SubstitutionSpec},
 };
-
-pub type Role<'a> = &'a str;
 
 /// Order in the expanded input, independent of remapped source locations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -72,9 +70,9 @@ pub struct BlockMetadata<'a> {
     )]
     pub caption: Option<Caption<'a>>,
     #[serde(skip)]
-    pub(crate) alt_source: Option<Box<super::content_attribute::PendingContentAttribute<'a>>>,
+    pub(crate) alt_source: Option<Box<super::content::PendingContentAttribute<'a>>>,
     #[serde(skip)]
-    pub(crate) first_source: Option<Box<super::content_attribute::PendingContentAttribute<'a>>>,
+    pub(crate) first_source: Option<Box<super::content::PendingContentAttribute<'a>>>,
     #[serde(
         default,
         skip_serializing_if = "ElementAttributes::is_empty",
@@ -83,7 +81,7 @@ pub struct BlockMetadata<'a> {
     pub attributes: ElementAttributes<'a>,
     /// Explicit reference label, interpreted independently of the block body.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub reftext: Option<ContentAttribute<'a>>,
+    pub reftext: Option<Content<'a>>,
     #[serde(skip)]
     // Key into parser-owned input, cleared before returning the AST.
     pub(crate) reftext_source: Option<usize>,
@@ -113,9 +111,9 @@ pub struct BlockMetadata<'a> {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub substitutions: Option<SubstitutionSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attribution: Option<Attribution<'a>>,
+    pub attribution: Option<Content<'a>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub citetitle: Option<CiteTitle<'a>>,
+    pub citetitle: Option<Content<'a>>,
     #[serde(skip)]
     pub location: Option<Location>,
 }
@@ -166,7 +164,7 @@ impl PartialEq for BlockMetadata<'_> {
 impl<'a> BlockMetadata<'a> {
     /// Explicit caption content, independent of generated labels and counters.
     #[must_use]
-    pub fn caption_content(&self) -> Option<&super::ContentAttribute<'a>> {
+    pub fn caption_content(&self) -> Option<&super::Content<'a>> {
         match &self.caption {
             Some(Caption::CustomContent(content)) => Some(content),
             _ => None,
@@ -253,7 +251,7 @@ impl<'a> BlockMetadata<'a> {
 
     /// Set prepared roles, including an explicit empty assignment.
     #[must_use]
-    pub fn with_roles(mut self, roles: Vec<Role<'a>>) -> Self {
+    pub fn with_roles(mut self, roles: Vec<&'a str>) -> Self {
         self.roles = roles.into();
         self
     }
@@ -529,7 +527,7 @@ impl<'a> MacroAttributes<'a> {
 
     pub(crate) fn set(
         &mut self,
-        name: AttributeName<'a>,
+        name: Cow<'a, str>,
         value: AttributeValue<'a>,
         reserved: &[&str],
     ) -> Result<(), ReservedAttribute> {

@@ -4,12 +4,12 @@ use acdc_converters_core::{InlineTextTransform, substitutions::Replacements};
 use acdc_parser::{
     Location, SymbolKind,
     ast::ContentRef,
-    edit::{ContentAttribute, InlineNode, Symbol},
+    edit::{Content, InlineNode, Symbol},
 };
 
 #[test]
 fn resolved_text_reads_do_not_depend_on_converter_replacement_settings() {
-    let content = ContentAttribute::new(vec![
+    let content = Content::new(vec![
         InlineNode::Symbol(Symbol::new(SymbolKind::Copyright, Location::default())),
         InlineNode::Symbol(Symbol::new(SymbolKind::Ellipsis, Location::default())),
         InlineNode::Symbol(Symbol::new(

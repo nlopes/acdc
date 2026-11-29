@@ -1,6 +1,6 @@
 use crate::{
-    CompatibilityMode, ContentAttribute, Document, FormatKind, Location, Options, ReferenceTarget,
-    Title, TocEntry,
+    CompatibilityMode, Content, Document, FormatKind, Location, Options, ReferenceTarget,
+    TitleSlot, TocEntry,
     ast::{ContentRef, DocumentRef, InlineKind, ReferenceTargetRef, TocEntryRef},
     parse,
 };
@@ -162,14 +162,14 @@ fn catalog_snapshots_preserve_registered_state_without_refreshing(
             serde_json::to_value(&original.toc_entries)?
         );
         for reference in references.values_mut() {
-            reference.title = Some(ContentAttribute::new(Vec::new()));
-            reference.xreflabel = Some(ContentAttribute::new(Vec::new()));
+            reference.title = Some(Content::new(Vec::new()));
+            reference.xreflabel = Some(Content::new(Vec::new()));
             reference.caption = None;
             reference.location = Location::default();
         }
         for entry in &mut entries {
-            entry.title = Title::new(Vec::new());
-            entry.xreflabel = Some(ContentAttribute::new(Vec::new()));
+            entry.title = TitleSlot::new(Vec::new());
+            entry.xreflabel = Some(Content::new(Vec::new()));
             entry.location = Location::default();
         }
         assert_eq!(serde_json::to_value(original)?, before);
@@ -208,12 +208,12 @@ fn catalog_snapshots_keep_absent_and_explicitly_empty_content() -> Result<(), Er
         .references
         .get("target")
         .ok_or("target")?;
-    for title in [None, Some(Title::new(Vec::new()))] {
-        for label in [None, Some(ContentAttribute::new(Vec::new()))] {
+    for title in [None, Some(TitleSlot::new(Vec::new()))] {
+        for label in [None, Some(Content::new(Vec::new()))] {
             let mut owner = original.clone();
             owner.title = title
                 .clone()
-                .map(|title| ContentAttribute::new(title.into_inlines()));
+                .map(|title| Content::new(title.into_inlines()));
             owner.xreflabel = label;
             let copied = ReferenceTarget::from(ReferenceTargetRef::from(&owner));
             assert_eq!(copied, owner);
@@ -225,8 +225,8 @@ fn catalog_snapshots_keep_absent_and_explicitly_empty_content() -> Result<(), Er
         .first()
         .ok_or("entry")?
         .clone();
-    entry.title = Title::new(Vec::new());
-    entry.xreflabel = Some(ContentAttribute::new(Vec::new()));
+    entry.title = TitleSlot::new(Vec::new());
+    entry.xreflabel = Some(Content::new(Vec::new()));
     assert_eq!(TocEntry::from(TocEntryRef::from(&entry)), entry);
     Ok(())
 }

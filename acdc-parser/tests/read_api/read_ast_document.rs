@@ -4,7 +4,7 @@ use acdc_parser::{
     ast::{
         AttributeValueRef, AuthorRef, BlockKind, ContentRef, DocumentRef, HeaderRef, InlineKind,
     },
-    edit::{Author, Document, Header, Title},
+    edit::{Author, Content, Document, Header},
     parse, parse_file,
 };
 
@@ -242,11 +242,12 @@ fn constructed_headers_keep_optional_content_and_shared_authors() -> Result<(), 
     fn shared<T: Copy + Send + Sync>(_: T) {}
     let author = Author::from_parts("Ada", None, "Lovelace", "AL");
     assert_eq!(AuthorRef::from(&author).last_name(), "Lovelace");
-    let mut header = Header::new(Title::default(), Location::default());
+    let mut header = Header::new(Content::default(), Location::default());
+    header.set_title(None);
     assert!(HeaderRef::from(&header).title().is_none());
     assert!(HeaderRef::from(&header).subtitle().is_none());
-    header.set_title(Title::new(Vec::new()));
-    header.set_subtitle(Some(Title::default()));
+    header.set_title(Some(Content::default()));
+    header.set_subtitle(Some(Content::default()));
     header.set_authors([author]);
     let header = HeaderRef::from(&header);
     assert!(header.title().ok_or("empty title")?.is_empty());

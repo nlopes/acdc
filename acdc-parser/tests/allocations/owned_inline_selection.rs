@@ -5,7 +5,7 @@ use std::hint::black_box;
 use acdc_parser::{
     self as parser, FormatKind, FormattingForm, Location, Options,
     ast::{ContentRef, InlineKind, InlineRef},
-    edit::{self, ContentAttribute, InlineNode, Plain},
+    edit::{self, Content, InlineNode, Plain},
 };
 use stats_alloc::Region;
 
@@ -67,7 +67,7 @@ fn atoms_and_spans(source: &str) -> Result<Vec<InlineNode<'_>>, Error> {
 
 fn macro_values(source: &str) -> Vec<InlineNode<'_>> {
     let loc = Location::default();
-    let label = || ContentAttribute::new(vec![plain(source)]);
+    let label = || Content::new(vec![plain(source)]);
     vec![
         InlineNode::Footnote(edit::Footnote::new(vec![plain(source)], 7, loc.clone())),
         InlineNode::Icon(Box::new(edit::Icon::new(
@@ -79,13 +79,13 @@ fn macro_values(source: &str) -> Vec<InlineNode<'_>> {
             loc.clone(),
         ))),
         InlineNode::KeyboardShortcut(edit::KeyboardShortcut::new(
-            vec![label(), ContentAttribute::default()],
+            vec![label(), Content::default()],
             loc.clone(),
         )),
         InlineNode::Button(edit::Button::new(label(), loc.clone())),
         InlineNode::MenuPath(edit::MenuPath::new(
             label(),
-            vec![label(), ContentAttribute::default()],
+            vec![label(), Content::default()],
             loc.clone(),
         )),
         InlineNode::UrlMacro(Box::new(edit::UrlMacro::new(
@@ -117,8 +117,8 @@ fn macro_values(source: &str) -> Vec<InlineNode<'_>> {
         )),
         InlineNode::IndexTerm(Box::new(edit::IndexTerm::new(
             edit::IndexTermKind::Concealed {
-                term: vec![plain(source)],
-                secondary: Some(Vec::new()),
+                term: vec![plain(source)].into(),
+                secondary: Some(Vec::new().into()),
                 tertiary: None,
             },
             loc,
@@ -149,7 +149,7 @@ fn generic_selected_copy_preserves_every_concrete_kind() -> Result<(), Error> {
 
 fn selecting_an_atom_does_not_copy_unrelated_siblings() -> Result<(), Error> {
     for count in [1, 1_000] {
-        let content = ContentAttribute::new((0..count).map(|_| plain("*literal* λ")).collect());
+        let content = Content::new((0..count).map(|_| plain("*literal* λ")).collect());
         let first = ContentRef::from(&content)
             .inlines()
             .next()
@@ -169,7 +169,7 @@ fn selecting_an_atom_does_not_copy_unrelated_siblings() -> Result<(), Error> {
 }
 
 fn native_content_serialization_does_not_clone_the_tree() -> Result<(), Error> {
-    let content = ContentAttribute::new((0..1_000).map(|_| plain("λ *literal*")).collect());
+    let content = Content::new((0..1_000).map(|_| plain("λ *literal*")).collect());
     let read = ContentRef::from(&content);
     let region = Region::new(ALLOCATOR);
     let result = serde_json::to_writer(std::io::sink(), &read);
@@ -192,7 +192,7 @@ fn inline_parse_content_keeps_native_shape_and_selected_lifetimes(
         &options,
     )?;
     let before = serde_json::to_value(parsed.content())?;
-    let copied = ContentAttribute::from(parsed.content()).into_inlines();
+    let copied = Content::from(parsed.content()).into_inlines();
     assert_eq!(serde_json::to_value(&copied)?, before);
     assert_eq!(serde_json::to_value(parsed.content())?, before);
     assert_eq!(parsed.warnings(), []);
@@ -200,7 +200,7 @@ fn inline_parse_content_keeps_native_shape_and_selected_lifetimes(
     {
         let parsed = parser::parse_inline("*ASG λ* and text", &options)?;
         let before = parser::asg::export_inlines(parsed.content())?;
-        let copied = ContentAttribute::from(parsed.content());
+        let copied = Content::from(parsed.content());
         assert_eq!(
             parser::asg::export_inlines(ContentRef::from(&copied))?,
             before

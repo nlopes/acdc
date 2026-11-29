@@ -2,44 +2,46 @@ use serde::Serialize;
 
 use super::InlineNode;
 
-/// Parsed inline content of a displayable attribute.
+/// Owned inline content: a paragraph body, a title, link text, or an attribute value.
 ///
-/// Read through [`crate::ast::ContentRef`]. Use [`Self::into_inlines`] to transfer
-/// prepared nodes, or `ContentAttribute::from(content)` to copy selected content.
+/// The counterpart of [`crate::ast::ContentRef`]. Optional content uses
+/// `Option<Content>`: `None` is absent, while an empty `Some` remains present.
+/// Constructors and setters accept `impl Into<Content>`, so a `Vec<InlineNode>`
+/// converts directly. Use [`Self::into_inlines`] to transfer prepared nodes, or
+/// `Content::from(content_ref)` to copy selected content.
 ///
 /// ```
-/// use acdc_parser::{Options, ast::ContentRef, parse_inline, edit::{ContentAttribute, Title}};
+/// use acdc_parser::{Options, ast::ContentRef, parse_inline, edit::Content};
 /// let parsed = parse_inline("*Bold* text", &Options::default())?;
-/// let copied = ContentAttribute::from(parsed.content());
-/// let title = Title::from(ContentRef::from(&copied));
-/// assert_eq!(title.content(), Some(parsed.content()));
+/// let copied = Content::from(parsed.content());
+/// assert_eq!(ContentRef::from(&copied), parsed.content());
 /// # Ok::<(), acdc_parser::Error>(())
 /// ```
 ///
 /// ```compile_fail,E0308
-/// use acdc_parser::{edit::{ContentAttribute, InlineNode}};
-/// let content = ContentAttribute::default();
+/// use acdc_parser::{edit::{Content, InlineNode}};
+/// let content = Content::default();
 /// let _: &[InlineNode<'_>] = &content;
 /// ```
 ///
 /// ```compile_fail,E0599
-/// use acdc_parser::{edit::{ContentAttribute, InlineNode}};
-/// let content = ContentAttribute::default();
+/// use acdc_parser::{edit::{Content, InlineNode}};
+/// let content = Content::default();
 /// let _: &[InlineNode<'_>] = content.as_ref();
 /// ```
 ///
 /// ```compile_fail,E0277
-/// use acdc_parser::edit::ContentAttribute;
-/// let content = ContentAttribute::default();
+/// use acdc_parser::edit::Content;
+/// let content = Content::default();
 /// for _ in &content {}
 /// ```
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(transparent)]
 #[non_exhaustive]
-pub struct ContentAttribute<'a>(Vec<InlineNode<'a>>);
+pub struct Content<'a>(Vec<InlineNode<'a>>);
 
-impl<'a> ContentAttribute<'a> {
-    /// Construct an attribute from parsed inline content.
+impl<'a> Content<'a> {
+    /// Construct content from prepared inline nodes.
     #[must_use]
     pub fn new(inlines: Vec<InlineNode<'a>>) -> Self {
         Self(inlines)
@@ -70,11 +72,21 @@ impl<'a> ContentAttribute<'a> {
     pub(crate) fn inlines_mut(&mut self) -> &mut Vec<InlineNode<'a>> {
         &mut self.0
     }
+
+    pub(crate) fn push(&mut self, inline: InlineNode<'a>) {
+        self.0.push(inline);
+    }
 }
 
-impl<'a> From<Vec<InlineNode<'a>>> for ContentAttribute<'a> {
+impl<'a> From<Vec<InlineNode<'a>>> for Content<'a> {
     fn from(inlines: Vec<InlineNode<'a>>) -> Self {
         Self::new(inlines)
+    }
+}
+
+impl<'a> FromIterator<InlineNode<'a>> for Content<'a> {
+    fn from_iter<I: IntoIterator<Item = InlineNode<'a>>>(inlines: I) -> Self {
+        Self::new(inlines.into_iter().collect())
     }
 }
 

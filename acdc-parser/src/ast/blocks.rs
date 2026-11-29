@@ -112,33 +112,21 @@ node_ref!(
 );
 delimited_ref!(
     DelimitedCommentRef<'doc>,
-    Vec<crate::InlineNode<'doc>>,
+    crate::Content<'doc>,
     "A delimited comment."
 );
 delimited_ref!(ExampleRef<'doc>, Vec<Block<'doc>>, "An example block.");
-delimited_ref!(
-    ListingRef<'doc>,
-    Vec<crate::InlineNode<'doc>>,
-    "A listing block."
-);
-delimited_ref!(
-    LiteralRef<'doc>,
-    Vec<crate::InlineNode<'doc>>,
-    "A literal block."
-);
+delimited_ref!(ListingRef<'doc>, crate::Content<'doc>, "A listing block.");
+delimited_ref!(LiteralRef<'doc>, crate::Content<'doc>, "A literal block.");
 delimited_ref!(OpenRef<'doc>, Vec<Block<'doc>>, "An open block.");
 delimited_ref!(SidebarRef<'doc>, Vec<Block<'doc>>, "A sidebar.");
 delimited_ref!(
     PassthroughRef<'doc>,
-    Vec<crate::InlineNode<'doc>>,
+    crate::Content<'doc>,
     "A passthrough block."
 );
 delimited_ref!(QuoteRef<'doc>, Vec<Block<'doc>>, "A quote block.");
-delimited_ref!(
-    VerseRef<'doc>,
-    Vec<crate::InlineNode<'doc>>,
-    "A verse block."
-);
+delimited_ref!(VerseRef<'doc>, crate::Content<'doc>, "A verse block.");
 delimited_ref!(
     StemBlockRef<'doc>,
     crate::model::StemContent<'doc>,
@@ -427,7 +415,7 @@ impl<'doc> ParagraphRef<'doc> {
     /// Read the paragraph body in inline order.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {
-        ContentRef::new(&self.node.content)
+        ContentRef::new(self.node.content.as_inlines())
     }
 
     /// Body text after document preprocessing, before inline substitutions.

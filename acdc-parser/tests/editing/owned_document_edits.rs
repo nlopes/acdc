@@ -3,7 +3,7 @@
 use acdc_parser::{
     CompatibilityMode, DocumentAttributes, Location, Options, SafeMode,
     ast::{BlockKind, DocumentRef, StructuralRef},
-    edit::{ContentAttribute, Document, ReferenceTarget, Title},
+    edit::{Content, Document, ReferenceTarget},
     parse, parse_file,
 };
 
@@ -151,7 +151,7 @@ fn reference_transfer_preserves_prepared_values_and_last_duplicate_key(
     let first = ReferenceTarget::from(parsed.document().references().get("one").ok_or("first")?);
     let mut second =
         ReferenceTarget::from(parsed.document().references().get("two").ok_or("second")?);
-    second.set_title(Some(ContentAttribute::new(Title::default().into_inlines())));
+    second.set_title(Some(Content::default()));
     let expected = second.clone();
     let mut document = Document::default();
     document.set_references([("same", first), ("same", second)]);

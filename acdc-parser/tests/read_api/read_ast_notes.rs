@@ -4,7 +4,7 @@ use acdc_parser::{
         AnchorRef, BlockKind, CalloutMarkerRef, ContentRef, DocumentRef, FootnoteRef, InlineKind,
         LocationRef,
     },
-    edit::{Anchor, ContentAttribute, InlineNode},
+    edit::{Anchor, Content, InlineNode},
     parse, parse_file, parse_inline,
 };
 
@@ -85,7 +85,7 @@ fn footnote_catalog_reads_preserve_registration_snapshots() -> Result<(), Error>
 #[test]
 fn footnote_owner_reads_do_not_resolve_or_register_content() -> Result<(), Error> {
     let parsed = parse_inline("footnote:n[Body] footnote:n[]", &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [
         InlineNode::Footnote(owner),
         _,
@@ -166,7 +166,7 @@ fn bibliography_reads_separate_citation_from_display_content(
 fn ordinary_anchor_reads_preserve_absent_and_empty_labels() -> Result<(), Error> {
     let mut owner = Anchor::new("entry", Location::default());
     assert!(AnchorRef::from(&owner).reftext().is_none());
-    owner.set_reftext(Some(ContentAttribute::default()));
+    owner.set_reftext(Some(Content::default()));
     let read = AnchorRef::from(&owner);
     assert!(read.reftext().ok_or("present empty")?.is_empty());
     assert!(!read.is_bibliography());

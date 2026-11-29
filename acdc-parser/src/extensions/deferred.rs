@@ -1,6 +1,6 @@
 use serde::{Serialize, Serializer, ser::SerializeMap};
 
-use crate::{BlockMetadata, DocumentAttributes, Location, SourceLocation, Title};
+use crate::{BlockMetadata, DocumentAttributes, Location, SourceLocation, TitleSlot};
 
 use super::{MacroInvocation, RawBlockContext, TargetId};
 
@@ -61,7 +61,7 @@ impl<'a> Invocation<'a> {
 #[non_exhaustive]
 pub struct ExtensionBlock<'a> {
     pub(crate) metadata: BlockMetadata<'a>,
-    pub(crate) title: Title<'a>,
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) location: Location,
     pub(crate) processor: usize,
     pub(crate) invocation: Invocation<'a>,

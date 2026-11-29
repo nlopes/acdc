@@ -4,10 +4,10 @@
 
 use crate::{
     Anchor, Audio, Author, Block, BlockMetadata, CalloutListItem, Comment, CommentKind,
-    CompatibilityMode, DescriptionListItem, DiscreteHeading, DocumentAttribute, DocumentAttributes,
-    Error, Header, Image, InlineNode, ListItem, ListItemCheckedStatus, Location, PageBreak,
-    Paragraph, Plain, Section, Source, Subtitle, TableOfContents, ThematicBreak, Title, Video,
-    Warning, WarningKind,
+    CompatibilityMode, Content, DescriptionListItem, DiscreteHeading, DocumentAttribute,
+    DocumentAttributes, Error, Header, Image, InlineNode, ListItem, ListItemCheckedStatus,
+    Location, PageBreak, Paragraph, Plain, Section, Source, TableOfContents, ThematicBreak,
+    TitleSlot, Video, Warning, WarningKind,
     document_attribute::{
         AttributeDeclaration, RawAttributeValue, join_wrapped_value, starts_like_entry_name,
     },
@@ -476,7 +476,7 @@ peg::parser! {
             / comment_block_match() (eol() / ![_])
             / attribute_or_anchor_line_match()
 
-        rule title_authors() -> (Title<'input>, Option<Subtitle<'input>>, Vec<Author<'input>>)
+        rule title_authors() -> (TitleSlot<'input>, Option<Content<'input>>, Vec<Author<'input>>)
         // Attribute entries and comments keep each metadata slot open. Consume
         // them outside optional metadata parsing so backtracking cannot assign
         // an entry twice; a blank line still ends the header.
@@ -490,7 +490,7 @@ peg::parser! {
             (title, subtitle, authors.unwrap_or_default())
         }
 
-        pub(in crate::grammar::document) rule document_title() -> (Title<'input>, Option<Subtitle<'input>>)
+        pub(in crate::grammar::document) rule document_title() -> (TitleSlot<'input>, Option<Content<'input>>)
         = document_title_atx()
         / document_title_setext()
 
@@ -505,7 +505,7 @@ peg::parser! {
         }
 
         /// ATX-style document title: `= Title` or `# Title`
-        rule document_title_atx() -> (Title<'input>, Option<Subtitle<'input>>)
+        rule document_title_atx() -> (TitleSlot<'input>, Option<Content<'input>>)
         = &atx_heading_prefix() document_title_token() whitespace() start:position!() title:$([^'\n']*) end:position!()
         {?
             tracing::debug!("Processing ATX document title");
@@ -536,7 +536,7 @@ peg::parser! {
                     let (subtitle_inlines, _) = process_inlines(state, &block_metadata, subtitle_start.offset, sub_end, 0, subtitle_text)
                         .map_err(|_| "could not process document subtitle")?;
 
-                    (inlines, Some(Subtitle::new(subtitle_inlines)))
+                    (inlines, Some(Content::new(subtitle_inlines)))
                 }
             } else {
                 let (inlines, _) = process_inlines(state, &block_metadata, start, end, 0, title)
@@ -544,7 +544,7 @@ peg::parser! {
                 (inlines, None)
             };
 
-            Ok((Title::new(title_inlines), subtitle))
+            Ok((TitleSlot::new(title_inlines), subtitle))
         }
 
         rule setext_title_text() -> &'input str
@@ -572,7 +572,7 @@ peg::parser! {
             }
         }
 
-        rule document_title_setext() -> (Title<'input>, Option<Subtitle<'input>>)
+        rule document_title_setext() -> (TitleSlot<'input>, Option<Content<'input>>)
         = title:setext_title_text() end:position!() eol()
           document_title_underline(title.trim().chars().count())
         {?
@@ -604,7 +604,7 @@ peg::parser! {
                     let (subtitle_inlines, _) = process_inlines(state, &block_metadata, subtitle_start.offset, sub_end, 0, subtitle_text)
                         .map_err(|_| "could not process setext document subtitle")?;
 
-                    (inlines, Some(Subtitle::new(subtitle_inlines)))
+                    (inlines, Some(Content::new(subtitle_inlines)))
                 }
             } else {
                 let (inlines, _) = process_inlines(state, &block_metadata, span_start, end, 0, title)
@@ -612,7 +612,7 @@ peg::parser! {
                 (inlines, None)
             };
 
-            Ok((Title::new(title_inlines), subtitle))
+            Ok((TitleSlot::new(title_inlines), subtitle))
         }
 
         rule document_title_token() = "=" / "#"
@@ -834,7 +834,7 @@ peg::parser! {
             header.map(|blocks| NestedPrefix { blocks, body_offset })
         }
 
-        rule normalize_nested_header(header: Vec<Result<Block<'input>, Error>>, initial_attributes: &mut Vec<(crate::AttributeName<'input>, crate::DocumentAttributeAssignment<'input>)>) -> Result<Vec<Block<'input>>, Error>
+        rule normalize_nested_header(header: Vec<Result<Block<'input>, Error>>, initial_attributes: &mut Vec<(std::borrow::Cow<'input, str>, crate::DocumentAttributeAssignment<'input>)>) -> Result<Vec<Block<'input>>, Error>
         = { crate::grammar::document::table::normalize_nested_header(state, header, initial_attributes) }
 
         /// Parse normal cell paragraphs; only blank lines separate them.
@@ -1415,11 +1415,11 @@ peg::parser! {
                             },
                             error.source_location().cloned(),
                         ));
-                        Title::default()
+                        TitleSlot::default()
                     }
                 }
             } else {
-                Title::default()
+                TitleSlot::default()
             };
             if meta_start != meta_end {
                 attributes.metadata.location = Some(state.create_block_location(meta_start, meta_end, offset));
@@ -2195,7 +2195,7 @@ peg::parser! {
             Ok(Block::Paragraph(Paragraph {
                 metadata: block_metadata.metadata.clone(),
                 title: block_metadata.title.clone(),
-                content: vec![InlineNode::Plain(Plain { content, location, escaped: false })],
+                content: vec![InlineNode::Plain(Plain { content, location, escaped: false })].into(),
                 location: state.create_block_location(start, span_end, offset),
                 source_text: Some(content),
             }))
@@ -2227,7 +2227,7 @@ peg::parser! {
             finish_block_parsing_metadata(
                 state,
                 attributes,
-                Title::default(),
+                TitleSlot::default(),
                 parent_section_level,
             )
         }

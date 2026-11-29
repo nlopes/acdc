@@ -588,7 +588,7 @@ impl<'a> InlineNode<'a> {
         &mut self,
         mut visit: impl FnMut(&mut Vec<InlineNode<'a>>) -> Result<(), E>,
     ) -> Result<(), E> {
-        let mut content = |value: &mut crate::ContentAttribute<'a>| visit(value.inlines_mut());
+        let mut content = |value: &mut crate::Content<'a>| visit(value.inlines_mut());
         match self {
             Self::Image(image) => {
                 for value in [&mut image.alt, &mut image.tooltip].into_iter().flatten() {

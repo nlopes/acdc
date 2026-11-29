@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use crate::{
-    BlockMetadata, CompatibilityMode, ProcessedContent, Title,
+    BlockMetadata, CompatibilityMode, ProcessedContent, TitleSlot,
     grammar::{ParserState, passthrough_processing::replace_passthrough_placeholders},
     model::{SectionLevel, substitution::SubstitutionPlan},
 };
@@ -16,8 +16,8 @@ pub(super) struct PositionWithOffset {
 #[derive(Debug, Default)]
 pub(crate) struct BlockParsingMetadata<'input> {
     pub(crate) metadata: BlockMetadata<'input>,
-    pub(crate) title: Title<'input>,
-    pub(super) image_alt: Option<crate::ContentAttribute<'input>>,
+    pub(crate) title: TitleSlot<'input>,
+    pub(super) image_alt: Option<crate::Content<'input>>,
     pub(super) parent_section_level: Option<SectionLevel>,
     pub(crate) substitutions: SubstitutionPlan,
     pub(crate) hardbreaks: bool,

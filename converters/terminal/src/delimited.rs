@@ -785,8 +785,8 @@ mod tests {
     use acdc_parser::{
         Location,
         edit::{
-            Block, DelimitedComment, Example, Listing, Literal, Open, Paragraph, Passthrough,
-            Plain, Quote, Sidebar, StemBlock, Title, Verse,
+            Block, Content, DelimitedComment, Example, Listing, Literal, Open, Paragraph,
+            Passthrough, Plain, Quote, Sidebar, StemBlock, Verse,
         },
     };
 
@@ -796,8 +796,8 @@ mod tests {
     }
 
     /// Create simple plain text title for testing
-    fn create_test_title(content: &str) -> Title<'_> {
-        Title::new(vec![InlineNode::Plain(Plain::new(
+    fn create_test_title(content: &str) -> Content<'_> {
+        Content::new(vec![InlineNode::Plain(Plain::new(
             content,
             Location::default(),
         ))])

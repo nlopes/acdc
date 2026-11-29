@@ -2,8 +2,8 @@ use acdc_parser::{
     CompatibilityMode, FormatKind, Location, Options, SafeMode,
     ast::{BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, TocEntryRef},
     edit::{
-        Anchor, Block, BlockMetadata, ContentAttribute, Document, InlineNode, Plain,
-        ReferenceTarget, Section, Title,
+        Anchor, Block, BlockMetadata, Content, Document, InlineNode, Plain, ReferenceTarget,
+        Section,
     },
     parse, parse_file,
 };
@@ -11,8 +11,8 @@ use acdc_parser::{
 type Error = Box<dyn std::error::Error>;
 const MODES: [CompatibilityMode; 2] = [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft];
 
-fn title(text: &'static str) -> Title<'static> {
-    Title::new(vec![InlineNode::Plain(Plain::new(
+fn title(text: &'static str) -> Content<'static> {
+    Content::new(vec![InlineNode::Plain(Plain::new(
         text,
         Location::default(),
     ))])
@@ -52,12 +52,12 @@ fn explicit_rebuild_tracks_insert_remove_replace_and_retains_generated_ids() -> 
         )?;
         let mut document = Document::from(parsed.document());
         let mut retained = section(parsed.document(), 1)?;
-        retained.set_title(title("Changed"));
+        retained.set_title(Some(title("Changed")));
         let mut inserted = retained.clone();
         inserted.set_metadata(
             BlockMetadata::default().with_id(Some(Anchor::new("inserted", Location::default()))),
         )?;
-        inserted.set_title(title("Inserted"));
+        inserted.set_title(Some(title("Inserted")));
         document.set_blocks([Block::Section(retained), Block::Section(inserted)]);
         assert!(DocumentRef::from(&document).references().contains("_same"));
         document.rebuild_references_and_toc()?;
@@ -191,11 +191,13 @@ fn aliases_follow_surviving_canonical_targets_and_disappear_with_the_target() ->
 
 #[test]
 fn caller_supplied_title_presence_is_preserved_at_each_catalog_boundary() -> Result<(), Error> {
-    for value in [Title::default(), Title::new(Vec::new())] {
-        let present = value.is_present();
-        let section = Section::new(value, 1, Vec::new(), Location::default()).with_metadata(
-            BlockMetadata::default().with_id(Some(Anchor::new("empty", Location::default()))),
-        )?;
+    for value in [None, Some(Content::default())] {
+        let present = value.is_some();
+        let mut section = Section::new(Content::default(), 1, Vec::new(), Location::default())
+            .with_metadata(
+                BlockMetadata::default().with_id(Some(Anchor::new("empty", Location::default()))),
+            )?;
+        section.set_title(value);
         let mut document = Document::default();
         document.set_blocks([Block::Section(section)]);
         document.rebuild_references_and_toc()?;
@@ -330,7 +332,7 @@ fn document_reftext_keeps_its_prepared_snapshot_and_reports_missing_context() ->
             &path,
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
-        let prepared = ContentAttribute::from(
+        let prepared = Content::from(
             parsed
                 .document()
                 .references()
@@ -341,7 +343,7 @@ fn document_reftext_keeps_its_prepared_snapshot_and_reports_missing_context() ->
         );
         let mut document = Document::from(parsed.document());
         let mut header = document.take_header().ok_or("header")?;
-        header.set_title(title("Changed"));
+        header.set_title(Some(title("Changed")));
         document.set_header(Some(header));
         document.rebuild_references_and_toc()?;
         let read = DocumentRef::from(&document);
@@ -377,7 +379,7 @@ fn primary_block_ownership_does_not_become_section_metadata_when_spans_are_equal
     for block in &mut blocks {
         if let Block::Paragraph(paragraph) = block {
             paragraph.set_location(Location::default());
-            paragraph.set_title(title("Same"));
+            paragraph.set_title(Some(title("Same")));
             let mut metadata = paragraph.clone_metadata();
             if let Some(anchor) = &mut metadata.id {
                 anchor.set_location(Location::default());
@@ -388,7 +390,7 @@ fn primary_block_ownership_does_not_become_section_metadata_when_spans_are_equal
             paragraph.set_metadata(metadata)?;
         } else if let Block::Section(section) = block {
             section.set_location(Location::default());
-            section.set_title(title("Same"));
+            section.set_title(Some(title("Same")));
         }
     }
     document.set_blocks(blocks);

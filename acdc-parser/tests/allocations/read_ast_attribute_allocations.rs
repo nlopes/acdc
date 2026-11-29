@@ -3,7 +3,7 @@ use std::hint::black_box;
 use acdc_parser::{
     FormatKind, FormattingForm, Location,
     ast::{AttributeValueRef, FormattedRef, IconRef, InlineImageRef},
-    edit::{ContentAttribute, Formatted, Icon, InlineImage, InlineNode, Plain, Source},
+    edit::{Content, Formatted, Icon, InlineImage, InlineNode, Plain, Source},
 };
 use stats_alloc::Region;
 
@@ -13,12 +13,10 @@ fn block_content_and_substitution_reads_do_not_allocate() -> Result<(), Box<dyn 
 {
     let mut paragraph = acdc_parser::edit::Paragraph::new(Vec::new(), Location::default());
     let mut metadata = paragraph.take_metadata();
-    metadata.attribution = Some(ContentAttribute::default());
-    metadata.citetitle = Some(ContentAttribute::default());
-    metadata.reftext = Some(ContentAttribute::default());
-    metadata.caption = Some(acdc_parser::edit::Caption::CustomContent(
-        ContentAttribute::default(),
-    ));
+    metadata.attribution = Some(Content::default());
+    metadata.citetitle = Some(Content::default());
+    metadata.reftext = Some(Content::default());
+    metadata.caption = Some(acdc_parser::edit::Caption::CustomContent(Content::default()));
     metadata.substitutions = Some(acdc_parser::SubstitutionSpec::Source(vec![
         String::from("q"),
         String::from("+macros"),
@@ -60,10 +58,11 @@ fn direct_attribute_reads_do_not_allocate_for_owned_text_or_content()
     image_metadata.roles = vec!["one", "two"].into();
     image.set_metadata(image_metadata);
     image.replace_options(vec!["first", "second"]);
-    image.set_alt(Some(ContentAttribute::new(vec![InlineNode::Plain(
-        Plain::new("Bird", Location::default()),
-    )])));
-    image.set_tooltip(Some(ContentAttribute::default()));
+    image.set_alt(Some(Content::new(vec![InlineNode::Plain(Plain::new(
+        "Bird",
+        Location::default(),
+    ))])));
+    image.set_tooltip(Some(Content::default()));
     let region = Region::new(ALLOCATOR);
     let attributes = InlineImageRef::from(&image).attributes();
     black_box(attributes.get(black_box("custom")));
@@ -140,8 +139,8 @@ fn icon_reads_borrow_content_and_controls_without_allocating()
     icon_metadata.roles.push("red");
     icon.set_metadata(icon_metadata);
     icon.push_option("nofollow");
-    icon.set_alt(Some(ContentAttribute::default()));
-    icon.set_tooltip(Some(ContentAttribute::default()));
+    icon.set_alt(Some(Content::default()));
+    icon.set_tooltip(Some(Content::default()));
     let region = Region::new(ALLOCATOR);
     let icon = IconRef::from(&icon);
     black_box(icon.target().kind());
@@ -174,7 +173,7 @@ fn hyperlink_reads_do_not_allocate() -> Result<(), Box<dyn std::error::Error>> {
     metadata.roles.push("one");
     link.set_metadata(metadata);
     link.push_option("first");
-    link.set_tooltip(Some(ContentAttribute::default()));
+    link.set_tooltip(Some(Content::default()));
     let mut mail =
         acdc_parser::edit::Mailto::new(Source::Name("mailto:a@example.org"), Location::default());
     mail.replace_subject(Some("Hello & café"));

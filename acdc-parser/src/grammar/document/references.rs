@@ -1,8 +1,8 @@
 //! Reference registration and document finalization.
 
 use crate::{
-    Anchor, Block, BlockMetadata, ContentAttribute, DiscreteHeading, Document, DocumentAttributes,
-    Header, InlineNode, Location, ReferenceTarget, Section, Title, TocEntry, Warning, WarningKind,
+    Anchor, Block, BlockMetadata, Content, DiscreteHeading, Document, DocumentAttributes, Header,
+    InlineNode, Location, ReferenceTarget, Section, TitleSlot, TocEntry, Warning, WarningKind,
     grammar::{
         ParserState,
         document::sections::{HeadingTitle, warn_for_nested_special_section},
@@ -32,9 +32,9 @@ fn insert_reference<'a>(
     state: &mut ParserState<'a>,
     refs: &mut ReferenceCatalog<'a>,
     anchor: &Anchor<'a>,
-    label: Option<&ContentAttribute<'a>>,
+    label: Option<&Content<'a>>,
     natural_label: Option<&'a str>,
-    title: Option<Title<'a>>,
+    title: Option<TitleSlot<'a>>,
     caption: Option<Caption<'a>>,
 ) {
     if refs.duplicate(state, anchor.id, &anchor.location) {
@@ -45,8 +45,8 @@ fn insert_reference<'a>(
     {
         let content = label
             .filter(|label| !label.is_empty())
-            .map(ContentAttribute::as_inlines)
-            .or_else(|| title.as_ref().map(Title::as_inlines))
+            .map(Content::as_inlines)
+            .or_else(|| title.as_ref().map(TitleSlot::as_inlines))
             .unwrap_or_default();
         refs.natural_targets
             .register(state.input, source, content, anchor.id);
@@ -182,7 +182,7 @@ pub(super) fn finalize_inline_semantics<'a>(
     for footnote in &mut document.footnotes {
         finalize_footnote_text(
             &mut footnote.registration_substitutions,
-            &mut footnote.content,
+            footnote.content.inlines_mut(),
         );
     }
     try_walk_document_inline_nodes_mut(document, &mut |inline| {
@@ -259,7 +259,7 @@ pub(super) fn heading_reference_text<'a>(
 
 pub(super) struct ParsedSectionHeader<'a> {
     pub(super) heading_location: Location,
-    pub(super) title: Title<'a>,
+    pub(super) title: TitleSlot<'a>,
     /// The anchor that ended the heading line, if it gives the section its ID.
     pub(super) anchor: Option<Anchor<'a>>,
     pub(super) numbering: section::SectionNumbering,
@@ -436,7 +436,7 @@ pub(super) fn register_document_references<'a>(
             document_label: Some(origin),
             target: "",
             xreflabel: label,
-            title: title.map(|title| ContentAttribute::new(title.into_inlines())),
+            title: title.map(|title| Content::new(title.into_inlines())),
             location,
             caption: None,
             section: None,
@@ -510,7 +510,7 @@ fn register_section_reference<'a>(
                 text,
                 xreflabel
                     .filter(|label| !label.is_empty())
-                    .map_or_else(|| section.title.as_inlines(), ContentAttribute::as_inlines),
+                    .map_or_else(|| section.title.as_inlines(), Content::as_inlines),
                 id,
             );
         }
@@ -521,7 +521,7 @@ fn register_section_reference<'a>(
                 document_label: None,
                 target: id,
                 xreflabel: displayed_reference_label(xreflabel),
-                title: Some(ContentAttribute::new(section.title.clone().into_inlines())),
+                title: Some(Content::new(section.title.clone().into_inlines())),
                 location,
                 caption: None,
                 section: None,
@@ -573,13 +573,13 @@ fn register_discrete_heading_reference<'a>(
             text,
             metadata_xreflabel(&heading.metadata)
                 .filter(|label| !label.is_empty())
-                .map_or_else(|| heading.title.as_inlines(), ContentAttribute::as_inlines),
+                .map_or_else(|| heading.title.as_inlines(), Content::as_inlines),
             id,
         );
     }
     let mut reference = ReferenceTarget::new(id, heading.location.clone());
     reference.xreflabel = displayed_reference_label(metadata_xreflabel(&heading.metadata));
-    reference.title = Some(ContentAttribute::new(heading.title.clone().into_inlines()));
+    reference.title = Some(Content::new(heading.title.clone().into_inlines()));
     refs.entries.insert(id, reference);
 }
 
@@ -606,9 +606,9 @@ impl<'a> ReferenceVisitor<'a> for ParsingReferences<'_, 'a> {
     fn anchor(
         &mut self,
         anchor: &Anchor<'a>,
-        label: Option<&ContentAttribute<'a>>,
+        label: Option<&Content<'a>>,
         metadata: Option<&BlockMetadata<'a>>,
-        title: Option<Title<'a>>,
+        title: Option<TitleSlot<'a>>,
         caption: Option<Caption<'a>>,
     ) -> Result<(), Self::Error> {
         let natural = metadata
@@ -717,7 +717,7 @@ pub(super) fn normalize_bibliography_lists<'a>(state: &ParserState<'a>, blocks: 
             Block::UnorderedList(list) => {
                 if list.metadata.style == Some("bibliography") {
                     for item in &mut list.items {
-                        promote_bibliography_anchor(state, &mut item.principal);
+                        promote_bibliography_anchor(state, item.principal.inlines_mut());
                     }
                 }
                 for item in &mut list.items {
@@ -857,7 +857,10 @@ fn finalize_registered_inline<'a>(state: &ParserState<'a>, node: &mut InlineNode
     } else if let InlineNode::Footnote(footnote) = node
         && let Some(content) = &mut footnote.content
     {
-        finalize_footnote_text(&mut footnote.registration_substitutions, content);
+        finalize_footnote_text(
+            &mut footnote.registration_substitutions,
+            content.inlines_mut(),
+        );
     }
 }
 

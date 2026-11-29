@@ -3,7 +3,7 @@ use std::{hint::black_box, num::NonZeroU32, ptr};
 use acdc_parser::{
     CaptionKind, CompatibilityMode, Options,
     ast::{CaptionRef, DocumentRef, ReferenceTargetRef},
-    edit::{Block, Caption, ContentAttribute, Document, ReferenceTarget},
+    edit::{Block, Caption, Content, Document, ReferenceTarget},
     parse,
 };
 use stats_alloc::Region;
@@ -106,7 +106,7 @@ fn highest_caption_numbers_use_stored_tree_values_without_allocating(
                 }
             })
             .ok_or("image")?;
-        image.set_title(acdc_parser::edit::Title::default());
+        image.set_title(None);
         let mut metadata = image.take_metadata();
         metadata.caption = caption;
         image.set_metadata(metadata)?;
@@ -145,7 +145,7 @@ fn constructed_caption_states_do_not_gain_content_or_ordinals() -> Result<(), Er
         ReferenceTargetRef::from(&reference).caption(),
         Some(CaptionRef::Custom(""))
     );
-    reference.set_caption(Some(Caption::CustomContent(ContentAttribute::default())));
+    reference.set_caption(Some(Caption::CustomContent(Content::default())));
     assert!(
         matches!(ReferenceTargetRef::from(&reference).caption(), Some(CaptionRef::CustomContent(content)) if content.is_empty())
     );

@@ -4,8 +4,8 @@ use std::{
 };
 
 use crate::{
-    Anchor, Block, BlockMetadata, Caption, ContentAttribute, CrossReference, DiscreteHeading,
-    Document, Header, Location, ReferenceRepairError, ReferenceTarget, Section, Title, TocEntry,
+    Anchor, Block, BlockMetadata, Caption, Content, CrossReference, DiscreteHeading, Document,
+    Header, Location, ReferenceRepairError, ReferenceTarget, Section, TitleSlot, TocEntry,
     grammar::reference_walk::{self, ReferenceVisitor},
     model::{DocumentReferenceLabel, SectionOccurrence, displayed_reference_label},
 };
@@ -58,7 +58,7 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
                     .max(location.absolute_start);
                 let mut reference = ReferenceTarget::new(id, location);
                 reference.occurrence = Some(occurrence.clone());
-                reference.title = Some(ContentAttribute::new(section.title.clone().into_inlines()));
+                reference.title = Some(Content::new(section.title.clone().into_inlines()));
                 reference.xreflabel = displayed_reference_label(label);
                 reference
             });
@@ -92,7 +92,7 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
                 reference.xreflabel = displayed_reference_label(
                     reference_walk::metadata_xreflabel(&heading.metadata),
                 );
-                reference.title = Some(ContentAttribute::new(heading.title.clone().into_inlines()));
+                reference.title = Some(Content::new(heading.title.clone().into_inlines()));
                 reference
             });
         }
@@ -102,9 +102,9 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
     fn anchor(
         &mut self,
         anchor: &Anchor<'a>,
-        label: Option<&ContentAttribute<'a>>,
+        label: Option<&Content<'a>>,
         _metadata: Option<&BlockMetadata<'a>>,
-        title: Option<Title<'a>>,
+        title: Option<TitleSlot<'a>>,
         caption: Option<Caption<'a>>,
     ) -> Result<(), Self::Error> {
         self.entries
@@ -203,7 +203,7 @@ fn document_reference<'a>(
         |header| header.location.clone(),
     );
     let mut reference = ReferenceTarget::new("", location);
-    reference.title = title.map(|title| ContentAttribute::new(title.into_inlines()));
+    reference.title = title.map(|title| Content::new(title.into_inlines()));
     reference.document_label = Some(origin.unwrap_or(DocumentReferenceLabel::Header));
     reference.xreflabel = if origin == Some(DocumentReferenceLabel::Attribute) {
         previous.and_then(|reference| reference.xreflabel.clone())

@@ -150,7 +150,7 @@ fn retained_pass_reads_preserve_content_and_empty_values(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [
         InlineNode::Passthrough(owner),
         _,

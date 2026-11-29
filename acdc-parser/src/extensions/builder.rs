@@ -5,8 +5,8 @@ use bumpalo::Bump;
 
 use crate::{
     Anchor, Block, BlockMetadata, Caption, CaptionKind, CompatibilityMode, DocumentAttributes,
-    Error, Image, InlineNode, ListItem, Location, Paragraph, Plain, Source, Title, UnorderedList,
-    Verbatim, grammar::ParserState, model::Delimited,
+    Error, Image, InlineNode, ListItem, Location, Paragraph, Plain, Source, TitleSlot,
+    UnorderedList, Verbatim, grammar::ParserState, model::Delimited,
 };
 
 #[derive(Clone, Debug)]
@@ -34,7 +34,7 @@ impl<'a> SourceContext<'a> {
 /// substitutions. Construction never invokes block grammar or callbacks.
 #[derive(Clone, Debug)]
 pub struct BlockBuilder {
-    pub(crate) content: Content,
+    pub(crate) content: BuilderBody,
     pub(super) id: Option<String>,
     pub(crate) attributes: Vec<String>,
     pub(crate) defaults: Option<String>,
@@ -44,7 +44,7 @@ pub struct BlockBuilder {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) enum Content {
+pub(crate) enum BuilderBody {
     Paragraph(String),
     UnorderedList(Vec<InlineSpec>),
     ParagraphInlines(Vec<InlineSpec>),
@@ -55,28 +55,33 @@ pub(crate) enum Content {
 
 impl BlockBuilder {
     pub(crate) fn is_image(&self) -> bool {
-        matches!(self.content, Content::Image(_))
+        matches!(self.content, BuilderBody::Image(_))
     }
     pub(crate) fn is_verbatim(&self) -> bool {
-        matches!(self.content, Content::Literal(_) | Content::Listing(_))
+        matches!(
+            self.content,
+            BuilderBody::Literal(_) | BuilderBody::Listing(_)
+        )
     }
     pub(crate) fn is_listing(&self) -> bool {
-        matches!(self.content, Content::Listing(_))
+        matches!(self.content, BuilderBody::Listing(_))
     }
     pub(super) fn caption_kind(&self, style: Option<&str>) -> Option<CaptionKind> {
         if self.caption.is_some() {
             return self.caption;
         }
         match &self.content {
-            Content::Paragraph(_) | Content::ParagraphInlines(_) => CaptionKind::for_style(style),
-            Content::Image(_) => Some(CaptionKind::Figure),
-            Content::Listing(_) => CaptionKind::for_verbatim(style, Some(CaptionKind::Listing)),
-            Content::Literal(_) => CaptionKind::for_verbatim(style, None),
-            Content::UnorderedList(_) => None,
+            BuilderBody::Paragraph(_) | BuilderBody::ParagraphInlines(_) => {
+                CaptionKind::for_style(style)
+            }
+            BuilderBody::Image(_) => Some(CaptionKind::Figure),
+            BuilderBody::Listing(_) => CaptionKind::for_verbatim(style, Some(CaptionKind::Listing)),
+            BuilderBody::Literal(_) => CaptionKind::for_verbatim(style, None),
+            BuilderBody::UnorderedList(_) => None,
         }
     }
 
-    fn new(content: Content) -> Self {
+    fn new(content: BuilderBody) -> Self {
         Self {
             content,
             id: None,
@@ -91,7 +96,7 @@ impl BlockBuilder {
     /// Build a paragraph of literal text.
     #[must_use]
     pub fn paragraph(text: impl Into<String>) -> Self {
-        Self::new(Content::Paragraph(text.into()))
+        Self::new(BuilderBody::Paragraph(text.into()))
     }
 
     /// Build an unordered list with literal text or structured inline content.
@@ -114,7 +119,7 @@ impl BlockBuilder {
     /// ```
     #[must_use]
     pub fn unordered_list(items: impl IntoIterator<Item = impl Into<InlineSpec>>) -> Self {
-        Self::new(Content::UnorderedList(
+        Self::new(BuilderBody::UnorderedList(
             items.into_iter().map(Into::into).collect(),
         ))
     }
@@ -123,39 +128,39 @@ impl BlockBuilder {
     /// Sequences preserve fragment order without adding spacing or breaks.
     #[must_use]
     pub fn paragraph_inlines(content: impl IntoIterator<Item = impl Into<InlineSpec>>) -> Self {
-        Self::new(Content::ParagraphInlines(
+        Self::new(BuilderBody::ParagraphInlines(
             content.into_iter().map(Into::into).collect(),
         ))
     }
 
     pub(super) fn has_displays(&self) -> bool {
         match &self.content {
-            Content::ParagraphInlines(content) | Content::UnorderedList(content) => {
+            BuilderBody::ParagraphInlines(content) | BuilderBody::UnorderedList(content) => {
                 content.iter().any(InlineSpec::has_displays)
             }
-            Content::Paragraph(_)
-            | Content::Image(_)
-            | Content::Literal(_)
-            | Content::Listing(_) => false,
+            BuilderBody::Paragraph(_)
+            | BuilderBody::Image(_)
+            | BuilderBody::Literal(_)
+            | BuilderBody::Listing(_) => false,
         }
     }
 
     /// Build an ordinary image without interpreting its target as markup.
     #[must_use]
     pub fn image(target: impl Into<String>) -> Self {
-        Self::new(Content::Image(target.into()))
+        Self::new(BuilderBody::Image(target.into()))
     }
 
     /// Build literal text, preserving whitespace and markup characters.
     #[must_use]
     pub fn literal(text: impl Into<String>) -> Self {
-        Self::new(Content::Literal(text.into()))
+        Self::new(BuilderBody::Literal(text.into()))
     }
 
     /// Build listing text, preserving whitespace and markup characters.
     #[must_use]
     pub fn listing(text: impl Into<String>) -> Self {
-        Self::new(Content::Listing(text.into()))
+        Self::new(BuilderBody::Listing(text.into()))
     }
 
     /// Interpret an attribute list through the parser's ordinary attribute rules.
@@ -246,7 +251,7 @@ impl BlockBuilder {
         arena: &'a Bump,
         location: Location,
         mut metadata: BlockMetadata<'a>,
-        title: Title<'a>,
+        title: TitleSlot<'a>,
         mut inline: impl FnMut(InlineSpec) -> Result<Vec<InlineNode<'a>>, crate::Error>,
     ) -> Result<Block<'a>, crate::Error> {
         if let Some(id) = self.id {
@@ -260,13 +265,13 @@ impl BlockBuilder {
             })]
         };
         Ok(match self.content {
-            Content::Paragraph(text) => {
+            BuilderBody::Paragraph(text) => {
                 let mut block = Paragraph::new(plain(&text), location);
                 block.metadata = metadata;
                 block.title = title;
                 Block::Paragraph(block)
             }
-            Content::UnorderedList(items) => build_list(
+            BuilderBody::UnorderedList(items) => build_list(
                 items
                     .into_iter()
                     .map(&mut inline)
@@ -275,7 +280,7 @@ impl BlockBuilder {
                 metadata,
                 title,
             ),
-            Content::ParagraphInlines(content) => {
+            BuilderBody::ParagraphInlines(content) => {
                 let mut block = Paragraph::new(
                     content
                         .into_iter()
@@ -283,24 +288,26 @@ impl BlockBuilder {
                         .collect::<Result<Vec<_>, _>>()?
                         .into_iter()
                         .flatten()
-                        .collect(),
+                        .collect::<crate::Content<'_>>(),
                     location,
                 );
                 block.metadata = metadata;
                 block.title = title;
                 Block::Paragraph(block)
             }
-            Content::Image(target) => Block::Image(Image {
+            BuilderBody::Image(target) => Block::Image(Image {
                 source: Source::from_str_borrowed(arena.alloc_str(&target))?,
                 alt: None,
                 title,
                 metadata,
                 location,
             }),
-            Content::Literal(text) => {
+            BuilderBody::Literal(text) => {
                 build_verbatim(arena, &text, false, location, metadata, title)
             }
-            Content::Listing(text) => build_verbatim(arena, &text, true, location, metadata, title),
+            BuilderBody::Listing(text) => {
+                build_verbatim(arena, &text, true, location, metadata, title)
+            }
         })
     }
 }
@@ -309,7 +316,7 @@ fn build_list<'a>(
     items: Vec<Vec<InlineNode<'a>>>,
     location: Location,
     metadata: BlockMetadata<'a>,
-    title: Title<'a>,
+    title: TitleSlot<'a>,
 ) -> Block<'a> {
     Block::UnorderedList(UnorderedList {
         title,
@@ -321,7 +328,7 @@ fn build_list<'a>(
                 level: 1,
                 marker: "*",
                 checked: None,
-                principal,
+                principal: principal.into(),
                 blocks: Vec::new(),
                 location: location.clone(),
             })
@@ -336,11 +343,15 @@ fn build_verbatim<'a>(
     listing: bool,
     location: Location,
     metadata: BlockMetadata<'a>,
-    title: Title<'a>,
+    title: TitleSlot<'a>,
 ) -> Block<'a> {
     let text = arena.alloc_str(text);
     let nodes = vec![InlineNode::Verbatim(Verbatim::new(text, location.clone()))];
-    let mut block = Delimited::new(nodes, if listing { "----" } else { "...." }, location);
+    let mut block = Delimited::new(
+        crate::Content::new(nodes),
+        if listing { "----" } else { "...." },
+        location,
+    );
     block.metadata = metadata;
     block.title = title;
     block.source_text = Some(text);

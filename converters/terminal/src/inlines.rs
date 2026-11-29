@@ -1303,7 +1303,7 @@ mod tests {
             ["Ctrl", "C"]
                 .into_iter()
                 .map(|content| {
-                    acdc_parser::edit::ContentAttribute::new(vec![InlineNode::Plain(Plain::new(
+                    acdc_parser::edit::Content::new(vec![InlineNode::Plain(Plain::new(
                         content,
                         Location::default(),
                     ))])

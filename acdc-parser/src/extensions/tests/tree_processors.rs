@@ -506,7 +506,7 @@ fn extensions_tree_order_and_snapshot_selection() -> TestResult {
     let items: Vec<_> = list
         .items
         .iter()
-        .flat_map(|item| item.principal.iter())
+        .flat_map(|item| item.principal.as_inlines().iter())
         .filter_map(|inline| {
             if let InlineNode::Plain(text) = inline {
                 Some(text.content)
@@ -645,7 +645,7 @@ fn extensions_removal_repairs_catalogs_without_renumbering_survivors() -> TestRe
     let mut footnotes = Vec::new();
     for block in &section.content {
         if let Block::Paragraph(paragraph) = block {
-            for inline in &paragraph.content {
+            for inline in paragraph.content.as_inlines() {
                 if let InlineNode::Footnote(note) = inline {
                     footnotes.push(note.number);
                 }

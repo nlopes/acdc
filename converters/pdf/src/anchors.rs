@@ -213,21 +213,20 @@ mod tests {
 
     use acdc_parser::{
         Location,
-        edit::{ContentAttribute, ReferenceTarget, Title, TocEntry},
+        edit::{Content, ReferenceTarget, TocEntry},
     };
 
     use super::Anchors;
 
     #[test]
     fn constructed_title_presence_has_one_boundary_for_public_destinations() {
-        for entry_title in [Title::default(), Title::new(Vec::new())] {
-            for reference_title in [None, Some(Title::default()), Some(Title::new(Vec::new()))] {
-                let matches = reference_title.is_some() && entry_title.is_present();
+        for entry_title in [None, Some(Content::default())] {
+            for reference_title in [None, Some(Content::default())] {
+                let matches = reference_title.is_some() && entry_title.is_some();
                 let mut reference = ReferenceTarget::new("target", Location::default());
-                reference.set_title(
-                    reference_title.map(|title| ContentAttribute::new(title.into_inlines())),
-                );
-                let entry = TocEntry::new("target", entry_title.clone(), 1, Location::default());
+                reference.set_title(reference_title);
+                let mut entry = TocEntry::new("target", Content::default(), 1, Location::default());
+                entry.set_title(entry_title.clone());
                 let entries = [entry];
                 let references = HashMap::from([("target", reference)]);
                 let anchors = Anchors::new(

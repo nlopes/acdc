@@ -607,7 +607,7 @@ peg::parser! {
                 }),
                 registration_substitutions,
                 id,
-                content: Some(content),
+                content: Some(content.into()),
                 number: 0,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             };
@@ -969,7 +969,7 @@ peg::parser! {
             let interned_target = state.intern_cow(target);
             let target_source = Source::from_str_borrowed(interned_target).map_err(|_| "failed to parse URL target")?;
             Ok(InlineNode::UrlMacro(Box::new(UrlMacro {
-                text,
+                text: text.into(),
                 tooltip,
                 target: target_source,
                 metadata,
@@ -1019,7 +1019,7 @@ peg::parser! {
                 })?;
             let target_source = Source::from_str_borrowed(target).map_err(|_| "failed to parse mailto target")?;
             Ok(InlineNode::Mailto(Box::new(Mailto {
-                text,
+                text: text.into(),
                 tooltip,
                 subject,
                 body,
@@ -1296,7 +1296,7 @@ peg::parser! {
                     "could not process link text"
                 })?;
             Ok(InlineNode::Link(Box::new(Link {
-                text,
+                text: text.into(),
                 tooltip,
                 target,
                 metadata,
@@ -1558,7 +1558,7 @@ peg::parser! {
             )?;
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Bold,
-                content,
+                content: content.into(),
                 role,
                 id,
                 form: FormattingForm::Unconstrained,
@@ -1687,7 +1687,7 @@ peg::parser! {
 
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Bold,
-                content,
+                content: content.into(),
                 role,
                 id,
                 form: FormattingForm::Constrained,
@@ -1758,7 +1758,7 @@ peg::parser! {
             let (content, _) = result?;
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Italic,
-                content,
+                content: content.into(),
                 role,
                 id,
                 form: FormattingForm::Constrained,
@@ -1804,7 +1804,7 @@ peg::parser! {
             )?;
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Italic,
-                content,
+                content: content.into(),
                 role,
                 id,
                 form: FormattingForm::Unconstrained,
@@ -1839,7 +1839,7 @@ peg::parser! {
             )?;
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Monospace,
-                content,
+                content: content.into(),
                 role,
                 id,
                 form: FormattingForm::Unconstrained,
@@ -1906,7 +1906,7 @@ peg::parser! {
             let (content, _) = result?;
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Monospace,
-                content,
+                content: content.into(),
                 role,
                 id,
                 form: FormattingForm::Constrained,
@@ -1952,7 +1952,7 @@ peg::parser! {
             )?;
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Highlight,
-                content,
+                content: content.into(),
                 role,
                 id,
                 form: FormattingForm::Unconstrained,
@@ -2014,7 +2014,7 @@ peg::parser! {
             let (content, _) = result?;
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Highlight,
-                content,
+                content: content.into(),
                 role,
                 id,
                 form: FormattingForm::Constrained,
@@ -2061,7 +2061,7 @@ peg::parser! {
             )?;
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Superscript,
-                content,
+                content: content.into(),
                 role,
                 id,
                 form: FormattingForm::Unconstrained,
@@ -2097,7 +2097,7 @@ peg::parser! {
             )?;
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::Subscript,
-                content,
+                content: content.into(),
                 role,
                 id,
                 form: FormattingForm::Unconstrained,
@@ -2133,7 +2133,7 @@ peg::parser! {
             )?;
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::DoubleQuoted,
-                content,
+                content: content.into(),
                 role,
                 id,
                 form: FormattingForm::Unconstrained,
@@ -2169,7 +2169,7 @@ peg::parser! {
             )?;
             Ok(InlineNode::Formatted(Formatted {
                 kind: FormatKind::SingleQuoted,
-                content,
+                content: content.into(),
                 role,
                 id,
                 form: FormattingForm::Unconstrained,

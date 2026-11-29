@@ -1,6 +1,4 @@
-use crate::{
-    Block, ContentAttribute, ElementId, InlineImage, InlineMetadata, InlineNode, Options, parse,
-};
+use crate::{Block, Content, ElementId, InlineImage, InlineMetadata, InlineNode, Options, parse};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -8,7 +6,7 @@ fn first_image<'a, 'b>(document: &'b crate::Document<'a>) -> Result<&'b InlineIm
     let Some(Block::Paragraph(paragraph)) = document.blocks.first() else {
         return Err("expected a paragraph".into());
     };
-    let Some(InlineNode::Image(image)) = paragraph.content.first() else {
+    let Some(InlineNode::Image(image)) = paragraph.content.as_inlines().first() else {
         return Err("expected an inline image".into());
     };
     Ok(image)
@@ -52,7 +50,7 @@ fn replacing_or_removing_content_keeps_one_serialized_owner() -> Result<(), Erro
         &Options::default(),
     )?;
     let mut image = first_image(parsed.document_storage())?.clone();
-    image.alt = Some(ContentAttribute::default());
+    image.alt = Some(Content::default());
     image.tooltip = None;
     let value = json(image)?;
     assert_eq!(value.get("alt"), Some(&serde_json::json!([])));

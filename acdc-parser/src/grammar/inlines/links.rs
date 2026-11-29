@@ -1,7 +1,7 @@
 //! Link attributes and cross-reference labels.
 
 use crate::{
-    ContentAttribute, InlineMetadata, InlineNode,
+    Content, InlineMetadata, InlineNode,
     grammar::{
         ParserState,
         attributes::{AttributeQuote, ScannedAttribute},
@@ -164,7 +164,7 @@ impl LinkContent<'_> {
 #[derive(Default)]
 pub(super) struct ProcessedLinkContent<'a> {
     pub(super) text: Vec<InlineNode<'a>>,
-    pub(super) tooltip: Option<ContentAttribute<'a>>,
+    pub(super) tooltip: Option<Content<'a>>,
     pub(super) metadata: InlineMetadata<'a>,
     pub(super) macro_attributes: MacroAttributes<'a>,
     pub(super) subject: Option<&'a str>,

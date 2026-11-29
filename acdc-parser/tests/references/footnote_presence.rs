@@ -1,7 +1,7 @@
 use acdc_parser::{
     Location,
     ast::{ContentRef, DocumentRef, FootnoteDefinitionRef, FootnoteRef, InlineKind},
-    edit::{Document, Footnote, FootnoteDefinition, InlineNode, Plain},
+    edit::{Content, Document, Footnote, FootnoteDefinition, InlineNode, Plain},
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -29,12 +29,12 @@ fn body_transfers_preserve_presence_and_the_original_buffer() -> Result<(), Erro
     let body = vec![InlineNode::Plain(Plain::new(&source, Location::default()))];
     let pointer = body.as_ptr();
     let mut note = Footnote::reference(None, 1, Location::default());
-    assert_eq!(note.replace_content(Some(body)), None);
-    let retained = note.take_content().ok_or("definition body")?;
+    assert_eq!(note.replace_content(Some(body.into())), None);
+    let retained = note.take_content().ok_or("definition body")?.into_inlines();
     assert_eq!(retained.as_ptr(), pointer);
     assert!(FootnoteRef::from(&note).content().is_none());
-    note.replace_content(Some(Vec::new()));
-    assert_eq!(note.take_content(), Some(Vec::new()));
+    note.replace_content(Some(Vec::new().into()));
+    assert_eq!(note.take_content(), Some(Content::default()));
     note.push_inline(InlineNode::Plain(Plain::new(&source, Location::default())));
     let read = FootnoteRef::from(&note);
     let InlineKind::Plain(text) = read

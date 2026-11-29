@@ -134,7 +134,7 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
         } else {
             return;
         }
-        try_walk_content_footnote_roots_mut(content, &mut |note| {
+        try_walk_content_footnote_roots_mut(content.inlines_mut(), &mut |note| {
             self.collect(note, authored);
             Ok::<_, Infallible>(())
         })
@@ -222,7 +222,7 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
         if let Some(key) = key {
             self.registrations.insert(key, Registration::Visiting);
         }
-        try_walk_content_footnote_roots_mut(&mut definition.content, &mut |child| {
+        try_walk_content_footnote_roots_mut(definition.content.inlines_mut(), &mut |child| {
             self.visit(child)
         })?;
         let number = self.last_number.get().checked_add(1).ok_or_else(|| {
@@ -293,7 +293,7 @@ fn repair_owner<'a>(
     }
     for definition in catalog.iter() {
         let mut content = definition.content.clone();
-        try_walk_content_footnote_roots_mut(&mut content, &mut |note| {
+        try_walk_content_footnote_roots_mut(content.inlines_mut(), &mut |note| {
             rebuilder.collect(note, false);
             Ok::<_, Infallible>(())
         })
@@ -426,11 +426,14 @@ mod tests {
     #[test]
     fn nested_index_snapshots_rebind_each_anonymous_number_once()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut inner = IndexTerm::new(IndexTermKind::Flow(vec![reference()]), Location::default());
+        let mut inner = IndexTerm::new(
+            IndexTermKind::Flow(vec![reference()].into()),
+            Location::default(),
+        );
         inner.catalog = Some(Box::new(inner.clone()));
-        let mut outer = IndexTerm::new(IndexTermKind::Flow(Vec::new()), Location::default());
+        let mut outer = IndexTerm::new(IndexTermKind::Flow(Vec::new().into()), Location::default());
         outer.catalog = Some(Box::new(IndexTerm::new(
-            IndexTermKind::Flow(vec![InlineNode::IndexTerm(Box::new(inner))]),
+            IndexTermKind::Flow(vec![InlineNode::IndexTerm(Box::new(inner))].into()),
             Location::default(),
         )));
         let mut document = Document::default();
@@ -445,7 +448,7 @@ mod tests {
             notes
                 .into_iter()
                 .chain([InlineNode::IndexTerm(Box::new(outer))])
-                .collect(),
+                .collect::<Vec<_>>(),
             Location::default(),
         ))]);
         document.rebuild_footnotes()?;

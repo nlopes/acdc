@@ -4457,8 +4457,8 @@ fn unresolved_table_decoration_matches_the_parsed_presentation() -> Result<(), E
                 .with_header(table.take_header())
                 .with_footer(table.take_footer())
                 .with_columns(table.take_columns().collect())
-                .with_title(table.take_title())
                 .with_metadata(table.take_metadata())?;
+            rebuilt.set_title(table.take_title());
             rebuilt.set_location(location);
             rebuilt.set_delimiter_locations(open_delimiter, close_delimiter);
             assert!(rebuilt.presentation().is_none());

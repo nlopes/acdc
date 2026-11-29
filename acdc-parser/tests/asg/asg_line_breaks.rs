@@ -3,8 +3,7 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options, asg,
     edit::{
-        Block, ContentAttribute, Document, InlineImage, InlineNode, LineBreak, Paragraph, Plain,
-        Source, Title,
+        Block, Content, Document, InlineImage, InlineNode, LineBreak, Paragraph, Plain, Source,
     },
     parse, parse_file,
 };
@@ -69,13 +68,13 @@ fn prepared_content_attributes_keep_breaks_without_markup_or_fake_locations() ->
         InlineNode::Plain(Plain::new("Right", Location::default())),
     ];
     let mut image = InlineImage::new(Source::Name("bird.svg"), Location::default());
-    image.set_alt(Some(ContentAttribute::new(nodes.clone())));
-    image.set_tooltip(Some(ContentAttribute::new(nodes.clone())));
+    image.set_alt(Some(Content::new(nodes.clone())));
+    image.set_tooltip(Some(Content::new(nodes.clone())));
     let paragraph = Paragraph::new(
         vec![InlineNode::Image(Box::new(image))],
         Location::default(),
     )
-    .with_title(Title::new(nodes));
+    .with_title(Content::new(nodes));
     let mut document = Document::default();
     document.push_block(Block::Paragraph(paragraph));
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

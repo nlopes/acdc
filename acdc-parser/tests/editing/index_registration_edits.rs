@@ -54,7 +54,7 @@ fn editing_an_equal_source_label_keeps_its_initial_registration() -> Result<(), 
         )?;
         let term = terms(parsed.document()).into_iter().next().ok_or("term")?;
         let mut copied = IndexTerm::from(term);
-        copied.replace_kind(IndexTermKind::Flow(nodes("Changed")));
+        copied.replace_kind(IndexTermKind::Flow(nodes("Changed").into()));
         let read = IndexTermRef::from(&copied);
         assert_eq!(text(read.term())?, "Changed");
         assert_eq!(text(read.catalog().term())?, "Original");
@@ -65,8 +65,11 @@ fn editing_an_equal_source_label_keeps_its_initial_registration() -> Result<(), 
 
 #[test]
 fn caller_prepared_labels_also_define_a_stable_initial_catalog() -> Result<(), Error> {
-    let mut term = IndexTerm::new(IndexTermKind::Flow(nodes("Prepared")), Location::default());
-    term.replace_kind(IndexTermKind::Flow(nodes("Changed")));
+    let mut term = IndexTerm::new(
+        IndexTermKind::Flow(nodes("Prepared").into()),
+        Location::default(),
+    );
+    term.replace_kind(IndexTermKind::Flow(nodes("Changed").into()));
     assert_eq!(text(IndexTermRef::from(&term).term())?, "Changed");
     assert_eq!(
         text(IndexTermRef::from(&term).catalog().term())?,
@@ -79,13 +82,13 @@ fn caller_prepared_labels_also_define_a_stable_initial_catalog() -> Result<(), E
 fn hierarchy_presence_survives_changing_the_display_form() -> Result<(), Error> {
     let mut term = IndexTerm::new(
         IndexTermKind::Concealed {
-            term: nodes("Root"),
-            secondary: Some(Vec::new()),
+            term: nodes("Root").into(),
+            secondary: Some(Vec::new().into()),
             tertiary: None,
         },
         Location::default(),
     );
-    term.replace_kind(IndexTermKind::Flow(nodes("Visible")));
+    term.replace_kind(IndexTermKind::Flow(nodes("Visible").into()));
     let read = IndexTermRef::from(&term);
     assert!(read.is_visible());
     assert!(read.secondary().is_none());
@@ -113,7 +116,7 @@ fn removing_or_replacing_a_relationship_keeps_its_registered_target() -> Result<
             let mut copied = IndexTerm::from(term);
             if replace {
                 copied.replace_relationship(Some(IndexTermRelationship::SeeAlso {
-                    targets: vec![nodes("Changed")],
+                    targets: vec![nodes("Changed").into()],
                 }));
             } else {
                 assert!(copied.take_relationship().is_some());
@@ -140,13 +143,13 @@ fn no_op_and_restored_edits_keep_owned_equality_and_native_json_elision() -> Res
         let mut copied = IndexTerm::from(read);
         let original = copied.clone();
         let before = serde_json::to_value(&copied)?;
-        let initial_kind = copied.replace_kind(IndexTermKind::Flow(nodes("Changed")));
+        let initial_kind = copied.replace_kind(IndexTermKind::Flow(nodes("Changed").into()));
         copied.replace_kind(initial_kind);
         assert_eq!(copied, original);
-        let same_kind = IndexTerm::from(read).replace_kind(IndexTermKind::Flow(Vec::new()));
+        let same_kind = IndexTerm::from(read).replace_kind(IndexTermKind::Flow(Vec::new().into()));
         copied.replace_kind(same_kind);
         let relationship = copied.replace_relationship(Some(IndexTermRelationship::See {
-            target: nodes("Target"),
+            target: nodes("Target").into(),
         }));
         assert!(copied.take_relationship().is_some());
         copied.replace_relationship(relationship);
@@ -233,12 +236,15 @@ fn selected_repeated_includes_and_asciidoc_cells_keep_separate_occurrences() -> 
 
 #[test]
 fn an_index_term_kept_only_in_a_catalog_is_not_an_authored_occurrence() -> Result<(), Error> {
-    let inner = IndexTerm::new(IndexTermKind::Flow(nodes("Inner")), Location::default());
-    let mut outer = IndexTerm::new(
-        IndexTermKind::Flow(vec![InlineNode::IndexTerm(Box::new(inner))]),
+    let inner = IndexTerm::new(
+        IndexTermKind::Flow(nodes("Inner").into()),
         Location::default(),
     );
-    outer.replace_kind(IndexTermKind::Flow(nodes("Displayed")));
+    let mut outer = IndexTerm::new(
+        IndexTermKind::Flow(vec![InlineNode::IndexTerm(Box::new(inner))].into()),
+        Location::default(),
+    );
+    outer.replace_kind(IndexTermKind::Flow(nodes("Displayed").into()));
     let mut document = Document::default();
     document.set_blocks([acdc_parser::edit::Block::Paragraph(
         acdc_parser::edit::Paragraph::new(

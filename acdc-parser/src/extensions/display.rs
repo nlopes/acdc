@@ -8,7 +8,7 @@ use std::{
 use bumpalo::Bump;
 
 use crate::{
-    Caption, CrossReference, Document, Error, InlineNode, SourceLocation, Title,
+    Caption, CrossReference, Document, Error, InlineNode, SourceLocation, TitleSlot,
     ast::{CaptionRef, ContentRef},
     grammar::walk_document_inline_nodes_mut,
 };
@@ -102,7 +102,7 @@ impl DisplayRequest {
 struct Selection<'a> {
     target: usize,
     id: &'a str,
-    title: Title<'a>,
+    title: TitleSlot<'a>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -386,7 +386,7 @@ fn display_copy<'a>(nodes: &[InlineNode<'a>]) -> Vec<InlineNode<'a>> {
         ($variant:ident, $span:expr) => {{
             let mut span = $span.clone();
             span.id = None;
-            span.content = display_copy(&span.content);
+            span.content = display_copy(span.content.as_inlines()).into();
             InlineNode::$variant(span)
         }};
     }
@@ -394,7 +394,7 @@ fn display_copy<'a>(nodes: &[InlineNode<'a>]) -> Vec<InlineNode<'a>> {
         ($variant:ident, $link:expr) => {{
             let mut link = $link.clone();
             link.metadata.id = None;
-            link.text = display_copy(&link.text);
+            link.text = display_copy(link.text.as_inlines()).into();
             InlineNode::$variant(link)
         }};
     }
@@ -414,7 +414,7 @@ fn display_copy<'a>(nodes: &[InlineNode<'a>]) -> Vec<InlineNode<'a>> {
             InlineNode::Mailto(node) => link!(Mailto, node),
             InlineNode::CrossReference(xref) => {
                 let mut xref = xref.clone();
-                xref.text = display_copy(&xref.text);
+                xref.text = display_copy(xref.text.as_inlines()).into();
                 InlineNode::CrossReference(xref)
             }
             InlineNode::Raw(raw) => {

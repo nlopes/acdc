@@ -4,7 +4,7 @@
 use acdc_parser::{
     AttributeValue, CompatibilityMode, Location, Options, SubstitutionSpec, asg,
     ast::{BlockKind, BlockRef},
-    edit::{Anchor, Block, Caption, ContentAttribute, Document, Paragraph},
+    edit::{Anchor, Block, Caption, Content, Document, Paragraph},
     parse,
 };
 use serde_json::json;
@@ -129,9 +129,9 @@ fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(
         match property {
             "caption" => metadata.caption = Some(Caption::Unnumbered),
             "attribution" => {
-                metadata.attribution = Some(ContentAttribute::new(Vec::new()));
+                metadata.attribution = Some(Content::new(Vec::new()));
             }
-            "citetitle" => metadata.citetitle = Some(ContentAttribute::new(Vec::new())),
+            "citetitle" => metadata.citetitle = Some(Content::new(Vec::new())),
             "substitutions" => {
                 metadata.substitutions = Some(SubstitutionSpec::Source(vec!["unknown".into()]));
             }

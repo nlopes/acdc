@@ -1,8 +1,8 @@
 use std::{collections::HashMap, convert::Infallible};
 
 use crate::{
-    Anchor, BlockMetadata, Caption, CaptionKind, CaptionRepairError, ContentAttribute, Document,
-    Header, Location, Section, Title,
+    Anchor, BlockMetadata, Caption, CaptionKind, CaptionRepairError, Content, Document, Header,
+    Location, Section, TitleSlot,
     ast::{CaptionRef, DocumentRef, StructuralRef},
     grammar::reference_walk::{self, ReferenceVisitor},
 };
@@ -32,9 +32,9 @@ impl<'a> ReferenceVisitor<'a> for Captions<'a> {
     fn anchor(
         &mut self,
         anchor: &Anchor<'a>,
-        _label: Option<&ContentAttribute<'a>>,
+        _label: Option<&Content<'a>>,
         _metadata: Option<&BlockMetadata<'a>>,
-        _title: Option<Title<'a>>,
+        _title: Option<TitleSlot<'a>>,
         caption: Option<Caption<'a>>,
     ) -> Result<(), Self::Error> {
         self.entries.entry(anchor.id).or_insert(caption);

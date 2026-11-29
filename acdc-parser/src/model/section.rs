@@ -1,3 +1,4 @@
+use super::Content;
 use std::{
     borrow::Cow,
     collections::{HashMap, VecDeque},
@@ -14,7 +15,7 @@ use crate::{
     model::{DocumentAttributeStatus, SectionOccurrence, SectionReference},
 };
 
-use super::title::Title;
+use super::title::TitleSlot;
 
 /// A `SectionLevel` represents a section depth in a document.
 pub(crate) type SectionLevel = u8;
@@ -273,7 +274,7 @@ pub struct Section<'a> {
     pub(crate) heading_location: Location,
     pub(crate) occurrence: Option<SectionOccurrence>,
     pub(crate) metadata: BlockMetadata<'a>,
-    pub(crate) title: Title<'a>,
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) level: SectionLevel,
     pub(crate) content: Vec<Block<'a>>,
     /// The section's structural category (special-section style, or `Normal`).
@@ -291,7 +292,7 @@ pub struct Section<'a> {
 impl<'a> Section<'a> {
     pub(crate) fn parsed(
         metadata: BlockMetadata<'a>,
-        title: Title<'a>,
+        title: TitleSlot<'a>,
         level: SectionLevel,
         content: Vec<Block<'a>>,
         kind: SectionKind,
@@ -318,7 +319,7 @@ impl<'a> Section<'a> {
     /// Create a new section with the given title, level, content, and location.
     #[must_use]
     pub fn new(
-        title: Title<'a>,
+        title: impl Into<Content<'a>>,
         level: SectionLevel,
         content: Vec<Block<'a>>,
         location: Location,
@@ -327,7 +328,7 @@ impl<'a> Section<'a> {
             heading_location: location.clone(),
             occurrence: None,
             metadata: BlockMetadata::default(),
-            title,
+            title: TitleSlot::from(Some(title.into())),
             level,
             content,
             kind: SectionKind::Normal,
@@ -393,14 +394,14 @@ impl<'a> Section<'a> {
     }
 
     /// Replace prepared title content without changing an assigned ID or catalogs.
-    pub fn set_title(&mut self, title: Title<'a>) {
-        self.title = title;
+    pub fn set_title(&mut self, title: Option<Content<'a>>) {
+        self.title = TitleSlot::from(title);
     }
 
     /// Remove the title without changing an assigned ID or catalogs.
     #[must_use]
-    pub fn take_title(&mut self) -> Title<'a> {
-        std::mem::take(&mut self.title)
+    pub fn take_title(&mut self) -> Option<Content<'a>> {
+        std::mem::take(&mut self.title).into_content()
     }
 
     /// Replace prepared children without rebuilding document registrations.
@@ -1085,7 +1086,9 @@ impl<'a> Section<'a> {
                 InlineNode::Plain(text) => append(text.content),
                 InlineNode::Raw(text) => append(text.content),
                 InlineNode::Verbatim(text) => append(text.content),
-                InlineNode::Formatted(text) => Self::append_id_from_inlines(&text.content, append),
+                InlineNode::Formatted(text) => {
+                    Self::append_id_from_inlines(text.content.as_inlines(), append);
+                }
                 InlineNode::Symbol(symbol) => append(symbol.kind.text()),
                 InlineNode::StandaloneCurvedApostrophe(_) => append("'"),
                 InlineNode::LineBreak(_) => append(" "),
@@ -1093,21 +1096,21 @@ impl<'a> Section<'a> {
                     if link.text.is_empty() {
                         append(&link.target.to_string());
                     } else {
-                        Self::append_id_from_inlines(&link.text, append);
+                        Self::append_id_from_inlines(link.text.as_inlines(), append);
                     }
                 }
                 InlineNode::UrlMacro(url) => {
                     if url.text.is_empty() {
                         append(&url.target.to_string());
                     } else {
-                        Self::append_id_from_inlines(&url.text, append);
+                        Self::append_id_from_inlines(url.text.as_inlines(), append);
                     }
                 }
                 InlineNode::Mailto(mailto) => {
                     if mailto.text.is_empty() {
                         append(&mailto.target.to_string());
                     } else {
-                        Self::append_id_from_inlines(&mailto.text, append);
+                        Self::append_id_from_inlines(mailto.text.as_inlines(), append);
                     }
                 }
                 InlineNode::Autolink(autolink) => append(&autolink.url.to_string()),
@@ -1115,7 +1118,7 @@ impl<'a> Section<'a> {
                     if xref.text.is_empty() {
                         append(xref.target);
                     } else {
-                        Self::append_id_from_inlines(&xref.text, append);
+                        Self::append_id_from_inlines(xref.text.as_inlines(), append);
                     }
                 }
                 InlineNode::IndexTerm(index_term) if index_term.is_visible() => {

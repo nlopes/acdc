@@ -1,5 +1,6 @@
 //! Admonition types for `AsciiDoc` documents.
 
+use super::Content;
 use std::{fmt::Display, mem, str::FromStr};
 
 use serde::{
@@ -13,7 +14,7 @@ use super::{
     Block, Paragraph,
     location::{Location, Position},
     metadata::BlockMetadata,
-    title::Title,
+    title::TitleSlot,
 };
 
 /// An `Admonition` represents an admonition in a document.
@@ -23,7 +24,7 @@ pub struct Admonition<'a> {
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) variant: AdmonitionVariant,
     pub(crate) blocks: Vec<Block<'a>>,
-    pub(crate) title: Title<'a>,
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) location: Location,
     pub(crate) form: AdmonitionForm<'a>,
 }
@@ -95,7 +96,7 @@ impl<'a> Admonition<'a> {
             metadata: BlockMetadata::default(),
             variant,
             blocks,
-            title: Title::default(),
+            title: TitleSlot::default(),
             location,
             form: AdmonitionForm::Unspecified,
         }
@@ -157,8 +158,8 @@ impl<'a> Admonition<'a> {
 
     /// Set the title.
     #[must_use]
-    pub fn with_title(mut self, title: Title<'a>) -> Self {
-        self.set_title(title);
+    pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
+        self.set_title(Some(title.into()));
         self
     }
 
@@ -188,14 +189,14 @@ impl<'a> Admonition<'a> {
     }
 
     /// Replace the title, including an explicitly empty value.
-    pub fn set_title(&mut self, title: Title<'a>) {
-        self.title = title;
+    pub fn set_title(&mut self, title: Option<Content<'a>>) {
+        self.title = TitleSlot::from(title);
     }
 
     /// Remove the title, leaving it absent.
     #[must_use]
-    pub fn take_title(&mut self) -> Title<'a> {
-        mem::take(&mut self.title)
+    pub fn take_title(&mut self) -> Option<Content<'a>> {
+        mem::take(&mut self.title).into_content()
     }
 
     /// Replace prepared children without changing source form or registrations.

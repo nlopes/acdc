@@ -5,7 +5,7 @@ use std::hint::black_box;
 use acdc_parser::{
     CalloutMarkerKind, CompatibilityMode, FormatKind, Location, Options, Position,
     ast::{AnchorRef, BlockKind, ContentRef, FootnoteRef, InlineKind},
-    edit::{Anchor, CalloutMarker, ContentAttribute, Footnote, InlineNode, Plain},
+    edit::{Anchor, CalloutMarker, Content, Footnote, InlineNode, Plain},
     parse,
 };
 use stats_alloc::Region;
@@ -39,8 +39,8 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
 
 fn anchor_prepared_labels_keep_citation_separate_from_bibliography_display() -> Result<(), Error> {
     let mut anchor = Anchor::new("book", Location::default());
-    anchor.set_reftext(Some(ContentAttribute::new(vec![plain("Citation")])));
-    anchor.set_bibliography(Some(ContentAttribute::new(vec![plain("Display")])));
+    anchor.set_reftext(Some(Content::new(vec![plain("Citation")])));
+    anchor.set_bibliography(Some(Content::new(vec![plain("Display")])));
     let read = AnchorRef::from(&anchor);
     assert!(read.is_bibliography());
     assert_eq!(text(read.reftext().ok_or("citation")?)?, "Citation");
@@ -70,25 +70,25 @@ fn anchor_labels_preserve_absence_empty_presence_and_owned_buffers() -> Result<(
     let (reference, display) = {
         let mut anchor = Anchor::new("entry", Location::default());
         assert!(anchor.take_reftext().is_none());
-        anchor.set_reftext(Some(ContentAttribute::new(body)));
+        anchor.set_reftext(Some(Content::new(body)));
         anchor.set_bibliography(None);
         assert!(AnchorRef::from(&anchor).is_bibliography());
         assert!(AnchorRef::from(&anchor).bibliography_label().is_none());
-        anchor.set_bibliography(Some(ContentAttribute::default()));
+        anchor.set_bibliography(Some(Content::default()));
         assert!(
             AnchorRef::from(&anchor)
                 .bibliography_label()
                 .is_some_and(ContentRef::is_empty)
         );
         (
-            anchor.take_reftext().map(ContentAttribute::into_inlines),
+            anchor.take_reftext().map(Content::into_inlines),
             anchor.take_bibliography_label(),
         )
     };
     let reference = reference.ok_or("prepared reference text")?;
     assert_eq!(reference.as_ptr(), pointer);
     assert_eq!(reference, [plain(&source)]);
-    assert_eq!(display, Some(ContentAttribute::default()));
+    assert_eq!(display, Some(Content::default()));
     Ok(())
 }
 
@@ -98,7 +98,7 @@ fn bibliography_label_transfer_reuses_its_prepared_inline_buffer() -> Result<(),
     let pointer = body.as_ptr();
     let transferred = {
         let mut anchor = Anchor::new("entry", Location::default());
-        anchor.set_bibliography(Some(ContentAttribute::new(body)));
+        anchor.set_bibliography(Some(Content::new(body)));
         anchor
             .take_bibliography_label()
             .ok_or("display")?
@@ -116,8 +116,8 @@ fn anchor_identity_and_reftext_transfers_outlive_the_previous_record() {
         let mut anchor = Anchor::new(&source, Location::default());
         let old = anchor.replace_id(&replacement);
         assert_eq!(AnchorRef::from(&anchor).id(), replacement);
-        anchor.set_reftext(Some(ContentAttribute::default()));
-        assert_eq!(anchor.take_reftext(), Some(ContentAttribute::default()));
+        anchor.set_reftext(Some(Content::default()));
+        assert_eq!(anchor.take_reftext(), Some(Content::default()));
         assert!(AnchorRef::from(&anchor).reftext().is_none());
         old
     };
@@ -158,7 +158,7 @@ fn selected_anchor_copies_keep_bibliography_labels_and_native_json(
         );
         let original = copy.clone();
         copy.replace_id("changed");
-        copy.set_reftext(Some(ContentAttribute::default()));
+        copy.set_reftext(Some(Content::default()));
         copy.clear_bibliography();
         assert_eq!(Anchor::from(anchor), original);
     }
@@ -178,7 +178,7 @@ fn footnote_content_transfers_keep_buffers_source_lifetimes_and_assigned_numbers
         assert_eq!(FootnoteRef::from(&note).id(), None);
         note.replace_id(Some(&source));
         let old_id = note.replace_id(Some(&replacement));
-        let old = note.replace_content(Some(next));
+        let old = note.replace_content(Some(next.into()));
         assert_eq!(FootnoteRef::from(&note).number(), 17);
         note.push_inline(plain("tail"));
         assert_eq!(
@@ -196,7 +196,7 @@ fn footnote_content_transfers_keep_buffers_source_lifetimes_and_assigned_numbers
         let taken = note.take_content().ok_or("transferred definition")?;
         assert!(FootnoteRef::from(&note).content().is_none());
         assert_eq!(FootnoteRef::from(&note).number(), 17);
-        (old, taken, old_id)
+        (old.into_inlines(), taken.into_inlines(), old_id)
     };
     assert_eq!(old.as_ptr(), original_pointer);
     assert_eq!(old, [plain(&source)]);
@@ -205,8 +205,11 @@ fn footnote_content_transfers_keep_buffers_source_lifetimes_and_assigned_numbers
     let mut note = Footnote::new(Vec::new(), 0, Location::default());
     let next = vec![plain(&replacement)];
     let pointer = next.as_ptr();
-    note.replace_content(Some(next));
-    let taken = note.take_content().ok_or("transferred definition")?;
+    note.replace_content(Some(next.into()));
+    let taken = note
+        .take_content()
+        .ok_or("transferred definition")?
+        .into_inlines();
     assert_eq!(taken.as_ptr(), pointer);
     Ok(())
 }
@@ -232,7 +235,7 @@ fn editing_copied_notes_does_not_reregister_or_renumber_document_snapshots(
             assert_eq!(copy, original);
             observations.push((note.id(), note.number(), note.content().is_none()));
             copy.replace_id(Some("unregistered"));
-            copy.replace_content(Some(vec![plain("{unexpanded} *unparsed*")]));
+            copy.replace_content(Some(vec![plain("{unexpanded} *unparsed*")].into()));
             copy.set_number(99);
             assert_eq!(
                 text(
@@ -282,7 +285,7 @@ fn note_and_anchor_location_edits_keep_prepared_child_spans() -> Result<(), Erro
         original
     );
     let mut anchor = Anchor::new("id", original.clone());
-    anchor.set_reftext(Some(ContentAttribute::new(body)));
+    anchor.set_reftext(Some(Content::new(body)));
     anchor.set_location(replacement.clone());
     let read = AnchorRef::from(&anchor);
     assert_eq!(Location::from(read.location()), replacement);

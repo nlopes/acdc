@@ -398,8 +398,8 @@ fn build_delimited_example<'input>(
     {
         shell.metadata.style = None;
         let mut admonition = Admonition::new(variant, blocks, shell.location)
-            .with_form(AdmonitionForm::Delimited(p.open_delim))
-            .with_title(shell.title);
+            .with_form(AdmonitionForm::Delimited(p.open_delim));
+        admonition.title = shell.title;
         admonition.metadata = shell.metadata;
         return Ok(Block::Admonition(admonition));
     }
@@ -425,7 +425,9 @@ fn build_delimited_comment<'input>(
     p: &DelimitedParams<'input>,
 ) -> Block<'input> {
     shell.metadata.move_positional_attributes_to_attributes();
-    Block::DelimitedComment(DelimitedComment(shell.with_body(comment_body(state, p))))
+    Block::DelimitedComment(DelimitedComment(
+        shell.with_body(comment_body(state, p).into()),
+    ))
 }
 
 /// `--` open block, or a non-rendering comment when carrying a `[comment]` style.
@@ -441,7 +443,7 @@ fn build_delimited_open<'input>(
         shell.metadata.style = None;
         let body = comment_body(state, p);
         return Ok(Block::DelimitedComment(DelimitedComment(
-            shell.with_body(body),
+            shell.with_body(body.into()),
         )));
     }
     let blocks = parse_block_content(
@@ -540,7 +542,7 @@ fn build_delimited_pass<'input>(
             metadata.substitutions.as_ref(),
             state,
         );
-        Block::DelimitedPassthrough(Passthrough(shell.with_body(content)))
+        Block::DelimitedPassthrough(Passthrough(shell.with_body(content.into())))
     }
 }
 
@@ -563,7 +565,9 @@ fn build_delimited_quote<'input>(
             p.offset,
             p.content,
         )?;
-        Ok(Block::DelimitedVerse(Verse(shell.with_body(inlines))))
+        Ok(Block::DelimitedVerse(Verse(
+            shell.with_body(inlines.into()),
+        )))
     } else if shell.metadata.style.is_some() {
         // A styled (non-verse) quote always parses its body, even when empty.
         let request = ContentRequest {

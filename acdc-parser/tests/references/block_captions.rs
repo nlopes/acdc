@@ -8,7 +8,7 @@ use std::num::NonZeroU32;
 use acdc_parser::{
     AttributeValue, CaptionKind, Location, Options,
     ast::{BlockRef, ContentRef, DocumentAttributeRef, DocumentRef, InlineKind},
-    edit::{Block, BlockMetadata, Caption, Document, InlineNode, Plain, Title},
+    edit::{Block, BlockMetadata, Caption, Content, Document, InlineNode, Plain},
     parse,
 };
 
@@ -531,10 +531,10 @@ fn renumber_captions_restores_numbering_after_a_mutation() -> Result<(), Error> 
     let Some(Block::Paragraph(paragraph)) = blocks.last_mut() else {
         return Err(format!("expected the untitled paragraph, got {blocks:?}").into());
     };
-    paragraph.set_title(Title::new(vec![InlineNode::Plain(Plain::new(
+    paragraph.set_title(Some(Content::new(vec![InlineNode::Plain(Plain::new(
         "Added later",
         Location::default(),
-    ))]));
+    ))])));
     document.set_blocks(blocks);
     assert_eq!(ordinals(&document), vec![Some(1), Some(2), None]);
     document.renumber_captions();
@@ -624,7 +624,7 @@ fn a_bare_caption_marker_is_ignored() -> Result<(), Error> {
                 label: "Listing".into(),
                 number: NonZeroU32::new(2),
             },
-            Caption::CustomContent(acdc_parser::edit::ContentAttribute::default()),
+            Caption::CustomContent(acdc_parser::edit::Content::default()),
         ]
     );
     Ok(())
@@ -666,9 +666,7 @@ fn an_empty_element_caption_takes_no_prefix_and_no_ordinal() -> Result<(), Error
 
     assert_eq!(
         caption(empty),
-        Some(Caption::CustomContent(
-            acdc_parser::edit::ContentAttribute::default()
-        ))
+        Some(Caption::CustomContent(acdc_parser::edit::Content::default()))
     );
     assert_eq!(numbered(after).and_then(|(_, _, n)| n), Some(1));
     Ok(())
@@ -907,13 +905,13 @@ fn caller_built_header_blocks_are_read_back_and_renumbered() -> Result<(), Error
         return Err("expected a header paragraph".into());
     };
     // Parsing keeps headers inline, but callers can supply captioned header blocks.
-    paragraph.set_title(
+    paragraph.set_title(Some(
         vec![InlineNode::Plain(Plain::new(
             "Caller title",
             Location::default(),
         ))]
         .into(),
-    );
+    ));
     let mut metadata = paragraph.clone_metadata();
     metadata.caption = Some(Caption::Numbered {
         kind: CaptionKind::Example,

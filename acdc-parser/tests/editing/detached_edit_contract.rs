@@ -6,7 +6,7 @@ use acdc_parser::{
         BlockKind, BlockRef, CaptionRef, ContentRef, DocumentRef, InlineKind, ReferenceTargetRef,
         SectionRef, TocEntryRef,
     },
-    edit::{Author, Block, ContentAttribute, Document, ReferenceTarget, Title, TocEntry},
+    edit::{Author, Block, Content, Document, ReferenceTarget, TocEntry},
     parse,
 };
 
@@ -168,11 +168,10 @@ fn reference_outer_presence_and_toc_title_presence_are_distinct_contracts(
     let toc = parsed.document().toc_entries().next().ok_or("toc")?;
     for (title, outer_present, inner_present) in [
         (None, false, None),
-        (Some(Title::default()), true, Some(true)),
-        (Some(Title::new(Vec::new())), true, Some(true)),
+        (Some(Content::default()), true, Some(true)),
     ] {
         let mut edited = ReferenceTarget::from(reference);
-        edited.set_title(title.map(|title| ContentAttribute::new(title.into_inlines())));
+        edited.set_title(title);
         let read = ReferenceTargetRef::from(&edited);
         assert_eq!(read.title().is_some(), outer_present);
         assert!(read.title().is_none_or(ContentRef::is_empty));
@@ -180,9 +179,9 @@ fn reference_outer_presence_and_toc_title_presence_are_distinct_contracts(
         assert_eq!(copy.take_title().as_ref().map(|_| true), inner_present);
     }
     let mut edited = TocEntry::from(toc);
-    edited.set_title(Title::default());
+    edited.set_title(None);
     assert!(TocEntryRef::from(&edited).title().is_none());
-    edited.set_title(Title::new(Vec::new()));
+    edited.set_title(Some(Content::default()));
     assert!(
         TocEntryRef::from(&edited)
             .title()
@@ -207,7 +206,7 @@ fn nonidentity_edits_keep_parser_assigned_collision_ids(
     let mut metadata = second.clone_metadata();
     metadata.roles.push("highlighted");
     second.set_metadata(metadata)?;
-    second.set_title(Title::new(Vec::new()));
+    second.set_title(Some(Content::default()));
     let section = SectionRef::from(&*second);
     assert_eq!(section.id().ok_or("assigned ID")?.as_str(), "_same_2");
     assert!(section.title().is_some_and(ContentRef::is_empty));

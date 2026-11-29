@@ -19,7 +19,7 @@ impl<'doc> FootnoteRef<'doc> {
     /// References, including repeated source definitions, return `None`.
     #[must_use]
     pub fn content(self) -> Option<ContentRef<'doc>> {
-        self.node.content.as_deref().map(ContentRef::new)
+        self.node.content.as_ref().map(ContentRef::from)
     }
 }
 

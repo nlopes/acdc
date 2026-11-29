@@ -6,7 +6,7 @@ use acdc_parser::{
         AnchorRef, AttributeValueRef, BlockKind, BlockRef, ElementIdRef, IdOrigin, InlineKind,
         SectionRef, StructuralRef,
     },
-    edit::{Anchor, BlockMetadata, Paragraph, Section, Title},
+    edit::{Anchor, BlockMetadata, Content, Paragraph, Section},
     parse, parse_file,
 };
 use stats_alloc::Region;
@@ -289,7 +289,7 @@ fn caller_built_empty_and_duplicate_ids_remain_explicit_without_generation() -> 
     ];
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     paragraph.set_metadata(metadata)?;
-    paragraph.set_title(Title::new(Vec::new()));
+    paragraph.set_title(Some(Content::default()));
     let owner = acdc_parser::edit::Block::Paragraph(paragraph);
     let read = BlockRef::from(&owner);
     assert_eq!(read.id().ok_or("empty ID")?.as_str(), "");
@@ -299,7 +299,7 @@ fn caller_built_empty_and_duplicate_ids_remain_explicit_without_generation() -> 
         read.anchors().map(AnchorRef::id).collect::<Vec<_>>(),
         ["", "same", "same"]
     );
-    let section = Section::new(Title::new(Vec::new()), 1, Vec::new(), Location::default());
+    let section = Section::new(Content::default(), 1, Vec::new(), Location::default());
     assert!(SectionRef::from(&section).id().is_none());
     Ok(())
 }

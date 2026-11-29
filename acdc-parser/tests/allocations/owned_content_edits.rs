@@ -5,7 +5,7 @@ use std::{fmt::Write, hint::black_box};
 use acdc_parser::{
     CompatibilityMode, Location, Options,
     ast::{BlockKind, ContentRef, InlineKind},
-    edit::{ContentAttribute, InlineNode, Plain, Title},
+    edit::{Content, InlineNode, Plain},
     parse,
 };
 use stats_alloc::Region;
@@ -39,39 +39,34 @@ fn selected_copies_preserve_inline_content_identity_and_locations(
             .inlines()
             .any(|node| matches!(node.kind(), InlineKind::Footnote(_)))
     );
-    let copy = ContentAttribute::from(content);
+    let copy = Content::from(content);
     assert_eq!(ContentRef::from(&copy), content);
     let original = copy.clone();
     let nodes = copy.into_inlines();
-    assert_eq!(ContentAttribute::new(nodes), original);
+    assert_eq!(Content::new(nodes), original);
     let title = block.title().ok_or("title")?;
-    let title_copy = Title::from(title);
-    assert!(title_copy.is_present());
-    assert_eq!(title_copy.content(), Some(title));
+    let title_copy = Content::from(title);
+    assert_eq!(ContentRef::from(&title_copy), title);
     let original = title_copy.clone();
-    assert_eq!(Title::new(title_copy.into_inlines()), original);
+    assert_eq!(Content::new(title_copy.into_inlines()), original);
     assert_eq!(serde_json::to_value(parsed.document())?, original_json);
     Ok(())
 }
 
 fn empty_content_copies_remain_present_titles() {
-    let empty = ContentAttribute::default();
+    let empty = Content::default();
     let content = ContentRef::from(&empty);
-    let copy = ContentAttribute::from(content);
+    let copy = Content::from(content);
     assert!(copy.is_empty());
     assert_eq!(copy.len(), 0);
-    let title = Title::from(content);
-    assert!(title.is_present());
-    assert!(title.is_empty());
-    assert_eq!(title.len(), 0);
-    assert!(title.content().is_some());
-    assert!(Title::default().content().is_none());
+    let title = Some(Content::from(content));
+    assert!(title.as_ref().is_some_and(Content::is_empty));
 }
 
 fn optional_title_copies_keep_absence_separate_from_empty() {
-    for title in [Title::default(), Title::new(Vec::new())] {
-        let copied = title.content().map(Title::from).unwrap_or_default();
-        assert_eq!(copied.is_present(), title.is_present());
+    for title in [None, Some(Content::default())] {
+        let copied = title.as_ref().map(ContentRef::from).map(Content::from);
+        assert_eq!(copied.is_some(), title.is_some());
         assert_eq!(copied, title);
     }
 }
@@ -83,13 +78,13 @@ fn text(source: &str) -> InlineNode<'_> {
 fn consuming_transfers_outlive_the_previous_content_owner() -> Result<(), Error> {
     let source = String::from("λ *literal*");
     let (content, title) = {
-        let content = ContentAttribute::new(vec![text(&source)]);
-        let title = Title::new(vec![text(&source)]);
+        let content = Content::new(vec![text(&source)]);
+        let title = Content::new(vec![text(&source)]);
         (content.into_inlines(), title.into_inlines())
     };
-    let content = ContentAttribute::new(content);
-    let title = Title::new(title);
-    for value in [ContentRef::from(&content), title.content().ok_or("title")?] {
+    let content = Content::new(content);
+    let title = Content::new(title);
+    for value in [ContentRef::from(&content), ContentRef::from(&title)] {
         let InlineKind::Plain(plain) = value.inlines().next().ok_or("plain")?.kind() else {
             return Err("plain".into());
         };
@@ -103,10 +98,10 @@ fn consuming_transfers_outlive_the_previous_content_owner() -> Result<(), Error>
 fn consuming_transfers_move_the_existing_node_allocation() {
     let nodes = vec![text("content")];
     let original = nodes.as_ptr();
-    let content = ContentAttribute::new(nodes);
+    let content = Content::new(nodes);
     let region = Region::new(ALLOCATOR);
     let nodes = content.into_inlines();
-    let title = Title::new(nodes);
+    let title = Content::new(nodes);
     let nodes = title.into_inlines();
     let stats = region.change();
     assert_eq!(nodes.as_ptr(), original);
@@ -116,12 +111,12 @@ fn consuming_transfers_move_the_existing_node_allocation() {
 }
 
 fn typed_content_reads_do_not_allocate() {
-    let content = ContentAttribute::new(vec![text("content")]);
-    let title = Title::new(vec![text("title")]);
+    let content = Content::new(vec![text("content")]);
+    let title = Content::new(vec![text("title")]);
     let region = Region::new(ALLOCATOR);
     for _ in 0..32 {
         black_box(ContentRef::from(&content).inlines().count());
-        black_box(title.content().map(|value| value.inlines().count()));
+        black_box(ContentRef::from(&title).inlines().count());
         black_box(content.is_empty());
         black_box(content.len());
         black_box(title.is_empty());
@@ -155,9 +150,9 @@ fn selected_content_copy_cost_ignores_unrelated_blocks() -> Result<(), Error> {
         let BlockKind::Paragraph(paragraph) = block.kind() else {
             return Err("paragraph".into());
         };
-        contents.push(cost(|| ContentAttribute::from(paragraph.content())));
+        contents.push(cost(|| Content::from(paragraph.content())));
         let title = block.title().ok_or("title")?;
-        titles.push(cost(|| Title::from(title)));
+        titles.push(cost(|| Content::from(title)));
     }
     assert_eq!(contents.first(), contents.last());
     assert_eq!(titles.first(), titles.last());
@@ -165,10 +160,10 @@ fn selected_content_copy_cost_ignores_unrelated_blocks() -> Result<(), Error> {
 }
 
 fn copying_empty_content_and_titles_does_not_allocate() {
-    let content = ContentAttribute::default();
+    let content = Content::default();
     let view = ContentRef::from(&content);
-    assert_eq!(cost(|| ContentAttribute::from(view)), (0, 0));
-    assert_eq!(cost(|| Title::from(view)), (0, 0));
+    assert_eq!(cost(|| Content::from(view)), (0, 0));
+    assert_eq!(cost(|| Content::from(view)), (0, 0));
 }
 
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {

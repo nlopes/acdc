@@ -152,7 +152,7 @@ macro_rules! inline_body {
                 /// Parsed body content, preserving inline kinds and whitespace.
                 #[must_use]
                 pub fn content(self) -> ContentRef<'doc> {
-                    ContentRef::new(self.body)
+                    ContentRef::from(self.body)
                 }
             }
         )+

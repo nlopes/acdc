@@ -112,7 +112,7 @@ fn deep_inline_walk_and_skipping_do_not_recurse() -> Result<(), Box<dyn Error>> 
                     if let InlineNode::Formatted(mut span) = inline
                         && span.kind() == FormatKind::Bold
                     {
-                        pending.extend(span.take_content());
+                        pending.extend(span.take_content().into_inlines());
                     }
                 }
             }

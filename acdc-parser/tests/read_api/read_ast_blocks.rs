@@ -4,7 +4,7 @@ use acdc_parser::{
         AdmonitionRef, AttributeValueRef, BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind,
         QuoteRef, StructuralRef, TocEntryRef,
     },
-    edit::{Admonition, Caption, ContentAttribute, Quote},
+    edit::{Admonition, Caption, Content, Quote},
     parse, parse_file,
 };
 
@@ -310,8 +310,8 @@ fn constructed_blocks_keep_empty_content_and_optional_source() -> Result<(), Err
     let mut owner = Quote::new(Vec::new(), Location::default());
     owner.set_delimiter("");
     let mut metadata = owner.take_metadata();
-    metadata.attribution = Some(ContentAttribute::default());
-    metadata.caption = Some(Caption::CustomContent(ContentAttribute::default()));
+    metadata.attribution = Some(Content::default());
+    metadata.caption = Some(Caption::CustomContent(Content::default()));
     owner.set_metadata(metadata)?;
     let quote = QuoteRef::from(&owner);
     assert!(quote.attribution().ok_or("attribution")?.is_empty());

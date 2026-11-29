@@ -27,8 +27,7 @@ fn standalone_fragments_use_document_inline_semantics(
         return Err("expected one paragraph".into());
     };
     let fragment = parse_inline(source, &options)?;
-    let fragment_inlines =
-        acdc_parser::edit::ContentAttribute::from(fragment.content()).into_inlines();
+    let fragment_inlines = acdc_parser::edit::Content::from(fragment.content()).into_inlines();
     assert_eq!(
         &serde_json::to_value(fragment.content())?,
         serde_json::to_value(document.document())?
@@ -64,7 +63,7 @@ fn standalone_fragments_preserve_surrounding_whitespace(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let mut text = String::new();
     for node in parsed_inlines.as_slice() {
         let InlineNode::Plain(plain) = node else {
@@ -95,7 +94,7 @@ fn standalone_attribute_expansion_obeys_the_selected_mode(
         .build()?;
     let source = "π {word} (C)";
     let parsed = parse_inline(source, &options)?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     assert!(
         parsed_inlines
             .as_slice()

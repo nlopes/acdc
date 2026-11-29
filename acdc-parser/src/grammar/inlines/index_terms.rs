@@ -537,18 +537,20 @@ fn parse_index_parts<'a>(
         Some(form),
     )?;
     let kind = if form.visible() {
-        IndexTermKind::Flow(term)
+        IndexTermKind::Flow(term.into())
     } else {
         IndexTermKind::Concealed {
-            term,
-            secondary: terms
+            term: term.into(),
+            secondary: (terms
                 .next()
                 .map(|segment| parse_index_term_inlines(state, segment, Some(form)))
-                .transpose()?,
-            tertiary: terms
+                .transpose()?)
+            .map(Into::into),
+            tertiary: (terms
                 .next()
                 .map(|segment| parse_index_term_inlines(state, segment, Some(form)))
-                .transpose()?,
+                .transpose()?)
+            .map(Into::into),
         }
     };
     let mut term = IndexTerm::new(kind, location);
@@ -564,13 +566,15 @@ fn parse_index_term_relationship<'a>(
     match relationship {
         None => Ok(None),
         Some(IndexTermRelationshipSegments::See(target)) => Ok(Some(IndexTermRelationship::See {
-            target: parse_index_term_inlines(state, target, Some(form))?,
+            target: parse_index_term_inlines(state, target, Some(form))?.into(),
         })),
         Some(IndexTermRelationshipSegments::SeeAlso(targets)) => {
             let targets = targets
                 .into_iter()
                 .filter(|target| !target.text.is_empty())
-                .map(|target| parse_index_term_inlines(state, target, Some(form)))
+                .map(|target| {
+                    parse_index_term_inlines(state, target, Some(form)).map(crate::Content::new)
+                })
                 .collect::<Result<_, _>>()?;
             Ok(Some(IndexTermRelationship::SeeAlso { targets }))
         }

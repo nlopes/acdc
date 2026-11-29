@@ -34,7 +34,7 @@ pub enum Caption<'a> {
     /// An explicit prefix, which takes no ordinal.
     Custom(Cow<'a, str>),
     /// An explicitly authored caption prefix with parsed inline content.
-    CustomContent(super::ContentAttribute<'a>),
+    CustomContent(super::Content<'a>),
     /// Caption-capable, but no prefix applies.
     Unnumbered,
 }

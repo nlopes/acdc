@@ -314,11 +314,8 @@ fn extensions_assigned_ids_register_titles_captions_and_reference_text() -> Test
         .get(id.as_str())
         .ok_or("missing reference")?;
     assert_eq!(
-        reference
-            .title
-            .as_ref()
-            .map(crate::ContentAttribute::as_inlines),
-        image.storage().title().map(crate::Title::as_inlines)
+        reference.title.as_ref().map(crate::Content::as_inlines),
+        image.storage().title().map(crate::TitleSlot::as_inlines)
     );
     assert_eq!(
         reference.caption.as_ref(),

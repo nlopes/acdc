@@ -3,8 +3,8 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options, asg,
     edit::{
-        Anchor, Block, ContentAttribute, DescriptionList, DescriptionListItem, Document,
-        InlineNode, Plain, ReferenceTarget,
+        Anchor, Block, Content, DescriptionList, DescriptionListItem, Document, InlineNode, Plain,
+        ReferenceTarget,
     },
     parse, parse_file,
 };
@@ -13,8 +13,8 @@ use std::{fs, path::Path};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
-fn text(value: &'static str) -> ContentAttribute<'static> {
-    ContentAttribute::new(vec![InlineNode::Plain(Plain::new(
+fn text(value: &'static str) -> Content<'static> {
+    Content::new(vec![InlineNode::Plain(Plain::new(
         value,
         Location::default(),
     ))])
@@ -79,11 +79,7 @@ fn prepared_alias_labels_keep_absent_empty_and_formatted_meanings() -> Result<()
         "[#target,reftext='Primary']\n.Titled\nBody.",
         &Options::default(),
     )?;
-    for label in [
-        None,
-        Some(ContentAttribute::default()),
-        Some(text("*literal*")),
-    ] {
+    for label in [None, Some(Content::default()), Some(text("*literal*"))] {
         let primary = ReferenceTarget::from(
             parsed
                 .document()

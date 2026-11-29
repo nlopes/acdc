@@ -11,9 +11,9 @@ use std::{
 use serde_json::{Map, Value};
 
 use crate::{
-    Block, BlockMetadata, CalloutMarkerKind, Caption, ContentAttribute, DelimitedComment, Document,
+    Block, BlockMetadata, CalloutMarkerKind, Caption, Content, DelimitedComment, Document,
     DocumentAttributeAssignment, Example, FormatKind, Header, InlineNode, Listing, Literal, Open,
-    Passthrough, Quote, Section, SectionKind, Sidebar, StemBlock, Substitution, Table, Title,
+    Passthrough, Quote, Section, SectionKind, Sidebar, StemBlock, Substitution, Table, TitleSlot,
     Verse,
 };
 
@@ -252,8 +252,8 @@ fn literal(name: &str, value: &str) -> Node {
 
 struct Target<'a, 'doc> {
     owner: Option<String>,
-    title: Option<&'a Title<'doc>>,
-    label: Option<&'a ContentAttribute<'doc>>,
+    title: Option<&'a TitleSlot<'doc>>,
+    label: Option<&'a Content<'doc>>,
     section: Option<&'a Section<'doc>>,
     caption: Option<&'a Caption<'doc>>,
 }
@@ -632,7 +632,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
     fn target(
         &mut self,
         metadata: &'a BlockMetadata<'doc>,
-        title: Option<&'a Title<'doc>>,
+        title: Option<&'a TitleSlot<'doc>>,
         section: Option<&'a Section<'doc>>,
         primary: Option<&'a crate::Anchor<'doc>>,
         path: &str,
@@ -697,8 +697,8 @@ impl<'a, 'doc> Export<'a, 'doc> {
                     || reference.document_label
                         == Some(crate::model::DocumentReferenceLabel::Attribute));
             if self.profile == Profile::Upstream && reference.target != *id
-                || reference.title.as_ref().map(ContentAttribute::as_inlines)
-                    != target.title.map(Title::as_inlines)
+                || reference.title.as_ref().map(Content::as_inlines)
+                    != target.title.map(TitleSlot::as_inlines)
                 || !independent_label && reference.xreflabel.as_ref() != label
                 || reference.caption.as_ref() != target.caption
                 || reference.is_bibliography()

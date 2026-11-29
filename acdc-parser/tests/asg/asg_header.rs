@@ -2,7 +2,7 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options, asg,
     ast::BlockKind,
-    edit::{BlockMetadata, ContentAttribute, Document, Header, InlineNode, Plain, Subtitle, Title},
+    edit::{BlockMetadata, Content, Document, Header, InlineNode, Plain},
     parse, parse_file,
 };
 use serde_json::{Value, json};
@@ -44,13 +44,13 @@ fn header_fields_remain_separate_and_references_are_reconstructible() -> Result<
 fn subtitle_presence_and_prepared_content_are_not_combined_or_reparsed() -> Result<(), Error> {
     for subtitle in [
         None,
-        Some(Subtitle::new(Vec::new())),
-        Some(Subtitle::new(vec![InlineNode::Plain(Plain::new(
+        Some(Content::new(Vec::new())),
+        Some(Content::new(vec![InlineNode::Plain(Plain::new(
             "*literal subtitle*",
             Location::default(),
         ))])),
     ] {
-        let mut header = Header::new(Title::new(Vec::new()), Location::default());
+        let mut header = Header::new(Content::default(), Location::default());
         header.set_subtitle(subtitle.clone());
         let mut document = Document::default();
         document.set_header(Some(header));
@@ -95,7 +95,7 @@ fn strict_headers_and_unsupported_nested_content_keep_explicit_errors() -> Resul
         return Err("paragraph".into());
     };
     let mut metadata = BlockMetadata::new();
-    metadata.reftext = Some(ContentAttribute::new(
+    metadata.reftext = Some(Content::new(
         paragraph
             .content()
             .inlines()
@@ -104,7 +104,7 @@ fn strict_headers_and_unsupported_nested_content_keep_explicit_errors() -> Resul
     ));
     let mut document = Document::default();
     document.set_header(Some(
-        Header::new(Title::new(Vec::new()), Location::default()).with_metadata(metadata)?,
+        Header::new(Content::default(), Location::default()).with_metadata(metadata)?,
     ));
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
     assert_eq!(
@@ -113,9 +113,10 @@ fn strict_headers_and_unsupported_nested_content_keep_explicit_errors() -> Resul
     );
     let mut document = Document::default();
     let metadata = BlockMetadata::new().with_roles(vec!["notice"]);
-    document.set_header(Some(
-        Header::new(Title::default(), Location::default()).with_metadata(metadata)?,
-    ));
+    let mut header =
+        Header::new(Content::default(), Location::default()).with_metadata(metadata)?;
+    header.set_title(None);
+    document.set_header(Some(header));
     assert!(
         matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc), Err(asg::Error::Unsupported {path, ..}) if path == "/header/title")
     );
@@ -156,7 +157,7 @@ fn header_catalogs_keep_stale_duplicate_and_independent_label_checks() -> Result
     )?;
     let mut document = Document::from(parsed.document());
     let mut header = Header::from(parsed.document().header().ok_or("header")?);
-    header.set_subtitle(Some(Subtitle::new(Vec::new())));
+    header.set_subtitle(Some(Content::new(Vec::new())));
     document.set_header(Some(header));
     assert!(
         matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc), Err(asg::Error::Unsupported {path, ..}) if path == "/references/guide")

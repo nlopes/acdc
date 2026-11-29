@@ -4,7 +4,7 @@ use acdc_parser::{
     AttributeValue, CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue,
     Location, Options,
     ast::DocumentRef,
-    edit::{Author, Document, Header, Title},
+    edit::{Author, Content, Document, Header},
     parse,
 };
 
@@ -172,7 +172,7 @@ fn adding_prepared_authors_overrides_only_the_implicit_count_default() -> Result
             );
         }
         document.set_header(Some(
-            Header::new(Title::default(), Location::default()).with_authors(vec![
+            Header::new(Content::default(), Location::default()).with_authors(vec![
                 Author::from_parts("One", None, "", "1"),
                 Author::from_parts("Two", None, "", "2"),
             ]),
@@ -195,7 +195,7 @@ fn prepared_empty_parts_and_optional_values_are_not_normalized() -> Result<(), E
     author.set_email(Some(""));
     let mut document = Document::default();
     document.set_header(Some(
-        Header::new(Title::default(), Location::default()).with_authors(vec![author]),
+        Header::new(Content::default(), Location::default()).with_authors(vec![author]),
     ));
     document.rebuild_author_attributes();
     let read = DocumentRef::from(&document);
@@ -267,7 +267,7 @@ fn prepared_repair_retains_an_explicitly_unset_count() -> Result<(), Error> {
         let mut document = Document::default();
         document.set_attributes(options.into_document_attributes());
         document.set_header(Some(
-            Header::new(Title::default(), Location::default())
+            Header::new(Content::default(), Location::default())
                 .with_authors(vec![Author::from_parts("New", None, "Writer", "NW")]),
         ));
         let before = DocumentRef::from(&document)

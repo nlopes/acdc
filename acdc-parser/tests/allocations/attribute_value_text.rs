@@ -5,10 +5,7 @@ use std::hint::black_box;
 use acdc_parser::{
     Location, SubstitutionSpec,
     ast::{AttributeValueRef, ContentRef, IndexTermRef, InlineImageRef, ParagraphRef},
-    edit::{
-        ContentAttribute, IndexTerm, IndexTermKind, InlineImage, InlineNode, Paragraph, Plain,
-        Source,
-    },
+    edit::{Content, IndexTerm, IndexTermKind, InlineImage, InlineNode, Paragraph, Plain, Source},
 };
 use stats_alloc::Region;
 
@@ -17,15 +14,15 @@ use super::ALLOCATOR;
 type Error = Box<dyn std::error::Error>;
 
 fn all_value_kinds_keep_their_semantics_without_allocating() -> Result<(), Error> {
-    let empty = ContentAttribute::default();
-    let content = ContentAttribute::new(vec![InlineNode::Plain(Plain::new(
+    let empty = Content::default();
+    let content = Content::new(vec![InlineNode::Plain(Plain::new(
         "not a scalar",
         Location::default(),
     ))]);
     let index = IndexTerm::new(
         IndexTermKind::Concealed {
-            term: Vec::new(),
-            secondary: Some(Vec::new()),
+            term: Vec::new().into(),
+            secondary: Some(Vec::new().into()),
             tertiary: None,
         },
         Location::default(),

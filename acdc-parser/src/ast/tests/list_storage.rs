@@ -1,5 +1,5 @@
 use crate::{
-    Anchor, Block, ContentAttribute, Location, Options,
+    Anchor, Block, Content, Location, Options,
     ast::{
         CalloutListRef, DescriptionListRef, DescriptionListTermRef, ListItemRef, OrderedListRef,
         UnorderedListRef,
@@ -21,7 +21,7 @@ fn cloned_owners_preserve_empty_lists_items_and_anchor_content() -> Result<(), E
     };
     let mut list = list.clone();
     let mut item = list.items.first().ok_or("item")?.clone();
-    item.principal.clear();
+    item.principal.inlines_mut().clear();
     item.blocks.clear();
     assert!(ListItemRef::from(&item).principal().is_empty());
     assert!(ListItemRef::from(&item).blocks().next().is_none());
@@ -44,7 +44,7 @@ fn cloned_owners_preserve_empty_lists_items_and_anchor_content() -> Result<(), E
         .ok_or("description item")?;
     let mut owner = owner.terms.first().ok_or("term")?.clone();
     let mut anchor = Anchor::new("built-id", Location::default());
-    anchor.xreflabel = Some(ContentAttribute::default());
+    anchor.xreflabel = Some(Content::default());
     owner.anchors.push(anchor);
     let read = DescriptionListTermRef::from(&owner);
     let anchor = read.anchors().next().ok_or("anchor")?;

@@ -3,7 +3,7 @@
 use acdc_parser::{
     AttributeValue, ElementAttributes, Location,
     ast::VideoRef,
-    edit::{Anchor, BlockMetadata, Caption, ContentAttribute, Source, Title, Video},
+    edit::{Anchor, BlockMetadata, Caption, Content, Source, Video},
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -20,9 +20,9 @@ fn video_copies_keep_empty_values_extensions_and_unresolved_metadata() -> Result
     metadata
         .anchors
         .push(Anchor::new("alias", Location::default()));
-    metadata.caption = Some(Caption::CustomContent(ContentAttribute::default()));
+    metadata.caption = Some(Caption::CustomContent(Content::default()));
     let video = Video::new(Source::Name("clip"), Location::default())
-        .with_title(Title::new(Vec::new()))
+        .with_title(Content::new(Vec::new()))
         .with_metadata(metadata)?;
     let mut copy = Video::from(VideoRef::from(&video));
     assert_eq!(copy, video);
@@ -44,10 +44,6 @@ fn video_copies_keep_empty_values_extensions_and_unresolved_metadata() -> Result
     assert!(metadata.attributes.contains_key("alt"));
     assert!(metadata.caption.is_some());
     let absent = Video::new(Source::Name("untitled"), Location::default());
-    assert!(
-        !Video::from(VideoRef::from(&absent))
-            .take_title()
-            .is_present()
-    );
+    assert!(Video::from(VideoRef::from(&absent)).take_title().is_none());
     Ok(())
 }

@@ -3,7 +3,7 @@
 use acdc_parser::{
     CaptionKind, CompatibilityMode, Location, Options,
     ast::{BlockRef, CaptionRef, DocumentRef, ImageRef, StructuralRef},
-    edit::{Block, Document, InlineNode, Plain, Title},
+    edit::{Block, Content, Document, InlineNode, Plain},
     parse,
 };
 
@@ -220,12 +220,12 @@ fn adding_or_removing_a_title_updates_only_the_prepared_automatic_counter() -> R
                 .id()
                 .is_some_and(|anchor| anchor.as_str() == "first")
             {
-                image.set_title(Title::new(vec![InlineNode::Plain(Plain::new(
+                image.set_title(Some(Content::new(vec![InlineNode::Plain(Plain::new(
                     "Added",
                     Location::default(),
-                ))]));
+                ))])));
             } else {
-                image.set_title(Title::default());
+                image.set_title(None);
             }
         }
     }

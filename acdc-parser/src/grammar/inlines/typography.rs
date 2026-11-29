@@ -32,7 +32,7 @@ fn contains_raw(nodes: &[InlineNode<'_>]) -> bool {
             return true;
         }
         if let InlineNode::IndexTerm(term) = node {
-            return matches!(&term.kind, IndexTermKind::Flow(nodes) if contains_raw(nodes));
+            return matches!(&term.kind, IndexTermKind::Flow(nodes) if contains_raw(nodes.as_inlines()));
         }
         false
     })
@@ -73,11 +73,13 @@ fn resolve_plain_with_context<'a>(
             .copied()
             .unwrap_or_default();
         if let InlineNode::IndexTerm(term) = &mut node
-            && matches!(&term.kind, IndexTermKind::Flow(nodes) if nodes.iter().any(|node| neighbors::needs_resolution(node, ordinary)))
+            && matches!(&term.kind, IndexTermKind::Flow(nodes) if nodes.as_inlines().iter().any(|node| neighbors::needs_resolution(node, ordinary)))
         {
             let original = term.catalog.is_none().then(|| Box::new((**term).clone()));
             if let IndexTermKind::Flow(nodes) = &mut term.kind {
-                *nodes = resolve_plain_with_context(take(nodes), state, false, words);
+                *nodes =
+                    (resolve_plain_with_context(take(nodes.inlines_mut()), state, false, words))
+                        .into();
             }
             if let Some(original) = original
                 && term.kind != original.kind

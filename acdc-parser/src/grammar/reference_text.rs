@@ -11,7 +11,7 @@ use super::{
     state::InlineRules,
 };
 use crate::{
-    CompatibilityMode, ContentAttribute, Error, FormatKind, InlineNode, Raw, Substitution,
+    CompatibilityMode, Content, Error, FormatKind, InlineNode, Raw, Substitution,
     model::{NaturalLookup, substitution::SubstitutionPlan},
 };
 
@@ -84,7 +84,7 @@ fn quote_parts<'a>(source: &'a str, nodes: &[InlineNode<'a>]) -> Option<Vec<Quot
                 span.role,
                 span.id.as_ref().map(|id| id.id),
             ));
-            append(source, &span.content, parts)?;
+            append(source, span.content.as_inlines(), parts)?;
             parts.push(QuotePart::Close);
         }
         Some(())
@@ -118,7 +118,7 @@ impl<'a> NaturalTargets<'a> {
         &mut self,
         input: &'a str,
         source: &'a str,
-        label: Option<&ContentAttribute<'a>>,
+        label: Option<&Content<'a>>,
         id: &'a str,
     ) {
         self.source.insert(source, id);
@@ -164,7 +164,7 @@ pub(super) struct ReferenceTextContext<'a> {
 pub(super) struct ReferenceTextSource<'a> {
     value: ResolvedContentAttribute<'a>,
     substitutions: Option<SubstitutionPlan>,
-    content: Option<Arc<ContentAttribute<'a>>>,
+    content: Option<Arc<Content<'a>>>,
     unknown_location: bool,
 }
 
@@ -332,17 +332,14 @@ fn source<'a>(state: &ParserState<'a>, id: usize) -> Result<ReferenceTextSource<
         .ok_or_else(|| missing_source(state))
 }
 
-pub(super) fn resolve<'a>(
-    state: &ParserState<'a>,
-    id: usize,
-) -> Result<ContentAttribute<'a>, Error> {
+pub(super) fn resolve<'a>(state: &ParserState<'a>, id: usize) -> Result<Content<'a>, Error> {
     Ok((*resolve_shared(state, id)?).clone())
 }
 
 pub(super) fn resolve_shared<'a>(
     state: &ParserState<'a>,
     id: usize,
-) -> Result<Arc<ContentAttribute<'a>>, Error> {
+) -> Result<Arc<Content<'a>>, Error> {
     let source = source(state, id)?;
     if let Some(content) = source.content {
         return Ok(content);
@@ -368,7 +365,7 @@ pub(super) fn resolve_shared<'a>(
             subs: vec![Substitution::SpecialChars],
         })]
     };
-    let mut content = ContentAttribute::new(nodes);
+    let mut content = Content::new(nodes);
     if source.unknown_location {
         for node in content.inlines_mut() {
             super::location_walk::walk_inline_locations_mut(node, &mut |location| {

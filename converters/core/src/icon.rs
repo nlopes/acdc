@@ -27,7 +27,7 @@ use std::borrow::Cow;
 use acdc_parser::{
     DocumentAttributes,
     ast::{ContentRef, SourceKind, SourceRef},
-    edit::{ContentAttribute, Source},
+    edit::{Content, Source},
 };
 
 use crate::TraversalContext;
@@ -37,7 +37,7 @@ use crate::TraversalContext;
 /// An explicit `alt` attribute takes precedence. Otherwise, hyphens and
 /// underscores in the icon target become spaces.
 #[must_use]
-pub fn alt<'a>(target: &Source<'a>, content: Option<&ContentAttribute<'_>>) -> Cow<'a, str> {
+pub fn alt<'a>(target: &Source<'a>, content: Option<&Content<'_>>) -> Cow<'a, str> {
     resolve_alt(
         || match target {
             Source::Name(name) => Cow::Borrowed(*name),
@@ -278,7 +278,7 @@ mod tests {
     fn alt_prefers_explicit_text_then_normalizes_the_target() {
         let target = Source::Name("arrow-left");
         assert_eq!(alt(&target, None), "arrow left");
-        let content = ContentAttribute::new(vec![acdc_parser::edit::InlineNode::Plain(
+        let content = Content::new(vec![acdc_parser::edit::InlineNode::Plain(
             acdc_parser::edit::Plain::new("Back", acdc_parser::Location::default()),
         )]);
         assert_eq!(alt(&target, Some(&content)), "Back");

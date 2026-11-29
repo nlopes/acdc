@@ -2,9 +2,7 @@
 
 use acdc_parser::{
     CompatibilityMode, Location, Options, asg,
-    edit::{
-        Block, CalloutList, CalloutListItem, CalloutMarker, ContentAttribute, Document, InlineNode,
-    },
+    edit::{Block, CalloutList, CalloutListItem, CalloutMarker, Content, Document, InlineNode},
     parse, parse_file,
 };
 use serde_json::{Value, json};
@@ -115,7 +113,7 @@ fn scoped_numbers_keep_repeated_and_unmatched_associations() -> Result<(), Error
 
 #[test]
 fn prepared_markers_do_not_renumber_or_invent_locations() -> Result<(), Error> {
-    let content = ContentAttribute::new(vec![
+    let content = Content::new(vec![
         InlineNode::Callout(CalloutMarker::auto(42, Location::default())),
         InlineNode::Callout(CalloutMarker::explicit(0, Location::default())),
     ]);

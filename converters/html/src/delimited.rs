@@ -1121,8 +1121,8 @@ mod tests {
     use acdc_parser::{
         DocumentAttributes, Location, SafeMode,
         edit::{
-            Block, BlockMetadata, Example, InlineNode, Listing, Literal, Open, Plain, Quote,
-            Sidebar, Title,
+            Block, BlockMetadata, Content, Example, InlineNode, Listing, Literal, Open, Plain,
+            Quote, Sidebar,
         },
     };
 
@@ -1302,7 +1302,7 @@ mod tests {
     #[test]
     fn test_listing_block_without_listing_caption_renders_title_without_number()
     -> Result<(), Box<dyn std::error::Error>> {
-        let title = Title::new(vec![InlineNode::Plain(Plain::new(
+        let title = Content::new(vec![InlineNode::Plain(Plain::new(
             "My Code Example",
             Location::default(),
         ))]);
@@ -1345,12 +1345,12 @@ mod tests {
     #[test]
     fn test_listing_block_with_listing_caption_renders_title_with_number()
     -> Result<(), Box<dyn std::error::Error>> {
-        let title1 = Title::new(vec![InlineNode::Plain(Plain::new(
+        let title1 = Content::new(vec![InlineNode::Plain(Plain::new(
             "First Example",
             Location::default(),
         ))]);
 
-        let title2 = Title::new(vec![InlineNode::Plain(Plain::new(
+        let title2 = Content::new(vec![InlineNode::Plain(Plain::new(
             "Second Example",
             Location::default(),
         ))]);
@@ -1593,7 +1593,7 @@ mod tests {
 
     #[test]
     fn test_example_block_collapsible() -> Result<(), Box<dyn std::error::Error>> {
-        let title = Title::new(vec![InlineNode::Plain(Plain::new(
+        let title = Content::new(vec![InlineNode::Plain(Plain::new(
             "Click to expand",
             Location::default(),
         ))]);
@@ -1641,7 +1641,7 @@ mod tests {
 
     #[test]
     fn test_example_block_collapsible_open() -> Result<(), Box<dyn std::error::Error>> {
-        let title = Title::new(vec![InlineNode::Plain(Plain::new(
+        let title = Content::new(vec![InlineNode::Plain(Plain::new(
             "Initially open",
             Location::default(),
         ))]);

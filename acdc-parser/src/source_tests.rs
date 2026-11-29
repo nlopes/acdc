@@ -1,6 +1,8 @@
+use std::borrow::Cow;
+
 use crate::{
-    AttributeName, Block, CompatibilityMode, DocumentAttributeAssignment, DocumentAttributes,
-    Error, IncludeLoader, Options, SafeMode,
+    Block, CompatibilityMode, DocumentAttributeAssignment, DocumentAttributes, Error,
+    IncludeLoader, Options, SafeMode,
     extensions::{BlockMacro, BlockMacroOutput, BlockMacroProcessor, MacroInvocation, Registry},
     grammar::SourceHandler,
 };
@@ -15,7 +17,7 @@ impl SourceHandler for CountAccepted {
         &mut self,
         _: &Block<'a>,
         _: &DocumentAttributes<'a>,
-    ) -> Result<Vec<(AttributeName<'a>, DocumentAttributeAssignment<'a>)>, String> {
+    ) -> Result<Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>, String> {
         self.0 += 1;
         Ok(Vec::new())
     }
@@ -205,7 +207,7 @@ impl SourceHandler for () {
         &mut self,
         _: &Block<'a>,
         _: &DocumentAttributes<'a>,
-    ) -> Result<Vec<(AttributeName<'a>, DocumentAttributeAssignment<'a>)>, String> {
+    ) -> Result<Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>, String> {
         Ok(Vec::new())
     }
 }
@@ -472,7 +474,7 @@ impl SourceHandler for FailedProse {
         &mut self,
         block: &Block<'a>,
         _: &DocumentAttributes<'a>,
-    ) -> Result<Vec<(AttributeName<'a>, DocumentAttributeAssignment<'a>)>, String> {
+    ) -> Result<Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>, String> {
         if matches!(block, Block::Paragraph(_)) {
             return Err("stop after the committed paragraph".into());
         }
@@ -551,7 +553,7 @@ impl SourceHandler for Failed {
         &mut self,
         block: &Block<'a>,
         _: &DocumentAttributes<'a>,
-    ) -> Result<Vec<(AttributeName<'a>, DocumentAttributeAssignment<'a>)>, String> {
+    ) -> Result<Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>, String> {
         if matches!(block, Block::Extension(_)) {
             Err("stop source processing".into())
         } else {
@@ -628,7 +630,7 @@ impl SourceHandler for Configure {
         &mut self,
         block: &Block<'a>,
         _: &DocumentAttributes<'a>,
-    ) -> Result<Vec<(AttributeName<'a>, DocumentAttributeAssignment<'a>)>, String> {
+    ) -> Result<Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>, String> {
         let Block::Extension(extension) = block else {
             return Ok(Vec::new());
         };

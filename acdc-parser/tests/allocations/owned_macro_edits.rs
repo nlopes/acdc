@@ -3,7 +3,7 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options,
     ast::{ButtonRef, ContentRef, InlineKind, KeyboardShortcutRef, MenuPathRef},
-    edit::{Button, ContentAttribute, InlineNode, KeyboardShortcut, MenuPath, Plain},
+    edit::{Button, Content, InlineNode, KeyboardShortcut, MenuPath, Plain},
 };
 use stats_alloc::Region;
 
@@ -11,8 +11,8 @@ use super::ALLOCATOR;
 
 type Error = Box<dyn std::error::Error>;
 
-fn label(text: &str) -> ContentAttribute<'_> {
-    ContentAttribute::new(vec![InlineNode::Plain(Plain::new(
+fn label(text: &str) -> Content<'_> {
+    Content::new(vec![InlineNode::Plain(Plain::new(
         text,
         Location::default(),
     ))])
@@ -39,17 +39,15 @@ fn button_transfers_prepared_label_without_parsing() -> Result<(), Error> {
         Location::default(),
     )));
     let pointer = inlines.as_ptr();
-    let mut button = Button::new(ContentAttribute::new(inlines), Location::default());
+    let mut button = Button::new(Content::new(inlines), Location::default());
     assert_eq!(text(ButtonRef::from(&button).label())?, authored);
-    let old = button
-        .replace_label(ContentAttribute::default())
-        .into_inlines();
+    let old = button.replace_label(Content::default()).into_inlines();
     assert_eq!(old.as_ptr(), pointer);
     assert!(ButtonRef::from(&button).label().is_empty());
     let mut old = old;
     old.push(InlineNode::Plain(Plain::new("!", Location::default())));
     assert_eq!(old.as_ptr(), pointer);
-    button.replace_label(ContentAttribute::new(old));
+    button.replace_label(Content::new(old));
     assert_eq!(
         text(ButtonRef::from(&button).label())?,
         format!("{authored}!")
@@ -59,7 +57,7 @@ fn button_transfers_prepared_label_without_parsing() -> Result<(), Error> {
 
 fn menu_target_and_item_transfers_preserve_empty_positions() -> Result<(), Error> {
     let mut items = Vec::with_capacity(4);
-    items.extend([label("Open"), ContentAttribute::default(), label("Close")]);
+    items.extend([label("Open"), Content::default(), label("Close")]);
     let pointer = items.as_ptr();
     let mut menu = MenuPath::new(label("File"), items, Location::default());
     assert_eq!(text(MenuPathRef::from(&menu).target())?, "File");
@@ -70,7 +68,7 @@ fn menu_target_and_item_transfers_preserve_empty_positions() -> Result<(), Error
             .collect::<Result<Vec<_>, _>>()?,
         ["Open", "", "Close"]
     );
-    let target = menu.replace_target(ContentAttribute::default());
+    let target = menu.replace_target(Content::default());
     assert_eq!(text(ContentRef::from(&target))?, "File");
     assert!(MenuPathRef::from(&menu).target().is_empty());
     menu.push_item(label("Save"));
@@ -92,7 +90,7 @@ fn menu_target_and_item_transfers_preserve_empty_positions() -> Result<(), Error
 
 fn keyboard_transfers_prepared_keys_without_splitting() -> Result<(), Error> {
     let mut keys = Vec::with_capacity(4);
-    keys.extend([label("Ctrl+Alt"), ContentAttribute::default(), label("É")]);
+    keys.extend([label("Ctrl+Alt"), Content::default(), label("É")]);
     let pointer = keys.as_ptr();
     let mut keyboard = KeyboardShortcut::new(keys, Location::default());
     keyboard.push_key(label("Enter"));
@@ -122,7 +120,7 @@ fn selected_ui_copies_keep_originals_and_source_lifetimes() -> Result<(), Error>
         assert_eq!(copied_button, button);
         assert_eq!(copied_menu, menu);
         assert_eq!(copied_keyboard, keyboard);
-        let button_label = copied_button.replace_label(ContentAttribute::default());
+        let button_label = copied_button.replace_label(Content::default());
         let menu_items = copied_menu.take_items();
         let keys = copied_keyboard.take_keys();
         assert_eq!(text(ButtonRef::from(&button).label())?, input);
@@ -150,7 +148,7 @@ fn selected_ui_copies_keep_originals_and_source_lifetimes() -> Result<(), Error>
         let mut menu = MenuPath::new(label(&input), vec![label(&input)], Location::default());
         let mut keyboard = KeyboardShortcut::new(vec![label(&input)], Location::default());
         (
-            button.replace_label(ContentAttribute::default()),
+            button.replace_label(Content::default()),
             menu.take_items(),
             keyboard.take_keys(),
         )
@@ -273,12 +271,12 @@ fn parsed_ui_copies_preserve_native_output_and_nested_content(
 }
 
 fn copying_empty_macro_owners_allocates_nothing() {
-    let button = Button::new(ContentAttribute::default(), Location::default());
-    let menu = MenuPath::new(ContentAttribute::default(), Vec::new(), Location::default());
+    let button = Button::new(Content::default(), Location::default());
+    let menu = MenuPath::new(Content::default(), Vec::new(), Location::default());
     let keyboard = KeyboardShortcut::new(Vec::new(), Location::default());
     let xref = acdc_parser::edit::CrossReference::new("target", Location::default());
     let index = acdc_parser::edit::IndexTerm::new(
-        acdc_parser::edit::IndexTermKind::Flow(Vec::new()),
+        acdc_parser::edit::IndexTermKind::Flow(Vec::new().into()),
         Location::default(),
     );
     let region = Region::new(ALLOCATOR);
@@ -376,7 +374,7 @@ fn remaining_control_replacement_is_checked_and_atomic() -> Result<(), Error> {
         ["title", "reftext", "caption_label"]
     );
     check!(
-        IndexTerm::new(IndexTermKind::Flow(Vec::new()), Location::default()),
+        IndexTerm::new(IndexTermKind::Flow(Vec::new().into()), Location::default()),
         [
             "terms", "see", "see-also", "id", "role", "roles", "opts", "options"
         ],
@@ -399,9 +397,9 @@ fn xref_transfers_keep_buffers_source_lifetimes_and_display_snapshots() -> Resul
             Location::default(),
         )));
         let pointer = content.as_ptr();
-        assert_eq!(node.replace_text(content), []);
+        assert!(node.replace_text(content).is_empty());
         node.push_inline(InlineNode::Plain(Plain::new("!", Location::default())));
-        let content = node.take_text();
+        let content = node.take_text().into_inlines();
         assert_eq!(content.as_ptr(), pointer);
         assert!(CrossReferenceRef::from(&node).text().is_empty());
         let mut options = Vec::with_capacity(2);
@@ -430,7 +428,7 @@ fn xref_transfers_keep_buffers_source_lifetimes_and_display_snapshots() -> Resul
     assert_eq!(target, destination);
     assert_eq!(options, ["first", ""]);
     assert_eq!(
-        text(ContentRef::from(&ContentAttribute::new(content)))?,
+        text(ContentRef::from(&Content::new(content)))?,
         format!("{authored}!")
     );
     Ok(())
@@ -448,17 +446,19 @@ fn index_transfers_keep_empty_hierarchy_relationship_and_source_values() -> Resu
             Location::default(),
         ))];
         let pointer = term.as_ptr();
-        let mut node = IndexTerm::new(IndexTermKind::Flow(term), Location::default());
+        let mut node = IndexTerm::new(IndexTermKind::Flow(term.into()), Location::default());
         let kind = node.replace_kind(IndexTermKind::Concealed {
-            term: Vec::new(),
-            secondary: Some(Vec::new()),
+            term: Vec::new().into(),
+            secondary: Some(Vec::new().into()),
             tertiary: None,
         });
-        if let IndexTermKind::Flow(term) = &kind {
+        let kind = if let IndexTermKind::Flow(term) = kind {
+            let term = term.into_inlines();
             assert_eq!(term.as_ptr(), pointer);
+            IndexTermKind::Flow(term.into())
         } else {
             return Err("flow transfer".into());
-        }
+        };
         let read = IndexTermRef::from(&node);
         assert!(!read.is_visible());
         assert!(read.term().is_empty());
@@ -474,21 +474,27 @@ fn index_transfers_keep_empty_hierarchy_relationship_and_source_values() -> Resu
         ))];
         let pointer = target.as_ptr();
         assert!(
-            node.replace_relationship(Some(IndexTermRelationship::See { target }))
-                .is_none()
+            node.replace_relationship(Some(IndexTermRelationship::See {
+                target: target.into()
+            }))
+            .is_none()
         );
         let relationship = node.take_relationship().ok_or("relationship")?;
-        if let IndexTermRelationship::See { target } = &relationship {
+        let relationship = if let IndexTermRelationship::See { target } = relationship {
+            let target = target.into_inlines();
             assert_eq!(target.as_ptr(), pointer);
+            IndexTermRelationship::See {
+                target: target.into(),
+            }
         } else {
             return Err("see transfer".into());
-        }
+        };
         assert!(IndexTermRef::from(&node).relationship().is_none());
         (kind, relationship)
     };
     if let IndexTermKind::Flow(term) = kind {
         assert_eq!(
-            text(ContentRef::from(&ContentAttribute::new(term)))?,
+            text(ContentRef::from(&Content::new(term.into_inlines())))?,
             authored
         );
     } else {
@@ -496,7 +502,7 @@ fn index_transfers_keep_empty_hierarchy_relationship_and_source_values() -> Resu
     }
     if let IndexTermRelationship::See { target } = relationship {
         assert_eq!(
-            text(ContentRef::from(&ContentAttribute::new(target)))?,
+            text(ContentRef::from(&Content::new(target.into_inlines())))?,
             authored
         );
     } else {
@@ -526,26 +532,22 @@ fn selected_index_copies_keep_registered_labels_after_display_edits(
             let InlineKind::IndexTerm(term) = inline.kind() else {
                 continue;
             };
-            let catalog = ContentAttribute::from(term.catalog().term());
-            let displayed = ContentAttribute::from(term.term());
+            let catalog = Content::from(term.catalog().term());
+            let displayed = Content::from(term.term());
             let mut copied = IndexTerm::from(term);
+            assert_eq!(Content::from(IndexTermRef::from(&copied).term()), displayed);
             assert_eq!(
-                ContentAttribute::from(IndexTermRef::from(&copied).term()),
-                displayed
-            );
-            assert_eq!(
-                ContentAttribute::from(IndexTermRef::from(&copied).catalog().term()),
+                Content::from(IndexTermRef::from(&copied).catalog().term()),
                 catalog
             );
             if displayed != catalog {
                 snapshots += 1;
             }
-            copied.replace_kind(IndexTermKind::Flow(vec![InlineNode::Plain(Plain::new(
-                "Edited",
-                Location::default(),
-            ))]));
+            copied.replace_kind(IndexTermKind::Flow(
+                vec![InlineNode::Plain(Plain::new("Edited", Location::default()))].into(),
+            ));
             assert_eq!(
-                ContentAttribute::from(IndexTermRef::from(&copied).catalog().term()),
+                Content::from(IndexTermRef::from(&copied).catalog().term()),
                 catalog
             );
         }

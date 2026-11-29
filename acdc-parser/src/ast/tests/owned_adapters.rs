@@ -42,7 +42,11 @@ fn owner_conversions_preserve_typed_content_and_locations() -> Result<(), Error>
         return Err("missing paragraph".into());
     };
     assert_eq!(ParagraphRef::from(paragraph).content().inlines().count(), 1);
-    let inline = paragraph.content.first().ok_or("missing inline image")?;
+    let inline = paragraph
+        .content
+        .as_inlines()
+        .first()
+        .ok_or("missing inline image")?;
     assert!(matches!(
         InlineRef::from(inline).kind(),
         InlineKind::Image(_)

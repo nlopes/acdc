@@ -8,7 +8,7 @@ use acdc_parser::{
         FormattedRef, ImageRef, InlineImageRef, InlineKind, InlineRef, SourceKind, SourceRef,
         TableCellRef, TableRef, TableRowRef,
     },
-    edit::{ColumnFormat, Source, SourceUrl, Table, TableRow, Title},
+    edit::{ColumnFormat, Content, Source, SourceUrl, Table, TableRow},
     parse, parse_file,
 };
 
@@ -254,7 +254,7 @@ fn constructed_tables_preserve_presence_and_exact_scalar_values() -> Result<(), 
         .with_columns(vec![
             ColumnFormat::new().with_width(ColumnWidth::Percentage(75)),
         ]);
-    let mut block = owner.with_title(Title::new(Vec::new()));
+    let mut block = owner.with_title(Content::new(Vec::new()));
     let text = String::from("\"literal quotes\"");
     let pointer = text.as_ptr();
     let mut metadata = block.take_metadata();

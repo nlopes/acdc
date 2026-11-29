@@ -3,7 +3,7 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options, ParseResult,
     ast::{ContentRef, ParagraphRef},
-    edit::{Block, BlockMetadata, Paragraph, Plain, Title},
+    edit::{Block, BlockMetadata, Content, Paragraph, Plain},
     parse,
 };
 
@@ -123,7 +123,7 @@ fn body_edits_keep_source_provenance_and_do_not_rewrite_the_parse(
         "Changed",
         Location::default(),
     )));
-    edited.set_title(Title::new(Vec::new()));
+    edited.set_title(Some(Content::default()));
     edited.set_location(location.clone());
     let read = ParagraphRef::from(&edited);
     assert_eq!(read.content().inlines().count(), 1);
@@ -138,12 +138,12 @@ fn body_edits_keep_source_provenance_and_do_not_rewrite_the_parse(
 #[test]
 fn constructed_paragraphs_keep_absent_and_empty_states() -> Result<(), Error> {
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    assert!(!paragraph.take_title().is_present());
+    assert!(paragraph.take_title().is_none());
     assert!(paragraph.source_text().is_none());
     assert_eq!(paragraph.take_content().len(), 0);
     paragraph.set_metadata(BlockMetadata::default())?;
-    paragraph.set_title(Title::new(Vec::new()));
-    assert!(paragraph.take_title().is_present());
+    paragraph.set_title(Some(Content::default()));
+    assert!(paragraph.take_title().is_some());
     assert!(ParagraphRef::from(&paragraph).title().is_none());
     paragraph.set_content([]);
     assert!(paragraph.source_text().is_none());

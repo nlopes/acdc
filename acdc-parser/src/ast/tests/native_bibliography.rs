@@ -32,6 +32,7 @@ fn native_anchor_fields_preserve_bibliography_kind_and_label_presence(
         return Err("paragraph or bibliography".into());
     };
     let (node, anchor) = content
+        .as_inlines()
         .iter()
         .find_map(|node| {
             if let InlineNode::Anchor(anchor) = node {
@@ -83,6 +84,7 @@ fn bibliography_display_and_citation_keep_distinct_profiles_in_json(
         .first()
         .ok_or("entry")?
         .principal
+        .as_inlines()
         .iter()
         .find_map(|node| {
             if let InlineNode::Anchor(anchor) = node {

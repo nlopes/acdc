@@ -65,7 +65,7 @@ fn macros_have_one_projection_at_each_serialization_boundary(
             .with_attribute("experimental", true)
             .build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
+    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     let [node] = parsed_inlines.as_slice() else {
         return Err(format!(
             "expected one macro for {source}: {:?}",

@@ -168,9 +168,7 @@ fn asg_reports_passthrough_identity_instead_of_dropping_it() -> Result<(), Error
             let raw = raw_nodes(&parsed).into_iter().next().ok_or("raw")?;
             let node = acdc_parser::edit::InlineNode::Raw(acdc_parser::edit::Raw::from(raw));
             let error = acdc_parser::asg::export_inlines_with_profile(
-                acdc_parser::ast::ContentRef::from(&acdc_parser::edit::ContentAttribute::new(
-                    vec![node],
-                )),
+                acdc_parser::ast::ContentRef::from(&acdc_parser::edit::Content::new(vec![node])),
                 profile,
             )
             .err()
