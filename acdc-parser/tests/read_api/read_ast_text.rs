@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Location, Options, PassthroughKind, SafeMode, Substitution,
+    CompatibilityMode, FormatKind, Location, Options, PassthroughKind, SafeMode, Substitution,
     ast::{
         BlockKind, ContentRef, DocumentRef, InlineKind, InlinePassthroughRef, InlineRef,
         LineBreakRef, PlainRef, RawRef, StandaloneCurvedApostropheRef, VerbatimRef,
@@ -129,9 +129,10 @@ fn document_passthrough_substitutions_can_produce_structure(
         .inlines()
         .next()
         .ok_or("bold")?;
-    let InlineKind::Bold(bold) = inline.kind() else {
+    let InlineKind::Formatted(bold) = inline.kind() else {
         return Err("expected parsed bold content, not a pass macro".into());
     };
+    assert_eq!(bold.kind(), FormatKind::Bold);
     assert_eq!(
         source.get(bold.location().absolute_start()..=bold.location().absolute_end()),
         Some("*bold*")
@@ -230,10 +231,14 @@ fn typography_and_breaks_keep_semantic_kinds_and_authored_locations(
     )?;
     let mut spans = Vec::new();
     for inline in paragraph(parsed.document())?.inlines() {
-        if let InlineKind::DoubleQuotedSpan(span) = inline.kind() {
+        if let InlineKind::Formatted(span) = inline.kind()
+            && span.kind() == FormatKind::DoubleQuoted
+        {
             assert_eq!(span.content().inlines().count(), 1);
             spans.push("\"`double`\"");
-        } else if let InlineKind::SingleQuotedSpan(span) = inline.kind() {
+        } else if let InlineKind::Formatted(span) = inline.kind()
+            && span.kind() == FormatKind::SingleQuoted
+        {
             assert_eq!(span.content().inlines().count(), 1);
             spans.push("'`single`'");
         } else if let InlineKind::StandaloneCurvedApostrophe(marker) = inline.kind() {

@@ -1,8 +1,7 @@
 use crate::{
-    Anchor, Autolink, Bold, Button, DoubleQuotedSpan, Footnote, FormattingForm, Highlight, Icon,
-    InlineNode, InlinePassthrough, Italic, KeyboardShortcut, LineBreak, Link, Mailto, MenuPath,
-    Monospace, PassthroughKind, Plain, Raw, SingleQuotedSpan, Source, StandaloneCurvedApostrophe,
-    Stem, StemNotation, Subscript, Superscript, UrlMacro,
+    Anchor, Autolink, Button, Footnote, FormatKind, Formatted, FormattingForm, Icon, InlineNode,
+    InlinePassthrough, KeyboardShortcut, LineBreak, Link, Mailto, MenuPath, PassthroughKind, Plain,
+    Raw, Source, StandaloneCurvedApostrophe, Stem, StemNotation, UrlMacro,
     grammar::{
         ParserState,
         attributes::AttributeQuote,
@@ -1557,7 +1556,8 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained bold text content"
             )?;
-            Ok(InlineNode::Bold(Bold {
+            Ok(InlineNode::Formatted(Formatted {
+                kind: FormatKind::Bold,
                 content,
                 role,
                 id,
@@ -1685,7 +1685,8 @@ peg::parser! {
             state.outer_constrained_delimiter = saved_delimiter;
             let (content, _) = result?;
 
-            Ok(InlineNode::Bold(Bold {
+            Ok(InlineNode::Formatted(Formatted {
+                kind: FormatKind::Bold,
                 content,
                 role,
                 id,
@@ -1755,7 +1756,8 @@ peg::parser! {
             );
             state.outer_constrained_delimiter = saved_delimiter;
             let (content, _) = result?;
-            Ok(InlineNode::Italic(Italic {
+            Ok(InlineNode::Formatted(Formatted {
+                kind: FormatKind::Italic,
                 content,
                 role,
                 id,
@@ -1800,7 +1802,8 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained italic text content"
             )?;
-            Ok(InlineNode::Italic(Italic {
+            Ok(InlineNode::Formatted(Formatted {
+                kind: FormatKind::Italic,
                 content,
                 role,
                 id,
@@ -1834,7 +1837,8 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained monospace text content"
             )?;
-            Ok(InlineNode::Monospace(Monospace {
+            Ok(InlineNode::Formatted(Formatted {
+                kind: FormatKind::Monospace,
                 content,
                 role,
                 id,
@@ -1900,7 +1904,8 @@ peg::parser! {
             );
             state.outer_constrained_delimiter = saved_delimiter;
             let (content, _) = result?;
-            Ok(InlineNode::Monospace(Monospace {
+            Ok(InlineNode::Formatted(Formatted {
+                kind: FormatKind::Monospace,
                 content,
                 role,
                 id,
@@ -1945,7 +1950,8 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained highlight text content"
             )?;
-            Ok(InlineNode::Highlight(Highlight {
+            Ok(InlineNode::Formatted(Formatted {
+                kind: FormatKind::Highlight,
                 content,
                 role,
                 id,
@@ -2006,7 +2012,8 @@ peg::parser! {
             );
             state.outer_constrained_delimiter = saved_delimiter;
             let (content, _) = result?;
-            Ok(InlineNode::Highlight(Highlight {
+            Ok(InlineNode::Formatted(Formatted {
+                kind: FormatKind::Highlight,
                 content,
                 role,
                 id,
@@ -2052,7 +2059,8 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 1, state.inline_ctx.offset, content),
                 "could not process superscript text content"
             )?;
-            Ok(InlineNode::Superscript(Superscript {
+            Ok(InlineNode::Formatted(Formatted {
+                kind: FormatKind::Superscript,
                 content,
                 role,
                 id,
@@ -2087,7 +2095,8 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 1, state.inline_ctx.offset, content),
                 "could not process subscript text content"
             )?;
-            Ok(InlineNode::Subscript(Subscript {
+            Ok(InlineNode::Formatted(Formatted {
+                kind: FormatKind::Subscript,
                 content,
                 role,
                 id,
@@ -2122,7 +2131,8 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process curved quotation text content"
             )?;
-            Ok(InlineNode::DoubleQuotedSpan(DoubleQuotedSpan {
+            Ok(InlineNode::Formatted(Formatted {
+                kind: FormatKind::DoubleQuoted,
                 content,
                 role,
                 id,
@@ -2157,7 +2167,8 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process curved apostrophe text content"
             )?;
-            Ok(InlineNode::SingleQuotedSpan(SingleQuotedSpan {
+            Ok(InlineNode::Formatted(Formatted {
+                kind: FormatKind::SingleQuoted,
                 content,
                 role,
                 id,

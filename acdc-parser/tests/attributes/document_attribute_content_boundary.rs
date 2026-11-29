@@ -1,7 +1,8 @@
 use std::borrow::Cow;
 
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, DocumentAttributeValue, DocumentAttributes, Options,
+    AttributeValue, CompatibilityMode, DocumentAttributeValue, DocumentAttributes, FormatKind,
+    Options,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     parse,
 };
@@ -86,7 +87,7 @@ fn parsed_snapshots_retain_prepared_fragments_and_definition_time_references() -
             return Err("expected two paragraphs".into());
         };
         for nodes in [titled.title().ok_or("missing title")?, body.content()] {
-            assert!(nodes.inlines().any(|node| matches!(node.kind(), InlineKind::Bold(bold) if matches!(&*bold.content().inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(text)] if text.text() == "Early"))));
+            assert!(nodes.inlines().any(|node| matches!(node.kind(), InlineKind::Formatted(bold) if bold.kind() == FormatKind::Bold && matches!(&*bold.content().inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(text)] if text.text() == "Early"))));
             assert!(nodes.inlines().any(|node| matches!(node.kind(), InlineKind::Raw(text) if text.text() == "<raw> &" && text.substitutions().next().is_none())));
         }
         assert!(parsed.document().footnotes().next().is_none());

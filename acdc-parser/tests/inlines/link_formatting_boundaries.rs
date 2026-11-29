@@ -1,17 +1,25 @@
-use acdc_parser::{Options, edit::InlineNode, parse, parse_inline};
+use acdc_parser::{FormatKind, Options, edit::InlineNode, parse, parse_inline};
 
 type Error = Box<dyn std::error::Error>;
 
 fn formatted_content<'source>(
     node: &InlineNode<'source>,
 ) -> Result<Vec<InlineNode<'source>>, Error> {
-    if let InlineNode::Bold(mut span) = node.clone() {
+    if let InlineNode::Formatted(mut span) = node.clone()
+        && span.kind() == FormatKind::Bold
+    {
         Ok(span.take_content())
-    } else if let InlineNode::Italic(mut span) = node.clone() {
+    } else if let InlineNode::Formatted(mut span) = node.clone()
+        && span.kind() == FormatKind::Italic
+    {
         Ok(span.take_content())
-    } else if let InlineNode::Monospace(mut span) = node.clone() {
+    } else if let InlineNode::Formatted(mut span) = node.clone()
+        && span.kind() == FormatKind::Monospace
+    {
         Ok(span.take_content())
-    } else if let InlineNode::Highlight(mut span) = node.clone() {
+    } else if let InlineNode::Formatted(mut span) = node.clone()
+        && span.kind() == FormatKind::Highlight
+    {
         Ok(span.take_content())
     } else {
         Err(format!("expected formatting, got {node:?}").into())

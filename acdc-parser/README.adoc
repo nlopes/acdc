@@ -42,14 +42,16 @@ concrete elements without depending on how the parser stores them:
 
 [source,rust]
 ----
-use acdc_parser::{Options, parse, ast::{BlockKind, InlineKind}};
+use acdc_parser::{FormatKind, Options, parse, ast::{BlockKind, InlineKind}};
 
 let parsed = parse("Hello, *world*.", &Options::default())?;
 for block in parsed.document().blocks() {
     if let BlockKind::Paragraph(paragraph) = block.kind() {
         for inline in paragraph.content().inlines() {
-            if let InlineKind::Bold(bold) = inline.kind() {
-                assert!(!bold.content().is_empty());
+            if let InlineKind::Formatted(span) = inline.kind()
+                && span.kind() == FormatKind::Bold
+            {
+                assert!(!span.content().is_empty());
             }
         }
     }
@@ -58,8 +60,8 @@ for block in parsed.document().blocks() {
 
 Keep the parse result alive while using its handles. Copying a handle does not
 copy a node. A constructed node uses the same reads through `ParagraphRef::from`
-or the corresponding concrete `*Ref` type. Formatting types such as `BoldRef`
-and `ItalicRef` remain distinct.
+or the corresponding concrete `*Ref` type. Formatting spans share
+`FormattedRef`; its `kind()` returns a `FormatKind` such as `FormatKind::Bold`.
 
 [cols="1,2",options="header"]
 |===
@@ -576,19 +578,20 @@ migration describes the last released API, 0.11.0.
 | `Video::sources` | One complete source, including provider playlists; the provider stays in `poster`
 | Owned tree types at the crate root, such as `acdc_parser::Block` | The `acdc_parser::edit` module, such as `acdc_parser::edit::Block`
 | `Block::DelimitedBlock` with a `DelimitedBlockType` body | One variant per kind, matching `BlockKind`: `Block::DelimitedExample(Example)`, `Block::DelimitedListing(Listing)`, `Block::DelimitedTable(Table)`, `Block::DelimitedStem(StemBlock)`, and so on
-| `InlineNode::Macro(InlineMacro::Link(..))` and `InlineNode::BoldText(..)` | One variant per kind, matching `InlineKind`: `InlineNode::Link(..)`, `InlineNode::Bold(..)`
+| `InlineNode::Macro(InlineMacro::Link(..))` | One variant per kind, matching `InlineKind`: `InlineNode::Link(..)`
+| `InlineNode::BoldText(..)` and the other formatting variants, including curved quotations | `InlineNode::Formatted(..)`; read `InlineKind::Formatted` and branch on `FormatKind`
+| The `role` field on formatting spans | `FormattedRef::roles()` tokens, split on spaces, tabs, and line breaks; set it with `edit::Formatted::replace_role()`
 | `Table` (rows only) and `StemContent` | The `Table` and `StemBlock` blocks, which also hold metadata, title and delimiter
 | Feature-controlled language behavior | `CompatibilityMode`; remove `pre-spec-subs` and `setext` from dependency feature lists
 |===
 
-Public names now identify cells, reference targets, formatting spans, and the
-scope of text operations explicitly. Update imports and calls as follows:
+Public names now identify cells, reference targets, and the scope of text
+operations explicitly. Update imports and calls as follows:
 
 [cols="1,1",options="header"]
 |===
 | Previous name | Current name
 | `TableColumn` | `TableCell`
-| `CurvedApostrophe` / `CurvedQuotation` | `SingleQuotedSpan` / `DoubleQuotedSpan`
 | `Reference` | `ReferenceTarget`
 | `Form` | `FormattingForm`
 | `Pass` | `InlinePassthrough`

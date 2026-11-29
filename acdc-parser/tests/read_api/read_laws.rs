@@ -58,14 +58,7 @@ fn identity_law(attributes: AttributesRef<'_>, id: Option<ElementIdRef<'_>>) {
 fn inline_attributes(node: InlineRef<'_>) -> Option<AttributesRef<'_>> {
     match node.kind() {
         InlineKind::Raw(node) => Some(node.attributes()),
-        InlineKind::Bold(node) => Some(node.attributes()),
-        InlineKind::Italic(node) => Some(node.attributes()),
-        InlineKind::Monospace(node) => Some(node.attributes()),
-        InlineKind::Highlight(node) => Some(node.attributes()),
-        InlineKind::Subscript(node) => Some(node.attributes()),
-        InlineKind::Superscript(node) => Some(node.attributes()),
-        InlineKind::DoubleQuotedSpan(node) => Some(node.attributes()),
-        InlineKind::SingleQuotedSpan(node) => Some(node.attributes()),
+        InlineKind::Formatted(node) => Some(node.attributes()),
         InlineKind::Image(node) => {
             content_law(node.attributes(), "alt", node.alt());
             content_law(node.attributes(), "title", node.tooltip());

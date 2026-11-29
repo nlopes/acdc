@@ -961,14 +961,7 @@ fn process_inline_children<'a>(
         *nodes = apply_inline_stage(take(nodes), step, state, Edges::default());
     });
     match node {
-        InlineNode::Bold(value) => process_content!(value),
-        InlineNode::Italic(value) => process_content!(value),
-        InlineNode::Monospace(value) => process_content!(value),
-        InlineNode::Highlight(value) => process_content!(value),
-        InlineNode::Subscript(value) => process_content!(value),
-        InlineNode::Superscript(value) => process_content!(value),
-        InlineNode::DoubleQuotedSpan(value) => process_content!(value),
-        InlineNode::SingleQuotedSpan(value) => process_content!(value),
+        InlineNode::Formatted(value) => process_content!(value),
         InlineNode::IndexTerm(value) => {
             if value.catalog.is_none() {
                 value.catalog = Some(Box::new((**value).clone()));
@@ -1496,14 +1489,7 @@ fn for_each_inline_children<'a>(
 ) {
     node.for_each_content_attribute_mut(&mut *visit);
     match node {
-        InlineNode::Bold(value) => visit(&mut value.content),
-        InlineNode::Italic(value) => visit(&mut value.content),
-        InlineNode::Monospace(value) => visit(&mut value.content),
-        InlineNode::Highlight(value) => visit(&mut value.content),
-        InlineNode::Subscript(value) => visit(&mut value.content),
-        InlineNode::Superscript(value) => visit(&mut value.content),
-        InlineNode::DoubleQuotedSpan(value) => visit(&mut value.content),
-        InlineNode::SingleQuotedSpan(value) => visit(&mut value.content),
+        InlineNode::Formatted(value) => visit(&mut value.content),
         InlineNode::Footnote(value) => {
             if let Some(content) = &mut value.content {
                 visit(content);
@@ -1778,7 +1764,7 @@ mod tests {
         assert_eq!(nodes.len(), 3);
         assert!(matches!(nodes[0], InlineNode::Plain(_)));
         assert!(
-            matches!(&nodes[1], InlineNode::Bold(b) if matches!(b.content.first(), Some(InlineNode::Plain(p)) if p.content == "bold"))
+            matches!(&nodes[1], InlineNode::Formatted(b) if b.kind == crate::FormatKind::Bold && matches!(b.content.first(), Some(InlineNode::Plain(p)) if p.content == "bold"))
         );
         assert!(matches!(nodes[2], InlineNode::Plain(_)));
     }
@@ -1789,7 +1775,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 3);
         assert!(
-            matches!(&nodes[1], InlineNode::Bold(b) if matches!(b.content.first(), Some(InlineNode::Plain(p)) if p.content == "bold"))
+            matches!(&nodes[1], InlineNode::Formatted(b) if b.kind == crate::FormatKind::Bold && matches!(b.content.first(), Some(InlineNode::Plain(p)) if p.content == "bold"))
         );
     }
 
@@ -1799,7 +1785,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 3);
         assert!(
-            matches!(&nodes[1], InlineNode::Italic(i) if matches!(i.content.first(), Some(InlineNode::Plain(p)) if p.content == "italic"))
+            matches!(&nodes[1], InlineNode::Formatted(i) if i.kind == crate::FormatKind::Italic && matches!(i.content.first(), Some(InlineNode::Plain(p)) if p.content == "italic"))
         );
     }
 
@@ -1809,7 +1795,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 3);
         assert!(
-            matches!(&nodes[1], InlineNode::Italic(i) if matches!(i.content.first(), Some(InlineNode::Plain(p)) if p.content == "italic"))
+            matches!(&nodes[1], InlineNode::Formatted(i) if i.kind == crate::FormatKind::Italic && matches!(i.content.first(), Some(InlineNode::Plain(p)) if p.content == "italic"))
         );
     }
 
@@ -1819,7 +1805,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 3);
         assert!(
-            matches!(&nodes[1], InlineNode::Monospace(m) if matches!(m.content.first(), Some(InlineNode::Plain(p)) if p.content == "code"))
+            matches!(&nodes[1], InlineNode::Formatted(m) if m.kind == crate::FormatKind::Monospace && matches!(m.content.first(), Some(InlineNode::Plain(p)) if p.content == "code"))
         );
     }
 
@@ -1829,7 +1815,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 2);
         assert!(
-            matches!(&nodes[1], InlineNode::Superscript(s) if matches!(s.content.first(), Some(InlineNode::Plain(p)) if p.content == "2"))
+            matches!(&nodes[1], InlineNode::Formatted(s) if s.kind == crate::FormatKind::Superscript && matches!(s.content.first(), Some(InlineNode::Plain(p)) if p.content == "2"))
         );
     }
 
@@ -1839,7 +1825,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 3);
         assert!(
-            matches!(&nodes[1], InlineNode::Subscript(s) if matches!(s.content.first(), Some(InlineNode::Plain(p)) if p.content == "2"))
+            matches!(&nodes[1], InlineNode::Formatted(s) if s.kind == crate::FormatKind::Subscript && matches!(s.content.first(), Some(InlineNode::Plain(p)) if p.content == "2"))
         );
     }
 
@@ -1849,7 +1835,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 3);
         assert!(
-            matches!(&nodes[1], InlineNode::Highlight(h) if matches!(h.content.first(), Some(InlineNode::Plain(p)) if p.content == "highlighted"))
+            matches!(&nodes[1], InlineNode::Formatted(h) if h.kind == crate::FormatKind::Highlight && matches!(h.content.first(), Some(InlineNode::Plain(p)) if p.content == "highlighted"))
         );
     }
 
@@ -1879,9 +1865,13 @@ mod tests {
     fn test_multiple_formats_in_sequence() {
         let parsed = parse_inline_formatting("*bold* and _italic_ and `code`");
         let nodes = parsed.inlines();
-        assert!(nodes.iter().any(|n| matches!(n, InlineNode::Bold(_))));
-        assert!(nodes.iter().any(|n| matches!(n, InlineNode::Italic(_))));
-        assert!(nodes.iter().any(|n| matches!(n, InlineNode::Monospace(_))));
+        assert!(nodes.iter().any(
+            |n| matches!(n, InlineNode::Formatted(span) if span.kind() == crate::FormatKind::Bold)
+        ));
+        assert!(nodes.iter().any(
+            |n| matches!(n, InlineNode::Formatted(span) if span.kind() == crate::FormatKind::Italic)
+        ));
+        assert!(nodes.iter().any(|n| matches!(n, InlineNode::Formatted(span) if span.kind() == crate::FormatKind::Monospace)));
     }
 
     #[test]

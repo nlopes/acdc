@@ -1,6 +1,6 @@
 use acdc_parser::{
-    CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue, Location, Options,
-    SafeMode,
+    CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue, FormatKind, Location,
+    Options, SafeMode,
     ast::{
         AttributeValueRef, AuthorRef, BlockKind, ContentRef, DocumentRef, HeaderRef, InlineKind,
     },
@@ -15,7 +15,9 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
     for inline in content.inlines() {
         if let InlineKind::Plain(node) = inline.kind() {
             result.push_str(node.text());
-        } else if let InlineKind::Bold(node) = inline.kind() {
+        } else if let InlineKind::Formatted(node) = inline.kind()
+            && node.kind() == FormatKind::Bold
+        {
             result.push_str(&text(node.content())?);
         } else if let InlineKind::Raw(node) = inline.kind() {
             result.push_str(node.text());

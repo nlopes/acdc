@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Location, Options, SafeMode,
+    CompatibilityMode, FormatKind, Location, Options, SafeMode,
     ast::{BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, TocEntryRef},
     edit::{
         Anchor, Block, BlockMetadata, ContentAttribute, Document, InlineNode, Plain,
@@ -24,7 +24,9 @@ fn text(content: ContentRef<'_>) -> String {
         .map(|node| {
             if let InlineKind::Plain(plain) = node.kind() {
                 plain.text().to_owned()
-            } else if let InlineKind::Bold(span) = node.kind() {
+            } else if let InlineKind::Formatted(span) = node.kind()
+                && span.kind() == FormatKind::Bold
+            {
                 text(span.content())
             } else {
                 String::new()

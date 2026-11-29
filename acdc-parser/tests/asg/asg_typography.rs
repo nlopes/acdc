@@ -1,11 +1,8 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    CompatibilityMode, FormattingForm, Location, Options, asg,
-    edit::{
-        Block, Document, DoubleQuotedSpan, ElementId, InlineNode, Paragraph, Plain, Subscript,
-        Superscript, Title,
-    },
+    CompatibilityMode, FormatKind, FormattingForm, Location, Options, asg,
+    edit::{Block, Document, ElementId, Formatted, InlineNode, Paragraph, Plain, Title},
     parse_file, parse_inline,
 };
 use serde_json::{Value, json};
@@ -87,25 +84,28 @@ fn resolved_text_and_nested_span_meaning_are_preserved() -> Result<(), Error> {
 
 #[test]
 fn prepared_spans_keep_metadata_empty_content_and_unknown_locations() -> Result<(), Error> {
-    let mut quotation =
-        DoubleQuotedSpan::new(Vec::new(), FormattingForm::Constrained, Location::default());
+    let mut quotation = Formatted::new(
+        FormatKind::DoubleQuoted,
+        FormattingForm::Constrained,
+        Vec::new(),
+        Location::default(),
+    );
     quotation.replace_role(Some("one two"));
     quotation.set_id(Some(ElementId::new("quoted", Location::default())));
-    let subscript = Subscript::new(
-        vec![InlineNode::Plain(Plain::new("x", Location::default()))],
+    let subscript = Formatted::new(
+        FormatKind::Subscript,
         FormattingForm::Unconstrained,
+        vec![InlineNode::Plain(Plain::new("x", Location::default()))],
         Location::default(),
     );
-    let superscript = Superscript::new(
-        vec![InlineNode::Subscript(subscript)],
+    let superscript = Formatted::new(
+        FormatKind::Superscript,
         FormattingForm::Constrained,
+        vec![InlineNode::Formatted(subscript)],
         Location::default(),
     );
-    let paragraph = Paragraph::new(
-        vec![InlineNode::DoubleQuotedSpan(quotation)],
-        Location::default(),
-    )
-    .with_title(Title::new(vec![InlineNode::Superscript(superscript)]));
+    let paragraph = Paragraph::new(vec![InlineNode::Formatted(quotation)], Location::default())
+        .with_title(Title::new(vec![InlineNode::Formatted(superscript)]));
     let mut document = Document::default();
     document.push_block(Block::Paragraph(paragraph));
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

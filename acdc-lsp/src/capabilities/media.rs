@@ -2,7 +2,7 @@ use std::convert::Infallible;
 
 use acdc_converters_core::{TraversalContext, visitor::BlockVisitor};
 use acdc_parser::{
-    ColumnStyle, Location,
+    ColumnStyle, FormatKind, Location,
     ast::{
         BlockKind, BlockRef, ColumnFormatRef, ContentRef, ContentRole, DocumentRef, InlineKind,
         SourceKind, SourceRef, StructuralRef, TableCellRef, TableRef,
@@ -168,12 +168,11 @@ fn collect_inlines(
     for inline in nodes.inlines() {
         let selected_span = matches!(
             inline.kind(),
-            InlineKind::Bold(_)
-                | InlineKind::Italic(_)
-                | InlineKind::Monospace(_)
-                | InlineKind::Highlight(_)
-                | InlineKind::Subscript(_)
-                | InlineKind::Superscript(_)
+            InlineKind::Formatted(span)
+                if !matches!(
+                    span.kind(),
+                    FormatKind::DoubleQuoted | FormatKind::SingleQuoted
+                )
         );
         for field in inline.content_fields() {
             if matches!(

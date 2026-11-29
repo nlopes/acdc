@@ -4,7 +4,7 @@ use std::sync::{
 };
 
 use acdc_parser::{
-    CompatibilityMode, Error, Options, SafeMode, WarningKind,
+    CompatibilityMode, Error, FormatKind, Options, SafeMode, WarningKind,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     extensions::{
         BlockBuilder, BlockContext, BlockMacro, BlockStyle, BlockStyleOutput, DocumentEditor,
@@ -172,9 +172,10 @@ fn tree_edit_of_compound_child_uses_local_attributes_and_clears_stale_warning() 
         };
         assert_eq!(paragraph.source_text(), Some("*{label}*"));
         let mut inlines = paragraph.content().inlines().map(InlineRef::kind);
-        let Some(InlineKind::Bold(bold)) = inlines.next() else {
+        let Some(InlineKind::Formatted(bold)) = inlines.next() else {
             return Err("expected bold replacement".into());
         };
+        assert_eq!(bold.kind(), FormatKind::Bold);
         assert_eq!(inlines.len(), 0);
         let mut content = bold.content().inlines().map(InlineRef::kind);
         assert!(matches!(content.next(), Some(InlineKind::Plain(text)) if text.text() == "Early"));

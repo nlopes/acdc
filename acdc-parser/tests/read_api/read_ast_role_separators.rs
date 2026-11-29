@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options,
+    CompatibilityMode, FormatKind, Options,
     ast::{BlockKind, ContentRef, InlineKind, ParagraphRef, TokensRef},
     parse,
 };
@@ -56,7 +56,9 @@ fn span_roles_split_only_on_role_separators() -> Result<(), Error> {
     let parsed = parse(&format!("[\u{a0}{ROLE}\u{a0}]#text#"), &Options::default())?;
     let paragraph = first_paragraph(parsed.document().blocks())?;
     let span = first_inline(paragraph.content(), |inline| {
-        if let InlineKind::Highlight(span) = inline {
+        if let InlineKind::Formatted(span) = inline
+            && span.kind() == FormatKind::Highlight
+        {
             Some(span)
         } else {
             None

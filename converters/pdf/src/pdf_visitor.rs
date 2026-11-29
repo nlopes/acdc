@@ -21,7 +21,7 @@ use acdc_converters_core::{
     xref::{XrefDisplay, interdocument_xref, resolve_reference, with_caption_prefix},
 };
 use acdc_parser::{
-    CaptionKind, ColumnStyle, ColumnWidth, HorizontalAlignment, Location, SectionKind,
+    CaptionKind, ColumnStyle, ColumnWidth, FormatKind, HorizontalAlignment, Location, SectionKind,
     Substitution, TableFrame, TableGrid, TablePresentation, TableStripes, VerticalAlignment,
     ast::{
         AnchorRef, AttributeValueRef, AttributesRef, AutolinkRef, BlockKind, BlockRef, CaptionRef,
@@ -2292,10 +2292,18 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     }
 
     fn format_code_text(&mut self, node: InlineRef<'_>, mut text: CodeText) -> CodeText {
-        let quotes = if matches!(node.kind(), InlineKind::DoubleQuotedSpan(_)) {
-            Some(("“", "”"))
-        } else if matches!(node.kind(), InlineKind::SingleQuotedSpan(_)) {
-            Some(("‘", "’"))
+        let quotes = if let InlineKind::Formatted(span) = node.kind() {
+            match span.kind() {
+                FormatKind::DoubleQuoted => Some(("“", "”")),
+                FormatKind::SingleQuoted => Some(("‘", "’")),
+                FormatKind::Bold
+                | FormatKind::Italic
+                | FormatKind::Monospace
+                | FormatKind::Highlight
+                | FormatKind::Subscript
+                | FormatKind::Superscript
+                | _ => None,
+            }
         } else {
             None
         };
@@ -2315,86 +2323,22 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     }
 
     fn code_formatting(&mut self, node: InlineRef<'_>) -> Option<CodeSpan> {
-        let (id, roles, prefix, suffix) = match node.kind() {
-            InlineKind::Bold(text) => (
-                text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.roles(),
-                "#strong[",
-                "]",
-            ),
-            InlineKind::Italic(text) => (
-                text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.roles(),
-                "#emph[",
-                "]",
-            ),
-            InlineKind::Monospace(text) => (
-                text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.roles(),
-                "",
-                "",
-            ),
-            InlineKind::Highlight(text) => {
-                let (prefix, suffix) = if text.id().is_none() && text.role().is_none() {
-                    ("#highlight[", "]")
-                } else {
-                    ("", "")
-                };
-                (
-                    text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                    text.roles(),
-                    prefix,
-                    suffix,
-                )
-            }
-            InlineKind::Superscript(text) => (
-                text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.roles(),
-                "#super[",
-                "]",
-            ),
-            InlineKind::Subscript(text) => (
-                text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.roles(),
-                "#sub[",
-                "]",
-            ),
-            InlineKind::DoubleQuotedSpan(text) => (
-                text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.roles(),
-                "",
-                "",
-            ),
-            InlineKind::SingleQuotedSpan(text) => (
-                text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.roles(),
-                "",
-                "",
-            ),
-            InlineKind::Plain(_)
-            | InlineKind::Raw(_)
-            | InlineKind::Verbatim(_)
-            | InlineKind::StandaloneCurvedApostrophe(_)
-            | InlineKind::CharacterReference(_)
-            | InlineKind::Symbol(_)
-            | InlineKind::LineBreak(_)
-            | InlineKind::Anchor(_)
-            | InlineKind::Callout(_)
-            | InlineKind::Footnote(_)
-            | InlineKind::Icon(_)
-            | InlineKind::Image(_)
-            | InlineKind::KeyboardShortcut(_)
-            | InlineKind::Button(_)
-            | InlineKind::MenuPath(_)
-            | InlineKind::UrlMacro(_)
-            | InlineKind::Link(_)
-            | InlineKind::Mailto(_)
-            | InlineKind::Autolink(_)
-            | InlineKind::CrossReference(_)
-            | InlineKind::Passthrough(_)
-            | InlineKind::Stem(_)
-            | InlineKind::IndexTerm(_)
-            | _ => return None,
+        let InlineKind::Formatted(span) = node.kind() else {
+            return None;
+        };
+        let id = span.id().map(acdc_parser::ast::ElementIdRef::as_str);
+        let roles = span.roles();
+        let (prefix, suffix) = match span.kind() {
+            FormatKind::Bold => ("#strong[", "]"),
+            FormatKind::Italic => ("#emph[", "]"),
+            FormatKind::Highlight if id.is_none() && !roles.is_present() => ("#highlight[", "]"),
+            FormatKind::Superscript => ("#super[", "]"),
+            FormatKind::Subscript => ("#sub[", "]"),
+            FormatKind::Highlight
+            | FormatKind::Monospace
+            | FormatKind::DoubleQuoted
+            | FormatKind::SingleQuoted
+            | _ => ("", ""),
         };
         // Reuse prose role handling, but attach the ID once when the code span
         // is split across lines or around nested links and footnotes.
@@ -4353,14 +4297,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             InlineKind::Plain(_)
             | InlineKind::Raw(_)
             | InlineKind::Verbatim(_)
-            | InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
+            | InlineKind::Formatted(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::CharacterReference(_)
             | InlineKind::Symbol(_)

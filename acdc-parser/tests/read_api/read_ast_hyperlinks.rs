@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, ElementAttributes, Location, Options,
+    CompatibilityMode, ElementAttributes, FormatKind, Location, Options,
     ast::{
         AttributeValueRef, BlockKind, BlockRef, InlineKind, InlineRef, LinkRef, MailtoRef,
         UrlMacroRef,
@@ -34,7 +34,7 @@ fn hyperlink_reads_preserve_metadata_and_content(
             shared(node);
             assert!(matches!(
                 node.text().inlines().next().ok_or("label")?.kind(),
-                InlineKind::Bold(_)
+                InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
             ));
             assert!(matches!(
                 node.tooltip()
@@ -43,7 +43,7 @@ fn hyperlink_reads_preserve_metadata_and_content(
                     .next()
                     .ok_or("tip")?
                     .kind(),
-                InlineKind::Italic(_)
+                InlineKind::Formatted(span) if span.kind() == FormatKind::Italic
             ));
             assert_eq!(node.window(), Some("reading"));
             assert_eq!(node.roles().iter().collect::<Vec<_>>(), ["one", "two"]);

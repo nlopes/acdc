@@ -1,4 +1,4 @@
-use crate::{ElementId, FormattingForm, InlineNode};
+use crate::{FormatKind, Formatted, FormattingForm, InlineNode};
 
 use super::{Error, InlineContext, Node, Profile, node, pointer, project_inlines, unsupported};
 
@@ -8,80 +8,23 @@ pub(super) fn project(
     settings: InlineContext,
 ) -> Result<Node, Error> {
     match value {
-        InlineNode::Bold(span) => span_node(
-            "strong",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        ),
-        InlineNode::Italic(span) => span_node(
-            "emphasis",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        ),
-        InlineNode::Monospace(span) => span_node(
-            "code",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        ),
-        InlineNode::Highlight(span) => span_node(
-            "mark",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        ),
-        InlineNode::Subscript(span) => span_node(
-            "subscript",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        ),
-        InlineNode::Superscript(span) => span_node(
-            "superscript",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        ),
-        InlineNode::DoubleQuotedSpan(span) => span_node(
-            "quotation",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        )
-        .map(|result| quotation(result, ["“", "”"])),
-        InlineNode::SingleQuotedSpan(span) => span_node(
-            "quotation",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        )
-        .map(|result| quotation(result, ["‘", "’"])),
+        InlineNode::Formatted(span) => {
+            let (name, quotes) = match span.kind {
+                FormatKind::Bold => ("strong", None),
+                FormatKind::Italic => ("emphasis", None),
+                FormatKind::Monospace => ("code", None),
+                FormatKind::Highlight => ("mark", None),
+                FormatKind::Subscript => ("subscript", None),
+                FormatKind::Superscript => ("superscript", None),
+                FormatKind::DoubleQuoted => ("quotation", Some(["“", "”"])),
+                FormatKind::SingleQuoted => ("quotation", Some(["‘", "’"])),
+            };
+            let result = span_node(name, span, path, settings)?;
+            Ok(match quotes {
+                Some(quotes) => quotation(result, quotes),
+                None => result,
+            })
+        }
         InlineNode::Autolink(_)
         | InlineNode::Button(_)
         | InlineNode::CrossReference(_)
@@ -116,13 +59,19 @@ fn quotation(mut result: Node, quotes: [&str; 2]) -> Node {
 
 fn span_node(
     name: &str,
-    form: &FormattingForm,
-    role: Option<&str>,
-    id: Option<&ElementId<'_>>,
-    content: &[InlineNode<'_>],
+    span: &Formatted<'_>,
     path: &str,
     settings: InlineContext,
 ) -> Result<Node, Error> {
+    let Formatted {
+        kind: _,
+        role,
+        id,
+        form,
+        content,
+        location: _,
+    } = span;
+    let id = id.as_ref();
     for (present, property) in [(id.is_some(), "id"), (role.is_some(), "role")] {
         if settings.profile == Profile::Upstream && present {
             return Err(unsupported(
@@ -141,7 +90,7 @@ fn span_node(
     if let Some(id) = id {
         result.insert("id".into(), id.id.into());
     }
-    if let Some(role) = role {
+    if let Some(role) = *role {
         let roles: Vec<_> = crate::model::split_tokens(role).collect();
         result.insert("metadata".into(), serde_json::json!({"roles": roles}));
     }

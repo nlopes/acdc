@@ -25,14 +25,7 @@ fn visit_index_terms<E>(
                 visit(term, offset.len())?;
             } else {
                 let children = match node.clone() {
-                    InlineNode::Bold(mut span) => Some(span.take_content()),
-                    InlineNode::Italic(mut span) => Some(span.take_content()),
-                    InlineNode::Monospace(mut span) => Some(span.take_content()),
-                    InlineNode::Highlight(mut span) => Some(span.take_content()),
-                    InlineNode::Subscript(mut span) => Some(span.take_content()),
-                    InlineNode::Superscript(mut span) => Some(span.take_content()),
-                    InlineNode::DoubleQuotedSpan(mut span) => Some(span.take_content()),
-                    InlineNode::SingleQuotedSpan(mut span) => Some(span.take_content()),
+                    InlineNode::Formatted(mut span) => Some(span.take_content()),
                     InlineNode::UrlMacro(mut link) => Some(link.take_text()),
                     InlineNode::Link(mut link) => Some(link.take_text()),
                     InlineNode::Mailto(mut link) => Some(link.take_text()),

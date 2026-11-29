@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Location, Options,
+    CompatibilityMode, FormatKind, Location, Options,
     ast::{AnchorRef, AttributeValueRef, BlockKind, ContentRef, DocumentRef, InlineKind},
     edit::{
         Anchor, BlockMetadata, ContentAttribute, Document, InlineNode, Plain, ReferenceRepairError,
@@ -17,7 +17,9 @@ fn text(content: ContentRef<'_>) -> String {
         .map(|node| {
             if let InlineKind::Plain(plain) = node.kind() {
                 plain.text().to_owned()
-            } else if let InlineKind::Bold(span) = node.kind() {
+            } else if let InlineKind::Formatted(span) = node.kind()
+                && span.kind() == FormatKind::Bold
+            {
                 text(span.content())
             } else {
                 String::new()
@@ -120,7 +122,7 @@ fn authored_header_content_survives_export_and_reference_repair(
     assert_eq!(text(label), "Document label");
     assert!(matches!(
         label.inlines().next().ok_or("label inline")?.kind(),
-        InlineKind::Bold(_)
+        InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
     ));
     let prepared_label = ContentAttribute::from(label);
     #[cfg(feature = "asg")]

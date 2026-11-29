@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind},
     parse,
 };
@@ -148,7 +148,9 @@ fn formatted_macro_escapes_keep_original_source_spans() -> Result<(), Error> {
         let content = content
             .inlines()
             .find_map(|node| {
-                if let InlineKind::Bold(bold) = node.kind() {
+                if let InlineKind::Formatted(bold) = node.kind()
+                    && bold.kind() == FormatKind::Bold
+                {
                     Some(bold.content())
                 } else {
                     None

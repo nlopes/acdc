@@ -37,7 +37,6 @@ pub enum InlineNode<'a> {
     Anchor(Anchor<'a>),
     /// Auto-detected URL: `<\https://example.com>`.
     Autolink(Autolink<'a>),
-    Bold(Bold<'a>),
     /// UI button: `btn:[Label]`.
     Button(Button<'a>),
     /// Callout reference marker in verbatim content: `<1>`, `<.>`, etc.
@@ -45,19 +44,18 @@ pub enum InlineNode<'a> {
     CharacterReference(CharacterReference<'a>),
     /// Cross-reference: `<<id,text>>` or `xref:id[text]`.
     CrossReference(Box<CrossReference<'a>>),
-    DoubleQuotedSpan(DoubleQuotedSpan<'a>),
     /// Authored macro spelling retained for conversion.
     Extension(Box<crate::extensions::RetainedInline<'a>>),
     /// Footnote reference: `footnote:[content]` or `footnote:id[content]`.
     Footnote(Footnote<'a>),
-    Highlight(Highlight<'a>),
+    /// Inline formatting such as `*bold*` or `_italic_`; see [`FormatKind`].
+    Formatted(Formatted<'a>),
     /// Icon macro: `icon:name[attributes]`.
     Icon(Box<Icon<'a>>),
     /// Inline image: `image:path[alt,width,height]`.
     Image(Box<InlineImage<'a>>),
     /// Index term: `((term))` (visible) or `(((term)))` (hidden).
     IndexTerm(Box<IndexTerm<'a>>),
-    Italic(Italic<'a>),
     /// Keyboard shortcut: `kbd:[Ctrl+C]`.
     KeyboardShortcut(KeyboardShortcut<'a>),
     LineBreak(LineBreak),
@@ -67,19 +65,15 @@ pub enum InlineNode<'a> {
     Mailto(Box<Mailto<'a>>),
     /// Menu path: `menu:TopLevel[Item > Subitem]`.
     MenuPath(MenuPath<'a>),
-    Monospace(Monospace<'a>),
     /// Inline passthrough: `pass:[content]`.
     Passthrough(InlinePassthrough<'a>),
     /// Ordinary text that inherits substitutions from its enclosing block.
     Plain(Plain<'a>),
     /// Passthrough text that carries its own substitutions instead of inheriting them.
     Raw(Raw<'a>),
-    SingleQuotedSpan(SingleQuotedSpan<'a>),
     StandaloneCurvedApostrophe(StandaloneCurvedApostrophe),
     /// Inline math: `stem:[formula]` or `latexmath:[...]` / `asciimath:[...]`.
     Stem(Stem<'a>),
-    Subscript(Subscript<'a>),
-    Superscript(Superscript<'a>),
     /// Resolved typography that requires no further language interpretation.
     Symbol(Symbol),
     /// URL with optional text: parsed from `link:` macro or bare URLs.
@@ -102,29 +96,22 @@ macro_rules! inline_node_from {
 inline_node_from! {
     Anchor(Anchor),
     Autolink(Autolink),
-    Bold(Bold),
     Button(Button),
     CharacterReference(CharacterReference),
     CrossReference(CrossReference),
-    DoubleQuotedSpan(DoubleQuotedSpan),
     Footnote(Footnote),
-    Highlight(Highlight),
+    Formatted(Formatted),
     Icon(Icon),
     Image(InlineImage),
     IndexTerm(IndexTerm),
-    Italic(Italic),
     KeyboardShortcut(KeyboardShortcut),
     Link(Link),
     Mailto(Mailto),
     MenuPath(MenuPath),
-    Monospace(Monospace),
     Passthrough(InlinePassthrough),
     Plain(Plain),
     Raw(Raw),
-    SingleQuotedSpan(SingleQuotedSpan),
     Stem(Stem),
-    Subscript(Subscript),
-    Superscript(Superscript),
     UrlMacro(UrlMacro),
     Verbatim(Verbatim),
 }
@@ -160,33 +147,26 @@ impl InlineNode<'_> {
         match self {
             Self::Anchor(node) => &node.location,
             Self::Autolink(node) => &node.location,
-            Self::Bold(node) => &node.location,
             Self::Button(node) => &node.location,
             Self::Callout(node) => &node.location,
             Self::CharacterReference(node) => &node.location,
             Self::CrossReference(node) => &node.location,
-            Self::DoubleQuotedSpan(node) => &node.location,
             Self::Extension(node) => &node.literal.location,
             Self::Footnote(node) => &node.location,
-            Self::Highlight(node) => &node.location,
+            Self::Formatted(node) => &node.location,
             Self::Icon(node) => &node.location,
             Self::Image(node) => &node.location,
             Self::IndexTerm(node) => &node.location,
-            Self::Italic(node) => &node.location,
             Self::KeyboardShortcut(node) => &node.location,
             Self::LineBreak(node) => &node.location,
             Self::Link(node) => &node.location,
             Self::Mailto(node) => &node.location,
             Self::MenuPath(node) => &node.location,
-            Self::Monospace(node) => &node.location,
             Self::Passthrough(node) => &node.location,
             Self::Plain(node) => &node.location,
             Self::Raw(node) => &node.location,
-            Self::SingleQuotedSpan(node) => &node.location,
             Self::StandaloneCurvedApostrophe(node) => &node.location,
             Self::Stem(node) => &node.location,
-            Self::Subscript(node) => &node.location,
-            Self::Superscript(node) => &node.location,
             Self::Symbol(node) => &node.location,
             Self::UrlMacro(node) => &node.location,
             Self::Verbatim(node) => &node.location,
@@ -199,33 +179,26 @@ impl InlineNode<'_> {
         match self {
             Self::Anchor(node) => &mut node.location,
             Self::Autolink(node) => &mut node.location,
-            Self::Bold(node) => &mut node.location,
             Self::Button(node) => &mut node.location,
             Self::Callout(node) => &mut node.location,
             Self::CharacterReference(node) => &mut node.location,
             Self::CrossReference(node) => &mut node.location,
-            Self::DoubleQuotedSpan(node) => &mut node.location,
             Self::Extension(node) => &mut node.literal.location,
             Self::Footnote(node) => &mut node.location,
-            Self::Highlight(node) => &mut node.location,
+            Self::Formatted(node) => &mut node.location,
             Self::Icon(node) => &mut node.location,
             Self::Image(node) => &mut node.location,
             Self::IndexTerm(node) => &mut node.location,
-            Self::Italic(node) => &mut node.location,
             Self::KeyboardShortcut(node) => &mut node.location,
             Self::LineBreak(node) => &mut node.location,
             Self::Link(node) => &mut node.location,
             Self::Mailto(node) => &mut node.location,
             Self::MenuPath(node) => &mut node.location,
-            Self::Monospace(node) => &mut node.location,
             Self::Passthrough(node) => &mut node.location,
             Self::Plain(node) => &mut node.location,
             Self::Raw(node) => &mut node.location,
-            Self::SingleQuotedSpan(node) => &mut node.location,
             Self::StandaloneCurvedApostrophe(node) => &mut node.location,
             Self::Stem(node) => &mut node.location,
-            Self::Subscript(node) => &mut node.location,
-            Self::Superscript(node) => &mut node.location,
             Self::Symbol(node) => &mut node.location,
             Self::UrlMacro(node) => &mut node.location,
             Self::Verbatim(node) => &mut node.location,
@@ -233,27 +206,7 @@ impl InlineNode<'_> {
     }
 }
 
-/// Macro to serialize inline format types (Bold, Italic, Monospace, etc.)
-/// All these types share identical structure and serialization logic.
-macro_rules! serialize_inline_format {
-    ($map:expr, $value:expr, $variant:literal) => {{
-        $map.serialize_entry("name", "span")?;
-        $map.serialize_entry("type", "inline")?;
-        $map.serialize_entry("variant", $variant)?;
-        $map.serialize_entry("form", &$value.form)?;
-        if let Some(role) = &$value.role {
-            $map.serialize_entry("role", role)?;
-        }
-        if let Some(id) = &$value.id {
-            $map.serialize_entry("id", &id.id)?;
-        }
-        $map.serialize_entry("inlines", &$value.content)?;
-        $map.serialize_entry("location", &$value.location)?;
-    }};
-}
-
 impl Serialize for InlineNode<'_> {
-    #[allow(clippy::too_many_lines)]
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
@@ -280,30 +233,7 @@ impl Serialize for InlineNode<'_> {
                 map.serialize_entry("value", &verbatim.content)?;
                 map.serialize_entry("location", &verbatim.location)?;
             }
-            InlineNode::Highlight(highlight) => {
-                serialize_inline_format!(map, highlight, "mark");
-            }
-            InlineNode::Italic(italic) => {
-                serialize_inline_format!(map, italic, "emphasis");
-            }
-            InlineNode::Bold(bold) => {
-                serialize_inline_format!(map, bold, "strong");
-            }
-            InlineNode::Monospace(monospace) => {
-                serialize_inline_format!(map, monospace, "code");
-            }
-            InlineNode::Subscript(subscript) => {
-                serialize_inline_format!(map, subscript, "subscript");
-            }
-            InlineNode::Superscript(superscript) => {
-                serialize_inline_format!(map, superscript, "superscript");
-            }
-            InlineNode::DoubleQuotedSpan(curved_quotation) => {
-                serialize_inline_format!(map, curved_quotation, "curved_quotation");
-            }
-            InlineNode::SingleQuotedSpan(curved_apostrophe) => {
-                serialize_inline_format!(map, curved_apostrophe, "curved_apostrophe");
-            }
+            InlineNode::Formatted(span) => serialize_formatted::<S>(span, &mut map)?,
             InlineNode::StandaloneCurvedApostrophe(standalone) => {
                 map.serialize_entry("name", "curved_apostrophe")?;
                 map.serialize_entry("type", "string")?;
@@ -385,6 +315,24 @@ serialize_inline_owner! {
     Stem => serialize_stem,
     IndexTerm => serialize_indexterm,
     InlinePassthrough => serialize_pass,
+}
+
+fn serialize_formatted<S>(span: &Formatted<'_>, map: &mut S::SerializeMap) -> Result<(), S::Error>
+where
+    S: Serializer,
+{
+    map.serialize_entry("name", "span")?;
+    map.serialize_entry("type", "inline")?;
+    map.serialize_entry("variant", span.kind.json_variant())?;
+    map.serialize_entry("form", &span.form)?;
+    if let Some(role) = &span.role {
+        map.serialize_entry("role", role)?;
+    }
+    if let Some(id) = &span.id {
+        map.serialize_entry("id", &id.id)?;
+    }
+    map.serialize_entry("inlines", &span.content)?;
+    map.serialize_entry("location", &span.location)
 }
 
 fn serialize_footnote<S>(f: &Footnote<'_>, map: &mut S::SerializeMap) -> Result<(), S::Error>
@@ -681,26 +629,19 @@ impl<'a> InlineNode<'a> {
             }
             Self::Anchor(_)
             | Self::Autolink(_)
-            | Self::Bold(_)
             | Self::Callout(_)
             | Self::CharacterReference(_)
             | Self::CrossReference(_)
-            | Self::DoubleQuotedSpan(_)
             | Self::Extension(_)
             | Self::Footnote(_)
-            | Self::Highlight(_)
+            | Self::Formatted(_)
             | Self::IndexTerm(_)
-            | Self::Italic(_)
             | Self::LineBreak(_)
-            | Self::Monospace(_)
             | Self::Passthrough(_)
             | Self::Plain(_)
             | Self::Raw(_)
-            | Self::SingleQuotedSpan(_)
             | Self::StandaloneCurvedApostrophe(_)
             | Self::Stem(_)
-            | Self::Subscript(_)
-            | Self::Superscript(_)
             | Self::Symbol(_)
             | Self::Verbatim(_) => {}
         }

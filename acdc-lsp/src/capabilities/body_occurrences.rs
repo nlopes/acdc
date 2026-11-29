@@ -1,7 +1,11 @@
 use std::ops::ControlFlow;
 
-use acdc_parser::ast::{
-    BlockKind, ContentRef, DocumentRef, ImageRef, InlineKind, InlineRef, SectionRef, StructuralRef,
+use acdc_parser::{
+    FormatKind,
+    ast::{
+        BlockKind, ContentRef, DocumentRef, ImageRef, InlineKind, InlineRef, SectionRef,
+        StructuralRef,
+    },
 };
 
 pub(super) enum BodyOccurrence<'doc> {
@@ -85,17 +89,19 @@ fn visit_content<'doc, B>(
     for inline in content.inlines() {
         visit(BodyOccurrence::Inline(inline))?;
         match inline.kind() {
-            InlineKind::Bold(span) => visit_content(span.content(), visit)?,
-            InlineKind::Italic(span) => visit_content(span.content(), visit)?,
-            InlineKind::Monospace(span) => visit_content(span.content(), visit)?,
-            InlineKind::Highlight(span) => visit_content(span.content(), visit)?,
-            InlineKind::Subscript(span) => visit_content(span.content(), visit)?,
-            InlineKind::Superscript(span) => visit_content(span.content(), visit)?,
+            // Curved quotations are not traversed.
+            InlineKind::Formatted(span)
+                if !matches!(
+                    span.kind(),
+                    FormatKind::DoubleQuoted | FormatKind::SingleQuoted
+                ) =>
+            {
+                visit_content(span.content(), visit)?;
+            }
             InlineKind::Plain(_)
             | InlineKind::Raw(_)
             | InlineKind::Verbatim(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
+            | InlineKind::Formatted(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::CharacterReference(_)
             | InlineKind::Symbol(_)

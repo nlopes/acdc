@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CalloutMarkerKind, CompatibilityMode, Location, Options, SafeMode,
+    CalloutMarkerKind, CompatibilityMode, FormatKind, Location, Options, SafeMode,
     ast::{
         AnchorRef, BlockKind, CalloutMarkerRef, ContentRef, DocumentRef, FootnoteRef, InlineKind,
         LocationRef,
@@ -20,7 +20,9 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
                 Ok(node.text().to_owned())
             } else if let InlineKind::Raw(node) = inline.kind() {
                 Ok(node.text().to_owned())
-            } else if let InlineKind::Bold(node) = inline.kind() {
+            } else if let InlineKind::Formatted(node) = inline.kind()
+                && node.kind() == FormatKind::Bold
+            {
                 text(node.content())
             } else {
                 Err("expected text or bold content".into())
@@ -147,7 +149,7 @@ fn bibliography_reads_separate_citation_from_display_content(
     assert_eq!(text(display)?, "Bold");
     assert!(matches!(
         display.inlines().next().ok_or("bold")?.kind(),
-        InlineKind::Bold(_)
+        InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
     ));
     assert_eq!(
         slice(source, display.inlines().next().ok_or("bold")?.location()),

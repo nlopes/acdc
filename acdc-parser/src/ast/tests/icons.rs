@@ -1,5 +1,5 @@
 use crate::{
-    Block, CompatibilityMode, Icon, InlineNode, Options,
+    Block, CompatibilityMode, FormatKind, Icon, InlineNode, Options,
     ast::{AttributeValueRef, BlockKind, ContentRef, IconRef, InlineKind, SourceKind},
     parse,
 };
@@ -88,7 +88,7 @@ fn icon_reads_preserve_identity_content_and_controls(
             .next()
             .ok_or("alt node")?
             .kind(),
-        InlineKind::Bold(_)
+        InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
     ));
     assert!(matches!(
         icon.tooltip()
@@ -97,7 +97,7 @@ fn icon_reads_preserve_identity_content_and_controls(
             .next()
             .ok_or("tooltip node")?
             .kind(),
-        InlineKind::Italic(_)
+        InlineKind::Formatted(span) if span.kind() == FormatKind::Italic
     ));
     let attributes = icon.attributes();
     assert_eq!(

@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Location, Options,
+    CompatibilityMode, FormatKind, Location, Options,
     ast::{ContentRef, CrossReferenceRef, DocumentRef, InlineKind},
     edit::{ContentAttribute, Document},
     parse, parse_file,
@@ -27,7 +27,9 @@ fn text(content: ContentRef<'_>) -> String {
         .map(|node| {
             if let InlineKind::Plain(value) = node.kind() {
                 value.text().to_owned()
-            } else if let InlineKind::Bold(value) = node.kind() {
+            } else if let InlineKind::Formatted(value) = node.kind()
+                && value.kind() == FormatKind::Bold
+            {
                 text(value.content())
             } else {
                 String::new()

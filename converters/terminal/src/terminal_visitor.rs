@@ -362,17 +362,7 @@ impl<'a, W: Write> acdc_converters_core::visitor::InlineVisitor<'a> for Terminal
         node: InlineRef<'_>,
     ) -> Result<(), Error> {
         let saved = self.in_inline_span;
-        if matches!(
-            node.kind(),
-            InlineKind::Bold(_)
-                | InlineKind::Italic(_)
-                | InlineKind::Monospace(_)
-                | InlineKind::Highlight(_)
-                | InlineKind::Superscript(_)
-                | InlineKind::Subscript(_)
-                | InlineKind::DoubleQuotedSpan(_)
-                | InlineKind::SingleQuotedSpan(_)
-        ) {
+        if matches!(node.kind(), InlineKind::Formatted(_)) {
             self.in_inline_span = true;
         }
         let result = self.render_inline_node(traversal, node);

@@ -192,14 +192,7 @@ impl<'doc> InlineRef<'doc> {
     pub fn id(self) -> Option<ElementIdRef<'doc>> {
         match self.kind() {
             InlineKind::Raw(node) => node.id(),
-            InlineKind::Bold(node) => node.id(),
-            InlineKind::Italic(node) => node.id(),
-            InlineKind::Monospace(node) => node.id(),
-            InlineKind::Highlight(node) => node.id(),
-            InlineKind::Subscript(node) => node.id(),
-            InlineKind::Superscript(node) => node.id(),
-            InlineKind::DoubleQuotedSpan(node) => node.id(),
-            InlineKind::SingleQuotedSpan(node) => node.id(),
+            InlineKind::Formatted(node) => node.id(),
             InlineKind::Image(node) => node.id(),
             InlineKind::Icon(node) => node.id(),
             InlineKind::Link(node) => node.id(),

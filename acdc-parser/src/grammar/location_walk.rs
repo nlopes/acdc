@@ -528,14 +528,7 @@ where
         // The formatted-text variants are distinct struct types, so each needs its own
         // arm (they can't share an or-pattern binding).
         match node {
-            InlineNode::Bold(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::Italic(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::Monospace(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::Highlight(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::Subscript(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::Superscript(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::DoubleQuotedSpan(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::SingleQuotedSpan(t) => self.formatting(&mut t.id, &mut t.content)?,
+            InlineNode::Formatted(t) => self.formatting(&mut t.id, &mut t.content)?,
             InlineNode::Footnote(f) => {
                 if self.footnote_bodies
                     && let Some(content) = &mut f.content

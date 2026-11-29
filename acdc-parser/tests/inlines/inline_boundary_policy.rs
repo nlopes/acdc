@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options,
+    CompatibilityMode, FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind},
     parse,
 };
@@ -51,7 +51,7 @@ fn constrained_boundaries_keep_the_shared_character_policy(
     let bold = paragraph
         .content()
         .inlines()
-        .find(|node| matches!(node.kind(), InlineKind::Bold(_)));
+        .find(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold));
     assert_eq!(bold.is_some(), expected);
     if let Some(bold) = bold {
         let authored = source

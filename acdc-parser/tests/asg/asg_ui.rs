@@ -1,9 +1,9 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    CharacterReferenceKind, CompatibilityMode, FormattingForm, Location, Options, asg,
+    CharacterReferenceKind, CompatibilityMode, FormatKind, FormattingForm, Location, Options, asg,
     edit::{
-        Block, Bold, Button, CharacterReference, ContentAttribute, Document, InlineNode,
+        Block, Button, CharacterReference, ContentAttribute, Document, Formatted, InlineNode,
         KeyboardShortcut, MenuPath, Paragraph, Plain,
     },
     parse, parse_file,
@@ -61,12 +61,13 @@ fn source_interface_labels_keep_component_order_and_nested_content() -> Result<(
 
 #[test]
 fn prepared_labels_preserve_empty_components_and_inline_structure() -> Result<(), Error> {
-    let formatted = ContentAttribute::new(vec![InlineNode::Bold(Bold::new(
+    let formatted = ContentAttribute::new(vec![InlineNode::Formatted(Formatted::new(
+        FormatKind::Bold,
+        FormattingForm::Constrained,
         vec![InlineNode::Plain(Plain::new(
             "Formatted",
             Location::default(),
         ))],
-        FormattingForm::Constrained,
         Location::default(),
     ))]);
     let mut document = Document::default();

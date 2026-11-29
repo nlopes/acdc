@@ -1,6 +1,6 @@
 use std::mem::discriminant;
 
-use crate::{CompatibilityMode, Error, InlineNode, Options, parse_inline};
+use crate::{CompatibilityMode, Error, FormatKind, InlineNode, Options, parse_inline};
 
 #[test]
 fn ordinary_runs_preserve_inline_constructs_and_locations() -> Result<(), Error> {
@@ -111,11 +111,12 @@ fn formatting_runs_preserve_nested_links_and_closing_boundaries() -> Result<(), 
             "*ordinary links: mailtos: xreferences: httpish: words*",
         ] {
             let parsed = parse_inline(input, &options)?;
-            let [InlineNode::Bold(bold)] = parsed.inlines() else {
+            let [InlineNode::Formatted(bold)] = parsed.inlines() else {
                 return Err(
                     std::io::Error::other(format!("expected one bold span: {input}")).into(),
                 );
             };
+            assert_eq!(bold.kind(), FormatKind::Bold);
             assert_eq!(bold.location.absolute_start, 0, "{input} ({mode:?})");
             assert_eq!(
                 bold.location.absolute_end,

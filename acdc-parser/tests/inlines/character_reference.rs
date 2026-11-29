@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CharacterReferenceKind, Location,
+    CharacterReferenceKind, FormatKind, Location,
     ast::{BlockKind, BlockRef, CharacterReferenceRef, InlineKind, InlineRef},
     edit::{CharacterReference, InlineNode},
 };
@@ -283,7 +283,7 @@ fn later_quotes_span_resolved_character_references() -> Result<(), Error> {
         acdc_parser::parse_inline("pass:c,r,q[*&#169;*]", &acdc_parser::Options::default())?;
     let parsed_inlines = acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
     assert!(
-        matches!(parsed_inlines.as_slice(), [InlineNode::Bold(bold)] if matches!(bold.clone().take_content().as_slice(), [InlineNode::CharacterReference(reference)] if reference.kind() == CharacterReferenceKind::Numeric(169)))
+        matches!(parsed_inlines.as_slice(), [InlineNode::Formatted(bold)] if bold.kind() == FormatKind::Bold && matches!(bold.clone().take_content().as_slice(), [InlineNode::CharacterReference(reference)] if reference.kind() == CharacterReferenceKind::Numeric(169)))
     );
     Ok(())
 }
@@ -334,7 +334,7 @@ fn intrinsic_references_have_semantic_identity_and_authored_ranges() -> Result<(
             assert!(
                 !paragraph
                     .content().inlines()
-                    .any(|node| matches!(node.kind(), InlineKind::Bold(_)) || is_macro(node.kind()))
+                    .any(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold) || is_macro(node.kind()))
             );
         }
     }
@@ -434,7 +434,8 @@ fn later_formatting_can_enclose_reference_marker_characters() -> Result<(), Erro
         assert!(
             matches!(
                 parsed_inlines.as_slice(),
-                [InlineNode::Italic(_) | InlineNode::Highlight(_)]
+                [InlineNode::Formatted(span)]
+                    if matches!(span.kind(), FormatKind::Italic | FormatKind::Highlight)
             ),
             "{source}: {:?}",
             parsed_inlines.as_slice()

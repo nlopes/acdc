@@ -107,14 +107,7 @@ fn edge(node: &InlineNode<'_>, first: bool, state: &ParserState<'_>) -> Edge {
             Edge::Transparent
         }
         InlineNode::Verbatim(_)
-        | InlineNode::Bold(_)
-        | InlineNode::Italic(_)
-        | InlineNode::Monospace(_)
-        | InlineNode::Highlight(_)
-        | InlineNode::Subscript(_)
-        | InlineNode::Superscript(_)
-        | InlineNode::DoubleQuotedSpan(_)
-        | InlineNode::SingleQuotedSpan(_)
+        | InlineNode::Formatted(_)
         | InlineNode::StandaloneCurvedApostrophe(_)
         | InlineNode::LineBreak(_)
         | InlineNode::Anchor(_)

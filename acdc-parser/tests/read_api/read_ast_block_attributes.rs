@@ -1,5 +1,6 @@
 use acdc_parser::{
-    CompatibilityMode, Location, Options, SafeMode, Substitution, SubstitutionOp, SubstitutionSpec,
+    CompatibilityMode, FormatKind, Location, Options, SafeMode, Substitution, SubstitutionOp,
+    SubstitutionSpec,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, HeaderRef, InlineKind,
         SubstitutionEntryRef, SubstitutionSpecKind, SubstitutionSpecRef,
@@ -83,14 +84,14 @@ fn quote_content_reads_preserve_formatting_and_present_empty_values(
     };
     assert!(matches!(
         author.inlines().next().ok_or("author text")?.kind(),
-        InlineKind::Bold(_)
+        InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
     ));
     let Some(AttributeValueRef::Content(citation)) = quote.attributes().get("citetitle") else {
         return Err("citation".into());
     };
     assert!(matches!(
         citation.inlines().next().ok_or("citation text")?.kind(),
-        InlineKind::Italic(_)
+        InlineKind::Formatted(span) if span.kind() == FormatKind::Italic
     ));
     let BlockKind::DelimitedVerse(verse) = blocks.next().ok_or("verse")?.kind() else {
         return Err("verse".into());
@@ -228,7 +229,9 @@ fn content_locations_survive_includes_and_nested_cells(
         return Err("author".into());
     };
     let author = author.inlines().next().ok_or("author span")?;
-    assert!(matches!(author.kind(), InlineKind::Bold(_)));
+    assert!(
+        matches!(author.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)
+    );
     assert_eq!(
         parsed.resolve_location(author.location()).file,
         Some(include)
@@ -253,7 +256,7 @@ fn content_locations_survive_includes_and_nested_cells(
         return Err("reference text".into());
     };
     let label = label.inlines().next().ok_or("reference span")?;
-    assert!(matches!(label.kind(), InlineKind::Bold(_)));
+    assert!(matches!(label.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold));
     assert_eq!(parsed.resolve_location(label.location()).file, Some(main));
     Ok(())
 }

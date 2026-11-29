@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options,
+    CompatibilityMode, FormatKind, Options,
     ast::{BlockKind, BlockRef, ElementIdRef, InlineKind},
     parse,
 };
@@ -45,7 +45,7 @@ fn indented_styles_select_content_once(
         block
             .content()
             .inlines()
-            .any(|node| matches!(node.kind(), InlineKind::Bold(_))),
+            .any(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)),
         formatted
     );
     if matches!(expected, "quote" | "verse") {
@@ -80,7 +80,7 @@ fn indented_normal_retains_nested_source_locations(
     let bold = block
         .content()
         .inlines()
-        .find(|node| matches!(node.kind(), InlineKind::Bold(_)))
+        .find(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
         .ok_or("missing bold")?;
     assert_eq!(
         &source[bold.location().absolute_start()..=bold.location().absolute_end()],

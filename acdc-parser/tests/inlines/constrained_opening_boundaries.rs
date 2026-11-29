@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind},
     parse,
 };
@@ -29,11 +29,14 @@ fn constrained_opening_punctuation_keeps_formatting_and_source_spans() -> Result
                 .inlines()
                 .find(|node| {
                     matches!(
-                        (variant, node.kind()),
-                        ("bold", InlineKind::Bold(_))
-                            | ("italic", InlineKind::Italic(_))
-                            | ("code", InlineKind::Monospace(_))
-                            | ("mark", InlineKind::Highlight(_))
+                        node.kind(),
+                        InlineKind::Formatted(span) if matches!(
+                            (variant, span.kind()),
+                            ("bold", FormatKind::Bold)
+                                | ("italic", FormatKind::Italic)
+                                | ("code", FormatKind::Monospace)
+                                | ("mark", FormatKind::Highlight)
+                        )
                     )
                 })
                 .ok_or_else(|| format!("missing {variant}: {source:?}"))?
@@ -68,10 +71,13 @@ fn constrained_opening_barriers_stay_literal() -> Result<(), Error> {
             assert!(
                 paragraph.content().inlines().all(|node| !matches!(
                     node.kind(),
-                    InlineKind::Bold(_)
-                        | InlineKind::Italic(_)
-                        | InlineKind::Monospace(_)
-                        | InlineKind::Highlight(_)
+                    InlineKind::Formatted(span) if matches!(
+                        span.kind(),
+                        FormatKind::Bold
+                            | FormatKind::Italic
+                            | FormatKind::Monospace
+                            | FormatKind::Highlight
+                    )
                 )),
                 "unexpected formatting: {source:?}"
             );
@@ -90,7 +96,7 @@ fn constrained_opening_barriers_stay_literal() -> Result<(), Error> {
         paragraph
             .content()
             .inlines()
-            .all(|node| !matches!(node.kind(), InlineKind::Highlight(_)))
+            .all(|node| !matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Highlight))
     );
     Ok(())
 }
@@ -112,7 +118,9 @@ fn constrained_opening_after_raw_tags_keeps_nested_source_spans() -> Result<(), 
             .content()
             .inlines()
             .find_map(|node| {
-                if let InlineKind::Bold(bold) = node.kind() {
+                if let InlineKind::Formatted(bold) = node.kind()
+                    && bold.kind() == FormatKind::Bold
+                {
                     Some(bold)
                 } else {
                     None
@@ -127,7 +135,7 @@ fn constrained_opening_after_raw_tags_keeps_nested_source_spans() -> Result<(), 
         let italic = bold
             .content()
             .inlines()
-            .find(|node| matches!(node.kind(), InlineKind::Italic(_)))
+            .find(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Italic))
             .ok_or("missing nested italic")?
             .location();
         assert_eq!(

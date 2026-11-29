@@ -57,14 +57,7 @@ fn walk_node<'inline, E>(
 
 fn index_children(node: InlineRef<'_>) -> Option<ContentRef<'_>> {
     Some(match node.kind() {
-        InlineKind::Bold(text) => text.content(),
-        InlineKind::Italic(text) => text.content(),
-        InlineKind::Monospace(text) => text.content(),
-        InlineKind::Highlight(text) => text.content(),
-        InlineKind::Subscript(text) => text.content(),
-        InlineKind::Superscript(text) => text.content(),
-        InlineKind::DoubleQuotedSpan(text) => text.content(),
-        InlineKind::SingleQuotedSpan(text) => text.content(),
+        InlineKind::Formatted(text) => text.content(),
         InlineKind::UrlMacro(link) => link.text(),
         InlineKind::Link(link) => link.text(),
         InlineKind::Mailto(link) => link.text(),

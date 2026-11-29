@@ -5,7 +5,7 @@ use acdc_converters_core::{
     xref::{XrefDisplay, XrefGuard, resolve_reference, with_caption_prefix},
 };
 use acdc_parser::{
-    CompatibilityMode, Location, Options, XrefStyle,
+    CompatibilityMode, FormatKind, Location, Options, XrefStyle,
     ast::{CaptionRef, ContentRef, InlineKind},
     edit::{Caption, ContentAttribute, CrossReference},
     parse,
@@ -46,7 +46,7 @@ fn registered_caption_content_keeps_formatting_policy_and_recursion_guard() -> R
                 assert!(
                     prefix
                         .inlines()
-                        .any(|node| matches!(node.kind(), InlineKind::Bold(_)))
+                        .any(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
                 );
                 assert_eq!(
                     InlineTextTransform::default().content_to_string(prefix),

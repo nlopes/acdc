@@ -3,7 +3,7 @@
 use std::hint::black_box;
 
 use acdc_parser::{
-    CalloutMarkerKind, CompatibilityMode, Location, Options, Position,
+    CalloutMarkerKind, CompatibilityMode, FormatKind, Location, Options, Position,
     ast::{AnchorRef, BlockKind, ContentRef, FootnoteRef, InlineKind},
     edit::{Anchor, CalloutMarker, ContentAttribute, Footnote, InlineNode, Plain},
     parse,
@@ -26,7 +26,9 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
                 Ok(value.text().to_owned())
             } else if let InlineKind::Raw(value) = inline.kind() {
                 Ok(value.text().to_owned())
-            } else if let InlineKind::Bold(value) = inline.kind() {
+            } else if let InlineKind::Formatted(value) = inline.kind()
+                && value.kind() == FormatKind::Bold
+            {
                 text(value.content())
             } else {
                 Err("expected text".into())

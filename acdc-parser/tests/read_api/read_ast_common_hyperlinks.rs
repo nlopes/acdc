@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Location, Options, SafeMode,
+    CompatibilityMode, FormatKind, Location, Options, SafeMode,
     ast::{
         AutolinkRef, BlockKind, ElementIdRef, HyperlinkRef, InlineKind, InlineRef, LinkRef,
         MailtoRef, UrlMacroRef,
@@ -52,7 +52,7 @@ fn common_reads_preserve_targets_labels_and_source_forms(
     if !automatic {
         assert!(matches!(
             link.text().inlines().next().ok_or("label")?.kind(),
-            InlineKind::Bold(_)
+            InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
         ));
     }
     let actual = if let HyperlinkRef::Link(concrete) = link {

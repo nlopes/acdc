@@ -5,8 +5,8 @@ use acdc_converters_core::{
     visitor::InlineVisitor,
 };
 use acdc_parser::{
-    FormattingForm, Location, Options, Substitution,
-    edit::{CalloutMarker, Document, Highlight, InlineNode, Plain, Raw, Verbatim},
+    FormatKind, FormattingForm, Location, Options, Substitution,
+    edit::{CalloutMarker, Document, Formatted, InlineNode, Plain, Raw, Verbatim},
     parse_inline,
 };
 
@@ -186,9 +186,13 @@ fn span_warning_order_and_inline_state_survive_a_write_error() -> Result<(), Tes
             TraversalContext::new(acdc_parser::ast::DocumentRef::from(&document).attributes());
         {
             let role = String::from("big \t small big");
-            let node = InlineNode::Highlight({
-                let mut span =
-                    Highlight::new(Vec::new(), FormattingForm::Constrained, Location::default());
+            let node = InlineNode::Formatted({
+                let mut span = Formatted::new(
+                    FormatKind::Highlight,
+                    FormattingForm::Constrained,
+                    Vec::new(),
+                    Location::default(),
+                );
                 span.replace_role(Some(&role));
                 span
             });

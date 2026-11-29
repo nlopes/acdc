@@ -171,7 +171,7 @@ impl<'a> ConversionSession<'a> {
         call: &RetainedInline<'doc>,
         warn: &mut impl FnMut(crate::SourceLocation, String),
     ) -> Result<crate::InlineNode<'doc>, crate::Error> {
-        use crate::{Bold, FormattingForm, InlineNode, Italic, LineBreak};
+        use crate::{FormatKind, Formatted, FormattingForm, InlineNode, LineBreak};
         let location = &call.literal.location;
         let args = &call.args;
         let origin = SourceLocation::at_location(args.file.clone(), location.clone());
@@ -220,14 +220,16 @@ impl<'a> ConversionSession<'a> {
         let text = |s: String| super::inline::plain(arena.alloc_str(&s), location);
         Ok(match output {
             InlineMacroOutput::Text(s) => text(s),
-            InlineMacroOutput::Strong(s) => InlineNode::Bold(Bold::new(
-                vec![text(s)],
+            InlineMacroOutput::Strong(s) => InlineNode::Formatted(Formatted::new(
+                FormatKind::Bold,
                 FormattingForm::Constrained,
+                vec![text(s)],
                 location.clone(),
             )),
-            InlineMacroOutput::Emphasis(s) => InlineNode::Italic(Italic::new(
-                vec![text(s)],
+            InlineMacroOutput::Emphasis(s) => InlineNode::Formatted(Formatted::new(
+                FormatKind::Italic,
                 FormattingForm::Constrained,
+                vec![text(s)],
                 location.clone(),
             )),
             InlineMacroOutput::LineBreak => InlineNode::LineBreak(LineBreak::new(location.clone())),

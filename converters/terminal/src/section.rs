@@ -145,8 +145,8 @@ fn extract_title_text(
 mod tests {
     use super::*;
     use acdc_parser::{
-        FormattingForm, Location,
-        edit::{Bold, CalloutMarker, InlineNode, Link, Plain, Source, Verbatim},
+        FormatKind, FormattingForm, Location,
+        edit::{CalloutMarker, Formatted, InlineNode, Link, Plain, Source, Verbatim},
     };
 
     fn plain(s: &str) -> InlineNode<'_> {
@@ -158,9 +158,10 @@ mod tests {
     }
 
     fn bold(nodes: Vec<InlineNode>) -> InlineNode {
-        InlineNode::Bold(Bold::new(
-            nodes,
+        InlineNode::Formatted(Formatted::new(
+            FormatKind::Bold,
             FormattingForm::Constrained,
+            nodes,
             Location::default(),
         ))
     }

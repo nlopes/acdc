@@ -1,7 +1,7 @@
 use std::{fs, path::PathBuf};
 
 use acdc_parser::{
-    CompatibilityMode, Options, SafeMode, Substitution, SymbolKind,
+    CompatibilityMode, FormatKind, Options, SafeMode, Substitution, SymbolKind,
     ast::{BlockKind, ContentRef, DocumentRef, InlineKind, InlineRef, StructuralRef},
     parse, parse_file,
 };
@@ -54,7 +54,7 @@ fn block_passthroughs_resolve_order_and_register_selected_macros_once(
     let nodes = body(parsed.document())?;
     let bold = nodes
         .inlines()
-        .filter(|node| matches!(node.kind(), InlineKind::Bold(_)))
+        .filter(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
         .collect::<Vec<_>>();
     assert_eq!(bold.len(), bold_count, "{nodes:?}");
     for node in bold {
@@ -164,7 +164,9 @@ fn block_passthroughs_keep_snapshots_and_included_or_cell_locations(
         let bold = content
             .inlines()
             .find_map(|node| {
-                if let InlineKind::Bold(bold) = node.kind() {
+                if let InlineKind::Formatted(bold) = node.kind()
+                    && bold.kind() == FormatKind::Bold
+                {
                     Some(bold)
                 } else {
                     None

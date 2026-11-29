@@ -180,17 +180,7 @@ fn collect_inline_ranges(
             continue;
         }
         push_range(location, position, source, ranges);
-        if matches!(
-            inline.kind(),
-            InlineKind::Bold(_)
-                | InlineKind::Italic(_)
-                | InlineKind::Monospace(_)
-                | InlineKind::Highlight(_)
-                | InlineKind::Subscript(_)
-                | InlineKind::Superscript(_)
-                | InlineKind::DoubleQuotedSpan(_)
-                | InlineKind::SingleQuotedSpan(_)
-        ) {
+        if matches!(inline.kind(), InlineKind::Formatted(_)) {
             for field in inline.content_fields() {
                 collect_inline_ranges(field.content(), position, source, ranges);
             }

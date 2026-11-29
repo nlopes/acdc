@@ -1,12 +1,12 @@
 use std::{borrow::Cow, path::Path};
 
 use acdc_parser::{
-    AttributeValue, ColumnStyle, ColumnWidth, CompatibilityMode, HorizontalAlignment, Location,
-    Options, SafeMode, TableFrame, TableGrid, TableStripes, VerticalAlignment,
+    AttributeValue, ColumnStyle, ColumnWidth, CompatibilityMode, FormatKind, HorizontalAlignment,
+    Location, Options, SafeMode, TableFrame, TableGrid, TableStripes, VerticalAlignment,
     ast::{
-        AttributeValueRef, BlockKind, BlockRef, BoldRef, ColumnFormatRef, ContentRef, ElementIdRef,
-        ImageRef, InlineImageRef, InlineKind, InlineRef, SourceKind, SourceRef, TableCellRef,
-        TableRef, TableRowRef,
+        AttributeValueRef, BlockKind, BlockRef, ColumnFormatRef, ContentRef, ElementIdRef,
+        FormattedRef, ImageRef, InlineImageRef, InlineKind, InlineRef, SourceKind, SourceRef,
+        TableCellRef, TableRef, TableRowRef,
     },
     edit::{ColumnFormat, Source, SourceUrl, Table, TableRow, Title},
     parse, parse_file,
@@ -23,7 +23,7 @@ fn plain(content: ContentRef<'_>) -> Result<&str, Error> {
     Ok(text.text())
 }
 
-fn bold_word(bold: BoldRef<'_>) -> Result<&str, Error> {
+fn bold_word(bold: FormattedRef<'_>) -> Result<&str, Error> {
     plain(bold.content())
 }
 
@@ -94,7 +94,7 @@ fn nested_reads_keep_concrete_types_content_and_declarations(
         image.source().kind(),
         SourceKind::Path(Path::new("photo.png"))
     );
-    let Some(InlineKind::Bold(alt)) = image
+    let Some(InlineKind::Formatted(alt)) = image
         .alt()
         .ok_or("missing alt")?
         .inlines()
@@ -103,7 +103,8 @@ fn nested_reads_keep_concrete_types_content_and_declarations(
     else {
         return Err("expected bold alt".into());
     };
-    let Some(InlineKind::Bold(tooltip)) = image
+    assert_eq!(alt.kind(), FormatKind::Bold);
+    let Some(InlineKind::Formatted(tooltip)) = image
         .tooltip()
         .ok_or("missing tooltip")?
         .inlines()
@@ -112,6 +113,7 @@ fn nested_reads_keep_concrete_types_content_and_declarations(
     else {
         return Err("expected bold tooltip".into());
     };
+    assert_eq!(tooltip.kind(), FormatKind::Bold);
     assert_eq!(bold_word(alt)?, "Bird");
     assert_eq!(bold_word(tooltip)?, "Hover");
     assert_eq!(
@@ -348,7 +350,7 @@ fn included_table_image_content_resolves_to_original_coordinates() -> Result<(),
         .next()
         .ok_or("missing cell")?;
     let image = image_in(cell.blocks().next().ok_or("missing paragraph")?)?;
-    let Some(InlineKind::Bold(bold)) = image
+    let Some(InlineKind::Formatted(bold)) = image
         .alt()
         .ok_or("missing alt")?
         .inlines()
@@ -357,6 +359,7 @@ fn included_table_image_content_resolves_to_original_coordinates() -> Result<(),
     else {
         return Err("expected bold alt".into());
     };
+    assert_eq!(bold.kind(), FormatKind::Bold);
     assert_eq!(bold_word(bold)?, "猫");
     let location = parsed.resolve_location(bold.location());
     assert_eq!(location.file, Some(included));
@@ -410,7 +413,7 @@ fn reads_support_shared_iterators_and_leave_the_document_unchanged() -> Result<(
         let mut inlines = iterator(image.alt().ok_or("missing alt")?.inlines());
         assert!(matches!(
             inlines.next().map(InlineRef::kind),
-            Some(InlineKind::Bold(_))
+            Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
         ));
         assert!(table.id().is_some());
     }

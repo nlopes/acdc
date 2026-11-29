@@ -57,67 +57,40 @@ impl<'a> LocationMappable<'a> for Vec<InlineNode<'a>> {
     }
 }
 
-/// Macro to implement `MarkedText` for all marked text inline types
-macro_rules! impl_marked_text {
-    ($($type:ident),+ $(,)?) => {
-        $(
-            impl<'a> MarkedText<'a> for crate::$type<'a> {
-                type Content = Vec<InlineNode<'a>>;
+impl<'a> MarkedText<'a> for crate::Formatted<'a> {
+    type Content = Vec<InlineNode<'a>>;
 
-                fn id(&self) -> Option<&'a str> {
-                    self.id.as_ref().map(|id| id.id)
-                }
+    fn id(&self) -> Option<&'a str> {
+        self.id.as_ref().map(|id| id.id)
+    }
 
-                fn id_mut(&mut self) -> Option<&mut ElementId<'a>> {
-                    self.id.as_mut()
-                }
+    fn id_mut(&mut self) -> Option<&mut ElementId<'a>> {
+        self.id.as_mut()
+    }
 
-                fn location(&self) -> &Location {
-                    &self.location
-                }
+    fn location(&self) -> &Location {
+        &self.location
+    }
 
-                fn content(&self) -> &Self::Content {
-                    &self.content
-                }
+    fn content(&self) -> &Self::Content {
+        &self.content
+    }
 
-                fn location_mut(&mut self) -> &mut Location {
-                    &mut self.location
-                }
+    fn location_mut(&mut self) -> &mut Location {
+        &mut self.location
+    }
 
-                fn content_mut(&mut self) -> &mut Self::Content {
-                    &mut self.content
-                }
-
-            }
-        )+
-    };
+    fn content_mut(&mut self) -> &mut Self::Content {
+        &mut self.content
+    }
 }
-
-// Apply the macro to all marked text inline types
-impl_marked_text!(
-    Bold,
-    Italic,
-    Monospace,
-    Highlight,
-    Subscript,
-    Superscript,
-    DoubleQuotedSpan,
-    SingleQuotedSpan,
-);
 
 pub(super) fn map_marked_text_locations<'a>(
     inline: &mut InlineNode<'a>,
     ctx: &LocationMappingContext<'_, 'a>,
 ) -> Result<(), Error> {
     match inline {
-        InlineNode::Bold(node) => node.map_locations(ctx),
-        InlineNode::Italic(node) => node.map_locations(ctx),
-        InlineNode::Monospace(node) => node.map_locations(ctx),
-        InlineNode::Highlight(node) => node.map_locations(ctx),
-        InlineNode::Subscript(node) => node.map_locations(ctx),
-        InlineNode::Superscript(node) => node.map_locations(ctx),
-        InlineNode::DoubleQuotedSpan(node) => node.map_locations(ctx),
-        InlineNode::SingleQuotedSpan(node) => node.map_locations(ctx),
+        InlineNode::Formatted(node) => node.map_locations(ctx),
         InlineNode::Autolink(_)
         | InlineNode::Button(_)
         | InlineNode::CrossReference(_)

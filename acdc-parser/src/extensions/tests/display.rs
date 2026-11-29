@@ -1,4 +1,5 @@
 use super::{TestResult, support};
+use crate::FormatKind;
 use acdc_parser::{
     CompatibilityMode, Options, WarningKind,
     ast::{BlockKind, ContentRef, DocumentRef, InlineKind},
@@ -77,7 +78,7 @@ fn extensions_unordered_list_combines_literal_and_grouped_display_items() -> Tes
         assert!(
             xref.text()
                 .inlines()
-                .any(|inline| matches!(inline.kind(), InlineKind::Bold(_)))
+                .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
         );
         assert!(
             matches!(content.next().ok_or("suffix")?.kind(), InlineKind::Plain(text) if text.text() == " after")
@@ -167,7 +168,7 @@ fn extensions_display_freezes_titles_and_defers_renamed_target_captions() -> Tes
                 assert!(
                     xref.text()
                         .inlines()
-                        .any(|inline| matches!(inline.kind(), InlineKind::Bold(_))),
+                        .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)),
                     "{:?}",
                     xref.text()
                 );
@@ -349,12 +350,16 @@ fn collect_id_bearing(content: ContentRef<'_>, found: &mut Vec<String>) {
             found.push(format!("anchor {}", anchor.id()));
         } else if let InlineKind::Footnote(note) = kind {
             found.push(format!("footnote {}", note.number()));
-        } else if let InlineKind::Bold(span) = kind {
+        } else if let InlineKind::Formatted(span) = kind
+            && span.kind() == FormatKind::Bold
+        {
             if let Some(id) = span.id() {
                 found.push(format!("span {}", id.as_str()));
             }
             collect_id_bearing(span.content(), found);
-        } else if let InlineKind::Italic(span) = kind {
+        } else if let InlineKind::Formatted(span) = kind
+            && span.kind() == FormatKind::Italic
+        {
             if let Some(id) = span.id() {
                 found.push(format!("span {}", id.as_str()));
             }

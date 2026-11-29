@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind},
     parse,
 };
@@ -19,11 +19,9 @@ fn verse_inline_locations_and_catalogs_follow_the_source(
         return Err("expected verse block".into());
     };
     let nodes = block.content();
-    assert!(
-        nodes
-            .inlines()
-            .any(|node| matches!(node.kind(), InlineKind::Bold(_)))
-    );
+    assert!(nodes.inlines().any(
+        |node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)
+    ));
     for expected in [
         "*Bold*",
         "link:https://example.org[Link]",

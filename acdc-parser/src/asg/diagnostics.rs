@@ -1,4 +1,4 @@
-use crate::{Block, InlineNode, Location};
+use crate::{Block, FormatKind, InlineNode, Location};
 
 use super::Error;
 
@@ -39,14 +39,16 @@ pub(super) fn inline_construct(value: &InlineNode<'_>) -> &'static str {
         InlineNode::Symbol(_) => "symbol",
         InlineNode::CharacterReference(_) => "character reference",
         InlineNode::StandaloneCurvedApostrophe(_) => "apostrophe",
-        InlineNode::Bold(_) => "bold span",
-        InlineNode::Italic(_) => "italic span",
-        InlineNode::Monospace(_) => "monospace span",
-        InlineNode::Highlight(_) => "highlight span",
-        InlineNode::Subscript(_) => "subscript span",
-        InlineNode::Superscript(_) => "superscript span",
-        InlineNode::DoubleQuotedSpan(_) => "curved quotation",
-        InlineNode::SingleQuotedSpan(_) => "curved apostrophe",
+        InlineNode::Formatted(span) => match span.kind {
+            FormatKind::Bold => "bold span",
+            FormatKind::Italic => "italic span",
+            FormatKind::Monospace => "monospace span",
+            FormatKind::Highlight => "highlight span",
+            FormatKind::Subscript => "subscript span",
+            FormatKind::Superscript => "superscript span",
+            FormatKind::DoubleQuoted => "curved quotation",
+            FormatKind::SingleQuoted => "curved apostrophe",
+        },
         InlineNode::LineBreak(_) => "line break",
         InlineNode::Anchor(_) => "inline anchor",
         InlineNode::Callout(_) => "callout",

@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options,
+    CompatibilityMode, FormatKind, Options,
     ast::{BlockKind, BlockRef},
     edit::InlineNode,
     parse, parse_inline,
@@ -105,7 +105,7 @@ fn standalone_attribute_expansion_obeys_the_selected_mode(
     let bold = parsed_inlines
         .as_slice()
         .iter()
-        .any(|node| matches!(node, InlineNode::Bold(_)));
+        .any(|node| matches!(node, InlineNode::Formatted(span) if span.kind() == FormatKind::Bold));
     assert_eq!(bold, mode == CompatibilityMode::Draft);
     for node in parsed_inlines.as_slice() {
         let location = node.location();

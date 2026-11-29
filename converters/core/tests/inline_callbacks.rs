@@ -5,7 +5,7 @@ use acdc_converters_core::{
     visitor::{BlockVisitor, DocumentVisitor, InlineVisitor, is_formatting_span},
 };
 use acdc_parser::{
-    CompatibilityMode, Location, Options,
+    CompatibilityMode, FormatKind, Location, Options,
     ast::{BlockKind, BlockRef, ContentRef, HeaderRef, InlineKind, InlineRef},
     edit::{ContentAttribute, InlineNode, Plain},
     parse, parse_inline,
@@ -31,7 +31,8 @@ impl<'doc> Trace<'doc> {
         let label = if let InlineKind::Plain(plain) = node.kind() {
             self.text.push_str(plain.text());
             "plain"
-        } else if matches!(node.kind(), InlineKind::Bold(_)) {
+        } else if matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)
+        {
             "bold"
         } else if matches!(node.kind(), InlineKind::Footnote(_)) {
             "footnote"
@@ -205,7 +206,9 @@ fn typed_document_block_and_inline_callbacks_compose_in_one_converter() -> Resul
         ) -> Result<(), Self::Error> {
             if let InlineKind::Plain(plain) = node.kind() {
                 self.0.push_str(plain.text());
-            } else if let InlineKind::Bold(bold) = node.kind() {
+            } else if let InlineKind::Formatted(bold) = node.kind()
+                && bold.kind() == FormatKind::Bold
+            {
                 self.visit_inline_nodes(context, bold.content())?;
             }
             Ok(())
@@ -320,7 +323,9 @@ fn typed_callbacks_choose_span_children_without_visiting_footnote_bodies() -> Re
             node: InlineRef<'_>,
         ) -> Result<(), Self::Error> {
             self.0.record(context, node)?;
-            if let InlineKind::Bold(span) = node.kind() {
+            if let InlineKind::Formatted(span) = node.kind()
+                && span.kind() == FormatKind::Bold
+            {
                 self.visit_inline_nodes(context, span.content())?;
             }
             Ok(())

@@ -1,6 +1,6 @@
 use crate::{
-    CompatibilityMode, ContentAttribute, Document, Location, Options, ReferenceTarget, Title,
-    TocEntry,
+    CompatibilityMode, ContentAttribute, Document, FormatKind, Location, Options, ReferenceTarget,
+    Title, TocEntry,
     ast::{ContentRef, DocumentRef, InlineKind, ReferenceTargetRef, TocEntryRef},
     parse,
 };
@@ -12,7 +12,9 @@ fn text(content: ContentRef<'_>) -> String {
         .map(|inline| {
             if let InlineKind::Plain(node) = inline.kind() {
                 node.text().to_string()
-            } else if let InlineKind::Bold(node) = inline.kind() {
+            } else if let InlineKind::Formatted(node) = inline.kind()
+                && node.kind() == FormatKind::Bold
+            {
                 text(node.content())
             } else {
                 String::new()

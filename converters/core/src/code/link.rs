@@ -158,14 +158,7 @@ fn link_anchor(node: InlineRef<'_>, references: ReferencesRef<'_>) -> Option<Str
 #[must_use]
 pub fn code_inline_content(node: InlineRef<'_>) -> Option<ContentRef<'_>> {
     match node.kind() {
-        InlineKind::Bold(text) => Some(text.content()),
-        InlineKind::Italic(text) => Some(text.content()),
-        InlineKind::Monospace(text) => Some(text.content()),
-        InlineKind::Highlight(text) => Some(text.content()),
-        InlineKind::Subscript(text) => Some(text.content()),
-        InlineKind::Superscript(text) => Some(text.content()),
-        InlineKind::DoubleQuotedSpan(text) => Some(text.content()),
-        InlineKind::SingleQuotedSpan(text) => Some(text.content()),
+        InlineKind::Formatted(text) => Some(text.content()),
         InlineKind::IndexTerm(term) if term.is_visible() => Some(term.term()),
         InlineKind::Plain(_)
         | InlineKind::Raw(_)

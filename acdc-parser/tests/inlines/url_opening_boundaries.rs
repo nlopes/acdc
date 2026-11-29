@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, BlockRef, ContentRef, InlineKind, InlineRef, LocationRef},
     parse, parse_inline,
 };
@@ -14,15 +14,25 @@ fn collect_links<'doc>(nodes: ContentRef<'doc>, links: &mut Vec<(String, Locatio
             links.push((link.target().to_string(), link.location()));
         } else if let InlineKind::Link(link) = node.kind() {
             links.push((link.target().to_string(), link.location()));
-        } else if let InlineKind::Bold(bold) = node.kind() {
+        } else if let InlineKind::Formatted(bold) = node.kind()
+            && bold.kind() == FormatKind::Bold
+        {
             collect_links(bold.content(), links);
-        } else if let InlineKind::Italic(italic) = node.kind() {
+        } else if let InlineKind::Formatted(italic) = node.kind()
+            && italic.kind() == FormatKind::Italic
+        {
             collect_links(italic.content(), links);
-        } else if let InlineKind::Monospace(code) = node.kind() {
+        } else if let InlineKind::Formatted(code) = node.kind()
+            && code.kind() == FormatKind::Monospace
+        {
             collect_links(code.content(), links);
-        } else if let InlineKind::DoubleQuotedSpan(quote) = node.kind() {
+        } else if let InlineKind::Formatted(quote) = node.kind()
+            && quote.kind() == FormatKind::DoubleQuoted
+        {
             collect_links(quote.content(), links);
-        } else if let InlineKind::SingleQuotedSpan(quote) = node.kind() {
+        } else if let InlineKind::Formatted(quote) = node.kind()
+            && quote.kind() == FormatKind::SingleQuoted
+        {
             collect_links(quote.content(), links);
         }
     }

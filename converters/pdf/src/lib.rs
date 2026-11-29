@@ -1710,14 +1710,7 @@ fn collect_inline_preparation(
             InlineKind::Plain(_)
             | InlineKind::Raw(_)
             | InlineKind::Verbatim(_)
-            | InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
+            | InlineKind::Formatted(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::CharacterReference(_)
             | InlineKind::Symbol(_)
@@ -4677,8 +4670,8 @@ mod tests {
     #[test]
     fn constructed_character_references_render_as_typst_text() -> Result<(), Box<dyn StdError>> {
         use acdc_parser::{
-            CharacterReferenceKind, FormattingForm, Location,
-            edit::{Block, Bold, CharacterReference, Document, InlineNode, Paragraph},
+            CharacterReferenceKind, FormatKind, FormattingForm, Location,
+            edit::{Block, CharacterReference, Document, Formatted, InlineNode, Paragraph},
         };
         let mut content = Vec::new();
         for kind in [
@@ -4690,9 +4683,10 @@ mod tests {
                 CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?,
             ));
         }
-        let bold = InlineNode::Bold(Bold::new(
-            content.clone(),
+        let bold = InlineNode::Formatted(Formatted::new(
+            FormatKind::Bold,
             FormattingForm::Constrained,
+            content.clone(),
             Location::default(),
         ));
         content.push(bold);

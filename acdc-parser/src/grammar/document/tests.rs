@@ -2219,9 +2219,10 @@ fn named_section_reftext_populates_catalog_toc_and_warnings()
             formatted.xreflabel.as_ref().map(crate::ContentAttribute::as_inlines),
             Some([
                 InlineNode::Plain(prefix),
-                InlineNode::Bold(bold),
+                InlineNode::Formatted(bold),
                 InlineNode::Plain(suffix),
-            ]) if prefix.content == "Custom "
+            ]) if bold.kind() == crate::FormatKind::Bold
+                && prefix.content == "Custom "
                 && suffix.content == " Label"
                 && matches!(
                     &bold.content[..],
@@ -2508,8 +2509,9 @@ fn test_titled_single_line_admonition_keeps_reference_title() -> Result<(), Erro
     assert!(
         matches!(
             title.as_inlines(),
-            [InlineNode::Plain(prefix), InlineNode::Bold(bold)]
-                if prefix.content == "Admonition "
+            [InlineNode::Plain(prefix), InlineNode::Formatted(bold)]
+                if bold.kind() == crate::FormatKind::Bold
+                    && prefix.content == "Admonition "
                     && matches!(
                         &bold.content[..],
                         [InlineNode::Plain(text)] if text.content == "Title"
@@ -2590,8 +2592,9 @@ fn test_reference_label_is_parsed_as_inlines() -> Result<(), Error> {
     assert!(
         matches!(
             label.as_inlines(),
-            [InlineNode::Bold(bold), InlineNode::Plain(rest)]
-                if rest.content == " label"
+            [InlineNode::Formatted(bold), InlineNode::Plain(rest)]
+                if bold.kind() == crate::FormatKind::Bold
+                    && rest.content == " label"
                     && matches!(
                         &bold.content[..],
                         [InlineNode::Plain(text)] if text.content == "Bold"
@@ -2636,8 +2639,9 @@ fn test_nested_passthrough_retains_substitution_policy() -> Result<(), Error> {
             [Block::Paragraph(paragraph)]
                 if matches!(
                     &paragraph.content[..],
-                    [InlineNode::Bold(bold)]
-                        if matches!(
+                    [InlineNode::Formatted(bold)]
+                        if bold.kind() == crate::FormatKind::Bold
+                            && matches!(
                             &bold.content[..],
                             [InlineNode::Plain(before), InlineNode::Raw(raw), InlineNode::Plain(after)]
                                 if before.content == "before "

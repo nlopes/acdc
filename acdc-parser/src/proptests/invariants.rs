@@ -382,42 +382,7 @@ fn walk_inline_locations(inline: &InlineNode, visitor: &mut impl FnMut(&Location
     visitor(inline.location(), "inline");
 
     match inline {
-        InlineNode::Bold(t) => {
-            for child in &t.content {
-                walk_inline_locations(child, visitor);
-            }
-        }
-        InlineNode::Italic(t) => {
-            for child in &t.content {
-                walk_inline_locations(child, visitor);
-            }
-        }
-        InlineNode::Monospace(t) => {
-            for child in &t.content {
-                walk_inline_locations(child, visitor);
-            }
-        }
-        InlineNode::Highlight(t) => {
-            for child in &t.content {
-                walk_inline_locations(child, visitor);
-            }
-        }
-        InlineNode::Subscript(t) => {
-            for child in &t.content {
-                walk_inline_locations(child, visitor);
-            }
-        }
-        InlineNode::Superscript(t) => {
-            for child in &t.content {
-                walk_inline_locations(child, visitor);
-            }
-        }
-        InlineNode::DoubleQuotedSpan(t) => {
-            for child in &t.content {
-                walk_inline_locations(child, visitor);
-            }
-        }
-        InlineNode::SingleQuotedSpan(t) => {
+        InlineNode::Formatted(t) => {
             for child in &t.content {
                 walk_inline_locations(child, visitor);
             }

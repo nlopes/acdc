@@ -1924,9 +1924,6 @@
           "Autolink": [
             "0"
           ],
-          "Bold": [
-            "0"
-          ],
           "Button": [
             "0"
           ],
@@ -1939,16 +1936,13 @@
           "CrossReference": [
             "0"
           ],
-          "DoubleQuotedSpan": [
-            "0"
-          ],
           "Extension": [
             "0"
           ],
           "Footnote": [
             "0"
           ],
-          "Highlight": [
+          "Formatted": [
             "0"
           ],
           "Icon": [
@@ -1958,9 +1952,6 @@
             "0"
           ],
           "IndexTerm": [
-            "0"
-          ],
-          "Italic": [
             "0"
           ],
           "KeyboardShortcut": [
@@ -1978,9 +1969,6 @@
           "MenuPath": [
             "0"
           ],
-          "Monospace": [
-            "0"
-          ],
           "Passthrough": [
             "0"
           ],
@@ -1990,19 +1978,10 @@
           "Raw": [
             "0"
           ],
-          "SingleQuotedSpan": [
-            "0"
-          ],
           "StandaloneCurvedApostrophe": [
             "0"
           ],
           "Stem": [
-            "0"
-          ],
-          "Subscript": [
-            "0"
-          ],
-          "Superscript": [
             "0"
           ],
           "Symbol": [
@@ -2021,258 +2000,202 @@
         "upstream": "#/$defs/inline"
       },
       "properties": {
-        "variant:Anchor": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
         "Anchor.0": {
           "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Autolink": {
-          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "Autolink.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:Bold": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "Bold.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Button": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
         "Button.0": {
           "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Callout": {
-          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "Callout.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:CharacterReference": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inlineLiteral"
-        },
         "CharacterReference.0": {
           "policy": "preserve-the-resolved-scalar-value-as-text",
           "upstream": "#/$defs/inlineLiteral/properties/value"
-        },
-        "variant:CrossReference": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
         },
         "CrossReference.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:DoubleQuotedSpan": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "DoubleQuotedSpan.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Extension": {
-          "policy": "unsupported"
-        },
         "Extension.0": {
           "policy": "unsupported"
-        },
-        "variant:Footnote": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
         },
         "Footnote.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:Highlight": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "Highlight.0": {
+        "Formatted.0": {
           "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Icon": {
-          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "Icon.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:Image": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
         "Image.0": {
           "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:IndexTerm": {
-          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "IndexTerm.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:Italic": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "Italic.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:KeyboardShortcut": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
         "KeyboardShortcut.0": {
           "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:LineBreak": {
-          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "LineBreak.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:Link": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
         "Link.0": {
           "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Mailto": {
-          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "Mailto.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:MenuPath": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
         "MenuPath.0": {
           "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Monospace": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "Monospace.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Passthrough": {
-          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "Passthrough.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:Plain": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
         "Plain.0": {
           "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Raw": {
-          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "Raw.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:SingleQuotedSpan": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "SingleQuotedSpan.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:StandaloneCurvedApostrophe": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
         "StandaloneCurvedApostrophe.0": {
           "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Stem": {
-          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "Stem.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:Subscript": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "Subscript.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Superscript": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "Superscript.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Symbol": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
         "Symbol.0": {
           "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:UrlMacro": {
-          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "UrlMacro.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:Verbatim": {
+        "Verbatim.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Anchor": {
           "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
-        "Verbatim.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
+        "variant:Autolink": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Button": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Callout": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:CharacterReference": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inlineLiteral"
+        },
+        "variant:CrossReference": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Extension": {
+          "policy": "unsupported"
+        },
+        "variant:Footnote": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Formatted": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Icon": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Image": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:IndexTerm": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:KeyboardShortcut": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:LineBreak": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Link": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Mailto": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:MenuPath": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Passthrough": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Plain": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Raw": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:StandaloneCurvedApostrophe": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Stem": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Symbol": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:UrlMacro": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Verbatim": {
+          "policy": "candidate",
           "upstream": "#/$defs/inline"
         }
       },
@@ -2373,10 +2296,62 @@
       },
       "strict_export_group": "literal-content"
     },
-    "src/model/inlines/text.rs::Bold": {
+    "src/model/inlines/text.rs::FormatKind": {
+      "shape": {
+        "kind": "enum",
+        "fields": [],
+        "variants": {
+          "Bold": [],
+          "DoubleQuoted": [],
+          "Highlight": [],
+          "Italic": [],
+          "Monospace": [],
+          "SingleQuoted": [],
+          "Subscript": [],
+          "Superscript": []
+        }
+      },
+      "representation": {
+        "policy": "formatted-span-kind",
+        "upstream": "#/$defs/inlineSpan/properties/variant"
+      },
+      "properties": {
+        "variant:Bold": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inlineSpan/properties/variant"
+        },
+        "variant:DoubleQuoted": {
+          "policy": "named-typographic-spans"
+        },
+        "variant:Highlight": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inlineSpan/properties/variant"
+        },
+        "variant:Italic": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inlineSpan/properties/variant"
+        },
+        "variant:Monospace": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inlineSpan/properties/variant"
+        },
+        "variant:SingleQuoted": {
+          "policy": "named-typographic-spans"
+        },
+        "variant:Subscript": {
+          "policy": "named-typographic-spans"
+        },
+        "variant:Superscript": {
+          "policy": "named-typographic-spans"
+        }
+      },
+      "strict_export_group": "literal-content"
+    },
+    "src/model/inlines/text.rs::Formatted": {
       "shape": {
         "kind": "struct",
         "fields": [
+          "kind",
           "role",
           "id",
           "form",
@@ -2390,6 +2365,10 @@
         "upstream": "#/$defs/inlineSpan"
       },
       "properties": {
+        "kind": {
+          "policy": "formatted-span-kind",
+          "upstream": "#/$defs/inlineSpan/properties/variant"
+        },
         "role": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inlineSpan"
@@ -2462,80 +2441,6 @@
       },
       "strict_export_group": "lists"
     },
-    "src/model/inlines/text.rs::SingleQuotedSpan": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "named-typographic-spans"
-      },
-      "properties": {
-        "role": {
-          "policy": "named-typographic-spans"
-        },
-        "id": {
-          "policy": "named-typographic-spans"
-        },
-        "form": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "unsupported-owners"
-    },
-    "src/model/inlines/text.rs::DoubleQuotedSpan": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "named-typographic-spans"
-      },
-      "properties": {
-        "role": {
-          "policy": "named-typographic-spans"
-        },
-        "id": {
-          "policy": "named-typographic-spans"
-        },
-        "form": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "unsupported-owners"
-    },
     "src/model/inlines/text.rs::FormattingForm": {
       "shape": {
         "kind": "enum",
@@ -2561,86 +2466,6 @@
       },
       "strict_export_group": "literal-content"
     },
-    "src/model/inlines/text.rs::Highlight": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "candidate",
-        "upstream": "#/$defs/inlineSpan"
-      },
-      "properties": {
-        "role": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
-        },
-        "id": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
-        },
-        "form": {
-          "policy": "preserve-constrained-unconstrained-form-without-re-reading",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "visit-supported-child-inlines-directly-a-supported",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "use-authored-endpoint-coordinates-omit-an-unavailable",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "literal-content"
-    },
-    "src/model/inlines/text.rs::Italic": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "candidate",
-        "upstream": "#/$defs/inlineSpan"
-      },
-      "properties": {
-        "role": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
-        },
-        "id": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
-        },
-        "form": {
-          "policy": "preserve-constrained-unconstrained-form-without-re-reading",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "visit-supported-child-inlines-directly-a-supported",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "use-authored-endpoint-coordinates-omit-an-unavailable",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "literal-content"
-    },
     "src/model/inlines/text.rs::LineBreak": {
       "shape": {
         "kind": "struct",
@@ -2659,46 +2484,6 @@
         }
       },
       "strict_export_group": "unsupported-owners"
-    },
-    "src/model/inlines/text.rs::Monospace": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "candidate",
-        "upstream": "#/$defs/inlineSpan"
-      },
-      "properties": {
-        "role": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
-        },
-        "id": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
-        },
-        "form": {
-          "policy": "preserve-constrained-unconstrained-form-without-re-reading",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "visit-supported-child-inlines-directly-a-supported",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "use-authored-endpoint-coordinates-omit-an-unavailable",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "literal-content"
     },
     "src/model/inlines/text.rs::Plain": {
       "shape": {
@@ -2784,80 +2569,6 @@
         }
       },
       "strict_export_group": "literal-content"
-    },
-    "src/model/inlines/text.rs::Subscript": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "named-typographic-spans"
-      },
-      "properties": {
-        "role": {
-          "policy": "named-typographic-spans"
-        },
-        "id": {
-          "policy": "named-typographic-spans"
-        },
-        "form": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "unsupported-owners"
-    },
-    "src/model/inlines/text.rs::Superscript": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "named-typographic-spans"
-      },
-      "properties": {
-        "role": {
-          "policy": "named-typographic-spans"
-        },
-        "id": {
-          "policy": "named-typographic-spans"
-        },
-        "form": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "unsupported-owners"
     },
     "src/model/inlines/text.rs::Verbatim": {
       "shape": {
@@ -6151,6 +5862,10 @@
     "reject-symbolic-display-until-conversion-context-lowers-to-ordinary-link": {
       "handling": "reject",
       "reason": "Generated display intent and frozen titles must be lowered into ordinary explicit cross-reference labels by a conversion context before either checked ASG profile is exported."
+    },
+    "formatted-span-kind": {
+      "handling": "context-dependent",
+      "reason": "The kind selects the span variant. Bold, italic, monospace and highlight map to the pinned schema's strong, emphasis, code and mark variants. Subscript, superscript and curved quotations exist only in the named profile; strict export rejects them."
     }
   },
   "strict_export_groups": {
@@ -6168,7 +5883,7 @@
       ]
     },
     "literal-content": {
-      "handling": "Resolved text, references and strong/emphasis/code/mark spans are supported. Verbatim leaves map to text only inside supported literal/listing/verse bodies; other verbatim context, invalid XML references and span controls are rejected.",
+      "handling": "Resolved text, references and strong/emphasis/code/mark spans are supported; other formatting kinds are rejected. Verbatim leaves map to text only inside supported literal/listing/verse bodies; other verbatim context, invalid XML references and span controls are rejected.",
       "tests": [
         {
           "file": "tests/asg/asg.rs",
@@ -6714,25 +6429,8 @@
         },
         "inline-metadata": {
           "owners": {
-            "Bold": [
-              "id",
-              "role",
-              "form",
-              "content"
-            ],
-            "Italic": [
-              "id",
-              "role",
-              "form",
-              "content"
-            ],
-            "Monospace": [
-              "id",
-              "role",
-              "form",
-              "content"
-            ],
-            "Highlight": [
+            "Formatted": [
+              "kind",
               "id",
               "role",
               "form",
@@ -7118,28 +6816,8 @@
         },
         "typography-spans": {
           "owners": {
-            "Subscript": [
-              "content",
-              "form",
-              "role",
-              "id",
-              "location"
-            ],
-            "Superscript": [
-              "content",
-              "form",
-              "role",
-              "id",
-              "location"
-            ],
-            "DoubleQuotedSpan": [
-              "content",
-              "form",
-              "role",
-              "id",
-              "location"
-            ],
-            "SingleQuotedSpan": [
+            "Formatted": [
+              "kind",
               "content",
               "form",
               "role",

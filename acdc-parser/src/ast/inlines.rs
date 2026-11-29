@@ -36,37 +36,10 @@ node_ref!(
     crate::Verbatim<'doc>,
     "Text with verbatim whitespace and escaping."
 );
-node_ref!(BoldRef<'doc>, crate::Bold<'doc>, "A bold span.");
-node_ref!(ItalicRef<'doc>, crate::Italic<'doc>, "An italic span.");
 node_ref!(
-    MonospaceRef<'doc>,
-    crate::Monospace<'doc>,
-    "A monospace span."
-);
-node_ref!(
-    HighlightRef<'doc>,
-    crate::Highlight<'doc>,
-    "A marked or generic span."
-);
-node_ref!(
-    SubscriptRef<'doc>,
-    crate::Subscript<'doc>,
-    "A subscript span."
-);
-node_ref!(
-    SuperscriptRef<'doc>,
-    crate::Superscript<'doc>,
-    "A superscript span."
-);
-node_ref!(
-    DoubleQuotedSpanRef<'doc>,
-    crate::DoubleQuotedSpan<'doc>,
-    "A span enclosed in typographic double quotation marks."
-);
-node_ref!(
-    SingleQuotedSpanRef<'doc>,
-    crate::SingleQuotedSpan<'doc>,
-    "A span enclosed in typographic single quotation marks."
+    FormattedRef<'doc>,
+    crate::Formatted<'doc>,
+    "An inline formatting span, such as bold or italic text."
 );
 node_ref!(
     StandaloneCurvedApostropheRef<'doc>,
@@ -153,14 +126,7 @@ pub enum InlineKind<'doc> {
     CharacterReference(CharacterReferenceRef<'doc>),
     Raw(RawRef<'doc>),
     Verbatim(VerbatimRef<'doc>),
-    Bold(BoldRef<'doc>),
-    Italic(ItalicRef<'doc>),
-    Monospace(MonospaceRef<'doc>),
-    Highlight(HighlightRef<'doc>),
-    Subscript(SubscriptRef<'doc>),
-    Superscript(SuperscriptRef<'doc>),
-    DoubleQuotedSpan(DoubleQuotedSpanRef<'doc>),
-    SingleQuotedSpan(SingleQuotedSpanRef<'doc>),
+    Formatted(FormattedRef<'doc>),
     StandaloneCurvedApostrophe(StandaloneCurvedApostropheRef<'doc>),
     LineBreak(LineBreakRef<'doc>),
     Anchor(AnchorRef<'doc>),
@@ -212,18 +178,7 @@ impl<'doc> From<&'doc InlineNode<'doc>> for InlineKind<'doc> {
             InlineNode::Plain(node) => InlineKind::Plain(PlainRef::new(node)),
             InlineNode::Raw(node) => InlineKind::Raw(RawRef::new(node)),
             InlineNode::Verbatim(node) => InlineKind::Verbatim(VerbatimRef::new(node)),
-            InlineNode::Bold(node) => InlineKind::Bold(BoldRef::new(node)),
-            InlineNode::Italic(node) => InlineKind::Italic(ItalicRef::new(node)),
-            InlineNode::Monospace(node) => InlineKind::Monospace(MonospaceRef::new(node)),
-            InlineNode::Highlight(node) => InlineKind::Highlight(HighlightRef::new(node)),
-            InlineNode::Subscript(node) => InlineKind::Subscript(SubscriptRef::new(node)),
-            InlineNode::Superscript(node) => InlineKind::Superscript(SuperscriptRef::new(node)),
-            InlineNode::DoubleQuotedSpan(node) => {
-                InlineKind::DoubleQuotedSpan(DoubleQuotedSpanRef::new(node))
-            }
-            InlineNode::SingleQuotedSpan(node) => {
-                InlineKind::SingleQuotedSpan(SingleQuotedSpanRef::new(node))
-            }
+            InlineNode::Formatted(node) => InlineKind::Formatted(FormattedRef::new(node)),
             InlineNode::StandaloneCurvedApostrophe(node) => {
                 InlineKind::StandaloneCurvedApostrophe(StandaloneCurvedApostropheRef::new(node))
             }

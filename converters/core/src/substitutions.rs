@@ -361,14 +361,7 @@ impl TextNeighbors {
                     continue;
                 }
                 InlineKind::CharacterReference(_)
-                | InlineKind::Bold(_)
-                | InlineKind::Italic(_)
-                | InlineKind::Monospace(_)
-                | InlineKind::Highlight(_)
-                | InlineKind::Subscript(_)
-                | InlineKind::Superscript(_)
-                | InlineKind::DoubleQuotedSpan(_)
-                | InlineKind::SingleQuotedSpan(_)
+                | InlineKind::Formatted(_)
                 | InlineKind::StandaloneCurvedApostrophe(_)
                 | InlineKind::Anchor(_)
                 | InlineKind::Callout(_)

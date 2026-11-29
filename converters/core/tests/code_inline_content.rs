@@ -12,14 +12,7 @@ use acdc_parser::{
 
 fn code_inline_children<'source>(node: &InlineNode<'source>) -> Option<Vec<InlineNode<'source>>> {
     Some(match node.clone() {
-        InlineNode::Bold(mut span) => span.take_content(),
-        InlineNode::Italic(mut span) => span.take_content(),
-        InlineNode::Monospace(mut span) => span.take_content(),
-        InlineNode::Highlight(mut span) => span.take_content(),
-        InlineNode::Subscript(mut span) => span.take_content(),
-        InlineNode::Superscript(mut span) => span.take_content(),
-        InlineNode::DoubleQuotedSpan(mut span) => span.take_content(),
-        InlineNode::SingleQuotedSpan(mut span) => span.take_content(),
+        InlineNode::Formatted(mut span) => span.take_content(),
         InlineNode::IndexTerm(mut term) if term.is_visible() => {
             if let IndexTermKind::Flow(content) = term.replace_kind(IndexTermKind::Flow(Vec::new()))
             {
@@ -131,12 +124,12 @@ fn typed_code_content_keeps_present_empty_formatting() -> Result<(), Box<dyn Err
         )?;
         let parsed_inlines =
             acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
-        let [InlineNode::Bold(span)] = parsed_inlines.as_slice() else {
+        let [InlineNode::Formatted(span)] = parsed_inlines.as_slice() else {
             return Err("expected bold text".into());
         };
         let mut span = span.clone();
         span.take_content();
-        let node = InlineNode::Bold(span);
+        let node = InlineNode::Formatted(span);
         let retained = node.clone();
         let content = code_inline_content((&node).into()).ok_or("empty content is present")?;
         assert_eq!(content.inlines().count(), 0);

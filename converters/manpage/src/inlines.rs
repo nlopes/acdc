@@ -11,7 +11,7 @@ use acdc_converters_core::{
     xref::{XrefDisplay, local_reference_id, resolve_local_reference, with_caption_prefix},
 };
 use acdc_parser::{
-    Substitution, SymbolKind,
+    FormatKind, Substitution, SymbolKind,
     ast::{
         AttributeValueRef, AutolinkRef, ContentRef, CrossReferenceRef, IconRef, InlineKind,
         InlineRef, LinkRef, MailtoRef, RawRef, ReferenceTargetRef, TokensRef, UrlMacroRef,
@@ -130,22 +130,13 @@ pub(crate) struct LinkLabel {
 }
 
 fn is_empty_formatting(node: InlineRef<'_>) -> bool {
-    let content = if let InlineKind::Bold(node) = node.kind() {
-        node.content()
-    } else if let InlineKind::Italic(node) = node.kind() {
-        node.content()
-    } else if let InlineKind::Monospace(node) = node.kind() {
-        node.content()
-    } else if let InlineKind::Highlight(node) = node.kind() {
-        node.content()
-    } else if let InlineKind::Subscript(node) = node.kind() {
-        node.content()
-    } else if let InlineKind::Superscript(node) = node.kind() {
-        node.content()
-    } else {
+    let InlineKind::Formatted(span) = node.kind() else {
         return false;
     };
-    content.inlines().all(is_empty_formatting)
+    !matches!(
+        span.kind(),
+        FormatKind::DoubleQuoted | FormatKind::SingleQuoted
+    ) && span.content().inlines().all(is_empty_formatting)
 }
 
 pub(crate) fn contains_link(node: InlineRef<'_>) -> bool {
@@ -156,14 +147,7 @@ pub(crate) fn contains_link(node: InlineRef<'_>) -> bool {
         | InlineKind::Autolink(_)
         | InlineKind::CrossReference(_) => return true,
         InlineKind::Image(image) => return image.attributes().contains("link"),
-        InlineKind::Bold(node) => node.content(),
-        InlineKind::Italic(node) => node.content(),
-        InlineKind::Monospace(node) => node.content(),
-        InlineKind::Highlight(node) => node.content(),
-        InlineKind::Subscript(node) => node.content(),
-        InlineKind::Superscript(node) => node.content(),
-        InlineKind::DoubleQuotedSpan(node) => node.content(),
-        InlineKind::SingleQuotedSpan(node) => node.content(),
+        InlineKind::Formatted(node) => node.content(),
         InlineKind::IndexTerm(term) if term.is_visible() => term.term(),
         InlineKind::Plain(_)
         | InlineKind::Raw(_)
@@ -435,37 +419,42 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         node: InlineRef<'_>,
     ) -> Result<(), Error> {
-        if let InlineKind::Bold(bold) = node.kind() {
-            self.render_font_inlines(traversal, bold.content(), "\\fB")?;
-        } else if let InlineKind::Italic(italic) = node.kind() {
-            self.render_font_inlines(traversal, italic.content(), "\\fI")?;
-        } else if let InlineKind::Monospace(mono) = node.kind() {
-            self.render_font_inlines(traversal, mono.content(), "\\f(CR")?;
-        } else if let InlineKind::Highlight(highlight) = node.kind() {
-            let default = if highlight.id().is_some() {
-                RoleDefault::Plain
-            } else {
-                RoleDefault::Highlight
-            };
-            let split =
-                self.link_label.is_some() && highlight.content().inlines().any(contains_link);
-            self.render_with_role(highlight.roles(), default, split, |visitor| {
-                visitor.write_content(traversal, highlight.content())
-            })?;
-        } else if let InlineKind::Subscript(sub) = node.kind() {
-            if !sub.content().inlines().all(is_empty_formatting) {
-                self.render_formatted_inlines(traversal, sub.content(), "_(", ")")?;
-            }
-        } else if let InlineKind::Superscript(sup) = node.kind() {
-            if !sup.content().inlines().all(is_empty_formatting) {
-                self.render_formatted_inlines(traversal, sup.content(), "^(", ")")?;
-            }
-        } else if let InlineKind::DoubleQuotedSpan(quoted) = node.kind() {
-            self.render_formatted_inlines(traversal, quoted.content(), "\\(lq", "\\(rq")?;
-        } else if let InlineKind::SingleQuotedSpan(quoted) = node.kind() {
-            self.render_formatted_inlines(traversal, quoted.content(), "\\(oq", "\\(cq")?;
-        } else {
+        let InlineKind::Formatted(span) = node.kind() else {
             self.warn_unsupported_parser_variant("formatting span");
+            return Ok(());
+        };
+        let content = span.content();
+        match span.kind() {
+            FormatKind::Bold => self.render_font_inlines(traversal, content, "\\fB")?,
+            FormatKind::Italic => self.render_font_inlines(traversal, content, "\\fI")?,
+            FormatKind::Monospace => self.render_font_inlines(traversal, content, "\\f(CR")?,
+            FormatKind::Highlight => {
+                let default = if span.id().is_some() {
+                    RoleDefault::Plain
+                } else {
+                    RoleDefault::Highlight
+                };
+                let split = self.link_label.is_some() && content.inlines().any(contains_link);
+                self.render_with_role(span.roles(), default, split, |visitor| {
+                    visitor.write_content(traversal, content)
+                })?;
+            }
+            FormatKind::Subscript => {
+                if !content.inlines().all(is_empty_formatting) {
+                    self.render_formatted_inlines(traversal, content, "_(", ")")?;
+                }
+            }
+            FormatKind::Superscript => {
+                if !content.inlines().all(is_empty_formatting) {
+                    self.render_formatted_inlines(traversal, content, "^(", ")")?;
+                }
+            }
+            FormatKind::DoubleQuoted => {
+                self.render_formatted_inlines(traversal, content, "\\(lq", "\\(rq")?;
+            }
+            FormatKind::SingleQuoted | _ => {
+                self.render_formatted_inlines(traversal, content, "\\(oq", "\\(cq")?;
+            }
         }
         Ok(())
     }
@@ -518,14 +507,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
                 write!(w, "\\fB({})\\fP", callout.number())?;
             }
 
-            InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_) => self.render_formatting_span(traversal, node)?,
+            InlineKind::Formatted(_) => self.render_formatting_span(traversal, node)?,
             InlineKind::UrlMacro(url) => self.render_url(traversal, url)?,
             InlineKind::Link(link) => self.render_link(traversal, link)?,
             InlineKind::Mailto(mailto) => self.render_mailto(traversal, mailto)?,

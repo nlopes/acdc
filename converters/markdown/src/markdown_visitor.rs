@@ -16,6 +16,7 @@ use acdc_converters_core::{
     link::{autolink_fallback, link_fallback, mailto_fallback, mailto_target},
     list::OrderedListNumbering,
     media::{resolve_target, with_time_range_from_attributes},
+    role::role_text,
     section::{
         appendix_number_prefix, book_chapter_signifier, effective_section_level,
         part_number_prefix, section_number_prefix,
@@ -27,7 +28,7 @@ use acdc_converters_core::{
     xref::{XrefDisplay, interdocument_xref, resolve_reference, with_caption_prefix},
 };
 use acdc_parser::{
-    AdmonitionVariant, CaptionKind, ColumnStyle, ColumnWidth, HorizontalAlignment,
+    AdmonitionVariant, CaptionKind, ColumnStyle, ColumnWidth, FormatKind, HorizontalAlignment,
     ListItemCheckedStatus, Location, SectionKind, SourceLocation, Substitution, VerticalAlignment,
     ast::{
         AdmonitionRef, AnchorRef, AttributeValueRef, AttributesRef, AudioRef, AuthorRef,
@@ -248,14 +249,7 @@ fn source_content<'inline>(
             InlineKind::Callout(callout) => {
                 let _ = write!(output, "({})", callout.number());
             }
-            InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
+            InlineKind::Formatted(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::Symbol(_)
             | InlineKind::Anchor(_)
@@ -522,14 +516,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
                     self.write_blockquote_text(text.text(), false)?;
                 }
                 InlineKind::LineBreak(_) => self.write_blockquote_break()?,
-                InlineKind::Bold(_)
-                | InlineKind::Italic(_)
-                | InlineKind::Monospace(_)
-                | InlineKind::Highlight(_)
-                | InlineKind::Subscript(_)
-                | InlineKind::Superscript(_)
-                | InlineKind::DoubleQuotedSpan(_)
-                | InlineKind::SingleQuotedSpan(_)
+                InlineKind::Formatted(_)
                 | InlineKind::StandaloneCurvedApostrophe(_)
                 | InlineKind::CharacterReference(_)
                 | InlineKind::Symbol(_)
@@ -808,8 +795,8 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         Ok(())
     }
 
-    /// Open a span's role wrapper. `roles` decides the markup; the retained
-    /// `role` text becomes the class, as in the HTML converter.
+    /// Open a span's role wrapper. `roles` decides the markup; `role` becomes
+    /// the class, as in the HTML converter.
     fn write_role_start(
         &mut self,
         role: Option<&str>,
@@ -1008,14 +995,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
                 InlineKind::Callout(callout) => {
                     let _ = write!(output, "({})", callout.number());
                 }
-                InlineKind::Bold(_)
-                | InlineKind::Italic(_)
-                | InlineKind::Monospace(_)
-                | InlineKind::Highlight(_)
-                | InlineKind::Subscript(_)
-                | InlineKind::Superscript(_)
-                | InlineKind::DoubleQuotedSpan(_)
-                | InlineKind::SingleQuotedSpan(_)
+                InlineKind::Formatted(_)
                 | InlineKind::StandaloneCurvedApostrophe(_)
                 | InlineKind::Symbol(_)
                 | InlineKind::Anchor(_)
@@ -2306,68 +2286,41 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         node: InlineRef<'_>,
     ) -> Result<(), Error> {
-        if let InlineKind::Bold(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            self.write_emphasis(traversal, text.content(), "**", "strong")?;
-            self.write_role_end(role)?;
-        } else if let InlineKind::Italic(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            self.write_emphasis(traversal, text.content(), "*", "em")?;
-            self.write_role_end(role)?;
-        } else if let InlineKind::Monospace(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            let content = InlineTextTransform::default()
-                .line_break("\n")
-                .decode_char_refs(true)
-                .content_to_string(text.content());
-            self.write_code_span(&content)?;
-            self.write_role_end(role)?;
-        } else if let InlineKind::Highlight(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            if role.is_none() {
-                write!(self.writer, "<mark>")?;
-            }
-            self.write_content(traversal, text.content())?;
-            if role.is_none() {
-                write!(self.writer, "</mark>")?;
-            }
-            self.write_role_end(role)?;
-        } else if let InlineKind::Subscript(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            write!(self.writer, "<sub>")?;
-            self.write_content(traversal, text.content())?;
-            write!(self.writer, "</sub>")?;
-            self.write_role_end(role)?;
-        } else if let InlineKind::Superscript(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            write!(self.writer, "<sup>")?;
-            self.write_content(traversal, text.content())?;
-            write!(self.writer, "</sup>")?;
-            self.write_role_end(role)?;
-        } else if let InlineKind::DoubleQuotedSpan(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            write!(self.writer, "“")?;
-            self.write_content(traversal, text.content())?;
-            write!(self.writer, "”")?;
-            self.write_role_end(role)?;
-        } else if let InlineKind::SingleQuotedSpan(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            write!(self.writer, "‘")?;
-            self.write_content(traversal, text.content())?;
-            write!(self.writer, "’")?;
-            self.write_role_end(role)?;
-        } else {
+        let InlineKind::Formatted(span) = node.kind() else {
             self.warn_unknown_inline_node_ref(node);
-        }
-        Ok(())
+            return Ok(());
+        };
+        self.write_inline_anchor(span.id().map(ElementIdRef::as_str))?;
+        let role = role_text(span.roles());
+        let role = self.write_role_start(role.as_deref(), span.roles())?;
+        let (open, close) = match span.kind() {
+            FormatKind::Bold => {
+                self.write_emphasis(traversal, span.content(), "**", "strong")?;
+                return self.write_role_end(role);
+            }
+            FormatKind::Italic => {
+                self.write_emphasis(traversal, span.content(), "*", "em")?;
+                return self.write_role_end(role);
+            }
+            FormatKind::Monospace => {
+                let content = InlineTextTransform::default()
+                    .line_break("\n")
+                    .decode_char_refs(true)
+                    .content_to_string(span.content());
+                self.write_code_span(&content)?;
+                return self.write_role_end(role);
+            }
+            FormatKind::Highlight if role.is_none() => ("<mark>", "</mark>"),
+            FormatKind::Highlight => ("", ""),
+            FormatKind::Subscript => ("<sub>", "</sub>"),
+            FormatKind::Superscript => ("<sup>", "</sup>"),
+            FormatKind::DoubleQuoted => ("“", "”"),
+            FormatKind::SingleQuoted | _ => ("‘", "’"),
+        };
+        write!(self.writer, "{open}")?;
+        self.write_content(traversal, span.content())?;
+        write!(self.writer, "{close}")?;
+        self.write_role_end(role)
     }
 
     fn write_footnote(
@@ -2444,14 +2397,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             InlineKind::Callout(callout) => {
                 write!(self.writer, "({})", callout.number())?;
             }
-            InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_) => {
+            InlineKind::Formatted(_) => {
                 self.write_formatting_span(traversal, node)?;
             }
             InlineKind::Link(link) => self.write_link_macro_node(traversal, link)?,

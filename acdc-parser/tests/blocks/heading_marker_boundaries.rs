@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{AnchorRef, BlockKind, BlockRef, InlineKind},
     parse,
 };
@@ -85,7 +85,9 @@ fn standalone_hashes_close_multiline_highlights() -> Result<(), Error> {
             .content()
             .inlines()
             .find_map(|node| {
-                if let InlineKind::Highlight(text) = node.kind() {
+                if let InlineKind::Formatted(text) = node.kind()
+                    && text.kind() == FormatKind::Highlight
+                {
                     Some(text)
                 } else {
                     None

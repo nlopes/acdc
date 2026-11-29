@@ -6,7 +6,7 @@ use std::io::Write;
 
 use acdc_converters_core::{InlineTextTransform, TraversalContext};
 use acdc_parser::{
-    SymbolKind,
+    FormatKind, SymbolKind,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef, InlineKind, InlineRef,
     },
@@ -256,14 +256,16 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
                 write!(self.writer_mut(), "\\fB({})\\fP", callout.number())?;
                 return Ok(());
             }
-            InlineKind::Bold(text) => ("\\fB", text.content(), "\\fP"),
-            InlineKind::Italic(text) => ("\\fI", text.content(), "\\fP"),
-            InlineKind::Monospace(text) => ("\\f(CR", text.content(), "\\fP"),
-            InlineKind::Highlight(text) => ("", text.content(), ""),
-            InlineKind::Superscript(text) => ("", text.content(), ""),
-            InlineKind::Subscript(text) => ("", text.content(), ""),
-            InlineKind::DoubleQuotedSpan(text) => ("\\(lq", text.content(), "\\(rq"),
-            InlineKind::SingleQuotedSpan(text) => ("\\(oq", text.content(), "\\(cq"),
+            InlineKind::Formatted(span) => match span.kind() {
+                FormatKind::Bold => ("\\fB", span.content(), "\\fP"),
+                FormatKind::Italic => ("\\fI", span.content(), "\\fP"),
+                FormatKind::Monospace => ("\\f(CR", span.content(), "\\fP"),
+                FormatKind::DoubleQuoted => ("\\(lq", span.content(), "\\(rq"),
+                FormatKind::SingleQuoted => ("\\(oq", span.content(), "\\(cq"),
+                FormatKind::Highlight | FormatKind::Superscript | FormatKind::Subscript | _ => {
+                    ("", span.content(), "")
+                }
+            },
             InlineKind::IndexTerm(term) if term.is_visible() => ("", term.term(), ""),
             _ if contains_link(node) => {
                 // Link commands need their renderer; flattening keeps only the label.
@@ -303,7 +305,11 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         let render = |visitor: &mut Self| visitor.write_verbatim_nodes(traversal, content, None);
         if matches!(
             node.kind(),
-            InlineKind::Bold(_) | InlineKind::Italic(_) | InlineKind::Monospace(_)
+            InlineKind::Formatted(span)
+                if matches!(
+                    span.kind(),
+                    FormatKind::Bold | FormatKind::Italic | FormatKind::Monospace
+                )
         ) {
             self.render_font(prefix, false, render)
         } else {

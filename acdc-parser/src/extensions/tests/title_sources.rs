@@ -4,6 +4,7 @@ use acdc_parser::{
 };
 
 use super::{TestResult, support};
+use crate::FormatKind;
 
 #[test]
 fn extensions_title_sources_retain_input_and_pre_substitution_attributes() -> TestResult {
@@ -63,7 +64,7 @@ fn extensions_title_sources_retain_input_and_pre_substitution_attributes() -> Te
             assert!(
                 title
                     .inlines()
-                    .any(|inline| matches!(inline.kind(), crate::ast::InlineKind::Bold(_)))
+                    .any(|inline| matches!(inline.kind(), crate::ast::InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
             );
             assert!(
                 first

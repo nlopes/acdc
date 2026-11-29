@@ -16,6 +16,7 @@ use acdc_parser::{
 };
 
 use super::support;
+use crate::FormatKind;
 
 type TestResult = Result<(), Box<dyn Error>>;
 
@@ -330,7 +331,7 @@ fn extensions_assigned_ids_register_titles_captions_and_reference_text() -> Test
         label
             .as_inlines()
             .iter()
-            .any(|inline| matches!(inline, InlineNode::Bold(_)))
+            .any(|inline| matches!(inline, InlineNode::Formatted(span) if span.kind() == FormatKind::Bold))
     }));
     assert!(
         matches!(reference.xreflabel.as_ref().and_then(|label| label.as_inlines().first()), Some(InlineNode::Plain(text)) if text.content == "Early ")

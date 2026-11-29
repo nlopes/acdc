@@ -1,17 +1,18 @@
-use acdc_parser::{
-    FormattingForm, Location,
-    ast::{
-        BoldRef, DoubleQuotedSpanRef, HighlightRef, ItalicRef, MonospaceRef, SingleQuotedSpanRef,
-        SubscriptRef, SuperscriptRef,
-    },
-    edit::{
-        Bold, DoubleQuotedSpan, Highlight, Italic, Monospace, SingleQuotedSpan, Subscript,
-        Superscript,
-    },
-};
+use acdc_parser::{FormatKind, FormattingForm, Location, ast::FormattedRef, edit::Formatted};
+
+const KINDS: [FormatKind; 8] = [
+    FormatKind::Bold,
+    FormatKind::Italic,
+    FormatKind::Monospace,
+    FormatKind::Highlight,
+    FormatKind::Subscript,
+    FormatKind::Superscript,
+    FormatKind::DoubleQuoted,
+    FormatKind::SingleQuoted,
+];
 
 #[test]
-fn exact_span_roles_keep_optional_presence_and_token_reads() {
+fn span_roles_read_as_tokens_with_optional_presence() {
     for (role, expected) in [
         (None, &[][..]),
         (Some(""), &[]),
@@ -19,47 +20,51 @@ fn exact_span_roles_keep_optional_presence_and_token_reads() {
         (Some("one\ttwo\u{2003}one"), &["one", "two\u{2003}one"]),
         (Some("\"one\" &amp; <two>"), &["\"one\"", "&amp;", "<two>"]),
     ] {
-        macro_rules! check {
-            ($owner:ident, $read:ident) => {{
-                let mut owner =
-                    $owner::new(Vec::new(), FormattingForm::Constrained, Location::default());
-                owner.replace_role(role);
-                let span = $read::from(&owner);
-                assert_eq!(span.role(), role);
-                if let Some(text) = role {
-                    assert_eq!(span.role().map(str::as_ptr), Some(text.as_ptr()));
-                }
-                let tokens = span.roles().iter().collect::<Vec<_>>();
-                assert_eq!(tokens, expected);
-                assert_eq!(span.roles().is_present(), role.is_some());
-                assert_eq!(span.attributes().contains("role"), role.is_some());
-                owner.replace_role(Some("updated\trole"));
-                assert_eq!($read::from(&owner).role(), Some("updated\trole"));
-            }};
+        for kind in KINDS {
+            let mut owner = Formatted::new(
+                kind,
+                FormattingForm::Constrained,
+                Vec::new(),
+                Location::default(),
+            );
+            owner.replace_role(role);
+            let span = FormattedRef::from(&owner);
+            assert_eq!(span.kind(), kind);
+            assert_eq!(span.roles().iter().collect::<Vec<_>>(), expected);
+            assert_eq!(span.roles().is_present(), role.is_some());
+            assert_eq!(span.attributes().contains("role"), role.is_some());
+            owner.replace_role(Some("updated\trole"));
+            assert_eq!(
+                FormattedRef::from(&owner)
+                    .roles()
+                    .iter()
+                    .collect::<Vec<_>>(),
+                ["updated", "role"]
+            );
         }
-        check!(Bold, BoldRef);
-        check!(Italic, ItalicRef);
-        check!(Monospace, MonospaceRef);
-        check!(Highlight, HighlightRef);
-        check!(Subscript, SubscriptRef);
-        check!(Superscript, SuperscriptRef);
-        check!(DoubleQuotedSpan, DoubleQuotedSpanRef);
-        check!(SingleQuotedSpan, SingleQuotedSpanRef);
     }
 }
 
 #[test]
-fn role_text_keeps_the_owner_lifetime_after_the_handle_is_dropped() {
+fn role_tokens_borrow_the_owner_source_after_the_handle_is_dropped() {
     let text = String::from("one\ttwo\u{2003}one");
     let owner = {
-        let mut span = Bold::new(Vec::new(), FormattingForm::Constrained, Location::default());
+        let mut span = Formatted::new(
+            FormatKind::Bold,
+            FormattingForm::Constrained,
+            Vec::new(),
+            Location::default(),
+        );
         span.replace_role(Some(&text));
         span
     };
-    let role = {
-        let span = BoldRef::from(&owner);
-        span.role()
+    let tokens = {
+        let span = FormattedRef::from(&owner);
+        span.roles().iter().collect::<Vec<_>>()
     };
-    assert_eq!(role, Some(text.as_str()));
-    assert_eq!(role.map(str::as_ptr), Some(text.as_ptr()));
+    assert_eq!(tokens, ["one", "two\u{2003}one"]);
+    assert_eq!(
+        tokens.first().map(|token| token.as_ptr()),
+        Some(text.as_ptr())
+    );
 }

@@ -12,8 +12,9 @@ use serde_json::{Map, Value};
 
 use crate::{
     Block, BlockMetadata, CalloutMarkerKind, Caption, ContentAttribute, DelimitedComment, Document,
-    DocumentAttributeAssignment, Example, Header, InlineNode, Listing, Literal, Open, Passthrough,
-    Quote, Section, SectionKind, Sidebar, StemBlock, Substitution, Table, Title, Verse,
+    DocumentAttributeAssignment, Example, FormatKind, Header, InlineNode, Listing, Literal, Open,
+    Passthrough, Quote, Section, SectionKind, Sidebar, StemBlock, Substitution, Table, Title,
+    Verse,
 };
 
 use super::{
@@ -81,14 +82,7 @@ fn is_visible_label_text(inline: &InlineNode<'_>) -> bool {
         | InlineNode::CharacterReference(_)
         | InlineNode::Symbol(_)
         | InlineNode::Verbatim(_)
-        | InlineNode::Bold(_)
-        | InlineNode::Italic(_)
-        | InlineNode::Monospace(_)
-        | InlineNode::Highlight(_)
-        | InlineNode::Subscript(_)
-        | InlineNode::Superscript(_)
-        | InlineNode::DoubleQuotedSpan(_)
-        | InlineNode::SingleQuotedSpan(_)
+        | InlineNode::Formatted(_)
         | InlineNode::StandaloneCurvedApostrophe(_)
         | InlineNode::LineBreak(_)
         | InlineNode::Anchor(_)
@@ -189,15 +183,16 @@ fn inline_value(
         }
         InlineNode::StandaloneCurvedApostrophe(_) => literal("text", "\u{2019}"),
         InlineNode::Raw(raw) => raw_literal(raw, path)?,
-        InlineNode::Bold(_)
-        | InlineNode::Italic(_)
-        | InlineNode::Monospace(_)
-        | InlineNode::Highlight(_) => spans::project(value, path, settings)?,
-        InlineNode::Subscript(_)
-        | InlineNode::Superscript(_)
-        | InlineNode::DoubleQuotedSpan(_)
-        | InlineNode::SingleQuotedSpan(_)
-            if settings.profile == Profile::Acdc =>
+        // Upstream ASG has no subscript, superscript, or quotation spans.
+        InlineNode::Formatted(span)
+            if settings.profile == Profile::Acdc
+                || matches!(
+                    span.kind,
+                    FormatKind::Bold
+                        | FormatKind::Italic
+                        | FormatKind::Monospace
+                        | FormatKind::Highlight
+                ) =>
         {
             spans::project(value, path, settings)?
         }
@@ -235,10 +230,7 @@ fn inline_value(
         | InlineNode::Passthrough(_)
         | InlineNode::Stem(_)
         | InlineNode::UrlMacro(_)) => references::project(value, path, settings)?,
-        InlineNode::Subscript(_)
-        | InlineNode::Superscript(_)
-        | InlineNode::DoubleQuotedSpan(_)
-        | InlineNode::SingleQuotedSpan(_)
+        InlineNode::Formatted(_)
         | InlineNode::LineBreak(_)
         | InlineNode::Anchor(_)
         | InlineNode::Callout(_) => {

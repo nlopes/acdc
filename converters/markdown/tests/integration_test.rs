@@ -448,7 +448,7 @@ fn roles_split_only_on_spaces_tabs_and_line_breaks() -> Result<(), Error> {
             "<span class=\"red\u{a0}underline\">R01</span>",
             "<span class=\"big\u{2003}note\">R02</span>",
             "<span class=\"line-through\u{a0}x\">R03</span>",
-            "<u class=\"red\tunderline\">R04</u>",
+            "<u class=\"red underline\">R04</u>",
         ] {
             assert!(output.contains(expected), "missing {expected:?}: {output}");
         }
@@ -1560,8 +1560,8 @@ fn document_wide_fallback_warnings_are_deduplicated_across_subvisitors() -> Resu
 #[test]
 fn constructed_character_references_render_in_plain_and_formatted_content() -> Result<(), Error> {
     use acdc_parser::{
-        CharacterReferenceKind, FormattingForm, Location,
-        edit::{Block, Bold, CharacterReference, Document, InlineNode, Paragraph},
+        CharacterReferenceKind, FormatKind, FormattingForm, Location,
+        edit::{Block, CharacterReference, Document, Formatted, InlineNode, Paragraph},
     };
     let mut content = Vec::new();
     for kind in [
@@ -1573,9 +1573,10 @@ fn constructed_character_references_render_in_plain_and_formatted_content() -> R
             CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?,
         ));
     }
-    let bold = InlineNode::Bold(Bold::new(
-        content.clone(),
+    let bold = InlineNode::Formatted(Formatted::new(
+        FormatKind::Bold,
         FormattingForm::Constrained,
+        content.clone(),
         Location::default(),
     ));
     content.push(bold);

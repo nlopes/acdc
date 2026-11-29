@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, Location, Options,
+    AttributeValue, CompatibilityMode, FormatKind, Location, Options,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef, InlineImageRef,
         InlineKind, InlineRef, ParagraphRef, TokensRef,
@@ -89,7 +89,7 @@ fn nested_callers_read_typed_and_generic_content_consistently(
     };
     assert!(matches!(
         alt.inlines().next().map(InlineRef::kind),
-        Some(InlineKind::Bold(_))
+        Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
     ));
     assert_eq!(
         image.attributes().get("width"),

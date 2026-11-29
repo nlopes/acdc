@@ -196,14 +196,7 @@ pub(super) fn map_inner_content_locations<'a>(
                 }
                 return Ok(expanded);
             }
-            marked_text @ (InlineNode::Italic(_)
-            | InlineNode::Bold(_)
-            | InlineNode::Monospace(_)
-            | InlineNode::Highlight(_)
-            | InlineNode::Subscript(_)
-            | InlineNode::Superscript(_)
-            | InlineNode::DoubleQuotedSpan(_)
-            | InlineNode::SingleQuotedSpan(_)) => map_marked_text_locations(marked_text, ctx)?,
+            marked_text @ InlineNode::Formatted(_) => map_marked_text_locations(marked_text, ctx)?,
             inline_macro @ (InlineNode::Autolink(_)
             | InlineNode::Button(_)
             | InlineNode::CrossReference(_)
@@ -337,14 +330,7 @@ fn map_locations<'a>(
             InlineNode::Plain(plain) => {
                 return map_plain_text_inline_locations(plain, &ctx);
             }
-            marked_text @ (InlineNode::Italic(_)
-            | InlineNode::Bold(_)
-            | InlineNode::Monospace(_)
-            | InlineNode::Highlight(_)
-            | InlineNode::Subscript(_)
-            | InlineNode::Superscript(_)
-            | InlineNode::DoubleQuotedSpan(_)
-            | InlineNode::SingleQuotedSpan(_)) => map_marked_text_locations(marked_text, &ctx)?,
+            marked_text @ InlineNode::Formatted(_) => map_marked_text_locations(marked_text, &ctx)?,
             InlineNode::StandaloneCurvedApostrophe(standalone) => {
                 standalone.location = ctx.map_location(&standalone.location)?;
             }
@@ -592,21 +578,14 @@ fn restore_macro_attributes<'a>(
             &mut image.macro_attributes.attributes
         }
         InlineNode::Anchor(_)
-        | InlineNode::Bold(_)
+        | InlineNode::Formatted(_)
         | InlineNode::Callout(_)
         | InlineNode::CharacterReference(_)
-        | InlineNode::DoubleQuotedSpan(_)
         | InlineNode::Extension(_)
-        | InlineNode::Highlight(_)
-        | InlineNode::Italic(_)
         | InlineNode::LineBreak(_)
-        | InlineNode::Monospace(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)
-        | InlineNode::SingleQuotedSpan(_)
         | InlineNode::StandaloneCurvedApostrophe(_)
-        | InlineNode::Subscript(_)
-        | InlineNode::Superscript(_)
         | InlineNode::Symbol(_)
         | InlineNode::Verbatim(_)
         | InlineNode::Footnote(_)
@@ -655,21 +634,14 @@ fn restore_macro_passthroughs<'a>(
         InlineNode::Icon(icon) => Some(&mut icon.target),
         InlineNode::Image(image) => Some(&mut image.source),
         InlineNode::Anchor(_)
-        | InlineNode::Bold(_)
+        | InlineNode::Formatted(_)
         | InlineNode::Callout(_)
         | InlineNode::CharacterReference(_)
-        | InlineNode::DoubleQuotedSpan(_)
         | InlineNode::Extension(_)
-        | InlineNode::Highlight(_)
-        | InlineNode::Italic(_)
         | InlineNode::LineBreak(_)
-        | InlineNode::Monospace(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)
-        | InlineNode::SingleQuotedSpan(_)
         | InlineNode::StandaloneCurvedApostrophe(_)
-        | InlineNode::Subscript(_)
-        | InlineNode::Superscript(_)
         | InlineNode::Symbol(_)
         | InlineNode::Verbatim(_)
         | InlineNode::Footnote(_)
@@ -696,21 +668,14 @@ fn restore_macro_passthroughs<'a>(
         }
         InlineNode::Stem(stem) => Some(&mut stem.content),
         InlineNode::Anchor(_)
-        | InlineNode::Bold(_)
+        | InlineNode::Formatted(_)
         | InlineNode::Callout(_)
         | InlineNode::CharacterReference(_)
-        | InlineNode::DoubleQuotedSpan(_)
         | InlineNode::Extension(_)
-        | InlineNode::Highlight(_)
-        | InlineNode::Italic(_)
         | InlineNode::LineBreak(_)
-        | InlineNode::Monospace(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)
-        | InlineNode::SingleQuotedSpan(_)
         | InlineNode::StandaloneCurvedApostrophe(_)
-        | InlineNode::Subscript(_)
-        | InlineNode::Superscript(_)
         | InlineNode::Symbol(_)
         | InlineNode::Verbatim(_)
         | InlineNode::Icon(_)
@@ -806,21 +771,14 @@ fn map_inline_macro<'a>(
             map_index_term_locations(state, processed, index_term, location)?;
         }
         InlineNode::Anchor(_)
-        | InlineNode::Bold(_)
+        | InlineNode::Formatted(_)
         | InlineNode::Callout(_)
         | InlineNode::CharacterReference(_)
-        | InlineNode::DoubleQuotedSpan(_)
         | InlineNode::Extension(_)
-        | InlineNode::Highlight(_)
-        | InlineNode::Italic(_)
         | InlineNode::LineBreak(_)
-        | InlineNode::Monospace(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)
-        | InlineNode::SingleQuotedSpan(_)
         | InlineNode::StandaloneCurvedApostrophe(_)
-        | InlineNode::Subscript(_)
-        | InlineNode::Superscript(_)
         | InlineNode::Symbol(_)
         | InlineNode::Verbatim(_) => {}
     }

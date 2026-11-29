@@ -9,11 +9,11 @@ use acdc_converters_core::{
     visitor::{BlockVisitor, DocumentVisitor, InlineVisitor, is_formatting_span},
 };
 use acdc_parser::{
-    AdmonitionVariant, SectionKind,
+    AdmonitionVariant, FormatKind, SectionKind,
     ast::{
         AdmonitionRef, AttributeValueRef, AudioRef, BlockKind, BlockRef, CalloutListRef,
-        ContentRef, DescriptionListRef, DiscreteHeadingRef, DocumentRef, HeaderRef, ImageRef,
-        InlineKind, InlineRef, OrderedListRef, PageBreakRef, ParagraphRef, SectionRef,
+        ContentRef, DescriptionListRef, DiscreteHeadingRef, DocumentRef, FormattedRef, HeaderRef,
+        ImageRef, InlineKind, InlineRef, OrderedListRef, PageBreakRef, ParagraphRef, SectionRef,
         TableOfContentsRef, ThematicBreakRef, UnorderedListRef, VideoRef,
     },
     edit::{Caption, Image, Source, Video},
@@ -710,84 +710,58 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         traversal: &mut TraversalContext<'a>,
         node: InlineRef<'_>,
     ) -> Result<(), Error> {
-        if let InlineKind::Bold(bold) = node.kind() {
-            self.write_quoted_span(
-                traversal,
-                bold.id(),
-                bold.roles().iter(),
-                "#strong[",
-                bold.content().inlines(),
-                "]",
-            )?;
-        } else if let InlineKind::Italic(italic) = node.kind() {
-            self.write_quoted_span(
-                traversal,
-                italic.id(),
-                italic.roles().iter(),
-                "#emph[",
-                italic.content().inlines(),
-                "]",
-            )?;
-        } else if let InlineKind::Monospace(mono) = node.kind() {
-            let state = self.write_inline_span_start(
-                mono.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                mono.roles().iter(),
-            );
-            self.write_inline_verbatim_nodes(traversal, mono.content())?;
-            self.write_inline_span_end(state);
-        } else if let InlineKind::Highlight(highlight) = node.kind() {
-            let (prefix, suffix) = if highlight.id().is_some() || highlight.role().is_some() {
-                ("", "")
-            } else {
-                ("#highlight[", "]")
-            };
-            self.write_quoted_span(
-                traversal,
-                highlight.id(),
-                highlight.roles().iter(),
-                prefix,
-                highlight.content().inlines(),
-                suffix,
-            )?;
-        } else if let InlineKind::Subscript(sub) = node.kind() {
-            self.write_quoted_span(
-                traversal,
-                sub.id(),
-                sub.roles().iter(),
-                "#sub[",
-                sub.content().inlines(),
-                "]",
-            )?;
-        } else if let InlineKind::Superscript(sup) = node.kind() {
-            self.write_quoted_span(
-                traversal,
-                sup.id(),
-                sup.roles().iter(),
-                "#super[",
-                sup.content().inlines(),
-                "]",
-            )?;
-        } else if let InlineKind::DoubleQuotedSpan(quoted) = node.kind() {
-            let state = self.write_inline_span_start(
-                quoted.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                quoted.roles().iter(),
-            );
-            self.write_text_expr("\u{201C}");
-            self.write_inline_refs(traversal, quoted.content().inlines())?;
-            self.write_text_expr("\u{201D}");
-            self.write_inline_span_end(state);
-        } else if let InlineKind::SingleQuotedSpan(quoted) = node.kind() {
-            let state = self.write_inline_span_start(
-                quoted.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                quoted.roles().iter(),
-            );
-            self.write_text_expr("\u{2018}");
-            self.write_inline_refs(traversal, quoted.content().inlines())?;
-            self.write_text_expr("\u{2019}");
-            self.write_inline_span_end(state);
-        } else {
+        let InlineKind::Formatted(span) = node.kind() else {
             self.warn_unsupported_parser_variant("formatting span", Some(&node.location().into()));
-        }
+            return Ok(());
+        };
+        let (prefix, suffix) = match span.kind() {
+            FormatKind::Monospace => {
+                let state = self.write_inline_span_start(
+                    span.id().map(acdc_parser::ast::ElementIdRef::as_str),
+                    span.roles().iter(),
+                );
+                self.write_inline_verbatim_nodes(traversal, span.content())?;
+                self.write_inline_span_end(state);
+                return Ok(());
+            }
+            FormatKind::DoubleQuoted => {
+                return self.write_curved_quotes(traversal, span, "\u{201C}", "\u{201D}");
+            }
+            FormatKind::SingleQuoted => {
+                return self.write_curved_quotes(traversal, span, "\u{2018}", "\u{2019}");
+            }
+            FormatKind::Highlight if span.id().is_some() || span.roles().is_present() => ("", ""),
+            FormatKind::Highlight => ("#highlight[", "]"),
+            FormatKind::Bold => ("#strong[", "]"),
+            FormatKind::Italic => ("#emph[", "]"),
+            FormatKind::Subscript => ("#sub[", "]"),
+            FormatKind::Superscript | _ => ("#super[", "]"),
+        };
+        self.write_quoted_span(
+            traversal,
+            span.id(),
+            span.roles().iter(),
+            prefix,
+            span.content().inlines(),
+            suffix,
+        )
+    }
+
+    fn write_curved_quotes(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        span: FormattedRef<'_>,
+        open: &str,
+        close: &str,
+    ) -> Result<(), Error> {
+        let state = self.write_inline_span_start(
+            span.id().map(acdc_parser::ast::ElementIdRef::as_str),
+            span.roles().iter(),
+        );
+        self.write_text_expr(open);
+        self.write_inline_refs(traversal, span.content().inlines())?;
+        self.write_text_expr(close);
+        self.write_inline_span_end(state);
         Ok(())
     }
 
@@ -824,15 +798,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
             | InlineKind::Passthrough(_)
             | InlineKind::Stem(_)
             | InlineKind::IndexTerm(_) => self.write_inline_macro(traversal, node)?,
-            InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
-            | _ => {
+            InlineKind::Formatted(_) | _ => {
                 self.warn_unsupported_parser_variant("inline node", Some(&node.location().into()));
             }
         }

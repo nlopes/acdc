@@ -11,7 +11,7 @@ use std::{
 };
 
 use acdc_parser::{
-    Substitution,
+    FormatKind, Substitution,
     ast::{ContentRef, CrossReferenceRef, InlineKind, InlineRef, ReferencesRef},
     edit::InlineNode,
 };
@@ -193,22 +193,25 @@ impl<'t, 'd> InlineTextTransform<'t, 'd> {
                 }
             }
             InlineKind::Verbatim(text) => w.write_str(text.text()),
-            InlineKind::Bold(span) => self.write_content(w, span.content()),
-            InlineKind::Italic(span) => self.write_content(w, span.content()),
-            InlineKind::Monospace(span) => self.write_content(w, span.content()),
-            InlineKind::Highlight(span) => self.write_content(w, span.content()),
-            InlineKind::Subscript(span) => self.write_content(w, span.content()),
-            InlineKind::Superscript(span) => self.write_content(w, span.content()),
-            InlineKind::DoubleQuotedSpan(span) => {
-                w.write_char('“')?;
-                self.write_content(w, span.content())?;
-                w.write_char('”')
-            }
-            InlineKind::SingleQuotedSpan(span) => {
-                w.write_char('‘')?;
-                self.write_content(w, span.content())?;
-                w.write_char('’')
-            }
+            InlineKind::Formatted(span) => match span.kind() {
+                FormatKind::DoubleQuoted => {
+                    w.write_char('“')?;
+                    self.write_content(w, span.content())?;
+                    w.write_char('”')
+                }
+                FormatKind::SingleQuoted => {
+                    w.write_char('‘')?;
+                    self.write_content(w, span.content())?;
+                    w.write_char('’')
+                }
+                FormatKind::Bold
+                | FormatKind::Italic
+                | FormatKind::Monospace
+                | FormatKind::Highlight
+                | FormatKind::Subscript
+                | FormatKind::Superscript
+                | _ => self.write_content(w, span.content()),
+            },
             InlineKind::Symbol(symbol) => w.write_str(symbol.text()),
             InlineKind::StandaloneCurvedApostrophe(_) => w.write_char('\u{2019}'),
             InlineKind::LineBreak(_) => w.write_str(self.line_break),

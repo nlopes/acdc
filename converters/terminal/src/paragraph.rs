@@ -314,8 +314,8 @@ fn extract_plain_text(
 mod tests {
     use super::*;
     use acdc_parser::{
-        FormattingForm, Location,
-        edit::{Bold, InlineNode, Italic, LineBreak, Plain},
+        FormatKind, FormattingForm, Location,
+        edit::{Formatted, InlineNode, LineBreak, Plain},
     };
 
     fn plain(s: &str) -> InlineNode<'_> {
@@ -323,17 +323,19 @@ mod tests {
     }
 
     fn bold(nodes: Vec<InlineNode>) -> InlineNode {
-        InlineNode::Bold(Bold::new(
-            nodes,
+        InlineNode::Formatted(Formatted::new(
+            FormatKind::Bold,
             FormattingForm::Constrained,
+            nodes,
             Location::default(),
         ))
     }
 
     fn italic(nodes: Vec<InlineNode>) -> InlineNode {
-        InlineNode::Italic(Italic::new(
-            nodes,
+        InlineNode::Formatted(Formatted::new(
+            FormatKind::Italic,
             FormattingForm::Constrained,
+            nodes,
             Location::default(),
         ))
     }

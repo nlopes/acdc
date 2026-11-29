@@ -1,4 +1,5 @@
 use super::{TestResult, support};
+use crate::FormatKind;
 use acdc_parser::{
     CaptionKind, CompatibilityMode, Options, WarningKind,
     ast::{BlockKind, CaptionRef, InlineKind},
@@ -211,7 +212,7 @@ fn extensions_image_replacement_preserves_identity_title_and_source_context() ->
         assert!(
             label
                 .inlines()
-                .any(|inline| matches!(inline.kind(), InlineKind::Bold(_)))
+                .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
         );
     }
     Ok(())
@@ -492,7 +493,7 @@ fn extensions_source_replacement_uses_local_substitutions_and_repairs_references
             block
                 .content()
                 .inlines()
-                .any(|inline| matches!(inline.kind(), InlineKind::Bold(_)))
+                .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
         );
         let before = serde_json::to_value(result.parsed.document())?;
         let warnings = format!("{:?}", result.warnings());

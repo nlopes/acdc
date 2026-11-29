@@ -1,7 +1,7 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    CompatibilityMode, Options, asg,
+    CompatibilityMode, FormatKind, Options, asg,
     ast::{AttributeValueRef, BlockKind, BlockRef, CaptionRef, InlineKind, InlineRef},
     parse,
 };
@@ -53,7 +53,7 @@ fn attribute_meaning_agrees_across_reads_native_json_and_checked_export() -> Res
         );
         assert!(matches!(
             title.inlines().next().map(InlineRef::kind),
-            Some(InlineKind::Bold(_))
+            Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
         ));
         let BlockKind::DelimitedExample(example) = blocks.next().ok_or("example")?.kind() else {
             return Err("example".into());

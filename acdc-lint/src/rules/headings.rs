@@ -1,5 +1,6 @@
-use acdc_parser::ast::{
-    BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, LocationRef, StructuralRef,
+use acdc_parser::{
+    FormatKind,
+    ast::{BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, LocationRef, StructuralRef},
 };
 
 use crate::LintId;
@@ -196,16 +197,10 @@ fn first_alphabetic_inlines(content: ContentRef<'_>) -> Option<FirstAlphabetic<'
             InlineKind::Plain(text) => first_alphabetic_text(text.text(), text.location()),
             InlineKind::Raw(text) => first_alphabetic_text(text.text(), text.location()),
             InlineKind::Verbatim(text) => first_alphabetic_text(text.text(), text.location()),
-            InlineKind::Bold(text) => first_alphabetic_inlines(text.content()),
-            InlineKind::SingleQuotedSpan(text) => first_alphabetic_inlines(text.content()),
-            InlineKind::DoubleQuotedSpan(text) => first_alphabetic_inlines(text.content()),
-            InlineKind::Highlight(text) => first_alphabetic_inlines(text.content()),
-            InlineKind::Italic(text) => first_alphabetic_inlines(text.content()),
-            InlineKind::Monospace(text) => {
+            InlineKind::Formatted(text) if text.kind() == FormatKind::Monospace => {
                 first_alphabetic_inlines(text.content()).map(FirstAlphabetic::with_monospace)
             }
-            InlineKind::Subscript(text) => first_alphabetic_inlines(text.content()),
-            InlineKind::Superscript(text) => first_alphabetic_inlines(text.content()),
+            InlineKind::Formatted(text) => first_alphabetic_inlines(text.content()),
             InlineKind::Button(button) => first_alphabetic_inlines(button.label()),
             InlineKind::CrossReference(reference) => first_alphabetic_inlines(reference.text()),
             InlineKind::Footnote(footnote) => footnote.content().and_then(first_alphabetic_inlines),

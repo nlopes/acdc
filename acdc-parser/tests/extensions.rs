@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Error, Options, ParseResult,
+    CompatibilityMode, Error, FormatKind, Options, ParseResult,
     ast::{
         BlockKind, CaptionRef, ElementIdRef, FootnoteDefinitionRef, InlineKind, ReferenceTargetRef,
     },
@@ -172,7 +172,7 @@ fn extensions_finish_checks_pending_requests_and_returns_normal_parse_result() -
         assert!(block.title().is_some_and(|title| {
             title
                 .inlines()
-                .any(|inline| matches!(inline.kind(), InlineKind::Bold(_)))
+                .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
         }));
         let BlockKind::UnorderedList(list) = block.kind() else {
             return Err("list kind".into());
@@ -214,7 +214,7 @@ fn extensions_typed_queries_preserve_prepared_reference_labels() -> TestResult {
         assert!(image.title().is_some_and(|title| {
             title
                 .inlines()
-                .any(|inline| matches!(inline.kind(), InlineKind::Bold(_)))
+                .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
         }));
         assert!(image.attributes().is_some());
         let parsed = result.finish()?;
@@ -228,7 +228,7 @@ fn extensions_typed_queries_preserve_prepared_reference_labels() -> TestResult {
         assert!(
             label
                 .inlines()
-                .any(|inline| matches!(inline.kind(), InlineKind::Bold(_)))
+                .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
         );
         assert_eq!(parsed.warnings(), []);
     }
@@ -444,7 +444,7 @@ fn committed_macro_returns_an_ordinary_image_at_its_include_location() -> TestRe
             assert!(logo.title().is_some_and(|title| {
                 title
                     .inlines()
-                    .any(|inline| matches!(inline.kind(), InlineKind::Bold(_)))
+                    .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
             }));
             let BlockKind::Image(image) = logo.block().kind() else {
                 return Err("missing image".into());

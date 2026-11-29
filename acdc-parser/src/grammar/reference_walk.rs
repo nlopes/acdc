@@ -294,14 +294,7 @@ pub(crate) fn inlines<'a, V: ReferenceVisitor<'a>>(
             InlineNode::Mailto(node) => {
                 link(visitor, &node.metadata, &node.location, &node.text)?;
             }
-            InlineNode::Bold(node) => formatted(visitor, node)?,
-            InlineNode::Italic(node) => formatted(visitor, node)?,
-            InlineNode::Monospace(node) => formatted(visitor, node)?,
-            InlineNode::Highlight(node) => formatted(visitor, node)?,
-            InlineNode::Subscript(node) => formatted(visitor, node)?,
-            InlineNode::Superscript(node) => formatted(visitor, node)?,
-            InlineNode::DoubleQuotedSpan(node) => formatted(visitor, node)?,
-            InlineNode::SingleQuotedSpan(node) => formatted(visitor, node)?,
+            InlineNode::Formatted(node) => formatted(visitor, node)?,
             InlineNode::Raw(node) => {
                 if let Some(id) = node
                     .metadata

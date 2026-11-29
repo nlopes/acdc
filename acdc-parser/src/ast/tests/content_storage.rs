@@ -1,4 +1,4 @@
-use crate::{Block, ContentAttribute, InlineNode, Options, Title, parse};
+use crate::{Block, ContentAttribute, FormatKind, InlineNode, Options, Title, parse};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -10,7 +10,7 @@ fn replacing_a_title_cannot_leave_its_old_named_value() -> Result<(), Error> {
     };
     assert!(matches!(
         original.title.as_inlines().first(),
-        Some(InlineNode::Bold(_))
+        Some(InlineNode::Formatted(span)) if span.kind() == FormatKind::Bold
     ));
     assert!(!original.metadata.attributes.contains_key("title"));
 
@@ -63,14 +63,11 @@ fn content_attributes_serialize_only_their_selected_inline_content() -> Result<(
         .ok_or("missing citation")?;
     assert!(matches!(
         attribution.as_inlines().first(),
-        Some(InlineNode::Bold(_))
+        Some(InlineNode::Formatted(span)) if span.kind() == FormatKind::Bold
     ));
-    assert!(
-        citation
-            .as_inlines()
-            .iter()
-            .any(|node| matches!(node, InlineNode::Italic(_)))
-    );
+    assert!(citation.as_inlines().iter().any(
+        |node| matches!(node, InlineNode::Formatted(span) if span.kind() == FormatKind::Italic)
+    ));
     assert_eq!(
         attribution,
         &ContentAttribute::new(attribution.as_inlines().to_vec())

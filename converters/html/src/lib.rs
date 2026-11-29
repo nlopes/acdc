@@ -982,14 +982,7 @@ fn build_class(base: &str, roles: impl IntoIterator<Item = impl AsRef<str>>) -> 
 fn is_formatted_code_inline(node: InlineRef<'_>) -> bool {
     matches!(
         node.kind(),
-        InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
+        InlineKind::Formatted(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::CharacterReference(_)
             | InlineKind::Symbol(_)

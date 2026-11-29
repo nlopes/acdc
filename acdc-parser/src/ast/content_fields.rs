@@ -191,14 +191,7 @@ impl<'doc> InlineRef<'doc> {
         };
         let owner = ContentOwnerRef::Inline(self);
         match self.kind() {
-            InlineKind::Bold(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::Italic(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::Monospace(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::Highlight(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::Subscript(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::Superscript(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::DoubleQuotedSpan(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::SingleQuotedSpan(node) => Fields::one(owner, Span, Some(node.content())),
+            InlineKind::Formatted(node) => Fields::one(owner, Span, Some(node.content())),
             InlineKind::Image(node) => {
                 Fields::pair(owner, (Alt, node.alt()), (Tooltip, node.tooltip()))
             }

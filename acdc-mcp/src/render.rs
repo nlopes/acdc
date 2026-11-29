@@ -1,6 +1,9 @@
-use acdc_parser::ast::{
-    AttributeValueRef, BlockKind, BlockRef, ContentRef, InlineKind, SectionRef, StructuralRef,
-    TableRef,
+use acdc_parser::{
+    FormatKind,
+    ast::{
+        AttributeValueRef, BlockKind, BlockRef, ContentRef, InlineKind, SectionRef, StructuralRef,
+        TableRef,
+    },
 };
 use rmcp::schemars::{self, JsonSchema};
 use serde::{Deserialize, Serialize};
@@ -82,14 +85,18 @@ pub(super) fn inline_text(nodes: ContentRef<'_>, format: Format) -> String {
                 }
             }
             InlineKind::Verbatim(t) => t.text().to_owned(),
-            InlineKind::Bold(t) => wrap(t.content(), "**", format),
-            InlineKind::Italic(t) => wrap(t.content(), "__", format),
-            InlineKind::Monospace(t) => wrap(t.content(), "``", format),
-            InlineKind::Highlight(t) => wrap(t.content(), "##", format),
-            InlineKind::Subscript(t) => wrap(t.content(), "~", format),
-            InlineKind::Superscript(t) => wrap(t.content(), "^", format),
-            InlineKind::DoubleQuotedSpan(t) => format!("“{}”", inline_text(t.content(), format)),
-            InlineKind::SingleQuotedSpan(t) => format!("‘{}’", inline_text(t.content(), format)),
+            InlineKind::Formatted(span) => match span.kind() {
+                FormatKind::Bold => wrap(span.content(), "**", format),
+                FormatKind::Italic => wrap(span.content(), "__", format),
+                FormatKind::Monospace => wrap(span.content(), "``", format),
+                FormatKind::Highlight => wrap(span.content(), "##", format),
+                FormatKind::Subscript => wrap(span.content(), "~", format),
+                FormatKind::Superscript => wrap(span.content(), "^", format),
+                FormatKind::DoubleQuoted => format!("“{}”", inline_text(span.content(), format)),
+                FormatKind::SingleQuoted | _ => {
+                    format!("‘{}’", inline_text(span.content(), format))
+                }
+            },
             InlineKind::Symbol(symbol) => symbol.kind().text().into(),
             InlineKind::CharacterReference(reference) => {
                 let spelling = reference.kind().to_string();

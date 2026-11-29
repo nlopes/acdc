@@ -5,7 +5,7 @@ use acdc_converters_core::{
     code::{SourceLineOptions, default_line_comment, source_language},
 };
 use acdc_parser::{
-    CaptionKind, Location,
+    CaptionKind, FormatKind, Location,
     ast::{AttributesRef, BlockKind, BlockRef, ContentRef, InlineKind, InlineRef},
     edit::InlineNode,
 };
@@ -646,61 +646,38 @@ fn formatted_code_text(node: InlineRef<'_>) -> Option<String> {
             })
         })
         .collect::<String>();
-    Some(match node.kind() {
-        InlineKind::Bold(_) => wrap_code_style(
+    let InlineKind::Formatted(span) = node.kind() else {
+        return None;
+    };
+    Some(match span.kind() {
+        FormatKind::Bold => wrap_code_style(
             &text,
             SetAttribute(Attribute::Bold),
             SetAttribute(Attribute::NormalIntensity),
         ),
-        InlineKind::Italic(_) => wrap_code_style(
+        FormatKind::Italic => wrap_code_style(
             &text,
             SetAttribute(Attribute::Italic),
             SetAttribute(Attribute::NoItalic),
         ),
-        InlineKind::Highlight(highlight) => match highlight.role() {
-            Some("underline") => wrap_code_style(
-                &text,
-                SetAttribute(Attribute::Underlined),
-                SetAttribute(Attribute::NoUnderline),
-            ),
-            Some("line-through") => wrap_code_style(
-                &text,
-                SetAttribute(Attribute::CrossedOut),
-                SetAttribute(Attribute::NotCrossedOut),
-            ),
-            _ => wrap_code_style(
-                &text,
-                SetBackgroundColor(Color::Yellow),
-                SetBackgroundColor(Color::Reset),
-            ),
-        },
-        InlineKind::Monospace(_) | InlineKind::Superscript(_) | InlineKind::Subscript(_) => text,
-        InlineKind::DoubleQuotedSpan(_) => format!("“{text}”"),
-        InlineKind::SingleQuotedSpan(_) => format!("‘{text}’"),
-        InlineKind::Plain(_)
-        | InlineKind::Raw(_)
-        | InlineKind::Verbatim(_)
-        | InlineKind::StandaloneCurvedApostrophe(_)
-        | InlineKind::CharacterReference(_)
-        | InlineKind::Symbol(_)
-        | InlineKind::LineBreak(_)
-        | InlineKind::Anchor(_)
-        | InlineKind::Footnote(_)
-        | InlineKind::Icon(_)
-        | InlineKind::Image(_)
-        | InlineKind::KeyboardShortcut(_)
-        | InlineKind::Button(_)
-        | InlineKind::MenuPath(_)
-        | InlineKind::UrlMacro(_)
-        | InlineKind::Link(_)
-        | InlineKind::Mailto(_)
-        | InlineKind::Autolink(_)
-        | InlineKind::CrossReference(_)
-        | InlineKind::Passthrough(_)
-        | InlineKind::Stem(_)
-        | InlineKind::IndexTerm(_)
-        | InlineKind::Callout(_)
-        | _ => return None,
+        FormatKind::Highlight if span.roles().contains("underline") => wrap_code_style(
+            &text,
+            SetAttribute(Attribute::Underlined),
+            SetAttribute(Attribute::NoUnderline),
+        ),
+        FormatKind::Highlight if span.roles().contains("line-through") => wrap_code_style(
+            &text,
+            SetAttribute(Attribute::CrossedOut),
+            SetAttribute(Attribute::NotCrossedOut),
+        ),
+        FormatKind::Highlight => wrap_code_style(
+            &text,
+            SetBackgroundColor(Color::Yellow),
+            SetBackgroundColor(Color::Reset),
+        ),
+        FormatKind::DoubleQuoted => format!("“{text}”"),
+        FormatKind::SingleQuoted => format!("‘{text}’"),
+        FormatKind::Monospace | FormatKind::Superscript | FormatKind::Subscript | _ => text,
     })
 }
 

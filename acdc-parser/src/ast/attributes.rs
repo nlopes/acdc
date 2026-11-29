@@ -1,9 +1,8 @@
 use crate::{
-    Admonition, Audio, BlockMetadata, Bold, CalloutList, CrossReference, DescriptionList,
-    DiscreteHeading, DoubleQuotedSpan, ElementAttributes, Header, Highlight, Icon, Image,
-    IndexTerm, IndexTermRelationship, InlineImage, Italic, Link, Mailto, Monospace, OrderedList,
-    PageBreak, Paragraph, Raw, Section, SingleQuotedSpan, Subscript, Superscript, TableOfContents,
-    ThematicBreak, UnorderedList, UrlMacro, Video,
+    Admonition, Audio, BlockMetadata, CalloutList, CrossReference, DescriptionList,
+    DiscreteHeading, ElementAttributes, Formatted, Header, Icon, Image, IndexTerm,
+    IndexTermRelationship, InlineImage, Link, Mailto, OrderedList, PageBreak, Paragraph, Raw,
+    Section, TableOfContents, ThematicBreak, UnorderedList, UrlMacro, Video,
 };
 
 use super::{
@@ -58,14 +57,7 @@ pub struct AttributesRef<'doc> {
 enum Owner<'doc> {
     Extension(&'doc crate::extensions::ExtensionBlock<'doc>),
     Raw(&'doc Raw<'doc>),
-    Bold(&'doc Bold<'doc>),
-    Italic(&'doc Italic<'doc>),
-    Monospace(&'doc Monospace<'doc>),
-    Highlight(&'doc Highlight<'doc>),
-    Subscript(&'doc Subscript<'doc>),
-    Superscript(&'doc Superscript<'doc>),
-    DoubleQuotedSpan(&'doc DoubleQuotedSpan<'doc>),
-    SingleQuotedSpan(&'doc SingleQuotedSpan<'doc>),
+    Formatted(&'doc Formatted<'doc>),
 
     Header(&'doc Header<'doc>),
     Paragraph(&'doc Paragraph<'doc>),
@@ -190,51 +182,9 @@ impl<'doc> AttributesRef<'doc> {
         }
     }
 
-    pub(super) fn bold(owner: &'doc Bold<'doc>) -> Self {
+    pub(super) fn formatted(owner: &'doc Formatted<'doc>) -> Self {
         Self {
-            owner: Owner::Bold(owner),
-        }
-    }
-
-    pub(super) fn italic(owner: &'doc Italic<'doc>) -> Self {
-        Self {
-            owner: Owner::Italic(owner),
-        }
-    }
-
-    pub(super) fn monospace(owner: &'doc Monospace<'doc>) -> Self {
-        Self {
-            owner: Owner::Monospace(owner),
-        }
-    }
-
-    pub(super) fn highlight(owner: &'doc Highlight<'doc>) -> Self {
-        Self {
-            owner: Owner::Highlight(owner),
-        }
-    }
-
-    pub(super) fn subscript(owner: &'doc Subscript<'doc>) -> Self {
-        Self {
-            owner: Owner::Subscript(owner),
-        }
-    }
-
-    pub(super) fn superscript(owner: &'doc Superscript<'doc>) -> Self {
-        Self {
-            owner: Owner::Superscript(owner),
-        }
-    }
-
-    pub(super) fn curved_quotation(owner: &'doc DoubleQuotedSpan<'doc>) -> Self {
-        Self {
-            owner: Owner::DoubleQuotedSpan(owner),
-        }
-    }
-
-    pub(super) fn curved_apostrophe(owner: &'doc SingleQuotedSpan<'doc>) -> Self {
-        Self {
-            owner: Owner::SingleQuotedSpan(owner),
+            owner: Owner::Formatted(owner),
         }
     }
 
@@ -406,15 +356,7 @@ impl<'doc> AttributesRef<'doc> {
             Substitutions, Title,
         };
         match self.owner {
-            Owner::Raw(_)
-            | Owner::Bold(_)
-            | Owner::Italic(_)
-            | Owner::Monospace(_)
-            | Owner::Highlight(_)
-            | Owner::Subscript(_)
-            | Owner::Superscript(_)
-            | Owner::DoubleQuotedSpan(_)
-            | Owner::SingleQuotedSpan(_) => &[Id, Roles],
+            Owner::Raw(_) | Owner::Formatted(_) => &[Id, Roles],
             Owner::Image(_) => &[
                 Title,
                 Id,
@@ -580,14 +522,7 @@ impl<'doc> AttributesRef<'doc> {
             | Owner::UrlMacro(_)
             | Owner::Mailto(_)
             | Owner::ThematicBreak(_)
-            | Owner::Bold(_)
-            | Owner::Italic(_)
-            | Owner::Monospace(_)
-            | Owner::Highlight(_)
-            | Owner::Subscript(_)
-            | Owner::Superscript(_)
-            | Owner::DoubleQuotedSpan(_)
-            | Owner::SingleQuotedSpan(_) => None,
+            | Owner::Formatted(_) => None,
         }
     }
 
@@ -633,14 +568,7 @@ impl<'doc> AttributesRef<'doc> {
             | Owner::CrossReference(_)
             | Owner::IndexTerm(_)
             | Owner::TableOfContents(_)
-            | Owner::Bold(_)
-            | Owner::Italic(_)
-            | Owner::Monospace(_)
-            | Owner::Highlight(_)
-            | Owner::Subscript(_)
-            | Owner::Superscript(_)
-            | Owner::DoubleQuotedSpan(_)
-            | Owner::SingleQuotedSpan(_) => return None,
+            | Owner::Formatted(_) => return None,
             Owner::InlineImage(node) => return node.tooltip.as_ref().map(ContentRef::from),
             Owner::Icon(node) => return node.tooltip.as_ref().map(ContentRef::from),
             Owner::Link(node) => return node.tooltip.as_ref().map(ContentRef::from),
@@ -669,14 +597,7 @@ impl<'doc> AttributesRef<'doc> {
                 .as_ref()
                 .and_then(|metadata| metadata.id.as_ref())
                 .map(ElementIdRef::from),
-            Owner::Bold(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::Italic(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::Monospace(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::Highlight(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::Subscript(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::Superscript(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::DoubleQuotedSpan(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::SingleQuotedSpan(node) => node.id.as_ref().map(ElementIdRef::from),
+            Owner::Formatted(node) => node.id.as_ref().map(ElementIdRef::from),
             Owner::InlineImage(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
             Owner::Icon(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
             Owner::CrossReference(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
@@ -759,14 +680,7 @@ impl<'doc> AttributesRef<'doc> {
             Owner::Raw(node) => {
                 TokensRef::new(node.metadata.as_ref().map(|metadata| &metadata.roles))
             }
-            Owner::Bold(node) => TokensRef::from_text(node.role),
-            Owner::Italic(node) => TokensRef::from_text(node.role),
-            Owner::Monospace(node) => TokensRef::from_text(node.role),
-            Owner::Highlight(node) => TokensRef::from_text(node.role),
-            Owner::Subscript(node) => TokensRef::from_text(node.role),
-            Owner::Superscript(node) => TokensRef::from_text(node.role),
-            Owner::DoubleQuotedSpan(node) => TokensRef::from_text(node.role),
-            Owner::SingleQuotedSpan(node) => TokensRef::from_text(node.role),
+            Owner::Formatted(node) => TokensRef::from_text(node.role),
             Owner::InlineImage(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::Icon(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::CrossReference(node) => TokensRef::new(Some(&node.metadata.roles)),

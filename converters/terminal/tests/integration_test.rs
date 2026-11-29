@@ -848,8 +848,8 @@ fn image_media_and_hidden_schemes_keep_static_link_information() -> Result<(), E
 #[test]
 fn constructed_character_references_render_in_plain_and_formatted_content() -> Result<(), Error> {
     use acdc_parser::{
-        CharacterReferenceKind, FormattingForm, Location,
-        edit::{Block, Bold, CharacterReference, Document, InlineNode, Paragraph},
+        CharacterReferenceKind, FormatKind, FormattingForm, Location,
+        edit::{Block, CharacterReference, Document, Formatted, InlineNode, Paragraph},
     };
     let mut content = Vec::new();
     for kind in [
@@ -861,9 +861,10 @@ fn constructed_character_references_render_in_plain_and_formatted_content() -> R
             CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?,
         ));
     }
-    let bold = InlineNode::Bold(Bold::new(
-        content.clone(),
+    let bold = InlineNode::Formatted(Formatted::new(
+        FormatKind::Bold,
         FormattingForm::Constrained,
+        content.clone(),
         Location::default(),
     ));
     content.push(bold);

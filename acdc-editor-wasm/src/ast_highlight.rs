@@ -5,7 +5,7 @@
 //! containers are still visited so their entry-file children can be highlighted.
 
 use acdc_parser::{
-    AdmonitionVariant, FormattingForm,
+    AdmonitionVariant, FormatKind, FormattingForm,
     ast::{
         AttributesRef, BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, InlineRef,
         ListItemRef, LocationRef, SectionRef, StructuralRef,
@@ -709,74 +709,26 @@ fn delimiter_len(form: &FormattingForm) -> usize {
 
 fn collect_single_inline_span(input: &str, node: InlineRef<'_>, spans: &mut Vec<Span>) {
     match node.kind() {
-        InlineKind::Bold(span) => {
-            let delimiter_len = delimiter_len(&span.form());
+        InlineKind::Formatted(span) => {
+            let (delimiter_len, class) = match span.kind() {
+                FormatKind::Bold => (delimiter_len(&span.form()), "adoc-bold"),
+                FormatKind::Italic => (delimiter_len(&span.form()), "adoc-italic"),
+                FormatKind::Monospace => (delimiter_len(&span.form()), "adoc-monospace"),
+                FormatKind::Highlight => (delimiter_len(&span.form()), "adoc-highlight"),
+                FormatKind::Superscript => (1, "adoc-superscript"),
+                FormatKind::Subscript => (1, "adoc-subscript"),
+                FormatKind::DoubleQuoted => (2, "adoc-bold"),
+                FormatKind::SingleQuoted | _ => return,
+            };
             collect_formatted_inline(
                 input,
                 span.location(),
                 delimiter_len,
-                "adoc-bold",
+                class,
                 span.content(),
                 spans,
             );
         }
-        InlineKind::Italic(span) => {
-            let delimiter_len = delimiter_len(&span.form());
-            collect_formatted_inline(
-                input,
-                span.location(),
-                delimiter_len,
-                "adoc-italic",
-                span.content(),
-                spans,
-            );
-        }
-        InlineKind::Monospace(span) => {
-            let delimiter_len = delimiter_len(&span.form());
-            collect_formatted_inline(
-                input,
-                span.location(),
-                delimiter_len,
-                "adoc-monospace",
-                span.content(),
-                spans,
-            );
-        }
-        InlineKind::Highlight(span) => {
-            let delimiter_len = delimiter_len(&span.form());
-            collect_formatted_inline(
-                input,
-                span.location(),
-                delimiter_len,
-                "adoc-highlight",
-                span.content(),
-                spans,
-            );
-        }
-        InlineKind::Superscript(span) => collect_formatted_inline(
-            input,
-            span.location(),
-            1,
-            "adoc-superscript",
-            span.content(),
-            spans,
-        ),
-        InlineKind::Subscript(span) => collect_formatted_inline(
-            input,
-            span.location(),
-            1,
-            "adoc-subscript",
-            span.content(),
-            spans,
-        ),
-        InlineKind::DoubleQuotedSpan(span) => collect_formatted_inline(
-            input,
-            span.location(),
-            2,
-            "adoc-bold",
-            span.content(),
-            spans,
-        ),
         InlineKind::Anchor(_) => push_inline_span(input, spans, node.location(), "adoc-anchor"),
         InlineKind::Callout(_) => push_inline_span(input, spans, node.location(), "adoc-callout"),
         InlineKind::Plain(_)
@@ -784,7 +736,6 @@ fn collect_single_inline_span(input: &str, node: InlineRef<'_>, spans: &mut Vec<
         | InlineKind::CharacterReference(_)
         | InlineKind::Raw(_)
         | InlineKind::Verbatim(_)
-        | InlineKind::SingleQuotedSpan(_)
         | InlineKind::StandaloneCurvedApostrophe(_)
         | InlineKind::LineBreak(_)
         | InlineKind::Footnote(_)
@@ -826,14 +777,7 @@ fn collect_macro_span(input: &str, node: InlineRef<'_>, spans: &mut Vec<Span>) {
         | InlineKind::CharacterReference(_)
         | InlineKind::Raw(_)
         | InlineKind::Verbatim(_)
-        | InlineKind::Bold(_)
-        | InlineKind::Italic(_)
-        | InlineKind::Monospace(_)
-        | InlineKind::Highlight(_)
-        | InlineKind::Subscript(_)
-        | InlineKind::Superscript(_)
-        | InlineKind::DoubleQuotedSpan(_)
-        | InlineKind::SingleQuotedSpan(_)
+        | InlineKind::Formatted(_)
         | InlineKind::StandaloneCurvedApostrophe(_)
         | InlineKind::LineBreak(_)
         | InlineKind::Anchor(_)

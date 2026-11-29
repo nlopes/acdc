@@ -11,7 +11,7 @@ use super::{
     state::InlineRules,
 };
 use crate::{
-    CompatibilityMode, ContentAttribute, Error, InlineNode, Raw, Substitution,
+    CompatibilityMode, ContentAttribute, Error, FormatKind, InlineNode, Raw, Substitution,
     model::{NaturalLookup, substitution::SubstitutionPlan},
 };
 
@@ -30,6 +30,20 @@ enum QuotePart<'a> {
     Close,
 }
 
+/// The delimiter of a formatting span whose quotes are interchangeable.
+fn quote_marker(kind: FormatKind) -> Option<char> {
+    match kind {
+        FormatKind::Bold => Some('*'),
+        FormatKind::Italic => Some('_'),
+        FormatKind::Monospace => Some('`'),
+        FormatKind::Highlight => Some('#'),
+        FormatKind::Subscript
+        | FormatKind::Superscript
+        | FormatKind::SingleQuoted
+        | FormatKind::DoubleQuoted => None,
+    }
+}
+
 /// Keep the boundaries and attributes of formatting spans. Preserve the spelling
 /// of other inline constructs so a macro or replacement beside a span can still
 /// match without applying the document's substitutions a second time.
@@ -40,50 +54,44 @@ fn quote_parts<'a>(source: &'a str, nodes: &[InlineNode<'a>]) -> Option<Vec<Quot
         parts: &mut Vec<QuotePart<'a>>,
     ) -> Option<()> {
         for node in nodes {
-            #[expect(
-                clippy::wildcard_enum_match_arm,
-                reason = "Only paired quote delimiters are interchangeable"
-            )]
-            let (marker, role, id, children) = match node {
-                InlineNode::Bold(span) => ('*', span.role, &span.id, &span.content),
-                InlineNode::Italic(span) => ('_', span.role, &span.id, &span.content),
-                InlineNode::Monospace(span) => ('`', span.role, &span.id, &span.content),
-                InlineNode::Highlight(span) => ('#', span.role, &span.id, &span.content),
-                _ => {
-                    let text = if let InlineNode::Plain(plain) = node {
-                        plain.content
-                    } else {
-                        let span = node.location();
-                        let end = super::utf8_utils::step_char(
-                            source,
-                            span.absolute_end,
-                            super::utf8_utils::RoundDirection::Forward,
-                        );
-                        source.get(span.absolute_start..end)?
-                    };
-                    if let Some(QuotePart::Text(previous)) = parts.last_mut() {
-                        previous.to_mut().push_str(text);
-                    } else {
-                        parts.push(QuotePart::Text(Cow::Borrowed(text)));
-                    }
-                    continue;
-                }
+            // Only paired quote delimiters are interchangeable.
+            let quoted = if let InlineNode::Formatted(span) = node {
+                quote_marker(span.kind).map(|marker| (marker, span))
+            } else {
+                None
             };
-            parts.push(QuotePart::Open(marker, role, id.as_ref().map(|id| id.id)));
-            append(source, children, parts)?;
+            let Some((marker, span)) = quoted else {
+                let text = if let InlineNode::Plain(plain) = node {
+                    plain.content
+                } else {
+                    let span = node.location();
+                    let end = super::utf8_utils::step_char(
+                        source,
+                        span.absolute_end,
+                        super::utf8_utils::RoundDirection::Forward,
+                    );
+                    source.get(span.absolute_start..end)?
+                };
+                if let Some(QuotePart::Text(previous)) = parts.last_mut() {
+                    previous.to_mut().push_str(text);
+                } else {
+                    parts.push(QuotePart::Text(Cow::Borrowed(text)));
+                }
+                continue;
+            };
+            parts.push(QuotePart::Open(
+                marker,
+                span.role,
+                span.id.as_ref().map(|id| id.id),
+            ));
+            append(source, &span.content, parts)?;
             parts.push(QuotePart::Close);
         }
         Some(())
     }
-    if !nodes.iter().any(|node| {
-        matches!(
-            node,
-            InlineNode::Bold(_)
-                | InlineNode::Italic(_)
-                | InlineNode::Monospace(_)
-                | InlineNode::Highlight(_)
-        )
-    }) {
+    if !nodes.iter().any(
+        |node| matches!(node, InlineNode::Formatted(span) if quote_marker(span.kind).is_some()),
+    ) {
         return None;
     }
     let mut parts = Vec::new();

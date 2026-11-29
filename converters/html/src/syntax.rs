@@ -974,14 +974,7 @@ pub(crate) fn extract_text_and_callouts<'inline>(
                         .write_inlines(&mut result, std::iter::once(node));
                 }
             }
-            InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
+            InlineKind::Formatted(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::Anchor(_)
             | InlineKind::Footnote(_)

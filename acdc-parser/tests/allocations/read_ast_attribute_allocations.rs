@@ -1,9 +1,9 @@
 use std::hint::black_box;
 
 use acdc_parser::{
-    FormattingForm, Location,
-    ast::{AttributeValueRef, BoldRef, IconRef, InlineImageRef},
-    edit::{Bold, ContentAttribute, Icon, InlineImage, InlineNode, Plain, Source},
+    FormatKind, FormattingForm, Location,
+    ast::{AttributeValueRef, FormattedRef, IconRef, InlineImageRef},
+    edit::{ContentAttribute, Formatted, Icon, InlineImage, InlineNode, Plain, Source},
 };
 use stats_alloc::Region;
 
@@ -90,12 +90,13 @@ fn direct_attribute_reads_do_not_allocate_for_owned_text_or_content()
 
 fn span_attribute_reads_split_role_text_without_allocating() {
     let bold = {
-        let mut prepared_span = Bold::new(
+        let mut prepared_span = Formatted::new(
+            FormatKind::Bold,
+            FormattingForm::Unconstrained,
             vec![InlineNode::Plain(Plain::new(
                 "content",
                 Location::default(),
             ))],
-            FormattingForm::Unconstrained,
             Location::default(),
         );
         prepared_span.replace_role(Some("one\ttwo\u{2003}one"));
@@ -106,7 +107,7 @@ fn span_attribute_reads_split_role_text_without_allocating() {
         prepared_span
     };
     let region = Region::new(ALLOCATOR);
-    let span = BoldRef::from(&bold);
+    let span = FormattedRef::from(&bold);
     black_box(span.id());
     black_box(span.form());
     black_box(span.roles().contains(black_box("two")));

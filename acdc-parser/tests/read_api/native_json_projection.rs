@@ -20,21 +20,14 @@ fn owner_json(owner: &InlineNode<'_>) -> Result<Value, TestError> {
         InlineNode::Stem(value) => serde_json::to_value(value)?,
         InlineNode::IndexTerm(value) => serde_json::to_value(value)?,
         InlineNode::Anchor(_)
-        | InlineNode::Bold(_)
+        | InlineNode::Formatted(_)
         | InlineNode::Callout(_)
         | InlineNode::CharacterReference(_)
-        | InlineNode::DoubleQuotedSpan(_)
         | InlineNode::Extension(_)
-        | InlineNode::Highlight(_)
-        | InlineNode::Italic(_)
         | InlineNode::LineBreak(_)
-        | InlineNode::Monospace(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)
-        | InlineNode::SingleQuotedSpan(_)
         | InlineNode::StandaloneCurvedApostrophe(_)
-        | InlineNode::Subscript(_)
-        | InlineNode::Superscript(_)
         | InlineNode::Symbol(_)
         | InlineNode::Verbatim(_)
         | _ => return Err("uncovered macro family".into()),

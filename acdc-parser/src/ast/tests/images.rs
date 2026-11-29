@@ -1,9 +1,9 @@
 use crate::{
-    Block, CompatibilityMode, ContentAttribute, ElementId, Image, InlineImage, InlineNode,
-    Location, Options, Source,
+    Block, CompatibilityMode, ContentAttribute, ElementId, FormatKind, Image, InlineImage,
+    InlineNode, Location, Options, Source,
     ast::{
-        BlockKind, BlockRef, BoldRef, ContentRef, ImageRef, InlineImageRef, InlineKind, InlineRef,
-        TableRef,
+        BlockKind, BlockRef, ContentRef, FormattedRef, ImageRef, InlineImageRef, InlineKind,
+        InlineRef, TableRef,
     },
     parse,
 };
@@ -19,7 +19,7 @@ fn plain(content: ContentRef<'_>) -> Result<&str, Error> {
     Ok(text.text())
 }
 
-fn bold_word(bold: BoldRef<'_>) -> Result<&str, Error> {
+fn bold_word(bold: FormattedRef<'_>) -> Result<&str, Error> {
     plain(bold.content())
 }
 
@@ -70,9 +70,10 @@ fn images_preserve_independent_content_and_identity(
         };
         assert_eq!(alt.text(), "*Bird*");
     } else {
-        let InlineKind::Bold(alt) = alt else {
+        let InlineKind::Formatted(alt) = alt else {
             return Err("expected bold alt".into());
         };
+        assert_eq!(alt.kind(), FormatKind::Bold);
         assert_eq!(bold_word(alt)?, "Bird");
     }
     assert_eq!(image.id().ok_or("missing block ID")?.as_str(), "block");

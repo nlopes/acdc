@@ -15,9 +15,71 @@ pub enum FormattingForm {
     Unconstrained,
 }
 
-/// A `Subscript` represents a subscript section of text in a document.
+/// The semantic kind of an inline formatting span.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FormatKind {
+    /// Strong text: `*text*` or `**text**`.
+    Bold,
+    /// Emphasized text: `_text_` or `__text__`.
+    Italic,
+    /// Code text: `` `text` `` or ``` ``text`` ```.
+    Monospace,
+    /// Marked text, or a generic span when it has an ID or role: `#text#` or `##text##`.
+    Highlight,
+    /// Subscript text: `~text~`.
+    Subscript,
+    /// Superscript text: `^text^`.
+    Superscript,
+    /// Text in typographic single quotation marks: `` '`text`' ``.
+    SingleQuoted,
+    /// Text in typographic double quotation marks: `` "`text`" ``.
+    DoubleQuoted,
+}
+
+impl FormatKind {
+    /// The `variant` value that native JSON uses for this kind.
+    pub(crate) const fn json_variant(self) -> &'static str {
+        match self {
+            Self::Bold => "strong",
+            Self::Italic => "emphasis",
+            Self::Monospace => "code",
+            Self::Highlight => "mark",
+            Self::Subscript => "subscript",
+            Self::Superscript => "superscript",
+            Self::SingleQuoted => "curved_apostrophe",
+            Self::DoubleQuoted => "curved_quotation",
+        }
+    }
+}
+
+/// An inline formatting span: bold, italic, monospace, highlight, subscript,
+/// superscript, or typographic quotes. [`FormatKind`] says which.
+///
+/// ```compile_fail,E0616
+/// use acdc_parser::{FormatKind, FormattingForm, Location, edit::Formatted};
+/// let mut value = Formatted::new(
+///     FormatKind::Bold,
+///     FormattingForm::Constrained,
+///     Vec::new(),
+///     Location::default(),
+/// );
+/// value.content.clear();
+/// ```
+///
+/// ```compile_fail,E0616
+/// use acdc_parser::{FormatKind, FormattingForm, Location, edit::Formatted};
+/// let mut value = Formatted::new(
+///     FormatKind::Highlight,
+///     FormattingForm::Constrained,
+///     Vec::new(),
+///     Location::default(),
+/// );
+/// value.role = Some("");
+/// ```
 #[derive(Clone, Debug, PartialEq)]
-pub struct Subscript<'a> {
+pub struct Formatted<'a> {
+    pub(crate) kind: FormatKind,
     pub(crate) role: Option<Role<'a>>,
     pub(crate) id: Option<ElementId<'a>>,
     pub(crate) form: FormattingForm,
@@ -25,34 +87,75 @@ pub struct Subscript<'a> {
     pub(crate) location: Location,
 }
 
-/// A `Superscript` represents a superscript section of text in a document.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Superscript<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) location: Location,
-}
+impl<'a> Formatted<'a> {
+    /// Construct a span from prepared inlines without parsing them.
+    #[must_use]
+    pub fn new(
+        kind: FormatKind,
+        form: FormattingForm,
+        content: Vec<InlineNode<'a>>,
+        location: Location,
+    ) -> Self {
+        Self {
+            kind,
+            role: None,
+            id: None,
+            form,
+            content,
+            location,
+        }
+    }
 
-/// A span enclosed in typographic double quotation marks.
-#[derive(Clone, Debug, PartialEq)]
-pub struct DoubleQuotedSpan<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) location: Location,
-}
+    /// Which formatting this span applies.
+    #[must_use]
+    pub fn kind(&self) -> FormatKind {
+        self.kind
+    }
 
-/// A span enclosed in typographic single quotation marks.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SingleQuotedSpan<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) location: Location,
+    /// Change the formatting, keeping content, ID, role, form, and location.
+    pub fn set_kind(&mut self, kind: FormatKind) {
+        self.kind = kind;
+    }
+
+    /// Replace prepared content without updating document registrations.
+    pub fn replace_content(&mut self, content: Vec<InlineNode<'a>>) -> Vec<InlineNode<'a>> {
+        std::mem::replace(&mut self.content, content)
+    }
+
+    /// Transfer direct inline content, leaving the span empty.
+    pub fn take_content(&mut self) -> Vec<InlineNode<'a>> {
+        std::mem::take(&mut self.content)
+    }
+
+    /// Append an already prepared inline without parsing or registration.
+    pub fn push_inline(&mut self, inline: InlineNode<'a>) {
+        self.content.push(inline);
+    }
+
+    /// Replace retained role text, distinguishing absence from an empty value.
+    pub fn replace_role(&mut self, role: Option<Role<'a>>) -> Option<Role<'a>> {
+        std::mem::replace(&mut self.role, role)
+    }
+
+    /// Replace the span's ID without updating reference catalogs.
+    pub fn set_id(&mut self, id: Option<ElementId<'a>>) {
+        self.id = id;
+    }
+
+    /// Transfer the ID, leaving the span without one.
+    pub fn take_id(&mut self) -> Option<ElementId<'a>> {
+        self.id.take()
+    }
+
+    /// Set the retained source form without changing inline content.
+    pub fn set_form(&mut self, form: FormattingForm) {
+        self.form = form;
+    }
+
+    /// Replace the span's source location, retaining separate child and ID locations.
+    pub fn set_location(&mut self, location: Location) {
+        self.location = location;
+    }
 }
 
 /// A `StandaloneCurvedApostrophe` represents a standalone curved apostrophe character.
@@ -72,58 +175,6 @@ impl StandaloneCurvedApostrophe {
     pub fn set_location(&mut self, location: Location) {
         self.location = location;
     }
-}
-
-/// A `Monospace` represents a monospace section of text in a document.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Monospace<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) location: Location,
-}
-
-/// A `Highlight` represents a highlighted section of text in a document.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{FormattingForm, Location, edit::Highlight};
-/// let mut value = Highlight::new(Vec::new(), FormattingForm::Constrained, Location::default());
-/// value.role = Some("");
-/// ```
-#[derive(Clone, Debug, PartialEq)]
-pub struct Highlight<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) location: Location,
-}
-
-/// A `Bold` represents a bold section of text in a document.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{FormattingForm, Location, edit::Bold};
-/// let mut value = Bold::new(Vec::new(), FormattingForm::Constrained, Location::default());
-/// value.content.clear();
-/// ```
-#[derive(Clone, Debug, PartialEq)]
-pub struct Bold<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) location: Location,
-}
-
-/// An `Italic` represents an italic section of text in a document.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Italic<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) location: Location,
 }
 
 /// A `LineBreak` represents a line break (inline).
@@ -443,66 +494,3 @@ impl Serialize for CalloutMarker {
         state.end()
     }
 }
-
-macro_rules! span_edits {
-    ($($name:ident),+ $(,)?) => {$(
-        impl<'a> $name<'a> {
-            /// Construct a span from prepared inlines without parsing them.
-            #[must_use]
-            pub fn new(content: Vec<InlineNode<'a>>, form: FormattingForm, location: Location) -> Self {
-                Self { role: None, id: None, form, content, location }
-            }
-
-            /// Replace prepared content without updating document registrations.
-            pub fn replace_content(&mut self, content: Vec<InlineNode<'a>>) -> Vec<InlineNode<'a>> {
-                std::mem::replace(&mut self.content, content)
-            }
-
-            /// Transfer direct inline content, leaving the span empty.
-            pub fn take_content(&mut self) -> Vec<InlineNode<'a>> {
-                std::mem::take(&mut self.content)
-            }
-
-            /// Append an already prepared inline without parsing or registration.
-            pub fn push_inline(&mut self, inline: InlineNode<'a>) {
-                self.content.push(inline);
-            }
-
-            /// Replace retained role text, distinguishing absence from an empty value.
-            pub fn replace_role(&mut self, role: Option<Role<'a>>) -> Option<Role<'a>> {
-                std::mem::replace(&mut self.role, role)
-            }
-
-            /// Replace the span's ID without updating reference catalogs.
-            pub fn set_id(&mut self, id: Option<ElementId<'a>>) {
-                self.id = id;
-            }
-
-            /// Transfer the ID, leaving the span without one.
-            pub fn take_id(&mut self) -> Option<ElementId<'a>> {
-                self.id.take()
-            }
-
-            /// Set the retained source form without changing inline content.
-            pub fn set_form(&mut self, form: FormattingForm) {
-                self.form = form;
-            }
-
-            /// Replace the span's source location, retaining separate child and ID locations.
-            pub fn set_location(&mut self, location: Location) {
-                self.location = location;
-            }
-        }
-    )+};
-}
-
-span_edits!(
-    Bold,
-    Italic,
-    Monospace,
-    Highlight,
-    Subscript,
-    Superscript,
-    DoubleQuotedSpan,
-    SingleQuotedSpan
-);

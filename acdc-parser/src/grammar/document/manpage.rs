@@ -144,20 +144,7 @@ fn extract_plain_text(nodes: &[InlineNode]) -> String {
             }
             InlineNode::Raw(text) => result.push_str(text.content),
             InlineNode::Verbatim(text) => result.push_str(text.content),
-            InlineNode::Bold(bold) => result.push_str(&extract_plain_text(&bold.content)),
-            InlineNode::Italic(italic) => result.push_str(&extract_plain_text(&italic.content)),
-            InlineNode::Monospace(mono) => result.push_str(&extract_plain_text(&mono.content)),
-            InlineNode::Highlight(highlight) => {
-                result.push_str(&extract_plain_text(&highlight.content));
-            }
-            InlineNode::Subscript(sub) => result.push_str(&extract_plain_text(&sub.content)),
-            InlineNode::Superscript(sup) => result.push_str(&extract_plain_text(&sup.content)),
-            InlineNode::DoubleQuotedSpan(quoted) => {
-                result.push_str(&extract_plain_text(&quoted.content));
-            }
-            InlineNode::SingleQuotedSpan(quoted) => {
-                result.push_str(&extract_plain_text(&quoted.content));
-            }
+            InlineNode::Formatted(span) => result.push_str(&extract_plain_text(&span.content)),
             // These nodes don't contribute plain text
             InlineNode::Autolink(_)
             | InlineNode::Button(_)

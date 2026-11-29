@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Location, Options, XrefCaptionLabel, XrefSignifier, XrefStyle,
+    CompatibilityMode, FormatKind, Location, Options, XrefCaptionLabel, XrefSignifier, XrefStyle,
     ast::{AttributeValueRef, BlockKind, BlockRef, CrossReferenceRef, InlineKind, InlineRef},
     edit::{CrossReference, InlineNode},
     parse_inline,
@@ -30,7 +30,7 @@ fn cross_reference_reads_keep_labels_and_controls_separate(
     assert!(node.target_is_local());
     assert!(matches!(
         node.text().inlines().next().ok_or("label")?.kind(),
-        InlineKind::Bold(_)
+        InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
     ));
     assert_eq!(node.xrefstyle(), XrefStyle::Short);
     assert_eq!(node.roles().iter().collect::<Vec<_>>(), ["one", "two"]);

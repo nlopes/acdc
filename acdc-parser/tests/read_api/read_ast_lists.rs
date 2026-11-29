@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CalloutMarkerKind, CompatibilityMode, ListItemCheckedStatus, Options, SafeMode,
+    CalloutMarkerKind, CompatibilityMode, FormatKind, ListItemCheckedStatus, Options, SafeMode,
     ast::{AttributeValueRef, BlockKind, ContentRef, InlineKind},
     parse, parse_file,
 };
@@ -12,7 +12,9 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
         let kind = inline.kind();
         if let InlineKind::Plain(node) = kind {
             result.push_str(node.text());
-        } else if let InlineKind::Bold(node) = kind {
+        } else if let InlineKind::Formatted(node) = kind
+            && node.kind() == FormatKind::Bold
+        {
             result.push_str(&text(node.content())?);
         } else if let InlineKind::Raw(node) = kind {
             result.push_str(node.text());

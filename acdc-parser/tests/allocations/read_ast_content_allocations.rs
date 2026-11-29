@@ -1,9 +1,9 @@
 use std::{error::Error, hint::black_box};
 
 use acdc_parser::{
-    FormattingForm, Location, Options,
+    FormatKind, FormattingForm, Location, Options,
     ast::{BlockKind, BlockRef, DocumentRef, StructuralRef},
-    edit::{Block, Bold, Document, InlineNode, Paragraph},
+    edit::{Block, Document, Formatted, InlineNode, Paragraph},
     parse,
 };
 use stats_alloc::{Region, Stats};
@@ -85,9 +85,10 @@ fn deep_inline_walk_and_skipping_do_not_recurse() -> Result<(), Box<dyn Error>> 
         .spawn(|| {
             let mut content = Vec::new();
             for _ in 0..4096 {
-                content = vec![InlineNode::Bold(Bold::new(
-                    content,
+                content = vec![InlineNode::Formatted(Formatted::new(
+                    FormatKind::Bold,
                     FormattingForm::Constrained,
+                    content,
                     Location::default(),
                 ))];
             }
@@ -108,7 +109,9 @@ fn deep_inline_walk_and_skipping_do_not_recurse() -> Result<(), Box<dyn Error>> 
             if let Block::Paragraph(mut paragraph) = block {
                 let mut pending: Vec<_> = paragraph.take_content().collect();
                 while let Some(inline) = pending.pop() {
-                    if let InlineNode::Bold(mut span) = inline {
+                    if let InlineNode::Formatted(mut span) = inline
+                        && span.kind() == FormatKind::Bold
+                    {
                         pending.extend(span.take_content());
                     }
                 }

@@ -408,14 +408,7 @@ fn display_copy<'a>(nodes: &[InlineNode<'a>]) -> Vec<InlineNode<'a>> {
                 }
                 continue;
             }
-            InlineNode::Bold(span) => span!(Bold, span),
-            InlineNode::Italic(span) => span!(Italic, span),
-            InlineNode::Monospace(span) => span!(Monospace, span),
-            InlineNode::Highlight(span) => span!(Highlight, span),
-            InlineNode::Subscript(span) => span!(Subscript, span),
-            InlineNode::Superscript(span) => span!(Superscript, span),
-            InlineNode::DoubleQuotedSpan(span) => span!(DoubleQuotedSpan, span),
-            InlineNode::SingleQuotedSpan(span) => span!(SingleQuotedSpan, span),
+            InlineNode::Formatted(span) => span!(Formatted, span),
             InlineNode::Link(node) => link!(Link, node),
             InlineNode::UrlMacro(node) => link!(UrlMacro, node),
             InlineNode::Mailto(node) => link!(Mailto, node),

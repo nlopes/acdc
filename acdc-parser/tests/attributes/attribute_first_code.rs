@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     parse,
 };
@@ -58,7 +58,7 @@ fn attribute_first_code_checks_expanded_content_and_keeps_default_order() -> Res
                 let code = paragraph
                     .content()
                     .inlines()
-                    .find(|node| matches!(node.kind(), InlineKind::Monospace(_)));
+                    .find(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Monospace));
                 let attributes_first = matches!(
                     subs,
                     "attributes,quotes" | "attributes+" | "-attributes,attributes+"
@@ -125,7 +125,9 @@ fn attribute_first_code_uses_a_later_valid_closer_with_complete_locations() -> R
                 .content()
                 .inlines()
                 .find_map(|node| {
-                    if let InlineKind::Monospace(code) = node.kind() {
+                    if let InlineKind::Formatted(code) = node.kind()
+                        && code.kind() == FormatKind::Monospace
+                    {
                         Some(code)
                     } else {
                         None
@@ -151,7 +153,7 @@ fn attribute_first_code_uses_a_later_valid_closer_with_complete_locations() -> R
             let sibling = paragraph
                 .content()
                 .inlines()
-                .find(|node| matches!(node.kind(), InlineKind::Bold(_)))
+                .find(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
                 .ok_or("missing following bold span")?;
             let span = sibling.location();
             assert_eq!(
@@ -210,7 +212,9 @@ fn attribute_first_code_preserves_passthrough_and_macro_locations() -> Result<()
                 .content()
                 .inlines()
                 .find_map(|node| {
-                    if let InlineKind::Monospace(code) = node.kind() {
+                    if let InlineKind::Formatted(code) = node.kind()
+                        && code.kind() == FormatKind::Monospace
+                    {
                         Some(code)
                     } else {
                         None

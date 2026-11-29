@@ -1,7 +1,7 @@
 use std::hint::black_box;
 
 use acdc_parser::{
-    CompatibilityMode, Location, Options, SafeMode,
+    CompatibilityMode, FormatKind, Location, Options, SafeMode,
     ast::{
         AnchorRef, AttributeValueRef, BlockKind, BlockRef, ElementIdRef, IdOrigin, InlineKind,
         SectionRef, StructuralRef,
@@ -250,7 +250,9 @@ fn inline_identity_is_separate_from_reference_targets_and_footnote_keys(
                 inline.id().map(ElementIdRef::as_str),
                 image.id().map(ElementIdRef::as_str)
             );
-        } else if let InlineKind::Bold(span) = inline.kind() {
+        } else if let InlineKind::Formatted(span) = inline.kind()
+            && span.kind() == FormatKind::Bold
+        {
             assert_eq!(
                 inline.id().map(ElementIdRef::as_str),
                 span.id().map(ElementIdRef::as_str)

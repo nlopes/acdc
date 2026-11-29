@@ -3,7 +3,7 @@
 use std::hint::black_box;
 
 use acdc_parser::{
-    self as parser, FormattingForm, Location, Options,
+    self as parser, FormatKind, FormattingForm, Location, Options,
     ast::{ContentRef, InlineKind, InlineRef},
     edit::{self, ContentAttribute, InlineNode, Plain},
 };
@@ -43,25 +43,25 @@ fn atoms_and_spans(source: &str) -> Result<Vec<InlineNode<'_>>, Error> {
         InlineNode::Anchor(edit::Anchor::new(source, loc.clone())),
         InlineNode::Callout(edit::CalloutMarker::auto(3, loc.clone())),
     ];
-    macro_rules! span {
-        ($owner:ident, $variant:ident) => {
-            for form in [FormattingForm::Constrained, FormattingForm::Unconstrained] {
-                values.push(InlineNode::$variant(edit::$owner::new(
-                    vec![plain(source)],
-                    form,
-                    loc.clone(),
-                )));
-            }
-        };
+    for kind in [
+        FormatKind::Bold,
+        FormatKind::Italic,
+        FormatKind::Monospace,
+        FormatKind::Highlight,
+        FormatKind::Subscript,
+        FormatKind::Superscript,
+        FormatKind::DoubleQuoted,
+        FormatKind::SingleQuoted,
+    ] {
+        for form in [FormattingForm::Constrained, FormattingForm::Unconstrained] {
+            values.push(InlineNode::Formatted(edit::Formatted::new(
+                kind,
+                form,
+                vec![plain(source)],
+                loc.clone(),
+            )));
+        }
     }
-    span!(Bold, Bold);
-    span!(Italic, Italic);
-    span!(Monospace, Monospace);
-    span!(Highlight, Highlight);
-    span!(Subscript, Subscript);
-    span!(Superscript, Superscript);
-    span!(DoubleQuotedSpan, DoubleQuotedSpan);
-    span!(SingleQuotedSpan, SingleQuotedSpan);
     Ok(values)
 }
 

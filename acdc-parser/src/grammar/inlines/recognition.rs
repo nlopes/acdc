@@ -4,7 +4,7 @@
 mod tests;
 
 use crate::{
-    InlineNode, Substitution,
+    FormatKind, InlineNode, Substitution,
     grammar::{
         ParserState,
         inline_boundaries::check_constrained_opening_boundary,
@@ -331,12 +331,15 @@ pub(super) fn record_url_boundary(
     // call this helper, and each nested inline parse starts with no prior node.
     let formatted = matches!(
         node,
-        InlineNode::Bold(_)
-            | InlineNode::Italic(_)
-            | InlineNode::Monospace(_)
-            | InlineNode::Highlight(_)
-            | InlineNode::Subscript(_)
-            | InlineNode::Superscript(_)
+        InlineNode::Formatted(span) if matches!(
+            span.kind,
+            FormatKind::Bold
+                | FormatKind::Italic
+                | FormatKind::Monospace
+                | FormatKind::Highlight
+                | FormatKind::Subscript
+                | FormatKind::Superscript
+        )
     ) && state
         .inline_ctx
         .substitutions

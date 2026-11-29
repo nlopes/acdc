@@ -1,7 +1,7 @@
 use acdc_parser::{
-    CompatibilityMode, Location, Options,
+    CompatibilityMode, FormatKind, Location, Options,
     ast::{AttributeValueRef, AttributesRef, BlockKind, InlineKind, LinkRef},
-    edit::{InlineMetadata, Link, Source, TokenAssignment},
+    edit::{Formatted, InlineMetadata, Link, Source, TokenAssignment},
     parse,
 };
 
@@ -227,12 +227,17 @@ fn empty_span_roles_stay_distinct_from_absence_in_asg() -> Result<(), Error> {
         FormattingForm,
         asg::{self, Profile},
         ast::ContentRef,
-        edit::{Bold, ContentAttribute, InlineNode},
+        edit::{ContentAttribute, InlineNode},
     };
 
-    let mut span = Bold::new(Vec::new(), FormattingForm::Constrained, Location::default());
+    let mut span = Formatted::new(
+        FormatKind::Bold,
+        FormattingForm::Constrained,
+        Vec::new(),
+        Location::default(),
+    );
     span.replace_role(Some(""));
-    let content = ContentAttribute::new(vec![InlineNode::Bold(span)]);
+    let content = ContentAttribute::new(vec![InlineNode::Formatted(span)]);
     let value = asg::export_inlines_with_profile(ContentRef::from(&content), Profile::Acdc)?;
     assert_eq!(
         value.pointer("/0/metadata/roles"),

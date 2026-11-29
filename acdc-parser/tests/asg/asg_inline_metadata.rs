@@ -1,9 +1,9 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    CompatibilityMode, FormattingForm, Location, Options, asg,
+    CompatibilityMode, FormatKind, FormattingForm, Location, Options, asg,
     ast::ContentRef,
-    edit::{Bold, ContentAttribute, Document, ElementId, Highlight, InlineNode, Link, Source},
+    edit::{ContentAttribute, Document, ElementId, Formatted, InlineNode, Link, Source},
     parse, parse_file, parse_inline,
 };
 use serde_json::{Value, json};
@@ -59,9 +59,14 @@ fn empty_span_roles_preserve_generic_highlights_without_inventing_controls() -> 
         (Some(" \t"), &[]),
         (Some("one one\u{a0}two"), &["one", "one\u{a0}two"]),
     ] {
-        let mut span = Highlight::new(Vec::new(), FormattingForm::Constrained, Location::default());
+        let mut span = Formatted::new(
+            FormatKind::Highlight,
+            FormattingForm::Constrained,
+            Vec::new(),
+            Location::default(),
+        );
         span.replace_role(role);
-        let content = ContentAttribute::new(vec![InlineNode::Highlight(span)]);
+        let content = ContentAttribute::new(vec![InlineNode::Formatted(span)]);
         let value = extended(&content)?;
         assert_eq!(
             value.pointer("/0/variant"),
@@ -86,13 +91,14 @@ fn empty_span_roles_preserve_generic_highlights_without_inventing_controls() -> 
             role.is_some()
         );
     }
-    let mut span = Bold::new(
-        Vec::new(),
+    let mut span = Formatted::new(
+        FormatKind::Bold,
         FormattingForm::Unconstrained,
+        Vec::new(),
         Location::default(),
     );
     span.set_id(Some(ElementId::new("", Location::default())));
-    let value = extended(&ContentAttribute::new(vec![InlineNode::Bold(span)]))?;
+    let value = extended(&ContentAttribute::new(vec![InlineNode::Formatted(span)]))?;
     assert_eq!(value.pointer("/0/id"), Some(&json!("")));
     assert_eq!(value.pointer("/0/form"), Some(&json!("unconstrained")));
     Ok(())

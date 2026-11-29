@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Location, Options, SafeMode, StemNotation,
+    CompatibilityMode, FormatKind, Location, Options, SafeMode, StemNotation,
     ast::{
         BlockKind, ButtonRef, ContentRef, DocumentRef, InlineKind, KeyboardShortcutRef,
         MenuPathRef, StemRef,
@@ -18,9 +18,13 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
         .map(|inline| {
             if let InlineKind::Plain(node) = inline.kind() {
                 Ok(node.text().to_owned())
-            } else if let InlineKind::Bold(node) = inline.kind() {
+            } else if let InlineKind::Formatted(node) = inline.kind()
+                && node.kind() == FormatKind::Bold
+            {
                 text(node.content())
-            } else if let InlineKind::Italic(node) = inline.kind() {
+            } else if let InlineKind::Formatted(node) = inline.kind()
+                && node.kind() == FormatKind::Italic
+            {
                 text(node.content())
             } else {
                 Err("expected text or formatting".into())
@@ -56,7 +60,9 @@ fn ui_reads_preserve_structured_labels_and_source_ranges(
             shared(button);
             assert_eq!(text(button.label())?, "Save");
             let label = button.label().inlines().next().ok_or("label")?;
-            assert!(matches!(label.kind(), InlineKind::Bold(_)));
+            assert!(
+                matches!(label.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)
+            );
             assert_eq!(
                 source.get(label.location().absolute_start()..=label.location().absolute_end()),
                 Some("*Save*")
@@ -82,7 +88,7 @@ fn ui_reads_preserve_structured_labels_and_source_ranges(
                     .next()
                     .ok_or("key text")?
                     .kind(),
-                InlineKind::Bold(_)
+                InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
             ));
             families += 1;
         } else if let InlineKind::MenuPath(menu) = inline.kind() {
@@ -90,7 +96,7 @@ fn ui_reads_preserve_structured_labels_and_source_ranges(
             assert_eq!(text(menu.target())?, "File");
             assert!(matches!(
                 menu.target().inlines().next().ok_or("target")?.kind(),
-                InlineKind::Bold(_)
+                InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
             ));
             assert_eq!(
                 menu.items().map(text).collect::<Result<Vec<_>, _>>()?,
@@ -103,7 +109,9 @@ fn ui_reads_preserve_structured_labels_and_source_ranges(
                 .inlines()
                 .next()
                 .ok_or("item text")?;
-            assert!(matches!(first.kind(), InlineKind::Italic(_)));
+            assert!(
+                matches!(first.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Italic)
+            );
             assert_eq!(
                 source.get(first.location().absolute_start()..=first.location().absolute_end()),
                 Some("_Open_")

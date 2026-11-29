@@ -7,9 +7,9 @@ mod tests;
 
 use crate::{
     AttributeName, AttributeValue, Block, ColumnFormat, ColumnStyle, ColumnWidth,
-    DocumentAttribute, DocumentAttributeAssignment, Error, HorizontalAlignment, InlineNode,
-    Location, Paragraph, TableCell, TablePresentation, TableRow, Verbatim, VerticalAlignment,
-    Warning, WarningKind,
+    DocumentAttribute, DocumentAttributeAssignment, Error, FormatKind, HorizontalAlignment,
+    InlineNode, Location, Paragraph, TableCell, TablePresentation, TableRow, Verbatim,
+    VerticalAlignment, Warning, WarningKind,
     blocks::table::{CellSpecifier, MAX_TABLE_COLUMNS},
     grammar::{
         ParserState,
@@ -654,9 +654,14 @@ impl<'a> PreparedTableCellParagraph<'a> {
 fn simple_cell_nodes(nodes: &[InlineNode<'_>]) -> bool {
     nodes.iter().all(|node| match node {
         InlineNode::Plain(_) => true,
-        InlineNode::Bold(text) => text.id.is_none() && simple_cell_nodes(&text.content),
-        InlineNode::Italic(text) => text.id.is_none() && simple_cell_nodes(&text.content),
-        InlineNode::Monospace(text) => text.id.is_none() && simple_cell_nodes(&text.content),
+        InlineNode::Formatted(text)
+            if matches!(
+                text.kind,
+                FormatKind::Bold | FormatKind::Italic | FormatKind::Monospace
+            ) =>
+        {
+            text.id.is_none() && simple_cell_nodes(&text.content)
+        }
         InlineNode::Autolink(_)
         | InlineNode::Button(_)
         | InlineNode::CrossReference(_)
@@ -676,11 +681,7 @@ fn simple_cell_nodes(nodes: &[InlineNode<'_>]) -> bool {
         | InlineNode::CharacterReference(_)
         | InlineNode::Raw(_)
         | InlineNode::Verbatim(_)
-        | InlineNode::Highlight(_)
-        | InlineNode::Subscript(_)
-        | InlineNode::Superscript(_)
-        | InlineNode::DoubleQuotedSpan(_)
-        | InlineNode::SingleQuotedSpan(_)
+        | InlineNode::Formatted(_)
         | InlineNode::StandaloneCurvedApostrophe(_)
         | InlineNode::LineBreak(_)
         | InlineNode::Anchor(_)

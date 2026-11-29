@@ -1,7 +1,7 @@
 use std::hint::black_box;
 
 use acdc_parser::{
-    Options, SafeMode,
+    FormatKind, Options, SafeMode,
     ast::{ContentRef, DocumentRef, InlineKind, ReferenceTargetRef, ReferencesRef, TocEntryRef},
     edit::{ContentAttribute, Document, ReferenceTarget},
     parse, parse_file,
@@ -18,7 +18,9 @@ fn text(content: ContentRef<'_>) -> String {
         .map(|inline| {
             if let InlineKind::Plain(node) = inline.kind() {
                 node.text().to_string()
-            } else if let InlineKind::Bold(node) = inline.kind() {
+            } else if let InlineKind::Formatted(node) = inline.kind()
+                && node.kind() == FormatKind::Bold
+            {
                 text(node.content())
             } else {
                 String::new()

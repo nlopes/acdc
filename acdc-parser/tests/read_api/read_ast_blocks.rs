@@ -1,5 +1,5 @@
 use acdc_parser::{
-    AdmonitionVariant, CompatibilityMode, Location, Options, SafeMode, StemNotation,
+    AdmonitionVariant, CompatibilityMode, FormatKind, Location, Options, SafeMode, StemNotation,
     ast::{
         AdmonitionRef, AttributeValueRef, BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind,
         QuoteRef, StructuralRef, TocEntryRef,
@@ -95,7 +95,9 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
             output.push_str(node.text());
         } else if let InlineKind::Raw(node) = kind {
             output.push_str(node.text());
-        } else if let InlineKind::Bold(node) = kind {
+        } else if let InlineKind::Formatted(node) = kind
+            && node.kind() == FormatKind::Bold
+        {
             output.push_str(&text(node.content())?);
         } else {
             return Err("unexpected inline kind in test content".into());
@@ -247,7 +249,7 @@ fn reads_preserve_mode_policy_and_explicit_body_substitutions(
     let kind = title.inlines().next().ok_or("title inline")?.kind();
     match mode {
         CompatibilityMode::Asciidoctor => {
-            assert!(matches!(kind, InlineKind::Bold(_)));
+            assert!(matches!(kind, InlineKind::Formatted(span) if span.kind() == FormatKind::Bold));
             assert_eq!(text(title)?, "Title");
         }
         CompatibilityMode::Draft => {
@@ -256,12 +258,9 @@ fn reads_preserve_mode_policy_and_explicit_body_substitutions(
         }
         _ => return Err("unsupported compatibility mode".into()),
     }
-    assert!(
-        listing
-            .content()
-            .inlines()
-            .any(|n| matches!(n.kind(), InlineKind::Bold(_)))
-    );
+    assert!(listing.content().inlines().any(
+        |n| matches!(n.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)
+    ));
     assert_eq!(listing.source_text(), Some("*Formatted*\n"));
     let BlockKind::DelimitedVerse(verse) = blocks.next().ok_or("verse")?.kind() else {
         return Err("verse".into());

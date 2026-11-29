@@ -66,14 +66,7 @@ fn text(node: InlineRef<'_>) -> Option<&str> {
         InlineKind::Verbatim(node) => Some(node.text()),
         InlineKind::Plain(node) => Some(node.text()),
         InlineKind::Raw(node) => Some(node.text()),
-        InlineKind::Bold(_)
-        | InlineKind::Italic(_)
-        | InlineKind::Monospace(_)
-        | InlineKind::Highlight(_)
-        | InlineKind::Subscript(_)
-        | InlineKind::Superscript(_)
-        | InlineKind::DoubleQuotedSpan(_)
-        | InlineKind::SingleQuotedSpan(_)
+        InlineKind::Formatted(_)
         | InlineKind::StandaloneCurvedApostrophe(_)
         | InlineKind::CharacterReference(_)
         | InlineKind::Symbol(_)
@@ -396,15 +389,16 @@ mod tests {
             let parsed = parse_inline("*bold*", &options)?;
             let parsed_inlines =
                 acdc_parser::edit::ContentAttribute::from(parsed.content()).into_inlines();
-            let [InlineNode::Bold(span)] = parsed_inlines.as_slice() else {
+            let [InlineNode::Formatted(span)] = parsed_inlines.as_slice() else {
                 return Err("expected one formatting span".into());
             };
             let mut span = span.clone();
-            let mut location = Location::from(acdc_parser::ast::BoldRef::from(&span).location());
+            let mut location =
+                Location::from(acdc_parser::ast::FormattedRef::from(&span).location());
             location.start.file = Some(vec!["selected.adoc".into()].into());
             location.end.file = Some(vec!["selected.adoc".into()].into());
             span.set_location(location);
-            let original = InlineNode::Bold(span);
+            let original = InlineNode::Formatted(span);
             let inlines = [
                 InlineNode::Verbatim(Verbatim::new("\t", Location::default())),
                 original.clone(),
@@ -419,7 +413,7 @@ mod tests {
             let [
                 InlineKind::Verbatim(first),
                 InlineKind::Verbatim(prefix),
-                InlineKind::Bold(span),
+                InlineKind::Formatted(span),
                 InlineKind::Verbatim(tail),
             ] = kinds.as_slice()
             else {

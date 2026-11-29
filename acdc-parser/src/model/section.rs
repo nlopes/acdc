@@ -1085,20 +1085,7 @@ impl<'a> Section<'a> {
                 InlineNode::Plain(text) => append(text.content),
                 InlineNode::Raw(text) => append(text.content),
                 InlineNode::Verbatim(text) => append(text.content),
-                InlineNode::Bold(text) => Self::append_id_from_inlines(&text.content, append),
-                InlineNode::Italic(text) => Self::append_id_from_inlines(&text.content, append),
-                InlineNode::Monospace(text) => Self::append_id_from_inlines(&text.content, append),
-                InlineNode::Highlight(text) => Self::append_id_from_inlines(&text.content, append),
-                InlineNode::Subscript(text) => Self::append_id_from_inlines(&text.content, append),
-                InlineNode::Superscript(text) => {
-                    Self::append_id_from_inlines(&text.content, append);
-                }
-                InlineNode::DoubleQuotedSpan(text) => {
-                    Self::append_id_from_inlines(&text.content, append);
-                }
-                InlineNode::SingleQuotedSpan(text) => {
-                    Self::append_id_from_inlines(&text.content, append);
-                }
+                InlineNode::Formatted(text) => Self::append_id_from_inlines(&text.content, append),
                 InlineNode::Symbol(symbol) => append(symbol.kind.text()),
                 InlineNode::StandaloneCurvedApostrophe(_) => append("'"),
                 InlineNode::LineBreak(_) => append(" "),
