@@ -30,6 +30,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   generic, such as `xterm-256color`.
 - `highlight-style` chooses the code theme, as in HTML. A light and dark pair,
   such as `github-light,github-dark`, uses the side for the terminal's background.
+- Applications can register this converter by its backend names and variants.
+- Extensions can add text postprocessors for each document's output, including
+  output sent to a pager.
+- Extension-generated caption and title links keep their formatting and follow
+  final captions and renamed targets.
 
 ### Changed
 
@@ -48,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after a literal backslash stays plain. A line over 16 KiB anywhere in the
   block disables highlighting for the whole block and emits a warning.
 - With the `highlighting` feature, a `#` root prompt gets the `$` prompt color, not the comment color.
+- Highlighted text with an `underline` or `line-through` role is underlined or
+  struck through even with other roles, such as `[red underline]#text#`.
 
 ## [0.2.0] - 2026-11-28
 

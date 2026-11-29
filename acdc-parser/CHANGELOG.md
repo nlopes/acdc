@@ -11,9 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Read parsed trees through `ParseResult::document()` and typed `ast::*Ref`
   handles, not public fields. Match `BlockKind` and `InlineKind`. Read content
-  with `ContentRef::from(&content)` or `title.content()`. Edit owned values
-  with constructors and checked setters. See "Migrating from 0.11" in the
-  README.
+  with `ContentRef::from(&content)`. Edit owned values with constructors and
+  checked setters. See "Migrating from 0.11" in the README.
 - Many public types, methods and enum variants are renamed. For example,
   `TableColumn` is now `TableCell`. The README migration table lists every
   rename.
@@ -43,6 +42,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native JSON changes shape. Content fields are inline arrays, and attribute
   presence and unsets are `true` and `false`. See the README's native JSON
   migration.
+- Owned tree types moved from the crate root to `acdc_parser::edit`. Shared
+  values, such as `Location` and the enums that `ast` reads, stay at the root.
+  `Block` and `InlineNode` have the same variants as `BlockKind` and
+  `InlineKind`, so each delimited kind is its own variant, such as
+  `Block::DelimitedListing`. Native JSON is unchanged.
+- The eight formatting span types are one `edit::Formatted` type. Branch on its
+  `FormatKind`. Read span roles as tokens with `FormattedRef::roles()`.
+- Owned inline content is one `edit::Content` type. It replaces `Title`,
+  `Subtitle`, `Attribution`, `CiteTitle` and `Vec<InlineNode>` fields. Optional
+  content is `Option<Content>`, so absent stays distinct from empty. The `Role`
+  and `AttributeName` aliases are removed.
+- Owned text is `Cow<str>`, so an edited document can hold text built after
+  parsing, such as `format!` output. Constructors and setters take
+  `impl Into<Cow<str>>`. Optional text has `set_*` and `take_*` pairs, such as
+  `set_role()` and `take_role()`. Build a name source with `Source::name()`,
+  and change a block style with `BlockMetadata::set_style()`. The reference
+  catalog uses `Cow<str>` keys.
 
 ### Added
 
@@ -67,6 +83,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `WarningKind::HeaderOnlyAttribute` warning. Asciidoctor doesn't warn.
 - `SectionRef::effective_id()` and `DiscreteHeadingRef::effective_id()` return
   a heading's ID, or `None` when it has none.
+- Applications can register extensions with `extensions::Registry`: block and
+  inline macros, styles for listing and literal blocks, include processors,
+  cross-reference rewrites, source-line edits and tree processors. Each
+  document gets fresh processor state. Call `ExtensionParseResult::finish()`
+  before conversion or checked ASG export. Parsing without extensions is
+  unchanged.
+- Block macros run as their blocks commit, so attribute changes they make
+  apply to later conditionals, includes and substitutions. They follow
+  Asciidoctor's line rules. In unsafe mode, they can read relative local
+  targets through the include loader, within the include byte limit.
+  Asciidoctor 2.0.26 buffers compound bodies before it runs their macros.
+- Tree processors query the document through typed views and stable target
+  handles, and edit it with `BlockBuilder` and `InlineSpec`. Edits repair
+  references, the TOC, footnotes and captions. `DocumentEditor::capture()` and
+  `DisplayIntent` build caption and title links that follow renamed targets.
+  Unlike Asciidoctor extensions, later attribute edits don't refresh captured
+  titles.
+- If recovery would drop content in which an extension already ran, parsing
+  fails with a located extension error instead.
 
 ### Changed
 
@@ -89,8 +124,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TableCellRef::footnotes()` for a cell's.
 - References to the document use the `reftext` in effect at their position.
   Read it with `CrossReferenceRef::document_reftext()`.
-- Parsing is faster for includes, documents with many warnings, inline
-  formatting and repeated table cells.
+- Parsing is faster for includes, nested blocks, author headers, documents
+  with many warnings, inline formatting and repeated table cells. Includes and
+  short `lines=` and `tag=` selections allocate less.
 
 ### Deprecated
 
@@ -119,7 +155,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   widths above 4,294,967,295 warn and use width 1.
 - Keyboard macros with deeply nested brackets no longer overflow the stack.
 - Source locations and warnings now point at the authored source, including
-  includes, table cells and callout markers.
+  includes, table cells and callout markers. Nested list IDs set with
+  `[id=...]` keep their locations inside compound blocks.
 - The warning for an anchor ID with whitespace, such as `[[not an anchor]]`,
   now points at the ID inside delimited blocks and AsciiDoc table cells.
 - Roles split only on spaces, tabs and line breaks, as in Asciidoctor. Other
@@ -127,6 +164,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   applies to passthroughs such as `[red underline]++text++`. acdc trims
   surrounding whitespace on bare inline roles and trailing whitespace on
   unquoted `role=` values, where Asciidoctor preserves no-break spaces.
+- Adjacent matching table delimiters produce an empty table without a warning,
+  as in Asciidoctor.
 - An escaped `endif` directive, such as `\endif::[]`, now stays as text
   without its backslash, as in Asciidoctor.
 - `SectionRef` handles can be compared and hashed by node identity, including

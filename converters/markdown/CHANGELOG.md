@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Applications can register this converter by its backend names and variants.
+- Extensions can add text postprocessors. Target one variant with
+  `BackendTarget::variant("markdown", "commonmark")` or
+  `BackendTarget::variant("markdown", "gfm")`.
+- Extension-generated caption and title links keep their formatting and follow
+  final captions and renamed targets.
+
+### Changed
+
+- Roles on formatted text are written to `class` with single spaces, so
+  `[one  two]#text#` renders `class="one two"`.
+
 ### Fixed
 
 - With `sectids` unset, headings without an explicit ID have no anchor, and
