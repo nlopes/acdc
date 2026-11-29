@@ -36,6 +36,7 @@ macro_rules! trials {
 
 mod attribute_value_text;
 mod conditional_allocations;
+mod include_allocations;
 mod no_leak;
 mod owned_atom_edits;
 mod owned_catalog_edits;
@@ -66,6 +67,7 @@ fn main() -> ExitCode {
     let trials = [
         attribute_value_text::trials(),
         conditional_allocations::trials(),
+        include_allocations::trials(),
         no_leak::trials(),
         owned_atom_edits::trials(),
         owned_catalog_edits::trials(),

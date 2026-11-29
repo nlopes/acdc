@@ -1,24 +1,28 @@
 //! Allocation budgets for ordinary parsing of unchanged selected includes.
-//! Keep one test: the allocator region measures the entire process.
 
-use std::{alloc::System, fmt::Write as _, hint::black_box, process::Command};
+use std::{fmt::Write as _, hint::black_box, process::Command};
 
 use acdc_parser::{CompatibilityMode, IncludeLoader, Options, SafeMode, parse_file};
-use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
+use stats_alloc::Region;
 
-#[global_allocator]
-static GLOBAL: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
+use super::ALLOCATOR;
 
-#[test]
 fn unchanged_selected_include_allocation_budgets() -> Result<(), Box<dyn std::error::Error>> {
+    // Pin time in a child process so timestamp-cache refreshes cannot enter
+    // the measured region, without changing this process's environment.
     if std::env::var("SOURCE_DATE_EPOCH").as_deref() != Ok("0") {
-        let status = Command::new(std::env::current_exe()?)
-            .arg("--exact")
-            .arg("unchanged_selected_include_allocation_budgets")
-            .arg("--nocapture")
+        let name = format!(
+            "{}::unchanged_selected_include_allocation_budgets",
+            crate::module_name(module_path!())
+        );
+        let output = Command::new(std::env::current_exe()?)
+            .args(["--exact", &name, "--nocapture"])
             .env("SOURCE_DATE_EPOCH", "0")
-            .status()?;
-        assert!(status.success());
+            .output()?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{stdout}");
+        // A filter that matches nothing also exits successfully.
+        assert!(stdout.contains("1 passed"), "child ran no test:\n{stdout}");
         return Ok(());
     }
 
@@ -44,7 +48,7 @@ fn unchanged_selected_include_allocation_budgets() -> Result<(), Box<dyn std::er
                 }
                 std::fs::write(&path, source)?;
                 let _ = black_box(parse_file(&path, &options)?);
-                let region = Region::new(GLOBAL);
+                let region = Region::new(ALLOCATOR);
                 let parsed = parse_file(&path, &options)?;
                 let stats = region.change();
                 assert!(
@@ -57,4 +61,10 @@ fn unchanged_selected_include_allocation_budgets() -> Result<(), Box<dyn std::er
         }
     }
     Ok(())
+}
+
+pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
+    trials! {
+        tests: [unchanged_selected_include_allocation_budgets],
+    }
 }
