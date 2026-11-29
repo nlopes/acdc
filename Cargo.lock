@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "acdc-cli"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "acdc-converters-core",
  "acdc-converters-html",
@@ -187,7 +187,7 @@ dependencies = [
 
 [[package]]
 name = "acdc-lsp"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "acdc-converters-core",
  "acdc-converters-html",
@@ -210,7 +210,7 @@ dependencies = [
 
 [[package]]
 name = "acdc-mcp"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "acdc-parser",
  "base64 0.23.1",

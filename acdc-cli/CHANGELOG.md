@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-11-29
+
 ### Changed
 
 - Linux binaries need glibc 2.28 or later, instead of 2.35. They now run on
@@ -370,7 +372,8 @@ This is tagged but unreleased in crates.io for now.
 [#329]: https://github.com/nlopes/acdc/issues/329
 [#330]: https://github.com/nlopes/acdc/issues/330
 
-[Unreleased]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.4.1...HEAD
+[Unreleased]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.4.2...HEAD
+[0.4.2]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.4.1...acdc-cli-v0.4.2
 [0.4.1]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.4.0...acdc-cli-v0.4.1
 [0.4.0]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.3.0...acdc-cli-v0.4.0
 [0.3.0]: https://github.com/nlopes/acdc/compare/acdc-cli-v0.2.0...acdc-cli-v0.3.0
