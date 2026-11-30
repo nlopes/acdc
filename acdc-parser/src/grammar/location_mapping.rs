@@ -1183,7 +1183,7 @@ mod tests {
                     None
                 }
             })
-            .flat_map(|content| content.as_inlines().iter())
+            .flat_map(|content| content.inlines().iter())
             .find_map(|node| {
                 if let InlineNode::Image(image) = node {
                     Some(image)
@@ -1217,13 +1217,13 @@ mod tests {
 
         let first = para
             .content
-            .as_inlines()
+            .inlines()
             .first()
             .ok_or("missing first inline")?
             .location();
         let second = para
             .content
-            .as_inlines()
+            .inlines()
             .get(1)
             .ok_or("missing second inline")?
             .location();
@@ -1277,7 +1277,7 @@ mod tests {
                 else {
                     return Err("expected a paragraph".into());
                 };
-                let Some(InlineNode::Plain(plain)) = paragraph.content.as_inlines().last() else {
+                let Some(InlineNode::Plain(plain)) = paragraph.content.inlines().last() else {
                     return Err("expected trailing text".into());
                 };
                 assert_eq!(plain.content, character);

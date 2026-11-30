@@ -7,8 +7,9 @@ use super::InlineNode;
 /// The counterpart of [`crate::ast::ContentRef`]. Optional content uses
 /// `Option<Content>`: `None` is absent, while an empty `Some` remains present.
 /// Constructors and setters accept `impl Into<Content>`, so a `Vec<InlineNode>`
-/// converts directly. Use [`Self::into_inlines`] to transfer prepared nodes, or
-/// `Content::from(content_ref)` to copy selected content.
+/// converts directly. Read the nodes with [`Self::inlines`] and edit them in
+/// place with [`Self::inlines_mut`]. Use [`Self::into_inlines`] to transfer
+/// prepared nodes, or `Content::from(content_ref)` to copy selected content.
 ///
 /// ```
 /// use acdc_parser::{Options, ast::ContentRef, parse_inline, edit::Content};
@@ -16,6 +17,29 @@ use super::InlineNode;
 /// let copied = Content::from(parsed.content());
 /// assert_eq!(ContentRef::from(&copied), parsed.content());
 /// # Ok::<(), acdc_parser::Error>(())
+/// ```
+///
+/// ```
+/// use acdc_parser::{
+///     Location, Options,
+///     ast::{BlockKind, BlockRef, DocumentRef},
+///     edit::{Block, Document, InlineNode, Plain},
+///     parse,
+/// };
+/// let parsed = parse("First paragraph.", &Options::default())?;
+/// let mut edited = Document::from(parsed.document());
+/// if let Some(Block::Paragraph(paragraph)) = edited.blocks_mut().first_mut() {
+///     paragraph
+///         .content_mut()
+///         .inlines_mut()
+///         .push(InlineNode::Plain(Plain::new(" Edited.", Location::default())));
+/// }
+/// let read = DocumentRef::from(&edited);
+/// let Some(BlockKind::Paragraph(paragraph)) = read.blocks().next().map(BlockRef::kind) else {
+///     return Err("expected a paragraph".into());
+/// };
+/// assert_eq!(paragraph.content().inlines().count(), 2);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// ```compile_fail,E0308
@@ -65,11 +89,14 @@ impl<'a> Content<'a> {
         self.0.len()
     }
 
-    pub(crate) fn as_inlines(&self) -> &[InlineNode<'a>] {
+    /// Direct inline nodes in content order.
+    #[must_use]
+    pub fn inlines(&self) -> &[InlineNode<'a>] {
         &self.0
     }
 
-    pub(crate) fn inlines_mut(&mut self) -> &mut Vec<InlineNode<'a>> {
+    /// Edit the direct inline nodes in place.
+    pub fn inlines_mut(&mut self) -> &mut Vec<InlineNode<'a>> {
         &mut self.0
     }
 

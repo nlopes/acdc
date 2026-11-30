@@ -74,7 +74,7 @@ fn basic_tables_preserve_sections_cells_and_formatting() -> Result<(), Error> {
 
 fn with_table(table: Table<'_>) -> Document<'_> {
     let mut document = Document::default();
-    document.push_block(Block::DelimitedTable(table));
+    document.blocks_mut().push(Block::DelimitedTable(table));
     document
 }
 
@@ -160,7 +160,9 @@ fn table_decoration_keeps_source_defaults_after_prepared_metadata_edits() -> Res
         }
         block.set_metadata(metadata)?;
         let mut document = Document::default();
-        document.push_block(Block::DelimitedTable(block.clone()));
+        document
+            .blocks_mut()
+            .push(Block::DelimitedTable(block.clone()));
         let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
         assert_eq!(
             value.pointer("/blocks/0/presentation/frame"),

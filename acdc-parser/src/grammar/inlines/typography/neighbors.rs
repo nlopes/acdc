@@ -10,7 +10,7 @@ pub(super) fn needs_resolution(node: &InlineNode<'_>, ordinary: bool) -> bool {
         return raw.subs.contains(&Substitution::Replacements) && needs_context(&raw.content);
     }
     if let InlineNode::IndexTerm(term) = node {
-        return matches!(&term.kind, IndexTermKind::Flow(nodes) if nodes.as_inlines().iter().any(|node| needs_resolution(node, ordinary)));
+        return matches!(&term.kind, IndexTermKind::Flow(nodes) if nodes.inlines().iter().any(|node| needs_resolution(node, ordinary)));
     }
     false
 }
@@ -23,7 +23,7 @@ pub(super) fn needs_word_context(node: &InlineNode<'_>) -> bool {
         return raw.subs.contains(&Substitution::Replacements) && needs_context(&raw.content);
     }
     if let InlineNode::IndexTerm(term) = node {
-        return matches!(&term.kind, IndexTermKind::Flow(nodes) if nodes.as_inlines().iter().any(needs_word_context));
+        return matches!(&term.kind, IndexTermKind::Flow(nodes) if nodes.inlines().iter().any(needs_word_context));
     }
     false
 }
@@ -93,7 +93,7 @@ fn edge(node: &InlineNode<'_>, first: bool, state: &ParserState<'_>) -> Edge {
             let IndexTermKind::Flow(nodes) = &term.kind else {
                 return Edge::Transparent;
             };
-            let mut nodes = nodes.as_inlines().iter();
+            let mut nodes = nodes.inlines().iter();
             while let Some(node) = if first {
                 nodes.next()
             } else {

@@ -316,11 +316,10 @@ fn attribute_only_preambles_remain_unwrapped_after_owner_edits() -> Result<(), E
     rebuilt.set_title(header.take_title());
     document.set_header(Some(rebuilt));
     document.set_attributes(parsed_document.take_attributes());
-    document.set_blocks(
-        parsed_document
-            .take_blocks()
-            .filter(|block| !matches!(block, Block::Paragraph(_))),
-    );
+    *document.blocks_mut() = std::mem::take(parsed_document.blocks_mut())
+        .into_iter()
+        .filter(|block| !matches!(block, Block::Paragraph(_)))
+        .collect();
     let read = DocumentRef::from(&document);
     let mut owner = ConstructedTrace::default();
     let mut typed = TypedTrace::default();

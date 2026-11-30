@@ -88,8 +88,8 @@ fn span_content_transfers_keep_buffers_and_original_source_lifetimes() {
                 initial,
                 Location::default(),
             );
-            let old = span.replace_content(new);
-            let transferred = span.take_content();
+            let old = std::mem::replace(span.content_mut(), new.into());
+            let transferred = std::mem::take(span.content_mut());
             assert!(FormattedRef::from(&span).content().is_empty());
             (old.into_inlines(), transferred.into_inlines())
         };
@@ -173,8 +173,8 @@ fn span_copy_edits_do_not_change_original_children_identity_or_form() -> Result<
         copy.set_form(FormattingForm::Unconstrained);
         copy.set_role("copy");
         copy.take_id();
-        copy.take_content();
-        copy.push_inline(plain("copy"));
+        std::mem::take(copy.content_mut());
+        copy.content_mut().inlines_mut().push(plain("copy"));
         assert_eq!(text(FormattedRef::from(&original).content())?, "original");
         assert_eq!(
             FormattedRef::from(&original)

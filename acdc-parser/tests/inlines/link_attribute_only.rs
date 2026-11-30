@@ -34,7 +34,7 @@ fn attribute_only_link_role_is_not_display_text() -> TestResult {
             .to_string(),
         "https://example.com"
     );
-    assert!(link.clone().take_text().is_empty());
+    assert!(link.text().clone().is_empty());
     assert_eq!(link.clone_attributes().iter().count(), 0);
     assert_eq!(
         link.clone_metadata()
@@ -64,7 +64,7 @@ fn attribute_only_url_role_is_not_display_text() -> TestResult {
             .to_string(),
         "https://example.com"
     );
-    assert!(url.clone().take_text().is_empty());
+    assert!(url.text().clone().is_empty());
     assert_eq!(url.clone_attributes().iter().count(), 0);
     assert_eq!(
         url.clone_metadata().roles.into_tokens().unwrap_or_default(),
@@ -91,7 +91,7 @@ fn attribute_like_mailto_content_remains_display_text() -> TestResult {
             .to_string(),
         "mailto:joe@example.com"
     );
-    assert_plain_text(&mailto.clone().take_text().into_inlines(), "role=include")?;
+    assert_plain_text(mailto.text().inlines(), "role=include")?;
     assert!(mailto.clone_attributes().is_empty());
 
     Ok(())
@@ -111,7 +111,7 @@ fn quoted_named_attribute_syntax_remains_link_text() -> TestResult {
         ));
     };
 
-    assert_plain_text(&link.clone().take_text().into_inlines(), "role=include")?;
+    assert_plain_text(link.text().inlines(), "role=include")?;
     assert!(link.clone_attributes().is_empty());
 
     Ok(())
@@ -131,10 +131,7 @@ fn positional_value_without_named_attribute_remains_link_text() -> TestResult {
         ));
     };
 
-    assert_plain_text(
-        &link.clone().take_text().into_inlines(),
-        "Example,positional-id",
-    )?;
+    assert_plain_text(link.text().inlines(), "Example,positional-id")?;
     assert!(link.clone_attributes().is_empty());
 
     Ok(())
@@ -160,7 +157,7 @@ fn link_with_text_and_attributes_parses_both() -> TestResult {
             .to_string(),
         "https://example.com"
     );
-    assert_plain_text(&link.clone().take_text().into_inlines(), "Example")?;
+    assert_plain_text(link.text().inlines(), "Example")?;
     assert_eq!(link.clone_attributes().iter().count(), 1);
     assert_eq!(
         link.clone_metadata()
@@ -197,7 +194,7 @@ fn url_with_text_and_attributes_parses_both() -> TestResult {
             .to_string(),
         "https://example.com"
     );
-    assert_plain_text(&url.clone().take_text().into_inlines(), "Example")?;
+    assert_plain_text(url.text().inlines(), "Example")?;
     assert_eq!(url.clone_attributes().iter().count(), 1);
     assert_eq!(
         url.clone_metadata().roles.into_tokens().unwrap_or_default(),
@@ -231,7 +228,7 @@ fn mailto_with_text_and_attributes_parses_both() -> TestResult {
             .to_string(),
         "mailto:joe@example.com"
     );
-    assert_plain_text(&mailto.clone().take_text().into_inlines(), "Joe")?;
+    assert_plain_text(mailto.text().inlines(), "Joe")?;
     assert_eq!(mailto.clone_attributes().iter().count(), 0);
     assert_eq!(
         mailto

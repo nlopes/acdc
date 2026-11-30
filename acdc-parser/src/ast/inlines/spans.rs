@@ -15,7 +15,7 @@ impl<'doc> FormattedRef<'doc> {
     /// Read this span's direct inline content.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {
-        ContentRef::new(self.node.content.as_inlines())
+        ContentRef::new(self.node.content.inlines())
     }
 
     /// Whether the source used constrained or unconstrained formatting.

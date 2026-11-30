@@ -118,7 +118,7 @@ fn prepared_ids_select_one_registration_without_inventing_source_spans() -> Resu
         let mut paragraph = Paragraph::new(Vec::new(), Location::default());
         paragraph.set_metadata(metadata)?;
         let mut document = Document::default();
-        document.push_block(Block::Paragraph(paragraph));
+        document.blocks_mut().push(Block::Paragraph(paragraph));
         let selected = explicit.unwrap_or("second");
         let before = serde_json::to_value(DocumentRef::from(&document))?;
         assert_eq!(

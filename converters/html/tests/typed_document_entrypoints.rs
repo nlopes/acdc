@@ -24,10 +24,12 @@ fn parsed_and_constructed_documents_share_conversion_entrypoints()
     )?;
     let parsed = parse("Hello.", converter.parser_options())?;
     let mut constructed = Document::default();
-    constructed.push_block(Block::Paragraph(Paragraph::new(
-        vec![InlineNode::Plain(Plain::new("Hello.", Location::default()))],
-        Location::default(),
-    )));
+    constructed
+        .blocks_mut()
+        .push(Block::Paragraph(Paragraph::new(
+            vec![InlineNode::Plain(Plain::new("Hello.", Location::default()))],
+            Location::default(),
+        )));
     let options = RenderOptions {
         embedded: true,
         ..RenderOptions::default()
@@ -62,18 +64,17 @@ fn edited_documents_render_generated_text() -> Result<(), Box<dyn std::error::Er
     )?;
     let parsed = parse("First paragraph.", converter.parser_options())?;
     let mut edited = Document::from(parsed.document());
-    let mut blocks: Vec<_> = edited.take_blocks().collect();
+    let blocks = edited.blocks_mut();
     let Some(Block::Paragraph(paragraph)) = blocks.first_mut() else {
         return Err("expected a paragraph".into());
     };
     let count = 2;
-    let mut content: Vec<_> = paragraph.take_content().collect();
+    let mut content: Vec<_> = std::mem::take(paragraph.content_mut()).into_inlines();
     content.push(InlineNode::Plain(Plain::new(
         format!(" Edited {count} times."),
         Location::default(),
     )));
-    paragraph.set_content(content);
-    edited.set_blocks(blocks);
+    *paragraph.content_mut() = content.into();
     let options = RenderOptions {
         embedded: true,
         ..RenderOptions::default()

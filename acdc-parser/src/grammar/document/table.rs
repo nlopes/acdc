@@ -644,7 +644,7 @@ impl<'a> PreparedTableCellParagraph<'a> {
         if let PreparedCellContent::Inlines(inlines) = &self.content
             && inlines.is_simple_text()
             && let Block::Paragraph(paragraph) = block
-            && simple_cell_nodes(paragraph.content.as_inlines())
+            && simple_cell_nodes(paragraph.content.inlines())
         {
             self.content = PreparedCellContent::Simple(paragraph.content.clone().into_inlines());
         }
@@ -660,7 +660,7 @@ fn simple_cell_nodes(nodes: &[InlineNode<'_>]) -> bool {
                 FormatKind::Bold | FormatKind::Italic | FormatKind::Monospace
             ) =>
         {
-            text.id.is_none() && simple_cell_nodes(text.content.as_inlines())
+            text.id.is_none() && simple_cell_nodes(text.content.inlines())
         }
         InlineNode::Autolink(_)
         | InlineNode::Button(_)

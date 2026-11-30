@@ -429,7 +429,7 @@ fn extensions_generated_captions_keep_source_labels_and_advance_past_removed_ord
         if label == "Early" && number.get() == 3));
     assert!(
         matches!(&references["custom"].caption,
-        Some(acdc_parser::edit::Caption::CustomContent(label)) if matches!(label.as_inlines(), [InlineNode::Raw(text)] if text.content == "Custom ")),
+        Some(acdc_parser::edit::Caption::CustomContent(label)) if matches!(label.inlines(), [InlineNode::Raw(text)] if text.content == "Custom ")),
         "{:?}",
         references["custom"].caption
     );
@@ -506,7 +506,7 @@ fn extensions_tree_order_and_snapshot_selection() -> TestResult {
     let items: Vec<_> = list
         .items
         .iter()
-        .flat_map(|item| item.principal.as_inlines().iter())
+        .flat_map(|item| item.principal.inlines().iter())
         .filter_map(|inline| {
             if let InlineNode::Plain(text) = inline {
                 Some(text.content.clone())
@@ -645,7 +645,7 @@ fn extensions_removal_repairs_catalogs_without_renumbering_survivors() -> TestRe
     let mut footnotes = Vec::new();
     for block in &section.content {
         if let Block::Paragraph(paragraph) = block {
-            for inline in paragraph.content.as_inlines() {
+            for inline in paragraph.content.inlines() {
                 if let InlineNode::Footnote(note) = inline {
                     footnotes.push(note.number);
                 }

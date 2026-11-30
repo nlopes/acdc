@@ -32,9 +32,8 @@ fn removing_content_and_renumbering_do_not_rebuild_catalog_membership(
     )?;
     let before = serde_json::to_value(parsed.document())?;
     let mut document = Document::from(parsed.document());
-    let mut blocks: Vec<_> = document.take_blocks().collect();
+    let blocks = document.blocks_mut();
     blocks.remove(0);
-    document.set_blocks(blocks);
     document.renumber_sections();
 
     let read = DocumentRef::from(&document);
@@ -66,12 +65,11 @@ fn caption_renumbering_keeps_declaration_prefixes_and_reference_snapshots(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut document = Document::from(parsed.document());
-    let blocks = document.take_blocks();
-    document.set_blocks(blocks.filter(|block| {
+    document.blocks_mut().retain(|block| {
         BlockRef::from(block)
             .id()
             .is_none_or(|id| id.as_str() != "one")
-    }));
+    });
     document.set_attributes(
         Options::with_attributes([("figure-caption", "Now")])?.into_document_attributes(),
     );
@@ -109,7 +107,7 @@ fn author_and_document_attribute_edits_do_not_reinterpret_registered_content(
     )?;
     let mut document = Document::from(parsed.document());
     let mut header = document.take_header().ok_or("header")?;
-    header.set_authors([Author::from_parts("Bob", None, "Jones", "BJ")]);
+    *header.authors_mut() = vec![Author::from_parts("Bob", None, "Jones", "BJ")];
     document.set_header(Some(header));
     assert_eq!(
         DocumentRef::from(&document)
@@ -199,7 +197,7 @@ fn nonidentity_edits_keep_parser_assigned_collision_ids(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut document = Document::from(parsed.document());
-    let mut blocks: Vec<_> = document.take_blocks().collect();
+    let blocks = document.blocks_mut();
     let Block::Section(second) = blocks.get_mut(1).ok_or("second section")? else {
         return Err("section".into());
     };
@@ -210,7 +208,6 @@ fn nonidentity_edits_keep_parser_assigned_collision_ids(
     let section = SectionRef::from(&*second);
     assert_eq!(section.id().ok_or("assigned ID")?.as_str(), "_same_2");
     assert!(section.title().is_some_and(ContentRef::is_empty));
-    document.set_blocks(blocks);
     assert_eq!(
         text(
             DocumentRef::from(&document)

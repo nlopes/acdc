@@ -207,12 +207,12 @@ fn prepared_cell_repair_uses_local_catalogs_and_one_number_sequence(
         .map(TableCell::from)
         .collect::<Vec<_>>();
     for cell in &mut owners {
-        let remaining = cell.take_blocks().skip(1);
-        cell.set_blocks(remaining);
+        let remaining = std::mem::take(cell.blocks_mut()).into_iter().skip(1);
+        *cell.blocks_mut() = remaining.collect();
     }
     owners.reverse();
     let mut edited = Document::from(parsed.document());
-    edited.set_blocks([cell_table(owners)]);
+    *edited.blocks_mut() = vec![cell_table(owners)];
     edited.rebuild_footnotes()?;
     assert_eq!(catalog(DocumentRef::from(&edited).footnotes()), []);
     let owners = cells(DocumentRef::from(&edited));
@@ -251,11 +251,11 @@ fn failed_cell_repair_cannot_borrow_a_sibling_definition() -> Result<(), Error> 
         .map(TableCell::from)
         .collect::<Vec<_>>();
     let second = owners.get_mut(1).ok_or("second")?;
-    let remaining = second.take_blocks().skip(1);
-    second.set_blocks(remaining);
+    let remaining = std::mem::take(second.blocks_mut()).into_iter().skip(1);
+    *second.blocks_mut() = remaining.collect();
     second.set_footnotes(Some(Vec::new()));
     let mut edited = Document::from(parsed.document());
-    edited.set_blocks([cell_table(owners)]);
+    *edited.blocks_mut() = vec![cell_table(owners)];
     let before = serde_json::to_value(DocumentRef::from(&edited))?;
     let retained = catalog_values(DocumentRef::from(&edited));
     assert!(
@@ -291,8 +291,11 @@ fn derived_reference_titles_keep_the_source_owners_number_binding(
         .collect::<Vec<_>>();
     owners.reverse();
     let mut edited = Document::from(parsed.document());
-    let outer = edited.take_blocks().next().ok_or("outer")?;
-    edited.set_blocks([cell_table(owners), outer]);
+    let outer = std::mem::take(edited.blocks_mut())
+        .into_iter()
+        .next()
+        .ok_or("outer")?;
+    *edited.blocks_mut() = vec![cell_table(owners), outer];
     edited.rebuild_footnotes()?;
     let read = DocumentRef::from(&edited);
     assert_eq!(catalog(read.footnotes()), [(Some("same"), 3)]);
@@ -335,10 +338,10 @@ fn nested_document_labels_rebind_each_footnote_once() -> Result<(), Error> {
         Box::new(inner),
     )])));
     let mut edited = Document::from(parsed.document());
-    let mut blocks = edited.take_blocks();
+    let mut blocks = std::mem::take(edited.blocks_mut()).into_iter();
     let outer_note = blocks.next().ok_or("outer note")?;
     let cell = blocks.next().ok_or("cell table")?;
-    edited.set_blocks([
+    *edited.blocks_mut() = vec![
         cell,
         outer_note,
         Block::Paragraph(Paragraph::new(
@@ -348,7 +351,7 @@ fn nested_document_labels_rebind_each_footnote_once() -> Result<(), Error> {
             ],
             Location::default(),
         )),
-    ]);
+    ];
     for _ in 0..2 {
         edited.rebuild_footnotes()?;
         assert_eq!(

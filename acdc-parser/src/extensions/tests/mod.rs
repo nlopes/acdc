@@ -79,7 +79,7 @@ fn paragraph_text(block: &Block<'_>) -> String {
     };
     paragraph
         .content
-        .as_inlines()
+        .inlines()
         .iter()
         .filter_map(|node| {
             if let InlineNode::Plain(text) = node {

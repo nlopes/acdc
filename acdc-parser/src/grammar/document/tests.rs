@@ -40,7 +40,7 @@ fn block_cursor_does_not_apply_later_attributes_before_advancing()
         return Err("expected the final paragraph".into());
     };
     assert!(
-        matches!(paragraph.content.as_inlines(), [InlineNode::Plain(plain)] if plain.content == "value")
+        matches!(paragraph.content.inlines(), [InlineNode::Plain(plain)] if plain.content == "value")
     );
     assert!(matches!(
         cursor.advance(input, &mut state)??.kind,
@@ -66,7 +66,7 @@ fn block_cursor_applies_a_committed_change_to_the_next_block()
         return Err("expected a paragraph after the committed change".into());
     };
     assert!(
-        matches!(paragraph.content.as_inlines(), [InlineNode::Plain(plain)] if plain.content == "after")
+        matches!(paragraph.content.inlines(), [InlineNode::Plain(plain)] if plain.content == "after")
     );
     Ok(())
 }
@@ -109,7 +109,7 @@ fn block_cursor_commits_section_headers_before_their_children()
             return Err("expected a paragraph after the committed child heading".into());
         };
         assert!(matches!(
-            paragraph.content.as_inlines(),
+            paragraph.content.inlines(),
             [InlineNode::Plain(plain)] if plain.content == "visible"
         ));
         assert_eq!(state.document_attributes.text("later"), None);
@@ -179,7 +179,7 @@ fn section_driver_executes_accepted_handlers_once_in_source_order()
         };
         for (paragraph, expected) in [(outer, "outer"), (inner, "inner"), (last, "outer")] {
             assert!(matches!(
-                paragraph.content.as_inlines(),
+                paragraph.content.inlines(),
                 [InlineNode::Plain(plain)] if plain.content == expected
             ));
         }
@@ -1304,7 +1304,7 @@ fn test_index_term_flow() -> Result<(), Error> {
         })
         .expect("paragraph exists");
 
-    let has_index_term = paragraph.content.as_inlines().iter().any(|inline| {
+    let has_index_term = paragraph.content.inlines().iter().any(|inline| {
         matches!(
             inline,
             InlineNode::IndexTerm(it)
@@ -1340,7 +1340,7 @@ fn test_index_term_concealed() -> Result<(), Error> {
         })
         .expect("paragraph exists");
 
-    let has_concealed_term = paragraph.content.as_inlines().iter().any(|inline| {
+    let has_concealed_term = paragraph.content.inlines().iter().any(|inline| {
         matches!(
             inline,
             InlineNode::IndexTerm(it)
@@ -1388,7 +1388,7 @@ fn test_macro_attributes_allow_literal_special_chars() -> Result<(), Error> {
     assert_eq!(
         img.alt
             .as_ref()
-            .and_then(|content| content.as_inlines().first())
+            .and_then(|content| content.inlines().first())
             .and_then(|node| if let InlineNode::Plain(text) = node {
                 Some(text.content.clone())
             } else {
@@ -1406,7 +1406,7 @@ fn test_macro_attributes_allow_literal_special_chars() -> Result<(), Error> {
     assert_eq!(
         img.alt
             .as_ref()
-            .and_then(|content| content.as_inlines().first())
+            .and_then(|content| content.inlines().first())
             .and_then(|node| if let InlineNode::Plain(text) = node {
                 Some(text.content.clone())
             } else {
@@ -1428,7 +1428,7 @@ fn test_macro_attributes_allow_literal_special_chars() -> Result<(), Error> {
     assert_eq!(
         img.alt
             .as_ref()
-            .and_then(|content| content.as_inlines().first())
+            .and_then(|content| content.inlines().first())
             .and_then(|node| if let InlineNode::Plain(text) = node {
                 Some(text.content.clone())
             } else {
@@ -1748,7 +1748,7 @@ fn test_comment_style_block_dropped() -> Result<(), Error> {
         matches!(
             &doc.blocks[0],
             Block::DelimitedComment(crate::model::DelimitedComment(delimited))
-            if matches!(&delimited.body.as_inlines()[0], InlineNode::Plain(text)
+            if matches!(&delimited.body.inlines()[0], InlineNode::Plain(text)
                     if text.content.contains("Hidden heading"))
                     && delimited.delimiter == "--"
                     && delimited.metadata.style.is_none()
@@ -1765,7 +1765,7 @@ fn test_comment_style_block_dropped() -> Result<(), Error> {
     // The trailing blank-separated paragraph is normal content.
     assert!(
         matches!(&doc.blocks[2], Block::Paragraph(para)
-            if matches!(para.content.as_inlines(), [InlineNode::Plain(text)]
+            if matches!(para.content.inlines(), [InlineNode::Plain(text)]
                 if text.content == "Visible.")),
         "the trailing paragraph should survive"
     );
@@ -1998,7 +1998,7 @@ fn list_principals_keep_plus_prefixed_text(
         blocks => unreachable!("expected a single list, got {blocks:?}"),
     };
     let text: String = principal
-        .as_inlines()
+        .inlines()
         .iter()
         .map(|node| {
             let InlineNode::Plain(plain) = node else {
@@ -2010,7 +2010,7 @@ fn list_principals_keep_plus_prefixed_text(
     assert_eq!(text, format!("Zoom In\n{line}"));
     assert_eq!(
         principal
-            .as_inlines()
+            .inlines()
             .last()
             .expect("last inline")
             .location()
@@ -2086,7 +2086,7 @@ fn nested_list_principals_keep_plus_prefixed_text(
     };
     assert_eq!(nested.len(), 2);
     assert_eq!(nested[0].blocks, []);
-    assert!(nested[0].principal.as_inlines().iter().any(|node| {
+    assert!(nested[0].principal.inlines().iter().any(|node| {
         matches!(node, InlineNode::Plain(plain) if plain.content.contains("+ (+)."))
     }));
     Ok(())
@@ -2108,7 +2108,7 @@ fn test_titled_block_collected_in_references() -> Result<(), Error> {
         .as_ref()
         .expect("titled block has reference text");
     assert!(
-        matches!(title.as_inlines(), [InlineNode::Plain(text)] if text.content == "Important Data")
+        matches!(title.inlines(), [InlineNode::Plain(text)] if text.content == "Important Data")
     );
     // The location points at the anchor on line 1 (for LSP navigation).
     assert_eq!(entry.location.start.line, 1);
@@ -2127,7 +2127,7 @@ fn natural_title_cross_references_resolve_to_section_ids() -> Result<(), Error> 
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.as_inlines().iter().find_map(|inline| {
+            paragraph.content.inlines().iter().find_map(|inline| {
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
@@ -2175,7 +2175,7 @@ fn natural_title_cross_references_resolve_to_discrete_heading_ids() -> Result<()
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.as_inlines().iter().find_map(|inline| {
+            paragraph.content.inlines().iter().find_map(|inline| {
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
@@ -2218,7 +2218,7 @@ fn named_section_reftext_populates_catalog_toc_and_warnings()
     let reference = doc.references.get("id").ok_or("missing id reference")?;
     assert!(
         matches!(
-            reference.xreflabel.as_ref().map(crate::Content::as_inlines),
+            reference.xreflabel.as_ref().map(crate::Content::inlines),
             Some([InlineNode::Plain(text)]) if text.content == "Custom Label"
         ),
         "{:?}",
@@ -2226,7 +2226,7 @@ fn named_section_reftext_populates_catalog_toc_and_warnings()
     );
     assert!(matches!(
         doc.toc_entries.iter().find(|entry| entry.id == "id")
-            .and_then(|entry| entry.xreflabel.as_ref().map(crate::Content::as_inlines)),
+            .and_then(|entry| entry.xreflabel.as_ref().map(crate::Content::inlines)),
         Some([InlineNode::Plain(text)]) if text.content == "Custom Label"
     ));
     let formatted = doc
@@ -2235,7 +2235,7 @@ fn named_section_reftext_populates_catalog_toc_and_warnings()
         .ok_or("missing formatted reference")?;
     assert!(
         matches!(
-            formatted.xreflabel.as_ref().map(crate::Content::as_inlines),
+            formatted.xreflabel.as_ref().map(crate::Content::inlines),
             Some([
                 InlineNode::Plain(prefix),
                 InlineNode::Formatted(bold),
@@ -2244,7 +2244,7 @@ fn named_section_reftext_populates_catalog_toc_and_warnings()
                 && prefix.content == "Custom "
                 && suffix.content == " Label"
                 && matches!(
-                    bold.content.as_inlines(),
+                    bold.content.inlines(),
                     [InlineNode::Plain(text)] if text.content == "Formatted"
                 )
         ),
@@ -2314,7 +2314,7 @@ fn compat_mode_skips_natural_title_cross_reference_resolution() -> Result<(), Er
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.as_inlines().iter().find_map(|inline| {
+            paragraph.content.inlines().iter().find_map(|inline| {
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
@@ -2354,7 +2354,7 @@ fn compat_mode_natural_reference_resolution_follows_source_position() -> Result<
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.as_inlines().iter().find_map(|inline| {
+            paragraph.content.inlines().iter().find_map(|inline| {
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
@@ -2396,7 +2396,7 @@ fn interdocument_xref_macro_targets_are_not_naturally_resolved() -> Result<(), E
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.as_inlines().iter().find_map(|inline| {
+            paragraph.content.inlines().iter().find_map(|inline| {
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
@@ -2428,7 +2428,7 @@ fn natural_title_cross_references_resolve_setext_section_ids() -> Result<(), Err
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.as_inlines().iter().find_map(|inline| {
+            paragraph.content.inlines().iter().find_map(|inline| {
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
@@ -2453,7 +2453,7 @@ fn captioned_references_keep_source_order_xrefstyle_and_target_caption() -> Resu
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.as_inlines().iter().find_map(|inline| {
+            paragraph.content.inlines().iter().find_map(|inline| {
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
@@ -2527,12 +2527,12 @@ fn test_titled_single_line_admonition_keeps_reference_title() -> Result<(), Erro
 
     assert!(
         matches!(
-            title.as_inlines(),
+            title.inlines(),
             [InlineNode::Plain(prefix), InlineNode::Formatted(bold)]
                 if bold.kind() == crate::FormatKind::Bold
                     && prefix.content == "Admonition "
                     && matches!(
-                        bold.content.as_inlines(),
+                        bold.content.inlines(),
                         [InlineNode::Plain(text)] if text.content == "Title"
                     )
         ),
@@ -2586,7 +2586,7 @@ fn test_duplicate_id_keeps_first_reference_text() -> Result<(), Error> {
         .expect("the first registration keeps its reference text");
     assert!(
         matches!(
-            title.as_inlines(),
+            title.inlines(),
             [InlineNode::Plain(text)] if text.content == "Titled Block"
         ),
         "{title:?}"
@@ -2610,12 +2610,12 @@ fn test_reference_label_is_parsed_as_inlines() -> Result<(), Error> {
         .expect("the anchor has a label");
     assert!(
         matches!(
-            label.as_inlines(),
+            label.inlines(),
             [InlineNode::Formatted(bold), InlineNode::Plain(rest)]
                 if bold.kind() == crate::FormatKind::Bold
                     && rest.content == " label"
                     && matches!(
-                        bold.content.as_inlines(),
+                        bold.content.inlines(),
                         [InlineNode::Plain(text)] if text.content == "Bold"
                     )
         ),
@@ -2638,7 +2638,7 @@ fn test_reference_label_restores_passthrough_syntax() -> Result<(), Error> {
         .expect("the anchor has a label");
     assert!(
         matches!(
-            label.as_inlines(),
+            label.inlines(),
             [InlineNode::Plain(text)]
                 if text.content == "+++<mark>Label</mark>+++"
         ),
@@ -2657,11 +2657,11 @@ fn test_nested_passthrough_retains_substitution_policy() -> Result<(), Error> {
             &doc.blocks[..],
             [Block::Paragraph(paragraph)]
                 if matches!(
-                    paragraph.content.as_inlines(),
+                    paragraph.content.inlines(),
                     [InlineNode::Formatted(bold)]
                         if bold.kind() == crate::FormatKind::Bold
                             && matches!(
-                            bold.content.as_inlines(),
+                            bold.content.inlines(),
                             [InlineNode::Plain(before), InlineNode::Raw(raw), InlineNode::Plain(after)]
                                 if before.content == "before "
                                     && raw.content == "<mark>nested</mark>"

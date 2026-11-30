@@ -202,22 +202,16 @@ impl<'a> ThematicBreak<'a> {
         self.anchors.last()
     }
 
-    /// Replace anchors in their supplied order without rebuilding reference catalogs.
-    /// The last anchor supplies the primary ID and reference text.
-    pub fn set_anchors(&mut self, anchors: impl IntoIterator<Item = Anchor<'a>>) {
-        self.anchors = anchors.into_iter().collect();
+    /// Anchors in source order. The last one supplies the primary ID and
+    /// reference text.
+    #[must_use]
+    pub fn anchors(&self) -> &[Anchor<'a>] {
+        &self.anchors
     }
 
-    /// Append an anchor and select it as primary without rebuilding reference catalogs.
-    pub fn push_anchor(&mut self, anchor: Anchor<'a>) {
-        self.anchors.push(anchor);
-    }
-
-    /// Remove anchors, retaining their content and source lifetimes.
-    pub fn take_anchors(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = Anchor<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.anchors).into_iter()
+    /// Edit anchors in place. Reference catalogs are not rebuilt.
+    pub fn anchors_mut(&mut self) -> &mut Vec<Anchor<'a>> {
+        &mut self.anchors
     }
 }
 

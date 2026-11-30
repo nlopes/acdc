@@ -248,7 +248,7 @@ fn constructed_headers_keep_optional_content_and_shared_authors() -> Result<(), 
     assert!(HeaderRef::from(&header).subtitle().is_none());
     header.set_title(Some(Content::default()));
     header.set_subtitle(Some(Content::default()));
-    header.set_authors([author]);
+    *header.authors_mut() = vec![author];
     let header = HeaderRef::from(&header);
     assert!(header.title().ok_or("empty title")?.is_empty());
     assert!(header.subtitle().ok_or("empty subtitle")?.is_empty());

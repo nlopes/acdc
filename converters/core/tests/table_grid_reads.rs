@@ -195,10 +195,10 @@ fn typed_grids_preserve_truncation_padding_and_constructed_spans() -> TestResult
         .collect();
     let seed_block = parsed_blocks.first().ok_or("seed table")?;
     let mut seed_table = owner_table(seed_block)?;
-    let seed = seed_table
-        .take_rows()
+    let seed = std::mem::take(seed_table.rows_mut())
+        .into_iter()
         .next()
-        .and_then(|mut row| row.take_cells().next())
+        .and_then(|mut row| std::mem::take(row.cells_mut()).into_iter().next())
         .ok_or("seed cell")?;
     let mut zero = seed.clone();
     zero.set_colspan(0);

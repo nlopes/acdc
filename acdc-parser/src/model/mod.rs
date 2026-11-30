@@ -133,21 +133,15 @@ impl<'a> Document<'a> {
         std::mem::take(&mut self.attributes)
     }
 
-    /// Replace the block tree without rebuilding registrations or numbering.
-    pub fn set_blocks(&mut self, blocks: impl IntoIterator<Item = Block<'a>>) {
-        self.blocks = blocks.into_iter().collect();
+    /// Top-level blocks in document order.
+    #[must_use]
+    pub fn blocks(&self) -> &[Block<'a>] {
+        &self.blocks
     }
 
-    /// Append a block without rebuilding registrations or numbering.
-    pub fn push_block(&mut self, block: Block<'a>) {
-        self.blocks.push(block);
-    }
-
-    /// Remove the block tree, retaining the source lifetime of each owned block.
-    pub fn take_blocks(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = Block<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.blocks).into_iter()
+    /// Edit top-level blocks in place. Registrations and numbering are not rebuilt.
+    pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
+        &mut self.blocks
     }
 
     /// Replace prepared footnote registrations without changing tree occurrences.
@@ -329,7 +323,7 @@ impl<'a> Header<'a> {
     /// Set the authors.
     #[must_use]
     pub fn with_authors(mut self, authors: Vec<Author<'a>>) -> Self {
-        self.set_authors(authors);
+        self.authors = authors;
         self
     }
     /// Replace metadata without shadowing the header title or common metadata.
@@ -379,16 +373,15 @@ impl<'a> Header<'a> {
         self.subtitle.take()
     }
 
-    /// Replace authors without updating author-derived document attributes.
-    pub fn set_authors(&mut self, authors: impl IntoIterator<Item = Author<'a>>) {
-        self.authors = authors.into_iter().collect();
+    /// Authors in source order.
+    #[must_use]
+    pub fn authors(&self) -> &[Author<'a>] {
+        &self.authors
     }
 
-    /// Remove authors, retaining each author's source lifetime.
-    pub fn take_authors(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = Author<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.authors).into_iter()
+    /// Edit authors in place. Author-derived document attributes are not updated.
+    pub fn authors_mut(&mut self) -> &mut Vec<Author<'a>> {
+        &mut self.authors
     }
 
     /// Replace the header span without relocating its content or metadata.
@@ -1078,23 +1071,17 @@ impl<'a> Paragraph<'a> {
         std::mem::take(&mut self.title).into_content()
     }
 
-    /// Replace prepared content, retaining the original source snapshot.
+    /// The paragraph body.
+    #[must_use]
+    pub fn content(&self) -> &Content<'a> {
+        &self.content
+    }
+
+    /// Edit the body in place, retaining the original source snapshot.
     ///
     /// Footnote and reference registrations are not rebuilt.
-    pub fn set_content(&mut self, content: impl IntoIterator<Item = InlineNode<'a>>) {
-        self.content = content.into_iter().collect();
-    }
-
-    /// Append a prepared inline without rebuilding registrations or source text.
-    pub fn push_inline(&mut self, inline: InlineNode<'a>) {
-        self.content.push(inline);
-    }
-
-    /// Remove content, retaining each inline's source lifetime and the source snapshot.
-    pub fn take_content(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = InlineNode<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.content).into_inlines().into_iter()
+    pub fn content_mut(&mut self) -> &mut Content<'a> {
+        &mut self.content
     }
 
     /// Replace the paragraph span without relocating content or its source snapshot.

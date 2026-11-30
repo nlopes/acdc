@@ -45,10 +45,10 @@ fn hyperlink_labels_transfer_prepared_buffers_without_parsing_or_registration() 
             let (old, taken) = {
                 let mut link = $owner::new(Source::name("target"), Location::default());
                 assert!($read::from(&link).text().is_empty());
-                assert!(link.replace_text(original).is_empty());
-                let old = link.replace_text(next);
-                link.push_inline(plain("tail"));
-                let taken = link.take_text();
+                assert!(std::mem::replace(link.text_mut(), original.into()).is_empty());
+                let old = std::mem::replace(link.text_mut(), next.into());
+                link.text_mut().inlines_mut().push(plain("tail"));
+                let taken = std::mem::take(link.text_mut());
                 assert!($read::from(&link).text().is_empty());
                 (old.into_inlines(), taken.into_inlines())
             };
@@ -93,7 +93,7 @@ fn hyperlink_scalar_replacement_rejects_reserved_aliases_atomically() -> Result<
     macro_rules! check {
         ($owner:ident, $read:ident, $variant:ident) => {
             let mut link = $owner::new(Source::name("target"), Location::default());
-            link.replace_text(vec![plain("Label")]);
+            *link.text_mut() = vec![plain("Label")].into();
             link.set_tooltip(Some(Content::default()));
             link.replace_options(vec!["first", "first", ""]);
             let mut metadata = InlineMetadata::default();
@@ -210,10 +210,8 @@ fn hyperlink_target_and_location_edits_preserve_other_prepared_values() -> Resul
         ($owner:ident, $read:ident, $variant:ident) => {
             let taken = {
                 let mut link = $owner::new(Source::name("original"), original.clone());
-                link.replace_text(vec![InlineNode::Plain(Plain::new(
-                    "Label",
-                    original.clone(),
-                ))]);
+                *link.text_mut() =
+                    vec![InlineNode::Plain(Plain::new("Label", original.clone()))].into();
                 let mut metadata = InlineMetadata::default();
                 metadata.id = Some(ElementId::new("id", id_location.clone()));
                 link.set_metadata(metadata);
@@ -318,7 +316,7 @@ fn selected_hyperlink_copies_preserve_native_json_and_declaration_snapshots(
                                 .pointer(&format!("/blocks/{block_index}/inlines/{index}"))
                                 .ok_or("native link")?
                         );
-                        copy.take_text();
+                        std::mem::take(copy.text_mut());
                         drop(copy.take_tooltip());
                         drop(copy.take_metadata());
                         drop(copy.take_attributes());

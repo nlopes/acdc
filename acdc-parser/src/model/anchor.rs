@@ -201,7 +201,7 @@ impl<'a> Anchor<'a> {
         self.bibliography
             .then_some(self.bibliography_label.as_deref())
             .flatten()
-            .map(|label| label.content.as_inlines())
+            .map(|label| label.content.inlines())
     }
 }
 
@@ -684,7 +684,7 @@ mod prepared_anchor_tests {
 pub(crate) fn displayed_reference_label<'a>(label: Option<&Content<'a>>) -> Option<Content<'a>> {
     label
         .filter(|content| {
-            !content.as_inlines().iter().all(|node| {
+            !content.inlines().iter().all(|node| {
                 if let InlineNode::Plain(text) = node {
                     text.content.trim().is_empty()
                 } else if let InlineNode::Raw(raw) = node {

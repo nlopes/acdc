@@ -55,7 +55,7 @@ impl<'doc> ContentRef<'doc> {
 
 impl<'doc> From<&'doc Content<'doc>> for ContentRef<'doc> {
     fn from(content: &'doc Content<'doc>) -> Self {
-        Self::new(content.as_inlines())
+        Self::new(content.inlines())
     }
 }
 

@@ -26,7 +26,7 @@ pub(super) fn project(
                 reference(
                     "link",
                     &target,
-                    ($link.text).as_inlines(),
+                    ($link.text).inlines(),
                     Some(display_target(&target, $link.hides_uri_scheme())),
                     path,
                     settings,
@@ -49,7 +49,7 @@ pub(super) fn project(
                 reference(
                     "link",
                     &mailto_target(link, &original),
-                    link.text.as_inlines(),
+                    link.text.inlines(),
                     Some(mailto_address(&original).unwrap_or(&original)),
                     path,
                     settings,
@@ -185,7 +185,7 @@ fn cross_reference(
     let mut node = reference(
         "xref",
         &xref.target,
-        xref.text.as_inlines(),
+        xref.text.inlines(),
         None,
         path,
         settings,
@@ -194,7 +194,7 @@ fn cross_reference(
         node.insert(
             "document_reftext".into(),
             project_inlines(
-                content.as_inlines(),
+                content.inlines(),
                 &pointer(path, "document_reftext"),
                 settings,
             )?,
@@ -278,7 +278,7 @@ fn with_metadata(
             node.insert(
                 "tooltip".into(),
                 inlines(
-                    tooltip.as_inlines(),
+                    tooltip.inlines(),
                     &pointer(path, "tooltip"),
                     settings.profile,
                 )?,

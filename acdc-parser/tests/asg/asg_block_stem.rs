@@ -72,11 +72,13 @@ fn prepared_formula_text_and_empty_presence_are_not_reparsed() -> Result<(), Err
     for notation in [StemNotation::Latexmath, StemNotation::Asciimath] {
         for formula in ["", "*bold* _italic_ {word} &amp; <x> α"] {
             let mut document = Document::default();
-            document.push_block(Block::DelimitedStem(StemBlock::new(
-                formula,
-                notation.clone(),
-                Location::default(),
-            )));
+            document
+                .blocks_mut()
+                .push(Block::DelimitedStem(StemBlock::new(
+                    formula,
+                    notation.clone(),
+                    Location::default(),
+                )));
             let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
             assert_eq!(
                 value.pointer("/blocks/0/notation"),
@@ -117,7 +119,7 @@ fn undelimited_styles_stay_paragraphs_and_strict_notation_rejects() -> Result<()
     let mut document = Document::default();
     let mut stem = StemBlock::new("x", StemNotation::Asciimath, Location::default());
     stem.set_delimiter("");
-    document.push_block(Block::DelimitedStem(stem));
+    document.blocks_mut().push(Block::DelimitedStem(stem));
     assert!(
         matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc), Err(asg::Error::Unsupported{path,..}) if path == "/blocks/0/delimiter")
     );

@@ -185,7 +185,7 @@ fn build_label<'a>(
                 .and_then(|target| target.caption.as_ref())
                 .and_then(|caption| {
                     if let Caption::CustomContent(content) = caption {
-                        Some(display_copy(content.as_inlines()))
+                        Some(display_copy(content.inlines()))
                     } else {
                         None
                     }

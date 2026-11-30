@@ -27,7 +27,7 @@ fn first_owner<'a, 'b>(document: &'b crate::Document<'a>) -> Result<&'b Icon<'a>
     };
     paragraph
         .content
-        .as_inlines()
+        .inlines()
         .iter()
         .find_map(|inline| {
             if let InlineNode::Icon(icon) = inline {

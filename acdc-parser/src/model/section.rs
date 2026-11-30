@@ -404,21 +404,15 @@ impl<'a> Section<'a> {
         std::mem::take(&mut self.title).into_content()
     }
 
-    /// Replace prepared children without rebuilding document registrations.
-    pub fn set_blocks(&mut self, blocks: impl IntoIterator<Item = Block<'a>>) {
-        self.content = blocks.into_iter().collect();
+    /// Child blocks in content order.
+    #[must_use]
+    pub fn blocks(&self) -> &[Block<'a>] {
+        &self.content
     }
 
-    /// Append a prepared child without rebuilding document registrations.
-    pub fn push_block(&mut self, block: Block<'a>) {
-        self.content.push(block);
-    }
-
-    /// Remove children, retaining each child's source lifetime.
-    pub fn take_blocks(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = Block<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.content).into_iter()
+    /// Edit child blocks in place. Document registrations are not rebuilt.
+    pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
+        &mut self.content
     }
 
     /// Replace the nesting level without moving children or renumbering sections.
@@ -1089,7 +1083,7 @@ impl<'a> Section<'a> {
                 InlineNode::Raw(text) => append(&text.content),
                 InlineNode::Verbatim(text) => append(&text.content),
                 InlineNode::Formatted(text) => {
-                    Self::append_id_from_inlines(text.content.as_inlines(), append);
+                    Self::append_id_from_inlines(text.content.inlines(), append);
                 }
                 InlineNode::Symbol(symbol) => append(symbol.kind.text()),
                 InlineNode::StandaloneCurvedApostrophe(_) => append("'"),
@@ -1098,21 +1092,21 @@ impl<'a> Section<'a> {
                     if link.text.is_empty() {
                         append(&link.target.to_string());
                     } else {
-                        Self::append_id_from_inlines(link.text.as_inlines(), append);
+                        Self::append_id_from_inlines(link.text.inlines(), append);
                     }
                 }
                 InlineNode::UrlMacro(url) => {
                     if url.text.is_empty() {
                         append(&url.target.to_string());
                     } else {
-                        Self::append_id_from_inlines(url.text.as_inlines(), append);
+                        Self::append_id_from_inlines(url.text.inlines(), append);
                     }
                 }
                 InlineNode::Mailto(mailto) => {
                     if mailto.text.is_empty() {
                         append(&mailto.target.to_string());
                     } else {
-                        Self::append_id_from_inlines(mailto.text.as_inlines(), append);
+                        Self::append_id_from_inlines(mailto.text.inlines(), append);
                     }
                 }
                 InlineNode::Autolink(autolink) => append(&autolink.url.to_string()),
@@ -1120,7 +1114,7 @@ impl<'a> Section<'a> {
                     if xref.text.is_empty() {
                         append(&xref.target);
                     } else {
-                        Self::append_id_from_inlines(xref.text.as_inlines(), append);
+                        Self::append_id_from_inlines(xref.text.inlines(), append);
                     }
                 }
                 InlineNode::IndexTerm(index_term) if index_term.is_visible() => {
@@ -1132,18 +1126,18 @@ impl<'a> Section<'a> {
                         if index > 0 {
                             append("+");
                         }
-                        Self::append_id_from_inlines(key.as_inlines(), append);
+                        Self::append_id_from_inlines(key.inlines(), append);
                     }
                 }
                 InlineNode::Button(button) => {
-                    Self::append_id_from_inlines(button.label.as_inlines(), append);
+                    Self::append_id_from_inlines(button.label.inlines(), append);
                 }
                 InlineNode::MenuPath(menu) => {
                     for (index, item) in menu.items.iter().enumerate() {
                         if index > 0 {
                             append(" > ");
                         }
-                        Self::append_id_from_inlines(item.as_inlines(), append);
+                        Self::append_id_from_inlines(item.inlines(), append);
                     }
                 }
                 // Visible index terms are handled by the guarded arm above.

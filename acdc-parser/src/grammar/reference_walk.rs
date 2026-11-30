@@ -98,7 +98,7 @@ pub(crate) fn header<'a, V: ReferenceVisitor<'a>>(
     visitor.header(header)?;
     inlines(visitor, header.title.as_inlines())?;
     if let Some(subtitle) = &header.subtitle {
-        inlines(visitor, subtitle.as_inlines())?;
+        inlines(visitor, subtitle.inlines())?;
     }
     metadata(visitor, &header.metadata)
 }
@@ -108,13 +108,13 @@ pub(crate) fn metadata<'a, V: ReferenceVisitor<'a>>(
     metadata: &BlockMetadata<'a>,
 ) -> Result<(), V::Error> {
     if let Some(label) = metadata_xreflabel(metadata) {
-        inlines(visitor, label.as_inlines())?;
+        inlines(visitor, label.inlines())?;
     }
     if let Some(attribution) = &metadata.attribution {
-        inlines(visitor, attribution.as_inlines())?;
+        inlines(visitor, attribution.inlines())?;
     }
     if let Some(citetitle) = &metadata.citetitle {
-        inlines(visitor, citetitle.as_inlines())?;
+        inlines(visitor, citetitle.inlines())?;
     }
     Ok(())
 }
@@ -150,25 +150,25 @@ pub(crate) fn blocks<'a, V: ReferenceVisitor<'a>>(
         }
         match block {
             Block::Section(section) => self::blocks(visitor, &mut section.content, record_toc)?,
-            Block::Paragraph(paragraph) => inlines(visitor, paragraph.content.as_inlines())?,
+            Block::Paragraph(paragraph) => inlines(visitor, paragraph.content.inlines())?,
             Block::Admonition(admonition) => {
                 self::blocks(visitor, &mut admonition.blocks, record_toc)?;
             }
             Block::UnorderedList(list) => {
                 for item in &mut list.items {
-                    inlines(visitor, item.principal.as_inlines())?;
+                    inlines(visitor, item.principal.inlines())?;
                     self::blocks(visitor, &mut item.blocks, record_toc)?;
                 }
             }
             Block::OrderedList(list) => {
                 for item in &mut list.items {
-                    inlines(visitor, item.principal.as_inlines())?;
+                    inlines(visitor, item.principal.inlines())?;
                     self::blocks(visitor, &mut item.blocks, record_toc)?;
                 }
             }
             Block::CalloutList(list) => {
                 for item in &mut list.items {
-                    inlines(visitor, item.principal.as_inlines())?;
+                    inlines(visitor, item.principal.inlines())?;
                     self::blocks(visitor, &mut item.blocks, record_toc)?;
                 }
             }
@@ -178,11 +178,11 @@ pub(crate) fn blocks<'a, V: ReferenceVisitor<'a>>(
                         for anchor in &term.anchors {
                             visitor.anchor(anchor, anchor.xreflabel.as_ref(), None, None, None)?;
                         }
-                        inlines(visitor, term.content.as_inlines())?;
+                        inlines(visitor, term.content.inlines())?;
                     }
                     if let Some(definition) = &mut item.definition {
                         if let Some(principal) = &definition.principal {
-                            inlines(visitor, principal.as_inlines())?;
+                            inlines(visitor, principal.inlines())?;
                         }
                         self::blocks(visitor, &mut definition.blocks, record_toc)?;
                     }
@@ -192,7 +192,7 @@ pub(crate) fn blocks<'a, V: ReferenceVisitor<'a>>(
                 self::blocks(visitor, &mut block.body, record_toc)?;
             }
             crate::model::inline_body_block!(block) => {
-                inlines(visitor, block.body.as_inlines())?;
+                inlines(visitor, block.body.inlines())?;
             }
             Block::DelimitedTable(crate::Table(block)) => {
                 table(visitor, &mut block.body, record_toc)?;
@@ -212,7 +212,7 @@ pub(crate) fn blocks<'a, V: ReferenceVisitor<'a>>(
                     .primary_anchor()
                     .and_then(|anchor| anchor.xreflabel.as_ref())
                 {
-                    inlines(visitor, label.as_inlines())?;
+                    inlines(visitor, label.inlines())?;
                 }
             }
         }
@@ -279,39 +279,24 @@ pub(crate) fn inlines<'a, V: ReferenceVisitor<'a>>(
             }
             InlineNode::CrossReference(reference) => {
                 visitor.cross_reference(reference)?;
-                inlines(visitor, reference.text.as_inlines())?;
+                inlines(visitor, reference.text.inlines())?;
             }
             InlineNode::Footnote(note) => {
                 if let Some(content) = &note.content {
-                    inlines(visitor, content.as_inlines())?;
+                    inlines(visitor, content.inlines())?;
                 }
             }
             InlineNode::IndexTerm(term) if term.is_visible() => {
                 inlines(visitor, term.term())?;
             }
             InlineNode::Link(node) => {
-                link(
-                    visitor,
-                    &node.metadata,
-                    &node.location,
-                    node.text.as_inlines(),
-                )?;
+                link(visitor, &node.metadata, &node.location, node.text.inlines())?;
             }
             InlineNode::UrlMacro(node) => {
-                link(
-                    visitor,
-                    &node.metadata,
-                    &node.location,
-                    node.text.as_inlines(),
-                )?;
+                link(visitor, &node.metadata, &node.location, node.text.inlines())?;
             }
             InlineNode::Mailto(node) => {
-                link(
-                    visitor,
-                    &node.metadata,
-                    &node.location,
-                    node.text.as_inlines(),
-                )?;
+                link(visitor, &node.metadata, &node.location, node.text.inlines())?;
             }
             InlineNode::Formatted(node) => formatted(visitor, node)?,
             InlineNode::Raw(node) => {

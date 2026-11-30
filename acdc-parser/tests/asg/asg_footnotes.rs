@@ -16,7 +16,7 @@ fn document(
 ) -> Document<'static> {
     let mut document = Document::default();
     document.set_footnotes(notes);
-    document.push_block(Block::Paragraph(Paragraph::new(
+    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
         occurrences
             .into_iter()
             .map(InlineNode::Footnote)

@@ -20,7 +20,7 @@ fn value<'a>(document: DocumentRef<'a>, name: &str) -> Option<&'a str> {
 
 fn replace_authors<'a>(document: &mut Document<'a>, authors: Vec<Author<'a>>) -> Result<(), Error> {
     let mut header = document.take_header().ok_or("header")?;
-    header.set_authors(authors);
+    *header.authors_mut() = authors;
     document.set_header(Some(header));
     Ok(())
 }

@@ -95,7 +95,7 @@ fn images_preserve_independent_content_and_identity(
     let Some(Block::Paragraph(paragraph)) = parsed.document_storage().blocks.get(1) else {
         return Err("missing owner paragraph".into());
     };
-    let Some(InlineNode::Image(owner)) = paragraph.content.as_inlines().first() else {
+    let Some(InlineNode::Image(owner)) = paragraph.content.inlines().first() else {
         return Err("missing owner image".into());
     };
     assert_eq!(

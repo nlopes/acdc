@@ -16,7 +16,7 @@ fn transfer(mut header: Header<'_>) -> Result<Header<'_>, Error> {
     let metadata = header.take_metadata();
     let title = header.take_title();
     let subtitle = header.take_subtitle();
-    let authors = header.take_authors();
+    let authors = std::mem::take(header.authors_mut());
     let read = HeaderRef::from(&header);
     assert!(read.title().is_none());
     assert!(read.subtitle().is_none());
@@ -28,7 +28,7 @@ fn transfer(mut header: Header<'_>) -> Result<Header<'_>, Error> {
     rebuilt.set_title(title);
     rebuilt.set_metadata(metadata)?;
     rebuilt.set_subtitle(subtitle);
-    rebuilt.set_authors(authors);
+    *rebuilt.authors_mut() = authors;
     rebuilt.set_location(location);
     Ok(rebuilt)
 }
@@ -132,21 +132,20 @@ fn author_edits_do_not_replay_author_derived_document_attributes(
     let before = serde_json::to_value(parsed.document())?;
     let mut document = Document::from(parsed.document());
     let mut header = document.take_header().ok_or("header")?;
-    let mut authors = header.take_authors();
+    let authors = header.authors_mut();
     assert_eq!(authors.len(), 1);
-    let mut author = authors.next().ok_or("author")?;
+    let author = authors.first_mut().ok_or("author")?;
     author.set_first_name("New");
     author.take_middle_name();
     author.set_last_name("Name");
     author.set_initials("NN");
     author.take_email();
-    let read = AuthorRef::from(&author);
+    let read = AuthorRef::from(&*author);
     assert_eq!(read.first_name(), "New");
     assert_eq!(read.middle_name(), None);
     assert_eq!(read.last_name(), "Name");
     assert_eq!(read.initials(), "NN");
     assert_eq!(read.email(), None);
-    header.set_authors([author]);
     document.set_header(Some(header));
     let read = DocumentRef::from(&document);
     assert_eq!(

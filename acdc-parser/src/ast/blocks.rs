@@ -415,7 +415,7 @@ impl<'doc> ParagraphRef<'doc> {
     /// Read the paragraph body in inline order.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {
-        ContentRef::new(self.node.content.as_inlines())
+        ContentRef::new(self.node.content.inlines())
     }
 
     /// Body text after document preprocessing, before inline substitutions.

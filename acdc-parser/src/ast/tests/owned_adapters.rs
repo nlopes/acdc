@@ -44,7 +44,7 @@ fn owner_conversions_preserve_typed_content_and_locations() -> Result<(), Error>
     assert_eq!(ParagraphRef::from(paragraph).content().inlines().count(), 1);
     let inline = paragraph
         .content
-        .as_inlines()
+        .inlines()
         .first()
         .ok_or("missing inline image")?;
     assert!(matches!(

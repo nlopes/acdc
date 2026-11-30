@@ -104,7 +104,7 @@ impl<'doc> HeaderRef<'doc> {
         self.node
             .subtitle
             .as_ref()
-            .map(|title| ContentRef::new(title.as_inlines()))
+            .map(|title| ContentRef::new(title.inlines()))
     }
 
     /// Authors in header order, after parser normalization and overrides.
@@ -337,7 +337,7 @@ impl<'doc> FootnoteDefinitionRef<'doc> {
     /// The registered body, with the defining occurrence's source locations.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {
-        ContentRef::new(self.node.content.as_inlines())
+        ContentRef::new(self.node.content.inlines())
     }
 }
 

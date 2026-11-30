@@ -29,7 +29,7 @@ fn prepared_cells_reject_foreign_bindings_and_duplicate_global_numbers() -> Resu
         })
         .ok_or("cell")?;
     let mut document = Document::from(parsed.document());
-    document.push_block(Block::Paragraph(Paragraph::new(
+    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
         vec![InlineNode::Footnote(Footnote::reference(
             Some("same".into()),
             1,
@@ -42,10 +42,10 @@ fn prepared_cells_reject_foreign_bindings_and_duplicate_global_numbers() -> Resu
     assert_eq!(serde_json::to_value(&document)?, before);
 
     let cell = TableCell::from(cell);
-    document.set_blocks([Block::DelimitedTable(Table::new(
+    *document.blocks_mut() = vec![Block::DelimitedTable(Table::new(
         vec![TableRow::new(vec![cell.clone(), cell])],
         Location::default(),
-    ))]);
+    ))];
     assert!(
         matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc),
         Err(asg::Error::Unsupported { path, .. }) if path.ends_with("/footnotes/0/number"))

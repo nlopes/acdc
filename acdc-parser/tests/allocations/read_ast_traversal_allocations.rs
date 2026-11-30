@@ -26,7 +26,7 @@ fn tree(width: usize, depth: usize) -> Block<'static> {
 
 fn direct_children_and_flat_walks_do_not_allocate() {
     let mut document = Document::default();
-    document.set_blocks((0..4096).map(|_| paragraph()));
+    *document.blocks_mut() = (0..4096).map(|_| paragraph()).collect();
     let root = DocumentRef::from(&document);
     let region = Region::new(ALLOCATOR);
     let mut children = 0;

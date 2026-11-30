@@ -799,7 +799,7 @@ mod tests {
         };
         let original = paragraph
             .content
-            .as_inlines()
+            .inlines()
             .first()
             .ok_or("missing inline")?;
         let mut expected = Vec::new();

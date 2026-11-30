@@ -24,8 +24,7 @@ pub(super) fn document(document: DocumentRef<'_>) -> Result<Value, Error> {
         .map(ElementIdRef::as_str)
         .collect::<HashSet<_>>();
     let mut copy = Document::from(document);
-    let blocks = blocks(copy.take_blocks())?;
-    copy.set_blocks(blocks);
+    prepare_blocks(copy.blocks_mut())?;
     let references = copy
         .take_references()
         .map(|(id, mut reference)| {
@@ -68,86 +67,64 @@ macro_rules! prepare_metadata {
 macro_rules! prepare_compound {
     ($block:ident) => {{
         prepare_metadata!($block);
-        let content = blocks($block.take_blocks())?;
-        $block.set_blocks(content);
+        prepare_blocks($block.blocks_mut())?;
     }};
 }
 
-fn blocks<'doc>(values: impl IntoIterator<Item = Block<'doc>>) -> Result<Vec<Block<'doc>>, Error> {
-    values
-        .into_iter()
-        .map(|mut block| {
-            match &mut block {
-                Block::Section(section) => {
-                    let content = blocks(section.take_blocks())?;
-                    section.set_blocks(content);
+fn prepare_blocks(blocks: &mut [Block<'_>]) -> Result<(), Error> {
+    for block in blocks {
+        match block {
+            Block::Section(section) => prepare_blocks(section.blocks_mut())?,
+            Block::Paragraph(paragraph) => prepare_metadata!(paragraph),
+            Block::Image(image) => prepare_metadata!(image),
+            Block::DelimitedExample(example) => prepare_compound!(example),
+            Block::DelimitedOpen(open) => prepare_compound!(open),
+            Block::DelimitedSidebar(sidebar) => prepare_compound!(sidebar),
+            Block::DelimitedQuote(quote) => prepare_compound!(quote),
+            Block::DelimitedComment(comment) => prepare_metadata!(comment),
+            Block::DelimitedListing(listing) => prepare_metadata!(listing),
+            Block::DelimitedLiteral(literal) => prepare_metadata!(literal),
+            Block::DelimitedPassthrough(passthrough) => prepare_metadata!(passthrough),
+            Block::DelimitedVerse(verse) => prepare_metadata!(verse),
+            Block::DelimitedStem(stem) => prepare_metadata!(stem),
+            Block::DelimitedTable(table) => prepare_metadata!(table),
+            Block::Admonition(admonition) => prepare_blocks(admonition.blocks_mut())?,
+            Block::UnorderedList(list) => {
+                for item in list.items_mut() {
+                    prepare_blocks(item.blocks_mut())?;
                 }
-                Block::Paragraph(paragraph) => prepare_metadata!(paragraph),
-                Block::Image(image) => prepare_metadata!(image),
-                Block::DelimitedExample(example) => prepare_compound!(example),
-                Block::DelimitedOpen(open) => prepare_compound!(open),
-                Block::DelimitedSidebar(sidebar) => prepare_compound!(sidebar),
-                Block::DelimitedQuote(quote) => prepare_compound!(quote),
-                Block::DelimitedComment(comment) => prepare_metadata!(comment),
-                Block::DelimitedListing(listing) => prepare_metadata!(listing),
-                Block::DelimitedLiteral(literal) => prepare_metadata!(literal),
-                Block::DelimitedPassthrough(passthrough) => prepare_metadata!(passthrough),
-                Block::DelimitedVerse(verse) => prepare_metadata!(verse),
-                Block::DelimitedStem(stem) => prepare_metadata!(stem),
-                Block::DelimitedTable(table) => prepare_metadata!(table),
-                Block::Admonition(admonition) => {
-                    let content = blocks(admonition.take_blocks())?;
-                    admonition.set_blocks(content);
-                }
-                Block::UnorderedList(list) => {
-                    let mut items = list.take_items().collect::<Vec<_>>();
-                    for item in &mut items {
-                        let content = blocks(item.take_blocks())?;
-                        item.set_blocks(content);
-                    }
-                    list.set_items(items);
-                }
-                Block::OrderedList(list) => {
-                    let mut items = list.take_items().collect::<Vec<_>>();
-                    for item in &mut items {
-                        let content = blocks(item.take_blocks())?;
-                        item.set_blocks(content);
-                    }
-                    list.set_items(items);
-                }
-                Block::DescriptionList(list) => {
-                    let mut items = list.take_items().collect::<Vec<_>>();
-                    for item in &mut items {
-                        if let Some(mut definition) = item.take_definition() {
-                            let content = blocks(definition.take_blocks())?;
-                            definition.set_blocks(content);
-                            item.set_definition(Some(definition));
-                        }
-                    }
-                    list.set_items(items);
-                }
-                Block::CalloutList(list) => {
-                    let mut items = list.take_items().collect::<Vec<_>>();
-                    for item in &mut items {
-                        let content = blocks(item.take_blocks())?;
-                        item.set_blocks(content);
-                    }
-                    list.set_items(items);
-                }
-                Block::TableOfContents(_)
-                | Block::DiscreteHeading(_)
-                | Block::DocumentAttribute(_)
-                | Block::ThematicBreak(_)
-                | Block::PageBreak(_)
-                | Block::Audio(_)
-                | Block::Video(_)
-                | Block::Comment(_)
-                | Block::Extension(_)
-                | _ => {}
             }
-            Ok(block)
-        })
-        .collect()
+            Block::OrderedList(list) => {
+                for item in list.items_mut() {
+                    prepare_blocks(item.blocks_mut())?;
+                }
+            }
+            Block::DescriptionList(list) => {
+                for item in list.items_mut() {
+                    if let Some(mut definition) = item.take_definition() {
+                        prepare_blocks(definition.blocks_mut())?;
+                        item.set_definition(Some(definition));
+                    }
+                }
+            }
+            Block::CalloutList(list) => {
+                for item in list.items_mut() {
+                    prepare_blocks(item.blocks_mut())?;
+                }
+            }
+            Block::TableOfContents(_)
+            | Block::DiscreteHeading(_)
+            | Block::DocumentAttribute(_)
+            | Block::ThematicBreak(_)
+            | Block::PageBreak(_)
+            | Block::Audio(_)
+            | Block::Video(_)
+            | Block::Comment(_)
+            | Block::Extension(_)
+            | _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn reference_targets(value: &Value, targets: &mut HashSet<String>) {

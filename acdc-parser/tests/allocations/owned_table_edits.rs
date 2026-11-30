@@ -90,8 +90,8 @@ fn table_parts_outlive_the_previous_owner_and_round_trip_without_layout_repairs(
         let result = (
             local.take_header(),
             local.take_footer(),
-            local.take_rows(),
-            local.take_columns(),
+            std::mem::take(local.rows_mut()),
+            std::mem::take(local.columns_mut()),
         );
         let empty = TableRef::from(&local);
         assert!(empty.header().is_none());
@@ -103,15 +103,15 @@ fn table_parts_outlive_the_previous_owner_and_round_trip_without_layout_repairs(
     let mut rebuilt = original.clone();
     rebuilt.set_header(header);
     rebuilt.set_footer(footer);
-    rebuilt.set_rows(rows);
-    rebuilt.set_columns(columns);
+    *rebuilt.rows_mut() = rows;
+    *rebuilt.columns_mut() = columns;
     assert_eq!(rebuilt, original);
     assert_eq!(
         serde_json::to_value(&rebuilt)?,
         serde_json::to_value(&original)?
     );
     rebuilt.set_delimited_location(Location::default());
-    rebuilt.push_row(TableRow::new(Vec::new()));
+    rebuilt.rows_mut().push(TableRow::new(Vec::new()));
     assert_eq!(
         TableRef::from(&rebuilt).rows().count(),
         table(&parsed)?.rows().count() + 1
@@ -153,12 +153,12 @@ fn row_cell_transfers_outlive_the_previous_row(mode: CompatibilityMode) -> Resul
     let original = table(&parsed)?.rows().next().ok_or("row")?;
     let cells = {
         let mut local = TableRow::from(original);
-        local.take_cells()
+        std::mem::take(local.cells_mut())
     };
     let mut rebuilt = TableRow::new(Vec::new());
-    rebuilt.set_cells(cells);
+    *rebuilt.cells_mut() = cells;
     assert_eq!(rebuilt, TableRow::from(original));
-    rebuilt.push_cell(TableCell::new(Vec::new()));
+    rebuilt.cells_mut().push(TableCell::new(Vec::new()));
     assert_eq!(
         TableRowRef::from(&rebuilt).cells().count(),
         original.cells().count() + 1
@@ -184,7 +184,7 @@ fn cell_content_transfers_keep_the_initial_scope_and_formatting(
     assert!(original.initial_attributes().next().is_some());
     let blocks = {
         let mut local = TableCell::from(original);
-        let blocks = local.take_blocks();
+        let blocks = std::mem::take(local.blocks_mut());
         assert_eq!(TableCellRef::from(&local).blocks().count(), 0);
         assert_eq!(
             TableCellRef::from(&local)
@@ -195,9 +195,9 @@ fn cell_content_transfers_keep_the_initial_scope_and_formatting(
         blocks
     };
     let mut rebuilt = TableCell::from(original);
-    rebuilt.set_blocks(blocks);
+    *rebuilt.blocks_mut() = blocks;
     assert_eq!(rebuilt, TableCell::from(original));
-    rebuilt.push_block(Block::Paragraph(Paragraph::new(
+    rebuilt.blocks_mut().push(Block::Paragraph(Paragraph::new(
         Vec::new(),
         Location::default(),
     )));

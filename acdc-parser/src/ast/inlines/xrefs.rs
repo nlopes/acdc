@@ -29,7 +29,7 @@ impl<'doc> CrossReferenceRef<'doc> {
     /// Explicit label content. Empty content uses the target's reference text or title.
     #[must_use]
     pub fn text(self) -> ContentRef<'doc> {
-        ContentRef::new(self.node.text.as_inlines())
+        ContentRef::new(self.node.text.inlines())
     }
 
     /// Document label selected at this automatic reference's source position.

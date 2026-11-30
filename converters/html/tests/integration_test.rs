@@ -4422,22 +4422,20 @@ fn unresolved_table_decoration_matches_the_parsed_presentation() -> Result<(), E
             resolved.set_attributes(acdc_parser::DocumentAttributes::from(
                 parsed.document().attributes(),
             ));
-            resolved.set_blocks(
-                parsed
-                    .document()
-                    .blocks()
-                    .map(acdc_parser::edit::Block::from),
-            );
+            *resolved.blocks_mut() = parsed
+                .document()
+                .blocks()
+                .map(acdc_parser::edit::Block::from)
+                .collect();
             let mut unresolved = acdc_parser::edit::Document::default();
             unresolved.set_attributes(acdc_parser::DocumentAttributes::from(
                 acdc_parser::ast::DocumentRef::from(&resolved).attributes(),
             ));
-            unresolved.set_blocks(
-                acdc_parser::ast::DocumentRef::from(&resolved)
-                    .blocks()
-                    .map(acdc_parser::edit::Block::from),
-            );
-            let mut blocks: Vec<_> = unresolved.take_blocks().collect();
+            *unresolved.blocks_mut() = acdc_parser::ast::DocumentRef::from(&resolved)
+                .blocks()
+                .map(acdc_parser::edit::Block::from)
+                .collect();
+            let blocks = unresolved.blocks_mut();
             let Some(Block::DelimitedTable(table)) = blocks.first_mut() else {
                 return Err("expected table block".into());
             };
@@ -4453,17 +4451,16 @@ fn unresolved_table_decoration_matches_the_parsed_presentation() -> Result<(), E
                 .map(acdc_parser::Location::from);
             // Rebuild the table without its resolved presentation, keeping the
             // block's metadata, title and spans.
-            let mut rebuilt = Table::new(table.take_rows().collect(), delimited_location)
+            let mut rebuilt = Table::new(std::mem::take(table.rows_mut()), delimited_location)
                 .with_header(table.take_header())
                 .with_footer(table.take_footer())
-                .with_columns(table.take_columns().collect())
+                .with_columns(std::mem::take(table.columns_mut()))
                 .with_metadata(table.take_metadata())?;
             rebuilt.set_title(table.take_title());
             rebuilt.set_location(location);
             rebuilt.set_delimiter_locations(open_delimiter, close_delimiter);
             assert!(rebuilt.presentation().is_none());
             *table = rebuilt;
-            unresolved.set_blocks(blocks);
             for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
                 let converter = Converter::new_with_variant(
                     ConverterOptions::default(),
@@ -4516,12 +4513,11 @@ fn checked_table_metadata_edits_reach_rendered_decoration(
     document.set_attributes(acdc_parser::DocumentAttributes::from(
         parsed.document().attributes(),
     ));
-    document.set_blocks(
-        parsed
-            .document()
-            .blocks()
-            .map(acdc_parser::edit::Block::from),
-    );
+    *document.blocks_mut() = parsed
+        .document()
+        .blocks()
+        .map(acdc_parser::edit::Block::from)
+        .collect();
     for (declarations, classes) in [
         (Some(("none", "none", "none")), "frame-none grid-none"),
         (
@@ -4530,7 +4526,7 @@ fn checked_table_metadata_edits_reach_rendered_decoration(
         ),
         (None, "frame-sides grid-rows stripes-even"),
     ] {
-        let mut blocks: Vec<_> = document.take_blocks().collect();
+        let blocks = document.blocks_mut();
         let block = blocks
             .iter_mut()
             .find_map(|block| {
@@ -4554,7 +4550,6 @@ fn checked_table_metadata_edits_reach_rendered_decoration(
             }
         }
         block.set_metadata(metadata)?;
-        document.set_blocks(blocks);
         for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
             let output = render_fixture_document((&document).into(), variant, true)?;
             let prefix = match variant {
@@ -4586,7 +4581,7 @@ fn constructed_character_references_render_without_double_escaping() -> Result<(
             CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?,
         ));
     }
-    doc.push_block(Block::Paragraph(Paragraph::new(
+    doc.blocks_mut().push(Block::Paragraph(Paragraph::new(
         content,
         Location::default(),
     )));

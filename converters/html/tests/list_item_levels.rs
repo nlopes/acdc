@@ -13,27 +13,17 @@ type Error = Box<dyn std::error::Error>;
 
 const LEVELS: [u8; 3] = [1, 2, 0];
 
-fn with_levels<'a>(items: impl Iterator<Item = ListItem<'a>>) -> Vec<ListItem<'a>> {
-    items
-        .zip(LEVELS)
-        .map(|(mut item, level)| {
-            item.set_level(level);
-            item
-        })
-        .collect()
+fn set_levels(items: &mut [ListItem<'_>]) {
+    for (item, level) in items.iter_mut().zip(LEVELS) {
+        item.set_level(level);
+    }
 }
 
-fn relevel(block: Block<'_>) -> Block<'_> {
-    if let Block::UnorderedList(mut list) = block {
-        let items = with_levels(list.take_items());
-        list.set_items(items);
-        Block::UnorderedList(list)
-    } else if let Block::OrderedList(mut list) = block {
-        let items = with_levels(list.take_items());
-        list.set_items(items);
-        Block::OrderedList(list)
-    } else {
-        block
+fn relevel(block: &mut Block<'_>) {
+    if let Block::UnorderedList(list) = block {
+        set_levels(list.items_mut());
+    } else if let Block::OrderedList(list) = block {
+        set_levels(list.items_mut());
     }
 }
 
@@ -62,8 +52,9 @@ fn edited_item_levels_neither_nest_nor_drop_items(
         Converter::new_with_variant(Options::default(), ParserOptions::builder(), variant)?;
     let parsed = parse(source, converter.parser_options())?;
     let mut document = Document::from(parsed.document());
-    let blocks: Vec<_> = document.take_blocks().map(relevel).collect();
-    document.set_blocks(blocks);
+    for block in document.blocks_mut() {
+        relevel(block);
+    }
     assert_eq!(item_levels(DocumentRef::from(&document)), LEVELS);
 
     let options = RenderOptions {

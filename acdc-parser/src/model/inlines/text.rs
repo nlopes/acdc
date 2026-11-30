@@ -7,7 +7,6 @@ use serde::{
 
 use crate::{ElementId, Location, Substitution};
 
-use super::InlineNode;
 use crate::model::Content;
 
 /// The form of an inline formatting element (how it was expressed in the source)
@@ -122,20 +121,15 @@ impl<'a> Formatted<'a> {
         self.kind = kind;
     }
 
-    /// Replace prepared content without updating document registrations.
-    pub fn replace_content(&mut self, content: impl Into<Content<'a>>) -> Content<'a> {
-        let content = content.into();
-        std::mem::replace(&mut self.content, content)
+    /// The formatted content.
+    #[must_use]
+    pub fn content(&self) -> &Content<'a> {
+        &self.content
     }
 
-    /// Transfer direct inline content, leaving the span empty.
-    pub fn take_content(&mut self) -> Content<'a> {
-        std::mem::take(&mut self.content)
-    }
-
-    /// Append an already prepared inline without parsing or registration.
-    pub fn push_inline(&mut self, inline: InlineNode<'a>) {
-        self.content.push(inline);
+    /// Edit the content in place. Document registrations are not updated.
+    pub fn content_mut(&mut self) -> &mut Content<'a> {
+        &mut self.content
     }
 
     /// Set the retained role text, returning the previous value. An empty

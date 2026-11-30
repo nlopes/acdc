@@ -59,6 +59,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `set_role()` and `take_role()`. Build a name source with `Source::name()`,
   and change a block style with `BlockMetadata::set_style()`. The reference
   catalog uses `Cow<str>` keys.
+- Edit child collections in place through accessors named for the children,
+  such as `blocks()` and `blocks_mut()`, `items_mut()` or `rows_mut()`. They
+  replace the `push_*`, `set_*` and `take_*` methods. Inline content works the
+  same way through `content_mut()` and `Content::inlines_mut()`.
 
 ### Added
 

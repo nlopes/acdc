@@ -3323,8 +3323,8 @@ mod tests {
             "[example]\n====\nContent.\n====\n",
             &ParserOptions::default(),
         )?;
-        let mut parsed_stored = acdc_parser::edit::Document::from(parsed.document());
-        let parsed_blocks: Vec<_> = parsed_stored.take_blocks().collect();
+        let parsed_stored = acdc_parser::edit::Document::from(parsed.document());
+        let parsed_blocks = parsed_stored.blocks();
         let Some(Block::DelimitedExample(mut title_added)) = parsed_blocks.first().cloned() else {
             return Err(IoError::other("expected a delimited example").into());
         };
@@ -3334,7 +3334,7 @@ mod tests {
         document.set_attributes(acdc_parser::DocumentAttributes::from(
             parsed.document().attributes(),
         ));
-        document.set_blocks(vec![caller_built, Block::DelimitedExample(title_added)]);
+        *document.blocks_mut() = vec![caller_built, Block::DelimitedExample(title_added)];
         let converter = Converter::new(
             Options::default(),
             ParserOptions::builder().with_attributes(
@@ -3378,7 +3378,7 @@ mod tests {
             ParserOptions::with_attributes([("listing-caption", "Listing")])?
                 .into_document_attributes(),
         );
-        document.set_blocks(vec![listing, Block::Paragraph(styled_paragraph)]);
+        *document.blocks_mut() = vec![listing, Block::Paragraph(styled_paragraph)];
         let converter = Converter::new(
             Options::default(),
             ParserOptions::builder().with_attributes(
@@ -3409,8 +3409,8 @@ mod tests {
             ".Parsed table\n|===\n|Cell\n|===\n",
             &ParserOptions::default(),
         )?;
-        let mut parsed_stored = acdc_parser::edit::Document::from(parsed.document());
-        let parsed_blocks: Vec<_> = parsed_stored.take_blocks().collect();
+        let parsed_stored = acdc_parser::edit::Document::from(parsed.document());
+        let parsed_blocks = parsed_stored.blocks();
         let Some(Block::DelimitedTable(parsed_table)) = parsed_blocks.first() else {
             return Err(IoError::other("expected a delimited table").into());
         };
@@ -3425,10 +3425,10 @@ mod tests {
         document.set_attributes(acdc_parser::DocumentAttributes::from(
             parsed.document().attributes(),
         ));
-        document.set_blocks(vec![
+        *document.blocks_mut() = vec![
             Block::DelimitedTable(parsed_table.clone()),
             Block::DelimitedTable(caller_built),
-        ]);
+        ];
         let converter = Converter::new(
             Options::default(),
             ParserOptions::builder().with_attributes(
@@ -3459,8 +3459,8 @@ mod tests {
             ".Parsed figure\nimage::missing-one.svg[First]\n",
             &ParserOptions::default(),
         )?;
-        let mut parsed_stored = acdc_parser::edit::Document::from(parsed.document());
-        let parsed_blocks: Vec<_> = parsed_stored.take_blocks().collect();
+        let parsed_stored = acdc_parser::edit::Document::from(parsed.document());
+        let parsed_blocks = parsed_stored.blocks();
         let caller_built = Image::new(Source::name("missing-two.svg"), Location::default())
             .with_title(title("Caller-built figure"));
         let Some(parsed_figure) = parsed_blocks.first().cloned() else {
@@ -3471,7 +3471,7 @@ mod tests {
         document.set_attributes(acdc_parser::DocumentAttributes::from(
             parsed.document().attributes(),
         ));
-        document.set_blocks(vec![parsed_figure, Block::Image(caller_built)]);
+        *document.blocks_mut() = vec![parsed_figure, Block::Image(caller_built)];
         let converter = Converter::new(
             Options::default(),
             ParserOptions::builder().with_attributes(
@@ -4691,7 +4691,7 @@ mod tests {
         ));
         content.push(bold);
         let mut doc = Document::default();
-        doc.push_block(Block::Paragraph(Paragraph::new(
+        doc.blocks_mut().push(Block::Paragraph(Paragraph::new(
             content,
             Location::default(),
         )));
@@ -4738,14 +4738,14 @@ mod footnote_repair_tests {
                     .build()?,
             )?;
             let mut document = Document::from(parsed.document());
-            document.set_blocks([Block::Paragraph(Paragraph::new(
+            *document.blocks_mut() = vec![Block::Paragraph(Paragraph::new(
                 (0..2)
                     .map(|_| {
                         InlineNode::Footnote(Footnote::reference(None, 1, Location::default()))
                     })
                     .collect::<Vec<_>>(),
                 Location::default(),
-            ))]);
+            ))];
             document.rebuild_footnotes()?;
             let converter = Converter::new(Options::default(), ParserOptions::builder())?;
             let source = WarningSource::new("pdf");

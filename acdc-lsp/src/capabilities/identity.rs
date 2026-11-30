@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn ids_without_source_ranges_do_not_create_navigation_targets() {
         let mut document = Document::default();
-        document.push_block(Block::Paragraph(Paragraph::new(
+        document.blocks_mut().push(Block::Paragraph(Paragraph::new(
             vec![InlineNode::Anchor(Anchor::new(
                 "unlocated",
                 Location::default(),

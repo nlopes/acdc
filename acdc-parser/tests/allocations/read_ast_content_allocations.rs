@@ -51,9 +51,9 @@ fn direct_field_reads_do_not_allocate() -> Result<(), Box<dyn Error>> {
 
 fn flat_document(width: usize) -> Document<'static> {
     let mut doc = Document::default();
-    doc.set_blocks(
-        (0..width).map(|_| Block::Paragraph(Paragraph::new(Vec::new(), Location::default()))),
-    );
+    *doc.blocks_mut() = (0..width)
+        .map(|_| Block::Paragraph(Paragraph::new(Vec::new(), Location::default())))
+        .collect();
     doc
 }
 
@@ -107,12 +107,12 @@ fn deep_inline_walk_and_skipping_do_not_recurse() -> Result<(), Box<dyn Error>> 
             assert_eq!(count, 4097);
             assert!(full_stats.bytes_allocated > skipped_stats.bytes_allocated);
             if let Block::Paragraph(mut paragraph) = block {
-                let mut pending: Vec<_> = paragraph.take_content().collect();
+                let mut pending: Vec<_> = std::mem::take(paragraph.content_mut()).into_inlines();
                 while let Some(inline) = pending.pop() {
                     if let InlineNode::Formatted(mut span) = inline
                         && span.kind() == FormatKind::Bold
                     {
-                        pending.extend(span.take_content().into_inlines());
+                        pending.extend(std::mem::take(span.content_mut()).into_inlines());
                     }
                 }
             }

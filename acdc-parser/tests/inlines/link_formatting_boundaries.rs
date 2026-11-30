@@ -8,19 +8,19 @@ fn formatted_content<'source>(
     if let InlineNode::Formatted(mut span) = node.clone()
         && span.kind() == FormatKind::Bold
     {
-        Ok(span.take_content().into_inlines())
+        Ok(std::mem::take(span.content_mut()).into_inlines())
     } else if let InlineNode::Formatted(mut span) = node.clone()
         && span.kind() == FormatKind::Italic
     {
-        Ok(span.take_content().into_inlines())
+        Ok(std::mem::take(span.content_mut()).into_inlines())
     } else if let InlineNode::Formatted(mut span) = node.clone()
         && span.kind() == FormatKind::Monospace
     {
-        Ok(span.take_content().into_inlines())
+        Ok(std::mem::take(span.content_mut()).into_inlines())
     } else if let InlineNode::Formatted(mut span) = node.clone()
         && span.kind() == FormatKind::Highlight
     {
-        Ok(span.take_content().into_inlines())
+        Ok(std::mem::take(span.content_mut()).into_inlines())
     } else {
         Err(format!("expected formatting, got {node:?}").into())
     }
@@ -80,13 +80,13 @@ fn link_formatting_boundaries_keep_complete_labels_and_source_spans(
         link
     );
     let text = if let InlineNode::UrlMacro(link) = node {
-        link.clone().take_text()
+        link.text().clone()
     } else if let InlineNode::Link(link) = node {
-        link.clone().take_text()
+        link.text().clone()
     } else if let InlineNode::Mailto(link) = node {
-        link.clone().take_text()
+        link.text().clone()
     } else if let InlineNode::CrossReference(link) = node {
-        link.clone().take_text()
+        link.text().clone()
     } else {
         return Err(format!("expected a complete link: {node:?}").into());
     }

@@ -15,7 +15,7 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn document(icon: Icon<'static>) -> Document<'static> {
     let mut document = Document::default();
-    document.push_block(Block::Paragraph(Paragraph::new(
+    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
         vec![InlineNode::Icon(Box::new(icon))],
         Location::default(),
     )));
@@ -161,7 +161,7 @@ fn canonical_note_icon_errors_and_strict_rejection_remain_explicit() -> Result<(
         1,
         Location::default(),
     )]);
-    document.push_block(Block::Paragraph(Paragraph::new(
+    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
         vec![InlineNode::Footnote(Footnote::reference(
             None,
             1,

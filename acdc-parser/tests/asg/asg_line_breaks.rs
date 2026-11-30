@@ -76,7 +76,7 @@ fn prepared_content_attributes_keep_breaks_without_markup_or_fake_locations() ->
     )
     .with_title(Content::new(nodes));
     let mut document = Document::default();
-    document.push_block(Block::Paragraph(paragraph));
+    document.blocks_mut().push(Block::Paragraph(paragraph));
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
     for path in [
         "/blocks/0/title/1",

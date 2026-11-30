@@ -315,7 +315,7 @@ fn unresolved_tables_preserve_body_and_nested_cell_decoration() -> Result<(), Er
         let mut table = Table::new(rows, Location::from(source.delimited_location()))
             .with_header(source.header().map(unresolved_row).transpose()?)
             .with_footer(source.footer().map(unresolved_row).transpose()?)
-            .with_columns(original.take_columns().collect())
+            .with_columns(std::mem::take(original.columns_mut()))
             .with_metadata(original.take_metadata())?;
         table.set_title(original.take_title());
         table.set_delimiter(source.delimiter());
@@ -329,20 +329,18 @@ fn unresolved_tables_preserve_body_and_nested_cell_decoration() -> Result<(), Er
 
     fn unresolved_row(source: TableRowRef<'_>) -> Result<TableRow<'_>, Error> {
         let mut row = TableRow::from(source);
-        let cells = row
-            .take_cells()
+        let cells = std::mem::take(row.cells_mut())
+            .into_iter()
             .zip(source.cells())
             .map(|(mut cell, source)| {
-                cell.set_blocks(
-                    source
-                        .blocks()
-                        .map(unresolved_block)
-                        .collect::<Result<Vec<_>, _>>()?,
-                );
+                *cell.blocks_mut() = source
+                    .blocks()
+                    .map(unresolved_block)
+                    .collect::<Result<Vec<_>, _>>()?;
                 Ok(cell)
             })
             .collect::<Result<Vec<_>, Error>>()?;
-        row.set_cells(cells);
+        *row.cells_mut() = cells;
         Ok(row)
     }
 
@@ -354,19 +352,16 @@ fn unresolved_tables_preserve_body_and_nested_cell_decoration() -> Result<(), Er
     stored.set_attributes(acdc_parser::DocumentAttributes::from(
         parsed.document().attributes(),
     ));
-    stored.set_blocks(
-        parsed
-            .document()
-            .blocks()
-            .map(acdc_parser::edit::Block::from),
-    );
+    *stored.blocks_mut() = parsed
+        .document()
+        .blocks()
+        .map(acdc_parser::edit::Block::from)
+        .collect();
     let mut unresolved = Document::from(DocumentRef::from(&stored));
-    unresolved.set_blocks(
-        DocumentRef::from(&stored)
-            .blocks()
-            .map(unresolved_block)
-            .collect::<Result<Vec<_>, _>>()?,
-    );
+    *unresolved.blocks_mut() = DocumentRef::from(&stored)
+        .blocks()
+        .map(unresolved_block)
+        .collect::<Result<Vec<_>, _>>()?;
     let directory = tempfile::tempdir()?;
     let mut rendered = Vec::new();
     for (name, document) in [("stored", &stored), ("unresolved", &unresolved)] {
@@ -4428,8 +4423,7 @@ fn rebuilt_toc_does_not_link_to_a_same_id_paragraph_with_equal_source_spans() ->
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
         let mut document = Document::from(parsed.document());
-        let mut blocks: Vec<_> = document.take_blocks().collect();
-        for block in &mut blocks {
+        for block in document.blocks_mut() {
             let prepared_title = || {
                 Content::new(vec![InlineNode::Plain(Plain::new(
                     "Same",
@@ -4454,7 +4448,6 @@ fn rebuilt_toc_does_not_link_to_a_same_id_paragraph_with_equal_source_spans() ->
                 section.set_title(Some(prepared_title()));
             }
         }
-        document.set_blocks(blocks);
         document.rebuild_references_and_toc()?;
         let pdf = render_document(acdc_parser::ast::DocumentRef::from(&document))?;
         assert_eq!(internal_link_pages(&pdf, 1)?, [3]);

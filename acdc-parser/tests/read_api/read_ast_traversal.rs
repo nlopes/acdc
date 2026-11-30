@@ -348,7 +348,10 @@ fn deep_traversal_uses_a_heap_stack_and_can_cross_threads() -> Result<(), Error>
     });
     // Drop the constructed tree iteratively too, so the test measures traversal stack use.
     while let Block::DelimitedOpen(mut block) = tree {
-        tree = block.take_blocks().next().ok_or("nested block")?;
+        tree = std::mem::take(block.blocks_mut())
+            .into_iter()
+            .next()
+            .ok_or("nested block")?;
     }
     let count: usize = result?;
     assert_eq!(count, 4096);

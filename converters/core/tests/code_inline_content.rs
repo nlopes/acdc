@@ -12,7 +12,7 @@ use acdc_parser::{
 
 fn code_inline_children<'source>(node: &InlineNode<'source>) -> Option<Vec<InlineNode<'source>>> {
     Some(match node.clone() {
-        InlineNode::Formatted(mut span) => span.take_content().into_inlines(),
+        InlineNode::Formatted(mut span) => std::mem::take(span.content_mut()).into_inlines(),
         InlineNode::IndexTerm(mut term) if term.is_visible() => {
             if let IndexTermKind::Flow(content) =
                 term.replace_kind(IndexTermKind::Flow(Vec::new().into()))
@@ -126,7 +126,7 @@ fn typed_code_content_keeps_present_empty_formatting() -> Result<(), Box<dyn Err
             return Err("expected bold text".into());
         };
         let mut span = span.clone();
-        span.take_content();
+        std::mem::take(span.content_mut());
         let node = InlineNode::Formatted(span);
         let retained = node.clone();
         let content = code_inline_content((&node).into()).ok_or("empty content is present")?;

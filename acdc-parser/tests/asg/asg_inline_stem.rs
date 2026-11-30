@@ -72,11 +72,13 @@ fn prepared_empty_and_literal_formulas_share_the_block_content_policy() -> Resul
             ))]);
             let value = asg::export_inlines_with_profile((&content).into(), asg::Profile::Acdc)?;
             let mut document = Document::default();
-            document.push_block(Block::DelimitedStem(StemBlock::new(
-                formula,
-                notation.clone(),
-                Location::default(),
-            )));
+            document
+                .blocks_mut()
+                .push(Block::DelimitedStem(StemBlock::new(
+                    formula,
+                    notation.clone(),
+                    Location::default(),
+                )));
             let block = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
             assert_eq!(
                 value.pointer("/0/inlines"),

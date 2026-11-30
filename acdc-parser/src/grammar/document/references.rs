@@ -46,7 +46,7 @@ fn insert_reference<'a>(
     {
         let content = label
             .filter(|label| !label.is_empty())
-            .map(Content::as_inlines)
+            .map(Content::inlines)
             .or_else(|| title.as_ref().map(TitleSlot::as_inlines))
             .unwrap_or_default();
         let id = state.intern_text(&anchor.id);
@@ -518,7 +518,7 @@ fn register_section_reference<'a>(
                 text,
                 xreflabel
                     .filter(|label| !label.is_empty())
-                    .map_or_else(|| section.title.as_inlines(), Content::as_inlines),
+                    .map_or_else(|| section.title.as_inlines(), Content::inlines),
                 id,
             );
         }
@@ -581,7 +581,7 @@ fn register_discrete_heading_reference<'a>(
             text,
             metadata_xreflabel(&heading.metadata)
                 .filter(|label| !label.is_empty())
-                .map_or_else(|| heading.title.as_inlines(), Content::as_inlines),
+                .map_or_else(|| heading.title.as_inlines(), Content::inlines),
             id,
         );
     }

@@ -70,12 +70,15 @@ fn author_copies_allocate_nothing_and_retain_source_text(
     assert_eq!(stats.allocations, 0);
     assert_eq!(stats.reallocations, 0);
     assert_eq!(stats.bytes_allocated, 0);
-    let expected = Document::from(parsed.document())
-        .take_header()
-        .ok_or("header")?
-        .take_authors()
-        .next()
-        .ok_or("author")?;
+    let expected = std::mem::take(
+        Document::from(parsed.document())
+            .take_header()
+            .ok_or("header")?
+            .authors_mut(),
+    )
+    .into_iter()
+    .next()
+    .ok_or("author")?;
     assert_eq!(copy, expected);
     assert!(ptr::eq(
         AuthorRef::from(&copy).first_name().as_ptr(),

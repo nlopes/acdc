@@ -73,7 +73,7 @@ fn prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_s
     ))]));
     paragraph.set_metadata(metadata)?;
     let mut document = Document::default();
-    document.push_block(Block::Paragraph(paragraph));
+    document.blocks_mut().push(Block::Paragraph(paragraph));
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
     assert_eq!(value.pointer("/blocks/0/id"), Some(&json!("id")));
     assert_eq!(
@@ -99,7 +99,7 @@ fn anchor_children_and_bibliography_keep_explicit_boundaries() -> Result<(), Err
     )]);
     let anchor = Anchor::new("inline", Location::default()).with_reftext(Some(invalid));
     let mut document = Document::default();
-    document.push_block(Block::Paragraph(Paragraph::new(
+    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
         vec![InlineNode::Anchor(anchor)],
         Location::default(),
     )));
@@ -111,7 +111,7 @@ fn anchor_children_and_bibliography_keep_explicit_boundaries() -> Result<(), Err
     let mut anchor = Anchor::new("entry", Location::default());
     anchor.set_bibliography(None);
     let mut document = Document::default();
-    document.push_block(Block::Paragraph(Paragraph::new(
+    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
         vec![InlineNode::Anchor(anchor)],
         Location::default(),
     )));
@@ -147,7 +147,7 @@ fn unused_primary_anchor_label_does_not_replace_effective_reference_text() -> Re
     ))]));
     paragraph.set_metadata(metadata)?;
     let mut document = Document::default();
-    document.push_block(Block::Paragraph(paragraph));
+    document.blocks_mut().push(Block::Paragraph(paragraph));
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
     assert_eq!(
         value.pointer("/blocks/0/reftext/0/value"),

@@ -15,7 +15,7 @@ fn section_policy_errors_identify_the_native_property() {
         .with_numbering(numbered);
         section.kind = kind;
         let mut document = Document::default();
-        document.push_block(Block::Section(section));
+        document.blocks_mut().push(Block::Section(section));
         assert!(
             matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {
             path, construct: Some("section"), ..

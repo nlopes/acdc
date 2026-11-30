@@ -472,7 +472,7 @@ impl<'doc> AttributesRef<'doc> {
                 if let Owner::IndexTerm(node) = self.owner {
                     match (&node.relationship, field) {
                         (Some(IndexTermRelationship::See { target }), Field::See) => Some(
-                            AttributeValueRef::Content(ContentRef::new(target.as_inlines())),
+                            AttributeValueRef::Content(ContentRef::new(target.inlines())),
                         ),
                         (Some(IndexTermRelationship::SeeAlso { targets }), Field::SeeAlso) => {
                             Some(AttributeValueRef::ContentList(ContentListRef::new(targets)))

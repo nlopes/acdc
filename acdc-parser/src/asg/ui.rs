@@ -17,11 +17,7 @@ pub(super) fn project(
         InlineNode::Button(value) => (
             "button",
             "inlines",
-            project_inlines(
-                value.label.as_inlines(),
-                &pointer(path, "inlines"),
-                settings,
-            )?,
+            project_inlines(value.label.inlines(), &pointer(path, "inlines"), settings)?,
         ),
         InlineNode::KeyboardShortcut(value) => (
             "keyboard",
@@ -34,11 +30,7 @@ pub(super) fn project(
                 ("type".into(), "inline".into()),
                 (
                     "target".into(),
-                    project_inlines(
-                        value.target.as_inlines(),
-                        &pointer(path, "target"),
-                        settings,
-                    )?,
+                    project_inlines(value.target.inlines(), &pointer(path, "target"), settings)?,
                 ),
                 (
                     "items".into(),
@@ -84,7 +76,7 @@ fn labels(values: &[Content<'_>], path: &str, settings: InlineContext) -> Result
         .enumerate()
         .map(|(index, value)| {
             project_inlines(
-                value.as_inlines(),
+                value.inlines(),
                 &pointer(path, &index.to_string()),
                 settings,
             )

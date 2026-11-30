@@ -32,14 +32,14 @@ fn transfers_preserve_the_assigned_collision_id_and_prepared_values(
     let original = edited.clone();
     let metadata = edited.take_metadata();
     let title = edited.take_title();
-    let blocks = edited.take_blocks();
+    let blocks = std::mem::take(edited.blocks_mut());
     let read = SectionRef::from(&edited);
     assert!(read.title().is_none());
     assert_eq!(read.blocks().count(), 0);
     assert_eq!(read.id().ok_or("assigned ID")?.as_str(), "_same_2");
     edited.set_metadata(metadata)?;
     edited.set_title(title);
-    edited.set_blocks(blocks);
+    *edited.blocks_mut() = blocks;
     assert_eq!(edited, original);
     assert_eq!(
         serde_json::to_value(&edited)?,
@@ -152,7 +152,7 @@ fn prepared_styles_and_numbering_follow_explicit_edits() -> Result<(), Error> {
     edited.set_numbering(true);
     assert!(SectionRef::from(&edited).number().is_none());
     let mut document = Document::default();
-    document.push_block(Block::Section(edited));
+    document.blocks_mut().push(Block::Section(edited));
     document.renumber_sections();
     let BlockKind::Section(read) = DocumentRef::from(&document)
         .blocks()
@@ -184,12 +184,12 @@ fn owned_children_outlive_the_old_owner_and_keep_source_provenance(
     let original = section(parsed.document(), 1)?;
     let blocks = {
         let mut local = original.clone();
-        let blocks = local.take_blocks();
+        let blocks = std::mem::take(local.blocks_mut());
         drop(local);
         blocks
     };
     let mut rebuilt = original.clone();
-    rebuilt.set_blocks(blocks);
+    *rebuilt.blocks_mut() = blocks;
     assert_eq!(rebuilt, original);
     let block = SectionRef::from(&rebuilt).blocks().next().ok_or("body")?;
     let BlockKind::Paragraph(paragraph) = block.kind() else {

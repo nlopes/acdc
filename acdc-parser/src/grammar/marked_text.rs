@@ -73,7 +73,7 @@ impl<'a> MarkedText<'a> for crate::Formatted<'a> {
     }
 
     fn content(&self) -> &[InlineNode<'a>] {
-        self.content.as_inlines()
+        self.content.inlines()
     }
 
     fn location_mut(&mut self) -> &mut Location {

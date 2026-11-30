@@ -519,9 +519,7 @@ fn renumbering_reordered_id_less_sections_keeps_toc_numbers_with_their_sections(
         );
 
         let mut document = Document::from(parsed.document());
-        let mut blocks: Vec<_> = document.take_blocks().collect();
-        blocks.reverse();
-        document.set_blocks(blocks);
+        document.blocks_mut().reverse();
         document.renumber_sections();
         assert_eq!(
             toc_titles_and_numbers(DocumentRef::from(&document)),

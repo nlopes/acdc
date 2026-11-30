@@ -43,7 +43,7 @@ fn text_policy_preserves_content_and_fragment_context() -> Result<(), Error> {
             let [Block::Paragraph(paragraph)] = parsed_blocks.as_slice() else {
                 return Err("one paragraph".into());
             };
-            let legacy_inlines: Vec<_> = paragraph.clone().take_content().collect();
+            let legacy_inlines = paragraph.content().inlines();
             for (transform, expected) in [
                 (InlineTextTransform::default().line_break("\n"), semantic),
                 (
@@ -57,7 +57,7 @@ fn text_policy_preserves_content_and_fragment_context() -> Result<(), Error> {
                     ParagraphRef::from(paragraph).content().inlines(),
                 )?;
                 let mut owner_content = String::new();
-                transform.write(&mut owner_content, &legacy_inlines)?;
+                transform.write(&mut owner_content, legacy_inlines)?;
                 assert_eq!(content, owner_content);
                 assert_eq!(content, expected, "{source:?} {mode:?}");
                 let mut fragments = String::new();

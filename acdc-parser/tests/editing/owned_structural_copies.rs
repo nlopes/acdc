@@ -27,7 +27,7 @@ fn document_copies_keep_catalogs_and_allow_independent_edits(
     assert!(DocumentRef::from(&copy).references().contains("figure"));
     copy.set_header(None);
     copy.set_attributes(DocumentAttributes::default());
-    copy.set_blocks([]);
+    copy.blocks_mut().clear();
     copy.set_footnotes([]);
     copy.set_references(Vec::<(&str, acdc_parser::edit::ReferenceTarget<'_>)>::new());
     copy.set_toc_entries([]);

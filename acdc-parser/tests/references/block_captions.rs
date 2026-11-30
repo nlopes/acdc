@@ -136,7 +136,7 @@ fn nested_examples_are_numbered_inner_first() -> Result<(), Error> {
     let Block::DelimitedExample(delimited) = outer else {
         return Err("expected a delimited example".into());
     };
-    let inner_blocks: Vec<_> = delimited.clone().take_blocks().collect();
+    let inner_blocks: Vec<_> = delimited.blocks().to_vec();
     let inner = inner_blocks.first().ok_or("expected an inner block")?;
 
     assert_eq!(numbered(inner).and_then(|(_, _, n)| n), Some(1));
@@ -489,21 +489,19 @@ fn renumber_captions_restores_numbering_after_a_mutation() -> Result<(), Error> 
     document.set_attributes(acdc_parser::DocumentAttributes::from(
         parsed.document().attributes(),
     ));
-    document.set_blocks(parsed.document().blocks().map(Block::from));
+    *document.blocks_mut() = parsed.document().blocks().map(Block::from).collect();
     assert_eq!(ordinals(&document), vec![Some(1), Some(2), Some(3), None]);
 
     // Removing a numbered block closes the gap it left.
-    let mut blocks: Vec<_> = document.take_blocks().collect();
+    let blocks = document.blocks_mut();
     blocks.remove(0);
-    document.set_blocks(blocks);
     document.renumber_captions();
     assert_eq!(ordinals(&document), vec![Some(1), Some(2), None]);
 
     // Reordering renumbers by tree order, not source order: after the swap the block that sits
     // later in the source holds the first ordinal.
-    let mut blocks: Vec<_> = document.take_blocks().collect();
+    let blocks = document.blocks_mut();
     blocks.swap(0, 1);
-    document.set_blocks(blocks);
     document.renumber_captions();
     let blocks: Vec<_> = DocumentRef::from(&document)
         .blocks()
@@ -527,7 +525,7 @@ fn renumber_captions_restores_numbering_after_a_mutation() -> Result<(), Error> 
     assert_eq!((*first_number, *second_number), (1, 2));
 
     // A title added after parsing earns an ordinal on the next run.
-    let mut blocks: Vec<_> = document.take_blocks().collect();
+    let blocks = document.blocks_mut();
     let Some(Block::Paragraph(paragraph)) = blocks.last_mut() else {
         return Err(format!("expected the untitled paragraph, got {blocks:?}").into());
     };
@@ -535,7 +533,6 @@ fn renumber_captions_restores_numbering_after_a_mutation() -> Result<(), Error> 
         "Added later",
         Location::default(),
     ))])));
-    document.set_blocks(blocks);
     assert_eq!(ordinals(&document), vec![Some(1), Some(2), None]);
     document.renumber_captions();
     assert_eq!(ordinals(&document), vec![Some(1), Some(2), Some(3)]);
@@ -888,18 +885,19 @@ fn caller_built_header_blocks_are_read_back_and_renumbered() -> Result<(), Error
         &Options::default(),
     )?;
     let mut document = Document::default();
-    document.set_blocks(parsed.document().blocks().map(Block::from));
-    let mut blocks: Vec<_> = document.take_blocks().collect();
+    *document.blocks_mut() = parsed.document().blocks().map(Block::from).collect();
+    let blocks = document.blocks_mut();
     let Some(Block::DelimitedTable(table)) = blocks.first_mut() else {
         return Err("expected a table".into());
     };
     let mut header = table.take_header().ok_or("expected header content")?;
-    let mut cells: Vec<_> = header.take_cells().collect();
-    let mut content: Vec<_> = cells
-        .first_mut()
-        .ok_or("expected header content")?
-        .take_blocks()
-        .collect();
+    let mut cells: Vec<_> = std::mem::take(header.cells_mut());
+    let mut content: Vec<_> = std::mem::take(
+        cells
+            .first_mut()
+            .ok_or("expected header content")?
+            .blocks_mut(),
+    );
     let block = content.first_mut().ok_or("expected header content")?;
     let Block::Paragraph(paragraph) = block else {
         return Err("expected a header paragraph".into());
@@ -919,13 +917,12 @@ fn caller_built_header_blocks_are_read_back_and_renumbered() -> Result<(), Error
         number: NonZeroU32::new(77),
     });
     paragraph.set_metadata(metadata)?;
-    cells
+    *cells
         .first_mut()
         .ok_or("expected header content")?
-        .set_blocks(content);
-    header.set_cells(cells);
+        .blocks_mut() = content;
+    *header.cells_mut() = cells;
     table.set_header(Some(header));
-    document.set_blocks(blocks);
     assert_eq!(document.highest_caption_number(CaptionKind::Example), 77);
     document.renumber_captions();
     assert_eq!(document.highest_caption_number(CaptionKind::Example), 1);

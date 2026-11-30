@@ -198,9 +198,9 @@ fn index_catalog_needs_resolution(term: &IndexTerm<'_>, plan: SubstitutionPlan) 
         .chain(term.tertiary())
         .any(needs)
         || match &term.relationship {
-            Some(crate::IndexTermRelationship::See { target }) => needs(target.as_inlines()),
+            Some(crate::IndexTermRelationship::See { target }) => needs(target.inlines()),
             Some(crate::IndexTermRelationship::SeeAlso { targets }) => {
-                targets.iter().any(|target| needs(target.as_inlines()))
+                targets.iter().any(|target| needs(target.inlines()))
             }
             None => false,
         }
@@ -1803,7 +1803,7 @@ mod tests {
         assert_eq!(nodes.len(), 3);
         assert!(matches!(nodes[0], InlineNode::Plain(_)));
         assert!(
-            matches!(&nodes[1], InlineNode::Formatted(b) if b.kind == crate::FormatKind::Bold && matches!(b.content.as_inlines().first(), Some(InlineNode::Plain(p)) if p.content == "bold"))
+            matches!(&nodes[1], InlineNode::Formatted(b) if b.kind == crate::FormatKind::Bold && matches!(b.content.inlines().first(), Some(InlineNode::Plain(p)) if p.content == "bold"))
         );
         assert!(matches!(nodes[2], InlineNode::Plain(_)));
     }
@@ -1814,7 +1814,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 3);
         assert!(
-            matches!(&nodes[1], InlineNode::Formatted(b) if b.kind == crate::FormatKind::Bold && matches!(b.content.as_inlines().first(), Some(InlineNode::Plain(p)) if p.content == "bold"))
+            matches!(&nodes[1], InlineNode::Formatted(b) if b.kind == crate::FormatKind::Bold && matches!(b.content.inlines().first(), Some(InlineNode::Plain(p)) if p.content == "bold"))
         );
     }
 
@@ -1824,7 +1824,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 3);
         assert!(
-            matches!(&nodes[1], InlineNode::Formatted(i) if i.kind == crate::FormatKind::Italic && matches!(i.content.as_inlines().first(), Some(InlineNode::Plain(p)) if p.content == "italic"))
+            matches!(&nodes[1], InlineNode::Formatted(i) if i.kind == crate::FormatKind::Italic && matches!(i.content.inlines().first(), Some(InlineNode::Plain(p)) if p.content == "italic"))
         );
     }
 
@@ -1834,7 +1834,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 3);
         assert!(
-            matches!(&nodes[1], InlineNode::Formatted(i) if i.kind == crate::FormatKind::Italic && matches!(i.content.as_inlines().first(), Some(InlineNode::Plain(p)) if p.content == "italic"))
+            matches!(&nodes[1], InlineNode::Formatted(i) if i.kind == crate::FormatKind::Italic && matches!(i.content.inlines().first(), Some(InlineNode::Plain(p)) if p.content == "italic"))
         );
     }
 
@@ -1844,7 +1844,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 3);
         assert!(
-            matches!(&nodes[1], InlineNode::Formatted(m) if m.kind == crate::FormatKind::Monospace && matches!(m.content.as_inlines().first(), Some(InlineNode::Plain(p)) if p.content == "code"))
+            matches!(&nodes[1], InlineNode::Formatted(m) if m.kind == crate::FormatKind::Monospace && matches!(m.content.inlines().first(), Some(InlineNode::Plain(p)) if p.content == "code"))
         );
     }
 
@@ -1854,7 +1854,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 2);
         assert!(
-            matches!(&nodes[1], InlineNode::Formatted(s) if s.kind == crate::FormatKind::Superscript && matches!(s.content.as_inlines().first(), Some(InlineNode::Plain(p)) if p.content == "2"))
+            matches!(&nodes[1], InlineNode::Formatted(s) if s.kind == crate::FormatKind::Superscript && matches!(s.content.inlines().first(), Some(InlineNode::Plain(p)) if p.content == "2"))
         );
     }
 
@@ -1864,7 +1864,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 3);
         assert!(
-            matches!(&nodes[1], InlineNode::Formatted(s) if s.kind == crate::FormatKind::Subscript && matches!(s.content.as_inlines().first(), Some(InlineNode::Plain(p)) if p.content == "2"))
+            matches!(&nodes[1], InlineNode::Formatted(s) if s.kind == crate::FormatKind::Subscript && matches!(s.content.inlines().first(), Some(InlineNode::Plain(p)) if p.content == "2"))
         );
     }
 
@@ -1874,7 +1874,7 @@ mod tests {
         let nodes = parsed.inlines();
         assert_eq!(nodes.len(), 3);
         assert!(
-            matches!(&nodes[1], InlineNode::Formatted(h) if h.kind == crate::FormatKind::Highlight && matches!(h.content.as_inlines().first(), Some(InlineNode::Plain(p)) if p.content == "highlighted"))
+            matches!(&nodes[1], InlineNode::Formatted(h) if h.kind == crate::FormatKind::Highlight && matches!(h.content.inlines().first(), Some(InlineNode::Plain(p)) if p.content == "highlighted"))
         );
     }
 

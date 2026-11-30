@@ -55,7 +55,7 @@ pub(super) fn resolve<'a>(
             }
         } else {
             if let InlineNode::IndexTerm(term) = &mut node
-                && matches!(&term.kind, IndexTermKind::Flow(content) if content.as_inlines().iter().any(|node| needed(node, ordinary)))
+                && matches!(&term.kind, IndexTermKind::Flow(content) if content.inlines().iter().any(|node| needed(node, ordinary)))
             {
                 let original = term.catalog.is_none().then(|| Box::new((**term).clone()));
                 if let IndexTermKind::Flow(content) = &mut term.kind {
@@ -81,7 +81,7 @@ fn needed(node: &InlineNode<'_>, ordinary: bool) -> bool {
         return raw.subs.contains(&Substitution::Replacements) && raw.content.contains('&');
     }
     if let InlineNode::IndexTerm(term) = node {
-        return matches!(&term.kind, IndexTermKind::Flow(content) if content.as_inlines().iter().any(|node| needed(node, ordinary)));
+        return matches!(&term.kind, IndexTermKind::Flow(content) if content.inlines().iter().any(|node| needed(node, ordinary)));
     }
     false
 }

@@ -172,14 +172,14 @@ fn duplicate_primary_ids_keep_the_first_label(
 #[test]
 fn prepared_selection_does_not_invent_registration_or_source_locations() -> Result<(), Error> {
     let mut rule = ThematicBreak::new(Location::default());
-    rule.set_anchors([
+    *rule.anchors_mut() = vec![
         Anchor::new("first", Location::default()),
         Anchor::new("second", Location::default()).with_reftext(Some(Content::new(vec![
             acdc_parser::edit::InlineNode::Plain(Plain::new("Selected", Location::default())),
         ]))),
-    ]);
+    ];
     let mut document = Document::default();
-    document.push_block(Block::ThematicBreak(rule));
+    document.blocks_mut().push(Block::ThematicBreak(rule));
     let read = DocumentRef::from(&document);
     assert_eq!(
         read.blocks()

@@ -134,7 +134,7 @@ fn index_detection_preserves_constructed_compound_and_list_boundaries() -> Resul
         Location::default(),
     );
     assert_detection(&[Block::Section(section.clone())], true);
-    section.set_blocks([]);
+    section.blocks_mut().clear();
     assert_detection(&[Block::Section(section.clone())], false);
     let mut metadata = section.take_metadata();
     metadata.set_style("index");
@@ -159,33 +159,32 @@ fn index_detection_preserves_constructed_compound_and_list_boundaries() -> Resul
             assert_detection(&blocks, false);
             let list = blocks.last_mut().ok_or("missing list")?;
             if let Block::UnorderedList(list) = list {
-                let mut items: Vec<_> = list.take_items().collect();
+                let items = list.items_mut();
                 items
                     .first_mut()
                     .ok_or("missing unordered item")?
-                    .push_block(index_section()?);
-                list.set_items(items);
+                    .blocks_mut()
+                    .push(index_section()?);
             } else if let Block::OrderedList(list) = list {
-                let mut items: Vec<_> = list.take_items().collect();
+                let items = list.items_mut();
                 items
                     .first_mut()
                     .ok_or("missing ordered item")?
-                    .push_block(index_section()?);
-                list.set_items(items);
+                    .blocks_mut()
+                    .push(index_section()?);
             } else if let Block::DescriptionList(list) = list {
-                let mut items: Vec<_> = list.take_items().collect();
+                let items = list.items_mut();
                 let item = items.first_mut().ok_or("missing description item")?;
                 let mut definition = item.take_definition().ok_or("missing definition")?;
-                definition.push_block(index_section()?);
+                definition.blocks_mut().push(index_section()?);
                 item.set_definition(Some(definition));
-                list.set_items(items);
             } else if let Block::CalloutList(list) = list {
-                let mut items: Vec<_> = list.take_items().collect();
+                let items = list.items_mut();
                 items
                     .first_mut()
                     .ok_or("missing callout item")?
-                    .push_block(index_section()?);
-                list.set_items(items);
+                    .blocks_mut()
+                    .push(index_section()?);
             } else {
                 return Err(format!("expected a list in {source:?}").into());
             }
@@ -209,15 +208,17 @@ fn index_detection_preserves_stored_cell_style_fallback_in_every_row_group() -> 
             return Err("missing table block".into());
         };
         let mut seed = seed.clone();
-        let mut row = seed.take_rows().next().ok_or("missing table row")?;
-        let mut cells: Vec<_> = row.take_cells().collect();
+        let mut row = std::mem::take(seed.rows_mut())
+            .into_iter()
+            .next()
+            .ok_or("missing table row")?;
+        let cells = row.cells_mut();
         let [first, second] = cells.as_mut_slice() else {
             return Err("expected two table cells".into());
         };
         first.set_colspan(2);
         first.set_style(Some(ColumnStyle::Default));
-        second.set_blocks([index_section()?]);
-        row.set_cells(cells);
+        *second.blocks_mut() = vec![index_section()?];
         for fallback in [
             ColumnStyle::Default,
             ColumnStyle::AsciiDoc,
@@ -229,12 +230,11 @@ fn index_detection_preserves_stored_cell_style_fallback_in_every_row_group() -> 
                 Some(ColumnStyle::AsciiDoc),
                 Some(ColumnStyle::Literal),
             ] {
-                let mut cells: Vec<_> = row.take_cells().collect();
+                let cells = row.cells_mut();
                 cells
                     .get_mut(1)
                     .ok_or("missing second cell")?
                     .set_style(local);
-                row.set_cells(cells);
                 let expected = local.unwrap_or(fallback) == ColumnStyle::AsciiDoc;
                 for group in 0..3 {
                     let mut table = Table::new(Vec::new(), Location::default()).with_columns(vec![
@@ -246,7 +246,7 @@ fn index_detection_preserves_stored_cell_style_fallback_in_every_row_group() -> 
                     table.set_footer(Some(TableRow::new(Vec::new())));
                     match group {
                         0 => table.set_header(Some(row.clone())),
-                        1 => table.push_row(row.clone()),
+                        1 => table.rows_mut().push(row.clone()),
                         _ => table.set_footer(Some(row.clone())),
                     }
                     assert_detection(&[Block::DelimitedTable(table)], expected);
@@ -258,12 +258,11 @@ fn index_detection_preserves_stored_cell_style_fallback_in_every_row_group() -> 
             Some(ColumnStyle::Default),
             Some(ColumnStyle::AsciiDoc),
         ] {
-            let mut cells: Vec<_> = row.take_cells().collect();
+            let cells = row.cells_mut();
             cells
                 .get_mut(1)
                 .ok_or("missing second cell")?
                 .set_style(local);
-            row.set_cells(cells);
             let block = Block::DelimitedTable(Table::new(vec![row.clone()], Location::default()));
             assert_detection(&[block], local == Some(ColumnStyle::AsciiDoc));
         }

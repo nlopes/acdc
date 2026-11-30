@@ -105,7 +105,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         }
         self.block_metadata(&mut result, &value.metadata, Some(&value.title), path)?;
         let content = body_inlines(
-            value.content.as_inlines(),
+            value.content.inlines(),
             &value.metadata,
             path,
             literal || matches!(name, "listing" | "literal" | "verse"),
@@ -146,7 +146,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
     ) -> Result<Node, Error> {
         let marker = self.delimited_marker(value, false, path)?;
         let content = body_inlines(
-            value.body.as_inlines(),
+            value.body.inlines(),
             &value.metadata,
             path,
             literal,
@@ -319,7 +319,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
             if let Some(label) = &primary.xreflabel {
                 result.insert(
                     "reftext".into(),
-                    inlines(label.as_inlines(), &pointer(path, "reftext"), self.profile)?,
+                    inlines(label.inlines(), &pointer(path, "reftext"), self.profile)?,
                 );
             }
             self.insert_target(
@@ -368,7 +368,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
             if let Some(label) = &anchor.xreflabel {
                 result.insert(
                     "reftext".into(),
-                    inlines(label.as_inlines(), &pointer(path, "reftext"), self.profile)?,
+                    inlines(label.inlines(), &pointer(path, "reftext"), self.profile)?,
                 );
             }
             self.insert_target(

@@ -121,7 +121,7 @@ fn media_targets_and_retained_slots_are_read_from_owners() -> Result<(), Error> 
         }
     }
     let mut document = Document::default();
-    document.push_block(Block::Image(Image::new(
+    document.blocks_mut().push(Block::Image(Image::new(
         Source::name("photo.png"),
         Location::default(),
     )));
@@ -193,7 +193,7 @@ fn missing_forms_and_unsupported_semantics_fail_explicitly() -> Result<(), Error
     let mut document = Document::default();
     let mut quote = Quote::new(Vec::new(), Location::default());
     quote.set_delimiter(">");
-    document.push_block(Block::DelimitedQuote(quote));
+    document.blocks_mut().push(Block::DelimitedQuote(quote));
     assert!(
         matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..}) if path == "/blocks/0/delimiter")
     );
@@ -229,7 +229,7 @@ fn uncaptioned_library_listing_forms_are_supported() -> Result<(), Error> {
             Block::Paragraph(paragraph)
         };
         let mut document = Document::default();
-        document.push_block(block);
+        document.blocks_mut().push(block);
         let value = asg::export_document((&document).into())?;
         assert_eq!(value.pointer("/blocks/0/name"), Some(&json!("listing")));
         assert_eq!(

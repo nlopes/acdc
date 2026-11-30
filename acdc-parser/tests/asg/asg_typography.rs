@@ -107,7 +107,7 @@ fn prepared_spans_keep_metadata_empty_content_and_unknown_locations() -> Result<
     let paragraph = Paragraph::new(vec![InlineNode::Formatted(quotation)], Location::default())
         .with_title(Content::new(vec![InlineNode::Formatted(superscript)]));
     let mut document = Document::default();
-    document.push_block(Block::Paragraph(paragraph));
+    document.blocks_mut().push(Block::Paragraph(paragraph));
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
     assert_eq!(
         value.pointer("/blocks/0/inlines/0"),

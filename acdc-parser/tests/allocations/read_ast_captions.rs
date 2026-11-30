@@ -43,7 +43,7 @@ fn highest_caption_numbers_use_stored_tree_values_without_allocating(
         );
     }
     let mut document = Document::default();
-    document.set_blocks(parsed.document().blocks().map(Block::from));
+    *document.blocks_mut() = parsed.document().blocks().map(Block::from).collect();
     document.set_references(
         parsed
             .document()
@@ -95,7 +95,7 @@ fn highest_caption_numbers_use_stored_tree_values_without_allocating(
             17,
         ),
     ] {
-        let mut blocks: Vec<_> = document.take_blocks().collect();
+        let blocks = document.blocks_mut();
         let image = blocks
             .iter_mut()
             .find_map(|block| {
@@ -110,7 +110,6 @@ fn highest_caption_numbers_use_stored_tree_values_without_allocating(
         let mut metadata = image.take_metadata();
         metadata.caption = caption;
         image.set_metadata(metadata)?;
-        document.set_blocks(blocks);
         let before = serde_json::to_value(&document)?;
         let region = Region::new(ALLOCATOR);
         let handle = DocumentRef::from(&document);
@@ -183,7 +182,7 @@ fn constructed_caption_states_do_not_gain_content_or_ordinals() -> Result<(), Er
 fn caption_reads_preserve_registered_snapshots_after_owner_edits() -> Result<(), Error> {
     let parsed = parse(SOURCE, &Options::default())?;
     let mut document = Document::default();
-    document.set_blocks(parsed.document().blocks().map(Block::from));
+    *document.blocks_mut() = parsed.document().blocks().map(Block::from).collect();
     document.set_references(
         parsed
             .document()
@@ -209,7 +208,7 @@ fn caption_reads_preserve_registered_snapshots_after_owner_edits() -> Result<(),
             .ok_or("figure")?
             .caption()
     );
-    let mut blocks: Vec<_> = document.take_blocks().collect();
+    let blocks = document.blocks_mut();
     let image = blocks
         .iter_mut()
         .find_map(|block| {
@@ -223,7 +222,6 @@ fn caption_reads_preserve_registered_snapshots_after_owner_edits() -> Result<(),
     let mut metadata = image.take_metadata();
     metadata.caption = Some(Caption::Custom("Changed tree".into()));
     image.set_metadata(metadata)?;
-    document.set_blocks(blocks);
     assert!(
         matches!(DocumentRef::from(&document).references().get("figure").ok_or("figure")?.caption(), Some(CaptionRef::Numbered { number: Some(number), .. }) if number.get() == 1)
     );

@@ -20,7 +20,7 @@ fn local_levels_keep_exact_text_parsing_and_document_fallback() -> Result<(), Er
         &Options::default(),
     )?;
     let mut document = acdc_parser::edit::Document::from(parsed.document());
-    let blocks: Vec<_> = document.take_blocks().collect();
+    let blocks: Vec<_> = std::mem::take(document.blocks_mut());
     let Some(Block::TableOfContents(seed)) = blocks.first() else {
         return Err("missing TOC macro".into());
     };

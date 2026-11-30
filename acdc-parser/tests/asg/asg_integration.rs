@@ -27,7 +27,7 @@ fn note(number: u32, id: Option<&'static str>) -> InlineNode<'static> {
 
 fn document(content: Vec<InlineNode<'static>>) -> Document<'static> {
     let mut document = Document::default();
-    document.push_block(Block::Paragraph(Paragraph::new(
+    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
         content,
         Location::default(),
     )));
@@ -183,7 +183,7 @@ fn independent_labels_and_extra_anchors_cannot_hide_dangling_notes() -> Result<(
     ];
     paragraph.set_metadata(metadata)?;
     let mut value = Document::default();
-    value.push_block(Block::Paragraph(paragraph));
+    value.blocks_mut().push(Block::Paragraph(paragraph));
     let result = export(&value);
     assert!(
         matches!(&result, Err(asg::Error::Unsupported{path,..}) if path == "/footnotes"),

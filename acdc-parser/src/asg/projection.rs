@@ -288,7 +288,7 @@ fn project_header(header: &Header<'_>, profile: Profile) -> Result<Value, Error>
         if let Some(subtitle) = &header.subtitle {
             projected.insert(
                 "subtitle".into(),
-                inlines(subtitle.as_inlines(), "/header/subtitle", profile)?,
+                inlines(subtitle.inlines(), "/header/subtitle", profile)?,
             );
         }
     }
@@ -691,13 +691,13 @@ impl<'a, 'doc> Export<'a, 'doc> {
             })?;
             let label = target
                 .label
-                .filter(|content| content.as_inlines().iter().any(is_visible_label_text));
+                .filter(|content| content.inlines().iter().any(is_visible_label_text));
             let independent_label = self.profile == Profile::Acdc
                 && (reference.target != *id
                     || reference.document_label
                         == Some(crate::model::DocumentReferenceLabel::Attribute));
             if self.profile == Profile::Upstream && reference.target != *id
-                || reference.title.as_ref().map(Content::as_inlines)
+                || reference.title.as_ref().map(Content::inlines)
                     != target.title.map(TitleSlot::as_inlines)
                 || !independent_label && reference.xreflabel.as_ref() != label
                 || reference.caption.as_ref() != target.caption
@@ -828,7 +828,7 @@ mod tests {
             crate::Comment::new(crate::CommentKind::Paragraph, "hidden", Location::default());
         comment.prefix_events = metadata.prefix_events;
         let mut document = crate::Document::default();
-        document.set_blocks([crate::Block::Comment(comment)]);
+        *document.blocks_mut() = vec![crate::Block::Comment(comment)];
         assert!(
             matches!(crate::asg::export_document((&document).into()), Err(Error::Unsupported { path, .. }) if path == "/blocks/0/prefix_events")
         );

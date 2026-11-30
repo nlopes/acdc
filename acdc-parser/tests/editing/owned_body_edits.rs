@@ -46,8 +46,8 @@ macro_rules! transfer_parts {
 macro_rules! transfer_blocks {
     ($block:expr) => {
         transfer_parts!($block, |block| {
-            let body: Vec<_> = block.take_blocks().collect();
-            block.set_blocks(body);
+            let body: Vec<_> = std::mem::take(block.blocks_mut());
+            *block.blocks_mut() = body;
         })
     };
 }
@@ -56,8 +56,8 @@ macro_rules! transfer_blocks {
 macro_rules! transfer_content {
     ($block:expr) => {
         transfer_parts!($block, |block| {
-            let body: Vec<_> = block.take_content().collect();
-            block.set_content(body);
+            let body: Vec<_> = std::mem::take(block.content_mut()).into_inlines();
+            *block.content_mut() = body.into();
         })
     };
 }
@@ -68,12 +68,12 @@ macro_rules! transfer_table {
         transfer_parts!($block, |block| {
             let header = block.take_header();
             let footer = block.take_footer();
-            let rows: Vec<_> = block.take_rows().collect();
-            let columns: Vec<_> = block.take_columns().collect();
+            let rows: Vec<_> = std::mem::take(block.rows_mut());
+            let columns: Vec<_> = std::mem::take(block.columns_mut());
             block.set_header(header);
             block.set_footer(footer);
-            block.set_rows(rows);
-            block.set_columns(columns);
+            *block.rows_mut() = rows;
+            *block.columns_mut() = columns;
         })
     };
 }
@@ -209,7 +209,7 @@ fn transferred_body_parts_outlive_the_old_owner(
             return Err("example".into());
         };
         let result = (
-            local.take_blocks().collect::<Vec<_>>(),
+            std::mem::take(local.blocks_mut()),
             local.take_metadata(),
             local.take_title(),
         );
@@ -285,12 +285,12 @@ fn simple_and_compound_admonitions_keep_form_and_empty_title_on_round_trip(
         let simple = AdmonitionRef::from(&admonition)
             .simple_paragraph()
             .is_some();
-        let blocks = admonition.take_blocks();
+        let blocks = std::mem::take(admonition.blocks_mut());
         let metadata = admonition.take_metadata();
         let title = admonition.take_title();
         assert_eq!(AdmonitionRef::from(&admonition).blocks().count(), 0);
         assert!(AdmonitionRef::from(&admonition).title().is_none());
-        admonition.set_blocks(blocks);
+        *admonition.blocks_mut() = blocks;
         admonition.set_metadata(metadata)?;
         admonition.set_title(title);
         assert_eq!(serde_json::to_value(&admonition)?, before);
@@ -324,11 +324,11 @@ fn admonition_owned_children_preserve_lifetimes_and_metadata_failures_are_atomic
     );
     let mut original =
         Admonition::from_paragraph(AdmonitionVariant::Note, body, Location::default());
-    let children = original.take_blocks();
+    let children = std::mem::take(original.blocks_mut());
     drop(original);
     let mut rebuilt = Admonition::new(AdmonitionVariant::Warning, Vec::new(), Location::default());
-    rebuilt.set_blocks(children);
-    rebuilt.push_block(Block::Paragraph(Paragraph::new(
+    *rebuilt.blocks_mut() = children;
+    rebuilt.blocks_mut().push(Block::Paragraph(Paragraph::new(
         Vec::new(),
         Location::default(),
     )));

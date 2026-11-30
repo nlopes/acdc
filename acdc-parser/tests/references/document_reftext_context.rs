@@ -388,8 +388,7 @@ fn prepared_reordering_does_not_replay_document_attributes(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut owned = Document::from(parsed.document());
-    let reversed = owned.take_blocks().rev();
-    owned.set_blocks(reversed);
+    owned.blocks_mut().reverse();
     owned.set_attributes(acdc_parser::DocumentAttributes::default());
     owned.rebuild_references_and_toc()?;
     let read = DocumentRef::from(&owned);

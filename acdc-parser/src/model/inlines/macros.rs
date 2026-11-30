@@ -160,23 +160,30 @@ impl<'a> Footnote<'a> {
         self.id.take()
     }
 
-    /// Replace prepared content without parsing it or updating registered definitions.
-    pub fn replace_content(&mut self, content: Option<Content<'a>>) -> Option<Content<'a>> {
+    /// The retained body, or `None` for a reference without a definition.
+    #[must_use]
+    pub fn content(&self) -> Option<&Content<'a>> {
+        self.content.as_ref()
+    }
+
+    /// Edit the retained body in place without parsing it or updating registered
+    /// definitions. A reference without a definition returns `None`.
+    pub fn content_mut(&mut self) -> Option<&mut Content<'a>> {
         self.clear_registration_source();
-        std::mem::replace(&mut self.content, content)
+        self.content.as_mut()
+    }
+
+    /// Set the body, returning the previous one. A reference becomes a
+    /// definition. Registered definitions are not updated.
+    pub fn set_content(&mut self, content: impl Into<Content<'a>>) -> Option<Content<'a>> {
+        self.clear_registration_source();
+        self.content.replace(content.into())
     }
 
     /// Transfer the retained body, leaving a reference without a definition.
     pub fn take_content(&mut self) -> Option<Content<'a>> {
-        self.replace_content(None)
-    }
-
-    /// Append a prepared inline, creating a definition body if this was a reference.
-    pub fn push_inline(&mut self, inline: InlineNode<'a>) {
         self.clear_registration_source();
-        self.content
-            .get_or_insert_with(Content::default)
-            .push(inline);
+        self.content.take()
     }
 
     /// Replace the assigned number without renumbering other occurrences or catalogs.
@@ -230,22 +237,17 @@ impl<'a> FootnoteDefinition<'a> {
         self.id.take()
     }
 
-    /// Replace prepared content without parsing it or updating tree occurrences.
-    pub fn replace_content(&mut self, content: impl Into<Content<'a>>) -> Content<'a> {
-        let content = content.into();
-        self.registration_substitutions = None;
-        std::mem::replace(&mut self.content, content)
+    /// The definition body.
+    #[must_use]
+    pub fn content(&self) -> &Content<'a> {
+        &self.content
     }
 
-    /// Transfer the body, leaving an explicitly empty definition.
-    pub fn take_content(&mut self) -> Content<'a> {
-        self.replace_content(Vec::new())
-    }
-
-    /// Append prepared content without registering nested notes.
-    pub fn push_inline(&mut self, inline: InlineNode<'a>) {
+    /// Edit the body in place without parsing it, registering nested notes, or
+    /// updating tree occurrences.
+    pub fn content_mut(&mut self) -> &mut Content<'a> {
         self.registration_substitutions = None;
-        self.content.push(inline);
+        &mut self.content
     }
 
     /// Replace the assigned number without renumbering occurrences.
@@ -344,19 +346,15 @@ impl<'a> MenuPath<'a> {
         std::mem::replace(&mut self.target, target)
     }
 
-    /// Transfer prepared item labels, retaining their allocation and empty positions.
-    pub fn replace_items(&mut self, items: Vec<Content<'a>>) -> Vec<Content<'a>> {
-        std::mem::replace(&mut self.items, items)
+    /// Item labels in menu order, including empty positions.
+    #[must_use]
+    pub fn items(&self) -> &[Content<'a>] {
+        &self.items
     }
 
-    /// Transfer the item sequence, leaving it empty.
-    pub fn take_items(&mut self) -> Vec<Content<'a>> {
-        std::mem::take(&mut self.items)
-    }
-
-    /// Append one prepared item without splitting or parsing it.
-    pub fn push_item(&mut self, item: Content<'a>) {
-        self.items.push(item);
+    /// Edit item labels in place without splitting or parsing them.
+    pub fn items_mut(&mut self) -> &mut Vec<Content<'a>> {
+        &mut self.items
     }
 
     /// Replace the node span, keeping target and item locations separate.
@@ -366,19 +364,15 @@ impl<'a> MenuPath<'a> {
 }
 
 impl<'a> KeyboardShortcut<'a> {
-    /// Transfer prepared keys, retaining their allocation and empty positions.
-    pub fn replace_keys(&mut self, keys: Vec<Key<'a>>) -> Vec<Key<'a>> {
-        std::mem::replace(&mut self.keys, keys)
+    /// Keys in shortcut order, including empty positions.
+    #[must_use]
+    pub fn keys(&self) -> &[Key<'a>] {
+        &self.keys
     }
 
-    /// Transfer the key sequence, leaving it empty.
-    pub fn take_keys(&mut self) -> Vec<Key<'a>> {
-        std::mem::take(&mut self.keys)
-    }
-
-    /// Append one prepared key without interpreting separators or parsing it.
-    pub fn push_key(&mut self, key: Key<'a>) {
-        self.keys.push(key);
+    /// Edit keys in place without interpreting separators or parsing them.
+    pub fn keys_mut(&mut self) -> &mut Vec<Key<'a>> {
+        &mut self.keys
     }
 
     /// Replace the node span, keeping key locations separate.
@@ -568,20 +562,15 @@ impl<'a> CrossReference<'a> {
         std::mem::take(&mut self.metadata)
     }
 
-    /// Replace prepared explicit text; empty text selects automatic display.
-    pub fn replace_text(&mut self, text: impl Into<Content<'a>>) -> Content<'a> {
-        let text = text.into();
-        std::mem::replace(&mut self.text, text)
+    /// The explicit text. Empty text selects automatic display.
+    #[must_use]
+    pub fn text(&self) -> &Content<'a> {
+        &self.text
     }
 
-    /// Transfer explicit text, leaving automatic display selected.
-    pub fn take_text(&mut self) -> Content<'a> {
-        std::mem::take(&mut self.text)
-    }
-
-    /// Append one prepared inline without parsing or registration.
-    pub fn push_inline(&mut self, inline: InlineNode<'a>) {
-        self.text.push(inline);
+    /// Edit the explicit text in place without parsing or registration.
+    pub fn text_mut(&mut self) -> &mut Content<'a> {
+        &mut self.text
     }
 
     /// Replace the effective destination, keeping its local/external classification.
@@ -635,8 +624,7 @@ impl<'a> CrossReference<'a> {
     /// Sets the cross-reference display text as inline nodes.
     #[must_use]
     pub fn with_text(mut self, text: impl Into<Content<'a>>) -> Self {
-        let text = text.into();
-        self.replace_text(text);
+        self.text = text.into();
         self
     }
 
@@ -1226,7 +1214,7 @@ impl<'a> IndexTerm<'a> {
     #[must_use]
     pub(crate) fn term(&self) -> &[InlineNode<'a>] {
         match &self.kind {
-            IndexTermKind::Flow(term) | IndexTermKind::Concealed { term, .. } => term.as_inlines(),
+            IndexTermKind::Flow(term) | IndexTermKind::Concealed { term, .. } => term.inlines(),
         }
     }
 
@@ -1235,9 +1223,7 @@ impl<'a> IndexTerm<'a> {
     pub(crate) fn secondary(&self) -> Option<&[InlineNode<'a>]> {
         match &self.kind {
             IndexTermKind::Flow(_) => None,
-            IndexTermKind::Concealed { secondary, .. } => {
-                secondary.as_ref().map(Content::as_inlines)
-            }
+            IndexTermKind::Concealed { secondary, .. } => secondary.as_ref().map(Content::inlines),
         }
     }
 
@@ -1246,7 +1232,7 @@ impl<'a> IndexTerm<'a> {
     pub(crate) fn tertiary(&self) -> Option<&[InlineNode<'a>]> {
         match &self.kind {
             IndexTermKind::Flow(_) => None,
-            IndexTermKind::Concealed { tertiary, .. } => tertiary.as_ref().map(Content::as_inlines),
+            IndexTermKind::Concealed { tertiary, .. } => tertiary.as_ref().map(Content::inlines),
         }
     }
 
@@ -1382,7 +1368,7 @@ mod prepared_note_tests {
     #[test]
     fn prepared_note_edits_discard_old_registration_sources() {
         let mut note = pending();
-        note.replace_content(Some(Vec::new().into()));
+        note.set_content(Vec::<InlineNode<'_>>::new());
         assert!(note.definition_source.is_none());
         assert!(note.registration_substitutions.is_none());
         let mut note = pending();
@@ -1390,7 +1376,11 @@ mod prepared_note_tests {
         assert!(note.definition_source.is_none());
         assert!(note.registration_substitutions.is_none());
         let mut note = pending();
-        note.push_inline(InlineNode::Plain(Plain::new("new", Location::default())));
+        if let Some(content) = note.content_mut() {
+            content
+                .inlines_mut()
+                .push(InlineNode::Plain(Plain::new("new", Location::default())));
+        }
         assert!(note.definition_source.is_none());
         assert!(note.registration_substitutions.is_none());
         let mut note = pending();

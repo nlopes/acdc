@@ -149,7 +149,7 @@ fn typed_and_source_settings_share_the_same_output_semantics() -> Result<(), Err
         metadata.substitutions = Some(spec);
         paragraph.set_metadata(metadata)?;
         let mut document = Document::default();
-        document.set_blocks(vec![Block::Paragraph(paragraph)]);
+        *document.blocks_mut() = vec![Block::Paragraph(paragraph)];
         let value = asg::export_document((&document).into())?;
         assert_eq!(
             value.pointer("/blocks/0/inlines/0/name"),

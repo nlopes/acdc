@@ -9,11 +9,7 @@ use serde::{
 };
 
 use super::{
-    Block,
-    anchor::Anchor,
-    inlines::{CalloutMarker, InlineNode},
-    location::Location,
-    metadata::BlockMetadata,
+    Block, anchor::Anchor, inlines::CalloutMarker, location::Location, metadata::BlockMetadata,
     title::TitleSlot,
 };
 
@@ -226,28 +222,16 @@ macro_rules! list_edits {
                     std::mem::take(&mut self.title).into_content()
                 }
 
-                /// Replace prepared items without renumbering or rebuilding registrations.
-                pub fn set_items(&mut self, items: impl IntoIterator<Item = $item<'a>>) {
-                    self.items = items.into_iter().collect();
+                /// Items in list order.
+                #[must_use]
+                pub fn items(&self) -> &[$item<'a>] {
+                    &self.items
                 }
 
-                /// Copy items to prepare an independent replacement, retaining source lifetimes.
-                pub fn clone_items(
-                    &self,
-                ) -> impl DoubleEndedIterator<Item = $item<'a>> + ExactSizeIterator + use<'a> {
-                    self.items.clone().into_iter()
-                }
-
-                /// Append a prepared item without renumbering or rebuilding registrations.
-                pub fn push_item(&mut self, item: $item<'a>) {
-                    self.items.push(item);
-                }
-
-                /// Remove items, retaining their content and original source lifetimes.
-                pub fn take_items(
-                    &mut self,
-                ) -> impl DoubleEndedIterator<Item = $item<'a>> + ExactSizeIterator + use<'a> {
-                    std::mem::take(&mut self.items).into_iter()
+                /// Edit items in place. Items are not renumbered and registrations
+                /// are not rebuilt.
+                pub fn items_mut(&mut self) -> &mut Vec<$item<'a>> {
+                    &mut self.items
                 }
 
                 /// Replace the list span without relocating items or their attached blocks.
@@ -325,33 +309,27 @@ macro_rules! item_content_edits {
     ($($owner:ident, $principal:ident, $blocks:ident);+ $(;)?) => {
         $(
             impl<'a> $owner<'a> {
-                /// Replace prepared principal text without rebuilding registrations.
-                pub fn set_principal(&mut self, content: impl IntoIterator<Item = InlineNode<'a>>) {
-                    self.$principal = content.into_iter().collect();
+                /// The item's principal text.
+                #[must_use]
+                pub fn principal(&self) -> &Content<'a> {
+                    &self.$principal
                 }
 
-                /// Remove principal text, retaining each inline's original source lifetime.
-                pub fn take_principal(
-                    &mut self,
-                ) -> impl DoubleEndedIterator<Item = InlineNode<'a>> + ExactSizeIterator + use<'a> {
-                    std::mem::take(&mut self.$principal).into_inlines().into_iter()
+                /// Edit the principal text in place. Registrations are not rebuilt.
+                pub fn principal_mut(&mut self) -> &mut Content<'a> {
+                    &mut self.$principal
                 }
 
-                /// Replace attached blocks without renesting or rebuilding registrations.
-                pub fn set_blocks(&mut self, blocks: impl IntoIterator<Item = Block<'a>>) {
-                    self.$blocks = blocks.into_iter().collect();
+                /// Attached blocks in content order.
+                #[must_use]
+                pub fn blocks(&self) -> &[Block<'a>] {
+                    &self.$blocks
                 }
 
-                /// Append a prepared attached block without rebuilding registrations.
-                pub fn push_block(&mut self, block: Block<'a>) {
-                    self.$blocks.push(block);
-                }
-
-                /// Remove attached blocks, retaining their original source lifetimes.
-                pub fn take_blocks(
-                    &mut self,
-                ) -> impl DoubleEndedIterator<Item = Block<'a>> + ExactSizeIterator + use<'a> {
-                    std::mem::take(&mut self.$blocks).into_iter()
+                /// Edit attached blocks in place. Blocks are not renested and
+                /// registrations are not rebuilt.
+                pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
+                    &mut self.$blocks
                 }
 
                 /// Replace the item span without relocating its content, markers or anchors.
@@ -444,22 +422,15 @@ impl<'a> DescriptionListItem<'a> {
         }
     }
 
-    /// Replace terms in order without changing the shared definition.
-    pub fn set_terms(&mut self, terms: impl IntoIterator<Item = DescriptionListTerm<'a>>) {
-        self.terms = terms.into_iter().collect();
+    /// Terms in source order. They share one definition.
+    #[must_use]
+    pub fn terms(&self) -> &[DescriptionListTerm<'a>] {
+        &self.terms
     }
 
-    /// Append a prepared term to this group without rebuilding registrations.
-    pub fn push_term(&mut self, term: DescriptionListTerm<'a>) {
-        self.terms.push(term);
-    }
-
-    /// Remove terms, retaining their source lifetimes and the shared definition.
-    pub fn take_terms(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = DescriptionListTerm<'a>> + ExactSizeIterator + use<'a>
-    {
-        std::mem::take(&mut self.terms).into_iter()
+    /// Edit terms in place without changing the shared definition.
+    pub fn terms_mut(&mut self) -> &mut Vec<DescriptionListTerm<'a>> {
+        &mut self.terms
     }
 
     /// Replace the shared definition; `None` leaves it absent.
@@ -501,21 +472,16 @@ impl<'a> DescriptionListDefinition<'a> {
         self.principal.take()
     }
 
-    /// Replace attached blocks without renesting or rebuilding registrations.
-    pub fn set_blocks(&mut self, blocks: impl IntoIterator<Item = Block<'a>>) {
-        self.blocks = blocks.into_iter().collect();
+    /// Attached blocks in content order.
+    #[must_use]
+    pub fn blocks(&self) -> &[Block<'a>] {
+        &self.blocks
     }
 
-    /// Append a prepared block without rebuilding registrations.
-    pub fn push_block(&mut self, block: Block<'a>) {
-        self.blocks.push(block);
-    }
-
-    /// Remove attached blocks, retaining their source lifetimes.
-    pub fn take_blocks(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = Block<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.blocks).into_iter()
+    /// Edit attached blocks in place. Blocks are not renested and registrations
+    /// are not rebuilt.
+    pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
+        &mut self.blocks
     }
 
     /// Replace the definition span without relocating its content.
@@ -543,16 +509,16 @@ impl<'a> DescriptionListTerm<'a> {
         }
     }
 
-    /// Replace prepared term content without rebuilding anchor or reference registrations.
-    pub fn set_content(&mut self, term: impl IntoIterator<Item = InlineNode<'a>>) {
-        self.content = term.into_iter().collect();
+    /// The term text.
+    #[must_use]
+    pub fn content(&self) -> &Content<'a> {
+        &self.content
     }
 
-    /// Remove term content, retaining each inline's original source lifetime.
-    pub fn take_content(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = InlineNode<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.content).into_inlines().into_iter()
+    /// Edit the term text in place. Anchor and reference registrations are not
+    /// rebuilt.
+    pub fn content_mut(&mut self) -> &mut Content<'a> {
+        &mut self.content
     }
 
     /// Replace the term span without relocating its content or anchors.
@@ -571,21 +537,15 @@ impl<'a> DescriptionListTerm<'a> {
         self.delimiter_location = location;
     }
 
-    /// Replace anchors in the supplied order without rebuilding registered targets.
-    pub fn set_anchors(&mut self, anchors: impl IntoIterator<Item = Anchor<'a>>) {
-        self.anchors = anchors.into_iter().collect();
+    /// Anchors in source order.
+    #[must_use]
+    pub fn anchors(&self) -> &[Anchor<'a>] {
+        &self.anchors
     }
 
-    /// Remove anchors, retaining their content and original source lifetimes.
-    pub fn take_anchors(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = Anchor<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.anchors).into_iter()
-    }
-
-    /// Append an anchor without rebuilding reference registrations.
-    pub fn push_anchor(&mut self, anchor: Anchor<'a>) {
-        self.anchors.push(anchor);
+    /// Edit anchors in place. Registered targets are not rebuilt.
+    pub fn anchors_mut(&mut self) -> &mut Vec<Anchor<'a>> {
+        &mut self.anchors
     }
 }
 

@@ -200,7 +200,7 @@ fn apply_with_primary(
     if let Some(label) = label(value) {
         node.insert(
             "reftext".into(),
-            inlines(label.as_inlines(), &pointer(path, "reftext"), profile)?,
+            inlines(label.inlines(), &pointer(path, "reftext"), profile)?,
         );
     }
     let mut metadata = Map::new();

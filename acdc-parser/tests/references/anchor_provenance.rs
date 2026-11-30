@@ -32,7 +32,7 @@ fn partial_identity_ranges_remain_visible_and_fail_export() -> Result<(), Error>
         Some(&json!(0))
     );
     let mut document = Document::default();
-    document.push_block(Block::Paragraph(Paragraph::new(
+    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
         vec![InlineNode::Anchor(anchor)],
         Location::default(),
     )));
@@ -128,7 +128,7 @@ fn generated_ids_have_no_token_spans_and_unknown_anchors_export_without_them() -
     assert!(value.pointer("/blocks/0/id_location").is_none());
     assert!(value.pointer("/references/_generated/location").is_some());
     let mut document = Document::default();
-    document.push_block(Block::Paragraph(Paragraph::new(
+    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
         vec![InlineNode::Anchor(Anchor::new(
             "caller",
             Location::default(),

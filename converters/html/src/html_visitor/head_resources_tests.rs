@@ -103,11 +103,11 @@ fn head_resources_find_attributes_at_the_start_of_cells_and_after_prose() -> Res
 #[test]
 fn head_resources_keep_cell_overrides_and_column_defaults_after_owner_edits() -> Result<(), Error> {
     fn with_cell_style(mut row: TableRow<'_>, style: Option<ColumnStyle>) -> TableRow<'_> {
-        let cells = row.take_cells().map(|mut cell| {
+        let cells = std::mem::take(row.cells_mut()).into_iter().map(|mut cell| {
             cell.set_style(style);
             cell
         });
-        row.set_cells(cells);
+        *row.cells_mut() = cells.collect();
         row
     }
 
@@ -126,28 +126,27 @@ fn head_resources_keep_cell_overrides_and_column_defaults_after_owner_edits() ->
         document.set_attributes(acdc_parser::DocumentAttributes::from(
             parsed.document().attributes(),
         ));
-        document.set_blocks(
-            parsed
-                .document()
-                .blocks()
-                .map(acdc_parser::edit::Block::from),
-        );
-        let mut blocks: Vec<_> = document.take_blocks().collect();
-        for block in &mut blocks {
+        *document.blocks_mut() = parsed
+            .document()
+            .blocks()
+            .map(acdc_parser::edit::Block::from)
+            .collect();
+        for block in document.blocks_mut() {
             if let Block::DelimitedTable(table) = block {
-                let formats = table
-                    .take_columns()
+                let formats = std::mem::take(table.columns_mut())
+                    .into_iter()
                     .map(|format| format.with_style(declared));
-                table.set_columns(formats);
+                *table.columns_mut() = formats.collect();
                 let header = table.take_header().map(|row| with_cell_style(row, local));
                 let footer = table.take_footer().map(|row| with_cell_style(row, local));
-                let rows = table.take_rows().map(|row| with_cell_style(row, local));
-                table.set_rows(rows);
+                let rows = std::mem::take(table.rows_mut())
+                    .into_iter()
+                    .map(|row| with_cell_style(row, local));
+                *table.rows_mut() = rows.collect();
                 table.set_header(header);
                 table.set_footer(footer);
             }
         }
-        document.set_blocks(blocks);
         let resources = HeadResources::collect((&document).into());
         assert_eq!(
             (resources.stem, resources.font_icons, resources.nested_stem),
@@ -164,40 +163,41 @@ fn head_resources_use_stored_cell_order_for_spanning_column_defaults() -> Result
         &Options::default(),
     )?;
     let mut document = Document::default();
-    document.set_blocks(
-        parsed
-            .document()
-            .blocks()
-            .map(acdc_parser::edit::Block::from),
-    );
-    let mut blocks: Vec<_> = document.take_blocks().collect();
+    *document.blocks_mut() = parsed
+        .document()
+        .blocks()
+        .map(acdc_parser::edit::Block::from)
+        .collect();
+    let blocks = document.blocks_mut();
     let Some(Block::DelimitedTable(table)) = blocks.first_mut() else {
         return Err("expected a table".into());
     };
-    let mut rows: Vec<_> = table.take_rows().collect();
+    let mut rows: Vec<_> = std::mem::take(table.rows_mut());
     let row = rows.first_mut().ok_or("expected a table row")?;
-    let mut second = row.take_cells().next().ok_or("expected a table cell")?;
+    let mut second = std::mem::take(row.cells_mut())
+        .into_iter()
+        .next()
+        .ok_or("expected a table cell")?;
     let mut first = second.clone();
-    first.set_blocks([]);
+    first.blocks_mut().clear();
     first.set_style(Some(ColumnStyle::Default));
     first.set_colspan(2);
     second.set_style(None);
-    row.set_cells([first, second]);
-    table.set_rows(rows);
+    *row.cells_mut() = vec![first, second];
+    *table.rows_mut() = rows;
     let format = table
-        .take_columns()
-        .next()
+        .columns()
+        .first()
+        .cloned()
         .ok_or("expected a column format")?;
-    table.set_columns(
-        [
-            ColumnStyle::Default,
-            ColumnStyle::AsciiDoc,
-            ColumnStyle::Default,
-        ]
-        .into_iter()
-        .map(|style| format.clone().with_style(style)),
-    );
-    document.set_blocks(blocks);
+    *table.columns_mut() = [
+        ColumnStyle::Default,
+        ColumnStyle::AsciiDoc,
+        ColumnStyle::Default,
+    ]
+    .into_iter()
+    .map(|style| format.clone().with_style(style))
+    .collect();
     let resources = HeadResources::collect((&document).into());
     assert_eq!(
         (resources.stem, resources.font_icons, resources.nested_stem),

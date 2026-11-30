@@ -62,17 +62,14 @@ fn content_attributes_serialize_only_their_selected_inline_content() -> Result<(
         .as_ref()
         .ok_or("missing citation")?;
     assert!(matches!(
-        attribution.as_inlines().first(),
+        attribution.inlines().first(),
         Some(InlineNode::Formatted(span)) if span.kind() == FormatKind::Bold
     ));
-    assert!(citation.as_inlines().iter().any(
+    assert!(citation.inlines().iter().any(
         |node| matches!(node, InlineNode::Formatted(span) if span.kind() == FormatKind::Italic)
     ));
-    assert_eq!(
-        attribution,
-        &Content::new(attribution.as_inlines().to_vec())
-    );
-    assert_eq!(citation, &Content::new(citation.as_inlines().to_vec()));
+    assert_eq!(attribution, &Content::new(attribution.inlines().to_vec()));
+    assert_eq!(citation, &Content::new(citation.inlines().to_vec()));
 
     let json = serde_json::to_value(quote)?;
     assert!(json.pointer("/metadata/attributes").is_none());

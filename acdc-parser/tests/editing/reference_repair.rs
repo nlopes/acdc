@@ -58,7 +58,7 @@ fn explicit_rebuild_tracks_insert_remove_replace_and_retains_generated_ids() -> 
             BlockMetadata::default().with_id(Some(Anchor::new("inserted", Location::default()))),
         )?;
         inserted.set_title(Some(title("Inserted")));
-        document.set_blocks([Block::Section(retained), Block::Section(inserted)]);
+        *document.blocks_mut() = vec![Block::Section(retained), Block::Section(inserted)];
         assert!(DocumentRef::from(&document).references().contains("_same"));
         document.rebuild_references_and_toc()?;
         let read = DocumentRef::from(&document);
@@ -99,7 +99,7 @@ fn copied_headings_with_equal_source_spans_keep_first_target_and_separate_toc_ow
         let first = section(parsed.document(), 0)?;
         let second = first.clone();
         let mut document = Document::from(parsed.document());
-        document.set_blocks([Block::Section(first), Block::Section(second)]);
+        *document.blocks_mut() = vec![Block::Section(first), Block::Section(second)];
         document.rebuild_references_and_toc()?;
         let read = DocumentRef::from(&document);
         let entries: Vec<_> = read.toc_entries().collect();
@@ -129,14 +129,13 @@ fn copied_headings_with_equal_source_spans_keep_first_target_and_separate_toc_ow
 fn missing_assigned_identity_fails_before_changing_tree_or_catalogs() -> Result<(), Error> {
     let parsed = parse("[#first]\n== First\n", &Options::default())?;
     let mut document = Document::from(parsed.document());
-    let mut blocks: Vec<_> = document.take_blocks().collect();
+    let blocks = document.blocks_mut();
     blocks.push(Block::Section(Section::new(
         title("Unassigned"),
         1,
         Vec::new(),
         Location::default(),
     )));
-    document.set_blocks(blocks);
     let before = serde_json::to_value(DocumentRef::from(&document))?;
     let references: std::collections::HashMap<_, _> = document.take_references().collect();
     document.set_references(references.clone());
@@ -185,7 +184,7 @@ fn aliases_follow_surviving_canonical_targets_and_disappear_with_the_target() ->
         read.references().get("alias").ok_or("alias")?.title(),
         read.references().get("target").ok_or("target")?.title()
     );
-    document.set_blocks([]);
+    document.blocks_mut().clear();
     document.rebuild_references_and_toc()?;
     assert!(DocumentRef::from(&document).references().is_empty());
     assert_eq!(DocumentRef::from(&document).toc_entries().len(), 0);
@@ -202,7 +201,7 @@ fn caller_supplied_title_presence_is_preserved_at_each_catalog_boundary() -> Res
             )?;
         section.set_title(value);
         let mut document = Document::default();
-        document.set_blocks([Block::Section(section)]);
+        *document.blocks_mut() = vec![Block::Section(section)];
         document.rebuild_references_and_toc()?;
         let read = DocumentRef::from(&document);
         let entry = read.toc_entries().next().ok_or("entry")?;
@@ -378,8 +377,7 @@ fn primary_block_ownership_does_not_become_section_metadata_when_spans_are_equal
         &Options::default(),
     )?;
     let mut document = Document::from(parsed.document());
-    let mut blocks: Vec<_> = document.take_blocks().collect();
-    for block in &mut blocks {
+    for block in document.blocks_mut() {
         if let Block::Paragraph(paragraph) = block {
             paragraph.set_location(Location::default());
             paragraph.set_title(Some(title("Same")));
@@ -396,7 +394,6 @@ fn primary_block_ownership_does_not_become_section_metadata_when_spans_are_equal
             section.set_title(Some(title("Same")));
         }
     }
-    document.set_blocks(blocks);
     document.rebuild_references_and_toc()?;
     let read = DocumentRef::from(&document);
     let reference = read.references().get("shared").ok_or("shared")?;
@@ -450,8 +447,8 @@ fn repeated_rebuilds_preserve_owned_equality_and_give_only_copies_new_identity()
     document.set_references(references.clone());
     let toc: Vec<_> = document.take_toc_entries().collect();
     document.set_toc_entries(toc.clone());
-    let blocks: Vec<_> = document.take_blocks().collect();
-    document.set_blocks(blocks.clone());
+    let blocks: Vec<_> = std::mem::take(document.blocks_mut());
+    *document.blocks_mut() = blocks.clone();
     document.rebuild_references_and_toc()?;
     assert_eq!(
         std::collections::HashMap::from(DocumentRef::from(&document).references()),
@@ -467,10 +464,10 @@ fn repeated_rebuilds_preserve_owned_equality_and_give_only_copies_new_identity()
             .collect::<Vec<_>>(),
         toc
     );
-    let rebuilt: Vec<_> = document.take_blocks().collect();
+    let rebuilt: Vec<_> = std::mem::take(document.blocks_mut());
     assert_eq!(rebuilt, blocks);
     let original = rebuilt.first().ok_or("heading")?.clone();
-    document.set_blocks([original.clone(), original]);
+    *document.blocks_mut() = vec![original.clone(), original];
     document.rebuild_references_and_toc()?;
     let read = DocumentRef::from(&document);
     let entries: Vec<_> = read.toc_entries().collect();

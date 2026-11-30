@@ -125,14 +125,16 @@ fn prepared_markers_do_not_renumber_or_invent_locations() -> Result<(), Error> {
         ])
     );
     let mut document = Document::default();
-    document.push_block(Block::CalloutList(CalloutList::new(
-        vec![CalloutListItem::new(
-            CalloutMarker::auto(42, Location::default()),
-            Vec::new(),
+    document
+        .blocks_mut()
+        .push(Block::CalloutList(CalloutList::new(
+            vec![CalloutListItem::new(
+                CalloutMarker::auto(42, Location::default()),
+                Vec::new(),
+                Location::default(),
+            )],
             Location::default(),
-        )],
-        Location::default(),
-    )));
+        )));
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
     assert_eq!(value.pointer("/blocks/0/items/0/number"), Some(&json!(42)));
     assert_eq!(

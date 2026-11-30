@@ -44,8 +44,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let mut edited = Document::from(document);
-    let blocks = edited.take_blocks();
-    edited.set_blocks(blocks.rev());
+    edited.blocks_mut().reverse();
     println!(
         "Prepared copy: {} top-level blocks",
         DocumentRef::from(&edited).blocks().count()

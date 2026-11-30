@@ -145,7 +145,7 @@ fn extract_plain_text(nodes: &[InlineNode]) -> String {
             InlineNode::Raw(text) => result.push_str(&text.content),
             InlineNode::Verbatim(text) => result.push_str(&text.content),
             InlineNode::Formatted(span) => {
-                result.push_str(&extract_plain_text(span.content.as_inlines()));
+                result.push_str(&extract_plain_text(span.content.inlines()));
             }
             // These nodes don't contribute plain text
             InlineNode::Autolink(_)

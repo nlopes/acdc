@@ -120,7 +120,7 @@ macro_rules! principal_item {
                 /// Inline content after the marker, excluding attached blocks.
                 #[must_use]
                 pub fn principal(self) -> ContentRef<'doc> {
-                    ContentRef::new(self.node.principal.as_inlines())
+                    ContentRef::new(self.node.principal.inlines())
                 }
 
                 /// Blocks attached by nesting or continuation, in content order.
@@ -187,7 +187,7 @@ impl<'doc> DescriptionListTermRef<'doc> {
     /// The term's content, excluding its delimiter.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {
-        ContentRef::new(self.node.content.as_inlines())
+        ContentRef::new(self.node.content.inlines())
     }
 
     /// The retained delimiter, such as `::` or `;;`.

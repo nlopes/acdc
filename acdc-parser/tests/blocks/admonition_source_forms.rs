@@ -84,8 +84,8 @@ fn admonition_reads_and_prepared_copies_preserve_source_form(
             Some(&serde_json::to_value(&copied)?),
             serde_json::to_value(parsed.document())?.pointer("/blocks/0")
         );
-        let children = copied.take_blocks().collect::<Vec<_>>();
-        copied.set_blocks(children);
+        let children = std::mem::take(copied.blocks_mut());
+        *copied.blocks_mut() = children;
         assert_eq!(AdmonitionRef::from(&copied).form(), expected);
         assert_eq!(
             Some(&serde_json::to_value(&copied)?),

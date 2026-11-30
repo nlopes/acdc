@@ -445,13 +445,13 @@ mod tests {
                 Location::default(),
             ))
         });
-        document.set_blocks([Block::Paragraph(Paragraph::new(
+        *document.blocks_mut() = vec![Block::Paragraph(Paragraph::new(
             notes
                 .into_iter()
                 .chain([InlineNode::IndexTerm(Box::new(outer))])
                 .collect::<Vec<_>>(),
             Location::default(),
-        ))]);
+        ))];
         document.rebuild_footnotes()?;
         let mut numbers = Vec::new();
         walk_document_inline_nodes_mut(&mut document, &mut |inline| {

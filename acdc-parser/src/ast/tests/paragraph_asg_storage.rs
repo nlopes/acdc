@@ -9,7 +9,7 @@ fn dedicated_metadata_cannot_be_shadowed_by_scalar_attributes() {
         .attributes
         .set("style".into(), AttributeValue::String("source".into()));
     let mut document = Document::default();
-    document.push_block(Block::Paragraph(paragraph));
+    document.blocks_mut().push(Block::Paragraph(paragraph));
     assert!(
         matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..}) if path == "/blocks/0/metadata/attributes/style")
     );

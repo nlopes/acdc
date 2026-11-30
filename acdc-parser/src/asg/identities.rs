@@ -16,7 +16,7 @@ fn declaration(
     if let Some(label) = &anchor.xreflabel {
         result.insert(
             "reftext".into(),
-            inlines(label.as_inlines(), &pointer(path, "reftext"), profile)?,
+            inlines(label.inlines(), &pointer(path, "reftext"), profile)?,
         );
     }
     Ok(result)
@@ -118,7 +118,7 @@ pub(super) fn registration(
             reference
                 .xreflabel
                 .as_ref()
-                .map(|label| inlines(label.as_inlines(), &pointer(path, "reftext"), Profile::Acdc))
+                .map(|label| inlines(label.inlines(), &pointer(path, "reftext"), Profile::Acdc))
                 .transpose()?
                 .unwrap_or(Value::Null),
         );

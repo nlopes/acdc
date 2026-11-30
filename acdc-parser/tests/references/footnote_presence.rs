@@ -29,13 +29,16 @@ fn body_transfers_preserve_presence_and_the_original_buffer() -> Result<(), Erro
     let body = vec![InlineNode::Plain(Plain::new(&source, Location::default()))];
     let pointer = body.as_ptr();
     let mut note = Footnote::reference(None, 1, Location::default());
-    assert_eq!(note.replace_content(Some(body.into())), None);
+    assert_eq!(note.set_content(body), None);
     let retained = note.take_content().ok_or("definition body")?.into_inlines();
     assert_eq!(retained.as_ptr(), pointer);
     assert!(FootnoteRef::from(&note).content().is_none());
-    note.replace_content(Some(Vec::new().into()));
+    note.set_content(Content::default());
     assert_eq!(note.take_content(), Some(Content::default()));
-    note.push_inline(InlineNode::Plain(Plain::new(&source, Location::default())));
+    note.set_content(vec![InlineNode::Plain(Plain::new(
+        &source,
+        Location::default(),
+    ))]);
     let read = FootnoteRef::from(&note);
     let InlineKind::Plain(text) = read
         .content()
@@ -57,14 +60,17 @@ fn canonical_definitions_always_have_a_body_and_transfer_independently() -> Resu
     let source = String::from("body");
     let mut definition = FootnoteDefinition::new(Vec::new(), 3, Location::default());
     definition.set_id(source.as_str());
-    definition.push_inline(InlineNode::Plain(Plain::new(&source, Location::default())));
+    definition
+        .content_mut()
+        .inlines_mut()
+        .push(InlineNode::Plain(Plain::new(&source, Location::default())));
     let read = FootnoteDefinitionRef::from(&definition);
     let mut copy = FootnoteDefinition::from(read);
     assert_eq!(read.id(), Some(source.as_str()));
     assert_eq!(read.number(), 3);
     assert_eq!(read.content().inlines().count(), 1);
     assert_eq!(copy, definition);
-    copy.take_content();
+    std::mem::take(copy.content_mut());
     assert_eq!(
         FootnoteDefinitionRef::from(&definition)
             .content()

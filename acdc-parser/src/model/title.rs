@@ -67,7 +67,7 @@ impl<'a> TitleSlot<'a> {
     }
 
     pub(crate) fn as_inlines(&self) -> &[InlineNode<'a>] {
-        self.content.as_ref().map_or(&[], Content::as_inlines)
+        self.content.as_ref().map_or(&[], Content::inlines)
     }
 
     pub(crate) fn inlines_mut(&mut self) -> &mut [InlineNode<'a>] {

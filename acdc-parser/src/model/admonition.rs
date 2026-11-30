@@ -199,21 +199,15 @@ impl<'a> Admonition<'a> {
         mem::take(&mut self.title).into_content()
     }
 
-    /// Replace prepared children without changing source form or registrations.
-    pub fn set_blocks(&mut self, blocks: impl IntoIterator<Item = Block<'a>>) {
-        self.blocks = blocks.into_iter().collect();
+    /// Child blocks in content order.
+    #[must_use]
+    pub fn blocks(&self) -> &[Block<'a>] {
+        &self.blocks
     }
 
-    /// Append a prepared child without changing source form or registrations.
-    pub fn push_block(&mut self, block: Block<'a>) {
-        self.blocks.push(block);
-    }
-
-    /// Remove children, retaining source form and each child's source lifetime.
-    pub fn take_blocks(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = Block<'a>> + ExactSizeIterator + use<'a> {
-        mem::take(&mut self.blocks).into_iter()
+    /// Edit child blocks in place. The source form and registrations don't change.
+    pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
+        &mut self.blocks
     }
 
     /// Replace the admonition category without rewriting child metadata.

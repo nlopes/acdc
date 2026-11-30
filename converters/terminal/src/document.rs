@@ -156,7 +156,7 @@ mod tests {
                     .with_email("johndoe@example.com"),
             ],
         )));
-        doc.set_blocks(vec![]);
+        doc.blocks_mut().clear();
         let buffer = Vec::new();
         let converter = create_test_converter_with(acdc_parser::DocumentAttributes::from(
             acdc_parser::ast::DocumentRef::from(&doc).attributes(),
@@ -177,7 +177,7 @@ mod tests {
     #[test]
     fn test_render_document_with_blocks() -> Result<(), Error> {
         let mut doc = Document::default();
-        doc.set_blocks(vec![
+        *doc.blocks_mut() = vec![
             Block::Paragraph(Paragraph::new(
                 vec![InlineNode::Plain(Plain::new(
                     "Hello, world!",
@@ -200,7 +200,7 @@ mod tests {
                 ))],
                 Location::default(),
             )),
-        ]);
+        ];
         let buffer = Vec::new();
         let converter = create_test_converter_with(acdc_parser::DocumentAttributes::from(
             acdc_parser::ast::DocumentRef::from(&doc).attributes(),

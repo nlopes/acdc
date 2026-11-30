@@ -137,7 +137,7 @@ fn named_index_controls_preserve_complete_child_labels() -> Result<(), Error> {
     assert_eq!(acdc_parser::ast::PlainRef::from(before).text(), "Before ");
     assert_eq!(
         text(ContentRef::from(&Content::new(
-            link.clone().take_text().into_inlines()
+            link.text().inlines().to_vec()
         )))?,
         "Child"
     );

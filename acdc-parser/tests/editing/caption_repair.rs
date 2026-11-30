@@ -56,7 +56,7 @@ fn moving_and_removing_blocks_refreshes_numbers_and_aliases_without_replaying_at
             .clone();
         references.push(("alias".into(), two));
         document.set_references(references);
-        let mut blocks: Vec<_> = document.take_blocks().collect();
+        let blocks = document.blocks_mut();
         let second = blocks
             .iter()
             .position(|block| {
@@ -72,7 +72,6 @@ fn moving_and_removing_blocks_refreshes_numbers_and_aliases_without_replaying_at
                 .is_none_or(|anchor| anchor.as_str() != "one")
         });
         blocks.insert(0, second);
-        document.set_blocks(blocks);
         document.set_attributes(
             Options::with_attributes([("figure-caption", "Wrong")])?.into_document_attributes(),
         );
@@ -135,12 +134,12 @@ fn unchanged_repair_preserves_source_snapshots_and_all_counter_categories() -> R
                 "{id}"
             );
         }
-        let blocks: Vec<_> = document.take_blocks().collect();
-        document.set_blocks(blocks.clone());
+        let blocks: Vec<_> = std::mem::take(document.blocks_mut());
+        *document.blocks_mut() = blocks.clone();
         let references: std::collections::HashMap<_, _> = document.take_references().collect();
         document.set_references(references.clone());
         document.rebuild_captions()?;
-        assert_eq!(document.take_blocks().collect::<Vec<_>>(), blocks);
+        assert_eq!(std::mem::take(document.blocks_mut()), blocks);
         assert_eq!(
             document
                 .take_references()
@@ -178,7 +177,7 @@ fn missing_prepared_context_fails_before_numbering_or_changing_reference_snapsho
 -> Result<(), Error> {
     let parsed = parse(SOURCE, &Options::default())?;
     let mut document = Document::from(parsed.document());
-    let mut blocks: Vec<_> = document.take_blocks().collect();
+    let mut blocks: Vec<_> = std::mem::take(document.blocks_mut());
     for block in &mut blocks {
         if let Block::Image(image) = block {
             let mut metadata = image.clone_metadata();
@@ -192,11 +191,11 @@ fn missing_prepared_context_fails_before_numbering_or_changing_reference_snapsho
         }
     }
     blocks.reverse();
-    document.set_blocks(blocks.clone());
+    *document.blocks_mut() = blocks.clone();
     let references: std::collections::HashMap<_, _> = document.take_references().collect();
     document.set_references(references.clone());
     assert!(document.rebuild_captions().is_err());
-    assert_eq!(document.take_blocks().collect::<Vec<_>>(), blocks);
+    assert_eq!(std::mem::take(document.blocks_mut()), blocks);
     assert_eq!(
         document
             .take_references()
@@ -213,8 +212,7 @@ fn adding_or_removing_a_title_updates_only_the_prepared_automatic_counter() -> R
         &Options::default(),
     )?;
     let mut document = Document::from(parsed.document());
-    let mut blocks: Vec<_> = document.take_blocks().collect();
-    for block in &mut blocks {
+    for block in document.blocks_mut() {
         if let Block::Image(image) = block {
             if ImageRef::from(&*image)
                 .id()
@@ -229,7 +227,6 @@ fn adding_or_removing_a_title_updates_only_the_prepared_automatic_counter() -> R
             }
         }
     }
-    document.set_blocks(blocks);
     document.rebuild_captions()?;
     let read = DocumentRef::from(&document);
     assert_eq!(numbered(read, "first"), Some(("Figure", 1)));
@@ -273,15 +270,14 @@ fn repeated_selected_includes_keep_prefix_snapshots_and_leave_footnotes_unchange
         let before = serde_json::to_value(parsed.document())?;
         let mut document = Document::from(parsed.document());
         let mut removed = false;
-        let blocks = document.take_blocks();
-        document.set_blocks(blocks.filter(|block| {
+        document.blocks_mut().retain(|block| {
             if !removed && matches!(block, Block::Image(_)) {
                 removed = true;
                 false
             } else {
                 true
             }
-        }));
+        });
         document.rebuild_captions()?;
         let read = DocumentRef::from(&document);
         assert_eq!(numbered(read, "shared"), Some(("Second", 1)));
@@ -326,7 +322,7 @@ fn header_and_heading_targets_keep_ownership_ahead_of_captioned_duplicates() -> 
 fn an_incompatible_numbered_category_requires_new_prepared_context() -> Result<(), Error> {
     let parsed = parse(".Image\nimage::bird.svg[]\n", &Options::default())?;
     let mut document = Document::from(parsed.document());
-    let mut blocks: Vec<_> = document.take_blocks().collect();
+    let mut blocks: Vec<_> = std::mem::take(document.blocks_mut());
     let Block::Image(image) = blocks.first_mut().ok_or("image")? else {
         return Err("image".into());
     };
@@ -337,8 +333,8 @@ fn an_incompatible_numbered_category_requires_new_prepared_context() -> Result<(
         number: None,
     });
     image.set_metadata(metadata)?;
-    document.set_blocks(blocks.clone());
+    *document.blocks_mut() = blocks.clone();
     assert!(document.rebuild_captions().is_err());
-    assert_eq!(document.take_blocks().collect::<Vec<_>>(), blocks);
+    assert_eq!(std::mem::take(document.blocks_mut()), blocks);
     Ok(())
 }

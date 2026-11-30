@@ -119,7 +119,7 @@ fn unknown_forms_and_nested_unsupported_content_remain_explicit_errors() -> Resu
         let owner = Admonition::new(AdmonitionVariant::Tip, Vec::new(), Location::default())
             .with_form(form);
         let mut document = Document::default();
-        document.push_block(Block::Admonition(owner));
+        document.blocks_mut().push(Block::Admonition(owner));
         for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
             assert!(
                 matches!(asg::export_document_with_profile((&document).into(), profile), Err(asg::Error::Unsupported {path, construct:Some("admonition"), ..}) if path == "/blocks/0/delimiter")

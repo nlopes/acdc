@@ -52,12 +52,12 @@ macro_rules! item_contract {
                 let original = item.clone();
                 let copy = $owner::from($read::from(&item));
                 assert_eq!(copy, original);
-                let principal = item.take_principal();
-                let blocks = item.take_blocks();
+                let principal = std::mem::take(item.principal_mut()).into_inlines();
+                let blocks = std::mem::take(item.blocks_mut());
                 assert!($read::from(&item).principal().is_empty());
                 assert_eq!($read::from(&item).blocks().count(), 0);
-                item.set_principal(principal);
-                item.set_blocks(blocks);
+                *item.principal_mut() = principal.into();
+                *item.blocks_mut() = blocks;
                 assert_eq!(item, original);
                 assert_eq!(
                     serde_json::to_value(&item)?,
@@ -76,13 +76,16 @@ macro_rules! item_contract {
                 let original = owner(&parsed)?;
                 let (principal, blocks) = {
                     let mut local = owner(&parsed)?;
-                    let result = (local.take_principal(), local.take_blocks());
+                    let result = (
+                        std::mem::take(local.principal_mut()).into_inlines(),
+                        std::mem::take(local.blocks_mut()),
+                    );
                     drop(local);
                     result
                 };
                 let mut rebuilt = $new;
-                rebuilt.set_principal(principal);
-                rebuilt.set_blocks(blocks);
+                *rebuilt.principal_mut() = principal.into();
+                *rebuilt.blocks_mut() = blocks;
                 let read = $read::from(&rebuilt);
                 let original = $read::from(&original);
                 assert_eq!(read.principal(), original.principal());
@@ -95,9 +98,11 @@ macro_rules! item_contract {
                         .map(acdc_parser::edit::Block::from)
                         .collect::<Vec<_>>()
                 );
-                rebuilt.push_block(acdc_parser::edit::Block::Paragraph(
-                    acdc_parser::edit::Paragraph::new(Vec::new(), Location::default()),
-                ));
+                rebuilt
+                    .blocks_mut()
+                    .push(acdc_parser::edit::Block::Paragraph(
+                        acdc_parser::edit::Paragraph::new(Vec::new(), Location::default()),
+                    ));
                 rebuilt.set_location(Location::default());
                 assert_eq!($read::from(&rebuilt).blocks().count(), 2);
                 assert_eq!(serde_json::to_value(parsed.document())?, original_document);
@@ -173,7 +178,7 @@ mod description {
             read.location()
         );
         let principal = owner.take_principal();
-        let blocks = owner.take_blocks();
+        let blocks = std::mem::take(owner.blocks_mut());
         assert!(
             DescriptionListDefinitionRef::from(&owner)
                 .principal()
@@ -184,7 +189,7 @@ mod description {
             0
         );
         owner.set_principal(principal);
-        owner.set_blocks(blocks);
+        *owner.blocks_mut() = blocks;
         assert_eq!(owner, before);
         assert_eq!(
             serde_json::to_value(&owner)?,
@@ -203,18 +208,18 @@ mod description {
         let original = definition(&parsed)?;
         let (principal, blocks) = {
             let mut owner = DescriptionListDefinition::from(original);
-            (owner.take_principal(), owner.take_blocks())
+            (owner.take_principal(), std::mem::take(owner.blocks_mut()))
         };
         let mut rebuilt = DescriptionListDefinition::new(None, Vec::new(), Location::default());
         rebuilt.set_principal(principal);
-        rebuilt.set_blocks(blocks);
+        *rebuilt.blocks_mut() = blocks;
         let read = DescriptionListDefinitionRef::from(&rebuilt);
         assert_eq!(read.principal(), original.principal());
         assert_eq!(
             read.blocks().map(Block::from).collect::<Vec<_>>(),
             original.blocks().map(Block::from).collect::<Vec<_>>()
         );
-        rebuilt.push_block(Block::Paragraph(Paragraph::new(
+        rebuilt.blocks_mut().push(Block::Paragraph(Paragraph::new(
             Vec::new(),
             Location::default(),
         )));
@@ -333,12 +338,12 @@ fn description_terms_anchors_and_delimiter_spans_transfer_independently(
         DescriptionListTermRef::from(&item).delimiter(),
         original.delimiter()
     );
-    let term = item.take_content();
-    let anchors = item.take_anchors();
+    let term = std::mem::take(item.content_mut()).into_inlines();
+    let anchors = std::mem::take(item.anchors_mut());
     assert!(DescriptionListTermRef::from(&item).content().is_empty());
     assert_eq!(DescriptionListTermRef::from(&item).anchors().count(), 0);
-    item.set_content(term);
-    item.set_anchors(anchors);
+    *item.content_mut() = term.into();
+    *item.anchors_mut() = anchors;
     assert_eq!(
         DescriptionListTermRef::from(&item).content(),
         original.content()
@@ -363,7 +368,8 @@ fn description_terms_anchors_and_delimiter_spans_transfer_independently(
     );
     assert_eq!(item.replace_delimiter(";;"), "::");
     item.set_delimiter_location(None);
-    item.push_anchor(Anchor::new("later", Location::default()));
+    item.anchors_mut()
+        .push(Anchor::new("later", Location::default()));
     let read = DescriptionListTermRef::from(&item);
     assert_eq!(read.delimiter(), ";;");
     assert!(read.delimiter_location().is_none());
@@ -382,11 +388,12 @@ fn description_anchor_transfers_outlive_the_previous_item() -> Result<(), Error>
     let id = String::from("retained");
     let anchors = {
         let mut item = DescriptionListTerm::new(Vec::new(), "::", Location::default());
-        item.push_anchor(Anchor::new(&id, Location::default()));
-        item.take_anchors()
+        item.anchors_mut()
+            .push(Anchor::new(&id, Location::default()));
+        std::mem::take(item.anchors_mut())
     };
     let mut rebuilt = DescriptionListTerm::new(Vec::new(), "::", Location::default());
-    rebuilt.set_anchors(anchors);
+    *rebuilt.anchors_mut() = anchors;
     let read = DescriptionListTermRef::from(&rebuilt);
     let anchor = read.anchors().next().ok_or("anchor")?;
     assert_eq!(read.anchors().count(), 1);

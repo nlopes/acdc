@@ -388,7 +388,7 @@ fn display_copy<'a>(nodes: &[InlineNode<'a>]) -> Vec<InlineNode<'a>> {
         ($variant:ident, $span:expr) => {{
             let mut span = $span.clone();
             span.id = None;
-            span.content = display_copy(span.content.as_inlines()).into();
+            span.content = display_copy(span.content.inlines()).into();
             InlineNode::$variant(span)
         }};
     }
@@ -396,7 +396,7 @@ fn display_copy<'a>(nodes: &[InlineNode<'a>]) -> Vec<InlineNode<'a>> {
         ($variant:ident, $link:expr) => {{
             let mut link = $link.clone();
             link.metadata.id = None;
-            link.text = display_copy(link.text.as_inlines()).into();
+            link.text = display_copy(link.text.inlines()).into();
             InlineNode::$variant(link)
         }};
     }
@@ -416,7 +416,7 @@ fn display_copy<'a>(nodes: &[InlineNode<'a>]) -> Vec<InlineNode<'a>> {
             InlineNode::Mailto(node) => link!(Mailto, node),
             InlineNode::CrossReference(xref) => {
                 let mut xref = xref.clone();
-                xref.text = display_copy(xref.text.as_inlines()).into();
+                xref.text = display_copy(xref.text.inlines()).into();
                 InlineNode::CrossReference(xref)
             }
             InlineNode::Raw(raw) => {

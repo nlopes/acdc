@@ -179,7 +179,7 @@ fn check_code_link(
     let Block::Paragraph(paragraph) = parsed_blocks.first().ok_or("paragraph")? else {
         return Err("paragraph".into());
     };
-    let content: Vec<_> = paragraph.clone().take_content().collect();
+    let content = paragraph.content().inlines();
     let links: Vec<_> = content
         .iter()
         .flat_map(|node| {
@@ -229,7 +229,7 @@ fn check_registered_occurrence(mode: CompatibilityMode) -> Result<(), Error> {
     let Block::Paragraph(paragraph) = parsed_blocks.first().ok_or("paragraph")? else {
         return Err("paragraph".into());
     };
-    let content: Vec<_> = paragraph.clone().take_content().collect();
+    let content = paragraph.content().inlines();
     let links: Vec<_> = content
         .iter()
         .flat_map(|node| {
@@ -364,7 +364,7 @@ fn code_link_anchors_keep_literal_quotes() -> Result<(), Error> {
         let Block::Paragraph(paragraph) = parsed_blocks.first().ok_or("paragraph")? else {
             return Err("paragraph".into());
         };
-        let content: Vec<_> = paragraph.clone().take_content().collect();
+        let content = paragraph.content().inlines();
         let node = content.first().ok_or("link")?;
         for link in [
             resolve_code_link(node, parsed.document().references(), "html"),
@@ -401,7 +401,7 @@ xref:target[]
         let Block::Paragraph(paragraph) = parsed_blocks.first().ok_or("paragraph")? else {
             return Err("paragraph".into());
         };
-        let content: Vec<_> = paragraph.clone().take_content().collect();
+        let content = paragraph.content().inlines();
         for node in content.iter().map(InlineRef::from) {
             let link = resolve_code_link(node, parsed.document().references(), "pdf")
                 .ok_or("code link")?;

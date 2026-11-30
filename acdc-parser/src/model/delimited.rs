@@ -14,7 +14,7 @@ use serde::{
     ser::{SerializeMap, Serializer},
 };
 
-use super::{Block, BlockMetadata, InlineNode, StemContent, StemNotation, TableContent, TitleSlot};
+use super::{Block, BlockMetadata, StemContent, StemNotation, TableContent, TitleSlot};
 use crate::{ColumnFormat, Location, ReservedAttribute, TablePresentation, TableRow};
 
 /// Fields shared by every delimited block, with a typed body.
@@ -276,21 +276,15 @@ macro_rules! compound_kind {
                 Self(Delimited::new(blocks, $delimiter, location))
             }
 
-            /// Append a prepared child block without reinterpreting existing children.
-            pub fn push_block(&mut self, block: Block<'a>) {
-                self.0.body.push(block);
+            /// Child blocks in content order.
+            #[must_use]
+            pub fn blocks(&self) -> &[Block<'a>] {
+                &self.0.body
             }
 
-            /// Replace prepared child blocks in content order.
-            pub fn set_blocks(&mut self, blocks: impl IntoIterator<Item = Block<'a>>) {
-                self.0.body = blocks.into_iter().collect();
-            }
-
-            /// Remove child blocks, retaining their source lifetime.
-            pub fn take_blocks(
-                &mut self,
-            ) -> impl DoubleEndedIterator<Item = Block<'a>> + ExactSizeIterator + use<'a> {
-                std::mem::take(&mut self.0.body).into_iter()
+            /// Edit child blocks in place without reinterpreting them.
+            pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
+                &mut self.0.body
             }
         }
     };
@@ -311,21 +305,15 @@ macro_rules! inline_kind {
                 Self(Delimited::new(content, $delimiter, location))
             }
 
-            /// Append prepared inline content without reapplying substitutions.
-            pub fn push_inline(&mut self, inline: InlineNode<'a>) {
-                self.0.body.push(inline);
+            /// The block body.
+            #[must_use]
+            pub fn content(&self) -> &Content<'a> {
+                &self.0.body
             }
 
-            /// Replace prepared inline content without reapplying substitutions.
-            pub fn set_content(&mut self, content: impl IntoIterator<Item = InlineNode<'a>>) {
-                self.0.body = content.into_iter().collect();
-            }
-
-            /// Remove inline content, retaining each inline's source lifetime.
-            pub fn take_content(
-                &mut self,
-            ) -> impl DoubleEndedIterator<Item = InlineNode<'a>> + ExactSizeIterator + use<'a> {
-                std::mem::take(&mut self.0.body).into_inlines().into_iter()
+            /// Edit the body in place without reapplying substitutions.
+            pub fn content_mut(&mut self) -> &mut Content<'a> {
+                &mut self.0.body
             }
         }
     };
@@ -547,33 +535,26 @@ impl<'a> Table<'a> {
         self.0.body.footer.take()
     }
 
-    /// Replace prepared body rows without changing header, footer or presentation.
-    pub fn set_rows(&mut self, rows: impl IntoIterator<Item = TableRow<'a>>) {
-        self.0.body.rows = rows.into_iter().collect();
+    /// Body rows, excluding the header and footer.
+    #[must_use]
+    pub fn rows(&self) -> &[TableRow<'a>] {
+        &self.0.body.rows
     }
 
-    /// Append a body row without recalculating cell positions or spans.
-    pub fn push_row(&mut self, row: TableRow<'a>) {
-        self.0.body.rows.push(row);
+    /// Edit body rows in place. Cell positions and spans are not recalculated.
+    pub fn rows_mut(&mut self) -> &mut Vec<TableRow<'a>> {
+        &mut self.0.body.rows
     }
 
-    /// Remove body rows, retaining their content and original source lifetimes.
-    pub fn take_rows(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = TableRow<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.0.body.rows).into_iter()
+    /// Column formats in column order.
+    #[must_use]
+    pub fn columns(&self) -> &[ColumnFormat] {
+        &self.0.body.columns
     }
 
-    /// Replace column formats without reinterpreting existing cell content.
-    pub fn set_columns(&mut self, columns: impl IntoIterator<Item = ColumnFormat>) {
-        self.0.body.columns = columns.into_iter().collect();
-    }
-
-    /// Remove column formats without changing cell overrides or resolved content.
-    pub fn take_columns(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = ColumnFormat> + ExactSizeIterator + use<> {
-        std::mem::take(&mut self.0.body.columns).into_iter()
+    /// Edit column formats in place. Existing cell content isn't reinterpreted.
+    pub fn columns_mut(&mut self) -> &mut Vec<ColumnFormat> {
+        &mut self.0.body.columns
     }
 
     /// Replace the span from the opening delimiter through the end, without

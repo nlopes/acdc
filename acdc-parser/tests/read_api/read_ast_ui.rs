@@ -236,7 +236,7 @@ fn constructed_and_cloned_owners_use_the_same_reads() -> Result<(), Error> {
         } else if let InlineNode::MenuPath(owner) = inline {
             let mut owner = owner.clone();
             owner.replace_target(Content::default());
-            owner.replace_items(vec![Content::default()]);
+            *owner.items_mut() = vec![Content::default()];
             assert!(MenuPathRef::from(&owner).target().is_empty());
             assert!(
                 MenuPathRef::from(&owner)

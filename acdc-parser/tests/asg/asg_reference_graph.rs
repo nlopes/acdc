@@ -122,19 +122,21 @@ fn prepared_alias_labels_keep_absent_empty_and_formatted_meanings() -> Result<()
 fn description_item_declarations_keep_separate_registered_labels() -> Result<(), Error> {
     let mut term =
         acdc_parser::edit::DescriptionListTerm::new(Vec::new(), "::", Location::default());
-    term.set_anchors([
+    *term.anchors_mut() = vec![
         Anchor::new("first", Location::default()).with_reftext(Some(text("First"))),
         Anchor::new("second", Location::default()).with_reftext(Some(text("Second"))),
-    ]);
+    ];
     let mut document = Document::default();
-    document.push_block(Block::DescriptionList(DescriptionList::new(
-        vec![DescriptionListItem::new(
-            vec![term],
-            None,
+    document
+        .blocks_mut()
+        .push(Block::DescriptionList(DescriptionList::new(
+            vec![DescriptionListItem::new(
+                vec![term],
+                None,
+                Location::default(),
+            )],
             Location::default(),
-        )],
-        Location::default(),
-    )));
+        )));
     document.set_references([
         ("first", {
             let mut reference = ReferenceTarget::new("first", Location::default());

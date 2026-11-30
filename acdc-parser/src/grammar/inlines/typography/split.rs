@@ -91,7 +91,7 @@ fn has_dash(nodes: &[InlineNode<'_>]) -> bool {
             return !plain.escaped && plain.content.contains('-');
         }
         if let InlineNode::IndexTerm(term) = node {
-            return matches!(&term.kind, IndexTermKind::Flow(nodes) if has_dash(nodes.as_inlines()));
+            return matches!(&term.kind, IndexTermKind::Flow(nodes) if has_dash(nodes.inlines()));
         }
         false
     })
@@ -116,7 +116,7 @@ impl<'tree, 'source> Planner<'tree, 'source, '_> {
             }
             if let InlineNode::IndexTerm(term) = node {
                 if let IndexTermKind::Flow(nodes) = &term.kind {
-                    self.collect(nodes.as_inlines(), Some(index));
+                    self.collect(nodes.inlines(), Some(index));
                 }
                 continue;
             }

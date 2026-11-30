@@ -453,7 +453,7 @@ mod tests {
         Error, Location, Options, ParseResult, SectionKind, XrefCaptionLabel, XrefSignifier,
         XrefStyle,
         ast::{BlockKind, BlockRef, CrossReferenceRef, InlineKind, InlineRef},
-        edit::{Block, CrossReference, Document, InlineNode},
+        edit::{Block, Content, CrossReference, Document, InlineNode},
         parse,
     };
 
@@ -527,41 +527,31 @@ mod tests {
         let mut references = Vec::new();
         for block in blocks {
             if let Block::Section(section) = block {
-                let children: Vec<_> = section.clone().take_blocks().collect();
-                references.extend(paragraph_xrefs(&children));
+                references.extend(paragraph_xrefs(section.blocks()));
             } else if let Block::Paragraph(paragraph) = block {
-                references.extend(paragraph.clone().take_content().filter_map(|inline| {
-                    if let InlineNode::CrossReference(xref) = inline {
-                        Some(*xref)
-                    } else {
-                        None
-                    }
-                }));
+                references.extend(content_xrefs(paragraph.content()));
             }
         }
         references
     }
 
+    fn content_xrefs<'a>(content: &Content<'a>) -> impl Iterator<Item = CrossReference<'a>> {
+        content.inlines().iter().filter_map(|inline| {
+            if let InlineNode::CrossReference(xref) = inline {
+                Some(xref.as_ref().clone())
+            } else {
+                None
+            }
+        })
+    }
+
     fn short_prefixes(document: &Document<'_>) -> Vec<String> {
         let mut snapshot = Document::from(acdc_parser::ast::DocumentRef::from(document));
-        let blocks: Vec<_> = snapshot.take_blocks().collect();
+        let mut xrefs = paragraph_xrefs(snapshot.blocks());
         let footnotes: Vec<_> = snapshot.take_footnotes().collect();
         let references: std::collections::HashMap<_, _> = snapshot.take_references().collect();
-        let mut xrefs = paragraph_xrefs(&blocks);
-        for mut footnote in footnotes {
-            xrefs.extend(
-                footnote
-                    .take_content()
-                    .into_inlines()
-                    .into_iter()
-                    .filter_map(|inline| {
-                        if let InlineNode::CrossReference(xref) = inline {
-                            Some(*xref)
-                        } else {
-                            None
-                        }
-                    }),
-            );
+        for footnote in &footnotes {
+            xrefs.extend(content_xrefs(footnote.content()));
         }
         xrefs
             .into_iter()
@@ -609,8 +599,7 @@ mod tests {
             ]
         );
         let mut document = cloned_document(&parsed_document);
-        let mut blocks: Vec<_> = document.take_blocks().collect();
-        for block in &mut blocks {
+        for block in document.blocks_mut() {
             if let Block::Section(section) = block
                 && section.id() == "target"
             {
@@ -619,7 +608,6 @@ mod tests {
                 section.set_metadata(metadata)?;
             }
         }
-        document.set_blocks(blocks);
         document.renumber_sections();
         assert_eq!(
             short_prefixes(&document),
@@ -631,8 +619,7 @@ mod tests {
             short_prefixes(&expected_document)
         );
 
-        let mut blocks: Vec<_> = document.take_blocks().collect();
-        for block in &mut blocks {
+        for block in document.blocks_mut() {
             if let Block::Section(section) = block
                 && section.id() == "target"
             {
@@ -641,7 +628,6 @@ mod tests {
                 section.set_metadata(metadata)?;
             }
         }
-        document.set_blocks(blocks);
         document.renumber_sections();
         assert_eq!(short_prefixes(&document), short_prefixes(&parsed_document));
         Ok(())
@@ -664,16 +650,13 @@ mod tests {
             let mut document = cloned_document(&parsed_document);
             let mut footnotes: Vec<_> = document.take_footnotes().collect();
             for footnote in &mut footnotes {
-                let mut content = footnote.take_content().into_inlines();
-                for inline in &mut content {
+                for inline in footnote.content_mut().inlines_mut() {
                     if let InlineNode::CrossReference(xref) = inline {
                         xref.set_signifier(signifier);
                     }
                 }
-                footnote.replace_content(content);
             }
-            let mut blocks: Vec<_> = document.take_blocks().collect();
-            for block in &mut blocks {
+            for block in document.blocks_mut() {
                 if let Block::Section(section) = block
                     && section.id() == "target"
                 {
@@ -683,7 +666,6 @@ mod tests {
                 }
             }
             document.set_footnotes(footnotes);
-            document.set_blocks(blocks);
             // Cloning must preserve explicit overrides, including the original word.
             let mut document = cloned_document(&document);
             document.renumber_sections();
@@ -906,9 +888,9 @@ mod tests {
         let mut parsed_document = parsed_document;
         let references: std::collections::HashMap<_, _> =
             parsed_document.take_references().collect();
-        let blocks: Vec<_> = parsed_document.take_blocks().collect();
         let guard = XrefGuard::default();
-        let prefixes = blocks
+        let prefixes = parsed_document
+            .blocks()
             .iter()
             .filter_map(|block| {
                 let Block::Paragraph(paragraph) = block else {
@@ -916,7 +898,7 @@ mod tests {
                 };
                 Some(paragraph)
             })
-            .flat_map(|paragraph| paragraph.clone().take_content())
+            .flat_map(|paragraph| paragraph.content().inlines())
             .filter_map(|inline| {
                 let InlineNode::CrossReference(xref) = inline else {
                     return None;

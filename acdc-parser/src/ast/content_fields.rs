@@ -228,7 +228,7 @@ impl<'doc> InlineRef<'doc> {
             InlineKind::IndexTerm(node) => {
                 let (see, tail) = match node.node.relationship.as_ref() {
                     Some(IndexTermRelationship::See { target }) => {
-                        (Some(ContentRef::new(target.as_inlines())), Tail::Empty)
+                        (Some(ContentRef::new(target.inlines())), Tail::Empty)
                     }
                     Some(IndexTermRelationship::SeeAlso { targets }) => {
                         (None, Tail::Values(IndexSeeAlso, targets.iter()))

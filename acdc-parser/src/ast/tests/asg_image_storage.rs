@@ -23,7 +23,7 @@ fn image_support_composes_through_every_supported_content_owner() -> Result<(), 
         return Err("paragraph".into());
     };
     assert!(
-        matches!(source.content.as_inlines().first(), Some(InlineNode::Formatted(span)) if span.kind() == FormatKind::Bold)
+        matches!(source.content.inlines().first(), Some(InlineNode::Formatted(span)) if span.kind() == FormatKind::Bold)
     );
     let mut paragraph = Paragraph::new(source.content.clone(), Location::default());
     paragraph.title = TitleSlot::new(source.content.clone().into_inlines());
@@ -106,7 +106,7 @@ fn block_image_metadata_cannot_shadow_promoted_content() {
             .attributes
             .set(name.into(), AttributeValue::String("shadow".into()));
         let mut document = Document::default();
-        document.push_block(Block::Image(image));
+        document.blocks_mut().push(Block::Image(image));
         for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
             assert!(
                 matches!(asg::export_document_with_profile((&document).into(),profile),Err(asg::Error::Unsupported {path,..}) if path==format!("/blocks/0/metadata/attributes/{name}"))

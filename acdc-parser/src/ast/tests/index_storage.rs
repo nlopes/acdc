@@ -15,7 +15,7 @@ fn ordinary_index_labels_do_not_need_an_additional_catalog_snapshot(
         .iter()
         .find_map(|block| {
             if let crate::Block::Paragraph(paragraph) = block {
-                paragraph.content.as_inlines().iter().find_map(|node| {
+                paragraph.content.inlines().iter().find_map(|node| {
                     if let InlineNode::IndexTerm(term) = node {
                         Some(term.as_ref())
                     } else {

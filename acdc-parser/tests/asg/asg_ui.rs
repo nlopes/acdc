@@ -71,7 +71,7 @@ fn prepared_labels_preserve_empty_components_and_inline_structure() -> Result<()
         Location::default(),
     ))]);
     let mut document = Document::default();
-    document.push_block(Block::Paragraph(Paragraph::new(
+    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
         vec![
             InlineNode::Button(Button::new(plain("*literal*"), Location::default())),
             InlineNode::KeyboardShortcut(KeyboardShortcut::new(

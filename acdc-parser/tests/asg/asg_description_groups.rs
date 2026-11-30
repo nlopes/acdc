@@ -88,7 +88,8 @@ fn description_exports_keep_term_order_and_definition_presence(
 fn constructed_empty_definitions_and_term_identities_need_named_export() -> Result<(), Error> {
     let terms = ["first", "second"].map(|id| {
         let mut term = DescriptionListTerm::new(Vec::new(), "::", Location::default());
-        term.push_anchor(Anchor::new(id, Location::default()));
+        term.anchors_mut()
+            .push(Anchor::new(id, Location::default()));
         term
     });
     let item = DescriptionListItem::new(
@@ -101,10 +102,12 @@ fn constructed_empty_definitions_and_term_identities_need_named_export() -> Resu
         Location::default(),
     );
     let mut document = Document::default();
-    document.push_block(Block::DescriptionList(DescriptionList::new(
-        vec![item],
-        Location::default(),
-    )));
+    document
+        .blocks_mut()
+        .push(Block::DescriptionList(DescriptionList::new(
+            vec![item],
+            Location::default(),
+        )));
     document.rebuild_references_and_toc()?;
     assert!(asg::export_document((&document).into()).is_err());
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

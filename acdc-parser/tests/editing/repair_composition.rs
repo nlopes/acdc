@@ -19,8 +19,7 @@ fn footnotes_then_references_then_captions_restore_targets_and_refresh_snapshots
     let definition = original.footnotes().next().ok_or("definition")?;
     let anchor = original.references().get("restored").ok_or("anchor")?;
     let mut edited = Document::from(original);
-    let blocks = edited.take_blocks();
-    edited.set_blocks(blocks.skip(1));
+    edited.blocks_mut().remove(0);
 
     // Reference repair cannot discover an anchor retained only in the note catalog.
     edited.rebuild_references_and_toc()?;

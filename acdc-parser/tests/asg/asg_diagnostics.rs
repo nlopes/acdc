@@ -70,7 +70,7 @@ fn unknown_inline_source_does_not_borrow_the_parents_coordinates() {
     let mut location = Location::from(acdc_parser::ast::ParagraphRef::from(&paragraph).location());
     location.end.line = 2;
     paragraph.set_location(location);
-    document.push_block(Block::Paragraph(paragraph));
+    document.blocks_mut().push(Block::Paragraph(paragraph));
     assert!(matches!(
         asg::export_document((&document).into()),
         Err(asg::Error::Unsupported {
@@ -86,7 +86,9 @@ fn invalid_locations_are_distinct_from_unsupported_values() {
     let mut location = Location::default();
     location.start.line = 1;
     let mut document = Document::default();
-    document.push_block(Block::Paragraph(Paragraph::new(Vec::new(), location)));
+    document
+        .blocks_mut()
+        .push(Block::Paragraph(Paragraph::new(Vec::new(), location)));
     assert!(
         matches!(asg::export_document((&document).into()), Err(asg::Error::InvalidLocation {
         path, construct: Some("paragraph"), location: None, ..

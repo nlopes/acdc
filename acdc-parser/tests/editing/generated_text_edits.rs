@@ -27,7 +27,7 @@ fn parsed_documents_accept_generated_text_and_rebuild_catalogs() -> Result<(), E
     let parsed = parse("== Draft\n\nFirst paragraph.\n", &Options::default())?;
     let mut edited = Document::from(parsed.document());
     let revision = 3;
-    let mut blocks: Vec<_> = edited.take_blocks().collect();
+    let blocks = edited.blocks_mut();
     let Some(Block::Section(section)) = blocks.first_mut() else {
         return Err("expected a section".into());
     };
@@ -44,11 +44,11 @@ fn parsed_documents_accept_generated_text_and_rebuild_catalogs() -> Result<(), E
         Location::default(),
     ));
     section.set_metadata(metadata)?;
-    let mut children: Vec<_> = section.take_blocks().collect();
+    let children = section.blocks_mut();
     let Some(Block::Paragraph(paragraph)) = children.first_mut() else {
         return Err("expected a paragraph".into());
     };
-    let mut content: Vec<_> = paragraph.take_content().collect();
+    let mut content: Vec<_> = std::mem::take(paragraph.content_mut()).into_inlines();
     content.push(InlineNode::Plain(Plain::new(
         format!(" Revision {revision}, see "),
         Location::default(),
@@ -57,9 +57,7 @@ fn parsed_documents_accept_generated_text_and_rebuild_catalogs() -> Result<(), E
         format!("draft-{revision}"),
         Location::default(),
     )));
-    paragraph.set_content(content);
-    section.set_blocks(children);
-    edited.set_blocks(blocks);
+    *paragraph.content_mut() = content.into();
     edited.rebuild_references_and_toc()?;
 
     let read = DocumentRef::from(&edited);

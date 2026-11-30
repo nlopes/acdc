@@ -181,15 +181,17 @@ fn thematic_anchor_transfers_preserve_order_content_and_source_lifetimes() -> Re
     let id = String::from("original");
     let anchors = {
         let mut local = ThematicBreak::new(Location::default());
-        local.set_anchors([
+        *local.anchors_mut() = vec![
             Anchor::new(&id, Location::default()),
             Anchor::new("second", Location::default()),
-        ]);
-        local.take_anchors()
+        ];
+        std::mem::take(local.anchors_mut())
     };
     let mut rebuilt = ThematicBreak::new(Location::default());
-    rebuilt.set_anchors(anchors);
-    rebuilt.push_anchor(Anchor::new("second", Location::default()));
+    *rebuilt.anchors_mut() = anchors;
+    rebuilt
+        .anchors_mut()
+        .push(Anchor::new("second", Location::default()));
     rebuilt.set_location(Location::default());
     let read = ThematicBreakRef::from(&rebuilt);
     assert_eq!(read.id().ok_or("id")?.as_str(), "second");

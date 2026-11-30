@@ -62,7 +62,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         result.insert(
             "principal".into(),
             inlines(
-                value.principal.as_inlines(),
+                value.principal.inlines(),
                 &pointer(path, "principal"),
                 self.profile,
             )?,
@@ -129,7 +129,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         result.insert(
             "principal".into(),
             inlines(
-                value.principal.as_inlines(),
+                value.principal.inlines(),
                 &pointer(path, "principal"),
                 self.profile,
             )?,
@@ -210,7 +210,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                     .enumerate()
                     .map(|(index, term)| {
                         inlines(
-                            term.content.as_inlines(),
+                            term.content.inlines(),
                             &pointer(&pointer(path, "terms"), &index.to_string()),
                             self.profile,
                         )
@@ -223,7 +223,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                 result.insert(
                     "principal".into(),
                     inlines(
-                        principal.as_inlines(),
+                        principal.inlines(),
                         &pointer(path, "principal"),
                         self.profile,
                     )?,

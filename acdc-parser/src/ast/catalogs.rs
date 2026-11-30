@@ -217,7 +217,7 @@ impl<'doc> ReferenceTargetRef<'doc> {
         self.node
             .title
             .as_ref()
-            .map(|title| ContentRef::new(title.as_inlines()))
+            .map(|title| ContentRef::new(title.inlines()))
     }
 
     /// The registered reference label, including an explicitly empty label.
@@ -226,7 +226,7 @@ impl<'doc> ReferenceTargetRef<'doc> {
         self.node
             .xreflabel
             .as_ref()
-            .map(|label| ContentRef::new(label.as_inlines()))
+            .map(|label| ContentRef::new(label.inlines()))
     }
 
     /// The section's reference category; absent for other targets.
@@ -283,7 +283,7 @@ impl<'doc> TocEntryRef<'doc> {
         self.node
             .xreflabel
             .as_ref()
-            .map(|label| ContentRef::new(label.as_inlines()))
+            .map(|label| ContentRef::new(label.inlines()))
     }
 
     /// The stored section level.

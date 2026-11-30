@@ -964,7 +964,7 @@ mod tests {
                 parsed.warnings()
             );
             assert!(parsed.document_storage().blocks.iter().any(|block| matches!(
-                block, Block::Paragraph(paragraph) if paragraph.content.as_inlines().iter().any(|inline| matches!(inline,
+                block, Block::Paragraph(paragraph) if paragraph.content.inlines().iter().any(|inline| matches!(inline,
                     InlineNode::Plain(text) if text.content == "Body."))
             )));
         }
@@ -1025,7 +1025,7 @@ mod tests {
                 .expect("paragraph");
 
             assert!(matches!(
-                paragraph.content.as_inlines(),
+                paragraph.content.inlines(),
                 [
                     InlineNode::Plain(_),
                     InlineNode::LineBreak(_),
@@ -1092,7 +1092,7 @@ mod tests {
             })
             .expect("listing block from the indented include");
         let loc = inlines
-            .as_inlines()
+            .inlines()
             .first()
             .expect("listing content inline")
             .location();
@@ -1158,7 +1158,7 @@ mod tests {
         let attribution = metadata
             .attribution
             .as_ref()
-            .and_then(|a| a.as_inlines().first())
+            .and_then(|a| a.inlines().first())
             .expect("attribution inline")
             .location();
         assert_eq!(attribution.start.line, 3, "attribution origin line");
@@ -1167,7 +1167,7 @@ mod tests {
         let citetitle = metadata
             .citetitle
             .as_ref()
-            .and_then(|c| c.as_inlines().first())
+            .and_then(|c| c.inlines().first())
             .expect("citetitle inline")
             .location();
         assert_eq!(citetitle.start.line, 3, "citetitle origin line");
@@ -1482,13 +1482,12 @@ mod tests {
             let Some(Block::Paragraph(paragraph)) = parsed.document_storage().blocks.first() else {
                 panic!("expected a paragraph");
             };
-            let Some(InlineNode::CrossReference(xref)) = paragraph.content.as_inlines().first()
-            else {
+            let Some(InlineNode::CrossReference(xref)) = paragraph.content.inlines().first() else {
                 panic!("expected an xref");
             };
             let location = xref
                 .text
-                .as_inlines()
+                .inlines()
                 .first()
                 .ok_or("expected xref text")?
                 .location();
@@ -1605,13 +1604,13 @@ mod tests {
             panic!("expected main, outer, and inner paragraphs");
         };
         assert!(
-            matches!(main.content.as_inlines(), [InlineNode::Plain(text)] if text.content == "Main paragraph.")
+            matches!(main.content.inlines(), [InlineNode::Plain(text)] if text.content == "Main paragraph.")
         );
         assert!(
-            matches!(outer.content.as_inlines(), [InlineNode::Plain(text)] if text.content == "Outer paragraph.")
+            matches!(outer.content.inlines(), [InlineNode::Plain(text)] if text.content == "Outer paragraph.")
         );
         assert!(
-            matches!(inner.content.as_inlines(), [InlineNode::Plain(text)] if text.content == "Inner paragraph.")
+            matches!(inner.content.inlines(), [InlineNode::Plain(text)] if text.content == "Inner paragraph.")
         );
         // Primary content has no include chain.
         assert!(main.location.start.file.is_none());

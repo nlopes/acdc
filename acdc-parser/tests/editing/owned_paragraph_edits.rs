@@ -22,12 +22,12 @@ fn paragraph(parsed: &ParseResult) -> Result<Paragraph<'_>, Error> {
 fn round_trip(mut paragraph: Paragraph<'_>) -> Result<Paragraph<'_>, Error> {
     let metadata = paragraph.take_metadata();
     let title = paragraph.take_title();
-    let content = paragraph.take_content();
+    let content = std::mem::take(paragraph.content_mut()).into_inlines();
     assert!(ParagraphRef::from(&paragraph).title().is_none());
     assert!(ParagraphRef::from(&paragraph).content().is_empty());
     paragraph.set_metadata(metadata)?;
     paragraph.set_title(title);
-    paragraph.set_content(content);
+    *paragraph.content_mut() = content.into();
     Ok(paragraph)
 }
 
@@ -64,12 +64,12 @@ fn content_transfers_outlive_the_old_owner_and_keep_source_lifetimes(
     let expected = paragraph(&parsed)?;
     let content = {
         let mut local = expected.clone();
-        let content = local.take_content();
+        let content = std::mem::take(local.content_mut()).into_inlines();
         drop(local);
         content
     };
     let mut rebuilt = expected.clone();
-    rebuilt.set_content(content);
+    *rebuilt.content_mut() = content.into();
     assert_eq!(rebuilt, expected);
     assert!(!ParagraphRef::from(&rebuilt).content().is_empty());
     Ok(())
@@ -118,11 +118,14 @@ fn body_edits_keep_source_provenance_and_do_not_rewrite_the_parse(
     let mut edited = paragraph(&parsed)?;
     let source = edited.source_text();
     let location = Location::from(ParagraphRef::from(&edited).location());
-    edited.set_content([]);
-    edited.push_inline(acdc_parser::edit::InlineNode::Plain(Plain::new(
-        "Changed",
-        Location::default(),
-    )));
+    *edited.content_mut() = vec![].into();
+    edited
+        .content_mut()
+        .inlines_mut()
+        .push(acdc_parser::edit::InlineNode::Plain(Plain::new(
+            "Changed",
+            Location::default(),
+        )));
     edited.set_title(Some(Content::default()));
     edited.set_location(location.clone());
     let read = ParagraphRef::from(&edited);
@@ -140,12 +143,15 @@ fn constructed_paragraphs_keep_absent_and_empty_states() -> Result<(), Error> {
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     assert!(paragraph.take_title().is_none());
     assert!(paragraph.source_text().is_none());
-    assert_eq!(paragraph.take_content().len(), 0);
+    assert_eq!(
+        std::mem::take(paragraph.content_mut()).into_inlines().len(),
+        0
+    );
     paragraph.set_metadata(BlockMetadata::default())?;
     paragraph.set_title(Some(Content::default()));
     assert!(paragraph.take_title().is_some());
     assert!(ParagraphRef::from(&paragraph).title().is_none());
-    paragraph.set_content([]);
+    *paragraph.content_mut() = vec![].into();
     assert!(paragraph.source_text().is_none());
     Ok(())
 }

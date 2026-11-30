@@ -89,7 +89,7 @@ fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(
     metadata.options = vec!["first", "second"].into();
     let mut document = Document::default();
     paragraph.set_metadata(metadata)?;
-    document.push_block(Block::Paragraph(paragraph));
+    document.blocks_mut().push(Block::Paragraph(paragraph));
     let projected = asg::export_document((&document).into())?;
     assert_eq!(
         projected.pointer("/blocks/0/metadata/attributes"),
@@ -111,7 +111,7 @@ fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(
         let mut metadata = paragraph.take_metadata();
         metadata.attributes.set(property.into(), attribute);
         paragraph.set_metadata(metadata)?;
-        document.set_blocks(vec![Block::Paragraph(paragraph)]);
+        *document.blocks_mut() = vec![Block::Paragraph(paragraph)];
         assert!(
             matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..})
             if path == format!("/blocks/0/metadata/attributes/{property}"))
@@ -144,7 +144,7 @@ fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(
             _ => return Err("unknown metadata test property".into()),
         }
         paragraph.set_metadata(metadata)?;
-        document.set_blocks(vec![Block::Paragraph(paragraph)]);
+        *document.blocks_mut() = vec![Block::Paragraph(paragraph)];
         assert!(
             matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..})
             if path == format!("/blocks/0/metadata/{property}"))

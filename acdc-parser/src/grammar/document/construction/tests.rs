@@ -91,7 +91,7 @@ fn compound_driver_commits_parents_before_constructing_children() -> TestResult 
                         .set_text("value".into(), value.into());
                 }
                 if let Block::Paragraph(paragraph) = block
-                    && let [InlineNode::Plain(plain)] = paragraph.content.as_inlines()
+                    && let [InlineNode::Plain(plain)] = paragraph.content.inlines()
                 {
                     paragraphs.push(plain.content.clone());
                 }
@@ -278,7 +278,7 @@ fn table_driver_commits_each_duplicate_with_isolated_attributes() -> TestResult 
                     paragraphs.push(
                         paragraph
                             .content
-                            .as_inlines()
+                            .inlines()
                             .iter()
                             .filter_map(|node| {
                                 if let InlineNode::Plain(plain) = node {
@@ -439,7 +439,7 @@ fn ordinary_list_driver_runs_attached_macros_before_later_principals() -> TestRe
         let Some(second) = list.items.get(1) else {
             return Err("missing second item".into());
         };
-        let Some(InlineNode::Plain(text)) = second.principal.as_inlines().first() else {
+        let Some(InlineNode::Plain(text)) = second.principal.inlines().first() else {
             return Err("missing principal".into());
         };
         assert_eq!(text.content, "one");
@@ -449,14 +449,14 @@ fn ordinary_list_driver_runs_attached_macros_before_later_principals() -> TestRe
         let Some(item) = nested.items.get(1) else {
             return Err("missing nested second item".into());
         };
-        let Some(InlineNode::Plain(text)) = item.principal.as_inlines().first() else {
+        let Some(InlineNode::Plain(text)) = item.principal.inlines().first() else {
             return Err("missing nested principal".into());
         };
         assert_eq!(text.content, "two");
         let Some(item) = list.items.last() else {
             return Err("missing last item".into());
         };
-        let Some(InlineNode::Plain(text)) = item.principal.as_inlines().first() else {
+        let Some(InlineNode::Plain(text)) = item.principal.inlines().first() else {
             return Err("missing last principal".into());
         };
         assert_eq!(text.content, "two");
@@ -466,7 +466,7 @@ fn ordinary_list_driver_runs_attached_macros_before_later_principals() -> TestRe
         let Some(item) = list.items.last() else {
             return Err("missing ordered second item".into());
         };
-        let Some(InlineNode::Plain(text)) = item.principal.as_inlines().first() else {
+        let Some(InlineNode::Plain(text)) = item.principal.inlines().first() else {
             return Err("missing ordered principal".into());
         };
         assert_eq!(text.content, "three");
@@ -554,7 +554,7 @@ fn callout_list_driver_commits_attached_macros_before_later_items() -> TestResul
         let Some(item) = list.items.last() else {
             return Err("missing callout item".into());
         };
-        let Some(InlineNode::Plain(text)) = item.principal.as_inlines().first() else {
+        let Some(InlineNode::Plain(text)) = item.principal.inlines().first() else {
             return Err("missing callout principal".into());
         };
         assert_eq!(text.content, "one");
@@ -668,7 +668,7 @@ fn description_list_driver_runs_attachments_before_later_principals() -> TestRes
         let Some(InlineNode::Plain(text)) = definition
             .principal
             .as_ref()
-            .and_then(|principal| principal.as_inlines().first())
+            .and_then(|principal| principal.inlines().first())
         else {
             return Err("missing principal".into());
         };
@@ -803,7 +803,7 @@ fn abbreviated_quote_driver_commits_children_in_source_order(#[case] input: &str
                     paragraphs.push(
                         paragraph
                             .content
-                            .as_inlines()
+                            .inlines()
                             .iter()
                             .filter_map(|node| {
                                 if let InlineNode::Plain(text) = node {
@@ -889,7 +889,7 @@ fn abbreviated_quote_driver_preserves_attribution_footnote_order(
             .metadata
             .attribution
             .as_ref()
-            .map(|content| numbers(content.as_inlines())),
+            .map(|content| numbers(content.inlines())),
         Some(vec![1])
     );
     assert_eq!(
@@ -897,12 +897,12 @@ fn abbreviated_quote_driver_preserves_attribution_footnote_order(
             .metadata
             .citetitle
             .as_ref()
-            .map(|content| numbers(content.as_inlines())),
+            .map(|content| numbers(content.inlines())),
         Some(vec![2])
     );
     let Some(Block::Paragraph(paragraph)) = block.body.first() else {
         return Err("missing quote paragraph".into());
     };
-    assert_eq!(numbers(paragraph.content.as_inlines()), [3]);
+    assert_eq!(numbers(paragraph.content.inlines()), [3]);
     Ok(())
 }

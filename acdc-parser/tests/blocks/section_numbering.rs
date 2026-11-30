@@ -172,7 +172,7 @@ fn special_sections_follow_the_numbering_mode() -> Result<(), Error> {
 #[test]
 fn caller_created_sections_are_explicit_and_renumberable() -> Result<(), Error> {
     let mut document = Document::default();
-    document.set_blocks(vec![
+    *document.blocks_mut() = vec![
         Block::Section(Section::new(
             Content::default(),
             1,
@@ -183,7 +183,7 @@ fn caller_created_sections_are_explicit_and_renumberable() -> Result<(), Error> 
             Section::new(Content::default(), 1, Vec::new(), Location::default())
                 .with_numbering(true),
         ),
-    ]);
+    ];
 
     document.renumber_sections();
     let first = section(
@@ -201,9 +201,8 @@ fn caller_created_sections_are_explicit_and_renumberable() -> Result<(), Error> 
     assert_eq!(number(first), None);
     assert_eq!(number(second), Some("1"));
 
-    let mut blocks: Vec<_> = document.take_blocks().collect();
+    let blocks = document.blocks_mut();
     blocks.swap(0, 1);
-    document.set_blocks(blocks);
     document.renumber_sections();
     let numbered = section(
         DocumentRef::from(&document)

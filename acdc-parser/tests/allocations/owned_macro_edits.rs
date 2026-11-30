@@ -71,12 +71,12 @@ fn menu_target_and_item_transfers_preserve_empty_positions() -> Result<(), Error
     let target = menu.replace_target(Content::default());
     assert_eq!(text(ContentRef::from(&target))?, "File");
     assert!(MenuPathRef::from(&menu).target().is_empty());
-    menu.push_item(label("Save"));
-    let items = menu.take_items();
+    menu.items_mut().push(label("Save"));
+    let items = std::mem::take(menu.items_mut());
     assert_eq!(items.as_ptr(), pointer);
     assert_eq!(items.len(), 4);
     assert_eq!(MenuPathRef::from(&menu).items().count(), 0);
-    let empty = menu.replace_items(items);
+    let empty = std::mem::replace(menu.items_mut(), items);
     assert_eq!(empty, []);
     assert_eq!(
         MenuPathRef::from(&menu)
@@ -93,11 +93,11 @@ fn keyboard_transfers_prepared_keys_without_splitting() -> Result<(), Error> {
     keys.extend([label("Ctrl+Alt"), Content::default(), label("É")]);
     let pointer = keys.as_ptr();
     let mut keyboard = KeyboardShortcut::new(keys, Location::default());
-    keyboard.push_key(label("Enter"));
-    let keys = keyboard.take_keys();
+    keyboard.keys_mut().push(label("Enter"));
+    let keys = std::mem::take(keyboard.keys_mut());
     assert_eq!(keys.as_ptr(), pointer);
     assert_eq!(KeyboardShortcutRef::from(&keyboard).keys().count(), 0);
-    assert_eq!(keyboard.replace_keys(keys), []);
+    assert_eq!(std::mem::replace(keyboard.keys_mut(), keys), []);
     assert_eq!(
         KeyboardShortcutRef::from(&keyboard)
             .keys()
@@ -115,14 +115,14 @@ fn selected_ui_copies_keep_originals_and_source_lifetimes() -> Result<(), Error>
         let menu = MenuPath::new(label(&input), vec![label(&input)], Location::default());
         let keyboard = KeyboardShortcut::new(vec![label(&input)], Location::default());
         let mut copied_button = Button::from(ButtonRef::from(&button));
-        let mut copied_menu = MenuPath::from(MenuPathRef::from(&menu));
-        let mut copied_keyboard = KeyboardShortcut::from(KeyboardShortcutRef::from(&keyboard));
+        let copied_menu = MenuPath::from(MenuPathRef::from(&menu));
+        let copied_keyboard = KeyboardShortcut::from(KeyboardShortcutRef::from(&keyboard));
         assert_eq!(copied_button, button);
         assert_eq!(copied_menu, menu);
         assert_eq!(copied_keyboard, keyboard);
         let button_label = copied_button.replace_label(Content::default());
-        let menu_items = copied_menu.take_items();
-        let keys = copied_keyboard.take_keys();
+        let menu_items = copied_menu.items();
+        let keys = copied_keyboard.keys();
         assert_eq!(text(ButtonRef::from(&button).label())?, input);
         assert_eq!(MenuPathRef::from(&menu).items().count(), 1);
         assert_eq!(KeyboardShortcutRef::from(&keyboard).keys().count(), 1);
@@ -149,8 +149,8 @@ fn selected_ui_copies_keep_originals_and_source_lifetimes() -> Result<(), Error>
         let mut keyboard = KeyboardShortcut::new(vec![label(&input)], Location::default());
         (
             button.replace_label(Content::default()),
-            menu.take_items(),
-            keyboard.take_keys(),
+            std::mem::take(menu.items_mut()),
+            std::mem::take(keyboard.keys_mut()),
         )
     };
     assert_eq!(text(ContentRef::from(&button))?, input);
@@ -397,9 +397,11 @@ fn xref_transfers_keep_buffers_source_lifetimes_and_display_snapshots() -> Resul
             Location::default(),
         )));
         let pointer = content.as_ptr();
-        assert!(node.replace_text(content).is_empty());
-        node.push_inline(InlineNode::Plain(Plain::new("!", Location::default())));
-        let content = node.take_text().into_inlines();
+        assert!(std::mem::replace(node.text_mut(), content.into()).is_empty());
+        node.text_mut()
+            .inlines_mut()
+            .push(InlineNode::Plain(Plain::new("!", Location::default())));
+        let content = std::mem::take(node.text_mut()).into_inlines();
         assert_eq!(content.as_ptr(), pointer);
         assert!(CrossReferenceRef::from(&node).text().is_empty());
         let mut options: Vec<std::borrow::Cow<'_, str>> = Vec::with_capacity(2);

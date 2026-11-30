@@ -12,7 +12,9 @@ type Error = Box<dyn std::error::Error>;
 
 fn note<'a>(id: Option<&'a str>, body: Option<Vec<InlineNode<'a>>>, number: u32) -> InlineNode<'a> {
     let mut note = Footnote::reference(id.map(Into::into), number, Location::default());
-    note.replace_content(body.map(Into::into));
+    if let Some(body) = body {
+        note.set_content(body);
+    }
     InlineNode::Footnote(note)
 }
 
@@ -23,7 +25,7 @@ fn plain(text: &str) -> InlineNode<'_> {
 fn document(inlines: Vec<InlineNode<'_>>) -> Document<'_> {
     let paragraph = Paragraph::new(inlines, Location::default());
     let mut document = Document::default();
-    document.set_blocks([Block::Paragraph(paragraph)]);
+    *document.blocks_mut() = vec![Block::Paragraph(paragraph)];
     document
 }
 
@@ -43,8 +45,7 @@ fn removing_defining_blocks_promotes_surviving_references_and_drops_unused_catal
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut edited = Document::from(parsed.document());
-    let blocks: Vec<_> = edited.take_blocks().skip(1).collect();
-    edited.set_blocks(blocks);
+    edited.blocks_mut().remove(0);
     edited.rebuild_footnotes()?;
     assert_eq!(
         catalog(&edited),
@@ -258,7 +259,7 @@ fn moved_blocks_refresh_toc_number_bindings_without_counting_copied_titles(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut edited = Document::from(parsed.document());
-    let mut blocks: Vec<_> = edited.take_blocks().collect();
+    let blocks = edited.blocks_mut();
     blocks.insert(
         0,
         Block::Paragraph(Paragraph::new(
@@ -266,7 +267,6 @@ fn moved_blocks_refresh_toc_number_bindings_without_counting_copied_titles(
             Location::default(),
         )),
     );
-    edited.set_blocks(blocks);
     edited.rebuild_footnotes()?;
     assert_eq!(
         catalog(&edited),
@@ -330,12 +330,11 @@ fn included_definition_provenance_survives_promotion_in_an_asciidoc_cell(
         })
         .ok_or("cell")?;
     let mut cell = acdc_parser::edit::TableCell::from(cell);
-    let remaining = cell.take_blocks().skip(1);
-    cell.set_blocks(remaining);
-    edited.set_blocks([Block::DelimitedTable(acdc_parser::edit::Table::new(
+    cell.blocks_mut().remove(0);
+    *edited.blocks_mut() = vec![Block::DelimitedTable(acdc_parser::edit::Table::new(
         vec![acdc_parser::edit::TableRow::new(vec![cell])],
         Location::default(),
-    ))]);
+    ))];
     edited.rebuild_footnotes()?;
     assert!(DocumentRef::from(&edited).footnotes().next().is_none());
     let cell = DocumentRef::from(&edited)

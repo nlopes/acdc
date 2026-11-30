@@ -25,11 +25,11 @@ fn visit_index_terms<E>(
                 visit(term, offset.len())?;
             } else {
                 let children = match node.clone() {
-                    InlineNode::Formatted(mut span) => Some(span.take_content()),
-                    InlineNode::UrlMacro(mut link) => Some(link.take_text()),
-                    InlineNode::Link(mut link) => Some(link.take_text()),
-                    InlineNode::Mailto(mut link) => Some(link.take_text()),
-                    InlineNode::CrossReference(mut link) => Some(link.take_text()),
+                    InlineNode::Formatted(mut span) => Some(std::mem::take(span.content_mut())),
+                    InlineNode::UrlMacro(mut link) => Some(std::mem::take(link.text_mut())),
+                    InlineNode::Link(mut link) => Some(std::mem::take(link.text_mut())),
+                    InlineNode::Mailto(mut link) => Some(std::mem::take(link.text_mut())),
+                    InlineNode::CrossReference(mut link) => Some(std::mem::take(link.text_mut())),
                     InlineNode::Footnote(mut note) => note.take_content(),
                     InlineNode::Plain(_)
                     | InlineNode::Symbol(_)

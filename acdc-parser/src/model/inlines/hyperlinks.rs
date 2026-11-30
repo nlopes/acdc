@@ -1,6 +1,6 @@
 use crate::{
-    AttributeValue, Content, ElementAttributes, InlineMetadata, InlineNode, Location,
-    ReservedAttribute, Source,
+    AttributeValue, Content, ElementAttributes, InlineMetadata, Location, ReservedAttribute,
+    Source,
     model::metadata::{InlineMetadataView, MacroAttributes},
 };
 use std::borrow::Cow;
@@ -55,8 +55,7 @@ impl<'a> Link<'a> {
     /// Sets the link text as inline nodes.
     #[must_use]
     pub fn with_text(mut self, text: impl Into<Content<'a>>) -> Self {
-        let text = text.into();
-        self.replace_text(text);
+        self.text = text.into();
         self
     }
 
@@ -189,21 +188,15 @@ macro_rules! hyperlink_controls {
                 &self.macro_attributes.options
             }
 
-            /// Replace prepared label content without parsing or updating registrations.
-            /// An empty label selects automatic display text.
-            pub fn replace_text(&mut self, text: impl Into<Content<'a>>) -> Content<'a> {
-                let text = text.into();
-                std::mem::replace(&mut self.text, text)
+            /// The label. An empty label selects automatic display text.
+            #[must_use]
+            pub fn text(&self) -> &Content<'a> {
+                &self.text
             }
 
-            /// Transfer the label, leaving automatic display text selected.
-            pub fn take_text(&mut self) -> Content<'a> {
-                std::mem::take(&mut self.text)
-            }
-
-            /// Append a prepared label inline without parsing or registration.
-            pub fn push_inline(&mut self, inline: InlineNode<'a>) {
-                self.text.push(inline);
+            /// Edit the label in place without parsing or updating registrations.
+            pub fn text_mut(&mut self) -> &mut Content<'a> {
+                &mut self.text
             }
 
             /// Replace scalar controls after validating the complete map.

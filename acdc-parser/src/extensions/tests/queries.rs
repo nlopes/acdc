@@ -314,7 +314,7 @@ fn extensions_assigned_ids_register_titles_captions_and_reference_text() -> Test
         .get(id.as_str())
         .ok_or("missing reference")?;
     assert_eq!(
-        reference.title.as_ref().map(crate::Content::as_inlines),
+        reference.title.as_ref().map(crate::Content::inlines),
         image.storage().title().map(crate::TitleSlot::as_inlines)
     );
     assert_eq!(
@@ -326,12 +326,12 @@ fn extensions_assigned_ids_register_titles_captions_and_reference_text() -> Test
     );
     assert!(reference.xreflabel.as_ref().is_some_and(|label| {
         label
-            .as_inlines()
+            .inlines()
             .iter()
             .any(|inline| matches!(inline, InlineNode::Formatted(span) if span.kind() == FormatKind::Bold))
     }));
     assert!(
-        matches!(reference.xreflabel.as_ref().and_then(|label| label.as_inlines().first()), Some(InlineNode::Plain(text)) if text.content == "Early ")
+        matches!(reference.xreflabel.as_ref().and_then(|label| label.inlines().first()), Some(InlineNode::Plain(text)) if text.content == "Early ")
     );
     assert_eq!(parsed.parsed.warnings(), []);
     Ok(())

@@ -15,7 +15,7 @@ fn transfer(mut original: Document<'_>) -> Document<'_> {
     let location = Location::from(DocumentRef::from(&original).location());
     let header = original.take_header();
     let attributes = original.take_attributes();
-    let blocks = original.take_blocks();
+    let blocks = std::mem::take(original.blocks_mut());
     let footnotes = original.take_footnotes();
     let toc = original.take_toc_entries();
     let references = original.take_references();
@@ -30,7 +30,7 @@ fn transfer(mut original: Document<'_>) -> Document<'_> {
     let mut rebuilt = Document::default();
     rebuilt.set_header(header);
     rebuilt.set_attributes(attributes);
-    rebuilt.set_blocks(blocks);
+    *rebuilt.blocks_mut() = blocks;
     rebuilt.set_footnotes(footnotes);
     rebuilt.set_toc_entries(toc);
     rebuilt.set_references(references);
@@ -82,9 +82,9 @@ fn tree_replacement_leaves_registration_snapshots_unchanged(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut document = Document::from(parsed.document());
-    let blocks = document.take_blocks();
+    let blocks = document.blocks_mut();
     assert_eq!(blocks.len(), 2);
-    document.set_blocks(blocks.rev().take(1));
+    blocks.remove(0);
     let read = DocumentRef::from(&document);
     assert_eq!(read.blocks().count(), 1);
     assert_eq!(
@@ -169,22 +169,24 @@ fn default_parts_are_empty_and_replacement_is_explicit() {
     let mut document = Document::default();
     assert!(document.take_header().is_none());
     assert_eq!(document.take_attributes(), DocumentAttributes::default());
-    assert_eq!(document.take_blocks().len(), 0);
+    assert_eq!(std::mem::take(document.blocks_mut()).len(), 0);
     assert_eq!(document.take_footnotes().len(), 0);
     assert_eq!(document.take_toc_entries().len(), 0);
     assert_eq!(document.take_references().len(), 0);
     document.set_header(None);
     document.set_attributes(DocumentAttributes::default());
-    document.set_blocks([]);
+    document.blocks_mut().clear();
     document.set_footnotes([]);
     document.set_toc_entries([]);
     document.set_references(Vec::<(&str, ReferenceTarget<'_>)>::new());
     document.set_location(Location::default());
     assert_eq!(document, Document::default());
-    document.push_block(acdc_parser::edit::Block::Paragraph(
-        acdc_parser::edit::Paragraph::new(Vec::new(), Location::default()),
-    ));
+    document
+        .blocks_mut()
+        .push(acdc_parser::edit::Block::Paragraph(
+            acdc_parser::edit::Paragraph::new(Vec::new(), Location::default()),
+        ));
     assert_eq!(DocumentRef::from(&document).blocks().count(), 1);
-    document.set_blocks([]);
+    document.blocks_mut().clear();
     assert_eq!(document, Document::default());
 }

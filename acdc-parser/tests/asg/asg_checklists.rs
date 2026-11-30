@@ -58,11 +58,13 @@ fn prepared_item_state_is_independent_of_marker_and_principal() -> Result<(), Er
         let mut item = ListItem::new(Vec::new(), 1, ".", Location::default());
         item.set_checked(state);
         let mut document = Document::default();
-        document.push_block(Block::OrderedList(OrderedList::new(
-            vec![item],
-            ".",
-            Location::default(),
-        )));
+        document
+            .blocks_mut()
+            .push(Block::OrderedList(OrderedList::new(
+                vec![item],
+                ".",
+                Location::default(),
+            )));
         let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
         assert_eq!(
             value.pointer("/blocks/0/items/0/checked"),

@@ -280,7 +280,7 @@ fn later_quotes_span_resolved_character_references() -> Result<(), Error> {
         acdc_parser::parse_inline("pass:c,r,q[*&#169;*]", &acdc_parser::Options::default())?;
     let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     assert!(
-        matches!(parsed_inlines.as_slice(), [InlineNode::Formatted(bold)] if bold.kind() == FormatKind::Bold && matches!(bold.clone().take_content().into_inlines().as_slice(), [InlineNode::CharacterReference(reference)] if reference.kind() == CharacterReferenceKind::Numeric(169)))
+        matches!(parsed_inlines.as_slice(), [InlineNode::Formatted(bold)] if bold.kind() == FormatKind::Bold && matches!(bold.content().inlines().to_vec().as_slice(), [InlineNode::CharacterReference(reference)] if reference.kind() == CharacterReferenceKind::Numeric(169)))
     );
     Ok(())
 }

@@ -6,7 +6,7 @@ fn first_image<'a, 'b>(document: &'b crate::Document<'a>) -> Result<&'b InlineIm
     let Some(Block::Paragraph(paragraph)) = document.blocks.first() else {
         return Err("expected a paragraph".into());
     };
-    let Some(InlineNode::Image(image)) = paragraph.content.as_inlines().first() else {
+    let Some(InlineNode::Image(image)) = paragraph.content.inlines().first() else {
         return Err("expected an inline image".into());
     };
     Ok(image)

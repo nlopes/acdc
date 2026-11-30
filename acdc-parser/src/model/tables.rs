@@ -488,21 +488,16 @@ impl<'a> TableCell<'a> {
 }
 
 impl<'a> TableRow<'a> {
-    /// Replace prepared cells in row order without filling span placeholders.
-    pub fn set_cells(&mut self, cells: impl IntoIterator<Item = TableCell<'a>>) {
-        self.columns = cells.into_iter().collect();
+    /// Cells in row order.
+    #[must_use]
+    pub fn cells(&self) -> &[TableCell<'a>] {
+        &self.columns
     }
 
-    /// Append a cell without recalculating neighboring cell positions.
-    pub fn push_cell(&mut self, cell: TableCell<'a>) {
-        self.columns.push(cell);
-    }
-
-    /// Remove cells, retaining their original source lifetimes and scope snapshots.
-    pub fn take_cells(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = TableCell<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.columns).into_iter()
+    /// Edit cells in place. Span placeholders and neighboring positions are not
+    /// recalculated.
+    pub fn cells_mut(&mut self) -> &mut Vec<TableCell<'a>> {
+        &mut self.columns
     }
 }
 
@@ -526,21 +521,15 @@ impl<'a> TableCell<'a> {
         Self::with_format(content, 1, 1, None, None, None)
     }
 
-    /// Replace prepared blocks without replaying the cell's initial assignments.
-    pub fn set_blocks(&mut self, content: impl IntoIterator<Item = Block<'a>>) {
-        self.content = content.into_iter().collect();
+    /// Child blocks in content order.
+    #[must_use]
+    pub fn blocks(&self) -> &[Block<'a>] {
+        &self.content
     }
 
-    /// Append a prepared block without replaying assignments or registering content.
-    pub fn push_block(&mut self, block: Block<'a>) {
-        self.content.push(block);
-    }
-
-    /// Remove blocks, retaining their original source lifetimes and the cell's scope snapshot.
-    pub fn take_blocks(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = Block<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.content).into_iter()
+    /// Edit child blocks in place. The cell's initial assignments are not replayed.
+    pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
+        &mut self.content
     }
 
     /// Replace the retained column span without rebuilding the table grid.

@@ -1338,8 +1338,8 @@ mod title_media_tests {
                 "[subs=none]\n++++\nTRIGGER\n++++\n",
             ] {
                 let parsed = parse(input, &ParserOptions::default())?;
-                let mut parsed_stored = acdc_parser::edit::Document::from(parsed.document());
-                let parsed_blocks: Vec<_> = parsed_stored.take_blocks().collect();
+                let parsed_stored = acdc_parser::edit::Document::from(parsed.document());
+                let parsed_blocks = parsed_stored.blocks();
                 let block = parsed_blocks.first().ok_or("expected block")?;
                 let mut visitor = HtmlVisitor::new(
                     RejectCellText,
@@ -1438,8 +1438,8 @@ mod title_media_tests {
             "[quote,Author,Book]\n____\nTRIGGER\n____\n",
         ] {
             let parsed = parse(input, &ParserOptions::default())?;
-            let mut parsed_stored = acdc_parser::edit::Document::from(parsed.document());
-            let parsed_blocks: Vec<_> = parsed_stored.take_blocks().collect();
+            let parsed_stored = acdc_parser::edit::Document::from(parsed.document());
+            let parsed_blocks = parsed_stored.blocks();
             let block = parsed_blocks.first().ok_or("expected block")?;
             let mut visitor = HtmlVisitor::new(
                 RejectCellText,
@@ -1472,14 +1472,12 @@ mod title_media_tests {
             document.set_attributes(acdc_parser::DocumentAttributes::from(
                 parsed.document().attributes(),
             ));
-            document.set_blocks(
-                parsed
-                    .document()
-                    .blocks()
-                    .map(acdc_parser::edit::Block::from),
-            );
-            let mut blocks: Vec<_> = document.take_blocks().collect();
-            for block in &mut blocks {
+            *document.blocks_mut() = parsed
+                .document()
+                .blocks()
+                .map(acdc_parser::edit::Block::from)
+                .collect();
+            for block in document.blocks_mut() {
                 let mut metadata = if let Block::Paragraph(node) = block {
                     node.clone_metadata()
                 } else if let Block::DelimitedQuote(node) = block {
@@ -1508,7 +1506,6 @@ mod title_media_tests {
                     node.set_metadata(metadata)?;
                 }
             }
-            document.set_blocks(blocks);
             for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
                 let converter =
                     Converter::new(ConverterOptions::default(), ParserOptions::builder())?
@@ -1584,14 +1581,14 @@ mod title_media_tests {
     fn constructed_section_and_discrete_ids_keep_fallbacks_and_role_order() -> Result<(), TestError>
     {
         let parsed = parse("== *Heading*\n", &ParserOptions::default())?;
-        let mut parsed_stored = acdc_parser::edit::Document::from(parsed.document());
-        let parsed_blocks: Vec<_> = parsed_stored.take_blocks().collect();
+        let parsed_stored = acdc_parser::edit::Document::from(parsed.document());
+        let parsed_blocks = parsed_stored.blocks();
         let Some(Block::Section(section)) = parsed_blocks.first() else {
             return Err("expected section".into());
         };
         let discrete = parse("[discrete]\n== *Heading*\n", &ParserOptions::default())?;
-        let mut discrete_stored = acdc_parser::edit::Document::from(discrete.document());
-        let discrete_blocks: Vec<_> = discrete_stored.take_blocks().collect();
+        let discrete_stored = acdc_parser::edit::Document::from(discrete.document());
+        let discrete_blocks = discrete_stored.blocks();
         for (primary, fallback, expected) in [
             (None, false, "_heading"),
             (None, true, "fallback"),
@@ -1602,7 +1599,7 @@ mod title_media_tests {
             document.set_attributes(acdc_parser::DocumentAttributes::from(
                 parsed.document().attributes(),
             ));
-            document.set_blocks(vec![
+            *document.blocks_mut() = vec![
                 Block::Section({
                     let mut copy =
                         Section::new(Content::default(), 1, Vec::new(), Location::default());
@@ -1613,9 +1610,8 @@ mod title_media_tests {
                     .first()
                     .ok_or("expected discrete heading")?
                     .clone(),
-            ]);
-            let mut blocks: Vec<_> = document.take_blocks().collect();
-            for block in &mut blocks {
+            ];
+            for block in document.blocks_mut() {
                 let mut metadata = if let Block::Section(section) = block {
                     section.clone_metadata()
                 } else if let Block::DiscreteHeading(header) = block {
@@ -1637,7 +1633,6 @@ mod title_media_tests {
                     header.set_metadata(metadata)?;
                 }
             }
-            document.set_blocks(blocks);
             for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
                 let converter =
                     Converter::new(ConverterOptions::default(), ParserOptions::builder())?
@@ -1779,14 +1774,12 @@ mod title_media_tests {
             document.set_attributes(acdc_parser::DocumentAttributes::from(
                 parsed.document().attributes(),
             ));
-            document.set_blocks(
-                parsed
-                    .document()
-                    .blocks()
-                    .map(acdc_parser::edit::Block::from),
-            );
-            let mut blocks: Vec<_> = document.take_blocks().collect();
-            for block in &mut blocks {
+            *document.blocks_mut() = parsed
+                .document()
+                .blocks()
+                .map(acdc_parser::edit::Block::from)
+                .collect();
+            for block in document.blocks_mut() {
                 let mut metadata = if let Block::Image(image) = block {
                     image.clone_metadata()
                 } else if let Block::Audio(audio) = block {
@@ -1821,7 +1814,6 @@ mod title_media_tests {
                     return Err("expected media".into());
                 }
             }
-            document.set_blocks(blocks);
             for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
                 let converter =
                     Converter::new(ConverterOptions::default(), ParserOptions::builder())?
@@ -1893,14 +1885,12 @@ mod title_media_tests {
         document.set_attributes(acdc_parser::DocumentAttributes::from(
             parsed.document().attributes(),
         ));
-        document.set_blocks(
-            parsed
-                .document()
-                .blocks()
-                .map(acdc_parser::edit::Block::from),
-        );
-        let mut blocks: Vec<_> = document.take_blocks().collect();
-        for block in &mut blocks {
+        *document.blocks_mut() = parsed
+            .document()
+            .blocks()
+            .map(acdc_parser::edit::Block::from)
+            .collect();
+        for block in document.blocks_mut() {
             let mut metadata = if let Block::Admonition(admonition) = block {
                 admonition.clone_metadata()
             } else if let Block::DelimitedTable(block) = block {
@@ -1930,7 +1920,6 @@ mod title_media_tests {
                 return Err("expected compound block".into());
             }
         }
-        document.set_blocks(blocks);
         for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
             let converter = Converter::new(ConverterOptions::default(), ParserOptions::builder())?
                 .with_variant(variant)?;
@@ -2112,7 +2101,7 @@ mod footnote_repair_tests {
                         .build()?,
                 )?;
                 let mut document = Document::from(parsed.document());
-                document.set_blocks([Block::Paragraph(Paragraph::new(
+                *document.blocks_mut() = vec![Block::Paragraph(Paragraph::new(
                     (0..2)
                         .map(|_| {
                             InlineNode::Footnote(Footnote::reference(
@@ -2123,7 +2112,7 @@ mod footnote_repair_tests {
                         })
                         .collect::<Vec<_>>(),
                     Location::default(),
-                ))]);
+                ))];
                 document.rebuild_footnotes()?;
                 for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
                     let converter = Rc::new(

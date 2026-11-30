@@ -34,12 +34,12 @@ macro_rules! list_contract {
                 let mut list = owner(&parsed)?;
                 let expected = list.clone();
                 let before = serde_json::to_value(&list)?;
-                let items = list.take_items();
+                let items = std::mem::take(list.items_mut());
                 let metadata = list.take_metadata();
                 let title = list.take_title();
                 assert_eq!($read::from(&list).items().count(), 0);
                 assert!($read::from(&list).title().is_none());
-                list.set_items(items);
+                *list.items_mut() = items;
                 list.set_metadata(metadata)?;
                 list.set_title(title);
                 assert_eq!(list, expected);
@@ -78,7 +78,7 @@ macro_rules! list_contract {
                 let (items, metadata, title) = {
                     let mut local = owner(&parsed)?;
                     let result = (
-                        local.take_items(),
+                        std::mem::take(local.items_mut()),
                         local.take_metadata(),
                         local.take_title(),
                     );
@@ -86,7 +86,7 @@ macro_rules! list_contract {
                     result
                 };
                 let mut rebuilt = $new;
-                rebuilt.set_items(items);
+                *rebuilt.items_mut() = items;
                 rebuilt.set_metadata(metadata)?;
                 rebuilt.set_title(title);
                 let expected_items = serde_json::to_value(&expected)?
@@ -98,14 +98,14 @@ macro_rules! list_contract {
                     Some(&expected_items)
                 );
                 assert_eq!(rebuilt.clone_metadata(), expected.clone_metadata());
-                let mut copied = rebuilt.clone_items();
+                let mut copied = rebuilt.items().to_vec();
                 assert_eq!(copied.len(), $read::from(&rebuilt).items().count());
-                let last = copied.next_back().ok_or("last item")?;
+                let last = copied.pop().ok_or("last item")?;
                 let count = $read::from(&rebuilt).items().count();
-                rebuilt.push_item(last);
+                rebuilt.items_mut().push(last);
                 assert_eq!($read::from(&rebuilt).items().count(), count + 1);
                 assert_eq!(serde_json::to_value(parsed.document())?, original_document);
-                let detached = rebuilt.clone_items();
+                let detached = rebuilt.items().to_vec();
                 drop(rebuilt);
                 assert_eq!(detached.len(), count + 1);
                 Ok(())

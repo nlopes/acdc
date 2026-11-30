@@ -84,7 +84,7 @@ fn quote_parts<'a>(source: &'a str, nodes: &[InlineNode<'a>]) -> Option<Vec<Quot
                 span.role.clone(),
                 span.id.as_ref().map(|id| id.id.clone()),
             ));
-            append(source, span.content.as_inlines(), parts)?;
+            append(source, span.content.inlines(), parts)?;
             parts.push(QuotePart::Close);
         }
         Some(())
@@ -122,7 +122,7 @@ impl<'a> NaturalTargets<'a> {
         id: &'a str,
     ) {
         self.source.insert(source, id);
-        if let Some(parts) = label.and_then(|label| quote_parts(input, label.as_inlines())) {
+        if let Some(parts) = label.and_then(|label| quote_parts(input, label.inlines())) {
             self.quoted.insert(parts, id);
         }
     }

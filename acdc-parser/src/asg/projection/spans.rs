@@ -104,7 +104,7 @@ fn span_node(
     );
     result.insert(
         "inlines".into(),
-        project_inlines(content.as_inlines(), &pointer(path, "inlines"), settings)?,
+        project_inlines(content.inlines(), &pointer(path, "inlines"), settings)?,
     );
     Ok(result)
 }

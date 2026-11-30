@@ -172,9 +172,9 @@ fn collection_follows_tree_membership_without_visiting_reference_or_footnote_cop
             ["Header", "Caption", "Body Registered", "Note"]
         );
         let mut document = Document::from(parsed.document());
-        let mut blocks: Vec<_> = document.take_blocks().collect();
+        let mut blocks: Vec<_> = std::mem::take(document.blocks_mut());
         let body = blocks.pop().ok_or("paragraph")?;
-        document.set_blocks([]);
+        document.blocks_mut().clear();
         assert_eq!(labels(DocumentRef::from(&document))?, ["Header"]);
         assert!(
             DocumentRef::from(&document)
@@ -182,7 +182,7 @@ fn collection_follows_tree_membership_without_visiting_reference_or_footnote_cop
                 .contains("paragraph")
         );
         assert_eq!(DocumentRef::from(&document).footnotes().count(), 1);
-        document.set_blocks([body.clone(), body]);
+        *document.blocks_mut() = vec![body.clone(), body];
         document.set_attributes(
             Options::with_attributes([("label", "Wrong")])?.into_document_attributes(),
         );
@@ -246,12 +246,12 @@ fn an_index_term_kept_only_in_a_catalog_is_not_an_authored_occurrence() -> Resul
     );
     outer.replace_kind(IndexTermKind::Flow(nodes("Displayed").into()));
     let mut document = Document::default();
-    document.set_blocks([acdc_parser::edit::Block::Paragraph(
+    *document.blocks_mut() = vec![acdc_parser::edit::Block::Paragraph(
         acdc_parser::edit::Paragraph::new(
             vec![InlineNode::IndexTerm(Box::new(outer))],
             Location::default(),
         ),
-    )]);
+    )];
     let occurrences = terms(DocumentRef::from(&document));
     assert_eq!(occurrences.len(), 1);
     let outer = occurrences.first().ok_or("outer")?;
