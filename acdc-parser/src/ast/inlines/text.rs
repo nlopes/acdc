@@ -85,7 +85,7 @@ impl<'doc> InlinePassthroughRef<'doc> {
     /// The retained passthrough form, without reconstructing delimiters.
     #[must_use]
     pub fn kind(self) -> PassthroughKind {
-        self.node.kind.clone()
+        self.node.kind
     }
 
     /// Requested substitutions in order, before processing the macro content.

@@ -113,6 +113,36 @@ pub struct Document<'a> {
 }
 
 impl<'a> Document<'a> {
+    /// The document header, if any.
+    #[must_use]
+    pub fn header(&self) -> Option<&Header<'a>> {
+        self.header.as_ref()
+    }
+
+    /// Document attributes at the end of the header.
+    #[must_use]
+    pub fn attributes(&self) -> &DocumentAttributes<'a> {
+        &self.attributes
+    }
+
+    /// Registered footnote bodies, in number order.
+    #[must_use]
+    pub fn footnotes(&self) -> &[FootnoteDefinition<'a>] {
+        &self.footnotes
+    }
+
+    /// Table of contents entries, in document order.
+    #[must_use]
+    pub fn toc_entries(&self) -> &[TocEntry<'a>] {
+        &self.toc_entries
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Replace the header without updating author-derived document attributes.
     pub fn set_header(&mut self, header: Option<Header<'a>>) {
         self.header = header;
@@ -291,6 +321,24 @@ pub struct Author<'a> {
 }
 
 impl<'a> Header<'a> {
+    /// The title, which may be explicitly empty.
+    #[must_use]
+    pub fn title(&self) -> Option<&Content<'a>> {
+        self.title.as_content()
+    }
+
+    /// The subtitle, if any.
+    #[must_use]
+    pub fn subtitle(&self) -> Option<&Content<'a>> {
+        self.subtitle.as_ref()
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Create a header without a title. Add one with [`Self::with_title`].
     #[must_use]
     pub fn new(location: Location) -> Self {
@@ -382,6 +430,36 @@ impl<'a> Header<'a> {
 }
 
 impl<'a> Author<'a> {
+    /// The first name.
+    #[must_use]
+    pub fn first_name(&self) -> &str {
+        &self.first_name
+    }
+
+    /// The middle name, if any.
+    #[must_use]
+    pub fn middle_name(&self) -> Option<&str> {
+        self.middle_name.as_deref()
+    }
+
+    /// The last name.
+    #[must_use]
+    pub fn last_name(&self) -> &str {
+        &self.last_name
+    }
+
+    /// The initials.
+    #[must_use]
+    pub fn initials(&self) -> &str {
+        &self.initials
+    }
+
+    /// The email address, if any.
+    #[must_use]
+    pub fn email(&self) -> Option<&str> {
+        self.email.as_deref()
+    }
+
     /// Create an author from display-ready names, without normalization. The
     /// initials are the first letter of each non-empty name; set others with
     /// [`Self::with_initials`] after the names.
@@ -800,6 +878,12 @@ pub struct DocumentAttribute<'a> {
 }
 
 impl<'a> DocumentAttribute<'a> {
+    /// The attribute name.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     pub(crate) fn accepted(
         name: Cow<'a, str>,
         applied: DocumentAttributeAssignment<'a>,
@@ -1000,6 +1084,18 @@ impl PartialEq for Paragraph<'_> {
 }
 
 impl<'a> Paragraph<'a> {
+    /// The title, which may be explicitly empty.
+    #[must_use]
+    pub fn title(&self) -> Option<&Content<'a>> {
+        self.title.as_content()
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Create a new paragraph with the given content and location.
     #[must_use]
     pub fn new(content: impl Into<Content<'a>>, location: Location) -> Self {
@@ -1079,7 +1175,7 @@ impl<'a> Paragraph<'a> {
 
 /// Notation type for mathematical expressions.
 /// Parsing accepts `latexmath`, `latex`, and `tex` for LaTeX, or `asciimath`.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum StemNotation {
     Latexmath,

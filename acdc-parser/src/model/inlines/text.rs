@@ -10,7 +10,7 @@ use crate::{ElementId, Location, Substitution};
 use crate::model::Content;
 
 /// The form of an inline formatting element (how it was expressed in the source)
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FormattingForm {
     Constrained,
@@ -91,6 +91,30 @@ pub struct Formatted<'a> {
 }
 
 impl<'a> Formatted<'a> {
+    /// The retained role text, if any. An empty role is present.
+    #[must_use]
+    pub fn role(&self) -> Option<&str> {
+        self.role.as_deref()
+    }
+
+    /// The span's ID, if any.
+    #[must_use]
+    pub fn id(&self) -> Option<&ElementId<'a>> {
+        self.id.as_deref()
+    }
+
+    /// Whether the span was constrained or unconstrained.
+    #[must_use]
+    pub fn form(&self) -> FormattingForm {
+        self.form
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct a span from prepared inlines without parsing them.
     #[must_use]
     pub fn new(
@@ -171,6 +195,12 @@ pub struct StandaloneCurvedApostrophe {
 }
 
 impl StandaloneCurvedApostrophe {
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct a standalone typographic apostrophe.
     #[must_use]
     pub fn new(location: Location) -> Self {
@@ -190,6 +220,12 @@ pub struct LineBreak {
 }
 
 impl LineBreak {
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct an explicit line break.
     #[must_use]
     pub fn new(location: Location) -> Self {
@@ -237,6 +273,24 @@ pub struct Plain<'a> {
 }
 
 impl<'a> Plain<'a> {
+    /// The prepared text.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.content
+    }
+
+    /// Whether quote substitution must keep this text literal.
+    #[must_use]
+    pub fn is_escaped(&self) -> bool {
+        self.escaped
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct prepared ordinary text without parsing inline syntax.
     #[must_use]
     pub fn new(content: impl Into<Cow<'a, str>>, location: Location) -> Self {
@@ -315,6 +369,18 @@ pub struct Raw<'a> {
 }
 
 impl<'a> Raw<'a> {
+    /// The prepared text.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.content
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct prepared passthrough text with its remaining substitutions.
     #[must_use]
     pub fn new(
@@ -390,6 +456,18 @@ pub struct Verbatim<'a> {
 }
 
 impl<'a> Verbatim<'a> {
+    /// The prepared literal text.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.content
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct prepared literal or code text without parsing inline syntax.
     #[must_use]
     pub fn new(content: impl Into<Cow<'a, str>>, location: Location) -> Self {
@@ -469,6 +547,24 @@ pub struct CalloutMarker {
 }
 
 impl CalloutMarker {
+    /// How the marker was written.
+    #[must_use]
+    pub fn kind(&self) -> CalloutMarkerKind {
+        self.kind
+    }
+
+    /// The callout number.
+    #[must_use]
+    pub fn number(&self) -> usize {
+        self.number
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Creates a new explicit callout reference with the given number.
     #[must_use]
     pub fn explicit(number: usize, location: Location) -> Self {
@@ -488,6 +584,7 @@ impl CalloutMarker {
             location,
         }
     }
+
     /// Replace the marker form without renumbering its sequence.
     pub fn set_kind(&mut self, kind: CalloutMarkerKind) {
         self.kind = kind;

@@ -325,6 +325,12 @@ pub struct Image<'a> {
 }
 
 impl<'a> Image<'a> {
+    /// Explicit alternative content. `None` selects the filename fallback.
+    #[must_use]
+    pub fn alt(&self) -> Option<&Content<'a>> {
+        self.alt.as_ref()
+    }
+
     /// Create a new image with the given source and location.
     #[must_use]
     pub fn new(source: Source<'a>, location: Location) -> Self {
@@ -400,6 +406,24 @@ macro_rules! block_media_edits {
     ($($name:ident),+ $(,)?) => {
         $(
             impl<'a> $name<'a> {
+                /// The title, which may be explicitly empty.
+                #[must_use]
+                pub fn title(&self) -> Option<&Content<'a>> {
+                    self.title.as_content()
+                }
+
+                /// The media source.
+                #[must_use]
+                pub fn source(&self) -> &Source<'a> {
+                    &self.source
+                }
+
+                /// The source span.
+                #[must_use]
+                pub fn location(&self) -> &Location {
+                    &self.location
+                }
+
                 /// Replace prepared title content without rebuilding captions or registrations.
                 pub fn set_title(&mut self, title: Option<Content<'a>>) {
                     self.title = TitleSlot::from(title);
@@ -462,6 +486,30 @@ pub struct InlineImage<'a> {
 }
 
 impl<'a> InlineImage<'a> {
+    /// The image source.
+    #[must_use]
+    pub fn source(&self) -> &Source<'a> {
+        &self.source
+    }
+
+    /// Alternative content, if set.
+    #[must_use]
+    pub fn alt(&self) -> Option<&Content<'a>> {
+        self.alt.as_ref()
+    }
+
+    /// Hover content, if set.
+    #[must_use]
+    pub fn tooltip(&self) -> Option<&Content<'a>> {
+        self.tooltip.as_ref()
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct an image with no explicit alternative or hover text.
     #[must_use]
     pub fn new(source: Source<'a>, location: Location) -> Self {
@@ -510,7 +558,7 @@ impl<'a> InlineImage<'a> {
 
     /// Read the macro's option names in their stored order.
     #[must_use]
-    pub(crate) fn options(&self) -> &crate::TokenAssignment<'a> {
+    pub fn options(&self) -> &crate::TokenAssignment<'a> {
         &self.macro_attributes.options
     }
 

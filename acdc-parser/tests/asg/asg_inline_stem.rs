@@ -67,7 +67,7 @@ fn prepared_empty_and_literal_formulas_share_the_block_content_policy() -> Resul
         for formula in ["", "$x$ *bold* {attribute} &amp; <x> α"] {
             let content = Content::new(vec![InlineNode::Stem(Stem::new(
                 formula,
-                notation.clone(),
+                notation,
                 Location::default(),
             ))]);
             let value = asg::export_inlines_with_profile((&content).into(), asg::Profile::Acdc)?;
@@ -76,7 +76,7 @@ fn prepared_empty_and_literal_formulas_share_the_block_content_policy() -> Resul
                 .blocks_mut()
                 .push(Block::DelimitedStem(StemBlock::new(
                     formula,
-                    notation.clone(),
+                    notation,
                     Location::default(),
                 )));
             let block = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

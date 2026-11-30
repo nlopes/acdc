@@ -40,6 +40,12 @@ macro_rules! title_edits {
     ($($name:ident),+ $(,)?) => {
         $(
             impl<'a> $name<'a> {
+                /// The title, which may be explicitly empty.
+                #[must_use]
+                pub fn title(&self) -> Option<&Content<'a>> {
+                    self.title.as_content()
+                }
+
                 /// Replace the prepared title, including an explicitly empty value.
                 pub fn set_title(&mut self, title: Option<Content<'a>>) {
                     self.title = TitleSlot::from(title);
@@ -68,6 +74,12 @@ macro_rules! location_edits {
     ($($name:ident),+ $(,)?) => {
         $(
             impl $name<'_> {
+                /// The source span.
+                #[must_use]
+                pub fn location(&self) -> &Location {
+                    &self.location
+                }
+
                 /// Replace the block span without relocating content or rebuilding registrations.
                 pub fn set_location(&mut self, location: Location) {
                     self.location = location;
@@ -87,6 +99,12 @@ location_edits!(
 );
 
 impl<'a> DiscreteHeading<'a> {
+    /// The heading level.
+    #[must_use]
+    pub fn level(&self) -> u8 {
+        self.level
+    }
+
     /// Construct a discrete heading without assigning an ID or registering a target.
     #[must_use]
     pub fn new(title: impl Into<Content<'a>>, level: u8, location: Location) -> Self {
@@ -197,6 +215,18 @@ impl<'a> ThematicBreak<'a> {
 }
 
 impl<'a> Comment<'a> {
+    /// Whether this is a line or block comment.
+    #[must_use]
+    pub fn kind(&self) -> CommentKind {
+        self.kind
+    }
+
+    /// The comment text.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.content
+    }
+
     /// Construct a comment without interpreting or normalizing its text.
     #[must_use]
     pub fn new(kind: CommentKind, text: impl Into<Cow<'a, str>>, location: Location) -> Self {

@@ -116,7 +116,7 @@ fn extension(value: &InlineNode<'_>, path: &str, settings: InlineContext) -> Res
                 ("name".into(), "stem".into()),
                 ("type".into(), "inline".into()),
             ]);
-            super::math::apply(&mut result, &value.content, &value.notation, true);
+            super::math::apply(&mut result, &value.content, value.notation, true);
             Ok(result)
         }
         InlineNode::KeyboardShortcut(_) | InlineNode::Button(_) | InlineNode::MenuPath(_) => {

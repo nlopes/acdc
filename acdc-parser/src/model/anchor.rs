@@ -106,6 +106,23 @@ impl Serialize for Anchor<'_> {
 }
 
 impl<'a> Anchor<'a> {
+    /// The anchor ID.
+    #[must_use]
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Citation text, if set.
+    #[must_use]
+    pub fn reftext(&self) -> Option<&Content<'a>> {
+        self.xreflabel.as_ref()
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
     pub(super) fn serialize_fields<M: SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
         map.serialize_entry("id", &self.id)?;
         if let Some(label) = &self.xreflabel {
@@ -197,11 +214,14 @@ impl<'a> Anchor<'a> {
         self.bibliography
     }
 
-    pub(crate) fn bibliography_label(&self) -> Option<&[InlineNode<'a>]> {
+    /// The bibliography display label, if this is a bibliography entry with an
+    /// explicit label. `None` selects the ID fallback.
+    #[must_use]
+    pub fn bibliography_label(&self) -> Option<&Content<'a>> {
         self.bibliography
             .then_some(self.bibliography_label.as_deref())
             .flatten()
-            .map(|label| label.content.inlines())
+            .map(|label| &label.content)
     }
 }
 
@@ -237,6 +257,42 @@ pub struct TocEntry<'a> {
 }
 
 impl<'a> TocEntry<'a> {
+    /// The target section ID.
+    #[must_use]
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// The title, which may be explicitly empty.
+    #[must_use]
+    pub fn title(&self) -> Option<&Content<'a>> {
+        self.title.as_content()
+    }
+
+    /// The section level.
+    #[must_use]
+    pub fn level(&self) -> u8 {
+        self.level
+    }
+
+    /// The explicit reference label, if any.
+    #[must_use]
+    pub fn xreflabel(&self) -> Option<&Content<'a>> {
+        self.xreflabel.as_ref()
+    }
+
+    /// The section's structural category.
+    #[must_use]
+    pub fn kind(&self) -> SectionKind {
+        self.kind
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     pub(crate) fn for_section(
         id: impl Into<Cow<'a, str>>,
         title: TitleSlot<'a>,
@@ -398,6 +454,36 @@ impl ReferenceTarget<'_> {
 }
 
 impl<'a> ReferenceTarget<'a> {
+    /// The ID this target registers.
+    #[must_use]
+    pub fn target(&self) -> &str {
+        &self.target
+    }
+
+    /// The explicit reference label, if any.
+    #[must_use]
+    pub fn xreflabel(&self) -> Option<&Content<'a>> {
+        self.xreflabel.as_ref()
+    }
+
+    /// The target's title, if any.
+    #[must_use]
+    pub fn title(&self) -> Option<&Content<'a>> {
+        self.title.as_ref()
+    }
+
+    /// The target's caption, if any.
+    #[must_use]
+    pub fn caption(&self) -> Option<&Caption<'a>> {
+        self.caption.as_ref()
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     pub(crate) fn for_anchor(
         anchor: &Anchor<'a>,
         label: Option<&Content<'a>>,
@@ -620,6 +706,7 @@ mod tests {
         assert!(json.get("style").is_none());
         Ok(())
     }
+
     #[test]
     fn bibliography_json_distinguishes_empty_and_automatic_labels() -> Result<(), serde_json::Error>
     {

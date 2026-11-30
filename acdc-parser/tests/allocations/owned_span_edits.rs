@@ -43,12 +43,8 @@ fn text(content: ContentRef<'_>) -> Result<&str, Error> {
 fn all_concrete_span_copies_keep_both_forms_and_every_prepared_value() -> Result<(), Error> {
     for kind in KINDS {
         for form in [FormattingForm::Constrained, FormattingForm::Unconstrained] {
-            let mut original = Formatted::new(
-                kind,
-                form.clone(),
-                vec![plain("λ *prepared*")],
-                Location::default(),
-            );
+            let mut original =
+                Formatted::new(kind, form, vec![plain("λ *prepared*")], Location::default());
             original.replace_role("one  two one");
             original.set_id(Some(ElementId::new(
                 "span",

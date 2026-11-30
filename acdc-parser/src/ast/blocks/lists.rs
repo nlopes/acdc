@@ -156,7 +156,7 @@ impl<'doc> ListItemRef<'doc> {
     /// Checklist state; `None` distinguishes an ordinary item from an unchecked one.
     #[must_use]
     pub fn checked(self) -> Option<ListItemCheckedStatus> {
-        self.node.checked.clone()
+        self.node.checked
     }
 }
 

@@ -9,6 +9,7 @@ mod index_registration_edits;
 mod owned_body_edits;
 mod owned_boundary_edits;
 mod owned_document_edits;
+mod owned_getters;
 mod owned_header_edits;
 mod owned_list_edits;
 mod owned_media_edits;

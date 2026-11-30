@@ -38,6 +38,30 @@ pub struct Icon<'a> {
 }
 
 impl<'a> Icon<'a> {
+    /// The icon name or image source.
+    #[must_use]
+    pub fn target(&self) -> &Source<'a> {
+        &self.target
+    }
+
+    /// Alternative content, if set.
+    #[must_use]
+    pub fn alt(&self) -> Option<&Content<'a>> {
+        self.alt.as_ref()
+    }
+
+    /// Hover content, if set.
+    #[must_use]
+    pub fn tooltip(&self) -> Option<&Content<'a>> {
+        self.tooltip.as_ref()
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct an icon with no explicit alternative or hover text.
     #[must_use]
     pub fn new(target: Source<'a>, location: Location) -> Self {
@@ -86,7 +110,7 @@ impl<'a> Icon<'a> {
 
     /// Read the macro's option names in their stored order.
     #[must_use]
-    pub(crate) fn options(&self) -> &crate::TokenAssignment<'a> {
+    pub fn options(&self) -> &crate::TokenAssignment<'a> {
         &self.macro_attributes.options
     }
 

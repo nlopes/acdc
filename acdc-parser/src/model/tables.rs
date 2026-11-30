@@ -254,6 +254,30 @@ pub struct ColumnFormat {
 }
 
 impl ColumnFormat {
+    /// Horizontal alignment.
+    #[must_use]
+    pub fn halign(&self) -> HorizontalAlignment {
+        self.halign
+    }
+
+    /// Vertical alignment.
+    #[must_use]
+    pub fn valign(&self) -> VerticalAlignment {
+        self.valign
+    }
+
+    /// The column width.
+    #[must_use]
+    pub fn width(&self) -> ColumnWidth {
+        self.width
+    }
+
+    /// How cells in this column are interpreted.
+    #[must_use]
+    pub fn style(&self) -> ColumnStyle {
+        self.style
+    }
+
     /// Create a new column format with default values.
     #[must_use]
     pub fn new() -> Self {
@@ -453,6 +477,42 @@ const fn is_default_span(span: &usize) -> bool {
 }
 
 impl<'a> TableCell<'a> {
+    /// The number of columns this cell spans.
+    #[must_use]
+    pub fn colspan(&self) -> usize {
+        self.colspan
+    }
+
+    /// The number of rows this cell spans.
+    #[must_use]
+    pub fn rowspan(&self) -> usize {
+        self.rowspan
+    }
+
+    /// Horizontal alignment, if the cell sets one.
+    #[must_use]
+    pub fn halign(&self) -> Option<HorizontalAlignment> {
+        self.halign
+    }
+
+    /// Vertical alignment, if the cell sets one.
+    #[must_use]
+    pub fn valign(&self) -> Option<VerticalAlignment> {
+        self.valign
+    }
+
+    /// The cell style, if the cell sets one.
+    #[must_use]
+    pub fn style(&self) -> Option<ColumnStyle> {
+        self.style
+    }
+
+    /// Footnotes this `AsciiDoc` cell owns, if it owns any.
+    #[must_use]
+    pub fn footnotes(&self) -> Option<&[FootnoteDefinition<'a>]> {
+        self.footnotes.as_deref()
+    }
+
     /// Attribute assignments applied before this `AsciiDoc` cell's content.
     ///
     /// These initialize the nested scope; they do not change the parent document.

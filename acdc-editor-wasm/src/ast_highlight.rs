@@ -105,7 +105,7 @@ fn collect_block_spans(input: &str, block: BlockRef<'_>, spans: &mut Vec<Span>) 
         }
         BlockKind::Admonition(admonition) => {
             collect_block_metadata_spans(input, block, spans);
-            collect_admonition_label(input, &admonition.variant(), admonition.location(), spans);
+            collect_admonition_label(input, admonition.variant(), admonition.location(), spans);
             collect_block_title_spans(input, block.title(), spans);
             collect_children(input, block.into(), spans);
         }
@@ -185,7 +185,7 @@ fn collect_section_spans(input: &str, section: SectionRef<'_>, spans: &mut Vec<S
 
 fn collect_admonition_label(
     input: &str,
-    variant: &AdmonitionVariant,
+    variant: AdmonitionVariant,
     location: LocationRef<'_>,
     spans: &mut Vec<Span>,
 ) {
@@ -700,7 +700,7 @@ fn collect_block_title_spans(input: &str, title: Option<ContentRef<'_>>, spans: 
     collect_inline_spans(input, title, spans);
 }
 
-fn delimiter_len(form: &FormattingForm) -> usize {
+fn delimiter_len(form: FormattingForm) -> usize {
     match form {
         FormattingForm::Constrained => 1,
         FormattingForm::Unconstrained => 2,
@@ -711,10 +711,10 @@ fn collect_single_inline_span(input: &str, node: InlineRef<'_>, spans: &mut Vec<
     match node.kind() {
         InlineKind::Formatted(span) => {
             let (delimiter_len, class) = match span.kind() {
-                FormatKind::Bold => (delimiter_len(&span.form()), "adoc-bold"),
-                FormatKind::Italic => (delimiter_len(&span.form()), "adoc-italic"),
-                FormatKind::Monospace => (delimiter_len(&span.form()), "adoc-monospace"),
-                FormatKind::Highlight => (delimiter_len(&span.form()), "adoc-highlight"),
+                FormatKind::Bold => (delimiter_len(span.form()), "adoc-bold"),
+                FormatKind::Italic => (delimiter_len(span.form()), "adoc-italic"),
+                FormatKind::Monospace => (delimiter_len(span.form()), "adoc-monospace"),
+                FormatKind::Highlight => (delimiter_len(span.form()), "adoc-highlight"),
                 FormatKind::Superscript => (1, "adoc-superscript"),
                 FormatKind::Subscript => (1, "adoc-subscript"),
                 FormatKind::DoubleQuoted => (2, "adoc-bold"),
@@ -908,7 +908,7 @@ fn flatten_spans(spans: &[Span]) -> Vec<(usize, &'static str, bool)> {
 // Utility helpers
 // ---------------------------------------------------------------------------
 
-fn admonition_label_len(variant: &AdmonitionVariant) -> usize {
+fn admonition_label_len(variant: AdmonitionVariant) -> usize {
     match variant {
         AdmonitionVariant::Note => 5,
         AdmonitionVariant::Tip => 4,

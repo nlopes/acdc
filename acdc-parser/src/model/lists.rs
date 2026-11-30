@@ -16,7 +16,7 @@ use super::{
 pub(crate) type ListLevel = u8;
 
 /// A `ListItemCheckedStatus` represents the checked status of a list item.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ListItemCheckedStatus {
     Checked,
@@ -99,7 +99,7 @@ pub struct DescriptionListDefinition<'a> {
 
 /// A `UnorderedList` represents an unordered list in a document.
 ///
-/// Use [`Self::take_items`] and [`Self::set_items`] for owned item edits.
+/// Edit items in place with [`Self::items_mut`].
 ///
 /// ```compile_fail,E0616
 /// use acdc_parser::{Location, edit::UnorderedList};
@@ -185,6 +185,18 @@ macro_rules! list_edits {
                     &mut self.metadata
                 }
 
+                /// The title, which may be explicitly empty.
+                #[must_use]
+                pub fn title(&self) -> Option<&Content<'a>> {
+                    self.title.as_content()
+                }
+
+                /// The source span.
+                #[must_use]
+                pub fn location(&self) -> &Location {
+                    &self.location
+                }
+
                 /// Replace the prepared title, including an explicitly empty value.
                 pub fn set_title(&mut self, title: Option<Content<'a>>) {
                     self.title = TitleSlot::from(title);
@@ -246,6 +258,12 @@ macro_rules! marked_lists {
                         marker: marker.into(),
                         location,
                     }
+                }
+
+                /// The marker spelling, such as `*` or `.`.
+                #[must_use]
+                pub fn marker(&self) -> &str {
+                    &self.marker
                 }
 
                 /// Replace marker spelling without changing item markers, levels or numbering.
@@ -328,6 +346,30 @@ item_content_edits!(
 );
 
 impl<'a> ListItem<'a> {
+    /// The nesting level.
+    #[must_use]
+    pub fn level(&self) -> u8 {
+        self.level
+    }
+
+    /// The marker text, such as `*` or `.`.
+    #[must_use]
+    pub fn marker(&self) -> &str {
+        &self.marker
+    }
+
+    /// The checklist state, if this is a checklist item.
+    #[must_use]
+    pub fn checked(&self) -> Option<ListItemCheckedStatus> {
+        self.checked
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct a list item without deriving nesting or checklist state from its marker.
     #[must_use]
     pub fn new(
@@ -366,6 +408,18 @@ impl<'a> ListItem<'a> {
 }
 
 impl<'a> CalloutListItem<'a> {
+    /// The callout this item explains.
+    #[must_use]
+    pub fn callout(&self) -> &CalloutMarker {
+        &self.callout
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct an explanation with a prepared marker and number.
     #[must_use]
     pub fn new(
@@ -389,6 +443,18 @@ impl<'a> CalloutListItem<'a> {
 }
 
 impl<'a> DescriptionListItem<'a> {
+    /// The definition, if any.
+    #[must_use]
+    pub fn definition(&self) -> Option<&DescriptionListDefinition<'a>> {
+        self.definition.as_ref()
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct a group without a definition, reparsing terms, or rebuilding
     /// registrations. Add the shared definition with [`Self::with_definition`].
     #[must_use]
@@ -436,6 +502,18 @@ impl<'a> DescriptionListItem<'a> {
 }
 
 impl<'a> DescriptionListDefinition<'a> {
+    /// Text on the term's line or the next, if any.
+    #[must_use]
+    pub fn principal(&self) -> Option<&Content<'a>> {
+        self.principal.as_ref()
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct a definition from prepared attached blocks, without principal
     /// text. Add it with [`Self::with_principal`].
     #[must_use]
@@ -484,6 +562,24 @@ impl<'a> DescriptionListDefinition<'a> {
 }
 
 impl<'a> DescriptionListTerm<'a> {
+    /// The term delimiter, such as `::`.
+    #[must_use]
+    pub fn delimiter(&self) -> &str {
+        &self.delimiter
+    }
+
+    /// The delimiter's source span, if known.
+    #[must_use]
+    pub fn delimiter_location(&self) -> Option<&Location> {
+        self.delimiter_location.as_ref()
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct a term with prepared content and retained delimiter spelling.
     #[must_use]
     pub fn new(

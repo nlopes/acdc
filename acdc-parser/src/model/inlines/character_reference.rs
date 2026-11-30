@@ -49,6 +49,12 @@ impl CharacterReference<'_> {
 }
 
 impl<'a> CharacterReference<'a> {
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct a reference from its identified value.
     ///
     /// Returns `None` for an invalid XML-style name. Numeric values need not be

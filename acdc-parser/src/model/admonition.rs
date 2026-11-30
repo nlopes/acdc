@@ -44,7 +44,7 @@ pub enum AdmonitionForm<'a> {
 }
 
 /// The variant/type of an admonition block.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AdmonitionVariant {
     Note,
@@ -88,6 +88,30 @@ impl FromStr for AdmonitionVariant {
 }
 
 impl<'a> Admonition<'a> {
+    /// The admonition label, such as NOTE or TIP.
+    #[must_use]
+    pub fn variant(&self) -> AdmonitionVariant {
+        self.variant
+    }
+
+    /// Whether the admonition is a paragraph or a delimited block.
+    #[must_use]
+    pub fn form(&self) -> AdmonitionForm<'a> {
+        self.form
+    }
+
+    /// The title, which may be explicitly empty.
+    #[must_use]
+    pub fn title(&self) -> Option<&Content<'a>> {
+        self.title.as_content()
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Create a compound admonition without source-form information.
     /// Use [`Self::with_form`] when its source form is known.
     #[must_use]

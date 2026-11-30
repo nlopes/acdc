@@ -184,7 +184,7 @@ macro_rules! hyperlink_controls {
 
             /// Option tokens in their retained order.
             #[must_use]
-            pub(crate) fn options(&self) -> &crate::TokenAssignment<'a> {
+            pub fn options(&self) -> &crate::TokenAssignment<'a> {
                 &self.macro_attributes.options
             }
 
@@ -242,6 +242,24 @@ macro_rules! hyperlink_controls {
                 &mut self.metadata
             }
 
+            /// Hover content, if set.
+            #[must_use]
+            pub fn tooltip(&self) -> Option<&Content<'a>> {
+                self.tooltip.as_ref()
+            }
+
+            /// The link target.
+            #[must_use]
+            pub fn target(&self) -> &Source<'a> {
+                &self.target
+            }
+
+            /// The source span.
+            #[must_use]
+            pub fn location(&self) -> &Location {
+                &self.location
+            }
+
             /// Set prepared hover content, retaining absent versus explicitly empty values.
             pub fn set_tooltip(&mut self, tooltip: Option<Content<'a>>) {
                 self.tooltip = tooltip;
@@ -290,6 +308,18 @@ impl UrlMacro<'_> {
 }
 
 impl<'a> Mailto<'a> {
+    /// The message subject, if any.
+    #[must_use]
+    pub fn subject(&self) -> Option<&str> {
+        self.subject.as_deref()
+    }
+
+    /// The message body, if any.
+    #[must_use]
+    pub fn body(&self) -> Option<&str> {
+        self.body.as_deref()
+    }
+
     /// Set the subject without URI encoding or changing named controls,
     /// returning the previous value like [`Option::replace`].
     pub fn replace_subject(&mut self, subject: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {

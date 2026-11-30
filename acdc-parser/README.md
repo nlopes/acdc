@@ -184,9 +184,10 @@ also hold text built after parsing, such as
 `Plain::new(format!("Revision {n}"), location)`. Child collections have a slice
 accessor and a `_mut` accessor named for the children, such as `blocks()` and
 `blocks_mut()`, so you can edit one child in place. Inline content works the same
-way: `content_mut()` returns the `Content`, and `inlines_mut()` its nodes. For
-single values, `set_*` assigns, `replace_*` assigns and returns the previous
-value, and `take_*` moves the value out.
+way: `content_mut()` returns the `Content`, and `inlines_mut()` its nodes. Every
+field has a borrowing getter named for it, such as `title()`, `location()`, or
+`marker()`. For single values, `set_*` assigns, `replace_*` assigns and returns
+the previous value, and `take_*` moves the value out.
 `Content::from(content_ref)` copies selected content; `into_inlines()` transfers
 it without copying.
 

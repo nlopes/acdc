@@ -30,6 +30,24 @@ pub struct InlinePassthrough<'a> {
 }
 
 impl<'a> InlinePassthrough<'a> {
+    /// The text, if any. Empty text is present.
+    #[must_use]
+    pub fn text(&self) -> Option<&str> {
+        self.text.as_deref()
+    }
+
+    /// The passthrough form.
+    #[must_use]
+    pub fn kind(&self) -> PassthroughKind {
+        self.kind
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct a passthrough without text or substitutions. Add them with
     /// [`Self::with_text`] and [`Self::with_substitutions`]; neither is processed.
     #[must_use]
@@ -95,7 +113,7 @@ impl<'a> InlinePassthrough<'a> {
     }
 }
 
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Default)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Default)]
 pub enum PassthroughKind {
     #[default]
     Single,
@@ -128,6 +146,24 @@ pub struct Footnote<'a> {
 }
 
 impl<'a> Footnote<'a> {
+    /// The named key, or `None` for an anonymous note.
+    #[must_use]
+    pub fn id(&self) -> Option<&str> {
+        self.id.as_deref()
+    }
+
+    /// The assigned number.
+    #[must_use]
+    pub fn number(&self) -> u32 {
+        self.number
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct an anonymous note with prepared content and an assigned number.
     /// This does not register or renumber notes in a document.
     #[must_use]
@@ -232,6 +268,24 @@ pub struct FootnoteDefinition<'a> {
 }
 
 impl<'a> FootnoteDefinition<'a> {
+    /// The named key, or `None` for an anonymous definition.
+    #[must_use]
+    pub fn id(&self) -> Option<&str> {
+        self.id.as_deref()
+    }
+
+    /// The assigned number.
+    #[must_use]
+    pub fn number(&self) -> u32 {
+        self.number
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct an anonymous registered body without adding any tree occurrences.
     #[must_use]
     pub fn new(content: impl Into<Content<'a>>, number: u32, location: Location) -> Self {
@@ -324,6 +378,12 @@ pub struct KeyboardShortcut<'a> {
 }
 
 impl<'a> KeyboardShortcut<'a> {
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Creates a new `KeyboardShortcut` with the given keys.
     #[must_use]
     pub fn new(keys: Vec<Key<'a>>, location: Location) -> Self {
@@ -350,6 +410,18 @@ impl<'a> Button<'a> {
 }
 
 impl<'a> MenuPath<'a> {
+    /// The top-level menu.
+    #[must_use]
+    pub fn target(&self) -> &Content<'a> {
+        &self.target
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct a menu from a prepared target and ordered item labels.
     #[must_use]
     pub fn new(target: Content<'a>, items: Vec<Content<'a>>, location: Location) -> Self {
@@ -445,6 +517,42 @@ pub struct CrossReference<'a> {
 }
 
 impl<'a> CrossReference<'a> {
+    /// The referenced ID or path.
+    #[must_use]
+    pub fn target(&self) -> &str {
+        &self.target
+    }
+
+    /// Whether the target is in this document.
+    #[must_use]
+    pub fn target_is_local(&self) -> bool {
+        self.target_is_local
+    }
+
+    /// The display style for automatic text.
+    #[must_use]
+    pub fn xrefstyle(&self) -> XrefStyle {
+        self.xrefstyle
+    }
+
+    /// The caption label used for automatic text.
+    #[must_use]
+    pub fn caption_label(&self) -> XrefCaptionLabel<'a> {
+        self.caption_label
+    }
+
+    /// Reference text resolved from the document, if any.
+    #[must_use]
+    pub fn document_reftext(&self) -> Option<&Content<'a>> {
+        self.document_reftext.as_deref()
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Creates a new `CrossReference` with the given target. Bare IDs default
     /// to local targets; paths with extensions or schemes default to external.
     /// Use `set_target_is_local` for an ID that resembles a filename.
@@ -510,7 +618,7 @@ impl<'a> CrossReference<'a> {
 
     /// Option tokens in their retained order.
     #[must_use]
-    pub(crate) fn options(&self) -> &crate::TokenAssignment<'a> {
+    pub fn options(&self) -> &crate::TokenAssignment<'a> {
         &self.macro_attributes.options
     }
 
@@ -834,6 +942,24 @@ pub struct Autolink<'a> {
 }
 
 impl<'a> Autolink<'a> {
+    /// The linked URL.
+    #[must_use]
+    pub fn target(&self) -> &Source<'a> {
+        &self.url
+    }
+
+    /// Whether the URL was written in angle brackets.
+    #[must_use]
+    pub fn is_bracketed(&self) -> bool {
+        self.bracketed
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct a bare autolink from a prepared destination and source span.
     #[must_use]
     pub fn new(target: Source<'a>, location: Location) -> Self {
@@ -882,6 +1008,24 @@ pub struct Stem<'a> {
 }
 
 impl<'a> Stem<'a> {
+    /// The formula text.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.content
+    }
+
+    /// The formula notation.
+    #[must_use]
+    pub fn notation(&self) -> StemNotation {
+        self.notation
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct a protected formula without interpreting its text.
     #[must_use]
     pub fn new(
@@ -986,6 +1130,24 @@ pub struct IndexTerm<'a> {
 }
 
 impl<'a> IndexTerm<'a> {
+    /// Visible or hidden terms.
+    #[must_use]
+    pub fn kind(&self) -> &IndexTermKind<'a> {
+        &self.kind
+    }
+
+    /// A see or see-also relationship, if any.
+    #[must_use]
+    pub fn relationship(&self) -> Option<&IndexTermRelationship<'a>> {
+        self.relationship.as_ref()
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct an occurrence from prepared labels, which also supply its initial
     /// catalog entry. No parsing or substitutions are applied.
     #[must_use]
@@ -1035,7 +1197,7 @@ impl<'a> IndexTerm<'a> {
 
     /// Option tokens in their retained order.
     #[must_use]
-    pub(crate) fn options(&self) -> &crate::TokenAssignment<'a> {
+    pub fn options(&self) -> &crate::TokenAssignment<'a> {
         &self.macro_attributes.options
     }
 

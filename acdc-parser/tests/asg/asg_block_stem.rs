@@ -76,7 +76,7 @@ fn prepared_formula_text_and_empty_presence_are_not_reparsed() -> Result<(), Err
                 .blocks_mut()
                 .push(Block::DelimitedStem(StemBlock::new(
                     formula,
-                    notation.clone(),
+                    notation,
                     Location::default(),
                 )));
             let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

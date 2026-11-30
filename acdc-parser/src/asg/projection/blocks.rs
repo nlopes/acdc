@@ -212,7 +212,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                 &[crate::Substitution::SpecialChars],
             )
         });
-        super::super::math::apply(&mut result, &content.content, &content.notation, escaping);
+        super::super::math::apply(&mut result, &content.content, content.notation, escaping);
         Ok(result)
     }
 

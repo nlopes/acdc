@@ -291,6 +291,30 @@ pub struct Section<'a> {
 }
 
 impl<'a> Section<'a> {
+    /// The title, which may be explicitly empty.
+    #[must_use]
+    pub fn title(&self) -> Option<&Content<'a>> {
+        self.title.as_content()
+    }
+
+    /// The section level.
+    #[must_use]
+    pub fn level(&self) -> u8 {
+        self.level
+    }
+
+    /// The structural category, from the section style.
+    #[must_use]
+    pub fn kind(&self) -> SectionKind {
+        self.kind
+    }
+
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     pub(crate) fn parsed(
         metadata: BlockMetadata<'a>,
         title: TitleSlot<'a>,

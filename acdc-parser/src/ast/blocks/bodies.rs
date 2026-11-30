@@ -177,7 +177,7 @@ impl<'doc> StemBlockRef<'doc> {
     /// The formula's resolved notation.
     #[must_use]
     pub fn notation(self) -> StemNotation {
-        self.body.notation.clone()
+        self.body.notation
     }
 }
 
@@ -210,7 +210,7 @@ impl<'doc> AdmonitionRef<'doc> {
     /// The admonition's category.
     #[must_use]
     pub fn variant(self) -> AdmonitionVariant {
-        self.node.variant.clone()
+        self.node.variant
     }
 }
 

@@ -232,7 +232,9 @@ impl<'doc> AnchorRef<'doc> {
     /// `None` means an ordinary anchor or an entry that uses its ID as the label.
     #[must_use]
     pub fn bibliography_label(self) -> Option<ContentRef<'doc>> {
-        self.node.bibliography_label().map(ContentRef::new)
+        self.node
+            .bibliography_label()
+            .map(|label| ContentRef::new(label.inlines()))
     }
 }
 

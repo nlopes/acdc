@@ -64,10 +64,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   replace the `push_*`, `set_*` and `take_*` methods. Inline content works the
   same way through `content_mut()` and `Content::inlines_mut()`, and
   passthrough substitutions through `substitutions_mut()`.
-- Read owned metadata and attributes through the borrowing `metadata()` and
-  `attributes()` getters. They replace `clone_metadata()` and
-  `clone_attributes()`. A `set_*` method returns nothing, a `replace_*` method
-  returns the previous value, and a `take_*` method moves the value out.
+- Every owned field has a borrowing getter named for it, such as `title()`,
+  `location()`, `metadata()` or `attributes()`. They replace
+  `clone_metadata()` and `clone_attributes()`. A `set_*` method returns
+  nothing, a `replace_*` method returns the previous value, and a `take_*`
+  method moves the value out.
 - Edit metadata in place with `metadata_mut()`. `BlockMetadata` checks
   attribute names itself: `set_attribute()`, `remove_attribute()` and
   `set_attributes()` reject a name that has a dedicated field, such as `title`

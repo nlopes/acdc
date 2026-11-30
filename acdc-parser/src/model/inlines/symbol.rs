@@ -59,6 +59,12 @@ pub struct Symbol {
 }
 
 impl Symbol {
+    /// The source span.
+    #[must_use]
+    pub fn location(&self) -> &Location {
+        &self.location
+    }
+
     /// Construct an already resolved typographic symbol.
     #[must_use]
     pub fn new(kind: SymbolKind, location: Location) -> Self {

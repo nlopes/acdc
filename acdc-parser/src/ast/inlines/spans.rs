@@ -21,7 +21,7 @@ impl<'doc> FormattedRef<'doc> {
     /// Whether the source used constrained or unconstrained formatting.
     #[must_use]
     pub fn form(self) -> FormattingForm {
-        self.node.form.clone()
+        self.node.form
     }
 
     /// The retained ID and the source range that supplied it.

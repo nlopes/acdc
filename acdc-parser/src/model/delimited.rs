@@ -193,6 +193,12 @@ macro_rules! delimited_kind {
                 self
             }
 
+            /// The title, which may be explicitly empty.
+            #[must_use]
+            pub fn title(&self) -> Option<&Content<'a>> {
+                self.0.title.as_content()
+            }
+
             /// Replace the title, including an explicitly empty value.
             pub fn set_title(&mut self, title: Option<Content<'a>>) {
                 self.0.title = TitleSlot::from(title);
@@ -215,6 +221,18 @@ macro_rules! delimited_kind {
                 self.0.delimiter = delimiter.into();
             }
 
+            /// The opening delimiter span, or `None` for a constructed block.
+            #[must_use]
+            pub fn open_delimiter_location(&self) -> Option<&Location> {
+                self.0.open_delimiter_location.as_ref()
+            }
+
+            /// The closing delimiter span, or `None` for a constructed block.
+            #[must_use]
+            pub fn close_delimiter_location(&self) -> Option<&Location> {
+                self.0.close_delimiter_location.as_ref()
+            }
+
             /// Replace the opening delimiter span without relocating the body or the
             /// block span. `None` leaves it absent, as for a constructed block.
             pub fn set_open_delimiter_location(&mut self, location: Option<Location>) {
@@ -225,6 +243,12 @@ macro_rules! delimited_kind {
             /// block span. `None` leaves it absent, as for a constructed block.
             pub fn set_close_delimiter_location(&mut self, location: Option<Location>) {
                 self.0.close_delimiter_location = location;
+            }
+
+            /// The block span, including delimiters.
+            #[must_use]
+            pub fn location(&self) -> &Location {
+                &self.0.location
             }
 
             /// Replace the block span without relocating its body or delimiters.
@@ -427,7 +451,7 @@ impl<'a> StemBlock<'a> {
     /// The stored formula notation.
     #[must_use]
     pub fn notation(&self) -> StemNotation {
-        self.0.body.notation.clone()
+        self.0.body.notation
     }
 
     /// Replace protected formula text and return its previous value.
@@ -502,6 +526,18 @@ impl<'a> Table<'a> {
         self.0.body.presentation()
     }
 
+    /// The header row, if any. A present row may be empty.
+    #[must_use]
+    pub fn header(&self) -> Option<&TableRow<'a>> {
+        self.0.body.header.as_ref()
+    }
+
+    /// The footer row, if any. A present row may be empty.
+    #[must_use]
+    pub fn footer(&self) -> Option<&TableRow<'a>> {
+        self.0.body.footer.as_ref()
+    }
+
     /// Replace the header, preserving a present empty row.
     pub fn set_header(&mut self, header: Option<TableRow<'a>>) {
         self.0.body.header = header;
@@ -544,6 +580,12 @@ impl<'a> Table<'a> {
     /// Edit column formats in place. Existing cell content isn't reinterpreted.
     pub fn columns_mut(&mut self) -> &mut Vec<ColumnFormat> {
         &mut self.0.body.columns
+    }
+
+    /// The span from the opening delimiter through the end.
+    #[must_use]
+    pub fn delimited_location(&self) -> &Location {
+        &self.0.body.location
     }
 
     /// Replace the span from the opening delimiter through the end, without

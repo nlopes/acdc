@@ -132,8 +132,8 @@ fn pass_copies_keep_optional_text_kind_and_substitutions() {
             PassthroughKind::Macro,
             PassthroughKind::AttributeRef,
         ] {
-            let mut pass = InlinePassthrough::new(kind.clone(), Location::default())
-                .with_substitutions(profile());
+            let mut pass =
+                InlinePassthrough::new(kind, Location::default()).with_substitutions(profile());
             if let Some(text) = text {
                 pass = pass.with_text(text);
             }

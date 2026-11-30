@@ -274,7 +274,7 @@ pub(crate) fn inlines<'a, V: ReferenceVisitor<'a>>(
             InlineNode::Anchor(anchor) => {
                 visitor.anchor(anchor, anchor.xreflabel.as_ref(), None, None, None)?;
                 if let Some(label) = anchor.bibliography_label() {
-                    inlines(visitor, label)?;
+                    inlines(visitor, label.inlines())?;
                 }
             }
             InlineNode::CrossReference(reference) => {

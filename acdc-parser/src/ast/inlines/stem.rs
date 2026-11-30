@@ -12,7 +12,7 @@ impl<'doc> StemRef<'doc> {
     /// The formula's resolved notation, as for a STEM block.
     #[must_use]
     pub fn notation(self) -> StemNotation {
-        self.node.notation.clone()
+        self.node.notation
     }
 }
 
