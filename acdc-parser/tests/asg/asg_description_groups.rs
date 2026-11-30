@@ -92,14 +92,8 @@ fn constructed_empty_definitions_and_term_identities_need_named_export() -> Resu
             .push(Anchor::new(id, Location::default()));
         term
     });
-    let item = DescriptionListItem::new(
-        terms.into(),
-        Some(DescriptionListDefinition::new(
-            None,
-            Vec::new(),
-            Location::default(),
-        )),
-        Location::default(),
+    let item = DescriptionListItem::new(terms.into(), Location::default()).with_definition(
+        DescriptionListDefinition::new(Vec::new(), Location::default()),
     );
     let mut document = Document::default();
     document

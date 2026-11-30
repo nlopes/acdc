@@ -3419,7 +3419,8 @@ mod tests {
         caller_built.set_metadata(BlockMetadata::default())?;
         caller_built.set_title(Some(title("Caller-built table")));
         caller_built.set_location(Location::default());
-        caller_built.set_delimiter_locations(None, None);
+        caller_built.set_open_delimiter_location(None);
+        caller_built.set_close_delimiter_location(None);
 
         let mut document = Document::default();
         document.set_attributes(acdc_parser::DocumentAttributes::from(
@@ -4740,9 +4741,7 @@ mod footnote_repair_tests {
             let mut document = Document::from(parsed.document());
             *document.blocks_mut() = vec![Block::Paragraph(Paragraph::new(
                 (0..2)
-                    .map(|_| {
-                        InlineNode::Footnote(Footnote::reference(None, 1, Location::default()))
-                    })
+                    .map(|_| InlineNode::Footnote(Footnote::reference(1, Location::default())))
                     .collect::<Vec<_>>(),
                 Location::default(),
             ))];

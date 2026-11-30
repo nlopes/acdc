@@ -66,6 +66,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Read owned metadata and attributes through the borrowing `metadata()` and
   `attributes()` getters. They replace `clone_metadata()` and
   `clone_attributes()`.
+- Constructors take only the required values. Add optional parts with `with_*`
+  builders, such as `Author::new(first, last).with_middle_name(..)`,
+  `Footnote::reference(number, location).with_id(..)` and
+  `Header::new(location).with_title(..)`. `Author` derives its initials from
+  the names and derives them again when a name changes. Set the delimiter spans
+  with `set_open_delimiter_location()` and `set_close_delimiter_location()`.
 
 ### Added
 

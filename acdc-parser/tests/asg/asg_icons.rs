@@ -163,7 +163,6 @@ fn canonical_note_icon_errors_and_strict_rejection_remain_explicit() -> Result<(
     )]);
     document.blocks_mut().push(Block::Paragraph(Paragraph::new(
         vec![InlineNode::Footnote(Footnote::reference(
-            None,
             1,
             Location::default(),
         ))],

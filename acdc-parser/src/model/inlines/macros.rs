@@ -15,10 +15,9 @@ pub const ICON_SIZES: &[&str] = &["1x", "2x", "3x", "4x", "5x", "lg", "fw"];
 ///
 /// ```compile_fail,E0616
 /// use acdc_parser::{Location, PassthroughKind, edit::InlinePassthrough};
-/// let mut value = InlinePassthrough::new(
-///     Some("text"), Vec::new(), PassthroughKind::Macro, Location::default(),
-/// );
-/// value.text = Some("changed");
+/// let mut value =
+///     InlinePassthrough::new(PassthroughKind::Macro, Location::default()).with_text("text");
+/// value.text = Some("changed".into());
 /// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -31,21 +30,31 @@ pub struct InlinePassthrough<'a> {
 }
 
 impl<'a> InlinePassthrough<'a> {
-    /// Construct a passthrough value without processing its text or substitutions.
+    /// Construct a passthrough without text or substitutions. Add them with
+    /// [`Self::with_text`] and [`Self::with_substitutions`]; neither is processed.
     #[must_use]
-    pub fn new(
-        text: Option<Cow<'a, str>>,
-        substitutions: Vec<Substitution>,
-        kind: PassthroughKind,
-        location: Location,
-    ) -> Self {
+    pub fn new(kind: PassthroughKind, location: Location) -> Self {
         Self {
             attribute_fragments: Box::default(),
-            text,
-            substitutions,
+            text: None,
+            substitutions: Vec::new(),
             location,
             kind,
         }
+    }
+
+    /// Set the text without processing it. Empty text stays present.
+    #[must_use]
+    pub fn with_text(mut self, text: impl Into<Cow<'a, str>>) -> Self {
+        self.text = Some(text.into());
+        self
+    }
+
+    /// Set the ordered substitutions without processing the text.
+    #[must_use]
+    pub fn with_substitutions(mut self, substitutions: Vec<Substitution>) -> Self {
+        self.substitutions = substitutions;
+        self
     }
 
     /// Set the text without processing it or replaying earlier attribute values,
@@ -133,18 +142,26 @@ impl<'a> Footnote<'a> {
         }
     }
 
-    /// Construct a reference without retaining a definition body.
-    /// The key, number and location are preserved until explicit document repair.
+    /// Construct an anonymous reference without a definition body. Name it with
+    /// [`Self::with_id`]. The number and location are kept until explicit
+    /// document repair.
     #[must_use]
-    pub fn reference(id: Option<Cow<'a, str>>, number: u32, location: Location) -> Self {
+    pub fn reference(number: u32, location: Location) -> Self {
         Self {
             definition_source: None,
             registration_substitutions: None,
-            id,
+            id: None,
             content: None,
             number,
             location,
         }
+    }
+
+    /// Set the named key without registering a definition or resolving references.
+    #[must_use]
+    pub fn with_id(mut self, id: impl Into<Cow<'a, str>>) -> Self {
+        self.id = Some(id.into());
+        self
     }
 
     /// Set the named key without registering a definition or resolving references,

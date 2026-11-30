@@ -72,7 +72,7 @@ fn owner_builders_check_raw_metadata_even_when_dedicated_fields_are_absent(
             );
         };
     }
-    rejected!(Header::new(Content::default(), Location::default()));
+    rejected!(Header::new(Location::default()).with_title(Content::default()));
     rejected!(Paragraph::new(Vec::new(), Location::default()));
     rejected!(Section::new(
         Content::default(),

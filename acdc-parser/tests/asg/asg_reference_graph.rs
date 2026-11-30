@@ -130,11 +130,7 @@ fn description_item_declarations_keep_separate_registered_labels() -> Result<(),
     document
         .blocks_mut()
         .push(Block::DescriptionList(DescriptionList::new(
-            vec![DescriptionListItem::new(
-                vec![term],
-                None,
-                Location::default(),
-            )],
+            vec![DescriptionListItem::new(vec![term], Location::default())],
             Location::default(),
         )));
     document.set_references([

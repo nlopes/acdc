@@ -132,12 +132,11 @@ fn pass_copies_keep_optional_text_kind_and_substitutions() {
             PassthroughKind::Macro,
             PassthroughKind::AttributeRef,
         ] {
-            let pass = InlinePassthrough::new(
-                text.map(Into::into),
-                profile(),
-                kind.clone(),
-                Location::default(),
-            );
+            let mut pass = InlinePassthrough::new(kind.clone(), Location::default())
+                .with_substitutions(profile());
+            if let Some(text) = text {
+                pass = pass.with_text(text);
+            }
             let copy = InlinePassthrough::from(InlinePassthroughRef::from(&pass));
             assert_eq!(copy, pass);
             assert_eq!(InlinePassthroughRef::from(&copy).text(), text);
@@ -156,12 +155,9 @@ fn pass_text_transfers_keep_absence_empty_and_source_lifetime_distinct() {
     let source = String::from("*original*");
     let replacement = String::from("image:literal[]");
     let old = {
-        let mut pass = InlinePassthrough::new(
-            Some(source.as_str().into()),
-            profile(),
-            PassthroughKind::Macro,
-            Location::default(),
-        );
+        let mut pass = InlinePassthrough::new(PassthroughKind::Macro, Location::default())
+            .with_text(source.as_str())
+            .with_substitutions(profile());
         let old = pass.set_text(replacement.as_str());
         assert_eq!(
             InlinePassthroughRef::from(&pass).text(),
@@ -185,12 +181,9 @@ fn pass_text_transfers_keep_absence_empty_and_source_lifetime_distinct() {
 fn pass_substitution_transfers_keep_vector_storage_order_and_duplicates() {
     let initial = profile();
     let original_pointer = initial.as_ptr();
-    let mut pass = InlinePassthrough::new(
-        Some("<x>".into()),
-        initial,
-        PassthroughKind::Macro,
-        Location::default(),
-    );
+    let mut pass = InlinePassthrough::new(PassthroughKind::Macro, Location::default())
+        .with_text("<x>")
+        .with_substitutions(initial);
     let replacement = vec![Substitution::Attributes, Substitution::Attributes];
     let replacement_pointer = replacement.as_ptr();
     let old = pass.replace_substitutions(replacement);
@@ -207,12 +200,9 @@ fn pass_substitution_transfers_keep_vector_storage_order_and_duplicates() {
 }
 
 fn pass_form_and_location_edits_do_not_process_or_reconstruct_text() {
-    let mut pass = InlinePassthrough::new(
-        Some("*{literal}*".into()),
-        profile(),
-        PassthroughKind::Single,
-        Location::default(),
-    );
+    let mut pass = InlinePassthrough::new(PassthroughKind::Single, Location::default())
+        .with_text("*{literal}*")
+        .with_substitutions(profile());
     pass.set_kind(PassthroughKind::Triple);
     let span = Location::point(acdc_parser::Position::new(3, 4));
     pass.set_location(span.clone());
@@ -238,12 +228,7 @@ fn pass_form_and_location_edits_do_not_process_or_reconstruct_text() {
 
 fn undecorated_passthrough_copies_do_not_allocate() {
     let raw = Raw::new("raw", Vec::new(), Location::default());
-    let pass = InlinePassthrough::new(
-        None,
-        Vec::new(),
-        PassthroughKind::Macro,
-        Location::default(),
-    );
+    let pass = InlinePassthrough::new(PassthroughKind::Macro, Location::default());
     let region = Region::new(ALLOCATOR);
     let raw_copy = black_box(Raw::from(RawRef::from(&raw)));
     let pass_copy = black_box(InlinePassthrough::from(InlinePassthroughRef::from(&pass)));
@@ -261,7 +246,8 @@ fn selected_passthrough_copies_keep_native_json() -> Result<(), Error> {
         serde_json::to_value(InlineNode::Raw(Raw::from(RawRef::from(&raw))))?,
         serde_json::to_value(InlineNode::Raw(raw))?
     );
-    let pass = InlinePassthrough::new(None, profile(), PassthroughKind::Macro, Location::default());
+    let pass = InlinePassthrough::new(PassthroughKind::Macro, Location::default())
+        .with_substitutions(profile());
     assert_eq!(
         serde_json::to_value(InlineNode::Passthrough(InlinePassthrough::from(
             InlinePassthroughRef::from(&pass)

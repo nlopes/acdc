@@ -649,7 +649,7 @@ fn nest_description_list_items<'input>(
             item.location.absolute_end = location.absolute_end;
             item.location.end = location.end.clone();
             let definition = item.definition.get_or_insert_with(|| {
-                DescriptionListDefinition::new(None, Vec::new(), location.clone())
+                DescriptionListDefinition::new(Vec::new(), location.clone())
             });
             definition.location.absolute_end = location.absolute_end;
             definition.location.end = location.end.clone();

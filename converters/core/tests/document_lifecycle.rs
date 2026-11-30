@@ -312,7 +312,7 @@ fn attribute_only_preambles_remain_unwrapped_after_owner_edits() -> Result<(), E
     let mut document = Document::default();
     let mut header = parsed_document.take_header().ok_or("header")?;
     let location = acdc_parser::Location::from(HeaderRef::from(&header).location());
-    let mut rebuilt = Header::new(Content::default(), location);
+    let mut rebuilt = Header::new(location).with_title(Content::default());
     rebuilt.set_title(header.take_title());
     document.set_header(Some(rebuilt));
     document.set_attributes(parsed_document.take_attributes());

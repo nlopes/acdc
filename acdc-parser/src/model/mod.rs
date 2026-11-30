@@ -289,16 +289,23 @@ pub struct Author<'a> {
 }
 
 impl<'a> Header<'a> {
-    /// Create a new header with the given title and location.
+    /// Create a header without a title. Add one with [`Self::with_title`].
     #[must_use]
-    pub fn new(title: impl Into<Content<'a>>, location: Location) -> Self {
+    pub fn new(location: Location) -> Self {
         Self {
             metadata: BlockMetadata::default(),
-            title: TitleSlot::from(Some(title.into())),
+            title: TitleSlot::default(),
             subtitle: None,
             authors: Vec::new(),
             location,
         }
+    }
+
+    /// Set the title, which may be explicitly empty.
+    #[must_use]
+    pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
+        self.set_title(Some(title.into()));
+        self
     }
 
     /// Replace metadata without shadowing dedicated fields.
@@ -391,35 +398,85 @@ impl<'a> Header<'a> {
 }
 
 impl<'a> Author<'a> {
-    /// Replace the prepared first name without normalization.
-    pub fn set_first_name(&mut self, first_name: impl Into<Cow<'a, str>>) {
-        let first_name = first_name.into();
-        self.first_name = first_name;
+    /// Create an author from display-ready names, without normalization. The
+    /// initials are the first letter of each non-empty name; set others with
+    /// [`Self::with_initials`] after the names.
+    #[must_use]
+    pub fn new(first_name: impl Into<Cow<'a, str>>, last_name: impl Into<Cow<'a, str>>) -> Self {
+        let mut author = Self {
+            first_name: first_name.into(),
+            middle_name: None,
+            last_name: last_name.into(),
+            initials: Cow::Borrowed(""),
+            email: None,
+        };
+        author.derive_initials();
+        author
     }
 
-    /// Set the prepared middle name without normalization, returning the previous one.
+    /// Set the middle name and re-derive the initials.
+    #[must_use]
+    pub fn with_middle_name(mut self, middle_name: impl Into<Cow<'a, str>>) -> Self {
+        self.set_middle_name(middle_name);
+        self
+    }
+
+    /// Set initials other than the derived ones. A later name change derives
+    /// them again.
+    #[must_use]
+    pub fn with_initials(mut self, initials: impl Into<Cow<'a, str>>) -> Self {
+        self.initials = initials.into();
+        self
+    }
+
+    /// Replace the first name without normalization and re-derive the initials.
+    pub fn set_first_name(&mut self, first_name: impl Into<Cow<'a, str>>) {
+        self.first_name = first_name.into();
+        self.derive_initials();
+    }
+
+    /// Set the middle name without normalization, returning the previous one.
+    /// The initials are derived again.
     pub fn set_middle_name(
         &mut self,
         middle_name: impl Into<Cow<'a, str>>,
     ) -> Option<Cow<'a, str>> {
-        self.middle_name.replace(middle_name.into())
+        let previous = self.middle_name.replace(middle_name.into());
+        self.derive_initials();
+        previous
     }
 
-    /// Remove the middle name.
+    /// Remove the middle name and re-derive the initials.
     pub fn take_middle_name(&mut self) -> Option<Cow<'a, str>> {
-        self.middle_name.take()
+        let previous = self.middle_name.take();
+        self.derive_initials();
+        previous
     }
 
-    /// Replace the prepared last name without normalization.
+    /// Replace the last name without normalization and re-derive the initials.
     pub fn set_last_name(&mut self, last_name: impl Into<Cow<'a, str>>) {
-        let last_name = last_name.into();
-        self.last_name = last_name;
+        self.last_name = last_name.into();
+        self.derive_initials();
     }
 
-    /// Replace prepared initials without recomputing them from the name.
+    /// Replace the initials. A later name change derives them again.
     pub fn set_initials(&mut self, initials: impl Into<Cow<'a, str>>) {
-        let initials = initials.into();
-        self.initials = initials;
+        self.initials = initials.into();
+    }
+
+    fn derive_initials(&mut self) {
+        let names = [
+            Some(&self.first_name),
+            self.middle_name.as_ref(),
+            Some(&self.last_name),
+        ];
+        self.initials = Cow::Owned(
+            names
+                .into_iter()
+                .flatten()
+                .filter_map(|name| name.chars().next())
+                .collect(),
+        );
     }
 
     /// Set the email address without updating document attributes, returning the
@@ -433,32 +490,10 @@ impl<'a> Author<'a> {
         self.email.take()
     }
 
-    /// Assemble an author from already-prepared name parts. No normalization
-    /// or allocation happens — callers (tests, external consumers) are
-    /// responsible for providing the display-ready strings they want.
+    /// Create a parsed author. Arena-allocates any underscore-normalized
+    /// strings and computed initials.
     #[must_use]
-    pub fn from_parts(
-        first_name: impl Into<Cow<'a, str>>,
-        middle_name: Option<Cow<'a, str>>,
-        last_name: impl Into<Cow<'a, str>>,
-        initials: impl Into<Cow<'a, str>>,
-    ) -> Self {
-        let first_name = first_name.into();
-        let last_name = last_name.into();
-        let initials = initials.into();
-        Self {
-            first_name,
-            middle_name,
-            last_name,
-            initials,
-            email: None,
-        }
-    }
-
-    /// Create a new author with the given names. Arena-allocates any
-    /// underscore-normalized strings and computed initials.
-    #[must_use]
-    pub(crate) fn new(
+    pub(crate) fn parsed(
         arena: &'a Bump,
         first_name: &'a str,
         middle_name: Option<&'a str>,

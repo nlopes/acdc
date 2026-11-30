@@ -331,7 +331,7 @@ fn nested_document_labels_rebind_each_footnote_once() -> Result<(), Error> {
     let parsed = parse(&source, &Options::default())?;
     let mut inner = CrossReference::new("", Location::default());
     inner.set_document_reftext(Some(Content::new(vec![InlineNode::Footnote(
-        Footnote::reference(Some("same".into()), 1, Location::default()),
+        Footnote::reference(1, Location::default()).with_id("same"),
     )])));
     let mut outer = CrossReference::new("", Location::default());
     outer.set_document_reftext(Some(Content::new(vec![InlineNode::CrossReference(

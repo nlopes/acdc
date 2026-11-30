@@ -408,18 +408,22 @@ impl<'a> CalloutListItem<'a> {
 }
 
 impl<'a> DescriptionListItem<'a> {
-    /// Construct a group without reparsing terms or rebuilding registrations.
+    /// Construct a group without a definition, reparsing terms, or rebuilding
+    /// registrations. Add the shared definition with [`Self::with_definition`].
     #[must_use]
-    pub fn new(
-        terms: Vec<DescriptionListTerm<'a>>,
-        definition: Option<DescriptionListDefinition<'a>>,
-        location: Location,
-    ) -> Self {
+    pub fn new(terms: Vec<DescriptionListTerm<'a>>, location: Location) -> Self {
         Self {
             terms,
-            definition,
+            definition: None,
             location,
         }
+    }
+
+    /// Set the shared definition.
+    #[must_use]
+    pub fn with_definition(mut self, definition: DescriptionListDefinition<'a>) -> Self {
+        self.definition = Some(definition);
+        self
     }
 
     /// Terms in source order. They share one definition.
@@ -451,14 +455,22 @@ impl<'a> DescriptionListItem<'a> {
 }
 
 impl<'a> DescriptionListDefinition<'a> {
-    /// Construct a definition with an optional principal and prepared attached blocks.
+    /// Construct a definition from prepared attached blocks, without principal
+    /// text. Add it with [`Self::with_principal`].
     #[must_use]
-    pub fn new(principal: Option<Content<'a>>, blocks: Vec<Block<'a>>, location: Location) -> Self {
+    pub fn new(blocks: Vec<Block<'a>>, location: Location) -> Self {
         Self {
-            principal,
+            principal: None,
             blocks,
             location,
         }
+    }
+
+    /// Set the principal text, which may be explicitly empty.
+    #[must_use]
+    pub fn with_principal(mut self, principal: impl Into<Content<'a>>) -> Self {
+        self.principal = Some(principal.into());
+        self
     }
 
     /// Replace principal content, preserving absent versus explicitly empty content.

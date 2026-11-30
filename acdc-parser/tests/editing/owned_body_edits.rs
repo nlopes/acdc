@@ -390,7 +390,8 @@ fn span_and_delimiter_edits_do_not_reparse_or_relocate_body(
     );
     block.set_location(Location::default());
     block.set_delimiter("....");
-    block.set_delimiter_locations(None, None);
+    block.set_open_delimiter_location(None);
+    block.set_close_delimiter_location(None);
     let after = ListingRef::from(&block);
     assert_eq!(serde_json::to_value(&block)?.get("inlines"), Some(&content));
     assert_eq!(after.source_text(), source);

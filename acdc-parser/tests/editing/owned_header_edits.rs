@@ -24,7 +24,7 @@ fn transfer(mut header: Header<'_>) -> Result<Header<'_>, Error> {
     assert!(read.roles().is_empty());
     drop(header);
 
-    let mut rebuilt = Header::new(Content::default(), Location::default());
+    let mut rebuilt = Header::new(Location::default()).with_title(Content::default());
     rebuilt.set_title(title);
     rebuilt.set_metadata(metadata)?;
     rebuilt.set_subtitle(subtitle);
@@ -169,7 +169,7 @@ fn author_edits_do_not_replay_author_derived_document_attributes(
 
 #[test]
 fn author_setters_keep_display_ready_text_without_normalization() {
-    let mut author = Author::from_parts("First", None, "Last", "FL");
+    let mut author = Author::new("First", "Last");
     author.set_first_name(" First ");
     author.set_middle_name("Middle");
     author.set_last_name("Last-Name");
@@ -208,5 +208,35 @@ fn cloned_headers_keep_source_lifetimes_for_prepared_metadata_edits(
         HeaderRef::from(&marked).id().map(ElementIdRef::as_str),
         HeaderRef::from(&header).id().map(ElementIdRef::as_str)
     );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn constructed_authors_derive_initials_like_parsed_ones(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let parsed = parse(
+        SOURCE,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let parsed_author = parsed
+        .document()
+        .header()
+        .ok_or("header")?
+        .authors()
+        .next()
+        .ok_or("author")?;
+    let author = Author::new("Élodie", "Durand").with_middle_name("Marie");
+    assert_eq!(
+        AuthorRef::from(&author).initials(),
+        parsed_author.initials()
+    );
+
+    let mut author = author.with_initials("É.D.");
+    assert_eq!(AuthorRef::from(&author).initials(), "É.D.");
+    author.take_middle_name();
+    assert_eq!(AuthorRef::from(&author).initials(), "ÉD");
+    author.set_last_name("");
+    assert_eq!(AuthorRef::from(&author).initials(), "É");
     Ok(())
 }

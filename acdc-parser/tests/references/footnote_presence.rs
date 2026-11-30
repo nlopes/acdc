@@ -8,7 +8,7 @@ type Error = Box<dyn std::error::Error>;
 
 #[test]
 fn references_and_empty_definitions_have_distinct_content_and_json() -> Result<(), Error> {
-    let reference = Footnote::reference(Some("key".into()), 7, Location::default());
+    let reference = Footnote::reference(7, Location::default()).with_id("key");
     let empty = Footnote::new(Vec::new(), 7, Location::default());
     assert!(FootnoteRef::from(&reference).content().is_none());
     assert!(
@@ -28,7 +28,7 @@ fn body_transfers_preserve_presence_and_the_original_buffer() -> Result<(), Erro
     let source = String::from("prepared *text*");
     let body = vec![InlineNode::Plain(Plain::new(&source, Location::default()))];
     let pointer = body.as_ptr();
-    let mut note = Footnote::reference(None, 1, Location::default());
+    let mut note = Footnote::reference(1, Location::default());
     assert_eq!(note.set_content(body), None);
     let retained = note.take_content().ok_or("definition body")?.into_inlines();
     assert_eq!(retained.as_ptr(), pointer);

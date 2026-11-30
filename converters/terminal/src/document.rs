@@ -150,12 +150,15 @@ mod tests {
             "Title",
             Location::default(),
         ))]);
-        doc.set_header(Some(Header::new(title, Location::default()).with_authors(
-            vec![
-                Author::from_parts("John", Some("M".into()), "Doe", "JMD")
-                    .with_email("johndoe@example.com"),
-            ],
-        )));
+        doc.set_header(Some(
+            Header::new(Location::default())
+                .with_title(title)
+                .with_authors(vec![
+                    Author::new("John", "Doe")
+                        .with_middle_name("M")
+                        .with_email("johndoe@example.com"),
+                ]),
+        ));
         doc.blocks_mut().clear();
         let buffer = Vec::new();
         let converter = create_test_converter_with(acdc_parser::DocumentAttributes::from(

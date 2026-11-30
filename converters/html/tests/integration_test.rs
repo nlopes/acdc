@@ -4458,7 +4458,8 @@ fn unresolved_table_decoration_matches_the_parsed_presentation() -> Result<(), E
                 .with_metadata(table.take_metadata())?;
             rebuilt.set_title(table.take_title());
             rebuilt.set_location(location);
-            rebuilt.set_delimiter_locations(open_delimiter, close_delimiter);
+            rebuilt.set_open_delimiter_location(open_delimiter);
+            rebuilt.set_close_delimiter_location(close_delimiter);
             assert!(rebuilt.presentation().is_none());
             *table = rebuilt;
             for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {

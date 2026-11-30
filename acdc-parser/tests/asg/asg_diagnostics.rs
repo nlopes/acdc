@@ -11,7 +11,7 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 #[test]
 fn absent_header_title_reports_the_required_property() {
     let mut document = Document::default();
-    let mut header = Header::new(Content::default(), Location::default());
+    let mut header = Header::new(Location::default()).with_title(Content::default());
     header.set_title(None);
     document.set_header(Some(header));
     assert!(

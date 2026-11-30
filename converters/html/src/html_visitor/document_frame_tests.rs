@@ -29,7 +29,8 @@ fn frame_preserves_document_converter_and_replay_snapshots_after_owner_edits()
         for (explicit, expected_id) in [(false, "last"), (true, "first")] {
             let mut document = Document::default();
             let mut original = Header::from(parsed.document().header().ok_or("expected a header")?);
-            let mut header = Header::new(Content::default(), Location::default())
+            let mut header = Header::new(Location::default())
+                .with_title(Content::default())
                 .with_metadata(original.take_metadata())?;
             header.set_title(original.take_title());
             document.set_header(Some(header));

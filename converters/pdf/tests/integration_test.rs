@@ -320,10 +320,8 @@ fn unresolved_tables_preserve_body_and_nested_cell_decoration() -> Result<(), Er
         table.set_title(original.take_title());
         table.set_delimiter(source.delimiter());
         table.set_location(Location::from(source.location()));
-        table.set_delimiter_locations(
-            source.open_delimiter_location().map(Location::from),
-            source.close_delimiter_location().map(Location::from),
-        );
+        table.set_open_delimiter_location(source.open_delimiter_location().map(Location::from));
+        table.set_close_delimiter_location(source.close_delimiter_location().map(Location::from));
         Ok(Block::DelimitedTable(table))
     }
 
@@ -1964,10 +1962,10 @@ fn named_pdf_destinations_keep_caller_built_document_titles() -> Result<(), Erro
     );
     let mut document = Document::default();
     document.set_header(Some({
-        let mut rebuilt = acdc_parser::edit::Header::new(
-            acdc_parser::edit::Content::default(),
-            acdc_parser::Location::from(acdc_parser::ast::HeaderRef::from(&header).location()),
-        )
+        let mut rebuilt = acdc_parser::edit::Header::new(acdc_parser::Location::from(
+            acdc_parser::ast::HeaderRef::from(&header).location(),
+        ))
+        .with_title(acdc_parser::edit::Content::default())
         .with_metadata(header.take_metadata())?;
         rebuilt.set_title(header.take_title());
         rebuilt

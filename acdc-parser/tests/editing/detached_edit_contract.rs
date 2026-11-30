@@ -107,7 +107,7 @@ fn author_and_document_attribute_edits_do_not_reinterpret_registered_content(
     )?;
     let mut document = Document::from(parsed.document());
     let mut header = document.take_header().ok_or("header")?;
-    *header.authors_mut() = vec![Author::from_parts("Bob", None, "Jones", "BJ")];
+    *header.authors_mut() = vec![Author::new("Bob", "Jones")];
     document.set_header(Some(header));
     assert_eq!(
         DocumentRef::from(&document)

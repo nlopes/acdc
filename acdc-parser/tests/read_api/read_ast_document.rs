@@ -240,9 +240,9 @@ fn included_assignments_keep_authored_unicode_coordinates(
 #[test]
 fn constructed_headers_keep_optional_content_and_shared_authors() -> Result<(), Error> {
     fn shared<T: Copy + Send + Sync>(_: T) {}
-    let author = Author::from_parts("Ada", None, "Lovelace", "AL");
+    let author = Author::new("Ada", "Lovelace");
     assert_eq!(AuthorRef::from(&author).last_name(), "Lovelace");
-    let mut header = Header::new(Content::default(), Location::default());
+    let mut header = Header::new(Location::default()).with_title(Content::default());
     header.set_title(None);
     assert!(HeaderRef::from(&header).title().is_none());
     assert!(HeaderRef::from(&header).subtitle().is_none());

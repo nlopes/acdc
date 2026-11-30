@@ -11,7 +11,10 @@ use acdc_parser::{
 type Error = Box<dyn std::error::Error>;
 
 fn note<'a>(id: Option<&'a str>, body: Option<Vec<InlineNode<'a>>>, number: u32) -> InlineNode<'a> {
-    let mut note = Footnote::reference(id.map(Into::into), number, Location::default());
+    let mut note = Footnote::reference(number, Location::default());
+    if let Some(id) = id {
+        note.set_id(id);
+    }
     if let Some(body) = body {
         note.set_content(body);
     }

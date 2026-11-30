@@ -653,7 +653,7 @@ peg::parser! {
                         WarningKind::NonStandardAuthorLine { line: substituted.to_string() },
                         Some(location),
                     ));
-                    vec![Author::new(state.arena, substituted, None, None)]
+                    vec![Author::parsed(state.arena, substituted, None, None)]
                 };
                 // Following entries may reference author metadata, but cannot
                 // change the substitutions already applied to this author line.
@@ -683,13 +683,13 @@ peg::parser! {
         /// Parse author name in format: "First [Middle] Last" or just "First"
         rule author_name() -> Author<'input>
         = first:name_part() whitespace()+ middle:name_part() whitespace()+ last:$(name_part() ++ whitespace()) {
-            Author::new(state.arena, first, Some(middle), Some(last))
+            Author::parsed(state.arena, first, Some(middle), Some(last))
         }
         / first:name_part() whitespace()+ last:name_part() {
-            Author::new(state.arena, first, None, Some(last))
+            Author::parsed(state.arena, first, None, Some(last))
         }
         / first:name_part() {
-            Author::new(state.arena, first, None, None)
+            Author::parsed(state.arena, first, None, None)
         }
 
         /// Parse email address in format: " <email@domain>"

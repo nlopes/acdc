@@ -34,10 +34,10 @@ fn image_support_composes_through_every_supported_content_owner() -> Result<(), 
         source.content.clone().into_inlines(),
     )));
     let mut document = Document {
-        header: Some(Header::new(
-            crate::Content::new(source.content.clone().into_inlines()),
-            Location::default(),
-        )),
+        header: Some(
+            Header::new(Location::default())
+                .with_title(crate::Content::new(source.content.clone().into_inlines())),
+        ),
         ..Document::default()
     };
     document.blocks.push(Block::Paragraph(paragraph));

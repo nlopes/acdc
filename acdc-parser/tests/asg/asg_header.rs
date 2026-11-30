@@ -50,7 +50,7 @@ fn subtitle_presence_and_prepared_content_are_not_combined_or_reparsed() -> Resu
             Location::default(),
         ))])),
     ] {
-        let mut header = Header::new(Content::default(), Location::default());
+        let mut header = Header::new(Location::default()).with_title(Content::default());
         header.set_subtitle(subtitle.clone());
         let mut document = Document::default();
         document.set_header(Some(header));
@@ -104,7 +104,9 @@ fn strict_headers_and_unsupported_nested_content_keep_explicit_errors() -> Resul
     ));
     let mut document = Document::default();
     document.set_header(Some(
-        Header::new(Content::default(), Location::default()).with_metadata(metadata)?,
+        Header::new(Location::default())
+            .with_title(Content::default())
+            .with_metadata(metadata)?,
     ));
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
     assert_eq!(
@@ -113,8 +115,9 @@ fn strict_headers_and_unsupported_nested_content_keep_explicit_errors() -> Resul
     );
     let mut document = Document::default();
     let metadata = BlockMetadata::new().with_roles(vec!["notice"]);
-    let mut header =
-        Header::new(Content::default(), Location::default()).with_metadata(metadata)?;
+    let mut header = Header::new(Location::default())
+        .with_title(Content::default())
+        .with_metadata(metadata)?;
     header.set_title(None);
     document.set_header(Some(header));
     assert!(

@@ -26,10 +26,12 @@ fn asg_preserves_present_empty_header_titles() -> Result<(), Error> {
     let parsed = parse("Text.", &Options::default())?;
     let mut document = Document::default();
     document.set_location(Location::from(parsed.document().location()));
-    document.set_header(Some(Header::new(
-        Content::default(),
-        Location::from(acdc_parser::ast::DocumentRef::from(&document).location()),
-    )));
+    document.set_header(Some(
+        Header::new(Location::from(
+            acdc_parser::ast::DocumentRef::from(&document).location(),
+        ))
+        .with_title(Content::default()),
+    ));
     let value = asg::export_document((&document).into())?;
     assert_eq!(value.pointer("/header/title"), Some(&json!([])));
     Ok(())

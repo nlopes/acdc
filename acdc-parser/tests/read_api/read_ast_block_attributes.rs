@@ -17,7 +17,8 @@ fn header_metadata_and_document_assignments_stay_distinct() -> Result<(), Error>
         "= Document\n:reftext: document value\n\nBody.",
         &Options::default(),
     )?;
-    let mut header = acdc_parser::edit::Header::new(Content::default(), Location::default());
+    let mut header =
+        acdc_parser::edit::Header::new(Location::default()).with_title(Content::default());
     let mut metadata = header.take_metadata();
     metadata.reftext = Some(Content::default());
     metadata.attribution = Some(Content::default());

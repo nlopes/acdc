@@ -2104,11 +2104,11 @@ mod footnote_repair_tests {
                 *document.blocks_mut() = vec![Block::Paragraph(Paragraph::new(
                     (0..2)
                         .map(|_| {
-                            InlineNode::Footnote(Footnote::reference(
-                                id.map(Into::into),
-                                1,
-                                Location::default(),
-                            ))
+                            let mut note = Footnote::reference(1, Location::default());
+                            if let Some(id) = id {
+                                note.set_id(id);
+                            }
+                            InlineNode::Footnote(note)
                         })
                         .collect::<Vec<_>>(),
                     Location::default(),

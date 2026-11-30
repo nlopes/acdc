@@ -193,7 +193,9 @@ fn copied_documents_keep_the_untitled_header_span() -> Result<(), Error> {
     location.absolute_end = 4;
     location.start = Position::new(1, 1);
     location.end = Position::new(1, 5);
-    copy.set_header(Some(Header::new(Content::default(), location.clone())));
+    copy.set_header(Some(
+        Header::new(location.clone()).with_title(Content::default()),
+    ));
     assert_eq!(
         DocumentRef::from(&copy).header_location(),
         Some(LocationRef::from(&location))

@@ -36,12 +36,11 @@ fn changed_authors_need_explicit_repair_and_do_not_replay_selected_content() -> 
         let mut document = Document::from(parsed.document());
         replace_authors(
             &mut document,
-            vec![Author::from_parts(
-                "Élodie",
-                Some("M".into()),
-                "Durand",
-                "prepared",
-            )],
+            vec![
+                Author::new("Élodie", "Durand")
+                    .with_middle_name("M")
+                    .with_initials("prepared"),
+            ],
         )?;
         assert_eq!(
             value(DocumentRef::from(&document), "author"),
@@ -95,10 +94,7 @@ fn source_overrides_and_unsets_survive_author_replacement_and_removal() -> Resul
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
         let mut document = Document::from(parsed.document());
-        replace_authors(
-            &mut document,
-            vec![Author::from_parts("New", None, "Writer", "NW")],
-        )?;
+        replace_authors(&mut document, vec![Author::new("New", "Writer")])?;
         document.rebuild_author_attributes();
         for remove_header in [false, true] {
             if remove_header {
@@ -145,7 +141,7 @@ fn locked_and_default_caller_fields_remain_distinct_from_generated_fields() -> R
             };
             let parsed = parse("= T\nAlice Smith\n\nBody\n", &builder.build()?)?;
             let mut document = Document::from(parsed.document());
-            let mut author = Author::from_parts("New", None, "Writer", "NW");
+            let mut author = Author::new("New", "Writer");
             author.set_email("new@example.org");
             replace_authors(&mut document, vec![author])?;
             document.rebuild_author_attributes();
@@ -172,10 +168,12 @@ fn adding_prepared_authors_overrides_only_the_implicit_count_default() -> Result
             );
         }
         document.set_header(Some(
-            Header::new(Content::default(), Location::default()).with_authors(vec![
-                Author::from_parts("One", None, "", "1"),
-                Author::from_parts("Two", None, "", "2"),
-            ]),
+            Header::new(Location::default())
+                .with_title(Content::default())
+                .with_authors(vec![
+                    Author::new("One", "").with_initials("1"),
+                    Author::new("Two", "").with_initials("2"),
+                ]),
         ));
         document.rebuild_author_attributes();
         let read = DocumentRef::from(&document);
@@ -191,11 +189,15 @@ fn adding_prepared_authors_overrides_only_the_implicit_count_default() -> Result
 
 #[test]
 fn prepared_empty_parts_and_optional_values_are_not_normalized() -> Result<(), Error> {
-    let mut author = Author::from_parts("", Some("".into()), "", "supplied");
+    let mut author = Author::new("", "")
+        .with_middle_name("")
+        .with_initials("supplied");
     author.set_email("");
     let mut document = Document::default();
     document.set_header(Some(
-        Header::new(Content::default(), Location::default()).with_authors(vec![author]),
+        Header::new(Location::default())
+            .with_title(Content::default())
+            .with_authors(vec![author]),
     ));
     document.rebuild_author_attributes();
     let read = DocumentRef::from(&document);
@@ -210,10 +212,7 @@ fn prepared_empty_parts_and_optional_values_are_not_normalized() -> Result<(), E
     ] {
         assert_eq!(value(read, name), Some(expected), "{name}");
     }
-    replace_authors(
-        &mut document,
-        vec![Author::from_parts("Only", None, "", "O")],
-    )?;
+    replace_authors(&mut document, vec![Author::new("Only", "")])?;
     document.rebuild_author_attributes();
     let read = DocumentRef::from(&document);
     assert_eq!(value(read, "middlename"), None);
@@ -267,8 +266,9 @@ fn prepared_repair_retains_an_explicitly_unset_count() -> Result<(), Error> {
         let mut document = Document::default();
         document.set_attributes(options.into_document_attributes());
         document.set_header(Some(
-            Header::new(Content::default(), Location::default())
-                .with_authors(vec![Author::from_parts("New", None, "Writer", "NW")]),
+            Header::new(Location::default())
+                .with_title(Content::default())
+                .with_authors(vec![Author::new("New", "Writer")]),
         ));
         let before = DocumentRef::from(&document)
             .attributes()
@@ -304,7 +304,7 @@ fn retained_author_assignments_do_not_reparse_prepared_header_names() -> Result<
             let mut document = Document::from(parsed.document());
             replace_authors(
                 &mut document,
-                vec![Author::from_parts("New", None, "Name", "supplied")],
+                vec![Author::new("New", "Name").with_initials("supplied")],
             )?;
             document.rebuild_author_attributes();
             let read = DocumentRef::from(&document);

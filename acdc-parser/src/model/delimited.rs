@@ -228,14 +228,19 @@ macro_rules! delimited_kind {
 
             /// Replace delimiter spelling without reparsing the body or relocating its spans.
             pub fn set_delimiter(&mut self, delimiter: impl Into<Cow<'a, str>>) {
-                let delimiter = delimiter.into();
                 self.0.delimiter = delimiter.into();
             }
 
-            /// Replace delimiter spans without relocating the body or the block span.
-            pub fn set_delimiter_locations(&mut self, open: Option<Location>, close: Option<Location>) {
-                self.0.open_delimiter_location = open;
-                self.0.close_delimiter_location = close;
+            /// Replace the opening delimiter span without relocating the body or the
+            /// block span. `None` leaves it absent, as for a constructed block.
+            pub fn set_open_delimiter_location(&mut self, location: Option<Location>) {
+                self.0.open_delimiter_location = location;
+            }
+
+            /// Replace the closing delimiter span without relocating the body or the
+            /// block span. `None` leaves it absent, as for a constructed block.
+            pub fn set_close_delimiter_location(&mut self, location: Option<Location>) {
+                self.0.close_delimiter_location = location;
             }
 
             /// Replace the block span without relocating its body or delimiters.

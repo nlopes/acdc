@@ -210,7 +210,7 @@ mod description {
             let mut owner = DescriptionListDefinition::from(original);
             (owner.take_principal(), std::mem::take(owner.blocks_mut()))
         };
-        let mut rebuilt = DescriptionListDefinition::new(None, Vec::new(), Location::default());
+        let mut rebuilt = DescriptionListDefinition::new(Vec::new(), Location::default());
         rebuilt.set_principal(principal);
         *rebuilt.blocks_mut() = blocks;
         let read = DescriptionListDefinitionRef::from(&rebuilt);

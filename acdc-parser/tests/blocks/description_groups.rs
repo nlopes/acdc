@@ -151,11 +151,11 @@ fn rebuilt_shared_definition_keeps_one_catalog_and_repairs_atomically(
         return Err("description list".into());
     };
     let group = list.items().next().ok_or("group")?;
-    let item = DescriptionListItem::new(
+    let mut item = DescriptionListItem::new(
         group.terms().map(DescriptionListTerm::from).collect(),
-        group.definition().map(DescriptionListDefinition::from),
         group.location().into(),
     );
+    item.set_definition(group.definition().map(DescriptionListDefinition::from));
     let list = DescriptionList::new(vec![item], list.location().into());
     let mut document = Document::from(parsed.document());
     *document.blocks_mut() = vec![Block::DescriptionList(list.clone())];

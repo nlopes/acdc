@@ -74,7 +74,7 @@ fn ingest_author_attribute<'a>(
         } else {
             (second, Some(&*scratch.alloc_str(&rest)))
         };
-        vec![Author::new(&scratch, first, middle, last)]
+        vec![Author::parsed(&scratch, first, middle, last)]
     });
     // `arena.alloc_str` returns `&mut str`; reborrow to `&str` to match the
     // `Option<&'a str>` field type.

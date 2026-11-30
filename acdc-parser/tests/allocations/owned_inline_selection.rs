@@ -104,12 +104,11 @@ fn macro_values(source: &str) -> Vec<InlineNode<'_>> {
         InlineNode::CrossReference(Box::new(
             edit::CrossReference::new(source, loc.clone()).with_text(vec![plain(source)]),
         )),
-        InlineNode::Passthrough(edit::InlinePassthrough::new(
-            Some(source.into()),
-            vec![parser::Substitution::Quotes],
-            parser::PassthroughKind::Macro,
-            loc.clone(),
-        )),
+        InlineNode::Passthrough(
+            edit::InlinePassthrough::new(parser::PassthroughKind::Macro, loc.clone())
+                .with_text(source)
+                .with_substitutions(vec![parser::Substitution::Quotes]),
+        ),
         InlineNode::Stem(edit::Stem::new(
             source,
             parser::StemNotation::Latexmath,

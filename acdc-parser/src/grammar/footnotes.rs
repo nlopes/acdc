@@ -421,7 +421,7 @@ mod tests {
     };
 
     fn reference() -> InlineNode<'static> {
-        InlineNode::Footnote(Footnote::reference(None, 1, Location::default()))
+        InlineNode::Footnote(Footnote::reference(1, Location::default()))
     }
 
     #[test]

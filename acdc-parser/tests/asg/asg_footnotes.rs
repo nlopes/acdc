@@ -95,8 +95,8 @@ fn empty_and_catalog_only_definitions_keep_number_and_presence() -> Result<(), E
         vec![definition.clone()],
         vec![
             note,
-            Footnote::reference(Some("empty".into()), 7, Location::default()),
-            Footnote::reference(Some("empty".into()), 0, Location::default()),
+            Footnote::reference(7, Location::default()).with_id("empty"),
+            Footnote::reference(0, Location::default()).with_id("empty"),
         ],
     );
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
@@ -145,7 +145,6 @@ fn stale_and_duplicate_registrations_reject_without_repair() -> Result<(), Error
             vec![
                 FootnoteDefinition::new(
                     vec![InlineNode::Footnote(Footnote::reference(
-                        None,
                         2,
                         Location::default(),
                     ))],
@@ -154,7 +153,6 @@ fn stale_and_duplicate_registrations_reject_without_repair() -> Result<(), Error
                 ),
                 FootnoteDefinition::new(
                     vec![InlineNode::Footnote(Footnote::reference(
-                        None,
                         1,
                         Location::default(),
                     ))],

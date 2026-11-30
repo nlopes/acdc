@@ -18,11 +18,11 @@ fn text(value: &'static str) -> Vec<InlineNode<'static>> {
 }
 
 fn note(number: u32, id: Option<&'static str>) -> InlineNode<'static> {
-    InlineNode::Footnote(Footnote::reference(
-        id.map(Into::into),
-        number,
-        Location::default(),
-    ))
+    let mut note = Footnote::reference(number, Location::default());
+    if let Some(id) = id {
+        note.set_id(id);
+    }
+    InlineNode::Footnote(note)
 }
 
 fn document(content: Vec<InlineNode<'static>>) -> Document<'static> {
