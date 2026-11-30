@@ -247,8 +247,8 @@ fn mail_query_edits_keep_absence_empty_and_unencoded_values() -> Result<(), Erro
         let (subject, body) = {
             let mut mail = Mailto::new(Source::name("reader@example.invalid"), Location::default());
             if let Some(initial) = initial {
-                assert_eq!(mail.set_subject(initial), None);
-                assert_eq!(mail.set_body(initial), None);
+                assert_eq!(mail.replace_subject(initial), None);
+                assert_eq!(mail.replace_body(initial), None);
             }
             assert_eq!(MailtoRef::from(&mail).subject(), initial);
             assert_eq!(MailtoRef::from(&mail).body(), initial);

@@ -111,7 +111,7 @@ fn dedicated_presence_suppresses_stale_map_entries() {
     paragraph.title = TitleSlot::new(Vec::new());
     paragraph.metadata.roles = vec!["one", "one", "two"].into();
     paragraph.metadata.options = vec!["first", "second"].into();
-    paragraph.metadata.set_style("");
+    paragraph.metadata.replace_style("");
     let node = ParagraphRef::from(&paragraph);
     assert_inventory(node.attributes());
     assert_content(node.attributes(), "title", node.title());

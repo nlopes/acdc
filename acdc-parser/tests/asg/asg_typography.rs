@@ -90,7 +90,7 @@ fn prepared_spans_keep_metadata_empty_content_and_unknown_locations() -> Result<
         Vec::new(),
         Location::default(),
     );
-    quotation.set_role("one two");
+    quotation.replace_role("one two");
     quotation.set_id(Some(ElementId::new("quoted", Location::default())));
     let subscript = Formatted::new(
         FormatKind::Subscript,

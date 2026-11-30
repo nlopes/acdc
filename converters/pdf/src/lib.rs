@@ -3370,7 +3370,7 @@ mod tests {
         let mut styled_paragraph = Paragraph::new(Vec::new(), Location::default());
         styled_paragraph.set_title(Some(title("Built source paragraph")));
         let mut metadata = styled_paragraph.take_metadata();
-        metadata.set_style("source");
+        metadata.replace_style("source");
         styled_paragraph.set_metadata(metadata)?;
 
         let mut document = Document::default();

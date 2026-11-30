@@ -70,7 +70,7 @@ fn source_languages_keep_exact_text_and_require_the_source_style() -> Result<(),
 fn language_text_borrows_the_current_owner_value() -> Result<(), Error> {
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     let mut metadata = BlockMetadata::default();
-    metadata.set_style("source");
+    metadata.replace_style("source");
     let language = String::from("owned language");
     let pointer = language.as_ptr();
     metadata.attributes.set("language".into(), language.into());
@@ -90,7 +90,7 @@ fn language_text_borrows_the_current_owner_value() -> Result<(), Error> {
     );
     assert_eq!(detect_language(paragraph.metadata()), Some("edited"));
     let mut metadata = paragraph.take_metadata();
-    metadata.set_style("listing");
+    metadata.replace_style("listing");
     paragraph.set_metadata(metadata)?;
     assert_eq!(
         source_language(ParagraphRef::from(&paragraph).attributes()),

@@ -1400,7 +1400,7 @@ mod tests {
                 vec![create_plain_text("underlined text")],
                 Location::default(),
             );
-            span.set_role("underline");
+            span.replace_role("underline");
             span
         });
 
@@ -1435,7 +1435,7 @@ mod tests {
                     vec![create_plain_text("styled text")],
                     Location::default(),
                 );
-                span.set_role(role);
+                span.replace_role(role);
                 span
             });
             let output = render_paragraph(vec![highlight])?;

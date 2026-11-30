@@ -55,17 +55,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and `AttributeName` aliases are removed.
 - Owned text is `Cow<str>`, so an edited document can hold text built after
   parsing, such as `format!` output. Constructors and setters take
-  `impl Into<Cow<str>>`. Optional text has `set_*` and `take_*` pairs, such as
-  `set_role()` and `take_role()`. Build a name source with `Source::name()`,
-  and change a block style with `BlockMetadata::set_style()`. The reference
-  catalog uses `Cow<str>` keys.
+  `impl Into<Cow<str>>`. Optional text has `replace_*` and `take_*` pairs,
+  such as `replace_role()` and `take_role()`. Build a name source with
+  `Source::name()`, and change a block style with
+  `BlockMetadata::replace_style()`. The reference catalog uses `Cow<str>` keys.
 - Edit child collections in place through accessors named for the children,
   such as `blocks()` and `blocks_mut()`, `items_mut()` or `rows_mut()`. They
   replace the `push_*`, `set_*` and `take_*` methods. Inline content works the
-  same way through `content_mut()` and `Content::inlines_mut()`.
+  same way through `content_mut()` and `Content::inlines_mut()`, and
+  passthrough substitutions through `substitutions_mut()`.
 - Read owned metadata and attributes through the borrowing `metadata()` and
   `attributes()` getters. They replace `clone_metadata()` and
-  `clone_attributes()`.
+  `clone_attributes()`. A `set_*` method returns nothing, a `replace_*` method
+  returns the previous value, and a `take_*` method moves the value out.
 - Constructors take only the required values. Add optional parts with `with_*`
   builders, such as `Author::new(first, last).with_middle_name(..)`,
   `Footnote::reference(number, location).with_id(..)` and

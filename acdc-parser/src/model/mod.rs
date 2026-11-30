@@ -417,7 +417,7 @@ impl<'a> Author<'a> {
     /// Set the middle name and re-derive the initials.
     #[must_use]
     pub fn with_middle_name(mut self, middle_name: impl Into<Cow<'a, str>>) -> Self {
-        self.set_middle_name(middle_name);
+        self.replace_middle_name(middle_name);
         self
     }
 
@@ -435,9 +435,9 @@ impl<'a> Author<'a> {
         self.derive_initials();
     }
 
-    /// Set the middle name without normalization, returning the previous one.
-    /// The initials are derived again.
-    pub fn set_middle_name(
+    /// Set the middle name without normalization, returning the previous one like
+    /// [`Option::replace`]. The initials are derived again.
+    pub fn replace_middle_name(
         &mut self,
         middle_name: impl Into<Cow<'a, str>>,
     ) -> Option<Cow<'a, str>> {
@@ -480,8 +480,8 @@ impl<'a> Author<'a> {
     }
 
     /// Set the email address without updating document attributes, returning the
-    /// previous one.
-    pub fn set_email(&mut self, email: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+    /// previous one like [`Option::replace`].
+    pub fn replace_email(&mut self, email: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.email.replace(email.into())
     }
 
@@ -542,7 +542,7 @@ impl<'a> Author<'a> {
     /// Set the email address.
     #[must_use]
     pub fn with_email(mut self, email: impl Into<Cow<'a, str>>) -> Self {
-        self.set_email(email);
+        self.replace_email(email);
         self
     }
 

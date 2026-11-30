@@ -224,7 +224,7 @@ fn uncaptioned_library_listing_forms_are_supported() -> Result<(), Error> {
         } else {
             let mut paragraph = acdc_parser::edit::Paragraph::new(content, Location::default());
             let mut metadata = paragraph.take_metadata();
-            metadata.set_style("source");
+            metadata.replace_style("source");
             paragraph.set_metadata(metadata)?;
             Block::Paragraph(paragraph)
         };

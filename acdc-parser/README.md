@@ -184,8 +184,9 @@ also hold text built after parsing, such as
 `Plain::new(format!("Revision {n}"), location)`. Child collections have a slice
 accessor and a `_mut` accessor named for the children, such as `blocks()` and
 `blocks_mut()`, so you can edit one child in place. Inline content works the same
-way: `content_mut()` returns the `Content`, and `inlines_mut()` its nodes. Use
-constructors, setters, and `take_*` methods for single values.
+way: `content_mut()` returns the `Content`, and `inlines_mut()` its nodes. For
+single values, `set_*` assigns, `replace_*` assigns and returns the previous
+value, and `take_*` moves the value out.
 `Content::from(content_ref)` copies selected content; `into_inlines()` transfers
 it without copying.
 
@@ -572,15 +573,15 @@ migration describes the last released API, 0.11.0.
 | `Block::DelimitedBlock` with a `DelimitedBlockType` body | One variant per kind, matching `BlockKind`: `Block::DelimitedExample(Example)`, `Block::DelimitedListing(Listing)`, `Block::DelimitedTable(Table)`, `Block::DelimitedStem(StemBlock)`, and so on |
 | `InlineNode::Macro(InlineMacro::Link(..))` | One variant per kind, matching `InlineKind`: `InlineNode::Link(..)` |
 | `InlineNode::BoldText(..)` and the other formatting variants, including curved quotations | `InlineNode::Formatted(..)`; read `InlineKind::Formatted` and branch on `FormatKind` |
-| The `role` field on formatting spans | `FormattedRef::roles()` tokens, split on spaces, tabs, and line breaks; set it with `edit::Formatted::set_role()` and clear it with `take_role()` |
+| The `role` field on formatting spans | `FormattedRef::roles()` tokens, split on spaces, tabs, and line breaks; set it with `edit::Formatted::replace_role()` and clear it with `take_role()` |
 | `Title`, `Subtitle`, `Attribution`, and `CiteTitle` | `Option<edit::Content>`: `None` is absent and `Some(Content::default())` is present but empty. Title setters take and return `Option<Content>`; `with_title()` and the `Section`, `DiscreteHeading`, `Header`, and `TocEntry` constructors take `impl Into<Content>` |
 | `Vec<InlineNode>` content, such as paragraph bodies, link text, span content, list principals, footnote bodies, and index terms | `edit::Content`; parameters take `impl Into<Content>`, so a `Vec<InlineNode>` still converts, and `into_inlines()` returns the nodes |
-| `push_*`, `set_*`, and `take_*` methods for child collections, and `clone_items()` | Slice and `_mut` accessors named for the children, such as `blocks()` / `blocks_mut()`, `items()` / `items_mut()`, and `content()` / `content_mut()` for inline content. `Content::inlines()` / `inlines_mut()` reach the nodes. Footnote content keeps `set_content()` / `take_content()` because it is optional |
+| `push_*`, `set_*`, and `take_*` methods for child collections, and `clone_items()` | Slice and `_mut` accessors named for the children, such as `blocks()` / `blocks_mut()`, `items()` / `items_mut()`, and `content()` / `content_mut()` for inline content. `Content::inlines()` / `inlines_mut()` reach the nodes. Footnote content keeps `replace_content()` / `take_content()` because it is optional, and passthrough substitutions use `substitutions()` / `substitutions_mut()` |
 | `clone_metadata()` and `clone_attributes()` | `metadata()` and `attributes()`, which borrow. `Block::metadata()` returns `None` for blocks without metadata |
 | `Author::from_parts()`, and constructors that take optional values, such as `Footnote::reference(id, ..)`, `InlinePassthrough::new(text, substitutions, ..)`, `DescriptionListItem::new(terms, definition, ..)`, `DescriptionListDefinition::new(principal, ..)`, and `Header::new(title, ..)` | Constructors that take only the required values, plus `with_*` builders for the optional parts, such as `Author::new(first, last).with_middle_name(..)` and `Footnote::reference(number, location).with_id(..)`. `Author` derives its initials and derives them again when a name changes |
 | `set_delimiter_locations(open, close)` | `set_open_delimiter_location()` and `set_close_delimiter_location()` |
 | The `Role` and `AttributeName` aliases | `Cow<str>` |
-| `&str` text in owned nodes, such as plain text, IDs, cross-reference targets, roles, markers, and `Source::Name` | `Cow<str>`; constructors and setters take `impl Into<Cow<str>>`, so a `&str` or `String` converts. Replaced text is returned as `Cow<str>`. Optional text has `set_*` / `take_*` pairs, such as `set_role()` / `take_role()`. Reads still return `&str`. Use `Source::name(..)` for a name source and `BlockMetadata::set_style()` for a style |
+| `&str` text in owned nodes, such as plain text, IDs, cross-reference targets, roles, markers, and `Source::Name` | `Cow<str>`; constructors and setters take `impl Into<Cow<str>>`, so a `&str` or `String` converts. Replaced text is returned as `Cow<str>`. Optional text has `replace_*` / `take_*` pairs, such as `replace_role()` / `take_role()`. Reads still return `&str`. Use `Source::name(..)` for a name source and `BlockMetadata::replace_style()` for a style |
 | `Table` (rows only) and `StemContent` | The `Table` and `StemBlock` blocks, which also hold metadata, title and delimiter |
 | Feature-controlled language behavior | `CompatibilityMode`; remove `pre-spec-subs` and `setext` from dependency feature lists |
 

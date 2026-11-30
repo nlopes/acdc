@@ -98,7 +98,7 @@ fn span_attribute_reads_split_role_text_without_allocating() {
             ))],
             Location::default(),
         );
-        prepared_span.set_role("one\ttwo\u{2003}one");
+        prepared_span.replace_role("one\ttwo\u{2003}one");
         prepared_span.set_id(Some(acdc_parser::edit::ElementId::new(
             "span",
             Location::default(),
@@ -176,8 +176,8 @@ fn hyperlink_reads_do_not_allocate() -> Result<(), Box<dyn std::error::Error>> {
     link.set_tooltip(Some(Content::default()));
     let mut mail =
         acdc_parser::edit::Mailto::new(Source::name("mailto:a@example.org"), Location::default());
-    mail.set_subject("Hello & café");
-    mail.set_body("");
+    mail.replace_subject("Hello & café");
+    mail.replace_body("");
     let region = Region::new(ALLOCATOR);
     let link = acdc_parser::ast::LinkRef::from(&link);
     black_box(link.target().kind());

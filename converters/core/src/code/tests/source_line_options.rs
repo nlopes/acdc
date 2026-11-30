@@ -83,7 +83,7 @@ fn source_numbering_uses_presence_and_exact_start_text() -> Result<(), Error> {
             "false".into(),
         ] {
             let mut metadata = BlockMetadata::default();
-            metadata.set_style("source");
+            metadata.replace_style("source");
             metadata.attributes.set("linenums".into(), linenums);
             if let Some(start) = &start {
                 metadata.attributes.set("start".into(), start.clone());
@@ -117,7 +117,7 @@ fn highlight_selectors_preserve_order_separators_and_number_offsets() -> Result<
         (Some("10"), "10..12,!11", vec![1, 3]),
     ] {
         let mut metadata = BlockMetadata::default();
-        metadata.set_style("source");
+        metadata.replace_style("source");
         metadata.attributes.set("highlight".into(), selector.into());
         if let Some(start) = start {
             metadata.options.push("linenums");
@@ -132,7 +132,7 @@ fn highlight_selectors_preserve_order_separators_and_number_offsets() -> Result<
         AttributeValue::Bool(true),
     ] {
         let mut metadata = BlockMetadata::default();
-        metadata.set_style("source");
+        metadata.replace_style("source");
         metadata.attributes.set("highlight".into(), value);
         assert!(resolve(&metadata, "one\ntwo")?.is_empty());
     }

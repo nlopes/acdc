@@ -42,7 +42,7 @@ mod tests {
             Location::default(),
         );
         if let Some(role) = role {
-            span.set_role(role);
+            span.replace_role(role);
         }
         role_text(FormattedRef::from(&span).roles()).map(Cow::into_owned)
     }

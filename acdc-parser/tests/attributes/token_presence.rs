@@ -236,7 +236,7 @@ fn empty_span_roles_stay_distinct_from_absence_in_asg() -> Result<(), Error> {
         Vec::new(),
         Location::default(),
     );
-    span.set_role("");
+    span.replace_role("");
     let content = Content::new(vec![InlineNode::Formatted(span)]);
     let value = asg::export_inlines_with_profile(ContentRef::from(&content), Profile::Acdc)?;
     assert_eq!(

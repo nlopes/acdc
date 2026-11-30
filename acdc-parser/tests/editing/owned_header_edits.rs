@@ -171,10 +171,10 @@ fn author_edits_do_not_replay_author_derived_document_attributes(
 fn author_setters_keep_display_ready_text_without_normalization() {
     let mut author = Author::new("First", "Last");
     author.set_first_name(" First ");
-    author.set_middle_name("Middle");
+    author.replace_middle_name("Middle");
     author.set_last_name("Last-Name");
     author.set_initials("F.M.");
-    author.set_email("person+tag@example.org");
+    author.replace_email("person+tag@example.org");
     let read = AuthorRef::from(&author);
     assert_eq!(read.first_name(), " First ");
     assert_eq!(read.middle_name(), Some("Middle"));

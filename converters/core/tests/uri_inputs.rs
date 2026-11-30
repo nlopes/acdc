@@ -15,15 +15,15 @@ fn mail_queries_follow_current_optional_values_and_outlive_them() {
         let subject = String::from("One & two");
         let body = String::from("first\rsecond\nthird\r\nfourth");
         let mut mail = Mailto::new(Source::name(target.as_str()), Location::default());
-        mail.set_subject(subject.as_str());
-        mail.set_body(body.as_str());
+        mail.replace_subject(subject.as_str());
+        mail.replace_body(body.as_str());
         let both = mailto_target(MailtoRef::from(&mail));
-        mail.set_body("");
+        mail.replace_body("");
         let empty_body = mailto_target(MailtoRef::from(&mail));
         mail.take_body();
         let absent_body = mailto_target(MailtoRef::from(&mail));
         mail.take_subject();
-        mail.set_body(body.as_str());
+        mail.replace_body(body.as_str());
         let absent_subject = mailto_target(MailtoRef::from(&mail));
         (both, empty_body, absent_body, absent_subject)
     };

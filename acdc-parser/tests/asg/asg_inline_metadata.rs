@@ -66,7 +66,7 @@ fn empty_span_roles_preserve_generic_highlights_without_inventing_controls() -> 
             Location::default(),
         );
         if let Some(role) = role {
-            span.set_role(role);
+            span.replace_role(role);
         }
         let content = Content::new(vec![InlineNode::Formatted(span)]);
         let value = extended(&content)?;

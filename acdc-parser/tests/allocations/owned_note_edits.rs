@@ -176,9 +176,9 @@ fn footnote_content_transfers_keep_buffers_source_lifetimes_and_assigned_numbers
     let (old, taken, old_id) = {
         let mut note = Footnote::new(original, 17, Location::default());
         assert_eq!(FootnoteRef::from(&note).id(), None);
-        note.set_id(source.as_str());
-        let old_id = note.set_id(replacement.as_str());
-        let old = note.set_content(next);
+        note.replace_id(source.as_str());
+        let old_id = note.replace_id(replacement.as_str());
+        let old = note.replace_content(next);
         assert_eq!(FootnoteRef::from(&note).number(), 17);
         note.content_mut()
             .ok_or("definition body")?
@@ -194,7 +194,7 @@ fn footnote_content_transfers_keep_buffers_source_lifetimes_and_assigned_numbers
         );
         // Push can grow a Vec; use a second transfer to check the original replacement buffer.
         let mut second = Footnote::new(Vec::new(), 0, Location::default());
-        second.set_content(old.ok_or("previous definition")?);
+        second.replace_content(old.ok_or("previous definition")?);
         let old = second.take_content().ok_or("transferred definition")?;
         let taken = note.take_content().ok_or("transferred definition")?;
         assert!(FootnoteRef::from(&note).content().is_none());
@@ -208,7 +208,7 @@ fn footnote_content_transfers_keep_buffers_source_lifetimes_and_assigned_numbers
     let mut note = Footnote::new(Vec::new(), 0, Location::default());
     let next = vec![plain(&replacement)];
     let pointer = next.as_ptr();
-    note.set_content(next);
+    note.replace_content(next);
     let taken = note
         .take_content()
         .ok_or("transferred definition")?
@@ -237,8 +237,8 @@ fn editing_copied_notes_does_not_reregister_or_renumber_document_snapshots(
             let mut copy = Footnote::from(note);
             assert_eq!(copy, original);
             observations.push((note.id(), note.number(), note.content().is_none()));
-            copy.set_id("unregistered");
-            copy.set_content(vec![plain("{unexpanded} *unparsed*")]);
+            copy.replace_id("unregistered");
+            copy.replace_content(vec![plain("{unexpanded} *unparsed*")]);
             copy.set_number(99);
             assert_eq!(
                 text(

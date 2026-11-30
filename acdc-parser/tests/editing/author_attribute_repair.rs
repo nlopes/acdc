@@ -142,7 +142,7 @@ fn locked_and_default_caller_fields_remain_distinct_from_generated_fields() -> R
             let parsed = parse("= T\nAlice Smith\n\nBody\n", &builder.build()?)?;
             let mut document = Document::from(parsed.document());
             let mut author = Author::new("New", "Writer");
-            author.set_email("new@example.org");
+            author.replace_email("new@example.org");
             replace_authors(&mut document, vec![author])?;
             document.rebuild_author_attributes();
             let read = DocumentRef::from(&document);
@@ -192,7 +192,7 @@ fn prepared_empty_parts_and_optional_values_are_not_normalized() -> Result<(), E
     let mut author = Author::new("", "")
         .with_middle_name("")
         .with_initials("supplied");
-    author.set_email("");
+    author.replace_email("");
     let mut document = Document::default();
     document.set_header(Some(
         Header::new(Location::default())

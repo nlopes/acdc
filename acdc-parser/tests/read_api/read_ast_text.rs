@@ -191,7 +191,7 @@ fn retained_pass_reads_preserve_content_and_empty_values(
         Substitution::SpecialChars,
         Substitution::Replacements,
     ];
-    absent.replace_substitutions(substitutions.clone());
+    absent.substitutions_mut().clone_from(&substitutions);
     assert_eq!(InlinePassthroughRef::from(&absent).text(), None);
     assert_eq!(
         InlinePassthroughRef::from(&absent).kind(),
@@ -264,7 +264,7 @@ fn typography_and_breaks_keep_semantic_kinds_and_authored_locations(
 fn owner_reads_keep_distinct_text_policies_and_ordered_substitutions() {
     let location = Location::default();
     let plain = Plain::new("*x*", location.clone()).with_escaped(true);
-    let mut raw = Raw::new(
+    let raw = Raw::new(
         "*x*",
         vec![
             Substitution::SpecialChars,
@@ -293,7 +293,7 @@ fn owner_reads_keep_distinct_text_policies_and_ordered_substitutions() {
         let read = RawRef::from(&raw);
         read.substitutions()
     };
-    assert_eq!(substitutions.collect::<Vec<_>>(), raw.take_substitutions());
+    assert_eq!(substitutions.collect::<Vec<_>>(), raw.substitutions());
     assert_eq!(VerbatimRef::from(&verbatim).text(), "  *x*\n");
     let apostrophe = StandaloneCurvedApostrophe::new(location.clone());
     let line_break = LineBreak::new(location.clone());

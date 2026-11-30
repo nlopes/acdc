@@ -58,7 +58,7 @@ fn section_kind_reads_preserve_an_inconsistent_private_storage_snapshot() {
         Vec::new(),
         crate::Location::default(),
     );
-    section.metadata.set_style("index");
+    section.metadata.replace_style("index");
     assert_eq!(
         crate::ast::SectionRef::from(&section).kind(),
         crate::SectionKind::Normal

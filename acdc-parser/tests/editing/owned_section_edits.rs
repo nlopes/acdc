@@ -129,7 +129,7 @@ fn failed_metadata_replacements_leave_all_section_state_unchanged(
         "citetitle",
     ] {
         let mut metadata = edited.metadata().clone();
-        metadata.set_style("appendix");
+        metadata.replace_style("appendix");
         metadata.id = Some(Anchor::new("rejected", Location::default()));
         metadata.attributes.set(name.into(), "shadow".into());
         assert!(edited.set_metadata(metadata).is_err(), "{name}");
@@ -166,7 +166,7 @@ fn prepared_styles_and_numbering_follow_explicit_edits() -> Result<(), Error> {
     let mut edited = section(DocumentRef::from(&document), 0)?;
     let mut metadata = edited.take_metadata();
     assert_eq!(SectionRef::from(&edited).kind(), SectionKind::Normal);
-    metadata.set_style("custom");
+    metadata.replace_style("custom");
     edited.set_metadata(metadata)?;
     assert_eq!(SectionRef::from(&edited).kind(), SectionKind::Normal);
     assert_eq!(SectionRef::from(&edited).style(), Some("custom"));

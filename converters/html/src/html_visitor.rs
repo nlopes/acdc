@@ -2106,7 +2106,7 @@ mod footnote_repair_tests {
                         .map(|_| {
                             let mut note = Footnote::reference(1, Location::default());
                             if let Some(id) = id {
-                                note.set_id(id);
+                                note.replace_id(id);
                             }
                             InlineNode::Footnote(note)
                         })

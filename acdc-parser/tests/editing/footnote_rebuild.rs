@@ -13,10 +13,10 @@ type Error = Box<dyn std::error::Error>;
 fn note<'a>(id: Option<&'a str>, body: Option<Vec<InlineNode<'a>>>, number: u32) -> InlineNode<'a> {
     let mut note = Footnote::reference(number, Location::default());
     if let Some(id) = id {
-        note.set_id(id);
+        note.replace_id(id);
     }
     if let Some(body) = body {
-        note.set_content(body);
+        note.replace_content(body);
     }
     InlineNode::Footnote(note)
 }
@@ -213,7 +213,7 @@ fn anonymous_forward_references_bind_unique_old_numbers_but_reject_ambiguous_num
 fn prepared_catalog_bodies_support_references_without_a_defining_occurrence() -> Result<(), Error> {
     let mut edited = document(vec![note(Some("kept"), None, 99)]);
     let mut definition = FootnoteDefinition::new(Vec::new(), 99, Location::default());
-    definition.set_id("kept");
+    definition.replace_id("kept");
     edited.set_footnotes([definition]);
     edited.rebuild_footnotes()?;
     assert_eq!(catalog(&edited), [(Some("kept".to_owned()), 1)]);
@@ -369,7 +369,7 @@ fn included_definition_provenance_survives_promotion_in_an_asciidoc_cell(
 fn replacing_a_catalog_body_does_not_override_a_retained_authored_body() -> Result<(), Error> {
     let mut edited = document(vec![note(Some("key"), Some(vec![plain("authored")]), 1)]);
     let mut definition = FootnoteDefinition::new(vec![plain("catalog")], 1, Location::default());
-    definition.set_id("key");
+    definition.replace_id("key");
     edited.set_footnotes([definition]);
     edited.rebuild_footnotes()?;
     let definition = DocumentRef::from(&edited)

@@ -269,8 +269,8 @@ impl<'a> BlockMetadata<'a> {
         self.style.as_deref()
     }
 
-    /// Set the block style, returning the previous one.
-    pub fn set_style(&mut self, style: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+    /// Set the block style, returning the previous one like [`Option::replace`].
+    pub fn replace_style(&mut self, style: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.style.replace(style.into())
     }
 

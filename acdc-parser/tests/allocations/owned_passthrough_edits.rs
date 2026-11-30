@@ -98,10 +98,10 @@ fn raw_substitution_transfers_keep_vector_storage_order_and_duplicates() {
     let mut raw = Raw::new("<x>", initial, Location::default());
     let replacement = vec![Substitution::Attributes, Substitution::Attributes];
     let replacement_pointer = replacement.as_ptr();
-    let old = raw.replace_substitutions(replacement);
+    let old = std::mem::replace(raw.substitutions_mut(), replacement);
     assert_eq!(old.as_ptr(), original_pointer);
     assert_eq!(old, profile());
-    let current = raw.take_substitutions();
+    let current = std::mem::take(raw.substitutions_mut());
     assert_eq!(current.as_ptr(), replacement_pointer);
     assert_eq!(
         current,
@@ -158,12 +158,12 @@ fn pass_text_transfers_keep_absence_empty_and_source_lifetime_distinct() {
         let mut pass = InlinePassthrough::new(PassthroughKind::Macro, Location::default())
             .with_text(source.as_str())
             .with_substitutions(profile());
-        let old = pass.set_text(replacement.as_str());
+        let old = pass.replace_text(replacement.as_str());
         assert_eq!(
             InlinePassthroughRef::from(&pass).text(),
             Some(replacement.as_str())
         );
-        assert_eq!(pass.set_text(""), Some(replacement.as_str().into()));
+        assert_eq!(pass.replace_text(""), Some(replacement.as_str().into()));
         assert_eq!(InlinePassthroughRef::from(&pass).text(), Some(""));
         assert_eq!(pass.take_text(), Some("".into()));
         assert_eq!(InlinePassthroughRef::from(&pass).text(), None);
@@ -186,10 +186,10 @@ fn pass_substitution_transfers_keep_vector_storage_order_and_duplicates() {
         .with_substitutions(initial);
     let replacement = vec![Substitution::Attributes, Substitution::Attributes];
     let replacement_pointer = replacement.as_ptr();
-    let old = pass.replace_substitutions(replacement);
+    let old = std::mem::replace(pass.substitutions_mut(), replacement);
     assert_eq!(old.as_ptr(), original_pointer);
     assert_eq!(old, profile());
-    let current = pass.take_substitutions();
+    let current = std::mem::take(pass.substitutions_mut());
     assert_eq!(current.as_ptr(), replacement_pointer);
     assert_eq!(
         current,

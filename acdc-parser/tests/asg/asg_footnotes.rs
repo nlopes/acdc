@@ -88,9 +88,9 @@ fn registered_bodies_have_one_owner_and_occurrences_keep_identity() -> Result<()
 #[test]
 fn empty_and_catalog_only_definitions_keep_number_and_presence() -> Result<(), Error> {
     let mut definition = FootnoteDefinition::new(Vec::new(), 7, Location::default());
-    definition.set_id("empty");
+    definition.replace_id("empty");
     let mut note = Footnote::new(Vec::new(), 7, Location::default());
-    note.set_id("empty");
+    note.replace_id("empty");
     let document = document(
         vec![definition.clone()],
         vec![

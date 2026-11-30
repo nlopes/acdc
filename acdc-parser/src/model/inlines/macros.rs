@@ -58,8 +58,8 @@ impl<'a> InlinePassthrough<'a> {
     }
 
     /// Set the text without processing it or replaying earlier attribute values,
-    /// returning the previous text. Empty text stays present.
-    pub fn set_text(&mut self, text: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+    /// returning the previous text like [`Option::replace`]. Empty text stays present.
+    pub fn replace_text(&mut self, text: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.attribute_fragments = Box::default();
         self.text.replace(text.into())
     }
@@ -70,16 +70,17 @@ impl<'a> InlinePassthrough<'a> {
         self.text.take()
     }
 
-    /// Replace the ordered substitutions without processing the text.
-    /// Earlier attribute values are not reapplied.
-    pub fn replace_substitutions(&mut self, substitutions: Vec<Substitution>) -> Vec<Substitution> {
-        self.attribute_fragments = Box::default();
-        std::mem::replace(&mut self.substitutions, substitutions)
+    /// The requested substitutions, in order. Repeated entries are significant.
+    #[must_use]
+    pub fn substitutions(&self) -> &[Substitution] {
+        &self.substitutions
     }
 
-    /// Transfer the requested substitutions, leaving none.
-    pub fn take_substitutions(&mut self) -> Vec<Substitution> {
-        self.replace_substitutions(Vec::new())
+    /// Edit the ordered substitutions in place without processing the text.
+    /// Earlier attribute values are not reapplied.
+    pub fn substitutions_mut(&mut self) -> &mut Vec<Substitution> {
+        self.attribute_fragments = Box::default();
+        &mut self.substitutions
     }
 
     /// Replace the passthrough form without interpreting text or reconstructing delimiters.
@@ -165,8 +166,8 @@ impl<'a> Footnote<'a> {
     }
 
     /// Set the named key without registering a definition or resolving references,
-    /// returning the previous key.
-    pub fn set_id(&mut self, id: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+    /// returning the previous key like [`Option::replace`].
+    pub fn replace_id(&mut self, id: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.clear_registration_source();
         self.id.replace(id.into())
     }
@@ -190,9 +191,9 @@ impl<'a> Footnote<'a> {
         self.content.as_mut()
     }
 
-    /// Set the body, returning the previous one. A reference becomes a
-    /// definition. Registered definitions are not updated.
-    pub fn set_content(&mut self, content: impl Into<Content<'a>>) -> Option<Content<'a>> {
+    /// Set the body, returning the previous one like [`Option::replace`]. A
+    /// reference becomes a definition. Registered definitions are not updated.
+    pub fn replace_content(&mut self, content: impl Into<Content<'a>>) -> Option<Content<'a>> {
         self.clear_registration_source();
         self.content.replace(content.into())
     }
@@ -244,8 +245,9 @@ impl<'a> FootnoteDefinition<'a> {
         }
     }
 
-    /// Set the named key without changing tree occurrences, returning the previous key.
-    pub fn set_id(&mut self, id: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+    /// Set the named key without changing tree occurrences, returning the previous
+    /// key like [`Option::replace`].
+    pub fn replace_id(&mut self, id: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.id.replace(id.into())
     }
 
@@ -1317,7 +1319,7 @@ mod passthrough_edit_tests {
     #[test]
     fn replacing_text_does_not_reuse_ranges_into_the_old_text() {
         let mut pass = expanded();
-        assert_eq!(pass.set_text("λ"), Some("text".into()));
+        assert_eq!(pass.replace_text("λ"), Some("text".into()));
         assert!(pass.attribute_fragments.is_empty());
         assert_eq!(pass.text, Some("λ".into()));
         assert_eq!(pass.substitutions, [Substitution::Attributes]);
@@ -1326,16 +1328,13 @@ mod passthrough_edit_tests {
     #[test]
     fn explicit_interpretation_edits_do_not_replay_declaration_profiles() {
         let mut pass = expanded();
-        assert_eq!(
-            pass.replace_substitutions(vec![Substitution::SpecialChars]),
-            [Substitution::Attributes]
-        );
+        pass.substitutions_mut().push(Substitution::SpecialChars);
         assert!(pass.attribute_fragments.is_empty());
         assert_eq!(pass.text, Some("text".into()));
-        let mut pass = expanded();
-        assert_eq!(pass.take_substitutions(), [Substitution::Attributes]);
-        assert!(pass.attribute_fragments.is_empty());
-        assert_eq!(pass.substitutions, []);
+        assert_eq!(
+            pass.substitutions(),
+            [Substitution::Attributes, Substitution::SpecialChars]
+        );
         let mut pass = expanded();
         pass.set_kind(PassthroughKind::Macro);
         assert!(pass.attribute_fragments.is_empty());
@@ -1367,7 +1366,7 @@ mod prepared_note_tests {
     #[test]
     fn prepared_note_edits_discard_old_registration_sources() {
         let mut note = pending();
-        note.set_content(Vec::<InlineNode<'_>>::new());
+        note.replace_content(Vec::<InlineNode<'_>>::new());
         assert!(note.definition_source.is_none());
         assert!(note.registration_substitutions.is_none());
         let mut note = pending();
@@ -1383,7 +1382,7 @@ mod prepared_note_tests {
         assert!(note.definition_source.is_none());
         assert!(note.registration_substitutions.is_none());
         let mut note = pending();
-        note.set_id("new");
+        note.replace_id("new");
         assert!(note.definition_source.is_none());
         assert!(note.registration_substitutions.is_none());
     }

@@ -132,9 +132,9 @@ impl<'a> Formatted<'a> {
         &mut self.content
     }
 
-    /// Set the retained role text, returning the previous value. An empty
-    /// role stays present.
-    pub fn set_role(&mut self, role: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+    /// Set the retained role text, returning the previous value like
+    /// [`Option::replace`]. An empty role stays present.
+    pub fn replace_role(&mut self, role: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.role.replace(role.into())
     }
 
@@ -337,14 +337,16 @@ impl<'a> Raw<'a> {
         std::mem::replace(&mut self.content, content)
     }
 
-    /// Replace the ordered substitutions and return the previous sequence.
-    pub fn replace_substitutions(&mut self, substitutions: Vec<Substitution>) -> Vec<Substitution> {
-        std::mem::replace(&mut self.subs, substitutions)
+    /// The substitutions the converter applies to this text, in order. Repeated
+    /// entries are significant.
+    #[must_use]
+    pub fn substitutions(&self) -> &[Substitution] {
+        &self.subs
     }
 
-    /// Transfer the substitutions, leaving no remaining substitutions.
-    pub fn take_substitutions(&mut self) -> Vec<Substitution> {
-        std::mem::take(&mut self.subs)
+    /// Edit the ordered substitutions in place without reprocessing the text.
+    pub fn substitutions_mut(&mut self) -> &mut Vec<Substitution> {
+        &mut self.subs
     }
 
     /// Replace identity and roles, preserving absent versus present empty metadata.

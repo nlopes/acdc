@@ -3,7 +3,7 @@ use crate::{AttributeValue, Block, Document, Location, Paragraph, asg};
 #[test]
 fn dedicated_metadata_cannot_be_shadowed_by_scalar_attributes() {
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    paragraph.metadata.set_style("example");
+    paragraph.metadata.replace_style("example");
     paragraph
         .metadata
         .attributes

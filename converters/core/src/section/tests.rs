@@ -137,7 +137,7 @@ fn index_detection_preserves_constructed_compound_and_list_boundaries() -> Resul
     section.blocks_mut().clear();
     assert_detection(&[Block::Section(section.clone())], false);
     let mut metadata = section.take_metadata();
-    metadata.set_style("index");
+    metadata.replace_style("index");
     section.set_metadata(metadata)?;
     assert_detection(&[Block::Section(section)], true);
 

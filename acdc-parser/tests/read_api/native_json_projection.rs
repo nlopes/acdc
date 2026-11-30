@@ -86,7 +86,7 @@ fn macros_have_one_projection_at_each_serialization_boundary(
     if let InlineNode::Passthrough(pass) = node {
         let mut copy = pass.clone();
         let text = copy.take_text();
-        let substitutions = copy.take_substitutions();
+        let substitutions = std::mem::take(copy.substitutions_mut());
         assert_eq!(
             expected.get("text").and_then(Value::as_str),
             text.as_deref()

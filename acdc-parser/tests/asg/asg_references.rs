@@ -197,8 +197,8 @@ fn mailto_queries_keep_unrelated_headers_and_encode_values() -> Result<(), Error
     }
     let mut mail =
         acdc_parser::edit::Mailto::new(Source::name("a@example.org"), Location::default());
-    mail.set_subject("Subject");
-    mail.set_body("First\nsecond\rthird\r\nfourth");
+    mail.replace_subject("Subject");
+    mail.replace_body("First\nsecond\rthird\r\nfourth");
     let value = asg::export_inlines(ContentRef::from(&Content::new(vec![InlineNode::Mailto(
         Box::new(mail),
     )])))?;

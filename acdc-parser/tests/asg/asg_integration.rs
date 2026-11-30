@@ -20,7 +20,7 @@ fn text(value: &'static str) -> Vec<InlineNode<'static>> {
 fn note(number: u32, id: Option<&'static str>) -> InlineNode<'static> {
     let mut note = Footnote::reference(number, Location::default());
     if let Some(id) = id {
-        note.set_id(id);
+        note.replace_id(id);
     }
     InlineNode::Footnote(note)
 }
@@ -125,9 +125,9 @@ fn captured_footnotes_require_matching_canonical_links() {
 #[test]
 fn historical_bodies_do_not_replace_canonical_bodies_or_resolve_zero() -> Result<(), Error> {
     let mut old = Footnote::new(text("Old"), 7, Location::default());
-    old.set_id("note");
+    old.replace_id("note");
     let mut definition = FootnoteDefinition::new(text("Canonical"), 7, Location::default());
-    definition.set_id("note");
+    definition.replace_id("note");
     let mut document = document(vec![captured(vec![
         InlineNode::Footnote(old),
         note(0, Some("unresolved")),

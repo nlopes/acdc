@@ -119,7 +119,7 @@ fn extensions_stay_contextual_and_typed_values_are_preserved() -> Result<(), Err
     metadata.id = Some(Anchor::new("id", Location::default()));
     metadata.roles.push("wide");
     metadata.options.push("loop");
-    metadata.set_style("");
+    metadata.replace_style("");
     metadata.reftext = Some(Content::default());
     let video =
         Video::new(Source::name("video"), Location::default()).with_metadata(metadata.clone())?;

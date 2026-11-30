@@ -297,8 +297,8 @@ impl UrlMacro<'_> {
 
 impl<'a> Mailto<'a> {
     /// Set the subject without URI encoding or changing named controls,
-    /// returning the previous value.
-    pub fn set_subject(&mut self, subject: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+    /// returning the previous value like [`Option::replace`].
+    pub fn replace_subject(&mut self, subject: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.subject.replace(subject.into())
     }
 
@@ -308,8 +308,8 @@ impl<'a> Mailto<'a> {
     }
 
     /// Set the body without URI encoding or changing named controls,
-    /// returning the previous value.
-    pub fn set_body(&mut self, body: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+    /// returning the previous value like [`Option::replace`].
+    pub fn replace_body(&mut self, body: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.body.replace(body.into())
     }
 
