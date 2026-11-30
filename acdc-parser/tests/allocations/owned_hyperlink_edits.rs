@@ -138,9 +138,9 @@ fn hyperlink_scalar_replacement_rejects_reserved_aliases_atomically() -> Result<
                 read.attributes().get("disabled"),
                 Some(AttributeValueRef::Bool(false))
             );
-            assert_eq!(link.clone_attributes(), attributes);
+            assert_eq!(link.attributes(), &attributes);
             assert_eq!(link.take_attributes(), attributes);
-            assert!(link.clone_attributes().is_empty());
+            assert!(link.attributes().is_empty());
             assert!($read::from(&link).tooltip().is_some());
         };
     }
@@ -173,7 +173,7 @@ fn hyperlink_metadata_options_and_scalar_transfers_outlive_the_previous_owner() 
                 metadata.roles = TokenAssignment::new(roles);
                 link.set_metadata(metadata);
                 assert_eq!(
-                    link.clone_metadata().roles.into_tokens().ok_or("roles")?,
+                    link.metadata().clone().roles.into_tokens().ok_or("roles")?,
                     [replacement.as_str()]
                 );
                 let roles = link.take_metadata().roles;

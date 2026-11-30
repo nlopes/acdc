@@ -37,10 +37,10 @@ macro_rules! metadata_edits {
                     Ok(self)
                 }
 
-                /// Copy metadata to prepare a checked replacement.
+                /// The metadata, without the title or content.
                 #[must_use]
-                pub fn clone_metadata(&self) -> BlockMetadata<'a> {
-                    self.metadata.clone()
+                pub fn metadata(&self) -> &BlockMetadata<'a> {
+                    &self.metadata
                 }
 
                 /// Remove metadata without rebuilding document registrations.

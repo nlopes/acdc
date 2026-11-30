@@ -142,7 +142,8 @@ fn named_index_controls_preserve_complete_child_labels() -> Result<(), Error> {
         "Child"
     );
     assert_eq!(
-        link.clone_metadata()
+        link.metadata()
+            .clone()
             .roles
             .into_tokens()
             .unwrap_or_default(),

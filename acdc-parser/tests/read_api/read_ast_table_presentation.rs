@@ -18,8 +18,7 @@ fn decoration(value: TablePresentation) -> Decoration {
 }
 
 fn resolve(block: &Table<'_>, defaults: &DocumentAttributes<'_>) -> TablePresentation {
-    let expected =
-        TablePresentation::from_attributes(&block.clone_metadata(), |name| defaults.get(name));
+    let expected = TablePresentation::from_attributes(block.metadata(), |name| defaults.get(name));
     let attributes = Some(TableRef::from(block).attributes());
     let actual = TablePresentation::resolve(attributes, defaults.into());
     assert_eq!(actual, expected);
@@ -207,7 +206,7 @@ fn lookup_resolution_uses_body_assignments_and_unsets_without_updating_tables(
             assert_eq!(Some(resolved), stored);
             assert_eq!(
                 resolved,
-                TablePresentation::from_attributes(&unresolved.clone_metadata(), lookup)
+                TablePresentation::from_attributes(unresolved.metadata(), lookup)
             );
             assert_eq!(table.presentation(), stored);
             assert_eq!(constructed.presentation(), None);

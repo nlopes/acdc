@@ -34,7 +34,7 @@ fn is_delimited(block: &Block<'_>) -> bool {
 
 fn caption<'a>(block: &Block<'a>) -> Option<Caption<'a>> {
     if matches!(block, Block::Paragraph(_) | Block::Image(_)) || is_delimited(block) {
-        return block.clone_metadata()?.caption;
+        return block.metadata()?.caption.clone();
     }
     None
 }
@@ -910,7 +910,7 @@ fn caller_built_header_blocks_are_read_back_and_renumbered() -> Result<(), Error
         ))]
         .into(),
     ));
-    let mut metadata = paragraph.clone_metadata();
+    let mut metadata = paragraph.metadata().clone();
     metadata.caption = Some(Caption::Numbered {
         kind: CaptionKind::Example,
         label: "Example".into(),

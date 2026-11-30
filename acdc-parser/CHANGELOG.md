@@ -63,6 +63,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such as `blocks()` and `blocks_mut()`, `items_mut()` or `rows_mut()`. They
   replace the `push_*`, `set_*` and `take_*` methods. Inline content works the
   same way through `content_mut()` and `Content::inlines_mut()`.
+- Read owned metadata and attributes through the borrowing `metadata()` and
+  `attributes()` getters. They replace `clone_metadata()` and
+  `clone_attributes()`.
 
 ### Added
 

@@ -59,7 +59,7 @@ fn metadata(mut metadata: BlockMetadata<'_>) -> BlockMetadata<'_> {
 // Replace a block's metadata with its prepared copy.
 macro_rules! prepare_metadata {
     ($block:ident) => {
-        $block.set_metadata(metadata($block.clone_metadata()))?
+        $block.set_metadata(metadata($block.metadata().clone()))?
     };
 }
 

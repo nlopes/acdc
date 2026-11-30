@@ -176,10 +176,10 @@ impl<'a> Admonition<'a> {
         Ok(())
     }
 
-    /// Copy metadata to prepare a checked replacement without copying children.
+    /// The metadata, without the title or content.
     #[must_use]
-    pub fn clone_metadata(&self) -> BlockMetadata<'a> {
-        self.metadata.clone()
+    pub fn metadata(&self) -> &BlockMetadata<'a> {
+        &self.metadata
     }
 
     /// Remove metadata without changing children or their substitution settings.

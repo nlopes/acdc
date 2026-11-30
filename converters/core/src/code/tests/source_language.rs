@@ -88,7 +88,7 @@ fn language_text_borrows_the_current_owner_value() -> Result<(), Error> {
         source_language(ParagraphRef::from(&paragraph).attributes()),
         Some("edited")
     );
-    assert_eq!(detect_language(&paragraph.clone_metadata()), Some("edited"));
+    assert_eq!(detect_language(paragraph.metadata()), Some("edited"));
     let mut metadata = paragraph.take_metadata();
     metadata.set_style("listing");
     paragraph.set_metadata(metadata)?;
@@ -96,7 +96,7 @@ fn language_text_borrows_the_current_owner_value() -> Result<(), Error> {
         source_language(ParagraphRef::from(&paragraph).attributes()),
         None
     );
-    assert_eq!(detect_language(&paragraph.clone_metadata()), None);
+    assert_eq!(detect_language(paragraph.metadata()), None);
     Ok(())
 }
 
@@ -124,9 +124,9 @@ fn parsed_paragraphs_and_delimited_blocks_keep_language_controls() -> Result<(),
                 .collect();
             let block = parsed_blocks.first().ok_or("block")?;
             let metadata = if let acdc_parser::edit::Block::Paragraph(paragraph) = block {
-                paragraph.clone_metadata()
+                paragraph.metadata().clone()
             } else if let acdc_parser::edit::Block::DelimitedListing(block) = block {
-                block.clone_metadata()
+                block.metadata().clone()
             } else {
                 return Err("expected source or listing block".into());
             };

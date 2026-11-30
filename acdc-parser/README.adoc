@@ -193,8 +193,9 @@ constructors, setters, and `take_*` methods for single values.
 `Content::from(content_ref)` copies selected content; `into_inlines()` transfers
 it without copying.
 
-Owned fields are private. Use checked metadata/scalar setters so controls cannot
-shadow a dedicated content field. A rejected replacement leaves the owner
+Owned fields are private. Read them through borrowing getters such as
+`metadata()` and `attributes()`, and use checked metadata/scalar setters so
+controls cannot shadow a dedicated content field. A rejected replacement leaves the owner
 unchanged. Setters accept prepared values: they do not parse markup, replay
 document assignments, encode destinations, or fetch resources.
 
@@ -590,6 +591,7 @@ migration describes the last released API, 0.11.0.
 | `Title`, `Subtitle`, `Attribution`, and `CiteTitle` | `Option<edit::Content>`: `None` is absent and `Some(Content::default())` is present but empty. Title setters take and return `Option<Content>`; `with_title()` and the `Section`, `DiscreteHeading`, `Header`, and `TocEntry` constructors take `impl Into<Content>`
 | `Vec<InlineNode>` content, such as paragraph bodies, link text, span content, list principals, footnote bodies, and index terms | `edit::Content`; parameters take `impl Into<Content>`, so a `Vec<InlineNode>` still converts, and `into_inlines()` returns the nodes
 | `push_*`, `set_*`, and `take_*` methods for child collections, and `clone_items()` | Slice and `_mut` accessors named for the children, such as `blocks()` / `blocks_mut()`, `items()` / `items_mut()`, and `content()` / `content_mut()` for inline content. `Content::inlines()` / `inlines_mut()` reach the nodes. Footnote content keeps `set_content()` / `take_content()` because it is optional
+| `clone_metadata()` and `clone_attributes()` | `metadata()` and `attributes()`, which borrow. `Block::metadata()` returns `None` for blocks without metadata
 | The `Role` and `AttributeName` aliases | `Cow<str>`
 | `&str` text in owned nodes, such as plain text, IDs, cross-reference targets, roles, markers, and `Source::Name` | `Cow<str>`; constructors and setters take `impl Into<Cow<str>>`, so a `&str` or `String` converts. Replaced text is returned as `Cow<str>`. Optional text has `set_*` / `take_*` pairs, such as `set_role()` / `take_role()`. Reads still return `&str`. Use `Source::name(..)` for a name source and `BlockMetadata::set_style()` for a style
 | `Table` (rows only) and `StemContent` | The `Table` and `StemBlock` blocks, which also hold metadata, title and delimiter

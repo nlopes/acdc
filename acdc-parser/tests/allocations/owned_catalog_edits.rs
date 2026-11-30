@@ -250,8 +250,8 @@ fn common_metadata_copy_cost_does_not_grow_with_block_content() -> Result<(), Er
             return Err("paragraph".into());
         };
         assert!(paragraph.content().inlines().count() >= words);
-        assert!(owner.clone_metadata().is_some());
-        costs.push(cost(|| owner.clone_metadata()));
+        assert!(owner.metadata().is_some());
+        costs.push(cost(|| owner.metadata().cloned()));
     }
     assert_eq!(costs.first(), costs.last());
     let comment = Block::Comment(Comment::new(
@@ -259,7 +259,7 @@ fn common_metadata_copy_cost_does_not_grow_with_block_content() -> Result<(), Er
         "literal",
         Location::default(),
     ));
-    assert!(comment.clone_metadata().is_none());
+    assert!(comment.metadata().is_none());
     Ok(())
 }
 

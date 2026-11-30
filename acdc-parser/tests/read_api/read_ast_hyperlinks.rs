@@ -240,10 +240,11 @@ fn transferring_scalar_controls_preserves_dedicated_metadata() -> Result<(), Err
     let mut controls = ElementAttributes::default();
     controls.set("window".into(), "reading".into());
     let mut link = link.with_attributes(controls)?;
-    assert!(!link.clone_attributes().contains_key("old"));
+    assert!(!link.attributes().contains_key("old"));
     assert_eq!(LinkRef::from(&link).window(), Some("reading"));
     assert_eq!(
-        link.clone_metadata()
+        link.metadata()
+            .clone()
             .roles
             .into_tokens()
             .unwrap_or_default(),
@@ -266,7 +267,8 @@ fn transferring_scalar_controls_preserves_dedicated_metadata() -> Result<(), Err
     assert!(link.remove_attribute("window")?.is_some());
     assert!(LinkRef::from(&link).window().is_none());
     assert_eq!(
-        link.clone_metadata()
+        link.metadata()
+            .clone()
             .roles
             .into_tokens()
             .unwrap_or_default(),

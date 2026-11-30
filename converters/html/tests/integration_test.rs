@@ -4537,7 +4537,7 @@ fn checked_table_metadata_edits_reach_rendered_decoration(
                 }
             })
             .ok_or("missing table")?;
-        let mut metadata = block.clone_metadata();
+        let mut metadata = block.metadata().clone();
         for (name, value) in ["frame", "grid", "stripes"].into_iter().zip(
             declarations.map_or([None; 3], |(frame, grid, stripes)| {
                 [Some(frame), Some(grid), Some(stripes)]

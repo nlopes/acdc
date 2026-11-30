@@ -857,8 +857,8 @@ mod poster_tests {
         let image = poster_image(VideoRef::from(&video), "poster.svg", "clip.mp4#t=2")?;
         assert_eq!(video, before);
         assert_eq!(image.clone().take_title(), video.clone().take_title());
-        let image_metadata = image.clone_metadata();
-        let video_metadata = video.clone_metadata();
+        let image_metadata = image.metadata();
+        let video_metadata = video.metadata();
         assert_eq!(image_metadata.id, video_metadata.id);
         assert_eq!(image_metadata.roles, video_metadata.roles);
         assert_eq!(image_metadata.options, video_metadata.options);
@@ -884,7 +884,7 @@ mod poster_tests {
     fn poster_input_rejects_conflicting_caller_metadata() -> Result<(), Box<dyn std::error::Error>>
     {
         let mut video = Video::new(Source::name("clip"), Location::default());
-        let mut metadata = video.clone_metadata();
+        let mut metadata = video.metadata().clone();
         metadata.attributes.set("roles".into(), "shadow".into());
         let before = video.clone();
         let error = video

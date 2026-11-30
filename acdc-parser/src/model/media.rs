@@ -371,10 +371,10 @@ macro_rules! block_media_edits {
                     Ok(())
                 }
 
-                /// Copy metadata to prepare a checked replacement, retaining its source lifetime.
+                /// The metadata, without the title or content.
                 #[must_use]
-                pub fn clone_metadata(&self) -> BlockMetadata<'a> {
-                    self.metadata.clone()
+                pub fn metadata(&self) -> &BlockMetadata<'a> {
+                    &self.metadata
                 }
 
                 /// Remove metadata without changing the target or prepared content.
@@ -463,7 +463,7 @@ impl<'a> InlineImage<'a> {
     /// This map excludes alt, tooltip, identity, roles, and options. Read those
     /// values through their dedicated fields or methods.
     #[must_use]
-    pub(crate) fn attributes(&self) -> &ElementAttributes<'a> {
+    pub fn attributes(&self) -> &ElementAttributes<'a> {
         &self.macro_attributes.attributes
     }
 
@@ -509,12 +509,6 @@ impl<'a> InlineImage<'a> {
         self.macro_attributes.replace(attributes, &["alt", "title"])
     }
 
-    /// Copy scalar controls without copying content, identity, roles or options.
-    #[must_use]
-    pub fn clone_attributes(&self) -> ElementAttributes<'a> {
-        self.macro_attributes.attributes.clone()
-    }
-
     /// Transfer scalar controls, leaving none.
     #[must_use]
     pub fn take_attributes(&mut self) -> ElementAttributes<'a> {
@@ -546,10 +540,10 @@ impl<'a> InlineImage<'a> {
         self.metadata = metadata;
     }
 
-    /// Copy identity and roles, keeping scalar controls and content separate.
+    /// The metadata, without the title or content.
     #[must_use]
-    pub fn clone_metadata(&self) -> InlineMetadata<'a> {
-        self.metadata.clone()
+    pub fn metadata(&self) -> &InlineMetadata<'a> {
+        &self.metadata
     }
 
     /// Transfer identity and roles, leaving them absent.

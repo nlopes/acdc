@@ -339,10 +339,10 @@ impl<'a> Header<'a> {
         Ok(())
     }
 
-    /// Copy metadata to prepare a checked replacement, retaining its source lifetime.
+    /// The metadata, without the title or content.
     #[must_use]
-    pub fn clone_metadata(&self) -> BlockMetadata<'a> {
-        self.metadata.clone()
+    pub fn metadata(&self) -> &BlockMetadata<'a> {
+        &self.metadata
     }
 
     /// Remove metadata without changing title, subtitle, or authors.
@@ -630,23 +630,9 @@ impl<'a> Block<'a> {
         }
     }
 
-    /// Copy this block's metadata without copying its title or content.
-    ///
-    /// Use [`crate::ast::BlockRef::attributes`] to read attributes without a copy.
-    ///
-    /// ```compile_fail,E0624
-    /// use acdc_parser::{Location, edit::{Block, Paragraph}};
-    /// let block = Block::Paragraph(Paragraph::new(Vec::new(), Location::default()));
-    /// block.metadata();
-    /// ```
-    #[must_use]
-    pub fn clone_metadata(&self) -> Option<BlockMetadata<'a>> {
-        self.metadata().cloned()
-    }
-
     /// This block's metadata, for the blocks that carry any.
     #[must_use]
-    pub(crate) fn metadata(&self) -> Option<&BlockMetadata<'a>> {
+    pub fn metadata(&self) -> Option<&BlockMetadata<'a>> {
         match self {
             Block::Extension(e) => Some(&e.metadata),
             Block::Section(block) => Some(&block.metadata),
@@ -1048,10 +1034,10 @@ impl<'a> Paragraph<'a> {
         Ok(())
     }
 
-    /// Copy metadata to prepare a checked replacement, retaining its source lifetime.
+    /// The metadata, without the title or content.
     #[must_use]
-    pub fn clone_metadata(&self) -> BlockMetadata<'a> {
-        self.metadata.clone()
+    pub fn metadata(&self) -> &BlockMetadata<'a> {
+        &self.metadata
     }
 
     /// Remove metadata without changing content or its source snapshot.

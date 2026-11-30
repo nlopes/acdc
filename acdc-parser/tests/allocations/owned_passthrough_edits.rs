@@ -34,16 +34,16 @@ fn raw_copies_keep_identity_roles_text_and_ordered_substitutions() {
         RawRef::from(&copy).substitutions().collect::<Vec<_>>(),
         profile()
     );
-    assert_eq!(copy.clone_metadata(), raw.clone_metadata());
+    assert_eq!(copy.metadata(), raw.metadata());
 }
 
 fn raw_metadata_keeps_absence_distinct_from_present_empty() -> Result<(), Error> {
     let mut raw = Raw::new("", Vec::new(), Location::default());
-    assert_eq!(raw.clone_metadata(), None);
+    assert_eq!(raw.metadata(), None);
     let absent = serde_json::to_value(InlineNode::Raw(raw.clone()))?;
     assert!(absent.get("metadata").is_none());
     raw.set_metadata(Some(InlineMetadata::default()));
-    assert_eq!(raw.clone_metadata(), Some(InlineMetadata::default()));
+    assert_eq!(raw.metadata(), Some(&InlineMetadata::default()));
     let present = serde_json::to_value(InlineNode::Raw(raw.clone()))?;
     assert_eq!(present, absent);
     assert_eq!(raw.take_metadata(), Some(InlineMetadata::default()));
@@ -86,7 +86,7 @@ fn raw_text_transfers_leave_interpretation_and_identity_unchanged() {
             RawRef::from(&raw).substitutions().collect::<Vec<_>>(),
             profile()
         );
-        assert_eq!(raw.clone_metadata(), Some(InlineMetadata::default()));
+        assert_eq!(raw.metadata(), Some(&InlineMetadata::default()));
         previous
     };
     assert!(std::ptr::eq(&raw const *old, source.as_str()));

@@ -41,7 +41,7 @@ fn ranges_keep_absent_empty_nontext_and_quoted_values() -> Result<(), Box<dyn st
         assert_eq!(
             with_time_range(
                 &AudioRef::from(&audio).source().to_string(),
-                &audio.clone_metadata().attributes
+                &audio.metadata().attributes
             ),
             expected
         );

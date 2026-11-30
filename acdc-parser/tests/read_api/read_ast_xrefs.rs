@@ -201,8 +201,8 @@ fn xref_source_aliases_share_token_ownership() -> Result<(), Error> {
     assert_eq!(node.id().ok_or("ID")?.as_str(), "last");
     assert_eq!(node.roles().iter().collect::<Vec<_>>(), ["one", "two"]);
     assert_eq!(node.options().iter().collect::<Vec<_>>(), ["new", "other"]);
-    assert!(owner.clone_attributes().get("roles").is_none());
-    assert!(owner.clone_attributes().get("xrefstyle").is_none());
+    assert!(owner.attributes().get("roles").is_none());
+    assert!(owner.attributes().get("xrefstyle").is_none());
     Ok(())
 }
 

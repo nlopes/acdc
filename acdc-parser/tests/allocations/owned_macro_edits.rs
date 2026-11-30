@@ -345,16 +345,16 @@ fn remaining_control_replacement_is_checked_and_atomic() -> Result<(), Error> {
                 attributes.set(name.into(), "".into());
             }
             node.set_attributes(attributes)?;
-            assert!(!node.clone_attributes().contains_key("kept"));
+            assert!(!node.attributes().contains_key("kept"));
             assert_eq!(
-                node.clone_attributes().get("false"),
+                node.attributes().get("false"),
                 Some(&AttributeValue::Bool(false))
             );
             let controls = node.take_attributes();
             assert_eq!(controls.get("valueless"), Some(&AttributeValue::None));
-            assert!(node.clone_attributes().is_empty());
+            assert!(node.attributes().is_empty());
             assert_eq!(
-                node.clone_metadata().roles.into_tokens().ok_or("roles")?,
+                node.metadata().clone().roles.into_tokens().ok_or("roles")?,
                 ["role"]
             );
             assert_eq!(
@@ -365,7 +365,7 @@ fn remaining_control_replacement_is_checked_and_atomic() -> Result<(), Error> {
                 node.take_metadata().roles.into_tokens().ok_or("roles")?,
                 ["role"]
             );
-            assert_eq!(node.clone_metadata(), InlineMetadata::default());
+            assert_eq!(node.metadata(), &InlineMetadata::default());
         }};
     }
     check!(

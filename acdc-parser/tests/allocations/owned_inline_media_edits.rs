@@ -110,9 +110,9 @@ fn media_bulk_controls_are_checked_atomically_with_all_reserved_aliases() -> Res
                 Some(AttributeValueRef::Bool(false))
             );
             assert!(read.attributes().get("width").is_none());
-            assert_eq!(node.clone_attributes(), attributes);
+            assert_eq!(node.attributes(), &attributes);
             assert_eq!(node.take_attributes(), attributes);
-            assert!(node.clone_attributes().is_empty());
+            assert!(node.attributes().is_empty());
             assert!($read::from(&node).alt().is_some());
             assert_eq!(
                 $read::from(&node).options().iter().collect::<Vec<_>>(),
@@ -147,7 +147,7 @@ fn media_option_and_metadata_transfers_keep_buffers_and_source_lifetimes() {
                 let mut metadata = InlineMetadata::default();
                 metadata.roles = TokenAssignment::new(roles);
                 node.set_metadata(metadata);
-                let copy = node.clone_metadata();
+                let copy = node.metadata().clone();
                 assert_eq!(
                     copy.roles.into_tokens().unwrap_or_default(),
                     [replacement.as_str()]

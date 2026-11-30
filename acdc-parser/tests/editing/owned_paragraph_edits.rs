@@ -97,7 +97,7 @@ fn rejected_metadata_leaves_content_title_location_and_source_unchanged(
         "attribution",
         "citetitle",
     ] {
-        let mut metadata = edited.clone_metadata();
+        let mut metadata = edited.metadata().clone();
         metadata.attributes.set(name.into(), "shadow".into());
         assert!(edited.set_metadata(metadata).is_err(), "{name}");
         assert_eq!(edited, expected, "{name}");

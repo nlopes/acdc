@@ -61,7 +61,7 @@ fn index_metadata_has_one_owner_and_consistent_reads(
     for name in [
         "id", "role", "roles", "opts", "options", "terms", "see", "see-also",
     ] {
-        assert!(owner.clone_attributes().get(name).is_none(), "{name}");
+        assert!(owner.attributes().get(name).is_none(), "{name}");
     }
     Ok(())
 }

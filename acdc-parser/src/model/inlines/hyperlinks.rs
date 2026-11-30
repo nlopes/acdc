@@ -161,7 +161,7 @@ macro_rules! hyperlink_controls {
         impl<'a> $owner<'a> {
             /// Scalar controls and accepted extensions, excluding identity, roles, options, and tooltip.
             #[must_use]
-            pub(crate) fn attributes(&self) -> &ElementAttributes<'a> {
+            pub fn attributes(&self) -> &ElementAttributes<'a> {
                 &self.macro_attributes.attributes
             }
 
@@ -208,12 +208,6 @@ macro_rules! hyperlink_controls {
                 self.macro_attributes.replace(attributes, &["title"])
             }
 
-            /// Copy scalar controls without copying content, identity, roles or options.
-            #[must_use]
-            pub fn clone_attributes(&self) -> ElementAttributes<'a> {
-                self.macro_attributes.attributes.clone()
-            }
-
             /// Transfer scalar controls, leaving none.
             #[must_use]
             pub fn take_attributes(&mut self) -> ElementAttributes<'a> {
@@ -242,10 +236,10 @@ macro_rules! hyperlink_controls {
                 self.metadata = metadata;
             }
 
-            /// Copy identity and roles, keeping scalar controls and content separate.
+            /// The metadata, without the title or content.
             #[must_use]
-            pub fn clone_metadata(&self) -> InlineMetadata<'a> {
-                self.metadata.clone()
+            pub fn metadata(&self) -> &InlineMetadata<'a> {
+                &self.metadata
             }
 
             /// Transfer identity and roles, leaving them absent.

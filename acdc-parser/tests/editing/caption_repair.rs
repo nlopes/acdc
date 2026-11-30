@@ -180,7 +180,7 @@ fn missing_prepared_context_fails_before_numbering_or_changing_reference_snapsho
     let mut blocks: Vec<_> = std::mem::take(document.blocks_mut());
     for block in &mut blocks {
         if let Block::Image(image) = block {
-            let mut metadata = image.clone_metadata();
+            let mut metadata = image.metadata().clone();
             if ImageRef::from(&*image)
                 .id()
                 .is_some_and(|anchor| anchor.as_str() == "two")
@@ -326,7 +326,7 @@ fn an_incompatible_numbered_category_requires_new_prepared_context() -> Result<(
     let Block::Image(image) = blocks.first_mut().ok_or("image")? else {
         return Err("image".into());
     };
-    let mut metadata = image.clone_metadata();
+    let mut metadata = image.metadata().clone();
     metadata.caption = Some(acdc_parser::edit::Caption::Numbered {
         kind: CaptionKind::Listing,
         label: "Wrong category".into(),

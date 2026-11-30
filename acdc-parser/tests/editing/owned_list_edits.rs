@@ -56,7 +56,7 @@ macro_rules! list_contract {
                     "attribution",
                     "citetitle",
                 ] {
-                    let mut metadata = list.clone_metadata();
+                    let mut metadata = list.metadata().clone();
                     metadata.attributes.set(name.into(), "shadow".into());
                     assert!(list.set_metadata(metadata).is_err(), "{name}");
                     assert_eq!(list, expected, "{name}");
@@ -97,7 +97,7 @@ macro_rules! list_contract {
                     serde_json::to_value(&rebuilt)?.get("items"),
                     Some(&expected_items)
                 );
-                assert_eq!(rebuilt.clone_metadata(), expected.clone_metadata());
+                assert_eq!(rebuilt.metadata(), expected.metadata());
                 let mut copied = rebuilt.items().to_vec();
                 assert_eq!(copied.len(), $read::from(&rebuilt).items().count());
                 let last = copied.pop().ok_or("last item")?;

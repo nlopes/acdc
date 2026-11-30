@@ -58,7 +58,7 @@ fn semantic_edits_retain_assigned_ids_and_leave_catalogs_unchanged(
     )?;
     let before = serde_json::to_value(parsed.document())?;
     let edited = section(parsed.document(), 1)?;
-    let mut metadata = edited.clone_metadata();
+    let mut metadata = edited.metadata().clone();
     metadata.roles.push("edited");
     metadata.attributes.set("custom".into(), "value".into());
     let mut edited = edited.with_metadata(metadata)?;
@@ -89,7 +89,7 @@ fn changing_and_removing_authored_identity_invalidates_only_the_local_assignment
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut edited = section(parsed.document(), 1)?;
-    let mut metadata = edited.clone_metadata();
+    let mut metadata = edited.metadata().clone();
     metadata.id = Some(Anchor::new("authored", Location::default()));
     edited.set_metadata(metadata)?;
     let read = SectionRef::from(&edited);
@@ -128,7 +128,7 @@ fn failed_metadata_replacements_leave_all_section_state_unchanged(
         "attribution",
         "citetitle",
     ] {
-        let mut metadata = edited.clone_metadata();
+        let mut metadata = edited.metadata().clone();
         metadata.set_style("appendix");
         metadata.id = Some(Anchor::new("rejected", Location::default()));
         metadata.attributes.set(name.into(), "shadow".into());
@@ -142,7 +142,7 @@ fn failed_metadata_replacements_leave_all_section_state_unchanged(
 fn prepared_styles_and_numbering_follow_explicit_edits() -> Result<(), Error> {
     let parsed = parse(SOURCE, &Options::default())?;
     let mut edited = section(parsed.document(), 1)?;
-    let mut metadata = edited.clone_metadata();
+    let mut metadata = edited.metadata().clone();
     metadata.style = SectionKind::Appendix.as_style().map(Into::into);
     edited.set_metadata(metadata)?;
     let read = SectionRef::from(&edited);

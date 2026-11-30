@@ -25,7 +25,7 @@ fn metadata_replacement_updates_resolved_table_controls(
     let Some(Block::DelimitedTable(original)) = parsed.document_storage().blocks.first() else {
         return Err("expected delimited block".into());
     };
-    let mut metadata = original.clone_metadata();
+    let mut metadata = original.metadata().clone();
     metadata.attributes.set("frame".into(), "all".into());
     metadata.attributes.set("grid".into(), "rows".into());
     metadata.attributes.set("stripes".into(), "odd".into());
@@ -78,13 +78,13 @@ fn removing_controls_restores_defaults_at_each_table(
     ]) {
         let mut edited = original.clone();
         for _ in 0..2 {
-            let mut metadata = edited.clone_metadata();
+            let mut metadata = edited.metadata().clone();
             for name in ["frame", "grid", "stripes"] {
                 metadata.attributes.remove(name);
             }
             edited.set_metadata(metadata)?;
             assert_eq!(decoration(&edited)?, expected);
-            let mut metadata = edited.clone_metadata();
+            let mut metadata = edited.metadata().clone();
             for name in ["frame", "grid", "stripes"] {
                 metadata.attributes.set(name.into(), "all".into());
             }
@@ -142,7 +142,7 @@ fn present_controls_mask_document_defaults_after_edits(
         ),
     ] {
         let mut edited = original.clone();
-        let mut metadata = edited.clone_metadata();
+        let mut metadata = edited.metadata().clone();
         for name in ["frame", "grid", "stripes"] {
             metadata.attributes.set(name.into(), value.clone());
         }
@@ -193,7 +193,7 @@ fn nested_table_edits_keep_scopes_columns_and_cells_independent(
         })
         .ok_or("missing nested table")?;
     let mut edited = nested.clone();
-    let mut metadata = edited.clone_metadata();
+    let mut metadata = edited.metadata().clone();
     for name in ["frame", "grid", "stripes"] {
         metadata.attributes.remove(name);
     }
@@ -218,7 +218,7 @@ fn nested_table_edits_keep_scopes_columns_and_cells_independent(
         Some(AttributeValueRef::Text(""))
     );
     let mut edited_outer = outer.clone();
-    let mut metadata = edited_outer.clone_metadata();
+    let mut metadata = edited_outer.metadata().clone();
     metadata.attributes.set("frame".into(), "none".into());
     edited_outer.set_metadata(metadata)?;
     assert_eq!(
@@ -244,7 +244,7 @@ fn invalid_metadata_replacement_leaves_table_unchanged(
     for name in ["title", "role", "options"] {
         let mut edited = original.clone();
         let before_json = serde_json::to_value(&edited)?;
-        let mut metadata = edited.clone_metadata();
+        let mut metadata = edited.metadata().clone();
         metadata.attributes.set("frame".into(), "all".into());
         metadata.attributes.set(name.into(), "shadow".into());
         let error = edited

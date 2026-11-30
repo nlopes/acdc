@@ -39,7 +39,7 @@ macro_rules! metadata_contract {
                     "citetitle",
                 ] {
                     let expected = owner.clone();
-                    let mut invalid = owner.clone_metadata();
+                    let mut invalid = owner.metadata().clone();
                     invalid.attributes.set(name.into(), "shadow".into());
                     assert!(owner.set_metadata(invalid).is_err(), "{name}");
                     assert_eq!(*owner, expected, "{name}");

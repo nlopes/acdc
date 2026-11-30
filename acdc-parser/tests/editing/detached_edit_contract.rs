@@ -201,7 +201,7 @@ fn nonidentity_edits_keep_parser_assigned_collision_ids(
     let Block::Section(second) = blocks.get_mut(1).ok_or("second section")? else {
         return Err("section".into());
     };
-    let mut metadata = second.clone_metadata();
+    let mut metadata = second.metadata().clone();
     metadata.roles.push("highlighted");
     second.set_metadata(metadata)?;
     second.set_title(Some(Content::default()));

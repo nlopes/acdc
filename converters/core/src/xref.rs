@@ -603,7 +603,7 @@ mod tests {
             if let Block::Section(section) = block
                 && section.id() == "target"
             {
-                let mut metadata = section.clone_metadata();
+                let mut metadata = section.metadata().clone();
                 metadata.style = SectionKind::Appendix.as_style().map(Into::into);
                 section.set_metadata(metadata)?;
             }
@@ -623,7 +623,7 @@ mod tests {
             if let Block::Section(section) = block
                 && section.id() == "target"
             {
-                let mut metadata = section.clone_metadata();
+                let mut metadata = section.metadata().clone();
                 metadata.style = SectionKind::Normal.as_style().map(Into::into);
                 section.set_metadata(metadata)?;
             }
@@ -660,7 +660,7 @@ mod tests {
                 if let Block::Section(section) = block
                     && section.id() == "target"
                 {
-                    let mut metadata = section.clone_metadata();
+                    let mut metadata = section.metadata().clone();
                     metadata.style = SectionKind::Appendix.as_style().map(Into::into);
                     section.set_metadata(metadata)?;
                 }

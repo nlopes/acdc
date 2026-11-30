@@ -151,7 +151,7 @@ fn prepared_transfers_keep_empty_assignments_and_reset_the_previous_owner() {
     let read = LinkRef::from(&node);
     check(read.attributes(), "role", Some(&[]));
     check(read.attributes(), "opts", Some(&[]));
-    let copied = node.clone_metadata();
+    let copied = node.metadata().clone();
     assert_eq!(copied, node.take_metadata());
     let options = node.take_options();
     assert_eq!(options.into_tokens(), Some(Vec::new()));

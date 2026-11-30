@@ -38,7 +38,7 @@ fn video_copies_keep_empty_values_extensions_and_unresolved_metadata() -> Result
     copy_metadata.attributes.remove("alt");
     copy_metadata.caption = None;
     copy.set_metadata(copy_metadata)?;
-    let metadata = video.clone_metadata();
+    let metadata = video.metadata();
     assert!(metadata.id.is_some());
     assert_eq!(metadata.anchors.len(), 1);
     assert!(metadata.attributes.contains_key("alt"));

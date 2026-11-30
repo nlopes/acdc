@@ -4431,7 +4431,7 @@ fn rebuilt_toc_does_not_link_to_a_same_id_paragraph_with_equal_source_spans() ->
                 ))])
             };
             if let Block::Paragraph(paragraph) = block {
-                let mut metadata = paragraph.clone_metadata();
+                let mut metadata = paragraph.metadata().clone();
                 if metadata.id.is_some() {
                     paragraph.set_location(Location::default());
                     paragraph.set_title(Some(prepared_title()));

@@ -68,7 +68,7 @@ macro_rules! media_contract {
                 rebuilt.set_metadata(metadata)?;
                 rebuilt.set_title(title);
                 assert_eq!($read::from(&rebuilt).source().to_string(), expected);
-                assert_eq!(rebuilt.clone_metadata(), original.clone_metadata());
+                assert_eq!(rebuilt.metadata(), original.metadata());
                 assert_eq!(rebuilt.take_title(), original.take_title());
                 Ok(())
             }
@@ -96,12 +96,12 @@ macro_rules! media_contract {
                     "attribution",
                     "citetitle",
                 ] {
-                    let mut metadata = edited.clone_metadata();
+                    let mut metadata = edited.metadata().clone();
                     metadata.attributes.set(name.into(), "shadow".into());
                     assert!(edited.set_metadata(metadata).is_err(), "{name}");
                     assert_eq!(edited, original, "{name}");
                 }
-                let mut metadata = edited.clone_metadata();
+                let mut metadata = edited.metadata().clone();
                 metadata.attributes.set("alt".into(), "extension".into());
                 if $alt_reserved {
                     assert!(edited.set_metadata(metadata).is_err());

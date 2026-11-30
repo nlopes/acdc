@@ -192,10 +192,10 @@ macro_rules! list_edits {
                     Ok(self)
                 }
 
-                /// Copy metadata without copying items or their attached blocks.
+                /// The metadata, without the title or content.
                 #[must_use]
-                pub fn clone_metadata(&self) -> BlockMetadata<'a> {
-                    self.metadata.clone()
+                pub fn metadata(&self) -> &BlockMetadata<'a> {
+                    &self.metadata
                 }
 
                 /// Remove metadata without renumbering items or rebuilding registrations.

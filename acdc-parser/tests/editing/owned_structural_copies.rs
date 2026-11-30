@@ -79,7 +79,7 @@ fn block_copies_keep_source_position_table_defaults_and_edit_isolation(
             copied.close_delimiter_location(),
             original.close_delimiter_location()
         );
-        let mut metadata = copy.clone_metadata();
+        let mut metadata = copy.metadata().clone();
         metadata.attributes.set("frame".into(), "none".into());
         copy.set_metadata(metadata)?;
         let copied = TableRef::from(&copy);

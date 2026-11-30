@@ -190,10 +190,10 @@ macro_rules! delimited_kind {
                 self.0.set_metadata(metadata)
             }
 
-            /// Copy metadata to prepare a checked replacement without copying the body.
+            /// The metadata, without the title or content.
             #[must_use]
-            pub fn clone_metadata(&self) -> BlockMetadata<'a> {
-                self.0.metadata.clone()
+            pub fn metadata(&self) -> &BlockMetadata<'a> {
+                &self.0.metadata
             }
 
             /// Remove metadata, leaving it empty.

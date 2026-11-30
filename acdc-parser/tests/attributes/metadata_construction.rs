@@ -125,8 +125,8 @@ fn extensions_stay_contextual_and_typed_values_are_preserved() -> Result<(), Err
         Video::new(Source::name("video"), Location::default()).with_metadata(metadata.clone())?;
     let audio =
         Audio::new(Source::name("audio"), Location::default()).with_metadata(metadata.clone())?;
-    assert_eq!(video.clone_metadata(), metadata);
-    assert_eq!(audio.clone_metadata(), metadata);
+    assert_eq!(video.metadata(), &metadata);
+    assert_eq!(audio.metadata(), &metadata);
     let image =
         Image::new(Source::name("image"), Location::default()).with_metadata(metadata.clone());
     assert_eq!(image.err().ok_or("image alt accepted")?.name, "alt");
@@ -135,7 +135,7 @@ fn extensions_stay_contextual_and_typed_values_are_preserved() -> Result<(), Err
     image.set_alt(Some(Content::default()));
     image.set_title(Some(Content::default()));
     let image = image.with_metadata(metadata.clone())?;
-    assert_eq!(image.clone_metadata(), metadata);
+    assert_eq!(image.metadata(), &metadata);
     assert!(acdc_parser::ast::ImageRef::from(&image).alt().is_some());
     assert!(acdc_parser::ast::ImageRef::from(&image).title().is_some());
     Ok(())

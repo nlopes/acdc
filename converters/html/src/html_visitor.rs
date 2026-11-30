@@ -1479,9 +1479,9 @@ mod title_media_tests {
                 .collect();
             for block in document.blocks_mut() {
                 let mut metadata = if let Block::Paragraph(node) = block {
-                    node.clone_metadata()
+                    node.metadata().clone()
                 } else if let Block::DelimitedQuote(node) = block {
-                    node.clone_metadata()
+                    node.metadata().clone()
                 } else {
                     return Err("expected quote".into());
                 };
@@ -1613,9 +1613,9 @@ mod title_media_tests {
             ];
             for block in document.blocks_mut() {
                 let mut metadata = if let Block::Section(section) = block {
-                    section.clone_metadata()
+                    section.metadata().clone()
                 } else if let Block::DiscreteHeading(header) = block {
-                    header.clone_metadata()
+                    header.metadata().clone()
                 } else {
                     return Err("expected heading".into());
                 };
@@ -1781,11 +1781,11 @@ mod title_media_tests {
                 .collect();
             for block in document.blocks_mut() {
                 let mut metadata = if let Block::Image(image) = block {
-                    image.clone_metadata()
+                    image.metadata().clone()
                 } else if let Block::Audio(audio) = block {
-                    audio.clone_metadata()
+                    audio.metadata().clone()
                 } else if let Block::Video(video) = block {
-                    video.clone_metadata()
+                    video.metadata().clone()
                 } else {
                     return Err("expected media".into());
                 };
@@ -1892,9 +1892,9 @@ mod title_media_tests {
             .collect();
         for block in document.blocks_mut() {
             let mut metadata = if let Block::Admonition(admonition) = block {
-                admonition.clone_metadata()
+                admonition.metadata().clone()
             } else if let Block::DelimitedTable(block) = block {
-                block.clone_metadata()
+                block.metadata().clone()
             } else {
                 return Err("expected compound block".into());
             };

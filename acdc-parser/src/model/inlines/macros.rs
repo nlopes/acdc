@@ -394,12 +394,6 @@ type Key<'a> = Content<'a>;
 /// node.text = Vec::new();
 /// ```
 ///
-/// ```compile_fail,E0624
-/// use acdc_parser::{Location, edit::CrossReference};
-/// let mut node = CrossReference::new("target", Location::default());
-/// let _ = node.attributes();
-/// ```
-///
 /// ```compile_fail,E0599
 /// use acdc_parser::{Location, edit::CrossReference};
 /// let mut node = CrossReference::new("target", Location::default());
@@ -467,7 +461,7 @@ impl<'a> CrossReference<'a> {
 
     /// Scalar controls and extensions, excluding identity, roles, options, and xref style.
     #[must_use]
-    pub(crate) fn attributes(&self) -> &ElementAttributes<'a> {
+    pub fn attributes(&self) -> &ElementAttributes<'a> {
         &self.macro_attributes.attributes
     }
 
@@ -513,12 +507,6 @@ impl<'a> CrossReference<'a> {
         self.macro_attributes.replace(attributes, &["xrefstyle"])
     }
 
-    /// Copy scalar controls without copying content, identity, roles or options.
-    #[must_use]
-    pub fn clone_attributes(&self) -> ElementAttributes<'a> {
-        self.macro_attributes.attributes.clone()
-    }
-
     /// Transfer scalar controls, leaving none.
     #[must_use]
     pub fn take_attributes(&mut self) -> ElementAttributes<'a> {
@@ -550,10 +538,10 @@ impl<'a> CrossReference<'a> {
         self.metadata = metadata;
     }
 
-    /// Copy identity and roles, keeping scalar controls and content separate.
+    /// The metadata, without the title or content.
     #[must_use]
-    pub fn clone_metadata(&self) -> InlineMetadata<'a> {
-        self.metadata.clone()
+    pub fn metadata(&self) -> &InlineMetadata<'a> {
+        &self.metadata
     }
 
     /// Transfer identity and roles, leaving them absent.
@@ -1002,7 +990,7 @@ impl<'a> IndexTerm<'a> {
 
     /// Scalar controls and extensions, excluding identity, roles, options, and labels.
     #[must_use]
-    pub(crate) fn attributes(&self) -> &ElementAttributes<'a> {
+    pub fn attributes(&self) -> &ElementAttributes<'a> {
         &self.macro_attributes.attributes
     }
 
@@ -1051,12 +1039,6 @@ impl<'a> IndexTerm<'a> {
             .replace(attributes, &["terms", "see", "see-also"])
     }
 
-    /// Copy scalar controls without copying content, identity, roles or options.
-    #[must_use]
-    pub fn clone_attributes(&self) -> ElementAttributes<'a> {
-        self.macro_attributes.attributes.clone()
-    }
-
     /// Transfer scalar controls, leaving none.
     #[must_use]
     pub fn take_attributes(&mut self) -> ElementAttributes<'a> {
@@ -1088,10 +1070,10 @@ impl<'a> IndexTerm<'a> {
         self.metadata = metadata;
     }
 
-    /// Copy identity and roles, keeping scalar controls and content separate.
+    /// The metadata, without the title or content.
     #[must_use]
-    pub fn clone_metadata(&self) -> InlineMetadata<'a> {
-        self.metadata.clone()
+    pub fn metadata(&self) -> &InlineMetadata<'a> {
+        &self.metadata
     }
 
     /// Transfer identity and roles, leaving them absent.

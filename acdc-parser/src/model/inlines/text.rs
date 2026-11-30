@@ -352,10 +352,10 @@ impl<'a> Raw<'a> {
         self.metadata = metadata.map(Box::new);
     }
 
-    /// Copy only the optional identity and role metadata.
+    /// The retained identity and roles, if any.
     #[must_use]
-    pub fn clone_metadata(&self) -> Option<crate::InlineMetadata<'a>> {
-        self.metadata.as_deref().cloned()
+    pub fn metadata(&self) -> Option<&crate::InlineMetadata<'a>> {
+        self.metadata.as_deref()
     }
 
     /// Transfer identity and roles, leaving metadata absent.

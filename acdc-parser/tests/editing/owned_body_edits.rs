@@ -246,7 +246,7 @@ fn table_body_replacement_and_metadata_removal_refresh_source_position_defaults(
     let Some(Block::DelimitedTable(second)) = tables.next() else {
         return Err("second table".into());
     };
-    let mut metadata = first.clone_metadata();
+    let mut metadata = first.metadata().clone();
     metadata.attributes.set("frame".into(), "none".into());
     // A table body carries the defaults of its source position, so the
     // second table's body takes the first table's metadata.
@@ -258,7 +258,7 @@ fn table_body_replacement_and_metadata_removal_refresh_source_position_defaults(
     first.set_metadata(metadata)?;
     assert_eq!(table_frame(&first)?, TableFrame::None);
     let before = first.clone();
-    let mut invalid = first.clone_metadata();
+    let mut invalid = first.metadata().clone();
     invalid.attributes.set("title".into(), "shadow".into());
     assert!(first.set_metadata(invalid).is_err());
     assert_eq!(first, before);
@@ -351,7 +351,7 @@ fn admonition_owned_children_preserve_lifetimes_and_metadata_failures_are_atomic
         "citetitle",
     ] {
         let before = rebuilt.clone();
-        let mut invalid = rebuilt.clone_metadata();
+        let mut invalid = rebuilt.metadata().clone();
         invalid.attributes.set(name.into(), "shadow".into());
         assert!(rebuilt.set_metadata(invalid).is_err(), "{name}");
         assert_eq!(rebuilt, before, "{name}");

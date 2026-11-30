@@ -381,7 +381,7 @@ fn primary_block_ownership_does_not_become_section_metadata_when_spans_are_equal
         if let Block::Paragraph(paragraph) = block {
             paragraph.set_location(Location::default());
             paragraph.set_title(Some(title("Same")));
-            let mut metadata = paragraph.clone_metadata();
+            let mut metadata = paragraph.metadata().clone();
             if let Some(anchor) = &mut metadata.id {
                 anchor.set_location(Location::default());
             }
