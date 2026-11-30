@@ -1487,23 +1487,21 @@ mod title_media_tests {
                 };
                 metadata.attribution = author.then(|| Vec::new().into());
                 metadata.citetitle = citation.then(|| Vec::new().into());
-                metadata
-                    .attributes
-                    .set("attribution".into(), AttributeValue::from("SHADOW AUTHOR"));
-                metadata
-                    .attributes
-                    .set("citetitle".into(), AttributeValue::from("SHADOW BOOK"));
+                assert!(
+                    metadata
+                        .set_attribute("attribution".into(), AttributeValue::from("SHADOW AUTHOR"))
+                        .is_err()
+                );
+                assert!(
+                    metadata
+                        .set_attribute("citetitle".into(), AttributeValue::from("SHADOW BOOK"))
+                        .is_err()
+                );
                 metadata.roles = vec!["", "one", "one"].into();
                 if let Block::Paragraph(node) = block {
-                    assert!(node.set_metadata(metadata.clone()).is_err());
-                    metadata.attributes.remove("attribution");
-                    metadata.attributes.remove("citetitle");
-                    node.set_metadata(metadata)?;
+                    *node.metadata_mut() = metadata;
                 } else if let Block::DelimitedQuote(node) = block {
-                    assert!(node.set_metadata(metadata.clone()).is_err());
-                    metadata.attributes.remove("attribution");
-                    metadata.attributes.remove("citetitle");
-                    node.set_metadata(metadata)?;
+                    *node.metadata_mut() = metadata;
                 }
             }
             for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
@@ -1628,9 +1626,9 @@ mod title_media_tests {
                 }
                 metadata.roles = vec!["one", "one"].into();
                 if let Block::Section(section) = block {
-                    section.set_metadata(metadata)?;
+                    *section.metadata_mut() = metadata;
                 } else if let Block::DiscreteHeading(header) = block {
-                    header.set_metadata(metadata)?;
+                    *header.metadata_mut() = metadata;
                 }
             }
             for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
@@ -1726,13 +1724,12 @@ mod title_media_tests {
             Diagnostics::new(&source, &mut warnings),
         );
         let mut paragraph = acdc_parser::edit::Paragraph::new(Vec::new(), Location::default());
-        let mut metadata = paragraph.take_metadata();
+        let metadata = paragraph.metadata_mut();
         metadata.caption = Some(acdc_parser::edit::Caption::Numbered {
             kind: CaptionKind::Figure,
             label: "Figure".into(),
             number: None,
         });
-        paragraph.set_metadata(metadata)?;
         let attributes = Some(acdc_parser::ast::ParagraphRef::from(&paragraph).attributes());
         visitor.render_captioned_title_with_wrapper(
             &mut context,
@@ -1795,21 +1792,15 @@ mod title_media_tests {
                     .push(Anchor::new("fallback", Location::default()));
                 metadata.roles = vec!["one", "one"].into();
                 metadata.options = vec!["autoplay", "nocontrols"].into();
-                metadata
-                    .attributes
-                    .set("align".into(), AttributeValue::from("'center'"));
-                metadata
-                    .attributes
-                    .set("width".into(), AttributeValue::from("\"320\""));
-                metadata
-                    .attributes
-                    .set("link".into(), AttributeValue::Bool(false));
+                metadata.set_attribute("align".into(), AttributeValue::from("'center'"))?;
+                metadata.set_attribute("width".into(), AttributeValue::from("\"320\""))?;
+                metadata.set_attribute("link".into(), AttributeValue::Bool(false))?;
                 if let Block::Image(image) = block {
                     image.set_metadata(metadata)?;
                 } else if let Block::Audio(audio) = block {
-                    audio.set_metadata(metadata)?;
+                    *audio.metadata_mut() = metadata;
                 } else if let Block::Video(video) = block {
-                    video.set_metadata(metadata)?;
+                    *video.metadata_mut() = metadata;
                 } else {
                     return Err("expected media".into());
                 }
@@ -1903,19 +1894,13 @@ mod title_media_tests {
                 .anchors
                 .push(Anchor::new("fallback", Location::default()));
             metadata.roles = vec!["one", "one"].into();
-            metadata
-                .attributes
-                .set("width".into(), AttributeValue::from("\"75%\""));
-            metadata
-                .attributes
-                .set("float".into(), AttributeValue::from("'right'"));
-            metadata
-                .attributes
-                .set("icon".into(), AttributeValue::Bool(false));
+            metadata.set_attribute("width".into(), AttributeValue::from("\"75%\""))?;
+            metadata.set_attribute("float".into(), AttributeValue::from("'right'"))?;
+            metadata.set_attribute("icon".into(), AttributeValue::Bool(false))?;
             if let Block::Admonition(admonition) = block {
-                admonition.set_metadata(metadata)?;
+                *admonition.metadata_mut() = metadata;
             } else if let Block::DelimitedTable(block) = block {
-                block.set_metadata(metadata)?;
+                *block.metadata_mut() = metadata;
             } else {
                 return Err("expected compound block".into());
             }
@@ -1995,9 +1980,7 @@ mod title_media_tests {
                 1,
             ),
         ] {
-            let mut metadata = paragraph.take_metadata();
-            metadata.caption = Some(caption);
-            paragraph.set_metadata(metadata)?;
+            paragraph.metadata_mut().caption = Some(caption);
             visitor.render_captioned_title_with_wrapper(
                 &mut context,
                 Some(ContentRef::from(&Content::default())),
@@ -2010,9 +1993,7 @@ mod title_media_tests {
             assert_eq!(converter.figure_counter.get(), counter);
             visitor.writer.clear();
         }
-        let mut metadata = paragraph.take_metadata();
-        metadata.caption = None;
-        paragraph.set_metadata(metadata)?;
+        paragraph.metadata_mut().caption = None;
         visitor.render_captioned_title_with_wrapper(
             &mut context,
             Some(ContentRef::from(&Content::default())),

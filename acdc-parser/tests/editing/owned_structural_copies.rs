@@ -80,8 +80,8 @@ fn block_copies_keep_source_position_table_defaults_and_edit_isolation(
             original.close_delimiter_location()
         );
         let mut metadata = copy.metadata().clone();
-        metadata.attributes.set("frame".into(), "none".into());
-        copy.set_metadata(metadata)?;
+        metadata.set_attribute("frame".into(), "none".into())?;
+        *copy.metadata_mut() = metadata;
         let copied = TableRef::from(&copy);
         assert_eq!(
             copied.presentation().ok_or("edited presentation")?.frame(),

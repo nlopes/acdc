@@ -99,7 +99,7 @@ fn hyperlink_scalar_replacement_rejects_reserved_aliases_atomically() -> Result<
             let mut metadata = InlineMetadata::default();
             metadata.id = Some(ElementId::new("id", Location::default()));
             metadata.roles = vec!["role"].into();
-            link.set_metadata(metadata);
+            *link.metadata_mut() = metadata;
             link.set_attribute("window".into(), "_blank".into())?;
             for key in ["title", "id", "role", "roles", "opts", "options"] {
                 let before = link.clone();
@@ -171,12 +171,12 @@ fn hyperlink_metadata_options_and_scalar_transfers_outlive_the_previous_owner() 
                 assert!($read::from(&link).options().is_empty());
                 let mut metadata = InlineMetadata::default();
                 metadata.roles = TokenAssignment::new(roles);
-                link.set_metadata(metadata);
+                *link.metadata_mut() = metadata;
                 assert_eq!(
                     link.metadata().clone().roles.into_tokens().ok_or("roles")?,
                     [replacement.as_str()]
                 );
-                let roles = link.take_metadata().roles;
+                let roles = std::mem::take(link.metadata_mut()).roles;
                 assert!($read::from(&link).roles().is_empty());
                 link.set_attribute(
                     source.as_str().into(),
@@ -214,7 +214,7 @@ fn hyperlink_target_and_location_edits_preserve_other_prepared_values() -> Resul
                     vec![InlineNode::Plain(Plain::new("Label", original.clone()))].into();
                 let mut metadata = InlineMetadata::default();
                 metadata.id = Some(ElementId::new("id", id_location.clone()));
-                link.set_metadata(metadata);
+                *link.metadata_mut() = metadata;
                 assert_eq!(
                     link.replace_target(target.clone()),
                     Source::name("original")
@@ -318,7 +318,7 @@ fn selected_hyperlink_copies_preserve_native_json_and_declaration_snapshots(
                         );
                         std::mem::take(copy.text_mut());
                         drop(copy.take_tooltip());
-                        drop(copy.take_metadata());
+                        drop(std::mem::take(copy.metadata_mut()));
                         drop(copy.take_attributes());
                         copy.take_options();
                         assert_eq!($owner::from($value), original);

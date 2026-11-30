@@ -38,9 +38,9 @@ fn selected_copies_keep_values_and_edits_leave_the_parse_unchanged(
         serde_json::to_value(&expected)?
     );
     copy.set_title(Some(Content::default()));
-    let mut metadata = copy.clone().take_metadata();
+    let mut metadata = std::mem::take(copy.clone().metadata_mut());
     metadata.roles.push("selected");
-    copy.set_metadata(metadata)?;
+    *copy.metadata_mut() = metadata;
     let original = parsed.document().header().ok_or("original header")?;
     assert!(HeaderRef::from(&copy).roles().contains("selected"));
     assert!(!original.roles().contains("selected"));

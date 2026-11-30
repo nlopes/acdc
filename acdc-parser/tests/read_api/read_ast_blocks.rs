@@ -309,10 +309,10 @@ fn constructed_blocks_keep_empty_content_and_optional_source() -> Result<(), Err
     }
     let mut owner = Quote::new(Vec::new(), Location::default());
     owner.set_delimiter("");
-    let mut metadata = owner.take_metadata();
+    let mut metadata = owner.metadata_mut();
     metadata.attribution = Some(Content::default());
     metadata.caption = Some(Caption::CustomContent(Content::default()));
-    owner.set_metadata(metadata)?;
+    drop(metadata);
     let quote = QuoteRef::from(&owner);
     assert!(quote.attribution().ok_or("attribution")?.is_empty());
     assert!(quote.citetitle().is_none());

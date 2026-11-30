@@ -15,7 +15,8 @@ use serde::{
 };
 
 use super::{Block, BlockMetadata, StemContent, StemNotation, TableContent, TitleSlot};
-use crate::{ColumnFormat, Location, ReservedAttribute, TablePresentation, TableRow};
+use crate::edit::{DerivedFromMetadata, MetadataMut};
+use crate::{ColumnFormat, Location, TablePresentation, TableRow};
 
 /// Fields shared by every delimited block, with a typed body.
 #[derive(Clone, Debug)]
@@ -112,17 +113,11 @@ impl<'a, B> Delimited<'a, B> {
 }
 
 impl<'a, B: DelimitedBody> Delimited<'a, B> {
-    fn set_metadata(&mut self, metadata: BlockMetadata<'a>) -> Result<(), ReservedAttribute> {
-        metadata.validate_attributes(&["title"])?;
-        self.body.metadata_changed(&metadata);
-        self.metadata = metadata;
-        Ok(())
-    }
-
-    fn take_metadata(&mut self) -> BlockMetadata<'a> {
-        let metadata = std::mem::take(&mut self.metadata);
-        self.body.metadata_changed(&self.metadata);
-        metadata
+    fn metadata_mut(&mut self) -> MetadataMut<'_, 'a> {
+        MetadataMut::new(
+            &mut self.metadata,
+            DerivedFromMetadata::Body(&mut self.body),
+        )
     }
 
     /// Serialize the shared fields around a body written by `body`.
@@ -172,22 +167,11 @@ macro_rules! delimited_kind {
                 self.0.source_text
             }
 
-            /// Replace metadata without shadowing dedicated fields.
-            ///
-            /// # Errors
-            /// Rejects scalar attributes for dedicated metadata or title fields.
-            pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Result<Self, ReservedAttribute> {
-                self.set_metadata(metadata)?;
-                Ok(self)
-            }
-
-            /// Replace metadata without shadowing dedicated fields.
-            ///
-            /// # Errors
-            /// Rejects scalar attributes for dedicated metadata or title fields,
-            /// leaving the block unchanged.
-            pub fn set_metadata(&mut self, metadata: BlockMetadata<'a>) -> Result<(), ReservedAttribute> {
-                self.0.set_metadata(metadata)
+            /// Attach metadata without interpreting the body.
+            #[must_use]
+            pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
+                *self.metadata_mut() = metadata;
+                self
             }
 
             /// The metadata, without the title or content.
@@ -196,10 +180,10 @@ macro_rules! delimited_kind {
                 &self.0.metadata
             }
 
-            /// Remove metadata, leaving it empty.
-            #[must_use]
-            pub fn take_metadata(&mut self) -> BlockMetadata<'a> {
-                self.0.take_metadata()
+            /// Edit the metadata in place. A table resolves its local decoration
+            /// again when the guard is dropped.
+            pub fn metadata_mut(&mut self) -> MetadataMut<'_, 'a> {
+                self.0.metadata_mut()
             }
 
             /// Set the title.

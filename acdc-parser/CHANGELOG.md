@@ -68,6 +68,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `attributes()` getters. They replace `clone_metadata()` and
   `clone_attributes()`. A `set_*` method returns nothing, a `replace_*` method
   returns the previous value, and a `take_*` method moves the value out.
+- Edit metadata in place with `metadata_mut()`. `BlockMetadata` checks
+  attribute names itself: `set_attribute()`, `remove_attribute()` and
+  `set_attributes()` reject a name that has a dedicated field, such as `title`
+  or `role`, so block `with_metadata()` builders no longer fail. Sections and
+  delimited blocks return a `MetadataMut` guard, which updates the section
+  kind and table decoration when dropped. `Image` keeps a checked
+  `set_metadata()`, because only images reserve `alt`.
 - Constructors take only the required values. Add optional parts with `with_*`
   builders, such as `Author::new(first, last).with_middle_name(..)`,
   `Footnote::reference(number, location).with_id(..)` and

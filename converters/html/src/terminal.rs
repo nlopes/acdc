@@ -1496,7 +1496,7 @@ mod tests {
     }
 
     #[test]
-    fn terminal_session_style_preserves_exact_matching() -> TestResult {
+    fn terminal_session_style_preserves_exact_matching() {
         use acdc_parser::{Location, ast::ParagraphRef, edit::Paragraph};
 
         for (style, expected) in [
@@ -1506,15 +1506,12 @@ mod tests {
             ("console", false),
         ] {
             let mut block = Paragraph::new(Vec::new(), Location::default());
-            let mut metadata = block.take_metadata();
-            metadata.style = Some(style.into());
-            block.set_metadata(metadata)?;
+            block.metadata_mut().style = Some(style.into());
             assert_eq!(
                 super::is_terminal_session(ParagraphRef::from(&block).attributes()),
                 expected,
             );
         }
-        Ok(())
     }
 
     #[test]
@@ -1551,9 +1548,7 @@ mod tests {
                 assert_eq!(warnings, []);
             }
             let mut block = Paragraph::new(Vec::new(), Location::default());
-            let mut metadata = block.take_metadata();
-            metadata.attributes.set("format".into(), value);
-            block.set_metadata(metadata)?;
+            block.metadata_mut().set_attribute("format".into(), value)?;
             warnings.clear();
             assert_eq!(
                 replay_format(

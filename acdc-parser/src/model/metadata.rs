@@ -78,7 +78,7 @@ pub struct BlockMetadata<'a> {
         skip_serializing_if = "ElementAttributes::is_empty",
         serialize_with = "serialize_block_attributes"
     )]
-    pub attributes: ElementAttributes<'a>,
+    pub(crate) attributes: ElementAttributes<'a>,
     /// Explicit reference label, interpreted independently of the block body.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reftext: Option<Content<'a>>,
@@ -211,9 +211,62 @@ impl<'a> BlockMetadata<'a> {
         mut self,
         attributes: ElementAttributes<'a>,
     ) -> Result<Self, ReservedAttribute> {
+        self.set_attributes(attributes)?;
+        Ok(self)
+    }
+
+    /// Scalar attributes, excluding names that have dedicated metadata fields.
+    #[must_use]
+    pub fn attributes(&self) -> &ElementAttributes<'a> {
+        &self.attributes
+    }
+
+    /// Set a scalar attribute.
+    ///
+    /// # Errors
+    /// Rejects identity, roles, options, style, title, caption, reference text,
+    /// substitutions, attribution, and citation title, including aliases. Use the
+    /// dedicated fields instead.
+    pub fn set_attribute(
+        &mut self,
+        name: Cow<'a, str>,
+        value: AttributeValue<'a>,
+    ) -> Result<(), ReservedAttribute> {
+        check_attribute_name(&name, BLOCK_DEDICATED_ATTRIBUTES)?;
+        self.attributes.set(name, value);
+        Ok(())
+    }
+
+    /// Remove a scalar attribute.
+    ///
+    /// # Errors
+    /// Rejects the dedicated names listed by [`Self::set_attribute`].
+    pub fn remove_attribute(
+        &mut self,
+        name: &str,
+    ) -> Result<Option<AttributeValue<'a>>, ReservedAttribute> {
+        check_attribute_name(name, BLOCK_DEDICATED_ATTRIBUTES)?;
+        Ok(self.attributes.remove(name))
+    }
+
+    /// Replace scalar attributes after validating the complete map.
+    ///
+    /// # Errors
+    /// Rejects the dedicated names listed by [`Self::set_attribute`]. On error,
+    /// the metadata stays unchanged.
+    pub fn set_attributes(
+        &mut self,
+        attributes: ElementAttributes<'a>,
+    ) -> Result<(), ReservedAttribute> {
         Self::validate_attribute_map(&attributes, &[])?;
         self.attributes = attributes;
-        Ok(self)
+        Ok(())
+    }
+
+    /// Transfer scalar attributes, leaving none.
+    #[must_use]
+    pub fn take_attributes(&mut self) -> ElementAttributes<'a> {
+        std::mem::take(&mut self.attributes)
     }
 
     pub(crate) fn validate_attributes(&self, dedicated: &[&str]) -> Result<(), ReservedAttribute> {
@@ -225,18 +278,7 @@ impl<'a> BlockMetadata<'a> {
         dedicated: &[&str],
     ) -> Result<(), ReservedAttribute> {
         for (name, _) in attributes.iter() {
-            check_attribute_name(
-                name,
-                &[
-                    "style",
-                    "title",
-                    "caption",
-                    "reftext",
-                    "subs",
-                    "attribution",
-                    "citetitle",
-                ],
-            )?;
+            check_attribute_name(name, BLOCK_DEDICATED_ATTRIBUTES)?;
             check_attribute_name(name, dedicated)?;
         }
         Ok(())
@@ -431,6 +473,18 @@ impl<'a> BlockMetadata<'a> {
             && self.citetitle.is_none()
     }
 }
+
+/// Attribute names stored in dedicated block metadata fields, in addition to the
+/// identity, role, and option names that every element reserves.
+const BLOCK_DEDICATED_ATTRIBUTES: &[&str] = &[
+    "style",
+    "title",
+    "caption",
+    "reftext",
+    "subs",
+    "attribution",
+    "citetitle",
+];
 
 fn overlay_positional_slots<'a>(
     destination: &mut Vec<PositionalAttribute<'a>>,

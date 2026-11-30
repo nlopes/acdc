@@ -19,7 +19,7 @@ fn content_presence_and_caption_variants_do_not_collapse() -> Result<(), Error> 
     let mut document = Document::default();
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     paragraph.set_title(Some(Content::default()));
-    let mut metadata = paragraph.take_metadata();
+    let mut metadata = std::mem::take(paragraph.metadata_mut());
     metadata.attribution = Some(Content::default());
     metadata.citetitle = Some(Content::default());
     for (caption, expected) in [
@@ -60,7 +60,7 @@ fn content_presence_and_caption_variants_do_not_collapse() -> Result<(), Error> 
         ),
     ] {
         metadata.caption = caption;
-        paragraph.set_metadata(metadata.clone())?;
+        *paragraph.metadata_mut() = metadata.clone();
         *document.blocks_mut() = vec![Block::Paragraph(paragraph.clone())];
         let value = export((&document).into())?;
         assert_eq!(value.pointer("/blocks/0/title"), Some(&json!([])));
@@ -74,11 +74,10 @@ fn content_presence_and_caption_variants_do_not_collapse() -> Result<(), Error> 
 #[test]
 fn programmatic_literal_content_is_not_parsed_again() -> Result<(), Error> {
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = paragraph.take_metadata();
+    let metadata = paragraph.metadata_mut();
     metadata.attribution = Some(Content::new(vec![acdc_parser::edit::InlineNode::Plain(
         Plain::new("*literal* {name}", Location::default()),
     )]));
-    paragraph.set_metadata(metadata)?;
     let mut document = Document::default();
     document.blocks_mut().push(Block::Paragraph(paragraph));
     let value = export((&document).into())?;

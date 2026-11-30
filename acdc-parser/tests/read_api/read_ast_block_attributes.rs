@@ -19,13 +19,12 @@ fn header_metadata_and_document_assignments_stay_distinct() -> Result<(), Error>
     )?;
     let mut header =
         acdc_parser::edit::Header::new(Location::default()).with_title(Content::default());
-    let mut metadata = header.take_metadata();
+    let metadata = header.metadata_mut();
     metadata.reftext = Some(Content::default());
     metadata.attribution = Some(Content::default());
     metadata.citetitle = Some(Content::default());
     metadata.caption = Some(Caption::CustomContent(Content::default()));
     metadata.substitutions = Some(SubstitutionSpec::Modifiers(Vec::new()));
-    header.set_metadata(metadata)?;
     let attributes = HeaderRef::from(&header).attributes();
     inventory(attributes);
     for name in ["reftext", "attribution", "citetitle", "caption"] {
@@ -298,18 +297,17 @@ fn blocks_without_element_attributes_stay_distinct_from_empty_attributes() -> Re
 #[test]
 fn block_attributes_borrow_the_current_owner_beyond_temporary_handles() -> Result<(), Error> {
     let mut owner = Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = owner.take_metadata();
-    metadata.attributes.set("indent".into(), "2".into());
-    owner.set_metadata(metadata)?;
+    let metadata = owner.metadata_mut();
+    metadata.set_attribute("indent".into(), "2".into())?;
     let block = acdc_parser::edit::Block::Paragraph(owner);
     let attributes = { BlockRef::from(&block).attributes().ok_or("attributes")? };
     assert_eq!(attributes.get("indent"), Some(AttributeValueRef::Text("2")));
     let acdc_parser::edit::Block::Paragraph(mut owner) = block else {
         return Err("paragraph".into());
     };
-    let mut metadata = owner.take_metadata();
-    metadata.attributes.set("indent".into(), "4".into());
-    owner.set_metadata(metadata)?;
+    owner
+        .metadata_mut()
+        .set_attribute("indent".into(), "4".into())?;
     let block = acdc_parser::edit::Block::Paragraph(owner);
     assert_eq!(
         BlockRef::from(&block)

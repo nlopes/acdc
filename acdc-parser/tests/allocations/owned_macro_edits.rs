@@ -306,7 +306,7 @@ fn remaining_control_replacement_is_checked_and_atomic() -> Result<(), Error> {
             let mut node = $owner;
             let mut metadata = InlineMetadata::default();
             metadata.roles.push("role");
-            node.set_metadata(metadata);
+            *node.metadata_mut() = metadata;
             node.push_option("option");
             node.set_attribute("kept".into(), "value".into())?;
             for name in $reserved {
@@ -362,7 +362,10 @@ fn remaining_control_replacement_is_checked_and_atomic() -> Result<(), Error> {
                 ["option"]
             );
             assert_eq!(
-                node.take_metadata().roles.into_tokens().ok_or("roles")?,
+                std::mem::take(node.metadata_mut())
+                    .roles
+                    .into_tokens()
+                    .ok_or("roles")?,
                 ["role"]
             );
             assert_eq!(node.metadata(), &InlineMetadata::default());

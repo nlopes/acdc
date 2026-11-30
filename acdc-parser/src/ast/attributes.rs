@@ -28,9 +28,9 @@ use super::{
 /// use acdc_parser::{Location, ast::{AttributeValueRef, ParagraphRef}, edit::Paragraph};
 ///
 /// let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-/// let mut metadata = paragraph.take_metadata();
-/// metadata.attributes.set("width".into(), String::from("120").into());
-/// paragraph.set_metadata(metadata)?;
+/// paragraph
+///     .metadata_mut()
+///     .set_attribute("width".into(), String::from("120").into())?;
 /// let attributes = ParagraphRef::from(&paragraph).attributes();
 /// assert_eq!(attributes.get("width"), Some(AttributeValueRef::Text("120")));
 /// assert!(!attributes.contains("title"));

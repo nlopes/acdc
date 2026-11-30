@@ -36,10 +36,9 @@ fn link_attributes_keep_empty_nontext_and_quoted_values_after_owner_edits() -> R
             expected
         );
 
-        let mut metadata = link.take_metadata();
+        let metadata = link.metadata_mut();
         metadata.id = Some(ElementId::new("'explicit'", Location::default()));
         metadata.roles = vec!["'first", "second'"].into();
-        link.set_metadata(metadata);
         assert_eq!(
             link_id_attr(LinkRef::from(&link).id()),
             " id=\"'explicit'\""
@@ -48,17 +47,15 @@ fn link_attributes_keep_empty_nontext_and_quoted_values_after_owner_edits() -> R
             link_class_attr(LinkRef::from(&link).roles(), true),
             " class=\"bare 'first second'\""
         );
-        let mut metadata = link.take_metadata();
+        let metadata = link.metadata_mut();
         metadata.roles = vec!["duplicate", "duplicate"].into();
-        link.set_metadata(metadata);
         assert_eq!(
             link_class_attr(LinkRef::from(&link).roles(), false),
             " class=\"duplicate duplicate\""
         );
-        let mut metadata = link.take_metadata();
+        let metadata = link.metadata_mut();
         metadata.roles.clear();
         metadata.id = None;
-        link.set_metadata(metadata);
         assert_eq!(link_id_attr(LinkRef::from(&link).id()), "");
         assert_eq!(link_class_attr(LinkRef::from(&link).roles(), false), "");
     }
@@ -88,12 +85,12 @@ fn media_link_controls_keep_their_own_window_and_option_rules()
     ] {
         let mut image = Image::new(Source::name("sample"), Location::default());
         let mut metadata = image.take_metadata();
-        metadata.attributes.set("target".into(), "alias".into());
+        metadata.set_attribute("target".into(), "alias".into())?;
         metadata.options = vec!["nofollow", "noopener"].into();
         image.set_metadata(metadata)?;
         if let Some(window) = window {
             let mut metadata = image.take_metadata();
-            metadata.attributes.set("window".into(), window);
+            metadata.set_attribute("window".into(), window)?;
             image.set_metadata(metadata)?;
         }
         assert_eq!(
@@ -187,7 +184,7 @@ fn shared_scalar_reads_preserve_decoded_text() -> Result<(), Box<dyn std::error:
     ] {
         let mut image = Image::new(Source::name("sample"), Location::default());
         let mut metadata = image.take_metadata();
-        metadata.attributes.set("align".into(), value.into());
+        metadata.set_attribute("align".into(), value.into())?;
         image.set_metadata(metadata)?;
         assert_eq!(
             ImageRef::from(&image)

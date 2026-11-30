@@ -352,7 +352,7 @@ mod tests {
                 BlockMetadata::new()
                     .with_attributes(attributes)?
                     .with_options(options),
-            )?,
+            ),
         )
     }
 
@@ -576,7 +576,7 @@ mod tests {
         let mut attrs = ElementAttributes::default();
         attrs.insert_if_absent("poster".into(), "youtube".into());
         let video = Video::new(Source::name(""), Location::default())
-            .with_metadata(BlockMetadata::new().with_attributes(attrs)?)?;
+            .with_metadata(BlockMetadata::new().with_attributes(attrs)?);
 
         // Should return an error instead of panicking
         let result = video.try_url(false);

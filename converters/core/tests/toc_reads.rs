@@ -40,9 +40,7 @@ fn local_levels_keep_exact_text_parsing_and_document_fallback() -> Result<(), Er
     ] {
         let mut toc = seed.clone();
         if let Some(value) = local {
-            let mut metadata = toc.take_metadata();
-            metadata.attributes.insert_if_absent("levels".into(), value);
-            toc.set_metadata(metadata)?;
+            toc.metadata_mut().set_attribute("levels".into(), value)?;
         }
         let config = Config::from_attributes(Some(&toc), &context);
         assert_config(&config, &Config::resolve(Some((&toc).into()), &context));

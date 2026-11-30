@@ -26,10 +26,9 @@ fn reserved_icon_attributes_cannot_shadow_dedicated_values(
 ) -> Result<(), Error> {
     let mut icon = Icon::new(Source::name("star"), Location::default());
     icon.set_alt(Some(Content::default()));
-    let mut metadata = icon.take_metadata();
+    let metadata = icon.metadata_mut();
     metadata.id = Some(ElementId::new("id", Location::default()));
     metadata.roles.push("role");
-    icon.set_metadata(metadata);
     icon.push_option("custom");
     let before = serde_json::to_value(&icon)?;
     assert_eq!(
@@ -56,9 +55,8 @@ fn constructed_icons_keep_independent_content_and_controls() -> Result<(), Error
     assert!(IconRef::from(&icon).attributes().is_empty());
     icon.set_alt(Some(Content::default()));
     icon.set_tooltip(Some(Content::default()));
-    let mut metadata = icon.take_metadata();
+    let metadata = icon.metadata_mut();
     metadata.id = Some(ElementId::new("", Location::default()));
-    icon.set_metadata(metadata);
     icon.set_attribute("size".into(), "".into())?;
     icon.set_attribute("custom".into(), AttributeValue::Bool(false))?;
     icon.set_attribute("valueless".into(), AttributeValue::None)?;
@@ -76,7 +74,7 @@ fn constructed_icons_keep_independent_content_and_controls() -> Result<(), Error
         Some(AttributeValueRef::None)
     );
     icon.set_tooltip(None);
-    icon.set_metadata(acdc_parser::edit::InlineMetadata::default());
+    *icon.metadata_mut() = acdc_parser::edit::InlineMetadata::default();
     icon.push_option("extension");
     assert_eq!(
         icon.remove_attribute("custom")?,

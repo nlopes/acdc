@@ -257,15 +257,11 @@ fn constructed_tables_preserve_presence_and_exact_scalar_values() -> Result<(), 
     let mut block = owner.with_title(Content::new(Vec::new()));
     let text = String::from("\"literal quotes\"");
     let pointer = text.as_ptr();
-    let mut metadata = block.take_metadata();
-    metadata
-        .attributes
-        .set("frame".into(), AttributeValue::String(Cow::Owned(text)));
-    metadata.attributes.set("grid".into(), false.into());
-    metadata
-        .attributes
-        .set("stripes".into(), AttributeValue::None);
-    block.set_metadata(metadata)?;
+    let mut metadata = block.metadata_mut();
+    metadata.set_attribute("frame".into(), AttributeValue::String(Cow::Owned(text)))?;
+    metadata.set_attribute("grid".into(), false.into())?;
+    metadata.set_attribute("stripes".into(), AttributeValue::None)?;
+    drop(metadata);
     let table = TableRef::from(&block);
     assert!(table.title().is_some_and(ContentRef::is_empty));
     assert_eq!(

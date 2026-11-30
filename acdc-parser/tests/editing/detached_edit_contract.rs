@@ -203,7 +203,7 @@ fn nonidentity_edits_keep_parser_assigned_collision_ids(
     };
     let mut metadata = second.metadata().clone();
     metadata.roles.push("highlighted");
-    second.set_metadata(metadata)?;
+    *second.metadata_mut() = metadata;
     second.set_title(Some(Content::default()));
     let section = SectionRef::from(&*second);
     assert_eq!(section.id().ok_or("assigned ID")?.as_str(), "_same_2");

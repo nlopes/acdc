@@ -31,14 +31,14 @@ fn frame_preserves_document_converter_and_replay_snapshots_after_owner_edits()
             let mut original = Header::from(parsed.document().header().ok_or("expected a header")?);
             let mut header = Header::new(Location::default())
                 .with_title(Content::default())
-                .with_metadata(original.take_metadata())?;
+                .with_metadata(std::mem::take(original.metadata_mut()));
             header.set_title(original.take_title());
             document.set_header(Some(header));
             document.set_attributes(acdc_parser::DocumentAttributes::from(
                 parsed.document().attributes(),
             ));
             let mut header = document.take_header().ok_or("expected a header")?;
-            let mut metadata = header.clone().take_metadata();
+            let mut metadata = std::mem::take(header.clone().metadata_mut());
             assert_eq!(metadata.anchors.len(), 2);
             metadata.id = if explicit {
                 metadata.anchors.first().cloned()
@@ -46,7 +46,7 @@ fn frame_preserves_document_converter_and_replay_snapshots_after_owner_edits()
                 None
             };
             metadata.roles = vec!["alpha", "beta", "alpha"].into();
-            header.set_metadata(metadata)?;
+            *header.metadata_mut() = metadata;
             document.set_header(Some(header));
             let converter = Converter::new_with_variant(
                 ConverterOptions::default(),

@@ -144,16 +144,11 @@ impl<'a> Admonition<'a> {
         self.form = form;
     }
 
-    /// Replace metadata without shadowing dedicated fields.
-    ///
-    /// # Errors
-    /// Rejects scalar attributes for dedicated metadata or title fields.
-    pub fn with_metadata(
-        mut self,
-        metadata: BlockMetadata<'a>,
-    ) -> Result<Self, crate::ReservedAttribute> {
-        self.set_metadata(metadata)?;
-        Ok(self)
+    /// Attach metadata without interpreting the content.
+    #[must_use]
+    pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
+        self.metadata = metadata;
+        self
     }
 
     /// Set the title.
@@ -163,29 +158,15 @@ impl<'a> Admonition<'a> {
         self
     }
 
-    /// Replace metadata without shadowing dedicated fields.
-    ///
-    /// # Errors
-    /// Rejects conflicting scalar attributes without changing the admonition.
-    pub fn set_metadata(
-        &mut self,
-        metadata: BlockMetadata<'a>,
-    ) -> Result<(), crate::ReservedAttribute> {
-        metadata.validate_attributes(&["title"])?;
-        self.metadata = metadata;
-        Ok(())
-    }
-
     /// The metadata, without the title or content.
     #[must_use]
     pub fn metadata(&self) -> &BlockMetadata<'a> {
         &self.metadata
     }
 
-    /// Remove metadata without changing children or their substitution settings.
-    #[must_use]
-    pub fn take_metadata(&mut self) -> BlockMetadata<'a> {
-        mem::take(&mut self.metadata)
+    /// Edit the metadata in place. Document registrations are not updated.
+    pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
+        &mut self.metadata
     }
 
     /// Replace the title, including an explicitly empty value.

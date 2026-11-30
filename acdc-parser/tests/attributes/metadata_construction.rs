@@ -1,11 +1,8 @@
 //! Checked builders preserve one owner for each semantic attribute.
 
 use acdc_parser::{
-    AdmonitionVariant, ElementAttributes, Location,
-    edit::{
-        Admonition, Anchor, Audio, BlockMetadata, Content, Example, Header, Image, InlineNode,
-        Paragraph, Plain, Section, Source, Video,
-    },
+    ElementAttributes, Location,
+    edit::{Anchor, Audio, BlockMetadata, Content, Image, InlineNode, Plain, Source, Video},
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -38,7 +35,7 @@ fn metadata_builder_rejects_dedicated_names_and_aliases(
 }
 
 #[rstest::rstest]
-fn owner_builders_check_raw_metadata_even_when_dedicated_fields_are_absent(
+fn attribute_edits_reject_dedicated_names_and_leave_metadata_unchanged(
     #[values(
         "title",
         "id",
@@ -56,39 +53,25 @@ fn owner_builders_check_raw_metadata_even_when_dedicated_fields_are_absent(
     name: &str,
 ) -> Result<(), Error> {
     let mut metadata = BlockMetadata::new();
-    metadata
-        .attributes
-        .set(name.to_owned().into(), "shadow".into());
+    metadata.set_attribute("custom".into(), "kept".into())?;
     let before = metadata.clone();
-    macro_rules! rejected {
-        ($owner:expr) => {
-            assert_eq!(
-                $owner
-                    .with_metadata(metadata.clone())
-                    .err()
-                    .ok_or("reserved key accepted")?
-                    .name,
-                name
-            );
-        };
-    }
-    rejected!(Header::new(Location::default()).with_title(Content::default()));
-    rejected!(Paragraph::new(Vec::new(), Location::default()));
-    rejected!(Section::new(
-        Content::default(),
-        1,
-        Vec::new(),
-        Location::default()
-    ));
-    rejected!(Example::new(Vec::new(), Location::default()));
-    rejected!(Admonition::new(
-        AdmonitionVariant::Note,
-        Vec::new(),
-        Location::default()
-    ));
-    rejected!(Audio::new(Source::name("audio"), Location::default()));
-    rejected!(Video::new(Source::name("video"), Location::default()));
-    rejected!(Image::new(Source::name("image"), Location::default()));
+    let error = metadata
+        .set_attribute(name.to_owned().into(), "shadow".into())
+        .err()
+        .ok_or("reserved key accepted")?;
+    assert_eq!(error.name, name);
+    let error = metadata
+        .remove_attribute(name)
+        .err()
+        .ok_or("reserved key removal accepted")?;
+    assert_eq!(error.name, name);
+    let mut attributes = metadata.attributes().clone();
+    attributes.set(name.to_owned().into(), "shadow".into());
+    let error = metadata
+        .set_attributes(attributes)
+        .err()
+        .ok_or("reserved map accepted")?;
+    assert_eq!(error.name, name);
     assert_eq!(metadata, before);
     Ok(())
 }
@@ -99,7 +82,7 @@ fn image_alt_is_reserved_with_absent_empty_and_present_content(
     alt: Option<Content<'static>>,
 ) -> Result<(), Error> {
     let mut metadata = BlockMetadata::new();
-    metadata.attributes.set("alt".into(), "shadow".into());
+    metadata.set_attribute("alt".into(), "shadow".into())?;
     let mut image = Image::new(Source::name("image"), Location::default());
     image.set_alt(alt);
     let error = image
@@ -122,15 +105,15 @@ fn extensions_stay_contextual_and_typed_values_are_preserved() -> Result<(), Err
     metadata.replace_style("");
     metadata.reftext = Some(Content::default());
     let video =
-        Video::new(Source::name("video"), Location::default()).with_metadata(metadata.clone())?;
+        Video::new(Source::name("video"), Location::default()).with_metadata(metadata.clone());
     let audio =
-        Audio::new(Source::name("audio"), Location::default()).with_metadata(metadata.clone())?;
+        Audio::new(Source::name("audio"), Location::default()).with_metadata(metadata.clone());
     assert_eq!(video.metadata(), &metadata);
     assert_eq!(audio.metadata(), &metadata);
     let image =
         Image::new(Source::name("image"), Location::default()).with_metadata(metadata.clone());
     assert_eq!(image.err().ok_or("image alt accepted")?.name, "alt");
-    metadata.attributes.remove("alt");
+    metadata.remove_attribute("alt")?;
     let mut image = Image::new(Source::name("image"), Location::default());
     image.set_alt(Some(Content::default()));
     image.set_title(Some(Content::default()));

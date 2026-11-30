@@ -63,7 +63,7 @@ fn header_primary_uses_the_heading_anchor_selection() -> Result<(), Error> {
 fn prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_spans()
 -> Result<(), Error> {
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = paragraph.take_metadata();
+    let metadata = paragraph.metadata_mut();
     metadata.id = Some(Anchor::new("id", Location::default()));
     metadata.anchors =
         vec![Anchor::new("id", Location::default()).with_reftext(Some(Content::default()))];
@@ -71,7 +71,6 @@ fn prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_s
         "Selected",
         Location::default(),
     ))]));
-    paragraph.set_metadata(metadata)?;
     let mut document = Document::default();
     document.blocks_mut().push(Block::Paragraph(paragraph));
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
@@ -139,13 +138,12 @@ fn unused_primary_anchor_label_does_not_replace_effective_reference_text() -> Re
         .ok_or("numeric reference")?,
     )]);
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = paragraph.take_metadata();
+    let metadata = paragraph.metadata_mut();
     metadata.id = Some(Anchor::new("id", Location::default()).with_reftext(Some(invalid)));
     metadata.reftext = Some(Content::new(vec![InlineNode::Plain(Plain::new(
         "Selected",
         Location::default(),
     ))]));
-    paragraph.set_metadata(metadata)?;
     let mut document = Document::default();
     document.blocks_mut().push(Block::Paragraph(paragraph));
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;

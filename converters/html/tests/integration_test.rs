@@ -4455,7 +4455,7 @@ fn unresolved_table_decoration_matches_the_parsed_presentation() -> Result<(), E
                 .with_header(table.take_header())
                 .with_footer(table.take_footer())
                 .with_columns(std::mem::take(table.columns_mut()))
-                .with_metadata(table.take_metadata())?;
+                .with_metadata(std::mem::take(&mut *table.metadata_mut()));
             rebuilt.set_title(table.take_title());
             rebuilt.set_location(location);
             rebuilt.set_open_delimiter_location(open_delimiter);
@@ -4545,12 +4545,12 @@ fn checked_table_metadata_edits_reach_rendered_decoration(
             }),
         ) {
             if let Some(value) = value {
-                metadata.attributes.set(name.into(), value.into());
+                metadata.set_attribute(name.into(), value.into())?;
             } else {
-                metadata.attributes.remove(name);
+                metadata.remove_attribute(name)?;
             }
         }
-        block.set_metadata(metadata)?;
+        *block.metadata_mut() = metadata;
         for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
             let output = render_fixture_document((&document).into(), variant, true)?;
             let prefix = match variant {

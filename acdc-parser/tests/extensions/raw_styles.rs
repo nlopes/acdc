@@ -40,7 +40,7 @@ fn sketch() -> BlockStyle {
                 assert_eq!(
                     block
                         .metadata
-                        .attributes
+                        .attributes()
                         .get(name)
                         .map(ToString::to_string)
                         .as_deref(),

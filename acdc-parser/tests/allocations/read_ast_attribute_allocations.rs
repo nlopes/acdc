@@ -9,10 +9,9 @@ use stats_alloc::Region;
 
 use super::ALLOCATOR;
 
-fn block_content_and_substitution_reads_do_not_allocate() -> Result<(), Box<dyn std::error::Error>>
-{
+fn block_content_and_substitution_reads_do_not_allocate() {
     let mut paragraph = acdc_parser::edit::Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = paragraph.take_metadata();
+    let metadata = paragraph.metadata_mut();
     metadata.attribution = Some(Content::default());
     metadata.citetitle = Some(Content::default());
     metadata.reftext = Some(Content::default());
@@ -22,7 +21,6 @@ fn block_content_and_substitution_reads_do_not_allocate() -> Result<(), Box<dyn 
         String::from("+macros"),
         String::from("unknown"),
     ]));
-    paragraph.set_metadata(metadata)?;
     let region = Region::new(ALLOCATOR);
     let attributes = acdc_parser::ast::ParagraphRef::from(&paragraph).attributes();
     for (name, value) in attributes.iter() {
@@ -44,7 +42,6 @@ fn block_content_and_substitution_reads_do_not_allocate() -> Result<(), Box<dyn 
     assert_eq!(stats.allocations, 0);
     assert_eq!(stats.reallocations, 0);
     assert_eq!(stats.deallocations, 0);
-    Ok(())
 }
 
 fn direct_attribute_reads_do_not_allocate_for_owned_text_or_content()
@@ -54,9 +51,7 @@ fn direct_attribute_reads_do_not_allocate_for_owned_text_or_content()
         String::from("custom").into(),
         String::from("\"owned text\"").into(),
     )?;
-    let mut image_metadata = image.take_metadata();
-    image_metadata.roles = vec!["one", "two"].into();
-    image.set_metadata(image_metadata);
+    image.metadata_mut().roles = vec!["one", "two"].into();
     image.replace_options(vec!["first", "second"]);
     image.set_alt(Some(Content::new(vec![InlineNode::Plain(Plain::new(
         "Bird",
@@ -135,9 +130,7 @@ fn icon_reads_borrow_content_and_controls_without_allocating()
     let mut icon = Icon::new(Source::name("star"), Location::default());
     icon.set_attribute(String::from("custom").into(), String::from("owned").into())?;
     icon.set_attribute("size".into(), "2x".into())?;
-    let mut icon_metadata = icon.take_metadata();
-    icon_metadata.roles.push("red");
-    icon.set_metadata(icon_metadata);
+    icon.metadata_mut().roles.push("red");
     icon.push_option("nofollow");
     icon.set_alt(Some(Content::default()));
     icon.set_tooltip(Some(Content::default()));
@@ -169,9 +162,7 @@ fn hyperlink_reads_do_not_allocate() -> Result<(), Box<dyn std::error::Error>> {
         String::from("window").into(),
         String::from("reading").into(),
     )?;
-    let mut metadata = link.take_metadata();
-    metadata.roles.push("one");
-    link.set_metadata(metadata);
+    link.metadata_mut().roles.push("one");
     link.push_option("first");
     link.set_tooltip(Some(Content::default()));
     let mut mail =
@@ -207,9 +198,7 @@ fn hyperlink_reads_do_not_allocate() -> Result<(), Box<dyn std::error::Error>> {
 fn cross_reference_reads_do_not_allocate() -> Result<(), Box<dyn std::error::Error>> {
     let mut owner = acdc_parser::edit::CrossReference::new("target", Location::default());
     owner.set_xrefstyle(acdc_parser::XrefStyle::Short);
-    let mut metadata = owner.take_metadata();
-    metadata.roles.push("resource");
-    owner.set_metadata(metadata);
+    owner.metadata_mut().roles.push("resource");
     owner.push_option("nofollow");
     owner.set_attribute(String::from("custom").into(), String::from("owned").into())?;
     let region = Region::new(ALLOCATOR);

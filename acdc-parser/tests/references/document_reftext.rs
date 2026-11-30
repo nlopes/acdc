@@ -182,9 +182,8 @@ fn changed_header_ids_keep_the_prepared_document_label(
     );
     let mut document = Document::from(parsed.document());
     let mut header = document.take_header().ok_or("header")?;
-    header.set_metadata(
-        BlockMetadata::new().with_id(Some(Anchor::new("renamed", Location::default()))),
-    )?;
+    *header.metadata_mut() =
+        BlockMetadata::new().with_id(Some(Anchor::new("renamed", Location::default())));
     header.set_title(Some(Content::new(vec![InlineNode::Plain(Plain::new(
         "Changed",
         Location::default(),

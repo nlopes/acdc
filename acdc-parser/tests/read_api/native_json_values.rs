@@ -71,10 +71,8 @@ fn document_json_keeps_semantic_types_and_body_order(
 #[test]
 fn scalar_metadata_does_not_apply_document_toc_encoding() -> Result<(), TestError> {
     let mut metadata = BlockMetadata::default();
-    metadata
-        .attributes
-        .set("toc".into(), AttributeValue::Bool(true));
-    let attributes = serde_json::to_value(&metadata.attributes)?;
+    metadata.set_attribute("toc".into(), AttributeValue::Bool(true))?;
+    let attributes = serde_json::to_value(metadata.attributes())?;
     assert_eq!(attributes.get("toc"), Some(&json!(true)));
     assert_eq!(
         serde_json::to_value(&metadata)?.get("attributes"),
@@ -96,15 +94,16 @@ fn scalar_metadata_does_not_apply_document_toc_encoding() -> Result<(), TestErro
 #[case("subs")]
 #[case("attribution")]
 #[case("citetitle")]
-fn stale_reserved_block_attributes_cannot_be_serialized(
+fn reserved_block_attributes_cannot_shadow_their_owner(
     #[case] name: &str,
 ) -> Result<(), TestError> {
     let mut metadata = BlockMetadata::default();
-    metadata.attributes.set(name.into(), "stale".into());
-    let error = serde_json::to_value(metadata)
+    let error = metadata
+        .set_attribute(name.into(), "stale".into())
         .err()
         .ok_or("reserved scalar must not shadow its owner")?;
     assert!(error.to_string().contains(name));
+    assert!(serde_json::to_value(&metadata)?.get("attributes").is_none());
     Ok(())
 }
 

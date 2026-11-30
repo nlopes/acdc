@@ -16,6 +16,7 @@ use crate::{
 };
 
 use super::title::TitleSlot;
+use crate::edit::{DerivedFromMetadata, MetadataMut, SectionMetadataSync};
 
 /// A `SectionLevel` represents a section depth in a document.
 pub(crate) type SectionLevel = u8;
@@ -341,37 +342,11 @@ impl<'a> Section<'a> {
         }
     }
 
-    /// Replace metadata without shadowing dedicated fields.
-    ///
-    /// # Errors
-    /// Rejects scalar attributes for dedicated metadata or title fields.
-    pub fn with_metadata(
-        mut self,
-        metadata: BlockMetadata<'a>,
-    ) -> Result<Self, crate::ReservedAttribute> {
-        self.set_metadata(metadata)?;
-        Ok(self)
-    }
-
-    /// Replace metadata and classify the section from its prepared style.
-    ///
-    /// Title and role edits keep the assigned ID. Changing the selected authored
-    /// ID clears its local assignment without repairing document catalogs.
-    ///
-    /// # Errors
-    /// Rejects scalar attributes for dedicated fields, leaving the section unchanged.
-    pub fn set_metadata(
-        &mut self,
-        metadata: BlockMetadata<'a>,
-    ) -> Result<(), crate::ReservedAttribute> {
-        metadata.validate_attributes(&["title"])?;
-        if Self::explicit_id(&self.metadata) != Self::explicit_id(&metadata) {
-            self.id = None;
-            self.id_generated = false;
-        }
-        self.kind = SectionKind::from_style(metadata.style.as_deref());
-        self.metadata = metadata;
-        Ok(())
+    /// Attach metadata and classify the section from its prepared style.
+    #[must_use]
+    pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
+        *self.metadata_mut() = metadata;
+        self
     }
 
     /// The metadata, without the title or content.
@@ -380,17 +355,23 @@ impl<'a> Section<'a> {
         &self.metadata
     }
 
-    /// Remove metadata, clearing an authored ID assignment and the special style.
+    /// Edit the metadata in place. When the guard is dropped, the section is
+    /// classified again from its style.
     ///
-    /// An assigned generated ID is retained. Document catalogs are unchanged.
-    #[must_use]
-    pub fn take_metadata(&mut self) -> BlockMetadata<'a> {
-        if Self::explicit_id(&self.metadata).is_some() {
-            self.id = None;
-            self.id_generated = false;
-        }
-        self.kind = SectionKind::Normal;
-        std::mem::take(&mut self.metadata)
+    /// Title and role edits keep the assigned ID. Changing or removing the
+    /// selected authored ID clears its local assignment; an assigned generated
+    /// ID is kept. Document catalogs are not repaired.
+    pub fn metadata_mut(&mut self) -> MetadataMut<'_, 'a> {
+        let previous_id = Self::explicit_id(&self.metadata).cloned();
+        MetadataMut::new(
+            &mut self.metadata,
+            DerivedFromMetadata::Section(SectionMetadataSync {
+                kind: &mut self.kind,
+                id: &mut self.id,
+                id_generated: &mut self.id_generated,
+                previous_id,
+            }),
+        )
     }
 
     /// Replace prepared title content without changing an assigned ID or catalogs.

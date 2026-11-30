@@ -159,9 +159,7 @@ fn xref_updates_have_one_owner_and_keep_reference_policy() -> Result<(), Error> 
             name
         );
     }
-    let mut metadata = owner.take_metadata();
-    metadata.roles.push("resource");
-    owner.set_metadata(metadata);
+    owner.metadata_mut().roles.push("resource");
     owner.push_option("nofollow");
     owner.set_attribute("title".into(), "".into())?;
     owner.set_attribute("reftext".into(), "extension".into())?;

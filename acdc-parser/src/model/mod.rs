@@ -43,7 +43,9 @@ pub use attributes::{
 };
 pub use caption::{Caption, CaptionKind};
 pub use content::Content;
-pub(crate) use delimited::{Delimited, compound_block, inline_body_block, verbatim_block};
+pub(crate) use delimited::{
+    Delimited, DelimitedBody, compound_block, inline_body_block, verbatim_block,
+};
 pub use delimited::{
     DelimitedComment, Example, Listing, Literal, Open, Passthrough, Quote, Sidebar, StemBlock,
     Table, Verse,
@@ -308,16 +310,11 @@ impl<'a> Header<'a> {
         self
     }
 
-    /// Replace metadata without shadowing dedicated fields.
-    ///
-    /// # Errors
-    /// Rejects scalar attributes for dedicated metadata or title fields.
-    pub fn with_metadata(
-        mut self,
-        metadata: BlockMetadata<'a>,
-    ) -> Result<Self, crate::ReservedAttribute> {
-        self.set_metadata(metadata)?;
-        Ok(self)
+    /// Attach metadata without interpreting the content.
+    #[must_use]
+    pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
+        self.metadata = metadata;
+        self
     }
 
     /// Set the subtitle.
@@ -333,18 +330,6 @@ impl<'a> Header<'a> {
         self.authors = authors;
         self
     }
-    /// Replace metadata without shadowing the header title or common metadata.
-    ///
-    /// # Errors
-    /// Rejects scalar attributes for dedicated fields, leaving the header unchanged.
-    pub fn set_metadata(
-        &mut self,
-        metadata: BlockMetadata<'a>,
-    ) -> Result<(), crate::ReservedAttribute> {
-        metadata.validate_attributes(&["title"])?;
-        self.metadata = metadata;
-        Ok(())
-    }
 
     /// The metadata, without the title or content.
     #[must_use]
@@ -352,10 +337,9 @@ impl<'a> Header<'a> {
         &self.metadata
     }
 
-    /// Remove metadata without changing title, subtitle, or authors.
-    #[must_use]
-    pub fn take_metadata(&mut self) -> BlockMetadata<'a> {
-        std::mem::take(&mut self.metadata)
+    /// Edit the metadata in place. Document registrations are not updated.
+    pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
+        &mut self.metadata
     }
 
     /// Replace the title, including an explicitly empty value.
@@ -1038,16 +1022,11 @@ impl<'a> Paragraph<'a> {
         self.source_text
     }
 
-    /// Replace metadata without shadowing dedicated fields.
-    ///
-    /// # Errors
-    /// Rejects scalar attributes for dedicated metadata or title fields.
-    pub fn with_metadata(
-        mut self,
-        metadata: BlockMetadata<'a>,
-    ) -> Result<Self, crate::ReservedAttribute> {
-        self.set_metadata(metadata)?;
-        Ok(self)
+    /// Attach metadata without interpreting the content.
+    #[must_use]
+    pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
+        self.metadata = metadata;
+        self
     }
 
     /// Set the title.
@@ -1056,18 +1035,6 @@ impl<'a> Paragraph<'a> {
         self.set_title(Some(title.into()));
         self
     }
-    /// Replace metadata without shadowing the title or common metadata fields.
-    ///
-    /// # Errors
-    /// Rejects scalar attributes for dedicated fields, leaving the paragraph unchanged.
-    pub fn set_metadata(
-        &mut self,
-        metadata: BlockMetadata<'a>,
-    ) -> Result<(), crate::ReservedAttribute> {
-        metadata.validate_attributes(&["title"])?;
-        self.metadata = metadata;
-        Ok(())
-    }
 
     /// The metadata, without the title or content.
     #[must_use]
@@ -1075,10 +1042,9 @@ impl<'a> Paragraph<'a> {
         &self.metadata
     }
 
-    /// Remove metadata without changing content or its source snapshot.
-    #[must_use]
-    pub fn take_metadata(&mut self) -> BlockMetadata<'a> {
-        std::mem::take(&mut self.metadata)
+    /// Edit the metadata in place. Document registrations are not updated.
+    pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
+        &mut self.metadata
     }
 
     /// Replace the title, including an explicitly empty value.

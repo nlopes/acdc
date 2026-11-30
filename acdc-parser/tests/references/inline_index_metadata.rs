@@ -79,9 +79,7 @@ fn index_control_edits_cannot_shadow_labels_or_metadata() -> Result<(), Error> {
         assert!(owner.remove_attribute(name).is_err(), "{name}");
     }
     owner.set_attribute("custom".into(), "".into())?;
-    let mut metadata = owner.take_metadata();
-    metadata.roles.push("entry");
-    owner.set_metadata(metadata);
+    owner.metadata_mut().roles.push("entry");
     owner.push_option("retained");
     let node = IndexTermRef::from(&owner);
     assert_eq!(

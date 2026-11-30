@@ -23,25 +23,18 @@ fn ranges_keep_absent_empty_nontext_and_quoted_values() -> Result<(), Box<dyn st
         ),
     ] {
         let mut audio = Audio::new(Source::name("clip,audio.ogg?x=1#part"), Location::default());
-        let mut metadata = audio.take_metadata();
-        metadata
-            .attributes
-            .insert_if_absent("start".into(), AttributeValue::Bool(true));
-        metadata
-            .attributes
-            .insert_if_absent("end".into(), AttributeValue::None);
-        audio.set_metadata(metadata)?;
+        let metadata = audio.metadata_mut();
+        metadata.set_attribute("start".into(), AttributeValue::Bool(true))?;
+        metadata.set_attribute("end".into(), AttributeValue::None)?;
         for (key, value) in [("start", start), ("end", end)] {
             if let Some(value) = value {
-                let mut metadata = audio.take_metadata();
-                metadata.attributes.set(key.into(), value.into());
-                audio.set_metadata(metadata)?;
+                metadata.set_attribute(key.into(), value.into())?;
             }
         }
         assert_eq!(
             with_time_range(
                 &AudioRef::from(&audio).source().to_string(),
-                &audio.metadata().attributes
+                audio.metadata().attributes()
             ),
             expected
         );
@@ -53,9 +46,9 @@ fn ranges_keep_absent_empty_nontext_and_quoted_values() -> Result<(), Box<dyn st
             expected
         );
         let mut video = Video::new(Source::name("clip,audio.ogg?x=1#part"), Location::default());
-        let mut metadata = video.take_metadata();
-        metadata.attributes = audio.take_metadata().attributes;
-        video.set_metadata(metadata)?;
+        video
+            .metadata_mut()
+            .set_attributes(audio.metadata_mut().take_attributes())?;
         assert_eq!(video.try_url(false)?, expected);
         assert_eq!(video.try_url(true)?, expected);
         assert_eq!(VideoRef::from(&video).try_url(false)?, expected);

@@ -1233,7 +1233,7 @@ mod tests {
 
         let block = Block::DelimitedListing(
             Listing::new(create_test_inlines("code here"), Location::default())
-                .with_metadata(metadata)?,
+                .with_metadata(metadata),
         );
 
         let output = Vec::new();
@@ -1271,7 +1271,7 @@ mod tests {
 
         let block = Block::DelimitedLiteral(
             Literal::new(create_test_inlines("literal text"), Location::default())
-                .with_metadata(metadata)?,
+                .with_metadata(metadata),
         );
 
         let output = Vec::new();
@@ -1437,7 +1437,7 @@ mod tests {
 
         let block = Block::DelimitedListing(
             Listing::new(create_test_inlines("code here"), Location::default())
-                .with_metadata(metadata)?,
+                .with_metadata(metadata),
         );
 
         let output = Vec::new();
@@ -1470,7 +1470,7 @@ mod tests {
             .with_roles(vec!["special"]);
 
         let block = Block::DelimitedExample(
-            Example::new(vec![], Location::default()).with_metadata(metadata)?,
+            Example::new(vec![], Location::default()).with_metadata(metadata),
         );
 
         let output = Vec::new();
@@ -1503,7 +1503,7 @@ mod tests {
             .with_roles(vec!["highlight"]);
 
         let block =
-            Block::DelimitedQuote(Quote::new(vec![], Location::default()).with_metadata(metadata)?);
+            Block::DelimitedQuote(Quote::new(vec![], Location::default()).with_metadata(metadata));
 
         let output = Vec::new();
         let converter = create_test_converter();
@@ -1535,7 +1535,7 @@ mod tests {
             .with_roles(vec!["sidebar-role"]);
 
         let block = Block::DelimitedSidebar(
-            Sidebar::new(vec![], Location::default()).with_metadata(metadata)?,
+            Sidebar::new(vec![], Location::default()).with_metadata(metadata),
         );
 
         let output = Vec::new();
@@ -1568,7 +1568,7 @@ mod tests {
             .with_roles(vec!["open-role"]);
 
         let block =
-            Block::DelimitedOpen(Open::new(vec![], Location::default()).with_metadata(metadata)?);
+            Block::DelimitedOpen(Open::new(vec![], Location::default()).with_metadata(metadata));
 
         let output = Vec::new();
         let converter = create_test_converter();
@@ -1602,7 +1602,7 @@ mod tests {
 
         let block = Block::DelimitedExample(
             Example::new(vec![], Location::default())
-                .with_metadata(metadata)?
+                .with_metadata(metadata)
                 .with_title(title),
         );
 
@@ -1650,7 +1650,7 @@ mod tests {
 
         let block = Block::DelimitedExample(
             Example::new(vec![], Location::default())
-                .with_metadata(metadata)?
+                .with_metadata(metadata)
                 .with_title(title),
         );
 
@@ -1680,7 +1680,7 @@ mod tests {
         let metadata = BlockMetadata::new().with_options(vec!["collapsible"]);
 
         let block = Block::DelimitedExample(
-            Example::new(vec![], Location::default()).with_metadata(metadata)?,
+            Example::new(vec![], Location::default()).with_metadata(metadata),
         );
 
         let output = Vec::new();
@@ -1713,8 +1713,7 @@ mod tests {
         metadata.anchors = vec![Anchor::new("anchor-fallback", Location::default())];
 
         let block = Block::DelimitedListing(
-            Listing::new(create_test_inlines("code"), Location::default())
-                .with_metadata(metadata)?,
+            Listing::new(create_test_inlines("code"), Location::default()).with_metadata(metadata),
         );
 
         let output = Vec::new();

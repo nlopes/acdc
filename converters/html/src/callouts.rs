@@ -142,11 +142,10 @@ mod tests {
             (Some(AttributeValue::from("?")), "value # "),
         ] {
             let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-            let mut metadata = paragraph.take_metadata();
+            let metadata = paragraph.metadata_mut();
             if let Some(prefix) = prefix {
-                metadata.attributes.set("line-comment".into(), prefix);
+                metadata.set_attribute("line-comment".into(), prefix)?;
             }
-            paragraph.set_metadata(metadata)?;
             let attributes = Some(ParagraphRef::from(&paragraph).attributes());
             let refs = inlines.iter().map(InlineRef::from).collect::<Vec<_>>();
             let edits = strip_guards(&refs, attributes, true);

@@ -113,11 +113,11 @@ fn local_values_mask_defaults_without_changing_their_meaning(
     ] {
         let mut block = empty_table();
         if let Some(local) = local {
-            let mut metadata = block.take_metadata();
+            let mut metadata = block.metadata_mut();
             for name in ["frame", "grid", "stripes"] {
-                metadata.attributes.set(name.into(), local.clone());
+                metadata.set_attribute(name.into(), local.clone())?;
             }
-            block.set_metadata(metadata)?;
+            drop(metadata);
         }
         assert_eq!(
             decoration(resolve(
@@ -236,11 +236,11 @@ fn local_values_mask_lookup_defaults_without_requesting_them() -> Result<(), Err
         AttributeValue::from(""),
     ] {
         let mut block = empty_table();
-        let mut metadata = block.take_metadata();
+        let mut metadata = block.metadata_mut();
         for name in ["frame", "grid", "stripes"] {
-            metadata.attributes.set(name.into(), value.clone());
+            metadata.set_attribute(name.into(), value.clone())?;
         }
-        block.set_metadata(metadata)?;
+        drop(metadata);
         let mut requested = Vec::new();
         let resolved =
             TablePresentation::resolve_with(Some(TableRef::from(&block).attributes()), |name| {

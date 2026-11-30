@@ -223,9 +223,7 @@ fn uncaptioned_library_listing_forms_are_supported() -> Result<(), Error> {
             Block::DelimitedListing(listing)
         } else {
             let mut paragraph = acdc_parser::edit::Paragraph::new(content, Location::default());
-            let mut metadata = paragraph.take_metadata();
-            metadata.replace_style("source");
-            paragraph.set_metadata(metadata)?;
+            paragraph.metadata_mut().replace_style("source");
             Block::Paragraph(paragraph)
         };
         let mut document = Document::default();

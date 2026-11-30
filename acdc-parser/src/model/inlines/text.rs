@@ -360,6 +360,12 @@ impl<'a> Raw<'a> {
         self.metadata.as_deref()
     }
 
+    /// Edit retained identity and roles in place. Absent metadata returns `None`;
+    /// add it with [`Self::set_metadata`].
+    pub fn metadata_mut(&mut self) -> Option<&mut crate::InlineMetadata<'a>> {
+        self.metadata.as_deref_mut()
+    }
+
     /// Transfer identity and roles, leaving metadata absent.
     pub fn take_metadata(&mut self) -> Option<crate::InlineMetadata<'a>> {
         self.metadata.take().map(|metadata| *metadata)

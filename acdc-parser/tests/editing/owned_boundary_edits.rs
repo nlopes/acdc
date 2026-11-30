@@ -22,8 +22,8 @@ macro_rules! metadata_contract {
                 let Block::$owner(owner) = &mut block else {
                     return Err("kind".into());
                 };
-                let metadata = owner.take_metadata();
-                owner.set_metadata(metadata)?;
+                let metadata = std::mem::take(owner.metadata_mut());
+                *owner.metadata_mut() = metadata;
                 for name in [
                     "title",
                     "id",
@@ -39,9 +39,12 @@ macro_rules! metadata_contract {
                     "citetitle",
                 ] {
                     let expected = owner.clone();
-                    let mut invalid = owner.metadata().clone();
-                    invalid.attributes.set(name.into(), "shadow".into());
-                    assert!(owner.set_metadata(invalid).is_err(), "{name}");
+                    assert!(
+                        owner
+                            .metadata_mut()
+                            .set_attribute(name.into(), "shadow".into())
+                            .is_err(), "{name}"
+                    );
                     assert_eq!(*owner, expected, "{name}");
                 }
                 assert_eq!(block, original);
@@ -53,15 +56,14 @@ macro_rules! metadata_contract {
             #[test]
             fn metadata_transfers_keep_owned_values_after_the_owner_is_dropped() -> Result<(), Error> {
                 let mut original = $new;
-                let mut metadata = original.take_metadata();
+                let metadata = original.metadata_mut();
                 let value = String::from("unchanged allocation");
                 let pointer = value.as_ptr();
-                metadata.attributes.set("custom".into(), value.into());
-                original.set_metadata(metadata)?;
-                let metadata = original.take_metadata();
+                metadata.set_attribute("custom".into(), value.into())?;
+                let metadata = std::mem::take(original.metadata_mut());
                 drop(original);
                 let mut rebuilt = $new;
-                rebuilt.set_metadata(metadata)?;
+                *rebuilt.metadata_mut() = metadata;
                 let read = Block::$owner(rebuilt);
                 let attributes = BlockRef::from(&read).attributes().ok_or("attributes")?;
                 let Some(acdc_parser::ast::AttributeValueRef::Text(value)) = attributes.get("custom")

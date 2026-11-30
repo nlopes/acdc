@@ -1186,8 +1186,7 @@ mod tests {
                 .unwrap();
             let paragraph =
                 acdc_parser::edit::Paragraph::new(Vec::new(), acdc_parser::Location::default())
-                    .with_metadata(metadata)
-                    .unwrap();
+                    .with_metadata(metadata);
             let attributes = acdc_parser::ast::ParagraphRef::from(&paragraph).attributes();
             assert!(super::source_interpreter(attributes).is_err());
         }

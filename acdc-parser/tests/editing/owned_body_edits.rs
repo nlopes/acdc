@@ -34,9 +34,9 @@ macro_rules! transfer_parts {
     ($block:expr, |$owner:ident| $body:block) => {{
         let mut $owner = $block;
         $body
-        let metadata = $owner.take_metadata();
+        let metadata = std::mem::take(&mut *$owner.metadata_mut());
         let title = $owner.take_title();
-        $owner.set_metadata(metadata)?;
+        *$owner.metadata_mut() = metadata;
         $owner.set_title(title);
         $owner
     }};
@@ -208,16 +208,14 @@ fn transferred_body_parts_outlive_the_old_owner(
         let Block::DelimitedExample(mut local) = owned_block(&parsed)? else {
             return Err("example".into());
         };
-        let result = (
-            std::mem::take(local.blocks_mut()),
-            local.take_metadata(),
-            local.take_title(),
-        );
+        let body = std::mem::take(local.blocks_mut());
+        let metadata = std::mem::take(&mut *local.metadata_mut());
+        let title = local.take_title();
         drop(local);
-        result
+        (body, metadata, title)
     };
     let mut rebuilt = Example::new(body, Location::from(ExampleRef::from(&expected).location()));
-    rebuilt.set_metadata(metadata)?;
+    *rebuilt.metadata_mut() = metadata;
     rebuilt.set_title(title);
     assert_eq!(
         serde_json::to_value(&rebuilt)?,
@@ -247,20 +245,23 @@ fn table_body_replacement_and_metadata_removal_refresh_source_position_defaults(
         return Err("second table".into());
     };
     let mut metadata = first.metadata().clone();
-    metadata.attributes.set("frame".into(), "none".into());
+    metadata.set_attribute("frame".into(), "none".into())?;
     // A table body carries the defaults of its source position, so the
     // second table's body takes the first table's metadata.
     let mut first = second;
-    first.set_metadata(metadata)?;
+    *first.metadata_mut() = metadata;
     assert_eq!(table_frame(&first)?, TableFrame::None);
-    let metadata = first.take_metadata();
+    let metadata = std::mem::take(&mut *first.metadata_mut());
     assert_eq!(table_frame(&first)?, TableFrame::Ends);
-    first.set_metadata(metadata)?;
+    *first.metadata_mut() = metadata;
     assert_eq!(table_frame(&first)?, TableFrame::None);
     let before = first.clone();
-    let mut invalid = first.metadata().clone();
-    invalid.attributes.set("title".into(), "shadow".into());
-    assert!(first.set_metadata(invalid).is_err());
+    assert!(
+        first
+            .metadata_mut()
+            .set_attribute("title".into(), "shadow".into())
+            .is_err()
+    );
     assert_eq!(first, before);
     assert_eq!(table_frame(&first)?, TableFrame::None);
     Ok(())
@@ -286,12 +287,12 @@ fn simple_and_compound_admonitions_keep_form_and_empty_title_on_round_trip(
             .simple_paragraph()
             .is_some();
         let blocks = std::mem::take(admonition.blocks_mut());
-        let metadata = admonition.take_metadata();
+        let metadata = std::mem::take(admonition.metadata_mut());
         let title = admonition.take_title();
         assert_eq!(AdmonitionRef::from(&admonition).blocks().count(), 0);
         assert!(AdmonitionRef::from(&admonition).title().is_none());
         *admonition.blocks_mut() = blocks;
-        admonition.set_metadata(metadata)?;
+        *admonition.metadata_mut() = metadata;
         admonition.set_title(title);
         assert_eq!(serde_json::to_value(&admonition)?, before);
         assert_eq!(
@@ -351,14 +352,18 @@ fn admonition_owned_children_preserve_lifetimes_and_metadata_failures_are_atomic
         "citetitle",
     ] {
         let before = rebuilt.clone();
-        let mut invalid = rebuilt.metadata().clone();
-        invalid.attributes.set(name.into(), "shadow".into());
-        assert!(rebuilt.set_metadata(invalid).is_err(), "{name}");
+        assert!(
+            rebuilt
+                .metadata_mut()
+                .set_attribute(name.into(), "shadow".into())
+                .is_err(),
+            "{name}"
+        );
         assert_eq!(rebuilt, before, "{name}");
     }
     let mut metadata = BlockMetadata::new();
-    metadata.attributes.set("alt".into(), "extension".into());
-    rebuilt.set_metadata(metadata)?;
+    metadata.set_attribute("alt".into(), "extension".into())?;
+    *rebuilt.metadata_mut() = metadata;
     assert!(AdmonitionRef::from(&rebuilt).attributes().contains("alt"));
     Ok(())
 }

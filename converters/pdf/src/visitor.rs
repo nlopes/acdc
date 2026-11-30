@@ -32,13 +32,11 @@ fn poster_image<'a>(
 ) -> Result<Image<'a>, Error> {
     let location = acdc_parser::Location::from(video.location());
     let mut video = Video::from(video);
-    let mut metadata = video.take_metadata();
+    let mut metadata = std::mem::take(video.metadata_mut());
     metadata.caption = Some(Caption::Unnumbered);
     // Video alt is an extension value, not parsed image alternative content.
-    metadata.attributes.remove("alt");
-    metadata
-        .attributes
-        .set("link".into(), target.to_owned().into());
+    metadata.remove_attribute("alt")?;
+    metadata.set_attribute("link".into(), target.to_owned().into())?;
     let mut image =
         Image::new(Source::from_str_borrowed(poster)?, location).with_metadata(metadata)?;
     image.set_title(video.take_title());
@@ -852,7 +850,7 @@ mod poster_tests {
         metadata.options.push("loop");
         let video = Video::new(Source::name("clip"), Location::default())
             .with_title(Content::new(Vec::new()))
-            .with_metadata(metadata)?;
+            .with_metadata(metadata);
         let before = video.clone();
         let image = poster_image(VideoRef::from(&video), "poster.svg", "clip.mp4#t=2")?;
         assert_eq!(video, before);
@@ -864,19 +862,19 @@ mod poster_tests {
         assert_eq!(image_metadata.options, video_metadata.options);
         assert_eq!(image_metadata.caption, Some(Caption::Unnumbered));
         assert_eq!(
-            image_metadata.attributes.get_string("link").as_deref(),
+            image_metadata.attributes().get_string("link").as_deref(),
             Some("clip.mp4#t=2")
         );
         assert_eq!(
-            image_metadata.attributes.get_string("width").as_deref(),
+            image_metadata.attributes().get_string("width").as_deref(),
             Some("120")
         );
         assert_eq!(
-            image_metadata.attributes.get_string("custom").as_deref(),
+            image_metadata.attributes().get_string("custom").as_deref(),
             Some("")
         );
         assert!(ImageRef::from(&image).alt().is_none());
-        assert!(!image_metadata.attributes.contains_key("alt"));
+        assert!(!image_metadata.attributes().contains_key("alt"));
         Ok(())
     }
 
@@ -884,11 +882,10 @@ mod poster_tests {
     fn poster_input_rejects_conflicting_caller_metadata() -> Result<(), Box<dyn std::error::Error>>
     {
         let mut video = Video::new(Source::name("clip"), Location::default());
-        let mut metadata = video.metadata().clone();
-        metadata.attributes.set("roles".into(), "shadow".into());
         let before = video.clone();
         let error = video
-            .set_metadata(metadata)
+            .metadata_mut()
+            .set_attribute("roles".into(), "shadow".into())
             .map_err(Error::from)
             .err()
             .ok_or("invalid metadata accepted")?;

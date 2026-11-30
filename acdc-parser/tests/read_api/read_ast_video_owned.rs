@@ -23,7 +23,7 @@ fn video_copies_keep_empty_values_extensions_and_unresolved_metadata() -> Result
     metadata.caption = Some(Caption::CustomContent(Content::default()));
     let video = Video::new(Source::name("clip"), Location::default())
         .with_title(Content::new(Vec::new()))
-        .with_metadata(metadata)?;
+        .with_metadata(metadata);
     let mut copy = Video::from(VideoRef::from(&video));
     assert_eq!(copy, video);
     assert!(VideoRef::from(&copy).title().is_some());
@@ -32,16 +32,15 @@ fn video_copies_keep_empty_values_extensions_and_unresolved_metadata() -> Result
             .title()
             .is_some_and(acdc_parser::ast::ContentRef::is_empty)
     );
-    let mut copy_metadata = copy.take_metadata();
+    let copy_metadata = copy.metadata_mut();
     copy_metadata.id = None;
     copy_metadata.anchors.clear();
-    copy_metadata.attributes.remove("alt");
+    copy_metadata.remove_attribute("alt")?;
     copy_metadata.caption = None;
-    copy.set_metadata(copy_metadata)?;
     let metadata = video.metadata();
     assert!(metadata.id.is_some());
     assert_eq!(metadata.anchors.len(), 1);
-    assert!(metadata.attributes.contains_key("alt"));
+    assert!(metadata.attributes().contains_key("alt"));
     assert!(metadata.caption.is_some());
     let absent = Video::new(Source::name("untitled"), Location::default());
     assert!(Video::from(VideoRef::from(&absent)).take_title().is_none());

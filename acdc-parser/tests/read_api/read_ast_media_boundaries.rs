@@ -297,19 +297,18 @@ fn constructed_owners_preserve_empty_content_and_scalar_controls() -> Result<(),
         Location::default(),
     );
     audio.set_title(Some(Content::default()));
-    let mut metadata = audio.take_metadata();
+    let metadata = audio.metadata_mut();
     metadata.caption = Some(Caption::CustomContent(Content::default()));
-    metadata.attributes.set("custom".into(), false.into());
-    metadata
-        .attributes
-        .set("title".into(), "stale title".into());
+    metadata.set_attribute("custom".into(), false.into())?;
+    assert!(
+        metadata
+            .set_attribute("title".into(), "stale title".into())
+            .is_err()
+    );
     metadata.id = Some(Anchor::new("primary", Location::default()));
     metadata
         .anchors
         .push(Anchor::new("alias", Location::default()));
-    assert!(audio.set_metadata(metadata.clone()).is_err());
-    metadata.attributes.remove("title");
-    audio.set_metadata(metadata)?;
     let read = AudioRef::from(&audio);
     assert_eq!(
         read.source().kind(),

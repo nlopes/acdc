@@ -3369,9 +3369,7 @@ mod tests {
         );
         let mut styled_paragraph = Paragraph::new(Vec::new(), Location::default());
         styled_paragraph.set_title(Some(title("Built source paragraph")));
-        let mut metadata = styled_paragraph.take_metadata();
-        metadata.replace_style("source");
-        styled_paragraph.set_metadata(metadata)?;
+        styled_paragraph.metadata_mut().replace_style("source");
 
         let mut document = Document::default();
         document.set_attributes(
@@ -3416,7 +3414,7 @@ mod tests {
         };
         // Keep the parsed table body but drop the parsed block's metadata, title and spans.
         let mut caller_built = parsed_table.clone();
-        caller_built.set_metadata(BlockMetadata::default())?;
+        *caller_built.metadata_mut() = BlockMetadata::default();
         caller_built.set_title(Some(title("Caller-built table")));
         caller_built.set_location(Location::default());
         caller_built.set_open_delimiter_location(None);

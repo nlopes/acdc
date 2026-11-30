@@ -119,18 +119,15 @@ fn nested_callers_read_typed_and_generic_content_consistently(
 fn scalar_values_and_owned_names_are_read_without_cloning_or_stripping_quotes() -> Result<(), Error>
 {
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = paragraph.take_metadata();
+    let metadata = paragraph.metadata_mut();
     let name = String::from("custom");
     let name_pointer = name.as_ptr();
     let text = String::from("\"literal quotes\"");
     let text_pointer = text.as_ptr();
-    metadata
-        .attributes
-        .set(Cow::Owned(name), AttributeValue::String(Cow::Owned(text)));
-    metadata.attributes.set("empty".into(), "".into());
-    metadata.attributes.set("false".into(), false.into());
-    metadata.attributes.set("none".into(), AttributeValue::None);
-    paragraph.set_metadata(metadata)?;
+    metadata.set_attribute(Cow::Owned(name), AttributeValue::String(Cow::Owned(text)))?;
+    metadata.set_attribute("empty".into(), "".into())?;
+    metadata.set_attribute("false".into(), false.into())?;
+    metadata.set_attribute("none".into(), AttributeValue::None)?;
     let attributes = ParagraphRef::from(&paragraph).attributes();
     assert_inventory(attributes);
     let Some(AttributeValueRef::Text(text)) = attributes.get(&String::from("custom")) else {
@@ -159,9 +156,7 @@ fn image_fields_keep_absent_empty_and_contextual_names_distinct() -> Result<(), 
     let mut inline = InlineImage::new(Source::name("bird"), Location::default());
     assert!(InlineImageRef::from(&inline).attributes().is_empty());
     inline.set_tooltip(Some(Content::default()));
-    let mut inline_metadata = inline.take_metadata();
-    inline_metadata.id = Some(ElementId::new("", Location::default()));
-    inline.set_metadata(inline_metadata);
+    inline.metadata_mut().id = Some(ElementId::new("", Location::default()));
     inline.set_attribute("tooltip".into(), "extension".into())?;
     inline.set_attribute("style".into(), "".into())?;
     inline.set_attribute("source".into(), "another extension".into())?;
@@ -203,9 +198,7 @@ fn handles_and_iterators_support_shared_reads_after_temporary_handles() {
     handle::<AttributeValueRef<'_>>();
     handle::<TokensRef<'_>>();
     let mut image = InlineImage::new(Source::name("bird"), Location::default());
-    let mut image_metadata = image.take_metadata();
-    image_metadata.roles = vec!["one", "two"].into();
-    image.set_metadata(image_metadata);
+    image.metadata_mut().roles = vec!["one", "two"].into();
     let entries = iterator(InlineImageRef::from(&image).attributes().iter());
     let tokens = iterator(InlineImageRef::from(&image).roles().iter());
     std::thread::scope(|scope| {

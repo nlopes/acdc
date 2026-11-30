@@ -244,24 +244,25 @@ mod tests {
                 (Some(AttributeValue::from("")), None, true),
             ] {
                 let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-                let mut metadata = paragraph.take_metadata();
+                let metadata = paragraph.metadata_mut();
                 metadata.style = style.map(Into::into);
-                metadata.attributes.set("style".into(), "source".into());
+                assert!(
+                    metadata
+                        .set_attribute("style".into(), "source".into())
+                        .is_err()
+                );
                 let fallback = matches!(
                     local,
                     None | Some(AttributeValue::None | AttributeValue::Bool(_))
                 );
                 if let Some(local) = local {
-                    metadata.attributes.set("indent".into(), local);
+                    metadata.set_attribute("indent".into(), local)?;
                 }
                 let expected = if fallback && style == Some("source") {
                     Some(4)
                 } else {
                     expected
                 };
-                assert!(paragraph.set_metadata(metadata.clone()).is_err());
-                metadata.attributes.remove("style");
-                paragraph.set_metadata(metadata)?;
                 let mut warnings = Vec::new();
                 assert_eq!(
                     resolve(

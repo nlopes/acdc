@@ -10,17 +10,13 @@ use acdc_parser::{
 
 type Error = Box<dyn std::error::Error>;
 
-fn resolve(metadata: &BlockMetadata<'_>, source: &str) -> Result<SourceLineOptions, Error> {
+fn resolve(metadata: &BlockMetadata<'_>, source: &str) -> SourceLineOptions {
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let mut prepared = metadata.clone();
-    if prepared.attributes.remove("style").is_some() {
-        assert!(paragraph.set_metadata(metadata.clone()).is_err());
-    }
-    paragraph.set_metadata(prepared)?;
+    *paragraph.metadata_mut() = metadata.clone();
     let options =
         SourceLineOptions::from_attributes(ParagraphRef::from(&paragraph).attributes(), source);
     assert_eq!(options, SourceLineOptions::resolve(metadata, source));
-    Ok(options)
+    options
 }
 
 #[test]
@@ -35,13 +31,15 @@ fn source_line_controls_require_the_exact_source_style() -> Result<(), Error> {
     ] {
         let mut metadata = BlockMetadata::default();
         metadata.style = style.map(Into::into);
-        metadata.attributes.set("style".into(), "source".into());
-        metadata
-            .attributes
-            .set("linenums".into(), AttributeValue::None);
-        metadata.attributes.set("start".into(), "10".into());
-        metadata.attributes.set("highlight".into(), "10;12".into());
-        let options = resolve(&metadata, "one\ntwo\nthree\n")?;
+        assert!(
+            metadata
+                .set_attribute("style".into(), "source".into())
+                .is_err()
+        );
+        metadata.set_attribute("linenums".into(), AttributeValue::None)?;
+        metadata.set_attribute("start".into(), "10".into())?;
+        metadata.set_attribute("highlight".into(), "10;12".into())?;
+        let options = resolve(&metadata, "one\ntwo\nthree\n");
         assert_eq!(
             options,
             if style == Some("source") {
@@ -84,21 +82,15 @@ fn source_numbering_uses_presence_and_exact_start_text() -> Result<(), Error> {
         ] {
             let mut metadata = BlockMetadata::default();
             metadata.replace_style("source");
-            metadata.attributes.set("linenums".into(), linenums);
+            metadata.set_attribute("linenums".into(), linenums)?;
             if let Some(start) = &start {
-                metadata.attributes.set("start".into(), start.clone());
+                metadata.set_attribute("start".into(), start.clone())?;
             }
-            assert_eq!(
-                resolve(&metadata, "line")?.line_number_start,
-                Some(expected)
-            );
-            metadata.attributes.remove("linenums");
-            assert_eq!(resolve(&metadata, "line")?.line_number_start, None);
+            assert_eq!(resolve(&metadata, "line").line_number_start, Some(expected));
+            metadata.remove_attribute("linenums")?;
+            assert_eq!(resolve(&metadata, "line").line_number_start, None);
             metadata.options.push("linenums");
-            assert_eq!(
-                resolve(&metadata, "line")?.line_number_start,
-                Some(expected)
-            );
+            assert_eq!(resolve(&metadata, "line").line_number_start, Some(expected));
         }
     }
     Ok(())
@@ -118,12 +110,12 @@ fn highlight_selectors_preserve_order_separators_and_number_offsets() -> Result<
     ] {
         let mut metadata = BlockMetadata::default();
         metadata.replace_style("source");
-        metadata.attributes.set("highlight".into(), selector.into());
+        metadata.set_attribute("highlight".into(), selector.into())?;
         if let Some(start) = start {
             metadata.options.push("linenums");
-            metadata.attributes.set("start".into(), start.into());
+            metadata.set_attribute("start".into(), start.into())?;
         }
-        let options = resolve(&metadata, "α\nbeta\ngamma\ndelta\n\n")?;
+        let options = resolve(&metadata, "α\nbeta\ngamma\ndelta\n\n");
         assert_eq!(options.highlighted_lines, expected, "{start:?} {selector}");
     }
     for value in [
@@ -133,8 +125,8 @@ fn highlight_selectors_preserve_order_separators_and_number_offsets() -> Result<
     ] {
         let mut metadata = BlockMetadata::default();
         metadata.replace_style("source");
-        metadata.attributes.set("highlight".into(), value);
-        assert!(resolve(&metadata, "one\ntwo")?.is_empty());
+        metadata.set_attribute("highlight".into(), value)?;
+        assert!(resolve(&metadata, "one\ntwo").is_empty());
     }
     Ok(())
 }

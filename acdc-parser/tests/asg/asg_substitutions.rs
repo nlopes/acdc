@@ -145,9 +145,7 @@ fn typed_and_source_settings_share_the_same_output_semantics() -> Result<(), Err
             ))],
             Location::default(),
         );
-        let mut metadata = paragraph.take_metadata();
-        metadata.substitutions = Some(spec);
-        paragraph.set_metadata(metadata)?;
+        paragraph.metadata_mut().substitutions = Some(spec);
         let mut document = Document::default();
         *document.blocks_mut() = vec![Block::Paragraph(paragraph)];
         let value = asg::export_document((&document).into())?;

@@ -106,7 +106,7 @@ fn strict_headers_and_unsupported_nested_content_keep_explicit_errors() -> Resul
     document.set_header(Some(
         Header::new(Location::default())
             .with_title(Content::default())
-            .with_metadata(metadata)?,
+            .with_metadata(metadata),
     ));
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
     assert_eq!(
@@ -117,7 +117,7 @@ fn strict_headers_and_unsupported_nested_content_keep_explicit_errors() -> Resul
     let metadata = BlockMetadata::new().with_roles(vec!["notice"]);
     let mut header = Header::new(Location::default())
         .with_title(Content::default())
-        .with_metadata(metadata)?;
+        .with_metadata(metadata);
     header.set_title(None);
     document.set_header(Some(header));
     assert!(

@@ -147,12 +147,12 @@ fn prepared_transfers_keep_empty_assignments_and_reset_the_previous_owner() {
     assert!(node.replace_options(Vec::new()).is_absent());
     let mut metadata = InlineMetadata::default();
     metadata.roles = TokenAssignment::new(Vec::new());
-    node.set_metadata(metadata);
+    *node.metadata_mut() = metadata;
     let read = LinkRef::from(&node);
     check(read.attributes(), "role", Some(&[]));
     check(read.attributes(), "opts", Some(&[]));
     let copied = node.metadata().clone();
-    assert_eq!(copied, node.take_metadata());
+    assert_eq!(copied, std::mem::take(node.metadata_mut()));
     let options = node.take_options();
     assert_eq!(options.into_tokens(), Some(Vec::new()));
     let read = LinkRef::from(&node);

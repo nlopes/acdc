@@ -916,7 +916,7 @@ fn caller_built_header_blocks_are_read_back_and_renumbered() -> Result<(), Error
         label: "Example".into(),
         number: NonZeroU32::new(77),
     });
-    paragraph.set_metadata(metadata)?;
+    *paragraph.metadata_mut() = metadata;
     *cells
         .first_mut()
         .ok_or("expected header content")?

@@ -116,7 +116,7 @@ fn prepared_ids_select_one_registration_without_inventing_source_spans() -> Resu
         ];
         metadata.id = explicit.map(|id| Anchor::new(id, Location::default()));
         let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-        paragraph.set_metadata(metadata)?;
+        *paragraph.metadata_mut() = metadata;
         let mut document = Document::default();
         document.blocks_mut().push(Block::Paragraph(paragraph));
         let selected = explicit.unwrap_or("second");

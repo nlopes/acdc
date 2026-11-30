@@ -19,16 +19,16 @@ fn paragraph(parsed: &ParseResult) -> Result<Paragraph<'_>, Error> {
     Ok(paragraph)
 }
 
-fn round_trip(mut paragraph: Paragraph<'_>) -> Result<Paragraph<'_>, Error> {
-    let metadata = paragraph.take_metadata();
+fn round_trip(mut paragraph: Paragraph<'_>) -> Paragraph<'_> {
+    let metadata = std::mem::take(paragraph.metadata_mut());
     let title = paragraph.take_title();
     let content = std::mem::take(paragraph.content_mut()).into_inlines();
     assert!(ParagraphRef::from(&paragraph).title().is_none());
     assert!(ParagraphRef::from(&paragraph).content().is_empty());
-    paragraph.set_metadata(metadata)?;
+    *paragraph.metadata_mut() = metadata;
     paragraph.set_title(title);
     *paragraph.content_mut() = content.into();
-    Ok(paragraph)
+    paragraph
 }
 
 #[rstest::rstest]
@@ -42,7 +42,7 @@ fn transfers_preserve_all_values_and_the_original_source_snapshot(
     let original = paragraph(&parsed)?;
     let before = serde_json::to_value(&original)?;
     let source = original.source_text().ok_or("source snapshot")?;
-    let rebuilt = round_trip(original.clone())?;
+    let rebuilt = round_trip(original.clone());
     assert_eq!(rebuilt, original);
     assert_eq!(serde_json::to_value(&rebuilt)?, before);
     assert_eq!(rebuilt.source_text(), Some(source));
@@ -97,9 +97,13 @@ fn rejected_metadata_leaves_content_title_location_and_source_unchanged(
         "attribution",
         "citetitle",
     ] {
-        let mut metadata = edited.metadata().clone();
-        metadata.attributes.set(name.into(), "shadow".into());
-        assert!(edited.set_metadata(metadata).is_err(), "{name}");
+        assert!(
+            edited
+                .metadata_mut()
+                .set_attribute(name.into(), "shadow".into())
+                .is_err(),
+            "{name}"
+        );
         assert_eq!(edited, expected, "{name}");
         assert_eq!(edited.source_text(), expected.source_text());
     }
@@ -139,7 +143,7 @@ fn body_edits_keep_source_provenance_and_do_not_rewrite_the_parse(
 }
 
 #[test]
-fn constructed_paragraphs_keep_absent_and_empty_states() -> Result<(), Error> {
+fn constructed_paragraphs_keep_absent_and_empty_states() {
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     assert!(paragraph.take_title().is_none());
     assert!(paragraph.source_text().is_none());
@@ -147,11 +151,10 @@ fn constructed_paragraphs_keep_absent_and_empty_states() -> Result<(), Error> {
         std::mem::take(paragraph.content_mut()).into_inlines().len(),
         0
     );
-    paragraph.set_metadata(BlockMetadata::default())?;
+    *paragraph.metadata_mut() = BlockMetadata::default();
     paragraph.set_title(Some(Content::default()));
     assert!(paragraph.take_title().is_some());
     assert!(ParagraphRef::from(&paragraph).title().is_none());
     *paragraph.content_mut() = vec![].into();
     assert!(paragraph.source_text().is_none());
-    Ok(())
 }

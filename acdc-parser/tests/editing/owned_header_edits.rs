@@ -11,9 +11,9 @@ type Error = Box<dyn std::error::Error>;
 
 const SOURCE: &str = "[#heading.hero%featured]\n= *Heading*: Subtitle\nÉlodie Marie Durand <elodie@example.org>\n\nBody.\n";
 
-fn transfer(mut header: Header<'_>) -> Result<Header<'_>, Error> {
+fn transfer(mut header: Header<'_>) -> Header<'_> {
     let location = Location::from(HeaderRef::from(&header).location());
-    let metadata = header.take_metadata();
+    let metadata = std::mem::take(header.metadata_mut());
     let title = header.take_title();
     let subtitle = header.take_subtitle();
     let authors = std::mem::take(header.authors_mut());
@@ -26,11 +26,11 @@ fn transfer(mut header: Header<'_>) -> Result<Header<'_>, Error> {
 
     let mut rebuilt = Header::new(Location::default()).with_title(Content::default());
     rebuilt.set_title(title);
-    rebuilt.set_metadata(metadata)?;
+    *rebuilt.metadata_mut() = metadata;
     rebuilt.set_subtitle(subtitle);
     *rebuilt.authors_mut() = authors;
     rebuilt.set_location(location);
-    Ok(rebuilt)
+    rebuilt
 }
 
 #[rstest::rstest]
@@ -47,7 +47,7 @@ fn parts_outlive_the_header_and_keep_exact_prepared_values(
     let expected = Document::from(parsed.document())
         .take_header()
         .ok_or("header")?;
-    let rebuilt = transfer(original)?;
+    let rebuilt = transfer(original);
     assert_eq!(rebuilt, expected);
     assert_eq!(
         serde_json::to_value(&rebuilt)?,
@@ -86,9 +86,13 @@ fn rejected_metadata_leaves_the_entire_header_unchanged(
         "attribution",
         "citetitle",
     ] {
-        let mut invalid = header.clone().take_metadata();
-        invalid.attributes.set(name.into(), "shadow".into());
-        assert!(header.set_metadata(invalid).is_err(), "{name}");
+        assert!(
+            header
+                .metadata_mut()
+                .set_attribute(name.into(), "shadow".into())
+                .is_err(),
+            "{name}"
+        );
         assert_eq!(header, expected, "{name}");
     }
     Ok(())
@@ -107,7 +111,7 @@ fn title_and_subtitle_presence_survive_replacement_and_transfer(
         .ok_or("header")?;
     header.set_title(Some(Content::default()));
     header.set_subtitle(Some(Content::default()));
-    let rebuilt = transfer(header)?;
+    let rebuilt = transfer(header);
     let read = HeaderRef::from(&rebuilt);
     assert!(read.title().is_some_and(ContentRef::is_empty));
     assert!(read.subtitle().is_some_and(ContentRef::is_empty));
@@ -183,11 +187,9 @@ fn author_setters_keep_display_ready_text_without_normalization() {
     assert_eq!(read.email(), Some("person+tag@example.org"));
 }
 
-fn mark(mut header: Header<'_>) -> Result<Header<'_>, Error> {
-    let mut metadata = header.clone().take_metadata();
-    metadata.roles.push("selected");
-    header.set_metadata(metadata)?;
-    Ok(header)
+fn mark(mut header: Header<'_>) -> Header<'_> {
+    header.metadata_mut().roles.push("selected");
+    header
 }
 
 #[rstest::rstest]
@@ -201,7 +203,7 @@ fn cloned_headers_keep_source_lifetimes_for_prepared_metadata_edits(
     let header = Document::from(parsed.document())
         .take_header()
         .ok_or("header")?;
-    let marked = mark(header.clone())?;
+    let marked = mark(header.clone());
     assert!(HeaderRef::from(&marked).roles().contains("selected"));
     assert!(!HeaderRef::from(&header).roles().contains("selected"));
     assert_eq!(

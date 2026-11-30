@@ -244,16 +244,22 @@ impl<'a> Audio<'a> {
         self
     }
 
-    /// Replace metadata without shadowing dedicated fields.
-    ///
-    /// # Errors
-    /// Rejects scalar attributes for dedicated metadata or title fields.
-    pub fn with_metadata(
-        mut self,
-        metadata: BlockMetadata<'a>,
-    ) -> Result<Self, crate::ReservedAttribute> {
-        self.set_metadata(metadata)?;
-        Ok(self)
+    /// Attach metadata without interpreting the content.
+    #[must_use]
+    pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
+        self.metadata = metadata;
+        self
+    }
+
+    /// The metadata, without the title or content.
+    #[must_use]
+    pub fn metadata(&self) -> &BlockMetadata<'a> {
+        &self.metadata
+    }
+
+    /// Edit the metadata in place. Document registrations are not updated.
+    pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
+        &mut self.metadata
     }
 }
 
@@ -286,16 +292,22 @@ impl<'a> Video<'a> {
         self
     }
 
-    /// Replace metadata without shadowing dedicated fields.
-    ///
-    /// # Errors
-    /// Rejects scalar attributes for dedicated metadata or title fields.
-    pub fn with_metadata(
-        mut self,
-        metadata: BlockMetadata<'a>,
-    ) -> Result<Self, crate::ReservedAttribute> {
-        self.set_metadata(metadata)?;
-        Ok(self)
+    /// Attach metadata without interpreting the content.
+    #[must_use]
+    pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
+        self.metadata = metadata;
+        self
+    }
+
+    /// The metadata, without the title or content.
+    #[must_use]
+    pub fn metadata(&self) -> &BlockMetadata<'a> {
+        &self.metadata
+    }
+
+    /// Edit the metadata in place. Document registrations are not updated.
+    pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
+        &mut self.metadata
     }
 }
 
@@ -344,6 +356,34 @@ impl<'a> Image<'a> {
         Ok(self)
     }
 
+    /// Replace metadata without shadowing the alternative text or other dedicated
+    /// fields.
+    ///
+    /// Images have no `metadata_mut()`: a block image keeps its alternative text in
+    /// a dedicated field, so an `alt` attribute is checked here instead of by
+    /// [`BlockMetadata`] itself.
+    ///
+    /// # Errors
+    /// Rejects an `alt` attribute and the names [`BlockMetadata::set_attribute`]
+    /// rejects, leaving the image unchanged.
+    pub fn set_metadata(&mut self, metadata: BlockMetadata<'a>) -> Result<(), ReservedAttribute> {
+        metadata.validate_attributes(&["alt"])?;
+        self.metadata = metadata;
+        Ok(())
+    }
+
+    /// The metadata, without the title or content.
+    #[must_use]
+    pub fn metadata(&self) -> &BlockMetadata<'a> {
+        &self.metadata
+    }
+
+    /// Remove metadata without changing the target or prepared content.
+    #[must_use]
+    pub fn take_metadata(&mut self) -> BlockMetadata<'a> {
+        std::mem::take(&mut self.metadata)
+    }
+
     /// Replace explicit alternative content. `None` selects the filename fallback.
     pub fn set_alt(&mut self, alt: Option<Content<'a>>) {
         self.alt = alt;
@@ -357,32 +397,9 @@ impl<'a> Image<'a> {
 }
 
 macro_rules! block_media_edits {
-    ($($name:ident => [$($dedicated:literal),*]),+ $(,)?) => {
+    ($($name:ident),+ $(,)?) => {
         $(
             impl<'a> $name<'a> {
-                /// Replace metadata without shadowing dedicated fields.
-                ///
-                /// # Errors
-                /// Rejects scalar keys for dedicated metadata or content fields,
-                /// leaving the media block unchanged.
-                pub fn set_metadata(&mut self, metadata: BlockMetadata<'a>) -> Result<(), ReservedAttribute> {
-                    metadata.validate_attributes(&[$($dedicated),*])?;
-                    self.metadata = metadata;
-                    Ok(())
-                }
-
-                /// The metadata, without the title or content.
-                #[must_use]
-                pub fn metadata(&self) -> &BlockMetadata<'a> {
-                    &self.metadata
-                }
-
-                /// Remove metadata without changing the target or prepared content.
-                #[must_use]
-                pub fn take_metadata(&mut self) -> BlockMetadata<'a> {
-                    std::mem::take(&mut self.metadata)
-                }
-
                 /// Replace prepared title content without rebuilding captions or registrations.
                 pub fn set_title(&mut self, title: Option<Content<'a>>) {
                     self.title = TitleSlot::from(title);
@@ -410,7 +427,7 @@ macro_rules! block_media_edits {
     };
 }
 
-block_media_edits!(Audio => ["title"], Video => ["title"], Image => ["title", "alt"]);
+block_media_edits!(Audio, Video, Image);
 
 /// An inline image with distinct alternative text and hover text.
 ///
@@ -535,21 +552,15 @@ impl<'a> InlineImage<'a> {
         self.macro_attributes.options.push(option);
     }
 
-    /// Set prepared identity and roles without registering them in a document.
-    pub fn set_metadata(&mut self, metadata: InlineMetadata<'a>) {
-        self.metadata = metadata;
-    }
-
     /// The metadata, without the title or content.
     #[must_use]
     pub fn metadata(&self) -> &InlineMetadata<'a> {
         &self.metadata
     }
 
-    /// Transfer identity and roles, leaving them absent.
-    #[must_use]
-    pub fn take_metadata(&mut self) -> InlineMetadata<'a> {
-        std::mem::take(&mut self.metadata)
+    /// Edit identity and roles in place without registering them in a document.
+    pub fn metadata_mut(&mut self) -> &mut InlineMetadata<'a> {
+        &mut self.metadata
     }
 
     /// Set prepared alternative content; absence selects the converter's fallback.

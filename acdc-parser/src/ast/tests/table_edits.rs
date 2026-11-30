@@ -29,7 +29,7 @@ fn metadata_replacement_updates_resolved_table_controls(
     metadata.attributes.set("frame".into(), "all".into());
     metadata.attributes.set("grid".into(), "rows".into());
     metadata.attributes.set("stripes".into(), "odd".into());
-    let edited = original.clone().with_metadata(metadata)?;
+    let edited = original.clone().with_metadata(metadata);
     let table = table(&edited);
     assert_eq!(table.declared_frame(), Some(AttributeValueRef::Text("all")));
     assert_eq!(table.declared_grid(), Some(AttributeValueRef::Text("rows")));
@@ -82,13 +82,13 @@ fn removing_controls_restores_defaults_at_each_table(
             for name in ["frame", "grid", "stripes"] {
                 metadata.attributes.remove(name);
             }
-            edited.set_metadata(metadata)?;
+            *edited.metadata_mut() = metadata;
             assert_eq!(decoration(&edited)?, expected);
             let mut metadata = edited.metadata().clone();
             for name in ["frame", "grid", "stripes"] {
                 metadata.attributes.set(name.into(), "all".into());
             }
-            edited.set_metadata(metadata)?;
+            *edited.metadata_mut() = metadata;
             assert_eq!(
                 decoration(&edited)?,
                 (TableFrame::All, TableGrid::All, TableStripes::All)
@@ -146,7 +146,7 @@ fn present_controls_mask_document_defaults_after_edits(
         for name in ["frame", "grid", "stripes"] {
             metadata.attributes.set(name.into(), value.clone());
         }
-        edited.set_metadata(metadata)?;
+        *edited.metadata_mut() = metadata;
         assert_eq!(decoration(&edited)?, expected);
     }
     Ok(())
@@ -199,7 +199,7 @@ fn nested_table_edits_keep_scopes_columns_and_cells_independent(
     }
     metadata.attributes.set("cols".into(), "<.<e".into());
     metadata.attributes.set("custom".into(), "".into());
-    edited.set_metadata(metadata)?;
+    *edited.metadata_mut() = metadata;
     assert_eq!(decoration(&edited)?, nested_expected);
     assert_eq!(decoration(outer)?, outer_expected);
     assert_eq!(
@@ -220,7 +220,7 @@ fn nested_table_edits_keep_scopes_columns_and_cells_independent(
     let mut edited_outer = outer.clone();
     let mut metadata = edited_outer.metadata().clone();
     metadata.attributes.set("frame".into(), "none".into());
-    edited_outer.set_metadata(metadata)?;
+    *edited_outer.metadata_mut() = metadata;
     assert_eq!(
         decoration(&edited_outer)?,
         (TableFrame::None, outer_expected.1, outer_expected.2)
@@ -231,7 +231,7 @@ fn nested_table_edits_keep_scopes_columns_and_cells_independent(
 }
 
 #[rstest::rstest]
-fn invalid_metadata_replacement_leaves_table_unchanged(
+fn rejected_attribute_edit_leaves_table_unchanged(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let parsed = parse(
@@ -244,11 +244,9 @@ fn invalid_metadata_replacement_leaves_table_unchanged(
     for name in ["title", "role", "options"] {
         let mut edited = original.clone();
         let before_json = serde_json::to_value(&edited)?;
-        let mut metadata = edited.metadata().clone();
-        metadata.attributes.set("frame".into(), "all".into());
-        metadata.attributes.set(name.into(), "shadow".into());
         let error = edited
-            .set_metadata(metadata)
+            .metadata_mut()
+            .set_attribute(name.into(), "shadow".into())
             .err()
             .ok_or("accepted reserved attribute")?;
         assert_eq!(error.name, name);

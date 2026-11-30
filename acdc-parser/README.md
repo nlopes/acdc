@@ -191,10 +191,14 @@ value, and `take_*` moves the value out.
 it without copying.
 
 Owned fields are private. Read them through borrowing getters such as
-`metadata()` and `attributes()`, and use checked metadata/scalar setters so
-controls cannot shadow a dedicated content field. A rejected replacement leaves the owner
-unchanged. Setters accept prepared values: they do not parse markup, replay
-document assignments, encode destinations, or fetch resources.
+`metadata()`, and edit metadata in place with `metadata_mut()`. `BlockMetadata`
+checks attribute names itself, so a control cannot shadow a dedicated field: `set_attribute()` rejects a name such as `title` or `role` and
+leaves the metadata unchanged. A section or delimited block returns a
+`MetadataMut` guard; when it drops, the section's kind and a table's decoration
+follow the new metadata. Only images reserve `alt`, so `Image` keeps a checked
+`set_metadata()` instead of `metadata_mut()`. Setters accept prepared values:
+they do not parse markup, replay document assignments, encode destinations, or
+fetch resources.
 
 Catalogs remain snapshots after an edit. Reparse changed source to recompute
 declaration-order substitutions and registrations. For prepared tree edits, choose
@@ -578,6 +582,7 @@ migration describes the last released API, 0.11.0.
 | `Vec<InlineNode>` content, such as paragraph bodies, link text, span content, list principals, footnote bodies, and index terms | `edit::Content`; parameters take `impl Into<Content>`, so a `Vec<InlineNode>` still converts, and `into_inlines()` returns the nodes |
 | `push_*`, `set_*`, and `take_*` methods for child collections, and `clone_items()` | Slice and `_mut` accessors named for the children, such as `blocks()` / `blocks_mut()`, `items()` / `items_mut()`, and `content()` / `content_mut()` for inline content. `Content::inlines()` / `inlines_mut()` reach the nodes. Footnote content keeps `replace_content()` / `take_content()` because it is optional, and passthrough substitutions use `substitutions()` / `substitutions_mut()` |
 | `clone_metadata()` and `clone_attributes()` | `metadata()` and `attributes()`, which borrow. `Block::metadata()` returns `None` for blocks without metadata |
+| Writes to `BlockMetadata::attributes` | `attributes()` to read; `set_attribute()`, `remove_attribute()`, `set_attributes()`, and `take_attributes()` to change. Names with a dedicated field, such as `title`, `role`, or `style`, return `ReservedAttribute`. Edit a block's metadata in place with `metadata_mut()` |
 | `Author::from_parts()`, and constructors that take optional values, such as `Footnote::reference(id, ..)`, `InlinePassthrough::new(text, substitutions, ..)`, `DescriptionListItem::new(terms, definition, ..)`, `DescriptionListDefinition::new(principal, ..)`, and `Header::new(title, ..)` | Constructors that take only the required values, plus `with_*` builders for the optional parts, such as `Author::new(first, last).with_middle_name(..)` and `Footnote::reference(number, location).with_id(..)`. `Author` derives its initials and derives them again when a name changes |
 | `set_delimiter_locations(open, close)` | `set_open_delimiter_location()` and `set_close_delimiter_location()` |
 | The `Role` and `AttributeName` aliases | `Cow<str>` |

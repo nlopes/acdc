@@ -175,9 +175,7 @@ fn dedicated_hyperlink_attributes_cannot_be_shadowed(
             assert!($read::from(&owner).attributes().is_empty());
             owner.set_attribute("custom".into(), "".into())?;
             owner.set_tooltip(Some(Content::default()));
-            let mut metadata = owner.take_metadata();
-            metadata.roles.push("one");
-            owner.set_metadata(metadata);
+            owner.metadata_mut().roles.push("one");
             owner.push_option("first");
             let read = $read::from(&owner);
             assert!(read.tooltip().ok_or("empty tooltip")?.is_empty());
@@ -231,9 +229,8 @@ fn empty_link_text_keeps_automatic_display_policy() -> Result<(), Error> {
 #[test]
 fn transferring_scalar_controls_preserves_dedicated_metadata() -> Result<(), Error> {
     let mut link = Link::new(Source::name("guide.adoc"), Location::default());
-    let mut metadata = link.take_metadata();
+    let metadata = link.metadata_mut();
     metadata.roles.push("resource");
-    link.set_metadata(metadata);
     link.push_option("nofollow");
     link.set_tooltip(Some(Content::default()));
     link.set_attribute("old".into(), "discarded".into())?;

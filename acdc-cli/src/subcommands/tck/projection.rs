@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use acdc_parser::{
     ast::{DocumentRef, ElementIdRef, IdOrigin, StructuralRef},
-    edit::{Block, BlockMetadata, Caption, Document},
+    edit::{Block, Caption, Document},
 };
 use serde_json::Value;
 
@@ -51,15 +51,10 @@ fn omit_derived_caption(caption: &mut Option<Caption<'_>>) {
     }
 }
 
-fn metadata(mut metadata: BlockMetadata<'_>) -> BlockMetadata<'_> {
-    omit_derived_caption(&mut metadata.caption);
-    metadata
-}
-
-// Replace a block's metadata with its prepared copy.
+// Drop a block's derived caption in place.
 macro_rules! prepare_metadata {
     ($block:ident) => {
-        $block.set_metadata(metadata($block.metadata().clone()))?
+        omit_derived_caption(&mut $block.metadata_mut().caption)
     };
 }
 
@@ -76,7 +71,12 @@ fn prepare_blocks(blocks: &mut [Block<'_>]) -> Result<(), Error> {
         match block {
             Block::Section(section) => prepare_blocks(section.blocks_mut())?,
             Block::Paragraph(paragraph) => prepare_metadata!(paragraph),
-            Block::Image(image) => prepare_metadata!(image),
+            Block::Image(image) => {
+                // Images check their alt attribute, so their metadata is replaced whole.
+                let mut metadata = image.take_metadata();
+                omit_derived_caption(&mut metadata.caption);
+                image.set_metadata(metadata)?;
+            }
             Block::DelimitedExample(example) => prepare_compound!(example),
             Block::DelimitedOpen(open) => prepare_compound!(open),
             Block::DelimitedSidebar(sidebar) => prepare_compound!(sidebar),

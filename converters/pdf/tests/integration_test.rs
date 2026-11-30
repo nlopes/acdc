@@ -316,7 +316,7 @@ fn unresolved_tables_preserve_body_and_nested_cell_decoration() -> Result<(), Er
             .with_header(source.header().map(unresolved_row).transpose()?)
             .with_footer(source.footer().map(unresolved_row).transpose()?)
             .with_columns(std::mem::take(original.columns_mut()))
-            .with_metadata(original.take_metadata())?;
+            .with_metadata(std::mem::take(&mut *original.metadata_mut()));
         table.set_title(original.take_title());
         table.set_delimiter(source.delimiter());
         table.set_location(Location::from(source.location()));
@@ -1966,7 +1966,7 @@ fn named_pdf_destinations_keep_caller_built_document_titles() -> Result<(), Erro
             acdc_parser::ast::HeaderRef::from(&header).location(),
         ))
         .with_title(acdc_parser::edit::Content::default())
-        .with_metadata(header.take_metadata())?;
+        .with_metadata(std::mem::take(header.metadata_mut()));
         rebuilt.set_title(header.take_title());
         rebuilt
     }));
@@ -4439,7 +4439,7 @@ fn rebuilt_toc_does_not_link_to_a_same_id_paragraph_with_equal_source_spans() ->
                     for anchor in &mut metadata.anchors {
                         anchor.set_location(Location::default());
                     }
-                    paragraph.set_metadata(metadata)?;
+                    *paragraph.metadata_mut() = metadata;
                 }
             } else if let Block::Section(section) = block {
                 section.set_location(Location::default());

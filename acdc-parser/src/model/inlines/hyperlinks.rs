@@ -231,21 +231,15 @@ macro_rules! hyperlink_controls {
                 self.macro_attributes.options.push(option);
             }
 
-            /// Set prepared identity and roles without registering them in a document.
-            pub fn set_metadata(&mut self, metadata: InlineMetadata<'a>) {
-                self.metadata = metadata;
-            }
-
             /// The metadata, without the title or content.
             #[must_use]
             pub fn metadata(&self) -> &InlineMetadata<'a> {
                 &self.metadata
             }
 
-            /// Transfer identity and roles, leaving them absent.
-            #[must_use]
-            pub fn take_metadata(&mut self) -> InlineMetadata<'a> {
-                std::mem::take(&mut self.metadata)
+            /// Edit identity and roles in place without registering them in a document.
+            pub fn metadata_mut(&mut self) -> &mut InlineMetadata<'a> {
+                &mut self.metadata
             }
 
             /// Set prepared hover content, retaining absent versus explicitly empty values.

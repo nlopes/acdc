@@ -30,14 +30,14 @@ fn transfers_preserve_the_assigned_collision_id_and_prepared_values(
     )?;
     let mut edited = section(parsed.document(), 1)?;
     let original = edited.clone();
-    let metadata = edited.take_metadata();
+    let metadata = std::mem::take(&mut *edited.metadata_mut());
     let title = edited.take_title();
     let blocks = std::mem::take(edited.blocks_mut());
     let read = SectionRef::from(&edited);
     assert!(read.title().is_none());
     assert_eq!(read.blocks().count(), 0);
     assert_eq!(read.id().ok_or("assigned ID")?.as_str(), "_same_2");
-    edited.set_metadata(metadata)?;
+    *edited.metadata_mut() = metadata;
     edited.set_title(title);
     *edited.blocks_mut() = blocks;
     assert_eq!(edited, original);
@@ -60,8 +60,8 @@ fn semantic_edits_retain_assigned_ids_and_leave_catalogs_unchanged(
     let edited = section(parsed.document(), 1)?;
     let mut metadata = edited.metadata().clone();
     metadata.roles.push("edited");
-    metadata.attributes.set("custom".into(), "value".into());
-    let mut edited = edited.with_metadata(metadata)?;
+    metadata.set_attribute("custom".into(), "value".into())?;
+    let mut edited = edited.with_metadata(metadata);
     edited.set_title(Some(Content::default()));
     edited.set_level(3);
     edited.set_location(Location::default());
@@ -91,14 +91,14 @@ fn changing_and_removing_authored_identity_invalidates_only_the_local_assignment
     let mut edited = section(parsed.document(), 1)?;
     let mut metadata = edited.metadata().clone();
     metadata.id = Some(Anchor::new("authored", Location::default()));
-    edited.set_metadata(metadata)?;
+    *edited.metadata_mut() = metadata;
     let read = SectionRef::from(&edited);
     assert_eq!(read.id().ok_or("authored ID")?.as_str(), "authored");
     assert_eq!(read.id().ok_or("authored ID")?.origin(), IdOrigin::Explicit);
-    let mut metadata = edited.take_metadata();
+    let mut metadata = std::mem::take(&mut *edited.metadata_mut());
     assert!(SectionRef::from(&edited).id().is_none());
     metadata.id = None;
-    edited.set_metadata(metadata)?;
+    *edited.metadata_mut() = metadata;
     assert!(SectionRef::from(&edited).id().is_none());
     assert_eq!(SectionRef::from(&edited).resolve_id(), "_same");
     assert!(parsed.document().references().contains("_same_2"));
@@ -128,11 +128,13 @@ fn failed_metadata_replacements_leave_all_section_state_unchanged(
         "attribution",
         "citetitle",
     ] {
-        let mut metadata = edited.metadata().clone();
-        metadata.replace_style("appendix");
-        metadata.id = Some(Anchor::new("rejected", Location::default()));
-        metadata.attributes.set(name.into(), "shadow".into());
-        assert!(edited.set_metadata(metadata).is_err(), "{name}");
+        assert!(
+            edited
+                .metadata_mut()
+                .set_attribute(name.into(), "shadow".into())
+                .is_err(),
+            "{name}"
+        );
         assert_eq!(edited, original, "{name}");
     }
     Ok(())
@@ -144,7 +146,7 @@ fn prepared_styles_and_numbering_follow_explicit_edits() -> Result<(), Error> {
     let mut edited = section(parsed.document(), 1)?;
     let mut metadata = edited.metadata().clone();
     metadata.style = SectionKind::Appendix.as_style().map(Into::into);
-    edited.set_metadata(metadata)?;
+    *edited.metadata_mut() = metadata;
     let read = SectionRef::from(&edited);
     assert_eq!(read.kind(), SectionKind::Appendix);
     assert_eq!(read.style(), Some("appendix"));
@@ -164,10 +166,10 @@ fn prepared_styles_and_numbering_follow_explicit_edits() -> Result<(), Error> {
     };
     assert_eq!(read.number(), Some("A"));
     let mut edited = section(DocumentRef::from(&document), 0)?;
-    let mut metadata = edited.take_metadata();
+    let mut metadata = std::mem::take(&mut *edited.metadata_mut());
     assert_eq!(SectionRef::from(&edited).kind(), SectionKind::Normal);
     metadata.replace_style("custom");
-    edited.set_metadata(metadata)?;
+    *edited.metadata_mut() = metadata;
     assert_eq!(SectionRef::from(&edited).kind(), SectionKind::Normal);
     assert_eq!(SectionRef::from(&edited).style(), Some("custom"));
     Ok(())

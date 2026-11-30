@@ -24,7 +24,7 @@ fn video<'a>(
             BlockMetadata::new()
                 .with_attributes(attributes)?
                 .with_options(options),
-        )?,
+        ),
     )
 }
 
@@ -146,12 +146,9 @@ fn playback_results_outlive_temporary_targets_and_edited_controls()
         let mut video = video(&target, &[("poster", "youtube"), ("start", &start)], vec![])?;
         let before = VideoRef::from(&video).try_url(true)?;
         assert_eq!(video.try_url(true)?, before);
-        let mut metadata = video.take_metadata();
-        metadata
-            .attributes
-            .set("start".into(), String::from("9").into());
+        let metadata = video.metadata_mut();
+        metadata.set_attribute("start".into(), String::from("9").into())?;
         metadata.options.push("muted");
-        video.set_metadata(metadata)?;
         let after = VideoRef::from(&video).try_url(true)?;
         assert_eq!(video.try_url(true)?, after);
         (before, after)
@@ -189,11 +186,9 @@ fn range_results_outlive_temporary_attribute_values() -> Result<(), Box<dyn std:
         let source = String::from("track.ogg");
         let start = String::from("\"5\"");
         let mut audio = Audio::new(Source::name(source.as_str()), Location::default());
-        let mut metadata = audio.take_metadata();
-        metadata
-            .attributes
-            .set("start".into(), start.as_str().into());
-        audio.set_metadata(metadata)?;
+        audio
+            .metadata_mut()
+            .set_attribute("start".into(), start.as_str().into())?;
         let audio = AudioRef::from(&audio);
         with_time_range_from_attributes(&audio.source().to_string(), audio.attributes())
     };
@@ -210,9 +205,9 @@ fn nontext_controls_keep_a_complete_local_target() -> Result<(), Box<dyn std::er
     ] {
         let mut video = video("one,two,three", &[], vec!["loop", "related"])?;
         for key in ["poster", "start", "end"] {
-            let mut metadata = video.take_metadata();
-            metadata.attributes.set(key.into(), value.clone());
-            video.set_metadata(metadata)?;
+            video
+                .metadata_mut()
+                .set_attribute(key.into(), value.clone())?;
         }
         assert_urls(&video, "one,two,three", "one,two,three")?;
     }

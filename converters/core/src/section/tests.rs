@@ -21,12 +21,10 @@ fn assert_detection(blocks: &[Block<'_>], expected: bool) {
     );
 }
 
-fn index_section() -> Result<Block<'static>, Error> {
+fn index_section() -> Block<'static> {
     let mut section = Section::new(Content::default(), 1, Vec::new(), Location::default());
-    let mut metadata = section.take_metadata();
-    metadata.style = SectionKind::Index.as_style().map(Into::into);
-    section.set_metadata(metadata)?;
-    Ok(Block::Section(section))
+    section.metadata_mut().style = SectionKind::Index.as_style().map(Into::into);
+    Block::Section(section)
 }
 
 #[test]
@@ -112,17 +110,17 @@ fn index_detection_reaches_asciidoc_table_cells() -> Result<(), Error> {
 #[test]
 fn index_detection_preserves_constructed_compound_and_list_boundaries() -> Result<(), Error> {
     for block in [
-        Block::DelimitedExample(Example::new(vec![index_section()?], Location::default())),
-        Block::DelimitedOpen(Open::new(vec![index_section()?], Location::default())),
-        Block::DelimitedQuote(Quote::new(vec![index_section()?], Location::default())),
-        Block::DelimitedSidebar(Sidebar::new(vec![index_section()?], Location::default())),
+        Block::DelimitedExample(Example::new(vec![index_section()], Location::default())),
+        Block::DelimitedOpen(Open::new(vec![index_section()], Location::default())),
+        Block::DelimitedQuote(Quote::new(vec![index_section()], Location::default())),
+        Block::DelimitedSidebar(Sidebar::new(vec![index_section()], Location::default())),
     ] {
         assert_detection(&[block], true);
     }
     assert_detection(
         &[Block::Admonition(Admonition::new(
             AdmonitionVariant::Note,
-            vec![index_section()?],
+            vec![index_section()],
             Location::default(),
         ))],
         true,
@@ -130,15 +128,13 @@ fn index_detection_preserves_constructed_compound_and_list_boundaries() -> Resul
     let mut section = Section::new(
         Content::default(),
         1,
-        vec![index_section()?],
+        vec![index_section()],
         Location::default(),
     );
     assert_detection(&[Block::Section(section.clone())], true);
     section.blocks_mut().clear();
     assert_detection(&[Block::Section(section.clone())], false);
-    let mut metadata = section.take_metadata();
-    metadata.replace_style("index");
-    section.set_metadata(metadata)?;
+    section.metadata_mut().replace_style("index");
     assert_detection(&[Block::Section(section)], true);
 
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
@@ -164,19 +160,19 @@ fn index_detection_preserves_constructed_compound_and_list_boundaries() -> Resul
                     .first_mut()
                     .ok_or("missing unordered item")?
                     .blocks_mut()
-                    .push(index_section()?);
+                    .push(index_section());
             } else if let Block::OrderedList(list) = list {
                 let items = list.items_mut();
                 items
                     .first_mut()
                     .ok_or("missing ordered item")?
                     .blocks_mut()
-                    .push(index_section()?);
+                    .push(index_section());
             } else if let Block::DescriptionList(list) = list {
                 let items = list.items_mut();
                 let item = items.first_mut().ok_or("missing description item")?;
                 let mut definition = item.take_definition().ok_or("missing definition")?;
-                definition.blocks_mut().push(index_section()?);
+                definition.blocks_mut().push(index_section());
                 item.set_definition(Some(definition));
             } else if let Block::CalloutList(list) = list {
                 let items = list.items_mut();
@@ -184,7 +180,7 @@ fn index_detection_preserves_constructed_compound_and_list_boundaries() -> Resul
                     .first_mut()
                     .ok_or("missing callout item")?
                     .blocks_mut()
-                    .push(index_section()?);
+                    .push(index_section());
             } else {
                 return Err(format!("expected a list in {source:?}").into());
             }
@@ -218,7 +214,7 @@ fn index_detection_preserves_stored_cell_style_fallback_in_every_row_group() -> 
         };
         first.set_colspan(2);
         first.set_style(Some(ColumnStyle::Default));
-        *second.blocks_mut() = vec![index_section()?];
+        *second.blocks_mut() = vec![index_section()];
         for fallback in [
             ColumnStyle::Default,
             ColumnStyle::AsciiDoc,
@@ -288,8 +284,8 @@ fn typed_index_detection_accepts_short_lived_and_single_pass_inputs() -> Result<
             Vec::new(),
             Location::default(),
         )),
-        index_section()?,
-        index_section()?,
+        index_section(),
+        index_section(),
     ];
     let mut remaining = blocks.iter().map(BlockRef::from);
     let mut pulled = 0;

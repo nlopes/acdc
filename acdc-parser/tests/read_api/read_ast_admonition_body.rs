@@ -58,7 +58,7 @@ fn constructed_admonitions_require_an_explicit_paragraph_form() -> Result<(), Er
         .with_roles(vec!["alert"])
         .with_options(vec!["unbreakable"]);
     let paragraph = Paragraph::new(Vec::new(), Location::default())
-        .with_metadata(metadata.clone())?
+        .with_metadata(metadata.clone())
         .with_title(Content::new(Vec::new()));
     let admonition = Admonition::from_paragraph(
         AdmonitionVariant::Tip,
@@ -94,7 +94,7 @@ fn constructed_admonitions_require_an_explicit_paragraph_form() -> Result<(), Er
         ))],
     ] {
         let owner = Admonition::new(AdmonitionVariant::Tip, blocks, Location::default())
-            .with_metadata(metadata.clone())?;
+            .with_metadata(metadata.clone());
         assert!(AdmonitionRef::from(&owner).simple_paragraph().is_none());
     }
     Ok(())

@@ -174,14 +174,13 @@ fn independent_labels_and_extra_anchors_cannot_hide_dangling_notes() -> Result<(
         matches!(export(&value), Err(asg::Error::Unsupported{path,..}) if path == "/references/alias~1~0/reftext/0/number")
     );
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = paragraph.take_metadata();
+    let metadata = paragraph.metadata_mut();
     metadata.id = Some(Anchor::new("primary", Location::default()));
     metadata.reftext = Some(Content::new(text("Selected")));
     metadata.anchors = vec![
         Anchor::new("extra", Location::default())
             .with_reftext(Some(Content::new(vec![note(9, Some("missing"))]))),
     ];
-    paragraph.set_metadata(metadata)?;
     let mut value = Document::default();
     value.blocks_mut().push(Block::Paragraph(paragraph));
     let result = export(&value);

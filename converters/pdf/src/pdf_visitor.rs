@@ -5554,9 +5554,7 @@ mod tests {
             acdc_parser::Location::default(),
         );
         let mut metadata = image.take_metadata();
-        metadata
-            .attributes
-            .set("width".into(), AttributeValue::String(width.into()));
+        metadata.set_attribute("width".into(), AttributeValue::String(width.into()))?;
         image.set_metadata(metadata)?;
         Ok(image)
     }
@@ -5624,9 +5622,7 @@ mod tests {
     {
         let mut image = image_with_width("40")?;
         let mut metadata = image.take_metadata();
-        metadata
-            .attributes
-            .set("pdfwidth".into(), AttributeValue::String("60".into()));
+        metadata.set_attribute("pdfwidth".into(), AttributeValue::String("60".into()))?;
         image.set_metadata(metadata)?;
         assert_eq!(
             image_width(ImageRef::from(&image).attributes(), true),
@@ -5657,15 +5653,9 @@ mod tests {
     -> Result<(), Box<dyn std::error::Error>> {
         let mut image = image_with_width("120")?;
         let mut metadata = image.take_metadata();
-        metadata
-            .attributes
-            .set("scaledwidth".into(), AttributeValue::String("40%".into()));
-        metadata
-            .attributes
-            .set("scale".into(), AttributeValue::String("25".into()));
-        metadata
-            .attributes
-            .set("pdfwidth".into(), AttributeValue::String("72pt".into()));
+        metadata.set_attribute("scaledwidth".into(), AttributeValue::String("40%".into()))?;
+        metadata.set_attribute("scale".into(), AttributeValue::String("25".into()))?;
+        metadata.set_attribute("pdfwidth".into(), AttributeValue::String("72pt".into()))?;
         image.set_metadata(metadata)?;
 
         assert_eq!(
@@ -5676,14 +5666,14 @@ mod tests {
             })
         );
         let mut metadata = image.take_metadata();
-        metadata.attributes.remove("pdfwidth");
+        metadata.remove_attribute("pdfwidth")?;
         image.set_metadata(metadata)?;
         assert_eq!(
             image_width(ImageRef::from(&image).attributes(), true),
             Some(ImageWidth::IntrinsicRatio(0.25))
         );
         let mut metadata = image.take_metadata();
-        metadata.attributes.remove("scale");
+        metadata.remove_attribute("scale")?;
         image.set_metadata(metadata)?;
         assert_eq!(
             image_width(ImageRef::from(&image).attributes(), true),
@@ -5693,9 +5683,7 @@ mod tests {
             })
         );
         let mut metadata = image.take_metadata();
-        metadata
-            .attributes
-            .set("scaledwidth".into(), AttributeValue::String("1in".into()));
+        metadata.set_attribute("scaledwidth".into(), AttributeValue::String("1in".into()))?;
         image.set_metadata(metadata)?;
         assert_eq!(
             image_width(ImageRef::from(&image).attributes(), true),
@@ -5719,9 +5707,7 @@ mod tests {
                 acdc_parser::Location::default(),
             );
             let mut metadata = image.take_metadata();
-            metadata
-                .attributes
-                .set("pdfwidth".into(), AttributeValue::String(width.into()));
+            metadata.set_attribute("pdfwidth".into(), AttributeValue::String(width.into()))?;
             image.set_metadata(metadata)?;
             Ok(image)
         };
@@ -5781,9 +5767,7 @@ mod tests {
         );
 
         let mut metadata = image.take_metadata();
-        metadata
-            .attributes
-            .set("align".into(), AttributeValue::String("center".into()));
+        metadata.set_attribute("align".into(), AttributeValue::String("center".into()))?;
         image.set_metadata(metadata)?;
         assert_eq!(
             block_image_alignment(Some(ImageRef::from(&image).attributes())),
@@ -5791,9 +5775,7 @@ mod tests {
         );
 
         let mut metadata = image.take_metadata();
-        metadata
-            .attributes
-            .set("align".into(), AttributeValue::String("invalid".into()));
+        metadata.set_attribute("align".into(), AttributeValue::String("invalid".into()))?;
         image.set_metadata(metadata)?;
         assert_eq!(
             block_image_alignment(Some(ImageRef::from(&image).attributes())),
@@ -5801,9 +5783,7 @@ mod tests {
         );
 
         let mut metadata = image.take_metadata();
-        metadata
-            .attributes
-            .set("float".into(), AttributeValue::String("right".into()));
+        metadata.set_attribute("float".into(), AttributeValue::String("right".into()))?;
         image.set_metadata(metadata)?;
         assert_eq!(
             block_image_alignment(Some(ImageRef::from(&image).attributes())),
@@ -5811,12 +5791,8 @@ mod tests {
         );
 
         let mut metadata = image.take_metadata();
-        metadata
-            .attributes
-            .set("float".into(), AttributeValue::String("invalid".into()));
-        metadata
-            .attributes
-            .set("align".into(), AttributeValue::String("center".into()));
+        metadata.set_attribute("float".into(), AttributeValue::String("invalid".into()))?;
+        metadata.set_attribute("align".into(), AttributeValue::String("center".into()))?;
         image.set_metadata(metadata)?;
         assert_eq!(
             block_image_alignment(Some(ImageRef::from(&image).attributes())),

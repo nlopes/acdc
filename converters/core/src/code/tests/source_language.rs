@@ -42,14 +42,15 @@ fn source_languages_keep_exact_text_and_require_the_source_style() -> Result<(),
             let mut paragraph = Paragraph::new(Vec::new(), Location::default());
             let mut metadata = BlockMetadata::default();
             metadata.style = style.map(Into::into);
-            metadata.attributes.set("style".into(), "source".into());
+            assert!(
+                metadata
+                    .set_attribute("style".into(), "source".into())
+                    .is_err()
+            );
             if let Some(value) = value {
-                metadata.attributes.set("language".into(), value.clone());
+                metadata.set_attribute("language".into(), value.clone())?;
             }
-            assert!(paragraph.set_metadata(metadata.clone()).is_err());
-            let mut prepared = metadata.clone();
-            prepared.attributes.remove("style");
-            paragraph.set_metadata(prepared)?;
+            *paragraph.metadata_mut() = metadata.clone();
             let expected = if style == Some("source") {
                 *language
             } else {
@@ -73,25 +74,23 @@ fn language_text_borrows_the_current_owner_value() -> Result<(), Error> {
     metadata.replace_style("source");
     let language = String::from("owned language");
     let pointer = language.as_ptr();
-    metadata.attributes.set("language".into(), language.into());
-    paragraph.set_metadata(metadata)?;
+    metadata.set_attribute("language".into(), language.into())?;
+    *paragraph.metadata_mut() = metadata;
     let text = {
         let attributes = ParagraphRef::from(&paragraph).attributes();
         source_language(attributes).ok_or("language")?
     };
     assert_eq!(text.as_ptr(), pointer);
     assert_eq!(text, "owned language");
-    let mut metadata = paragraph.take_metadata();
-    metadata.attributes.set("language".into(), "edited".into());
-    paragraph.set_metadata(metadata)?;
+    let metadata = paragraph.metadata_mut();
+    metadata.set_attribute("language".into(), "edited".into())?;
     assert_eq!(
         source_language(ParagraphRef::from(&paragraph).attributes()),
         Some("edited")
     );
     assert_eq!(detect_language(paragraph.metadata()), Some("edited"));
-    let mut metadata = paragraph.take_metadata();
+    let metadata = paragraph.metadata_mut();
     metadata.replace_style("listing");
-    paragraph.set_metadata(metadata)?;
     assert_eq!(
         source_language(ParagraphRef::from(&paragraph).attributes()),
         None

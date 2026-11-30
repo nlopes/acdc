@@ -288,7 +288,7 @@ fn caller_built_empty_and_duplicate_ids_remain_explicit_without_generation() -> 
         Anchor::new("same", Location::default()),
     ];
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    paragraph.set_metadata(metadata)?;
+    *paragraph.metadata_mut() = metadata;
     paragraph.set_title(Some(Content::default()));
     let owner = acdc_parser::edit::Block::Paragraph(paragraph);
     let read = BlockRef::from(&owner);

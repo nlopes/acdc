@@ -54,9 +54,8 @@ fn explicit_rebuild_tracks_insert_remove_replace_and_retains_generated_ids() -> 
         let mut retained = section(parsed.document(), 1)?;
         retained.set_title(Some(title("Changed")));
         let mut inserted = retained.clone();
-        inserted.set_metadata(
-            BlockMetadata::default().with_id(Some(Anchor::new("inserted", Location::default()))),
-        )?;
+        *inserted.metadata_mut() =
+            BlockMetadata::default().with_id(Some(Anchor::new("inserted", Location::default())));
         inserted.set_title(Some(title("Inserted")));
         *document.blocks_mut() = vec![Block::Section(retained), Block::Section(inserted)];
         assert!(DocumentRef::from(&document).references().contains("_same"));
@@ -198,7 +197,7 @@ fn caller_supplied_title_presence_is_preserved_at_each_catalog_boundary() -> Res
         let mut section = Section::new(Content::default(), 1, Vec::new(), Location::default())
             .with_metadata(
                 BlockMetadata::default().with_id(Some(Anchor::new("empty", Location::default()))),
-            )?;
+            );
         section.set_title(value);
         let mut document = Document::default();
         *document.blocks_mut() = vec![Block::Section(section)];
@@ -388,7 +387,7 @@ fn primary_block_ownership_does_not_become_section_metadata_when_spans_are_equal
             for anchor in &mut metadata.anchors {
                 anchor.set_location(Location::default());
             }
-            paragraph.set_metadata(metadata)?;
+            *paragraph.metadata_mut() = metadata;
         } else if let Block::Section(section) = block {
             section.set_location(Location::default());
             section.set_title(Some(title("Same")));

@@ -38,12 +38,12 @@ fn parsed_documents_accept_generated_text_and_rebuild_catalogs() -> Result<(), E
         ))]
         .into(),
     ));
-    let mut metadata = section.take_metadata();
+    let mut metadata = section.metadata_mut();
     metadata.id = Some(Anchor::new(
         format!("draft-{revision}"),
         Location::default(),
     ));
-    section.set_metadata(metadata)?;
+    drop(metadata);
     let children = section.blocks_mut();
     let Some(Block::Paragraph(paragraph)) = children.first_mut() else {
         return Err("expected a paragraph".into());

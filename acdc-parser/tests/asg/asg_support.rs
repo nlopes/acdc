@@ -78,17 +78,12 @@ fn unsupported_inline_owners_are_rejected_inside_supported_paragraphs() -> Resul
 #[test]
 fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(), Error> {
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = paragraph.take_metadata();
-    metadata
-        .attributes
-        .set("empty".into(), AttributeValue::String("".into()));
-    metadata
-        .attributes
-        .set("flag".into(), AttributeValue::Bool(true));
+    let metadata = paragraph.metadata_mut();
+    metadata.set_attribute("empty".into(), AttributeValue::String("".into()))?;
+    metadata.set_attribute("flag".into(), AttributeValue::Bool(true))?;
     metadata.roles = vec!["one", "two"].into();
     metadata.options = vec!["first", "second"].into();
     let mut document = Document::default();
-    paragraph.set_metadata(metadata)?;
     document.blocks_mut().push(Block::Paragraph(paragraph));
     let projected = asg::export_document((&document).into())?;
     assert_eq!(
@@ -108,9 +103,8 @@ fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(
         (AttributeValue::Bool(false), "unset"),
     ] {
         let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-        let mut metadata = paragraph.take_metadata();
-        metadata.attributes.set(property.into(), attribute);
-        paragraph.set_metadata(metadata)?;
+        let metadata = paragraph.metadata_mut();
+        metadata.set_attribute(property.into(), attribute)?;
         *document.blocks_mut() = vec![Block::Paragraph(paragraph)];
         assert!(
             matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..})
@@ -125,7 +119,7 @@ fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(
         "anchors",
     ] {
         let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-        let mut metadata = paragraph.take_metadata();
+        let metadata = paragraph.metadata_mut();
         match property {
             "caption" => metadata.caption = Some(Caption::Unnumbered),
             "attribution" => {
@@ -143,7 +137,6 @@ fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(
             }
             _ => return Err("unknown metadata test property".into()),
         }
-        paragraph.set_metadata(metadata)?;
         *document.blocks_mut() = vec![Block::Paragraph(paragraph)];
         assert!(
             matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..})

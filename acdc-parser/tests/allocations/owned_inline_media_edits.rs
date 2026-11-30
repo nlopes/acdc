@@ -70,7 +70,7 @@ fn media_bulk_controls_are_checked_atomically_with_all_reserved_aliases() -> Res
             let mut metadata = InlineMetadata::default();
             metadata.id = Some(ElementId::new("id", Location::default()));
             metadata.roles = vec!["one", "two"].into();
-            node.set_metadata(metadata);
+            *node.metadata_mut() = metadata;
             for key in ["alt", "title", "id", "role", "roles", "opts", "options"] {
                 let before = node.clone();
                 let mut attributes = ElementAttributes::default();
@@ -146,13 +146,13 @@ fn media_option_and_metadata_transfers_keep_buffers_and_source_lifetimes() {
                 assert!($read::from(&node).options().is_empty());
                 let mut metadata = InlineMetadata::default();
                 metadata.roles = TokenAssignment::new(roles);
-                node.set_metadata(metadata);
+                *node.metadata_mut() = metadata;
                 let copy = node.metadata().clone();
                 assert_eq!(
                     copy.roles.into_tokens().unwrap_or_default(),
                     [replacement.as_str()]
                 );
-                let taken = node.take_metadata();
+                let taken = std::mem::take(node.metadata_mut());
                 assert!($read::from(&node).roles().is_empty());
                 (old, taken.roles)
             };
@@ -203,7 +203,7 @@ fn media_location_edits_keep_id_and_content_locations() -> Result<(), Error> {
             ))])));
             let mut metadata = InlineMetadata::default();
             metadata.id = Some(ElementId::new("id", id_location.clone()));
-            node.set_metadata(metadata);
+            *node.metadata_mut() = metadata;
             node.set_location(replacement.clone());
             let read = $read::from(&node);
             assert_eq!(Location::from(read.location()), replacement);
@@ -255,7 +255,7 @@ fn selected_media_copies_keep_native_json_and_do_not_register_edits(
                 );
                 copy.set_alt(Some(Content::default()));
                 copy.set_tooltip(None);
-                drop(copy.take_metadata());
+                drop(std::mem::take(copy.metadata_mut()));
                 drop(copy.take_options());
                 drop(copy.take_attributes());
                 assert_eq!($owner::from($value), original);

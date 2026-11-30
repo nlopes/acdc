@@ -152,13 +152,13 @@ fn table_decoration_keeps_source_defaults_after_prepared_metadata_edits() -> Res
         return Err("table".into());
     };
     for expected in ["none", "sides"] {
-        let mut metadata = block.take_metadata();
+        let mut metadata = block.metadata_mut();
         if expected == "none" {
-            metadata.attributes.set("frame".into(), "none".into());
+            metadata.set_attribute("frame".into(), "none".into())?;
         } else {
-            metadata.attributes.remove("frame");
+            metadata.remove_attribute("frame")?;
         }
-        block.set_metadata(metadata)?;
+        drop(metadata);
         let mut document = Document::default();
         document
             .blocks_mut()

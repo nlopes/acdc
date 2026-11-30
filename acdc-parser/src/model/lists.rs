@@ -167,29 +167,11 @@ macro_rules! list_edits {
     ($($owner:ident, $item:ident);+ $(;)?) => {
         $(
             impl<'a> $owner<'a> {
-                /// Replace metadata without shadowing dedicated fields.
-                ///
-                /// # Errors
-                /// Rejects conflicting scalar attributes without changing the list.
-                pub fn set_metadata(
-                    &mut self,
-                    metadata: BlockMetadata<'a>,
-                ) -> Result<(), crate::ReservedAttribute> {
-                    metadata.validate_attributes(&["title"])?;
+                /// Attach metadata without interpreting the content.
+                #[must_use]
+                pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
                     self.metadata = metadata;
-                    Ok(())
-                }
-
-                /// Attach checked metadata without interpreting its content.
-                ///
-                /// # Errors
-                /// Rejects scalar attributes for dedicated fields.
-                pub fn with_metadata(
-                    mut self,
-                    metadata: BlockMetadata<'a>,
-                ) -> Result<Self, crate::ReservedAttribute> {
-                    self.set_metadata(metadata)?;
-                    Ok(self)
+                    self
                 }
 
                 /// The metadata, without the title or content.
@@ -198,10 +180,9 @@ macro_rules! list_edits {
                     &self.metadata
                 }
 
-                /// Remove metadata without renumbering items or rebuilding registrations.
-                #[must_use]
-                pub fn take_metadata(&mut self) -> BlockMetadata<'a> {
-                    std::mem::take(&mut self.metadata)
+                /// Edit the metadata in place. Document registrations are not updated.
+                pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
+                    &mut self.metadata
                 }
 
                 /// Replace the prepared title, including an explicitly empty value.

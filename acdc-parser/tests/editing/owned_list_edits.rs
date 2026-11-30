@@ -35,12 +35,12 @@ macro_rules! list_contract {
                 let expected = list.clone();
                 let before = serde_json::to_value(&list)?;
                 let items = std::mem::take(list.items_mut());
-                let metadata = list.take_metadata();
+                let metadata = std::mem::take(list.metadata_mut());
                 let title = list.take_title();
                 assert_eq!($read::from(&list).items().count(), 0);
                 assert!($read::from(&list).title().is_none());
                 *list.items_mut() = items;
-                list.set_metadata(metadata)?;
+                *list.metadata_mut() = metadata;
                 list.set_title(title);
                 assert_eq!(list, expected);
                 assert_eq!(serde_json::to_value(&list)?, before);
@@ -56,9 +56,12 @@ macro_rules! list_contract {
                     "attribution",
                     "citetitle",
                 ] {
-                    let mut metadata = list.metadata().clone();
-                    metadata.attributes.set(name.into(), "shadow".into());
-                    assert!(list.set_metadata(metadata).is_err(), "{name}");
+                    assert!(
+                        list.metadata_mut()
+                            .set_attribute(name.into(), "shadow".into())
+                            .is_err(),
+                        "{name}"
+                    );
                     assert_eq!(list, expected, "{name}");
                 }
                 Ok(())
@@ -79,7 +82,7 @@ macro_rules! list_contract {
                     let mut local = owner(&parsed)?;
                     let result = (
                         std::mem::take(local.items_mut()),
-                        local.take_metadata(),
+                        std::mem::take(local.metadata_mut()),
                         local.take_title(),
                     );
                     drop(local);
@@ -87,7 +90,7 @@ macro_rules! list_contract {
                 };
                 let mut rebuilt = $new;
                 *rebuilt.items_mut() = items;
-                rebuilt.set_metadata(metadata)?;
+                *rebuilt.metadata_mut() = metadata;
                 rebuilt.set_title(title);
                 let expected_items = serde_json::to_value(&expected)?
                     .get("items")
@@ -122,7 +125,7 @@ macro_rules! list_contract {
                 assert!($read::from(&list).title().is_none());
                 let list = list
                     .with_title(Content::new(Vec::new()))
-                    .with_metadata(acdc_parser::edit::BlockMetadata::new())?;
+                    .with_metadata(acdc_parser::edit::BlockMetadata::new());
                 assert!($read::from(&list).title().is_some_and(ContentRef::is_empty));
                 Ok(())
             }

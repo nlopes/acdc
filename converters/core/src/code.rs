@@ -31,7 +31,7 @@ impl SourceLineOptions {
     fn resolve(metadata: &BlockMetadata<'_>, source: &str) -> Self {
         Self::resolve_values(
             metadata.style() == Some("source"),
-            metadata.attributes.contains_key("linenums")
+            metadata.attributes().contains_key("linenums")
                 || (&metadata.options)
                     .into_iter()
                     .any(|option| *option == "linenums"),
@@ -95,7 +95,7 @@ impl SourceLineOptions {
 
 #[cfg(test)]
 fn string_attribute<'a>(metadata: &'a BlockMetadata<'_>, name: &str) -> Option<&'a str> {
-    match metadata.attributes.get(name) {
+    match metadata.attributes().get(name) {
         Some(AttributeValue::String(value)) => Some(value),
         _ => None,
     }
@@ -190,7 +190,7 @@ fn detect_language<'a, 'b: 'a>(metadata: &'a BlockMetadata<'b>) -> Option<&'a st
     language_for_style(
         metadata.style.as_deref().map(AttributeValueRef::Text),
         metadata
-            .attributes
+            .attributes()
             .get("language")
             .map(AttributeValueRef::from),
     )

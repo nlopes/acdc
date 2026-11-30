@@ -24,7 +24,7 @@ fn retained_text_does_not_change_serialization_or_equality() -> TestResult {
     )?;
     let original = listing(&parsed)?;
     let mut synthetic = Listing::new(original.0.body.clone(), original.0.location.clone())
-        .with_metadata(original.0.metadata.clone())?;
+        .with_metadata(original.0.metadata.clone());
     synthetic.0.title = original.0.title.clone();
     synthetic.set_delimiter(original.0.delimiter.clone());
     synthetic
@@ -46,7 +46,7 @@ fn retained_text_does_not_change_serialization_or_equality() -> TestResult {
         return Err("expected final source paragraph".into());
     };
     let mut synthetic = Paragraph::new(original.content.clone(), original.location.clone())
-        .with_metadata(original.metadata.clone())?;
+        .with_metadata(original.metadata.clone());
     synthetic.title = original.title.clone();
     assert!(synthetic.source_text().is_none());
     assert_eq!(original, &synthetic);

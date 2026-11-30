@@ -1,11 +1,47 @@
 //! Media edits preserve prepared values, source lifetimes and content ownership.
 
+use acdc_parser::edit::{Audio, BlockMetadata, Image, ReservedAttribute, Video};
+
 type Error = Box<dyn std::error::Error>;
+
+/// Moves media metadata out and back in. Audio and video edit it in place; an
+/// image checks its dedicated `alt` attribute when metadata is attached.
+trait MediaMetadata<'a> {
+    fn take(&mut self) -> BlockMetadata<'a>;
+    fn put(&mut self, metadata: BlockMetadata<'a>) -> Result<(), ReservedAttribute>;
+}
+
+impl<'a> MediaMetadata<'a> for Image<'a> {
+    fn take(&mut self) -> BlockMetadata<'a> {
+        self.take_metadata()
+    }
+
+    fn put(&mut self, metadata: BlockMetadata<'a>) -> Result<(), ReservedAttribute> {
+        self.set_metadata(metadata)
+    }
+}
+
+macro_rules! in_place_media_metadata {
+    ($($owner:ident),+) => {$(
+        impl<'a> MediaMetadata<'a> for $owner<'a> {
+            fn take(&mut self) -> BlockMetadata<'a> {
+                std::mem::take(self.metadata_mut())
+            }
+
+            fn put(&mut self, metadata: BlockMetadata<'a>) -> Result<(), ReservedAttribute> {
+                *self.metadata_mut() = metadata;
+                Ok(())
+            }
+        }
+    )+};
+}
+
+in_place_media_metadata!(Audio, Video);
 
 macro_rules! media_contract {
     ($module:ident, $owner:ident, $read:ident, $source:literal, $alt_reserved:literal) => {
         mod $module {
-            use super::Error;
+            use super::{Error, MediaMetadata};
             use acdc_parser::{
                 CompatibilityMode, Location, Options, ParseResult,
                 ast::{AttributeValueRef, ContentRef, $read},
@@ -33,11 +69,11 @@ macro_rules! media_contract {
                 let mut edited = owner(&parsed)?;
                 let original = edited.clone();
                 let before = serde_json::to_value(&edited)?;
-                let metadata = edited.take_metadata();
+                let metadata = edited.take();
                 let title = edited.take_title();
                 let target = edited.replace_source(Source::name("replacement"));
                 assert!($read::from(&edited).title().is_none());
-                edited.set_metadata(metadata)?;
+                edited.put(metadata)?;
                 edited.set_title(title);
                 edited.replace_source(target);
                 assert_eq!(edited, original);
@@ -59,13 +95,13 @@ macro_rules! media_contract {
                 let (target, metadata, title) = {
                     let mut local = owner(&parsed)?;
                     let target = local.replace_source(Source::name("replacement"));
-                    let metadata = local.take_metadata();
+                    let metadata = local.take();
                     let title = local.take_title();
                     drop(local);
                     (target, metadata, title)
                 };
                 let mut rebuilt = $owner::new(target, Location::default());
-                rebuilt.set_metadata(metadata)?;
+                rebuilt.put(metadata)?;
                 rebuilt.set_title(title);
                 assert_eq!($read::from(&rebuilt).source().to_string(), expected);
                 assert_eq!(rebuilt.metadata(), original.metadata());
@@ -97,17 +133,21 @@ macro_rules! media_contract {
                     "citetitle",
                 ] {
                     let mut metadata = edited.metadata().clone();
-                    metadata.attributes.set(name.into(), "shadow".into());
-                    assert!(edited.set_metadata(metadata).is_err(), "{name}");
-                    assert_eq!(edited, original, "{name}");
+                    assert!(
+                        metadata
+                            .set_attribute(name.into(), "shadow".into())
+                            .is_err(),
+                        "{name}"
+                    );
+                    assert_eq!(&metadata, original.metadata(), "{name}");
                 }
                 let mut metadata = edited.metadata().clone();
-                metadata.attributes.set("alt".into(), "extension".into());
+                metadata.set_attribute("alt".into(), "extension".into())?;
                 if $alt_reserved {
-                    assert!(edited.set_metadata(metadata).is_err());
+                    assert!(edited.put(metadata).is_err());
                     assert_eq!(edited, original);
                 } else {
-                    edited.set_metadata(metadata)?;
+                    edited.put(metadata)?;
                     assert_eq!(
                         $read::from(&edited).attributes().get("alt"),
                         Some(AttributeValueRef::Text("extension"))
@@ -127,11 +167,11 @@ macro_rules! media_contract {
                         .title()
                         .is_some_and(ContentRef::is_empty)
                 );
-                let mut metadata = edited.take_metadata();
+                let mut metadata = edited.take();
                 let value = String::from("owned control");
                 let pointer = value.as_ptr();
-                metadata.attributes.set("custom".into(), value.into());
-                edited.set_metadata(metadata)?;
+                metadata.set_attribute("custom".into(), value.into())?;
+                edited.put(metadata)?;
                 let attributes = $read::from(&edited).attributes();
                 let Some(AttributeValueRef::Text(value)) = attributes.get("custom") else {
                     return Err("custom control".into());

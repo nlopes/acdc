@@ -605,7 +605,7 @@ mod tests {
             {
                 let mut metadata = section.metadata().clone();
                 metadata.style = SectionKind::Appendix.as_style().map(Into::into);
-                section.set_metadata(metadata)?;
+                *section.metadata_mut() = metadata;
             }
         }
         document.renumber_sections();
@@ -625,7 +625,7 @@ mod tests {
             {
                 let mut metadata = section.metadata().clone();
                 metadata.style = SectionKind::Normal.as_style().map(Into::into);
-                section.set_metadata(metadata)?;
+                *section.metadata_mut() = metadata;
             }
         }
         document.renumber_sections();
@@ -662,7 +662,7 @@ mod tests {
                 {
                     let mut metadata = section.metadata().clone();
                     metadata.style = SectionKind::Appendix.as_style().map(Into::into);
-                    section.set_metadata(metadata)?;
+                    *section.metadata_mut() = metadata;
                 }
             }
             document.set_footnotes(footnotes);
