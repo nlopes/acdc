@@ -72,6 +72,9 @@ pub struct Converter<'a> {
     list_indent: Rc<Cell<usize>>,
     /// Document-wide fallback warnings already emitted by this converter.
     warned_fallbacks: Rc<RefCell<HashSet<&'static str>>>,
+    /// Kitty graphics state, shared across clones and the documents rendered.
+    #[cfg(feature = "images")]
+    graphics: Rc<RefCell<graphics::Graphics>>,
 }
 
 /// Build a `Converter` for tests with default document attributes.
@@ -103,6 +106,8 @@ fn create_test_converter_with(document_attributes: DocumentAttributes<'_>) -> Co
         has_valid_index_section: false,
         list_indent: Rc::new(Cell::new(0)),
         warned_fallbacks: Rc::new(RefCell::new(HashSet::new())),
+        #[cfg(feature = "images")]
+        graphics: Rc::new(RefCell::new(graphics::Graphics::new(None, None))),
     }
 }
 
@@ -151,6 +156,8 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
             has_valid_index_section: false,
             list_indent: Rc::new(Cell::new(0)),
             warned_fallbacks: Rc::new(RefCell::new(HashSet::new())),
+            #[cfg(feature = "images")]
+            graphics: Rc::new(RefCell::new(graphics::Graphics::detect())),
         })
     }
 
@@ -175,12 +182,17 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         &self,
         doc: DocumentRef<'_>,
         writer: W,
-        _source_file: Option<&Path>,
-        _output_path: Option<&Path>,
+        source_file: Option<&Path>,
+        output_path: Option<&Path>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Self::Error> {
         // This converter borrows from `doc`; its lifetime is independent of `self`.
         let document = doc;
+        let mut appearance = self.appearance.clone();
+        // Images are commands for the terminal, so a file gets alternative text.
+        if output_path.is_some() {
+            appearance.capabilities.kitty_graphics = false;
+        }
         let converter = Converter {
             parser_options: ParserOptions::default()
                 .with_document_attributes(document.attributes().into()),
@@ -200,16 +212,36 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
             table_counter: Rc::new(Cell::new(
                 document.highest_caption_number(CaptionKind::Table),
             )),
-            appearance: self.appearance.clone(),
+            appearance,
             terminal_width: self.terminal_width,
             index_entries: Rc::new(RefCell::new(Vec::new())),
             has_valid_index_section: contains_index_section(document.blocks()),
             list_indent: Rc::new(Cell::new(0)),
             warned_fallbacks: Rc::new(RefCell::new(HashSet::new())),
+            #[cfg(feature = "images")]
+            graphics: Rc::clone(&self.graphics),
         };
         let mut traversal = TraversalContext::new(document.attributes());
+        #[cfg(feature = "images")]
+        let writer = {
+            converter
+                .graphics
+                .borrow_mut()
+                .begin_document(graphics::image_base_dir(source_file, document));
+            graphics::InterleavedWriter::new(writer, Rc::clone(&converter.graphics))
+        };
+        #[cfg(not(feature = "images"))]
+        let _ = source_file;
         let mut visitor = TerminalVisitor::new(writer, &converter, diagnostics.reborrow());
-        visitor.visit_document(&mut traversal, document)
+        visitor.visit_document(&mut traversal, document)?;
+        #[cfg(feature = "images")]
+        {
+            visitor.into_writer().finish()?;
+            for warning in converter.graphics.borrow_mut().take_warnings() {
+                diagnostics.warn_with_advice(warning, graphics::FAILURE_ADVICE);
+            }
+        }
+        Ok(())
     }
 
     fn name(&self) -> &'static str {
@@ -290,6 +322,53 @@ impl Converter<'_> {
         &self.appearance.capabilities
     }
 
+    /// Collect kitty graphics commands for the caller instead of writing them
+    /// just before the text that displays the images.
+    ///
+    /// Use this when the text passes through a program that does not forward
+    /// graphics commands, such as a pager. After rendering, write
+    /// [`Self::take_graphics`] to the terminal before the text. Without the
+    /// `images` feature this has no effect.
+    #[must_use]
+    pub fn with_deferred_graphics(self, deferred: bool) -> Self {
+        #[cfg(feature = "images")]
+        self.graphics.borrow_mut().set_deferred(deferred);
+        #[cfg(not(feature = "images"))]
+        let _ = deferred;
+        self
+    }
+
+    /// Take the kitty graphics commands collected since the last call while
+    /// [deferred](Self::with_deferred_graphics).
+    ///
+    /// Returns no bytes when nothing is deferred or no image was displayed.
+    #[cfg(feature = "images")]
+    #[must_use]
+    pub fn take_graphics(&self) -> Vec<u8> {
+        self.graphics.borrow_mut().take_deferred()
+    }
+
+    /// Take the kitty graphics commands collected since the last call while
+    /// [deferred](Self::with_deferred_graphics).
+    ///
+    /// Returns no bytes when nothing is deferred or no image was displayed.
+    #[cfg(not(feature = "images"))]
+    #[must_use]
+    pub fn take_graphics(&self) -> Vec<u8> {
+        Vec::new()
+    }
+
+    /// Override the detected pixel size of a terminal cell, which decides how
+    /// many cells an image covers.
+    #[cfg(feature = "images")]
+    #[must_use]
+    pub fn with_terminal_cell_size(self, width: u32, height: u32) -> Self {
+        self.graphics
+            .borrow_mut()
+            .set_cell_size(graphics::CellSize { width, height });
+        self
+    }
+
     /// Collect an index term entry for later rendering in the index catalog.
     fn add_index_entry(&self, entry: IndexTermEntry) {
         self.index_entries.borrow_mut().push(entry);
@@ -330,6 +409,12 @@ pub fn render_document_to_ansi(
         ),
     )?
     .with_terminal_width(width);
+    // The bytes are for another converter, not for this terminal.
+    let capabilities = Capabilities {
+        kitty_graphics: false,
+        ..converter.terminal_capabilities().clone()
+    };
+    let converter = converter.with_terminal_capabilities(capabilities);
     let mut output = Vec::new();
     let source = acdc_converters_core::WarningSource::new("terminal").with_variant("preview");
     let mut warnings = Vec::new();
@@ -561,6 +646,8 @@ pub mod cell_grid;
 mod delimited;
 mod document;
 mod error;
+#[cfg(feature = "images")]
+mod graphics;
 mod image;
 mod index;
 mod inlines;
@@ -579,3 +666,6 @@ mod wrap;
 pub use appearance::Capabilities;
 pub use error::Error;
 use terminal_visitor::TerminalVisitor;
+// `network` only adds remote images; without `images` the fetcher isn't built.
+#[cfg(all(feature = "network", not(feature = "images")))]
+use ureq as _;

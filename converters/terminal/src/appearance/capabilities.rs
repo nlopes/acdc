@@ -5,6 +5,12 @@ pub struct Capabilities {
     pub unicode: bool,
     /// Terminal supports OSC 8 hyperlinks
     pub osc8_links: bool,
+    /// Terminal displays kitty graphics protocol images through Unicode
+    /// placeholders. Images are shown only with the `images` feature.
+    ///
+    /// [`Capabilities::detect`] leaves this off because only the terminal can
+    /// answer it.
+    pub kitty_graphics: bool,
 }
 
 impl Capabilities {
@@ -14,6 +20,7 @@ impl Capabilities {
         Self {
             unicode: Self::detect_unicode(),
             osc8_links: Self::detect_osc8(),
+            kitty_graphics: false,
         }
     }
 

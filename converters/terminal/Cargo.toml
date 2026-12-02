@@ -8,7 +8,10 @@ publish = false
 
 [features]
 default = []
-images = ["dep:viuer"]
+# Kitty graphics protocol images, decoded with image and resvg.
+images = ["dep:base64", "dep:image", "dep:percent-encoding", "dep:resvg", "dep:url"]
+# Remote http(s) images. Takes effect with `images` and caller-supplied `allow-uri-read`.
+network = ["dep:ureq"]
 highlighting = ["dep:giallo", "acdc-converters-core/highlighting"]
 emulator = ["dep:libghostty-vt", "dep:asciicast-rs", "dep:serde", "dep:serde_json"]
 
@@ -28,14 +31,21 @@ serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 # syntax highlighting (optional - saves ~7s compile time when disabled)
 giallo = { workspace = true, optional = true }
-# images on the terminal (optional - saves ~16s compile time when disabled)
-viuer = { version = "0.11", features = ["print-file"], optional = true }
+# images on the terminal (optional)
+base64 = { workspace = true, optional = true }
+image = { workspace = true, optional = true }
+percent-encoding = { workspace = true, optional = true }
+resvg = { version = "0.47", optional = true }
+ureq = { workspace = true, optional = true }
+url = { workspace = true, optional = true }
 
 [dev-dependencies]
 acdc-converters-dev.workspace = true
 bumpalo = "3.20"
 pretty_assertions.workspace = true
 libghostty-vt.workspace = true
+mockito.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true
