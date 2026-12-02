@@ -235,11 +235,12 @@ pub(crate) struct Args {
 
     /// When the terminal backend displays images
     ///
-    /// `auto` asks the terminal whether it displays kitty graphics images.
-    /// `always` displays them without asking. `never` shows `[Image: alt]`
-    /// instead, linked when the image has a `link` attribute and the terminal
-    /// supports hyperlinks. Output written to a file always shows the
-    /// alternative text.
+    /// `auto` displays images in kitty, Ghostty and Rex, recognized from
+    /// `TERM`, `TERM_PROGRAM` or `KITTY_WINDOW_ID` without asking the
+    /// terminal, and not inside tmux, screen or Zellij. `always` displays them
+    /// in any terminal. `never` shows `[Image: alt]` instead, linked when the
+    /// image has a `link` attribute and the terminal supports hyperlinks.
+    /// Output written to a file always shows the alternative text.
     #[cfg(feature = "terminal-images")]
     #[arg(long, value_enum, value_name = "WHEN", default_value_t = ImageMode::Auto)]
     images: ImageMode,
@@ -1059,57 +1060,53 @@ mod tests {
         Ok(())
     }
 
-    /// A terminal query that records whether it was asked.
+    /// A terminal detection that records whether it ran.
     #[cfg(feature = "terminal-images")]
-    fn query_answering(answer: bool, asked: &std::cell::Cell<bool>) -> impl FnOnce() -> bool + '_ {
+    fn detection(answer: bool, ran: &std::cell::Cell<bool>) -> impl FnOnce() -> bool + '_ {
         move || {
-            asked.set(true);
+            ran.set(true);
             answer
         }
     }
 
     #[cfg(feature = "terminal-images")]
     #[test]
-    fn auto_images_follow_the_terminal_answer() {
-        let asked = std::cell::Cell::new(false);
-        assert!(shows_images(
-            ImageMode::Auto,
-            false,
-            query_answering(true, &asked)
-        ));
-        assert!(asked.get());
+    fn auto_images_follow_terminal_detection() {
+        let ran = std::cell::Cell::new(false);
+        assert!(shows_images(ImageMode::Auto, false, detection(true, &ran)));
+        assert!(ran.get());
         assert!(!shows_images(
             ImageMode::Auto,
             false,
-            query_answering(false, &asked)
+            detection(false, &ran)
         ));
     }
 
     #[cfg(feature = "terminal-images")]
     #[test]
-    fn always_and_never_images_skip_the_terminal_query() {
-        let asked = std::cell::Cell::new(false);
+    fn always_and_never_images_skip_terminal_detection() {
+        let ran = std::cell::Cell::new(false);
         assert!(shows_images(
             ImageMode::Always,
             false,
-            query_answering(false, &asked)
+            detection(false, &ran)
         ));
         assert!(!shows_images(
             ImageMode::Never,
             false,
-            query_answering(true, &asked)
+            detection(true, &ran)
         ));
-        assert!(!asked.get());
+        assert!(!ran.get());
     }
 
     #[cfg(feature = "terminal-images")]
     #[test]
-    fn file_output_never_shows_images_or_queries_the_terminal() {
-        let asked = std::cell::Cell::new(false);
+    fn file_output_never_shows_images() {
+        let ran = std::cell::Cell::new(false);
         for mode in [ImageMode::Auto, ImageMode::Always, ImageMode::Never] {
-            assert!(!shows_images(mode, true, query_answering(true, &asked)));
+            assert!(!shows_images(mode, true, detection(true, &ran)));
         }
-        assert!(!asked.get());
+        assert!(!ran.get());
     }
 
     #[cfg(all(feature = "terminal", unix))]
@@ -1384,7 +1381,8 @@ fn terminal_converter(
         use std::io::IsTerminal as _;
 
         let kitty_graphics = shows_images(args.images, output_to_file, || {
-            std::io::stdout().is_terminal() && acdc_converters_terminal::query_kitty_graphics()
+            std::io::stdout().is_terminal()
+                && acdc_converters_terminal::Capabilities::detect_kitty_graphics()
         });
         let capabilities = acdc_converters_terminal::Capabilities {
             kitty_graphics,
@@ -1397,15 +1395,16 @@ fn terminal_converter(
 
 /// Whether the terminal backend displays images, for `--images`.
 ///
-/// `query` asks the terminal, and runs only when `auto` needs the answer.
-/// Images are commands for the terminal, so a file never gets them.
+/// `detect` judges the terminal, and runs only when `auto` needs it. It must
+/// not read from the terminal: keys typed before the pager starts are the
+/// pager's. Images are commands for the terminal, so a file never gets them.
 #[cfg(feature = "terminal-images")]
-fn shows_images(mode: ImageMode, output_to_file: bool, query: impl FnOnce() -> bool) -> bool {
+fn shows_images(mode: ImageMode, output_to_file: bool, detect: impl FnOnce() -> bool) -> bool {
     if output_to_file {
         return false;
     }
     match mode {
-        ImageMode::Auto => query(),
+        ImageMode::Auto => detect(),
         ImageMode::Always => true,
         ImageMode::Never => false,
     }
@@ -1415,9 +1414,9 @@ fn shows_images(mode: ImageMode, output_to_file: bool, query: impl FnOnce() -> b
 #[cfg(feature = "terminal-images")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 enum ImageMode {
-    /// Display images when the terminal supports kitty graphics
+    /// Display images in kitty, Ghostty and Rex, outside a multiplexer
     Auto,
-    /// Display images without asking the terminal
+    /// Display images in any terminal
     Always,
     /// Show alternative text and links instead of images
     Never,

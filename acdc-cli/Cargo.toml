@@ -41,6 +41,10 @@ tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
 [dev-dependencies]
 tempfile.workspace = true
 
+[target.'cfg(unix)'.dev-dependencies]
+# Runs the cli with a pseudo-terminal as its controlling terminal.
+pty-process = "0.5"
+
 [features]
 # Default features - HTML converter is always included as the primary output format
 default = ["html", "lint"]

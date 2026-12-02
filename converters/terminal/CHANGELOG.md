@@ -11,21 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - With the `images` feature, block image `width` and `height` are pixels, as
   in HTML, instead of terminal cells. Images show only when the caller turns
-  them on, usually after `query_kitty_graphics()`. Other terminals show
+  them on, usually after `Capabilities::detect_kitty_graphics()`. Other terminals show
   alternative text instead of block-character, iTerm or sixel images.
 
 ### Added
 
 - With the `images` feature, terminals that support the kitty graphics
   protocol, such as kitty, Ghostty and Rex, show block and inline images,
-  including SVG. `query_kitty_graphics()` asks the terminal. WezTerm, Konsole
-  and Warp answer yes but can't draw these images, so they aren't asked.
-  Images scroll with the text, sit inside paragraphs, pass through `less`, and
+  including SVG. `Capabilities::detect_kitty_graphics()` recognizes them from
+  `TERM`, `TERM_PROGRAM` or `KITTY_WINDOW_ID` without reading the terminal. It
+  says no inside tmux, screen and Zellij, in WezTerm, Konsole and Warp, which
+  can't draw these images, and on Windows. Images scroll with the text, sit inside paragraphs, pass through `less`, and
   keep their `link` as a terminal hyperlink. Remote images need the `network`
   feature and the `allow-uri-read` attribute. Local images follow safe mode,
-  as in HTML. Other terminals, tmux and screen, and output written to a file
-  show the alternative text.
-- Links are clickable in Rex.
+  as in HTML. Other terminals, tmux, screen and Zellij, and output written to
+  a file show the alternative text.
+- Links are clickable in Rex, and in Ghostty and kitty when `TERM` is
+  generic, such as `xterm-256color`.
 
 ## [0.2.0] - 2026-11-28
 

@@ -40,10 +40,10 @@ are supported. An image is written as ordinary characters, so it scrolls with th
 text, sits inside a paragraph, and passes through `less`. The cli exposes the
 feature as `terminal-images`.
 
-Other terminals, tmux and screen, redirected output, and output written to a file
-show the alternative text and the source instead, as does an image that cannot be
-read. The cli's `--images never` option always shows the alternative text, and
-`--images always` shows images without asking the terminal.
+Other terminals, tmux, screen and Zellij, redirected output, and output written to
+a file show the alternative text and the source instead, as does an image that
+cannot be read. The cli's `--images never` option always shows the alternative
+text, and `--images always` shows images in any terminal.
 
 Images follow the HTML converter's access rules. The `secure` safe mode reads no
 images, the `safe` mode reads images inside the document's directory, and remote
@@ -63,13 +63,21 @@ reported cell size. Images never exceed the available width or the terminal's
 height. `align` or `float` set to `center` or `right` positions a block image.
 Percentage dimensions and wrapping floats have no terminal equivalent.
 
-`Capabilities::detect()` leaves images off. `query_kitty_graphics()` asks the
-terminal whether it supports the protocol, through `/dev/tty`, and the cli
-asks it before converting when stdout is a terminal. The terminal's answer
-normally takes a few milliseconds; a terminal that never answers costs one
-second. WezTerm, Konsole and Warp answer yes but can't draw placeholders, so
-they aren't asked. Windows and background jobs aren't asked either. Keys typed
-while acdc waits for the answer are lost.
+`Capabilities::detect()` leaves images off. `Capabilities::detect_kitty_graphics()`
+recognizes kitty, Ghostty and Rex from environment variables, and the cli uses it
+when stdout is a terminal. `TERM` names them as `xterm-kitty`, `xterm-ghostty` or
+`xterm-rex`. With a generic `TERM`, such as the `xterm-256color` that Ghostty's
+`ssh-env` sends to remote hosts, Ghostty and Rex set `TERM_PROGRAM` to `ghostty`
+or `rex`, and kitty sets `KITTY_WINDOW_ID`. It says no inside tmux, screen and
+Zellij, which don't pass the images on, in WezTerm, Konsole and Warp, which can't
+draw the placeholders, and on Windows. It never reads the terminal, so keys typed
+while acdc converts reach the pager.
+
+Inherited environment variables can mislead it. A terminal started from a shell
+inside tmux inherits `TMUX` and gets the alternative text; use `--images always`
+there. A terminal started from a Ghostty or Rex shell that doesn't set its own
+`TERM_PROGRAM`, such as xterm, passes for Ghostty or Rex, and so does tmux reached
+over SSH with `default-terminal` set to `xterm-kitty`; use `--images never` there.
 
 When the cli pages output, it sends the images to the terminal before starting the
 pager and adds the placeholder character to `LESSUTFCHARDEF` so `less` displays

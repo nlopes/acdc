@@ -20,6 +20,7 @@ dependencies = [
  "crossterm",
  "miette",
  "open",
+ "pty-process",
  "rayon",
  "regex",
  "serde",
@@ -147,7 +148,6 @@ dependencies = [
  "percent-encoding",
  "pretty_assertions",
  "resvg",
- "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -3776,6 +3776,15 @@ checksum = "645dbe486e346d9b5de3ef16ede18c26e6c70ad97418f4874b8b1889d6e761ea"
 dependencies = [
  "ar_archive_writer",
  "cc",
+]
+
+[[package]]
+name = "pty-process"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71cec9e2670207c5ebb9e477763c74436af3b9091dd550b9fb3c1bec7f3ea266"
+dependencies = [
+ "rustix",
 ]
 
 [[package]]
