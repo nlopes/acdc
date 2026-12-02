@@ -4,7 +4,8 @@
 //! of cells. The visible image is ordinary text: placeholder characters whose
 //! foreground color names the image and whose combining marks name the row and
 //! column. The text wraps, indents, and passes through pagers like any other
-//! text, so inline images can sit inside paragraphs.
+//! text, so inline images can sit inside paragraphs. [`query_kitty_graphics`]
+//! asks the terminal whether it supports this protocol.
 //!
 //! Transmissions never enter the rendered text. They wait in [`Graphics`] and
 //! [`InterleavedWriter`] writes them just before the next output text, which
@@ -14,7 +15,10 @@
 
 mod kitty;
 mod picture;
+mod query;
 mod source;
+
+pub use query::query_kitty_graphics;
 
 use std::{
     cell::RefCell,

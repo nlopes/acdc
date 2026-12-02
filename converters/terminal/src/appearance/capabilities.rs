@@ -9,7 +9,7 @@ pub struct Capabilities {
     /// placeholders. Images are shown only with the `images` feature.
     ///
     /// [`Capabilities::detect`] leaves this off because only the terminal can
-    /// answer it.
+    /// answer it. Set it from `query_kitty_graphics()`.
     pub kitty_graphics: bool,
 }
 

@@ -147,6 +147,7 @@ dependencies = [
  "percent-encoding",
  "pretty_assertions",
  "resvg",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

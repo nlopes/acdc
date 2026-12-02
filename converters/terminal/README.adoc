@@ -61,8 +61,12 @@ reported cell size. Images never exceed the available width or the terminal's
 height. `align` or `float` set to `center` or `right` positions a block image.
 Percentage dimensions and wrapping floats have no terminal equivalent.
 
-`Capabilities::detect()` leaves images off. Turn them on by setting
-`kitty_graphics` in the capabilities passed to `with_terminal_capabilities()`.
+`Capabilities::detect()` leaves images off. `query_kitty_graphics()` asks the
+terminal whether it supports the protocol, through `/dev/tty`. The terminal's
+answer normally takes a few milliseconds; a terminal that never answers costs
+one second. WezTerm, Konsole and Warp answer yes but can't draw placeholders,
+so they aren't asked. Windows and background jobs aren't asked either. Keys
+typed while acdc waits for the answer are lost.
 
 ## Syntax Highlighting
 
