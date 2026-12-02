@@ -40,25 +40,28 @@ impl Capabilities {
         true
     }
 
-    /// Detect OSC 8 hyperlink support from TERM environment variable
+    /// Detect OSC 8 hyperlink support from `TERM` and `TERM_PROGRAM`
     #[must_use]
     fn detect_osc8() -> bool {
-        if let Ok(term) = std::env::var("TERM") {
-            let term_lower = term.to_lowercase();
-            // Terminals known to support OSC 8
-            return term_lower.contains("kitty")
-                || term_lower.contains("wezterm")
-                || term_lower.contains("ghostty")
-                || term_lower.contains("iterm")
-                || term_lower.contains("gnome")
-                || term_lower.contains("konsole")
-                || term_lower.contains("alacritty")
-                || term_lower.contains("foot");
-        }
-
-        // Conservative default: don't assume OSC 8 support
-        false
+        let var = |name| std::env::var(name).unwrap_or_default();
+        osc8_links(&var("TERM"), &var("TERM_PROGRAM"))
     }
+}
+
+/// Whether the terminal named by `TERM` and `TERM_PROGRAM` is known to support
+/// OSC 8 hyperlinks. Terminals cannot be asked, so unknown ones get none.
+fn osc8_links(term: &str, program: &str) -> bool {
+    let term = term.to_lowercase();
+    term.contains("kitty")
+        || term.contains("wezterm")
+        || term.contains("ghostty")
+        || term.contains("iterm")
+        || term.contains("gnome")
+        || term.contains("konsole")
+        || term.contains("alacritty")
+        || term.contains("foot")
+        || term == "xterm-rex"
+        || program == "rex"
 }
 
 impl Default for Capabilities {
@@ -89,5 +92,18 @@ mod tests {
         // Just test that detection runs without panicking
         // Actual value depends on environment
         let _has_osc8 = Capabilities::detect_osc8();
+    }
+
+    #[test]
+    fn rex_supports_osc8_links() {
+        assert!(osc8_links("xterm-rex", ""));
+        assert!(osc8_links("xterm-256color", "rex"));
+    }
+
+    #[test]
+    fn osc8_links_need_a_known_terminal() {
+        assert!(osc8_links("xterm-kitty", ""));
+        assert!(!osc8_links("xterm-256color", ""));
+        assert!(!osc8_links("xterm-256color", "rexx"));
     }
 }
