@@ -24,7 +24,7 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use acdc_converters_core::TraversalContext;
@@ -152,8 +152,8 @@ pub(crate) struct Graphics {
     ids: HashSet<u32>,
     /// Failures to report through the document's diagnostics.
     warnings: Vec<String>,
-    /// System fonts for SVG text, loaded on first use.
-    fonts: Option<Arc<fontdb::Database>>,
+    /// System fonts for SVG text, loaded the first time an SVG draws text.
+    fonts: OnceLock<Arc<fontdb::Database>>,
 }
 
 impl std::fmt::Debug for Graphics {
@@ -184,7 +184,7 @@ impl Graphics {
             placements: HashMap::new(),
             ids: HashSet::new(),
             warnings: Vec::new(),
-            fonts: None,
+            fonts: OnceLock::new(),
         }
     }
 
@@ -280,16 +280,17 @@ impl Graphics {
         if self.failed.contains(key) {
             return None;
         }
-        let fonts = &mut self.fonts;
-        let decoded = location.read().and_then(|bytes| {
-            Picture::decode(&bytes, || {
-                Arc::clone(fonts.get_or_insert_with(|| {
-                    let mut database = fontdb::Database::new();
-                    database.load_system_fonts();
-                    Arc::new(database)
-                }))
-            })
-        });
+        let fonts = &self.fonts;
+        let system_fonts = || {
+            Arc::clone(fonts.get_or_init(|| {
+                let mut database = fontdb::Database::new();
+                database.load_system_fonts();
+                Arc::new(database)
+            }))
+        };
+        let decoded = location
+            .read()
+            .and_then(|bytes| Picture::decode(&bytes, &system_fonts));
         match decoded {
             Ok(picture) => {
                 let picture = Rc::new(picture);
