@@ -1362,21 +1362,14 @@ mod title_media_tests {
     }
 
     #[test]
-    fn footnote_catalog_preserves_stored_order_and_writer_errors() -> Result<(), TestError> {
+    fn footnote_catalog_renders_each_definition_once_and_reports_writer_errors()
+    -> Result<(), TestError> {
         let parsed = parse(
             "First footnote:[FIRST *note*]. Second footnote:[SECOND _note_].\n",
             &ParserOptions::default(),
         )?;
-        let mut document = Document::default();
-        document.set_attributes(acdc_parser::DocumentAttributes::from(
-            parsed.document().attributes(),
-        ));
-        let mut footnotes: Vec<_> = acdc_parser::edit::Document::from(parsed.document())
-            .take_footnotes()
-            .collect();
-        footnotes.reverse();
-        let retained = footnotes.clone();
-        document.set_footnotes(footnotes);
+        let document = Document::from(parsed.document());
+        let retained = document.footnotes().to_vec();
         for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
             let converter = Rc::new(
                 Converter::new(ConverterOptions::default(), ParserOptions::builder())?
@@ -1399,8 +1392,8 @@ mod title_media_tests {
             visitor.visit_document_supplements(&mut context, DocumentRef::from(&document))?;
             let output = String::from_utf8(output)?;
             assert!(
-                output.find("SECOND").ok_or("second definition")?
-                    < output.find("FIRST").ok_or("first definition")?
+                output.find("FIRST").ok_or("first definition")?
+                    < output.find("SECOND").ok_or("second definition")?
             );
             assert_eq!(output.matches("SECOND").count(), 1);
             assert_eq!(output.matches("FIRST").count(), 1);
@@ -1421,7 +1414,7 @@ mod title_media_tests {
                     .is_err()
             );
         }
-        assert_eq!(document.take_footnotes().collect::<Vec<_>>(), retained);
+        assert_eq!(document.footnotes(), retained);
         Ok(())
     }
 
@@ -2094,7 +2087,7 @@ mod footnote_repair_tests {
                         .collect::<Vec<_>>(),
                     Location::default(),
                 ))];
-                document.rebuild_footnotes()?;
+                document.rebuild()?;
                 for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
                     let converter = Rc::new(
                         Converter::new(ConverterOptions::default(), ParserOptions::builder())?

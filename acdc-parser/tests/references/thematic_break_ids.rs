@@ -66,7 +66,7 @@ fn source_ids_and_labels_survive_reads_exports_and_repair(
     }
     assert_eq!(serde_json::to_value(read)?, before);
     let mut prepared = Document::from(read);
-    prepared.rebuild_references_and_toc()?;
+    prepared.rebuild()?;
     assert_catalog(DocumentRef::from(&prepared), label)?;
     assert_eq!(serde_json::to_value(DocumentRef::from(&prepared))?, before);
     Ok(())
@@ -190,7 +190,7 @@ fn prepared_selection_does_not_invent_registration_or_source_locations() -> Resu
         "second"
     );
     assert!(read.references().is_empty());
-    document.rebuild_references_and_toc()?;
+    document.rebuild()?;
     let read = DocumentRef::from(&document);
     assert_catalog(read, Some("Selected"))?;
     #[cfg(feature = "asg")]

@@ -42,26 +42,9 @@ fn highest_caption_numbers_use_stored_tree_values_without_allocating(
             0
         );
     }
-    let mut document = Document::default();
-    *document.blocks_mut() = parsed.document().blocks().map(Block::from).collect();
-    document.set_references(
-        parsed
-            .document()
-            .references()
-            .iter()
-            .map(|(id, reference)| (id, acdc_parser::edit::ReferenceTarget::from(reference))),
-    );
-    let mut references: std::collections::HashMap<_, _> = document.take_references().collect();
-    references
-        .get_mut("figure")
-        .ok_or("reference")?
-        .set_caption(Some(Caption::Numbered {
-            kind: CaptionKind::Figure,
-            label: "Catalog".into(),
-            number: NonZeroU32::new(99),
-        }));
-
-    document.set_references(references);
+    // The figure's registered caption stays numbered 1 while the loop edits the
+    // tree, so the counts below come from the tree.
+    let mut document = Document::from(parsed.document());
 
     for (caption, expected_figure, expected_example) in [
         (None, 0, 1),
@@ -179,35 +162,9 @@ fn constructed_caption_states_do_not_gain_content_or_ordinals() -> Result<(), Er
     Ok(())
 }
 
-fn caption_reads_preserve_registered_snapshots_after_owner_edits() -> Result<(), Error> {
+fn caption_reads_keep_registered_snapshots_until_the_rebuild() -> Result<(), Error> {
     let parsed = parse(SOURCE, &Options::default())?;
-    let mut document = Document::default();
-    *document.blocks_mut() = parsed.document().blocks().map(Block::from).collect();
-    document.set_references(
-        parsed
-            .document()
-            .references()
-            .iter()
-            .map(|(id, reference)| (id, acdc_parser::edit::ReferenceTarget::from(reference))),
-    );
-    let mut references: std::collections::HashMap<_, _> = document.take_references().collect();
-    references.insert(
-        "alias".into(),
-        references.get("figure").ok_or("alias target")?.clone(),
-    );
-    document.set_references(references);
-    assert_eq!(
-        DocumentRef::from(&document)
-            .references()
-            .get("alias")
-            .ok_or("alias")?
-            .caption(),
-        DocumentRef::from(&document)
-            .references()
-            .get("figure")
-            .ok_or("figure")?
-            .caption()
-    );
+    let mut document = Document::from(parsed.document());
     let blocks = document.blocks_mut();
     let image = blocks
         .iter_mut()
@@ -225,19 +182,14 @@ fn caption_reads_preserve_registered_snapshots_after_owner_edits() -> Result<(),
     assert!(
         matches!(DocumentRef::from(&document).references().get("figure").ok_or("figure")?.caption(), Some(CaptionRef::Numbered { number: Some(number), .. }) if number.get() == 1)
     );
-    let mut references: std::collections::HashMap<_, _> = document.take_references().collect();
-    references
-        .get_mut("figure")
-        .ok_or("registered figure")?
-        .set_caption(Some(Caption::Custom("Changed catalog".into())));
-    document.set_references(references);
+    document.rebuild()?;
     assert_eq!(
         DocumentRef::from(&document)
             .references()
             .get("figure")
             .ok_or("figure")?
             .caption(),
-        Some(CaptionRef::Custom("Changed catalog"))
+        Some(CaptionRef::Custom("Changed tree"))
     );
     Ok(())
 }
@@ -274,7 +226,7 @@ fn caption_reads_are_shared_and_allocate_nothing() -> Result<(), Error> {
 
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     trials! {
-        tests: [constructed_caption_states_do_not_gain_content_or_ordinals, caption_reads_preserve_registered_snapshots_after_owner_edits, caption_reads_are_shared_and_allocate_nothing],
+        tests: [constructed_caption_states_do_not_gain_content_or_ordinals, caption_reads_keep_registered_snapshots_until_the_rebuild, caption_reads_are_shared_and_allocate_nothing],
         modes: [highest_caption_numbers_use_stored_tree_values_without_allocating],
     }
 }

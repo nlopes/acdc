@@ -453,7 +453,7 @@ fn rebuild_keeps_named_section_numbers_after_an_id_less_cell_section() -> Result
         assert_eq!(expected, (Some("section"), Some("1")), "{mode:?}");
 
         let mut document = Document::from(parsed.document());
-        document.rebuild_references_and_toc()?;
+        document.rebuild()?;
         let rebuilt = DocumentRef::from(&document);
         let named = rebuilt
             .references()
@@ -488,46 +488,11 @@ fn rebuild_keeps_custom_toc_reftext_of_an_id_less_section() -> Result<(), Error>
         assert_eq!(parsed_labels, [Some("Custom".to_owned())], "{mode:?}");
 
         let mut document = Document::from(parsed.document());
-        document.rebuild_references_and_toc()?;
+        document.rebuild()?;
         assert_eq!(
             labels(DocumentRef::from(&document)),
             parsed_labels,
             "{mode:?}: rebuilding an unchanged document must keep the TOC reftext"
-        );
-    }
-    Ok(())
-}
-
-// SC-618
-/// Renumbering after reordering sections without IDs keeps each TOC entry's
-/// number with its own section. Renumbering doesn't reorder TOC entries.
-#[test]
-fn renumbering_reordered_id_less_sections_keeps_toc_numbers_with_their_sections()
--> Result<(), Error> {
-    for mode in MODES {
-        let parsed = parse(
-            "= Doc\n:sectnums:\n:sectids!:\n\n== A\n\n== B\n",
-            &Options::builder().with_compatibility_mode(mode).build()?,
-        )?;
-        assert_eq!(
-            toc_titles_and_numbers(parsed.document()),
-            [
-                ("A".to_owned(), Some("1".to_owned())),
-                ("B".to_owned(), Some("2".to_owned())),
-            ],
-            "{mode:?}"
-        );
-
-        let mut document = Document::from(parsed.document());
-        document.blocks_mut().reverse();
-        document.renumber_sections();
-        assert_eq!(
-            toc_titles_and_numbers(DocumentRef::from(&document)),
-            [
-                ("A".to_owned(), Some("2".to_owned())),
-                ("B".to_owned(), Some("1".to_owned())),
-            ],
-            "{mode:?}: each TOC entry must take its own section's new number"
         );
     }
     Ok(())

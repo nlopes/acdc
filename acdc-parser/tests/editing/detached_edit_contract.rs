@@ -1,4 +1,4 @@
-//! Detached edits keep source declarations and catalogs until an explicit update.
+//! Detached edits keep source declarations, and catalogs wait for an explicit rebuild.
 
 use acdc_parser::{
     CompatibilityMode, Options,
@@ -23,7 +23,7 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
 }
 
 #[rstest::rstest]
-fn removing_content_and_renumbering_do_not_rebuild_catalog_membership(
+fn removed_content_stays_in_catalogs_until_the_rebuild(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let parsed = parse(
@@ -34,7 +34,11 @@ fn removing_content_and_renumbering_do_not_rebuild_catalog_membership(
     let mut document = Document::from(parsed.document());
     let blocks = document.blocks_mut();
     blocks.remove(0);
-    document.renumber_sections();
+    let read = DocumentRef::from(&document);
+    assert!(read.references().contains("first"));
+    assert_eq!(read.toc_entries().count(), 2);
+    assert_eq!(read.footnotes().count(), 1);
+    document.rebuild()?;
 
     let read = DocumentRef::from(&document);
     let BlockKind::Section(second) = read.blocks().next().ok_or("remaining section")?.kind() else {
@@ -48,16 +52,16 @@ fn removing_content_and_renumbering_do_not_rebuild_catalog_membership(
             .section_number(),
         Some("1")
     );
-    assert!(read.references().contains("first"));
-    assert_eq!(read.toc_entries().count(), 2);
-    assert_eq!(read.footnotes().count(), 1);
+    assert!(!read.references().contains("first"));
+    assert_eq!(read.toc_entries().count(), 1);
+    assert_eq!(read.footnotes().count(), 0);
     assert_eq!(read.blocks().count(), 1);
     assert_eq!(serde_json::to_value(parsed.document())?, before);
     Ok(())
 }
 
 #[rstest::rstest]
-fn caption_renumbering_keeps_declaration_prefixes_and_reference_snapshots(
+fn caption_renumbering_keeps_declaration_prefixes(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let parsed = parse(
@@ -73,7 +77,7 @@ fn caption_renumbering_keeps_declaration_prefixes_and_reference_snapshots(
     document.set_attributes(
         Options::with_attributes([("figure-caption", "Now")])?.into_document_attributes(),
     );
-    document.renumber_captions();
+    document.rebuild()?;
     let read = DocumentRef::from(&document);
     let image = read
         .blocks()
@@ -90,10 +94,11 @@ fn caption_renumbering_keeps_declaration_prefixes_and_reference_snapshots(
     assert!(
         matches!(caption, CaptionRef::Numbered { label: "AtSecond", number: Some(number), .. } if number.get() == 1)
     );
-    assert!(
-        matches!(read.references().get("two").ok_or("two")?.caption(), Some(CaptionRef::Numbered { label: "AtSecond", number: Some(number), .. }) if number.get() == 2)
+    assert_eq!(
+        read.references().get("two").ok_or("two")?.caption(),
+        Some(caption)
     );
-    assert!(read.references().contains("one"));
+    assert!(!read.references().contains("one"));
     Ok(())
 }
 

@@ -101,8 +101,8 @@ Native JSON retains metadata declarations. Read `metadata.id` when present;
 otherwise, select the final `metadata.anchors` entry. The named acdc ASG profile
 writes the selected identity as `id`. For caller-built `BlockMetadata`, an
 explicit `id` takes precedence over the anchor list. After editing a prepared
-document, call `rebuild_references_and_toc()` to update registrations. Reads and
-exports do not register anchors or invent source locations.
+document, call `rebuild()` to update registrations. Reads and exports do not
+register anchors or invent source locations.
 
 Thematic breaks also select the last authored ID. Their native JSON keeps IDs
 in the `anchors` array, including a surviving named `id`. The selected anchor
@@ -158,7 +158,7 @@ Native JSON marks a cell owner with `footnote_scope: true` and retains each body
 in its defining occurrence. Named ASG puts canonical bodies in the owning cell's
 `footnotes` array, including an empty array for an owner without definitions.
 Prepared edits can select an owner with `TableCell::set_footnotes()`; changing
-a cell's style does not change ownership. `rebuild_footnotes()` repairs each
+a cell's style does not change ownership. `Document::rebuild()` repairs each
 owner separately and can reuse its retained catalog after a definition is removed.
 Index terms keep display labels separate from registration-time labels.
 
@@ -201,33 +201,23 @@ follow the new metadata. Only images reserve `alt`, so `Image` keeps a checked
 they do not parse markup, replay document assignments, encode destinations, or
 fetch resources.
 
-Catalogs remain snapshots after an edit. Reparse changed source to recompute
-declaration-order substitutions and registrations. For prepared tree edits, choose
-the explicit operation you need:
+Footnote definitions, references, table of contents entries, section and caption
+numbers, and author attributes are derived from the tree, so an edit leaves them
+as they were. Call `document.rebuild()` after editing. It repairs footnotes first,
+so anchors in a restored definition body stay registered, then references, the
+table of contents and section numbers, then captions, then author attributes. Read
+the results with `footnotes()`, `toc_entries()`, `references()`, and
+`reference(id)`; the catalogs have no setters.
 
-| Operation | What it updates |
-| --- | --- |
-| `rebuild_references_and_toc()` | Target/TOC membership, labels, aliases, and section numbers; keeps assigned IDs |
-| `rebuild_captions()` | Caption ordinals and caption snapshots on existing references; keeps stored prefixes |
-| `rebuild_footnotes()` | Bindings, registered definitions, and note numbers; keeps definition provenance |
-| `rebuild_author_attributes()` | Author-derived document values; keeps explicit assignments and caller policy |
-| `renumber_sections()` / `renumber_captions()` | Existing numbers only; no membership discovery or complete catalog repair |
-
-These operations do not reinterpret source. Reference, caption, and footnote
-rebuilds return an error without partial changes when required prepared context
-is missing or a binding is ambiguous. When composing repairs after structural edits,
-run them in this order:
-
-1. `rebuild_footnotes()` can restore a retained definition body into a surviving
-   occurrence, including anchors in that body.
-2. `rebuild_references_and_toc()` discovers those anchors and repairs target and
-   TOC membership.
-3. `rebuild_captions()` refreshes caption ordinals and their snapshots on the
-   rebuilt references.
-
-Each call is atomic on error; the sequence is not a transaction. If a later repair
-fails, earlier successful repairs remain applied. There is no general source-level
-attribute editor.
+`rebuild()` works from prepared content and does not reinterpret source. Reparse
+changed source to recompute declaration-order substitutions and registrations. It
+keeps assigned IDs and declaration-time caption prefixes. A block without a caption,
+such as a titled `Image::new(..)`, stays unnumbered; a converter numbers it after
+`highest_caption_number()`. When a rebuild would have to guess, it returns a
+`RebuildError` and leaves the document unchanged: a new section without an explicit
+ID, a footnote reference without a definition, an ambiguous or cyclic definition, a
+numbered caption whose category no longer fits its block, or a document `reftext`
+set after parsing. There is no general source-level attribute editor.
 
 ### Choosing reads for a consumer
 
@@ -586,6 +576,7 @@ migration describes the last released API, 0.11.0.
 | Writes to `BlockMetadata::attributes` | `attributes()` to read; `set_attribute()`, `remove_attribute()`, `set_attributes()`, and `take_attributes()` to change. Names with a dedicated field, such as `title`, `role`, or `style`, return `ReservedAttribute`. Edit a block's metadata in place with `metadata_mut()` |
 | `Author::from_parts()`, and constructors that take optional values, such as `Footnote::reference(id, ..)`, `InlinePassthrough::new(text, substitutions, ..)`, `DescriptionListItem::new(terms, definition, ..)`, `DescriptionListDefinition::new(principal, ..)`, and `Header::new(title, ..)` | Constructors that take only the required values, plus `with_*` builders for the optional parts, such as `Author::new(first, last).with_middle_name(..)` and `Footnote::reference(number, location).with_id(..)`. `Author` derives its initials and derives them again when a name changes |
 | `set_delimiter_locations(open, close)` | `set_open_delimiter_location()` and `set_close_delimiter_location()` |
+| `renumber_sections()`, `renumber_captions()`, and writes to the `footnotes`, `toc_entries`, and `references` fields | `Document::rebuild()`, which also updates footnote definitions, references, and the table of contents. Read the catalogs with `footnotes()`, `toc_entries()`, `references()`, and `reference(id)`. A caller-built section needs an explicit ID |
 | The `Role` and `AttributeName` aliases | `Cow<str>` |
 | `&str` text in owned nodes, such as plain text, IDs, cross-reference targets, roles, markers, and `Source::Name` | `Cow<str>`; constructors and setters take `impl Into<Cow<str>>`, so a `&str` or `String` converts. Replaced text is returned as `Cow<str>`. Optional text has `replace_*` / `take_*` pairs, such as `replace_role()` / `take_role()`. Reads still return `&str`. Use `Source::name(..)` for a name source and `BlockMetadata::replace_style()` for a style |
 | `Table` (rows only) and `StemContent` | The `Table` and `StemBlock` blocks, which also hold metadata, title and delimiter |
@@ -640,12 +631,13 @@ if let Some(Block::Paragraph(paragraph)) = edited.blocks_mut().first_mut() {
         .inlines_mut()
         .push(InlineNode::Plain(Plain::new(" Edited.", Location::default())));
 }
+edited.rebuild()?;
 assert_eq!(DocumentRef::from(&edited).blocks().count(), 1);
-# Ok::<(), acdc_parser::Error>(())
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Prepared edits leave catalogs unchanged until an explicit rebuild. See
-[Construction and editing](#construction-and-editing) for each operation's scope.
+Edits leave catalogs unchanged until `rebuild()`. See
+[Construction and editing](#construction-and-editing) for what it updates.
 The default safe mode remains Secure, as in 0.11.0.
 
 Read an admonition's source form with `AdmonitionRef::form()`. It distinguishes

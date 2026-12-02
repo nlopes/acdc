@@ -11,7 +11,7 @@ impl Document<'_> {
     /// are retained. Removed authors lose their generated fields. Prepared names
     /// and initials are used as supplied; body declarations, selected content and
     /// other catalogs are unchanged.
-    pub fn rebuild_author_attributes(&mut self) {
+    pub(crate) fn rebuild_author_attributes(&mut self) {
         self.attributes
             .remove_derived_attributes(is_author_attribute);
         let authors = self

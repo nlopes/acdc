@@ -213,7 +213,7 @@ fn prepared_cell_repair_uses_local_catalogs_and_one_number_sequence(
     owners.reverse();
     let mut edited = Document::from(parsed.document());
     *edited.blocks_mut() = vec![cell_table(owners)];
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     assert_eq!(catalog(DocumentRef::from(&edited).footnotes()), []);
     let owners = cells(DocumentRef::from(&edited));
     for (owner, number, body) in owners.iter().zip([1, 2]).map(|(owner, number)| {
@@ -230,14 +230,14 @@ fn prepared_cell_repair_uses_local_catalogs_and_one_number_sequence(
         assert!(content.contains(body));
     }
     let before = serde_json::to_value(DocumentRef::from(&edited))?;
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     assert_eq!(serde_json::to_value(DocumentRef::from(&edited))?, before);
     Ok(())
 }
 
 #[test]
 fn failed_cell_repair_cannot_borrow_a_sibling_definition() -> Result<(), Error> {
-    use acdc_parser::edit::{Document, FootnoteRebuildError, TableCell};
+    use acdc_parser::edit::{Document, RebuildError, TableCell};
     let source = format!(
         "= Notes\n\n{}",
         table(&[
@@ -259,7 +259,7 @@ fn failed_cell_repair_cannot_borrow_a_sibling_definition() -> Result<(), Error> 
     let before = serde_json::to_value(DocumentRef::from(&edited))?;
     let retained = catalog_values(DocumentRef::from(&edited));
     assert!(
-        matches!(edited.rebuild_footnotes(), Err(FootnoteRebuildError::MissingDefinition { id: Some(id), .. }) if id == "same")
+        matches!(edited.rebuild(), Err(RebuildError::MissingFootnoteDefinition { id: Some(id), .. }) if id == "same")
     );
     assert_eq!(serde_json::to_value(DocumentRef::from(&edited))?, before);
     assert_eq!(catalog_values(DocumentRef::from(&edited)), retained);
@@ -296,7 +296,7 @@ fn derived_reference_titles_keep_the_source_owners_number_binding(
         .next()
         .ok_or("outer")?;
     *edited.blocks_mut() = vec![cell_table(owners), outer];
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     let read = DocumentRef::from(&edited);
     assert_eq!(catalog(read.footnotes()), [(Some("same"), 3)]);
     for (target, expected) in [("first", 2), ("second", 1)] {
@@ -353,7 +353,7 @@ fn nested_document_labels_rebind_each_footnote_once() -> Result<(), Error> {
         )),
     ];
     for _ in 0..2 {
-        edited.rebuild_footnotes()?;
+        edited.rebuild()?;
         assert_eq!(
             catalog(DocumentRef::from(&edited).footnotes()),
             [(Some("same"), 2)]

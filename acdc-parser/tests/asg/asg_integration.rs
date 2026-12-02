@@ -2,10 +2,7 @@
 
 use acdc_parser::{
     CompatibilityMode, Location, Options, asg,
-    edit::{
-        Anchor, Block, Content, Document, Footnote, FootnoteDefinition, IndexTerm, IndexTermKind,
-        InlineNode, Paragraph, Plain, ReferenceTarget,
-    },
+    edit::{Content, Footnote, IndexTerm, IndexTermKind, InlineNode, Plain},
     parse, parse_file,
 };
 use serde_json::{Value, json};
@@ -25,23 +22,10 @@ fn note(number: u32, id: Option<&'static str>) -> InlineNode<'static> {
     InlineNode::Footnote(note)
 }
 
-fn document(content: Vec<InlineNode<'static>>) -> Document<'static> {
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
-        content,
-        Location::default(),
-    )));
-    document
-}
-
 fn captured(content: Vec<InlineNode<'static>>) -> InlineNode<'static> {
     let mut term = IndexTerm::new(IndexTermKind::Flow(content.into()), Location::default());
     term.replace_kind(IndexTermKind::Flow(text("Current").into()));
     InlineNode::IndexTerm(Box::new(term))
-}
-
-fn export(document: &Document<'_>) -> Result<Value, asg::Error> {
-    asg::export_document_with_profile(document.into(), asg::Profile::Acdc)
 }
 
 #[test]
@@ -96,98 +80,6 @@ fn scalar_attributes_cannot_impersonate_identities_or_footnotes() -> Result<(), 
             Some(&json!("/blocks/0/inlines/0"))
         );
     }
-    Ok(())
-}
-
-#[test]
-fn captured_footnotes_require_matching_canonical_links() {
-    for (number, id, definitions, suffix) in [
-        (7, Some("note"), Vec::new(), "number"),
-        (
-            7,
-            Some("other"),
-            vec![FootnoteDefinition::new(Vec::new(), 7, Location::default())],
-            "id",
-        ),
-    ] {
-        let mut document = document(vec![captured(vec![note(number, id)])]);
-        document.set_footnotes(definitions);
-        assert!(
-            matches!(export(&document), Err(asg::Error::Unsupported{path,construct:Some("footnote"),..}) if path == format!("/blocks/0/inlines/0/catalog/term/0/{suffix}"))
-        );
-    }
-    let definition = InlineNode::Footnote(Footnote::new(Vec::new(), 0, Location::default()));
-    assert!(
-        matches!(export(&document(vec![captured(vec![definition])])), Err(asg::Error::Unsupported{path,..}) if path == "/blocks/0/inlines/0/catalog/term/0/number")
-    );
-}
-
-#[test]
-fn historical_bodies_do_not_replace_canonical_bodies_or_resolve_zero() -> Result<(), Error> {
-    let mut old = Footnote::new(text("Old"), 7, Location::default());
-    old.replace_id("note");
-    let mut definition = FootnoteDefinition::new(text("Canonical"), 7, Location::default());
-    definition.replace_id("note");
-    let mut document = document(vec![captured(vec![
-        InlineNode::Footnote(old),
-        note(0, Some("unresolved")),
-    ])]);
-    document.set_footnotes([definition]);
-    let before = serde_json::to_value(&document)?;
-    let value = export(&document)?;
-    assert_eq!(
-        value.pointer("/footnotes/0/inlines/0/value"),
-        Some(&json!("Canonical"))
-    );
-    assert_eq!(
-        value.pointer("/blocks/0/inlines/0/catalog/term/0/number"),
-        Some(&json!(7))
-    );
-    assert!(
-        value
-            .pointer("/blocks/0/inlines/0/catalog/term/0/inlines")
-            .is_none()
-    );
-    assert_eq!(
-        value.pointer("/blocks/0/inlines/0/catalog/term/1/number"),
-        Some(&json!(0))
-    );
-    assert_eq!(serde_json::to_value(&document)?, before);
-    Ok(())
-}
-
-#[test]
-fn independent_labels_and_extra_anchors_cannot_hide_dangling_notes() -> Result<(), Error> {
-    let parsed = parse("[#target]\nBody.", &Options::default())?;
-    let primary = ReferenceTarget::from(
-        parsed
-            .document()
-            .references()
-            .get("target")
-            .ok_or("target")?,
-    );
-    let mut alias = primary.clone();
-    alias.set_xreflabel(Some(Content::new(vec![note(9, Some("missing"))])));
-    let mut value = Document::from(parsed.document());
-    value.set_references([("target", primary), ("alias/~", alias)]);
-    assert!(
-        matches!(export(&value), Err(asg::Error::Unsupported{path,..}) if path == "/references/alias~1~0/reftext/0/number")
-    );
-    let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let metadata = paragraph.metadata_mut();
-    metadata.id = Some(Anchor::new("primary", Location::default()));
-    metadata.reftext = Some(Content::new(text("Selected")));
-    metadata.anchors = vec![
-        Anchor::new("extra", Location::default())
-            .with_reftext(Some(Content::new(vec![note(9, Some("missing"))]))),
-    ];
-    let mut value = Document::default();
-    value.blocks_mut().push(Block::Paragraph(paragraph));
-    let result = export(&value);
-    assert!(
-        matches!(&result, Err(asg::Error::Unsupported{path,..}) if path == "/footnotes"),
-        "{result:?}"
-    );
     Ok(())
 }
 

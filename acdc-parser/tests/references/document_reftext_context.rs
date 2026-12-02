@@ -78,7 +78,7 @@ fn body_context_is_ordered_and_survives_prepared_repair(
     );
     let before = serde_json::to_value(parsed.document())?;
     let mut owned = Document::from(parsed.document());
-    owned.rebuild_references_and_toc()?;
+    owned.rebuild()?;
     assert_eq!(contexts(DocumentRef::from(&owned)), expected);
     assert_eq!(serde_json::to_value(DocumentRef::from(&owned))?, before);
     let nodes = xrefs(parsed.document());
@@ -390,7 +390,7 @@ fn prepared_reordering_does_not_replay_document_attributes(
     let mut owned = Document::from(parsed.document());
     owned.blocks_mut().reverse();
     owned.set_attributes(acdc_parser::DocumentAttributes::default());
-    owned.rebuild_references_and_toc()?;
+    owned.rebuild()?;
     let read = DocumentRef::from(&owned);
     assert_eq!(
         xrefs(read)

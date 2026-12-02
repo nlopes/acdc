@@ -97,8 +97,8 @@ fn numbering_keeps_catalog_alignment_parts_specials_and_appendix_controls() -> R
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = parse(BOOK, &options)?;
-        let mut document = acdc_parser::edit::Document::from(parsed.document());
-        let entries: Vec<_> = document.take_toc_entries().collect();
+        let document = acdc_parser::edit::Document::from(parsed.document());
+        let entries = document.toc_entries().to_vec();
         let entries = &entries;
         assert_eq!(entries.len(), 7);
         assert!(has_real_parts(entries));
@@ -145,8 +145,8 @@ fn numbering_keeps_catalog_alignment_parts_specials_and_appendix_controls() -> R
         ] {
             let source = BOOK.replacen(":partnums:\n", &format!(":partnums:\n{declaration}"), 1);
             let parsed = parse(&source, &options)?;
-            let mut parsed_document = acdc_parser::edit::Document::from(parsed.document());
-            let entries: Vec<_> = parsed_document.take_toc_entries().collect();
+            let parsed_document = acdc_parser::edit::Document::from(parsed.document());
+            let entries = parsed_document.toc_entries().to_vec();
             let context = TraversalContext::new(parsed.document().attributes());
             let numbers = section_numbers(&entries, &NumberingConfig::new(&context, None, None));
             assert_eq!(
@@ -177,8 +177,8 @@ fn typed_catalog_helpers_accept_single_pass_and_temporary_inputs() -> Result<(),
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = parse(BOOK, &options)?;
-        let mut parsed_document = acdc_parser::edit::Document::from(parsed.document());
-        let entries: Vec<_> = parsed_document.take_toc_entries().collect();
+        let parsed_document = acdc_parser::edit::Document::from(parsed.document());
+        let entries = parsed_document.toc_entries().to_vec();
         let mut remaining = parsed.document().toc_entries();
         let mut pulled = 0;
         let input = std::iter::from_fn(|| {

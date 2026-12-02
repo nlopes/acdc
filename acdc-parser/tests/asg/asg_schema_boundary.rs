@@ -288,7 +288,13 @@ fn extension_inventory_names_real_owners_properties_schema_fields_and_tests() ->
                     .as_str()
                     .and_then(|test| test.split_once("::"))
                     .ok_or("test reference")?;
-                let source = std::fs::read_to_string(root.join("tests").join(file))?;
+                // Crate-internal unit tests are named from the crate root.
+                let path = if file.starts_with("src/") {
+                    root.join(file)
+                } else {
+                    root.join("tests").join(file)
+                };
+                let source = std::fs::read_to_string(path)?;
                 assert!(
                     source.contains(&format!("fn {case}(")),
                     "{name}: stale test {file}::{case}"

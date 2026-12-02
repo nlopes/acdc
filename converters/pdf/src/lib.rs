@@ -4743,7 +4743,7 @@ mod footnote_repair_tests {
                     .collect::<Vec<_>>(),
                 Location::default(),
             ))];
-            document.rebuild_footnotes()?;
+            document.rebuild()?;
             let converter = Converter::new(Options::default(), ParserOptions::builder())?;
             let source = WarningSource::new("pdf");
             let mut warnings = Vec::new();

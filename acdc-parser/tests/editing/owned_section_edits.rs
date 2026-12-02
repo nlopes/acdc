@@ -155,7 +155,7 @@ fn prepared_styles_and_numbering_follow_explicit_edits() -> Result<(), Error> {
     assert!(SectionRef::from(&edited).number().is_none());
     let mut document = Document::default();
     document.blocks_mut().push(Block::Section(edited));
-    document.renumber_sections();
+    document.rebuild()?;
     let BlockKind::Section(read) = DocumentRef::from(&document)
         .blocks()
         .next()

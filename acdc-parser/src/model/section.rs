@@ -468,8 +468,8 @@ impl<'a> Section<'a> {
     /// Include or exclude this section from automatic numbering.
     ///
     /// [`Section::new`] disables numbering. Call
-    /// [`Document::renumber_sections`](super::Document::renumber_sections) after changing
-    /// this policy on a section in a document.
+    /// [`Document::rebuild`](super::Document::rebuild) after changing this policy on a
+    /// section in a document.
     #[must_use]
     pub fn with_numbering(mut self, enabled: bool) -> Self {
         self.set_numbering(enabled);
@@ -478,7 +478,7 @@ impl<'a> Section<'a> {
 
     /// Replace numbering policy and clear the assigned number.
     ///
-    /// Call `Document::renumber_sections` to assign numbers and refresh existing
+    /// Call [`Document::rebuild`](super::Document::rebuild) to assign numbers and refresh
     /// reference and table-of-contents numbers after editing the tree.
     pub fn set_numbering(&mut self, enabled: bool) {
         self.numbering = if enabled {
@@ -1545,5 +1545,67 @@ mod tests {
             Section::generate_id(&arena, &metadata, inlines),
             SafeId::Explicit("from_id")
         );
+    }
+
+    // SC-618
+    /// Renumbering after reordering sections without IDs keeps each TOC entry's
+    /// number with its own section. Renumbering doesn't reorder TOC entries.
+    #[test]
+    fn renumbering_reordered_id_less_sections_keeps_toc_numbers_with_their_sections()
+    -> Result<(), Box<dyn std::error::Error>> {
+        fn titles_and_numbers(document: &Document<'_>) -> Vec<(String, Option<String>)> {
+            crate::ast::DocumentRef::from(document)
+                .toc_entries()
+                .map(|entry| {
+                    let title = entry
+                        .title()
+                        .map(|title| {
+                            title
+                                .inlines()
+                                .filter_map(|inline| {
+                                    if let crate::ast::InlineKind::Plain(plain) = inline.kind() {
+                                        Some(plain.text())
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .collect::<String>()
+                        })
+                        .unwrap_or_default();
+                    (title, entry.number().map(str::to_owned))
+                })
+                .collect()
+        }
+
+        for mode in [
+            crate::CompatibilityMode::Asciidoctor,
+            crate::CompatibilityMode::Draft,
+        ] {
+            let parsed = parse(
+                "= Doc\n:sectnums:\n:sectids!:\n\n== A\n\n== B\n",
+                &Options::builder().with_compatibility_mode(mode).build()?,
+            )?;
+            let mut document = Document::from(parsed.document());
+            assert_eq!(
+                titles_and_numbers(&document),
+                [
+                    ("A".to_owned(), Some("1".to_owned())),
+                    ("B".to_owned(), Some("2".to_owned())),
+                ],
+                "{mode:?}"
+            );
+
+            document.blocks.reverse();
+            document.renumber_sections();
+            assert_eq!(
+                titles_and_numbers(&document),
+                [
+                    ("A".to_owned(), Some("2".to_owned())),
+                    ("B".to_owned(), Some("1".to_owned())),
+                ],
+                "{mode:?}: each TOC entry must take its own section's new number"
+            );
+        }
+        Ok(())
     }
 }

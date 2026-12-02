@@ -1,7 +1,7 @@
 use acdc_parser::{
     Location, Options,
     ast::{BlockKind, BlockRef, DocumentRef, SectionRef, TocEntryRef},
-    edit::{Block, Content, Document, Section},
+    edit::{Anchor, Block, BlockMetadata, Content, Document, Section},
     parse,
 };
 
@@ -172,20 +172,21 @@ fn special_sections_follow_the_numbering_mode() -> Result<(), Error> {
 #[test]
 fn caller_created_sections_are_explicit_and_renumberable() -> Result<(), Error> {
     let mut document = Document::default();
+    // A rebuild registers every section, so caller-built ones need explicit IDs.
+    let id = |id| BlockMetadata::default().with_id(Some(Anchor::new(id, Location::default())));
     *document.blocks_mut() = vec![
-        Block::Section(Section::new(
-            Content::default(),
-            1,
-            Vec::new(),
-            Location::default(),
-        )),
         Block::Section(
             Section::new(Content::default(), 1, Vec::new(), Location::default())
-                .with_numbering(true),
+                .with_metadata(id("first")),
+        ),
+        Block::Section(
+            Section::new(Content::default(), 1, Vec::new(), Location::default())
+                .with_numbering(true)
+                .with_metadata(id("second")),
         ),
     ];
 
-    document.renumber_sections();
+    document.rebuild()?;
     let first = section(
         DocumentRef::from(&document)
             .blocks()
@@ -203,7 +204,7 @@ fn caller_created_sections_are_explicit_and_renumberable() -> Result<(), Error> 
 
     let blocks = document.blocks_mut();
     blocks.swap(0, 1);
-    document.renumber_sections();
+    document.rebuild()?;
     let numbered = section(
         DocumentRef::from(&document)
             .blocks()

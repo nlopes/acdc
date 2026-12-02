@@ -335,7 +335,7 @@ fn rebuilt_id_less_sections_keep_custom_reftext_for_export() -> Result<(), Error
     asg::export_document_with_profile(parsed.document(), asg::Profile::Acdc)
         .map_err(|error| format!("before rebuilding: {error}"))?;
     let mut document = Document::from(parsed.document());
-    document.rebuild_references_and_toc()?;
+    document.rebuild()?;
     asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)
         .map_err(|error| format!("after rebuilding: {error}"))?;
     Ok(())

@@ -6220,11 +6220,11 @@
           "name": "registered_bodies_have_one_owner_and_occurrences_keep_identity"
         },
         {
-          "file": "tests/asg/asg_footnotes.rs",
+          "file": "src/ast/tests/asg_catalog_validation.rs",
           "name": "empty_and_catalog_only_definitions_keep_number_and_presence"
         },
         {
-          "file": "tests/asg/asg_footnotes.rs",
+          "file": "src/ast/tests/asg_catalog_validation.rs",
           "name": "stale_and_duplicate_registrations_reject_without_repair"
         },
         {
@@ -6609,8 +6609,8 @@
           "handling": "Strict export rejects footnotes. The named profile keeps canonical bodies once in native catalog order and links definition/reference occurrences by number and optional ID. Zero remains unresolved; stale, duplicate, cyclic and pending registrations reject without repair. Discarded definition source is diagnostic history. Standalone inline export requires document registration context.",
           "tests": [
             "asg/asg_footnotes.rs::registered_bodies_have_one_owner_and_occurrences_keep_identity",
-            "asg/asg_footnotes.rs::empty_and_catalog_only_definitions_keep_number_and_presence",
-            "asg/asg_footnotes.rs::stale_and_duplicate_registrations_reject_without_repair",
+            "src/ast/tests/asg_catalog_validation.rs::empty_and_catalog_only_definitions_keep_number_and_presence",
+            "src/ast/tests/asg_catalog_validation.rs::stale_and_duplicate_registrations_reject_without_repair",
             "asg/asg_footnotes.rs::selected_titles_and_nested_cells_preserve_existing_registration_order",
             "asg/asg_footnotes.rs::canonical_body_icons_and_standalone_context_are_explicit",
             "asg/asg_footnotes.rs::footnote_schema_keeps_closed_bodies_and_linked_occurrences"
@@ -6703,10 +6703,10 @@
           "handling": "The named profile preserves actual registration keys, canonical targets, exported-owner pointers and known target spans. Independent alias and document-attribute labels retain resolved inlines, including absent/empty distinctions. Ordinary titles, labels and captions stay owned by tree nodes. Strict reconstructible-catalog checks remain; dangling aliases and stale owners reject.",
           "tests": [
             "asg/asg_reference_graph.rs::registrations_preserve_membership_and_point_to_exported_owners",
-            "asg/asg_reference_graph.rs::prepared_alias_labels_keep_absent_empty_and_formatted_meanings",
-            "asg/asg_reference_graph.rs::description_item_declarations_keep_separate_registered_labels",
+            "src/ast/tests/asg_catalog_validation.rs::prepared_alias_labels_keep_absent_empty_and_formatted_meanings",
+            "src/ast/tests/asg_catalog_validation.rs::description_item_declarations_keep_separate_registered_labels",
             "asg/asg_reference_graph.rs::document_top_uses_resolved_labels_and_first_section_fallback",
-            "asg/asg_reference_graph.rs::dangling_aliases_and_stale_primary_labels_are_rejected",
+            "src/ast/tests/asg_catalog_validation.rs::dangling_aliases_and_stale_primary_labels_are_rejected",
             "asg/asg_reference_graph.rs::registration_schema_is_closed_and_validates_label_and_pointer_types"
           ]
         },
@@ -6862,7 +6862,7 @@
             "asg/asg_icons.rs::source_icon_modes_controls_and_content_are_preserved",
             "asg/asg_icons.rs::prepared_icons_keep_absent_empty_and_literal_values",
             "asg/asg_icons.rs::invalid_icon_children_and_controls_keep_exact_paths",
-            "asg/asg_icons.rs::canonical_note_icon_errors_and_strict_rejection_remain_explicit",
+            "src/ast/tests/asg_catalog_validation.rs::canonical_note_icon_errors_and_strict_rejection_remain_explicit",
             "asg/asg_icons.rs::icon_schema_is_closed_and_uses_content_and_metadata_contracts"
           ]
         },
@@ -6888,9 +6888,9 @@
           "tests": [
             "asg/asg_integration.rs::combined_constructs_export_deterministically_without_mutation",
             "asg/asg_integration.rs::scalar_attributes_cannot_impersonate_identities_or_footnotes",
-            "asg/asg_integration.rs::captured_footnotes_require_matching_canonical_links",
-            "asg/asg_integration.rs::historical_bodies_do_not_replace_canonical_bodies_or_resolve_zero",
-            "asg/asg_integration.rs::independent_labels_and_extra_anchors_cannot_hide_dangling_notes",
+            "src/ast/tests/asg_catalog_validation.rs::captured_footnotes_require_matching_canonical_links",
+            "src/ast/tests/asg_catalog_validation.rs::historical_bodies_do_not_replace_canonical_bodies_or_resolve_zero",
+            "src/ast/tests/asg_catalog_validation.rs::independent_labels_and_extra_anchors_cannot_hide_dangling_notes",
             "asg/asg_integration.rs::standalone_catalog_notes_still_require_document_context",
             "asg/asg_integration.rs::strict_and_extension_controls_distinguish_shape_from_meaning"
           ]

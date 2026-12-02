@@ -17,8 +17,7 @@ use std::borrow::Cow;
 use crate::{SectionKind, model::DelimitedBody};
 
 pub use crate::{
-    error::{CaptionRepairError, ReferenceRepairError},
-    grammar::footnotes::FootnoteRebuildError,
+    error::RebuildError,
     model::{
         Admonition, Anchor, Audio, Author, Autolink, Block, BlockMetadata, Button, CalloutList,
         CalloutListItem, CalloutMarker, Caption, CharacterReference, ColumnFormat, Comment,

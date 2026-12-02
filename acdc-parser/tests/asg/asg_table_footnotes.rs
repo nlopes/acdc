@@ -48,7 +48,7 @@ fn prepared_cells_reject_foreign_bindings_and_duplicate_global_numbers() -> Resu
         matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc),
         Err(asg::Error::Unsupported { path, .. }) if path.ends_with("/footnotes/0/number"))
     );
-    document.rebuild_footnotes()?;
+    document.rebuild()?;
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
     assert_eq!(
         value.pointer("/blocks/0/rows/0/cells/0/footnotes/0/number"),

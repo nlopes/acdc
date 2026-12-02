@@ -21,7 +21,7 @@ pub enum Caption<'a> {
     /// had a title when ordinals were assigned; such a block consumed one ordinal from that
     /// counter. It is `None` for a block that had no title, which consumed nothing — a consumer
     /// that adds a title later either supplies its own ordinal or calls
-    /// [`Document::renumber_captions`](super::Document::renumber_captions).
+    /// [`Document::rebuild`](super::Document::rebuild).
     Numbered {
         /// The counter this caption draws its ordinal from.
         kind: CaptionKind,

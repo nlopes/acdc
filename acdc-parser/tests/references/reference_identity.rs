@@ -115,21 +115,3 @@ fn parsed_targets_and_selected_include_snapshots_keep_their_identity() -> Result
     }
     Ok(())
 }
-
-#[cfg(feature = "asg")]
-#[test]
-fn checked_asg_export_rejects_a_reference_with_a_different_canonical_target() -> Result<(), Error> {
-    let parsed = parse("[#target]\nA paragraph.\n", &Options::default())?;
-    let mut document = acdc_parser::edit::Document::from(parsed.document());
-    acdc_parser::asg::export_document(acdc_parser::ast::DocumentRef::from(&document))?;
-    let mut references: std::collections::HashMap<_, _> = document.take_references().collect();
-    references
-        .get_mut("target")
-        .ok_or("target")?
-        .replace_target("other");
-    document.set_references(references);
-    assert!(
-        acdc_parser::asg::export_document(acdc_parser::ast::DocumentRef::from(&document)).is_err()
-    );
-    Ok(())
-}

@@ -4400,7 +4400,7 @@ fn rebuilt_selected_include_catalogs_keep_first_public_and_separate_toc_destinat
                 .build()?,
         )?;
         let mut document = Document::from(parsed.document());
-        document.rebuild_references_and_toc()?;
+        document.rebuild()?;
         let pdf = render_document(acdc_parser::ast::DocumentRef::from(&document))?;
         assert_eq!(internal_link_pages(&pdf, 1)?, [3, 4, 5]);
         assert_eq!(internal_link_pages(&pdf, 2)?, [3, 5]);
@@ -4446,7 +4446,7 @@ fn rebuilt_toc_does_not_link_to_a_same_id_paragraph_with_equal_source_spans() ->
                 section.set_title(Some(prepared_title()));
             }
         }
-        document.rebuild_references_and_toc()?;
+        document.rebuild()?;
         let pdf = render_document(acdc_parser::ast::DocumentRef::from(&document))?;
         assert_eq!(internal_link_pages(&pdf, 1)?, [3]);
         assert_eq!(internal_link_pages(&pdf, 2)?, [2]);

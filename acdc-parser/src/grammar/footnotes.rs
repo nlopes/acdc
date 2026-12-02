@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::{
-    Block, Document, Footnote, FootnoteDefinition, Header, InlineNode, Location,
+    Block, Document, Footnote, FootnoteDefinition, Header, InlineNode, RebuildError,
     grammar::location_walk::{
         try_walk_content_footnote_roots_mut, try_walk_document_inline_nodes_mut,
         try_walk_document_reftext_inlines_mut, try_walk_footnote_roots_mut,
@@ -14,34 +14,6 @@ use crate::{
         try_walk_scoped_inline_nodes_mut,
     },
 };
-
-/// A prepared footnote cannot be bound without guessing or following a cycle.
-#[derive(Clone, Debug, PartialEq, thiserror::Error)]
-#[non_exhaustive]
-pub enum FootnoteRebuildError {
-    #[error("footnote {id:?} (number {number}) has no retained definition")]
-    MissingDefinition {
-        id: Option<String>,
-        number: u32,
-        location: Location,
-    },
-    #[error("anonymous footnote number {number} identifies multiple definitions")]
-    AmbiguousDefinition { number: u32, location: Location },
-    #[error("footnote {id:?} (number {number}) has a cyclic definition")]
-    CyclicDefinition {
-        id: Option<String>,
-        number: u32,
-        location: Location,
-    },
-    #[error("footnote {id:?} (number {number}) belongs to multiple retained scopes")]
-    AmbiguousOwner {
-        id: Option<String>,
-        number: u32,
-        location: Location,
-    },
-    #[error("too many footnote definitions")]
-    NumberOverflow { location: Location },
-}
 
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 enum Key<'a> {
@@ -72,15 +44,15 @@ impl<'a> Bindings<'a> {
             .or_insert(Some(new));
     }
 
-    fn rebind(&self, node: &mut InlineNode<'a>) -> Result<(), FootnoteRebuildError> {
+    fn rebind(&self, node: &mut InlineNode<'a>) -> Result<(), RebuildError> {
         if let InlineNode::Footnote(note) = node {
             match self.numbers.get(&(note.number, note.id.clone())) {
                 Some(Some(number)) => note.number = *number,
                 Some(None) => {
-                    return Err(FootnoteRebuildError::AmbiguousOwner {
+                    return Err(RebuildError::AmbiguousFootnoteOwner {
                         id: note.id.as_deref().map(str::to_owned),
                         number: note.number,
-                        location: note.location.clone(),
+                        location: Box::new(note.location.clone()),
                     });
                 }
                 None => {}
@@ -157,7 +129,7 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
         }
     }
 
-    fn key(&self, note: &Footnote<'a>) -> Result<Option<Key<'a>>, FootnoteRebuildError> {
+    fn key(&self, note: &Footnote<'a>) -> Result<Option<Key<'a>>, RebuildError> {
         if let Some(id) = &note.id {
             return Ok(Some(Key::Named(id.clone())));
         }
@@ -166,9 +138,9 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
             if note.content.is_some() {
                 return Ok(None);
             }
-            return Err(FootnoteRebuildError::AmbiguousDefinition {
+            return Err(RebuildError::AmbiguousFootnoteDefinition {
                 number: note.number,
-                location: note.location.clone(),
+                location: Box::new(note.location.clone()),
             });
         }
         Ok(Some(Key::Anonymous(note.number)))
@@ -192,7 +164,7 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
         }
     }
 
-    fn visit(&mut self, note: &mut Footnote<'a>) -> Result<(), FootnoteRebuildError> {
+    fn visit(&mut self, note: &mut Footnote<'a>) -> Result<(), RebuildError> {
         let key = self.key(note)?;
         if let Some(state) = key.as_ref().and_then(|key| self.registrations.get(key)) {
             match *state {
@@ -205,19 +177,19 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
                     return Ok(());
                 }
                 Registration::Visiting => {
-                    return Err(FootnoteRebuildError::CyclicDefinition {
+                    return Err(RebuildError::CyclicFootnoteDefinition {
                         id: note.id.as_deref().map(str::to_owned),
                         number: note.number,
-                        location: note.location.clone(),
+                        location: Box::new(note.location.clone()),
                     });
                 }
             }
         }
         let mut definition = self.definition(key.clone(), note).ok_or_else(|| {
-            FootnoteRebuildError::MissingDefinition {
+            RebuildError::MissingFootnoteDefinition {
                 id: note.id.as_deref().map(str::to_owned),
                 number: note.number,
-                location: note.location.clone(),
+                location: Box::new(note.location.clone()),
             }
         })?;
         if let Some(key) = key.clone() {
@@ -227,8 +199,8 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
             self.visit(child)
         })?;
         let number = self.last_number.get().checked_add(1).ok_or_else(|| {
-            FootnoteRebuildError::NumberOverflow {
-                location: note.location.clone(),
+            RebuildError::FootnoteNumberOverflow {
+                location: Box::new(note.location.clone()),
             }
         })?;
         self.last_number.set(number);
@@ -251,7 +223,7 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
         Ok(())
     }
 
-    fn rebind(&self, node: &mut InlineNode<'a>) -> Result<(), FootnoteRebuildError> {
+    fn rebind(&self, node: &mut InlineNode<'a>) -> Result<(), RebuildError> {
         if let InlineNode::Footnote(note) = node {
             if note.id.is_none()
                 && self
@@ -259,9 +231,9 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
                     .get(&note.number)
                     .is_some_and(|values| values.len() > 1)
             {
-                return Err(FootnoteRebuildError::AmbiguousDefinition {
+                return Err(RebuildError::AmbiguousFootnoteDefinition {
                     number: note.number,
-                    location: note.location.clone(),
+                    location: Box::new(note.location.clone()),
                 });
             }
             let key = self.key(note)?;
@@ -281,7 +253,7 @@ fn repair_owner<'a>(
     catalog: &mut Vec<FootnoteDefinition<'a>>,
     last_number: &Cell<u32>,
     bindings: &RefCell<Bindings<'a>>,
-) -> Result<(), FootnoteRebuildError> {
+) -> Result<(), RebuildError> {
     let mut rebuilder = Rebuilder::new(last_number, bindings);
     try_walk_footnote_roots_mut(header, blocks, &mut |note| {
         rebuilder.collect(note, true);
@@ -349,14 +321,8 @@ impl Document<'_> {
     /// body and later occurrences become references. Empty definitions remain present.
     /// Source spans and declaration snapshots stay unchanged. Derived copies are not
     /// counted, but their retained number bindings are refreshed where available.
-    /// After structural edits, run this before [`Self::rebuild_references_and_toc`]
-    /// so anchors in restored definition bodies can be discovered. Run
-    /// [`Self::rebuild_captions`] after reference repair to refresh caption snapshots.
-    ///
-    /// # Errors
-    /// Missing or ambiguous definitions or owner bindings, cycles, and number
-    /// overflow leave the document unchanged.
-    pub fn rebuild_footnotes(&mut self) -> Result<(), FootnoteRebuildError> {
+    /// Errors leave the document unchanged.
+    pub(crate) fn rebuild_footnotes(&mut self) -> Result<(), RebuildError> {
         if let Some(candidate) = self.with_repaired_footnotes()? {
             self.commit_repair(candidate);
         }
@@ -365,7 +331,7 @@ impl Document<'_> {
 
     /// Prepare changed owners without publishing them, so a checked edit can
     /// validate reference membership before committing either catalog.
-    pub(crate) fn with_repaired_footnotes(&mut self) -> Result<Option<Self>, FootnoteRebuildError> {
+    pub(crate) fn with_repaired_footnotes(&mut self) -> Result<Option<Self>, RebuildError> {
         if !super::location_walk::has_footnotes(self) {
             return Ok(None);
         }

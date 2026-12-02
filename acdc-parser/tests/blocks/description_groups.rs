@@ -159,8 +159,7 @@ fn rebuilt_shared_definition_keeps_one_catalog_and_repairs_atomically(
     let list = DescriptionList::new(vec![item], list.location().into());
     let mut document = Document::from(parsed.document());
     *document.blocks_mut() = vec![Block::DescriptionList(list.clone())];
-    document.rebuild_footnotes()?;
-    document.rebuild_references_and_toc()?;
+    document.rebuild()?;
     let read = DocumentRef::from(&document);
     assert_eq!(read.footnotes().count(), 1);
     assert!(read.references().contains("first"));
@@ -188,7 +187,7 @@ fn rebuilt_shared_definition_keeps_one_catalog_and_repairs_atomically(
     *broken.items_mut() = groups;
     *document.blocks_mut() = vec![Block::DescriptionList(broken)];
     let before = serde_json::to_value(DocumentRef::from(&document))?;
-    assert!(document.rebuild_references_and_toc().is_err());
+    assert!(document.rebuild().is_err());
     assert_eq!(serde_json::to_value(DocumentRef::from(&document))?, before);
     Ok(())
 }

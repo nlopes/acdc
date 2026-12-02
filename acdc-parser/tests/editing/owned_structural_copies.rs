@@ -28,10 +28,11 @@ fn document_copies_keep_catalogs_and_allow_independent_edits(
     copy.set_header(None);
     copy.set_attributes(DocumentAttributes::default());
     copy.blocks_mut().clear();
-    copy.set_footnotes([]);
-    copy.set_references(Vec::<(&str, acdc_parser::edit::ReferenceTarget<'_>)>::new());
-    copy.set_toc_entries([]);
     copy.set_location(Location::default());
+    copy.rebuild()?;
+    assert_eq!(copy.footnotes(), []);
+    assert_eq!(copy.toc_entries(), []);
+    assert_eq!(copy.references().len(), 0);
     assert_eq!(serde_json::to_value(original)?, before);
     assert_eq!(original.footnotes().count(), 1);
     assert_eq!(original.toc_entries().count(), 1);

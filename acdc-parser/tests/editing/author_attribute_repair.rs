@@ -46,7 +46,7 @@ fn changed_authors_need_explicit_repair_and_do_not_replay_selected_content() -> 
             value(DocumentRef::from(&document), "author"),
             Some("Alice Smith")
         );
-        document.rebuild_author_attributes();
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         for (name, expected) in [
             ("author", "Élodie M Durand"),
@@ -77,7 +77,7 @@ fn changed_authors_need_explicit_repair_and_do_not_replay_selected_content() -> 
         );
         assert_eq!(serde_json::to_value(parsed.document())?, original);
         let repaired = serde_json::to_value(read)?;
-        document.rebuild_author_attributes();
+        document.rebuild()?;
         assert_eq!(
             serde_json::to_value(DocumentRef::from(&document))?,
             repaired
@@ -95,14 +95,14 @@ fn source_overrides_and_unsets_survive_author_replacement_and_removal() -> Resul
         )?;
         let mut document = Document::from(parsed.document());
         replace_authors(&mut document, vec![Author::new("New", "Writer")])?;
-        document.rebuild_author_attributes();
+        document.rebuild()?;
         for remove_header in [false, true] {
             if remove_header {
                 let _ = document.take_header();
             } else {
                 replace_authors(&mut document, Vec::new())?;
             }
-            document.rebuild_author_attributes();
+            document.rebuild()?;
             let read = DocumentRef::from(&document);
             for (name, expected) in [
                 ("firstname", "Explicit"),
@@ -144,7 +144,7 @@ fn locked_and_default_caller_fields_remain_distinct_from_generated_fields() -> R
             let mut author = Author::new("New", "Writer");
             author.replace_email("new@example.org");
             replace_authors(&mut document, vec![author])?;
-            document.rebuild_author_attributes();
+            document.rebuild()?;
             let read = DocumentRef::from(&document);
             assert_eq!(value(read, "firstname"), Some("Caller"));
             assert_eq!(value(read, "lastname"), Some("Writer"));
@@ -175,7 +175,7 @@ fn adding_prepared_authors_overrides_only_the_implicit_count_default() -> Result
                     Author::new("Two", "").with_initials("2"),
                 ]),
         ));
-        document.rebuild_author_attributes();
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         assert_eq!(value(read, "authorcount"), Some(count.unwrap_or("2")));
         assert_eq!(value(read, "authors"), Some("One, Two"));
@@ -199,7 +199,7 @@ fn prepared_empty_parts_and_optional_values_are_not_normalized() -> Result<(), E
             .with_title(Content::default())
             .with_authors(vec![author]),
     ));
-    document.rebuild_author_attributes();
+    document.rebuild()?;
     let read = DocumentRef::from(&document);
     for (name, expected) in [
         ("author", " "),
@@ -213,7 +213,7 @@ fn prepared_empty_parts_and_optional_values_are_not_normalized() -> Result<(), E
         assert_eq!(value(read, name), Some(expected), "{name}");
     }
     replace_authors(&mut document, vec![Author::new("Only", "")])?;
-    document.rebuild_author_attributes();
+    document.rebuild()?;
     let read = DocumentRef::from(&document);
     assert_eq!(value(read, "middlename"), None);
     assert_eq!(value(read, "email"), None);
@@ -222,7 +222,7 @@ fn prepared_empty_parts_and_optional_values_are_not_normalized() -> Result<(), E
 }
 
 #[test]
-fn unchanged_repair_keeps_header_and_other_catalogs_intact() -> Result<(), Error> {
+fn unchanged_rebuild_keeps_header_and_catalogs_intact() -> Result<(), Error> {
     for mode in MODES {
         let parsed = parse(
             "= T\nAlice Smith\n\n== Section\n\nfootnote:n[Note].\n",
@@ -230,25 +230,15 @@ fn unchanged_repair_keeps_header_and_other_catalogs_intact() -> Result<(), Error
         )?;
         let mut document = Document::from(parsed.document());
         let original = serde_json::to_value(DocumentRef::from(&document))?;
-        let refs: std::collections::HashMap<_, _> = document.take_references().collect();
-        document.set_references(refs.clone());
-        let notes: Vec<_> = document.take_footnotes().collect();
-        document.set_footnotes(notes.clone());
-        let toc: Vec<_> = document.take_toc_entries().collect();
-        document.set_toc_entries(toc.clone());
-        document.rebuild_author_attributes();
+        document.rebuild()?;
         assert_eq!(
             serde_json::to_value(DocumentRef::from(&document))?,
             original
         );
         assert_eq!(
-            document
-                .take_references()
-                .collect::<std::collections::HashMap<_, _>>(),
-            refs
+            crate::catalogs(&document),
+            crate::catalogs(&Document::from(parsed.document()))
         );
-        assert_eq!(document.take_footnotes().collect::<Vec<_>>(), notes);
-        assert_eq!(document.take_toc_entries().collect::<Vec<_>>(), toc);
     }
     Ok(())
 }
@@ -274,7 +264,7 @@ fn prepared_repair_retains_an_explicitly_unset_count() -> Result<(), Error> {
             .attributes()
             .get("authorcount")
             .map(|value| value.clone().into_static());
-        document.rebuild_author_attributes();
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         assert_eq!(read.attributes().get("authorcount"), before.as_ref());
         assert_eq!(
@@ -306,7 +296,7 @@ fn retained_author_assignments_do_not_reparse_prepared_header_names() -> Result<
                 &mut document,
                 vec![Author::new("New", "Name").with_initials("supplied")],
             )?;
-            document.rebuild_author_attributes();
+            document.rebuild()?;
             let read = DocumentRef::from(&document);
             assert_eq!(
                 value(read, "author"),

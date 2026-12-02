@@ -102,7 +102,7 @@ fn constructed_empty_definitions_and_term_identities_need_named_export() -> Resu
             vec![item],
             Location::default(),
         )));
-    document.rebuild_references_and_toc()?;
+    document.rebuild()?;
     assert!(asg::export_document((&document).into()).is_err());
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
     for (index, id) in ["first", "second"].into_iter().enumerate() {

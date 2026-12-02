@@ -25,16 +25,8 @@ pub(super) fn document(document: DocumentRef<'_>) -> Result<Value, Error> {
         .collect::<HashSet<_>>();
     let mut copy = Document::from(document);
     prepare_blocks(copy.blocks_mut())?;
-    let references = copy
-        .take_references()
-        .map(|(id, mut reference)| {
-            let mut caption = reference.take_caption();
-            omit_derived_caption(&mut caption);
-            reference.set_caption(caption);
-            (id, reference)
-        })
-        .collect::<Vec<_>>();
-    copy.set_references(references);
+    // Reference caption snapshots follow the stripped block captions.
+    copy.rebuild()?;
     let mut value = acdc_parser::asg::export_document((&copy).into())?;
     let mut required = HashSet::new();
     reference_targets(&value, &mut required);

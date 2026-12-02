@@ -3,10 +3,9 @@
 use acdc_parser::{
     AttributeValue, CharacterReferenceKind, CompatibilityMode, Location, Options, asg,
     edit::{
-        Block, CharacterReference, Content, Document, Footnote, FootnoteDefinition, Icon,
-        InlineNode, Paragraph, Plain, Source,
+        Block, CharacterReference, Content, Document, Icon, InlineNode, Paragraph, Plain, Source,
     },
-    parse, parse_file,
+    parse_file,
 };
 use serde_json::{Value, json};
 use std::{fs, path::Path};
@@ -148,33 +147,6 @@ fn invalid_icon_children_and_controls_keep_exact_paths() -> Result<(), Error> {
             matches!(export(&document(icon)), Err(asg::Error::Unsupported{path,..}) if path == "/blocks/0/inlines/0/metadata/attributes/custom")
         );
     }
-    Ok(())
-}
-
-#[test]
-fn canonical_note_icon_errors_and_strict_rejection_remain_explicit() -> Result<(), Error> {
-    let mut icon = Icon::new(Source::name("star"), Location::default());
-    icon.set_attribute("custom".into(), AttributeValue::Bool(false))?;
-    let mut document = Document::default();
-    document.set_footnotes([FootnoteDefinition::new(
-        vec![InlineNode::Icon(Box::new(icon))],
-        1,
-        Location::default(),
-    )]);
-    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
-        vec![InlineNode::Footnote(Footnote::reference(
-            1,
-            Location::default(),
-        ))],
-        Location::default(),
-    )));
-    assert!(
-        matches!(export(&document), Err(asg::Error::Unsupported{path,..}) if path == "/footnotes/0/inlines/0/metadata/attributes/custom")
-    );
-    let parsed = parse("icon:star[]", &Options::default())?;
-    assert!(
-        matches!(asg::export_document(parsed.document()), Err(asg::Error::Unsupported{path,construct:Some("icon"),..}) if path == "/blocks/0/inlines/0")
-    );
     Ok(())
 }
 

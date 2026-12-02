@@ -180,8 +180,8 @@ impl<'a> Footnote<'a> {
     }
 
     /// Construct an anonymous reference without a definition body. Name it with
-    /// [`Self::with_id`]. The number and location are kept until explicit
-    /// document repair.
+    /// [`Self::with_id`]. The number and location are kept until
+    /// [`Document::rebuild`](crate::Document::rebuild).
     #[must_use]
     pub fn reference(number: u32, location: Location) -> Self {
         Self {
@@ -745,7 +745,7 @@ impl<'a> CrossReference<'a> {
     }
 
     /// Override the section signifier, including after subsequent calls to
-    /// [`Document::renumber_sections`](crate::Document::renumber_sections).
+    /// [`Document::rebuild`](crate::Document::rebuild).
     pub fn set_signifier(&mut self, signifier: XrefSignifier<'a>) {
         self.signifier = signifier;
         self.section_signifiers = None;

@@ -1,7 +1,7 @@
 use acdc_parser::{
-    CompatibilityMode, FormatKind, Location, Options,
+    CompatibilityMode, DocumentAttributes, FormatKind, Location, Options,
     ast::{AnchorRef, AttributeValueRef, BlockKind, ContentRef, DocumentRef, InlineKind},
-    edit::{Anchor, BlockMetadata, Content, Document, InlineNode, Plain, ReferenceRepairError},
+    edit::{Anchor, BlockMetadata, Content, Document, InlineNode, Plain, RebuildError},
     parse,
 };
 
@@ -68,7 +68,7 @@ fn document_reftext_overrides_the_header_label_for_both_targets() -> Result<(), 
                 }
             }
             let mut document = Document::from(parsed.document());
-            document.rebuild_references_and_toc()?;
+            document.rebuild()?;
             for target in ["guide", ""] {
                 assert_eq!(
                     DocumentRef::from(&document)
@@ -144,7 +144,7 @@ fn authored_header_content_survives_export_and_reference_repair(
     }
     assert_eq!(serde_json::to_value(read)?, before);
     let mut document = Document::from(read);
-    document.rebuild_references_and_toc()?;
+    document.rebuild()?;
     let repaired = DocumentRef::from(&document);
     assert_eq!(
         repaired
@@ -189,7 +189,7 @@ fn changed_header_ids_keep_the_prepared_document_label(
         Location::default(),
     ))])));
     document.set_header(Some(header));
-    document.rebuild_references_and_toc()?;
+    document.rebuild()?;
     let read = DocumentRef::from(&document);
     assert!(!read.references().contains("guide"));
     let reference = read
@@ -200,13 +200,23 @@ fn changed_header_ids_keep_the_prepared_document_label(
     assert_eq!(reference.title().map(text).as_deref(), Some("Changed"));
     assert_eq!(read.toc_entries().count(), 1);
     assert_eq!(read.references().contains(""), top_reference);
-    let before = serde_json::to_value(read)?;
-    let _ = document.take_references();
+
+    // A reftext supplied after parsing has no prepared label to keep.
+    let unlabelled = parse(
+        &source.replace(":reftext: *Document* label\n", ""),
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let with_reftext = || {
+        let mut document = Document::from(unlabelled.document());
+        document.set_attributes(DocumentAttributes::from(parsed.document().attributes()));
+        document
+    };
+    let mut missing = with_reftext();
     assert!(matches!(
-        document.rebuild_references_and_toc(),
-        Err(ReferenceRepairError::MissingDocumentReftext { .. })
+        missing.rebuild(),
+        Err(RebuildError::MissingDocumentReftext { .. })
     ));
-    assert_eq!(serde_json::to_value(DocumentRef::from(&document))?, before);
+    assert_eq!(missing, with_reftext());
     Ok(())
 }
 
@@ -291,7 +301,7 @@ fn natural_references_use_the_document_label_without_reserving_the_header_label(
         .collect::<Vec<_>>();
     assert_eq!(targets, ["guide", "other"]);
     let mut document = Document::from(parsed.document());
-    document.rebuild_references_and_toc()?;
+    document.rebuild()?;
     assert_eq!(
         DocumentRef::from(&document)
             .references()

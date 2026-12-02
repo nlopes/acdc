@@ -180,7 +180,7 @@ use warning::WarningCollection;
 pub(crate) use grammar::{InlinePreprocessorParserState, ProcessedContent, inline_preprocessing};
 use preprocessor::Preprocessor;
 
-pub(crate) use error::{CaptionRepairError, ReferenceRepairError};
+pub(crate) use error::RebuildError;
 pub use error::{Error, SourceLocation};
 pub use grammar::parse_inline_formatting;
 pub use model::{

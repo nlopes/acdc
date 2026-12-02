@@ -6,7 +6,7 @@ use std::{
 
 use crate::{
     Anchor, Block, BlockMetadata, Caption, Content, CrossReference, DiscreteHeading, Document,
-    Header, Location, ReferenceRepairError, ReferenceTarget, Section, TitleSlot, TocEntry,
+    Header, Location, RebuildError, ReferenceTarget, Section, TitleSlot, TocEntry,
     grammar::reference_walk::{self, ReferenceVisitor},
     model::{DocumentReferenceLabel, SectionOccurrence, displayed_reference_label},
 };
@@ -21,7 +21,7 @@ struct RebuiltReferences<'a> {
 }
 
 impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
-    type Error = ReferenceRepairError;
+    type Error = RebuildError;
 
     fn header(&mut self, header: &Header<'a>) -> Result<(), Self::Error> {
         if let Some(anchor) = header.metadata.heading_anchor() {
@@ -44,7 +44,7 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
         let id = if id.is_none() && !section.id_settings.sectids {
             None
         } else {
-            Some(id.ok_or_else(|| ReferenceRepairError::UnassignedSectionId {
+            Some(id.ok_or_else(|| RebuildError::UnassignedSectionId {
                 location: Box::new(section.location.clone()),
             })?)
         };
@@ -170,9 +170,7 @@ impl<'a> ReferenceVisitor<'a> for AssignSections {
     }
 }
 
-fn document_reference<'a>(
-    document: &Document<'a>,
-) -> Result<ReferenceTarget<'a>, ReferenceRepairError> {
+fn document_reference<'a>(document: &Document<'a>) -> Result<ReferenceTarget<'a>, RebuildError> {
     let previous = document.references.get("").or_else(|| {
         document
             .references
@@ -184,7 +182,7 @@ fn document_reference<'a>(
         || document.attributes.contains_key("reftext"))
         && origin != Some(DocumentReferenceLabel::Attribute)
     {
-        return Err(ReferenceRepairError::MissingDocumentReftext {
+        return Err(RebuildError::MissingDocumentReftext {
             location: Box::new(document.location.clone()),
         });
     }
@@ -225,27 +223,22 @@ impl Document<'_> {
     /// Assigned generated IDs are retained. New sections need an explicit ID;
     /// this operation does not generate source text, parse labels, or retarget
     /// cross-reference uses. Headings parsed while `sectids` was unset keep
-    /// having no ID and no target; their TOC entries have an empty ID. Existing aliases follow surviving canonical targets.
-    /// Document `reftext` retains its prepared declaration snapshot. Caption,
-    /// footnote, index and author registrations remain unchanged.
+    /// having no ID and no target; their TOC entries have an empty ID. Existing
+    /// aliases follow surviving canonical targets. Document `reftext` retains
+    /// its prepared declaration snapshot.
     ///
-    /// After structural edits, run [`Self::rebuild_footnotes`] first: it can restore
-    /// definition bodies containing anchors. Run [`Self::rebuild_captions`] afterward
-    /// to refresh caption ordinals and their snapshots on the rebuilt references.
-    ///
-    /// # Errors
     /// Returns an error without changing the document if a section that needs an ID
     /// has no assigned or explicit ID, or a document reference label lacks prepared
     /// attribute context.
-    pub fn rebuild_references_and_toc(&mut self) -> Result<(), ReferenceRepairError> {
+    pub(crate) fn rebuild_references_and_toc(&mut self) -> Result<(), RebuildError> {
         self.rebuild_membership(true)
     }
 
-    pub(crate) fn rebuild_extension_references(&mut self) -> Result<(), ReferenceRepairError> {
+    pub(crate) fn rebuild_extension_references(&mut self) -> Result<(), RebuildError> {
         self.rebuild_membership(false)
     }
 
-    fn rebuild_membership(&mut self, renumber: bool) -> Result<(), ReferenceRepairError> {
+    fn rebuild_membership(&mut self, renumber: bool) -> Result<(), RebuildError> {
         let mut rebuilt = RebuiltReferences {
             entries: HashMap::new(),
             toc: Vec::new(),

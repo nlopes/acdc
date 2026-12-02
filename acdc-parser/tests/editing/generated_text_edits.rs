@@ -58,7 +58,7 @@ fn parsed_documents_accept_generated_text_and_rebuild_catalogs() -> Result<(), E
         Location::default(),
     )));
     *paragraph.content_mut() = content.into();
-    edited.rebuild_references_and_toc()?;
+    edited.rebuild()?;
 
     let read = DocumentRef::from(&edited);
     let reference = read.references().get("draft-3").ok_or("generated ID")?;

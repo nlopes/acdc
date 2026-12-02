@@ -1,7 +1,7 @@
 use acdc_parser::{
     Location,
-    ast::{ContentRef, DocumentRef, FootnoteDefinitionRef, FootnoteRef, InlineKind},
-    edit::{Content, Document, Footnote, FootnoteDefinition, InlineNode, Plain},
+    ast::{ContentRef, FootnoteDefinitionRef, FootnoteRef, InlineKind},
+    edit::{Content, Footnote, FootnoteDefinition, InlineNode, Plain},
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -56,7 +56,7 @@ fn body_transfers_preserve_presence_and_the_original_buffer() -> Result<(), Erro
 }
 
 #[test]
-fn canonical_definitions_always_have_a_body_and_transfer_independently() -> Result<(), Error> {
+fn canonical_definitions_always_have_a_body_and_transfer_independently() {
     let source = String::from("body");
     let mut definition = FootnoteDefinition::new(Vec::new(), 3, Location::default());
     definition.replace_id(source.as_str());
@@ -78,26 +78,7 @@ fn canonical_definitions_always_have_a_body_and_transfer_independently() -> Resu
             .count(),
         1
     );
-    let mut document = Document::default();
-    document.set_footnotes([copy]);
-    assert!(
-        DocumentRef::from(&document)
-            .footnotes()
-            .next()
-            .ok_or("empty catalog")?
-            .content()
-            .is_empty()
-    );
-    assert_eq!(
-        DocumentRef::from(&document)
-            .footnotes()
-            .next()
-            .ok_or("catalog")?
-            .content()
-            .inlines()
-            .count(),
-        0
-    );
-    assert_eq!(document.take_footnotes().count(), 1);
-    Ok(())
+    let emptied = FootnoteDefinitionRef::from(&copy);
+    assert!(emptied.content().is_empty());
+    assert_eq!(emptied.content().inlines().count(), 0);
 }

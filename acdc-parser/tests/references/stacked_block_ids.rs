@@ -81,7 +81,7 @@ fn the_last_source_id_selects_the_registered_block(
         assert_eq!(serde_json::to_value(document)?, before);
     }
     let mut prepared = Document::from(document);
-    prepared.rebuild_references_and_toc()?;
+    prepared.rebuild()?;
     let repaired = DocumentRef::from(&prepared);
     assert!(repaired.references().contains("second"));
     assert!(!repaired.references().contains("first"));
@@ -131,7 +131,7 @@ fn prepared_ids_select_one_registration_without_inventing_source_spans() -> Resu
         );
         assert!(DocumentRef::from(&document).references().is_empty());
         assert_eq!(serde_json::to_value(DocumentRef::from(&document))?, before);
-        document.rebuild_references_and_toc()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         for id in ["first", "second", "selected"] {
             assert_eq!(read.references().contains(id), id == selected);

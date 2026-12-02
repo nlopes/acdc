@@ -82,6 +82,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Header::new(location).with_title(..)`. `Author` derives its initials from
   the names and derives them again when a name changes. Set the delimiter spans
   with `set_open_delimiter_location()` and `set_close_delimiter_location()`.
+- `Document::rebuild()` replaces `renumber_sections()` and
+  `renumber_captions()`. Footnote definitions, references and TOC entries are
+  read-only: read them with `footnotes()`, `toc_entries()`, `references()` and
+  `reference(id)`. A section you build needs an explicit ID. A block without a
+  caption stays unnumbered, as before.
 
 ### Added
 
@@ -92,9 +97,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New reads include `ParseResult::conditionals()`,
   `DocumentRef::header_location()` and
   `DocumentAttributesRef::compatibility_mode()`.
-- Prepared documents can rebuild references and the TOC, captions, footnotes
-  and author attributes. After structural edits, call `rebuild_footnotes()`,
-  `rebuild_references_and_toc()`, then `rebuild_captions()`.
+- After editing a document, `Document::rebuild()` updates everything derived
+  from the tree in one call: footnote definitions, references, the TOC,
+  section and caption numbers, and author attributes. If it would have to
+  guess, such as for a footnote without a definition, it returns a
+  `RebuildError` and leaves the document unchanged.
 - `OptionsBuilder::with_force_local_file_xrefs()` resolves file-qualified
   anchors locally in combined documents.
 - The caller attribute `max-attribute-value-size` caps document-defined

@@ -472,7 +472,7 @@ fn figures_and_tables_count_separately() -> Result<(), Error> {
 }
 
 #[test]
-fn renumber_captions_restores_numbering_after_a_mutation() -> Result<(), Error> {
+fn rebuild_restores_caption_numbering_after_a_mutation() -> Result<(), Error> {
     fn ordinals(document: &Document<'_>) -> Vec<Option<u32>> {
         DocumentRef::from(document)
             .blocks()
@@ -495,14 +495,14 @@ fn renumber_captions_restores_numbering_after_a_mutation() -> Result<(), Error> 
     // Removing a numbered block closes the gap it left.
     let blocks = document.blocks_mut();
     blocks.remove(0);
-    document.renumber_captions();
+    document.rebuild()?;
     assert_eq!(ordinals(&document), vec![Some(1), Some(2), None]);
 
     // Reordering renumbers by tree order, not source order: after the swap the block that sits
     // later in the source holds the first ordinal.
     let blocks = document.blocks_mut();
     blocks.swap(0, 1);
-    document.renumber_captions();
+    document.rebuild()?;
     let blocks: Vec<_> = DocumentRef::from(&document)
         .blocks()
         .map(Block::from)
@@ -534,12 +534,12 @@ fn renumber_captions_restores_numbering_after_a_mutation() -> Result<(), Error> 
         Location::default(),
     ))])));
     assert_eq!(ordinals(&document), vec![Some(1), Some(2), None]);
-    document.renumber_captions();
+    document.rebuild()?;
     assert_eq!(ordinals(&document), vec![Some(1), Some(2), Some(3)]);
 
     // Running it again changes nothing.
     let before = ordinals(&document);
-    document.renumber_captions();
+    document.rebuild()?;
     assert_eq!(before, ordinals(&document));
     Ok(())
 }
@@ -910,13 +910,14 @@ fn caller_built_header_blocks_are_read_back_and_renumbered() -> Result<(), Error
         ))]
         .into(),
     ));
-    let mut metadata = paragraph.metadata().clone();
+    let metadata = paragraph.metadata_mut();
+    // An example caption needs the example style to fit the paragraph.
+    metadata.style = Some("example".into());
     metadata.caption = Some(Caption::Numbered {
         kind: CaptionKind::Example,
         label: "Example".into(),
         number: NonZeroU32::new(77),
     });
-    *paragraph.metadata_mut() = metadata;
     *cells
         .first_mut()
         .ok_or("expected header content")?
@@ -924,7 +925,7 @@ fn caller_built_header_blocks_are_read_back_and_renumbered() -> Result<(), Error
     *header.cells_mut() = cells;
     table.set_header(Some(header));
     assert_eq!(document.highest_caption_number(CaptionKind::Example), 77);
-    document.renumber_captions();
+    document.rebuild()?;
     assert_eq!(document.highest_caption_number(CaptionKind::Example), 1);
     Ok(())
 }

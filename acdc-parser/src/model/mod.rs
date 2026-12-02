@@ -8,6 +8,8 @@ use serde::{
     ser::{SerializeMap, Serializer},
 };
 
+use crate::RebuildError;
+
 mod admonition;
 mod anchor;
 pub(crate) use anchor::{
@@ -75,15 +77,9 @@ pub(crate) use token_assignment::{is_token_separator, split_tokens, sub_text};
 
 /// An editable `AsciiDoc` document tree.
 ///
-/// Edits do not reparse content or rebuild reference, TOC, or footnote catalogs.
-/// [`Self::renumber_sections`] and [`Self::renumber_captions`] update only their
-/// documented numbering state. Use [`Self::rebuild_references_and_toc`] or
-/// [`Self::rebuild_captions`] to refresh the corresponding prepared catalogs.
-/// Use [`Self::rebuild_footnotes`] for prepared note registrations and
-/// [`Self::rebuild_author_attributes`] for author-derived header assignments.
-/// When composing repairs after structural edits, rebuild footnotes first,
-/// references and TOC second, and captions last. Each repair is atomic on error;
-/// the sequence is not a transaction.
+/// Footnote definitions, table of contents entries, references, numbering,
+/// captions and author attributes are derived from the tree. Edits do not
+/// update them; call [`Self::rebuild`] after editing.
 /// Reparse source to recompute declaration-order attribute snapshots.
 #[derive(Default, Debug, PartialEq)]
 #[non_exhaustive]
@@ -137,6 +133,22 @@ impl<'a> Document<'a> {
         &self.toc_entries
     }
 
+    /// Cross-reference targets and their IDs, in no particular order.
+    ///
+    /// An alias yields its canonical target under the alias. The empty ID
+    /// addresses the document top.
+    pub fn references(&self) -> impl ExactSizeIterator<Item = (&str, &ReferenceTarget<'a>)> {
+        self.references
+            .iter()
+            .map(|(id, reference)| (id.as_ref(), reference))
+    }
+
+    /// The cross-reference target registered for `id`, if any.
+    #[must_use]
+    pub fn reference(&self, id: &str) -> Option<&ReferenceTarget<'a>> {
+        self.references.get(id)
+    }
+
     /// The source span.
     #[must_use]
     pub fn location(&self) -> &Location {
@@ -171,54 +183,9 @@ impl<'a> Document<'a> {
         &self.blocks
     }
 
-    /// Edit top-level blocks in place. Registrations and numbering are not rebuilt.
+    /// Edit top-level blocks in place. Call [`Self::rebuild`] afterward.
     pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
         &mut self.blocks
-    }
-
-    /// Replace prepared footnote registrations without changing tree occurrences.
-    pub fn set_footnotes(&mut self, footnotes: impl IntoIterator<Item = FootnoteDefinition<'a>>) {
-        self.footnotes = footnotes.into_iter().collect();
-    }
-
-    /// Remove footnote registrations without changing tree occurrences.
-    pub fn take_footnotes(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = FootnoteDefinition<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.footnotes).into_iter()
-    }
-
-    /// Replace prepared TOC entries without changing the section tree.
-    pub fn set_toc_entries(&mut self, entries: impl IntoIterator<Item = TocEntry<'a>>) {
-        self.toc_entries = entries.into_iter().collect();
-    }
-
-    /// Remove TOC entries without changing the section tree.
-    pub fn take_toc_entries(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = TocEntry<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.toc_entries).into_iter()
-    }
-
-    /// Replace prepared reference snapshots without registering tree targets.
-    ///
-    /// If a key occurs more than once, the last value wins. Stored title presence
-    /// and source identity are preserved; catalog coherence is not checked.
-    pub fn set_references<K: Into<Cow<'a, str>>>(
-        &mut self,
-        references: impl IntoIterator<Item = (K, ReferenceTarget<'a>)>,
-    ) {
-        self.references = references
-            .into_iter()
-            .map(|(target, reference)| (target.into(), reference))
-            .collect();
-    }
-
-    /// Remove reference snapshots without changing target elements.
-    pub fn take_references(
-        &mut self,
-    ) -> impl ExactSizeIterator<Item = (Cow<'a, str>, ReferenceTarget<'a>)> + use<'a> {
-        std::mem::take(&mut self.references).into_iter()
     }
 
     /// Replace the document span without relocating its children or catalogs.
@@ -226,17 +193,59 @@ impl<'a> Document<'a> {
         self.location = location;
     }
 
-    /// Reassign section numbers from the current section tree.
+    /// Rebuild everything derived from the tree after an edit: footnote numbers and
+    /// definitions, references and table of contents entries, section numbers,
+    /// caption numbers and author attributes.
     ///
-    /// Parsing does this automatically. Call it after changing the section tree or a
-    /// section's numbering policy. Existing cross-reference targets and
-    /// table-of-contents entries receive the new numbers, but this method does not
-    /// add, remove, or reorder those entries.
+    /// The rebuild works from prepared content and never reinterprets source.
+    /// It keeps assigned IDs, so a new section needs an explicit ID. A block without
+    /// a caption, such as one built with a constructor, stays unnumbered; a converter
+    /// numbers it with its own fallback after [`Self::highest_caption_number`].
+    /// Footnote references may still use a definition whose occurrence was removed,
+    /// and anonymous references bind by their previous number. Document `reftext`
+    /// keeps its prepared declaration snapshot. Caller defaults, locked inputs and
+    /// document assignments for author attributes are kept. Unreferenced footnote
+    /// definitions and removed targets are dropped.
     ///
-    /// Automatic cross-references select the signifier for the target's current
-    /// category from their original source-position attributes. Explicit
-    /// [`CrossReference::set_signifier`] overrides are preserved.
-    pub fn renumber_sections(&mut self) {
+    /// Rebuilding an unedited document leaves its reads unchanged.
+    ///
+    /// ```
+    /// use acdc_parser::{Options, edit::Document, parse};
+    ///
+    /// let parsed = parse("[#one]\n== One\n\n[#two]\n== Two\n", &Options::default())?;
+    /// let mut document = Document::from(parsed.document());
+    /// document.blocks_mut().remove(0);
+    /// assert!(document.reference("one").is_some());
+    /// document.rebuild()?;
+    /// assert!(document.reference("one").is_none());
+    /// assert_eq!(document.toc_entries().len(), 1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RebuildError`] if the rebuild would have to guess: a missing,
+    /// ambiguous or cyclic footnote definition, a section without an ID, a document
+    /// `reftext` without a prepared label, or a numbered caption whose category no
+    /// longer fits its block. The document is then unchanged.
+    pub fn rebuild(&mut self) -> Result<(), RebuildError> {
+        let mut repaired = self.with_repaired_footnotes()?;
+        let document = repaired.as_mut().unwrap_or(self);
+        // Validate captions before reference repair writes anything; the later
+        // repairs do not change caption context.
+        document.validate_caption_context()?;
+        document.rebuild_references_and_toc()?;
+        document.refresh_captions();
+        document.rebuild_author_attributes();
+        if let Some(repaired) = repaired {
+            self.commit_repair(repaired);
+        }
+        Ok(())
+    }
+
+    /// Reassign section numbers from the current section tree, and give existing
+    /// targets, TOC entries and automatic cross-reference signifiers the new numbers.
+    pub(crate) fn renumber_sections(&mut self) {
         let is_book = matches!(
             self.attributes.get("doctype"),
             Some(value) if value.as_str() == Some("book")
@@ -261,15 +270,10 @@ impl<'a> Document<'a> {
         });
     }
 
-    /// Reassign every automatic caption ordinal, numbering a block's content before the block
-    /// itself as asciidoctor does.
-    ///
-    /// Parsing does this already. Call it after reordering or removing blocks, changing titles,
-    /// or inserting a block whose `metadata.caption` has been set. A caller-built block whose
-    /// `metadata.caption` is `None` stays unnumbered: nothing knows the document attributes at
-    /// a source position it never had, so a converter's own fallback owns it.
-    /// Use [`Self::rebuild_captions`] to refresh reference caption snapshots too.
-    pub fn renumber_captions(&mut self) {
+    /// Reassign every automatic caption ordinal, numbering a block's content before
+    /// the block itself as asciidoctor does. A block whose caption is `None` stays
+    /// unnumbered.
+    pub(crate) fn renumber_captions(&mut self) {
         caption::renumber_captions(&mut self.blocks);
     }
 

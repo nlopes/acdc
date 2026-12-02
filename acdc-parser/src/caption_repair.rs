@@ -1,8 +1,8 @@
 use std::{borrow::Cow, collections::HashMap, convert::Infallible};
 
 use crate::{
-    Anchor, BlockMetadata, Caption, CaptionKind, CaptionRepairError, Content, Document, Header,
-    Location, Section, TitleSlot,
+    Anchor, BlockMetadata, Caption, CaptionKind, Content, Document, Header, Location, RebuildError,
+    Section, TitleSlot,
     ast::{CaptionRef, DocumentRef, StructuralRef},
     grammar::reference_walk::{self, ReferenceVisitor},
 };
@@ -47,47 +47,39 @@ impl<'a> ReferenceVisitor<'a> for Captions<'a> {
     }
 }
 
-fn validate_context(document: &Document<'_>) -> Result<(), CaptionRepairError> {
-    let read = DocumentRef::from(document);
-    for node in read.descendants() {
-        let StructuralRef::Block(block) = node else {
-            continue;
-        };
-        let expected = CaptionKind::for_block(block);
-        let stored = block
-            .attributes()
-            .and_then(|attributes| CaptionRef::resolve(attributes, read.attributes(), None));
-        let missing = expected.is_some() && stored.is_none();
-        let incompatible = if let Some(CaptionRef::Numbered { kind, .. }) = stored {
-            expected != Some(kind)
-        } else {
-            false
-        };
-        if missing || incompatible {
-            return Err(CaptionRepairError::MissingContext {
-                location: Box::new(Location::from(block.location())),
-            });
-        }
-    }
-    Ok(())
-}
-
 impl Document<'_> {
+    /// Check that no stored numbered caption names a category that no longer fits
+    /// its block, so [`Self::refresh_captions`] never counts a block under the wrong
+    /// counter. A block without a caption is fine: it stays unnumbered.
+    pub(crate) fn validate_caption_context(&self) -> Result<(), RebuildError> {
+        let read = DocumentRef::from(self);
+        for node in read.descendants() {
+            let StructuralRef::Block(block) = node else {
+                continue;
+            };
+            let stored = block
+                .attributes()
+                .and_then(|attributes| CaptionRef::resolve(attributes, read.attributes(), None));
+            if let Some(CaptionRef::Numbered { kind, .. }) = stored
+                && CaptionKind::for_block(block) != Some(kind)
+            {
+                return Err(RebuildError::IncompatibleCaption {
+                    location: Box::new(Location::from(block.location())),
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// Renumber prepared captions and refresh caption snapshots in existing references.
-    /// Custom, empty and disabled prefixes keep their declaration-time values.
+    /// Custom, empty and disabled prefixes keep their declaration-time values, and a
+    /// block without a caption stays unnumbered.
     ///
-    /// Only caption fields change. A removed target loses its caption snapshot;
-    /// reference membership, titles, TOC, footnotes and index registrations stay
-    /// unchanged. After structural edits, run [`Self::rebuild_footnotes`] and then
-    /// [`Self::rebuild_references_and_toc`] before this operation when those catalogs
-    /// need repair. Aliases receive their canonical target's caption.
-    ///
-    /// # Errors
-    /// Returns an error without changing the document if a caption-capable block
-    /// lacks a prepared prefix or its numbered category no longer fits its form.
-    /// Supply a resolved caption or reparse source to recover declaration context.
-    pub fn rebuild_captions(&mut self) -> Result<(), CaptionRepairError> {
-        validate_context(self)?;
+    /// Only caption fields change. A removed target or a block without a caption
+    /// leaves no caption snapshot, and aliases receive their canonical target's
+    /// caption. Run it after reference repair, once
+    /// [`Self::validate_caption_context`] succeeds.
+    pub(crate) fn refresh_captions(&mut self) {
         self.renumber_captions();
         let mut captions = Captions::default();
         if let Some(header) = &self.header {
@@ -98,6 +90,5 @@ impl Document<'_> {
         for reference in self.references.values_mut() {
             reference.caption = captions.entries.get(&*reference.target).cloned().flatten();
         }
-        Ok(())
     }
 }

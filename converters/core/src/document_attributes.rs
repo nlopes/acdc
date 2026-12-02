@@ -66,8 +66,8 @@ impl<'doc> TraversalContext<'doc> {
     /// Provide registered footnote bodies and output labels during a document pass.
     /// Restores the previous registrations on return, including an error return.
     /// Custom document visitors must use this around their traversal. Prepared
-    /// documents must have unique registered numbers; use
-    /// [`acdc_parser::edit::Document::rebuild_footnotes`] after structural edits.
+    /// documents must have unique registered numbers; call
+    /// [`acdc_parser::edit::Document::rebuild`] after structural edits.
     pub fn with_document<R>(
         &mut self,
         document: DocumentRef<'doc>,

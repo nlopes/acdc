@@ -1,10 +1,7 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options,
     ast::{BlockKind, DocumentRef, FootnoteDefinitionRef, InlineKind},
-    edit::{
-        Block, Document, Footnote, FootnoteDefinition, FootnoteRebuildError, InlineNode, Paragraph,
-        Plain,
-    },
+    edit::{Block, Document, Footnote, InlineNode, Paragraph, Plain, RebuildError},
     parse,
 };
 
@@ -49,7 +46,7 @@ fn removing_defining_blocks_promotes_surviving_references_and_drops_unused_catal
     )?;
     let mut edited = Document::from(parsed.document());
     edited.blocks_mut().remove(0);
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     assert_eq!(
         catalog(&edited),
         [(Some("keep".to_owned()), 1), (Some("new".to_owned()), 2)]
@@ -81,7 +78,7 @@ fn removing_defining_blocks_promotes_surviving_references_and_drops_unused_catal
         .ok_or("retained definition")?;
     assert_eq!(definition.location().start().line(), 1);
     let before = serde_json::to_value(DocumentRef::from(&edited))?;
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     assert_eq!(serde_json::to_value(DocumentRef::from(&edited))?, before);
     Ok(())
 }
@@ -102,7 +99,7 @@ fn forward_references_empty_definitions_and_duplicate_bodies_use_one_selected_bo
             9,
         ),
     ]);
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     assert_eq!(catalog(&edited), [(Some("later".to_owned()), 1)]);
     let json = serde_json::to_value(DocumentRef::from(&edited))?;
     assert_eq!(
@@ -138,7 +135,7 @@ fn nested_definitions_are_numbered_before_their_parent_and_references_do_not_rep
         ),
         note(Some("inner"), None, 7),
     ]);
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     assert_eq!(
         catalog(&edited),
         [(Some("inner".to_owned()), 1), (Some("outer".to_owned()), 2)]
@@ -160,19 +157,16 @@ fn missing_and_cyclic_definitions_leave_the_document_unchanged(
         note(Some("missing"), body, 7),
     ]);
     let before = serde_json::to_value(DocumentRef::from(&edited))?;
-    let error = edited
-        .rebuild_footnotes()
-        .err()
-        .ok_or("expected binding error")?;
+    let error = edited.rebuild().err().ok_or("expected binding error")?;
     if cycle {
         assert!(matches!(
             error,
-            FootnoteRebuildError::CyclicDefinition { .. }
+            RebuildError::CyclicFootnoteDefinition { .. }
         ));
     } else {
         assert!(matches!(
             error,
-            FootnoteRebuildError::MissingDefinition { .. }
+            RebuildError::MissingFootnoteDefinition { .. }
         ));
     }
     assert_eq!(serde_json::to_value(DocumentRef::from(&edited))?, before);
@@ -187,13 +181,13 @@ fn anonymous_forward_references_bind_unique_old_numbers_but_reject_ambiguous_num
         note(None, None, 41),
         note(None, Some(vec![plain("body")]), 41),
     ]);
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     assert_eq!(catalog(&edited), [(None, 1)]);
     let mut edited = document(vec![
         note(None, Some(vec![plain("first")]), 0),
         note(None, Some(vec![plain("second")]), 0),
     ]);
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     assert_eq!(catalog(&edited), [(None, 1), (None, 2)]);
     let mut edited = document(vec![
         note(None, Some(vec![plain("first")]), 0),
@@ -202,29 +196,30 @@ fn anonymous_forward_references_bind_unique_old_numbers_but_reject_ambiguous_num
     ]);
     let before = serde_json::to_value(DocumentRef::from(&edited))?;
     assert!(matches!(
-        edited.rebuild_footnotes(),
-        Err(FootnoteRebuildError::AmbiguousDefinition { .. })
+        edited.rebuild(),
+        Err(RebuildError::AmbiguousFootnoteDefinition { .. })
     ));
     assert_eq!(serde_json::to_value(DocumentRef::from(&edited))?, before);
     Ok(())
 }
 
 #[test]
-fn prepared_catalog_bodies_support_references_without_a_defining_occurrence() -> Result<(), Error> {
-    let mut edited = document(vec![note(Some("kept"), None, 99)]);
-    let mut definition = FootnoteDefinition::new(Vec::new(), 99, Location::default());
-    definition.replace_id("kept");
-    edited.set_footnotes([definition]);
-    edited.rebuild_footnotes()?;
+fn retained_catalog_bodies_support_references_without_a_defining_occurrence() -> Result<(), Error> {
+    let parsed = parse(
+        "Defined footnote:kept[Kept *body*.]\n\nReused footnote:kept[].\n",
+        &Options::default(),
+    )?;
+    let expected = parsed.document().footnotes().next().ok_or("definition")?;
+    let mut edited = Document::from(parsed.document());
+    edited.blocks_mut().remove(0);
+    edited.rebuild()?;
     assert_eq!(catalog(&edited), [(Some("kept".to_owned()), 1)]);
-    assert!(
-        DocumentRef::from(&edited)
-            .footnotes()
-            .next()
-            .ok_or("catalog")?
-            .content()
-            .is_empty()
-    );
+    let definition = DocumentRef::from(&edited)
+        .footnotes()
+        .next()
+        .ok_or("catalog")?;
+    assert_eq!(definition.content(), expected.content());
+    assert_eq!(definition.location(), expected.location());
     Ok(())
 }
 
@@ -238,7 +233,7 @@ fn selected_content_and_derived_copies_are_not_registered_twice(
     )?;
     assert_eq!(parsed.document().footnotes().count(), 3);
     let mut edited = Document::from(parsed.document());
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     assert_eq!(DocumentRef::from(&edited).footnotes().count(), 3);
     assert_eq!(
         DocumentRef::from(&edited)
@@ -248,7 +243,7 @@ fn selected_content_and_derived_copies_are_not_registered_twice(
         [1, 2, 3]
     );
     let before = serde_json::to_value(DocumentRef::from(&edited))?;
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     assert_eq!(serde_json::to_value(DocumentRef::from(&edited))?, before);
     Ok(())
 }
@@ -270,7 +265,7 @@ fn moved_blocks_refresh_toc_number_bindings_without_counting_copied_titles(
             Location::default(),
         )),
     );
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     assert_eq!(
         catalog(&edited),
         [
@@ -338,7 +333,7 @@ fn included_definition_provenance_survives_promotion_in_an_asciidoc_cell(
         vec![acdc_parser::edit::TableRow::new(vec![cell])],
         Location::default(),
     ))];
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     assert!(DocumentRef::from(&edited).footnotes().next().is_none());
     let cell = DocumentRef::from(&edited)
         .descendants()
@@ -366,12 +361,18 @@ fn included_definition_provenance_survives_promotion_in_an_asciidoc_cell(
 }
 
 #[test]
-fn replacing_a_catalog_body_does_not_override_a_retained_authored_body() -> Result<(), Error> {
-    let mut edited = document(vec![note(Some("key"), Some(vec![plain("authored")]), 1)]);
-    let mut definition = FootnoteDefinition::new(vec![plain("catalog")], 1, Location::default());
-    definition.replace_id("key");
-    edited.set_footnotes([definition]);
-    edited.rebuild_footnotes()?;
+fn an_edited_authored_body_overrides_the_retained_catalog_body() -> Result<(), Error> {
+    let parsed = parse("Text footnote:key[catalog].\n", &Options::default())?;
+    let mut edited = Document::from(parsed.document());
+    let Some(Block::Paragraph(paragraph)) = edited.blocks_mut().first_mut() else {
+        return Err("paragraph".into());
+    };
+    for inline in paragraph.content_mut().inlines_mut() {
+        if let InlineNode::Footnote(note) = inline {
+            note.replace_content(vec![plain("authored")]);
+        }
+    }
+    edited.rebuild()?;
     let definition = DocumentRef::from(&edited)
         .footnotes()
         .next()
@@ -382,21 +383,6 @@ fn replacing_a_catalog_body_does_not_override_a_retained_authored_body() -> Resu
     };
     assert_eq!(body.text(), "authored");
     Ok(())
-}
-
-#[test]
-fn duplicate_anonymous_catalog_numbers_are_ambiguous_and_preserve_the_old_catalog() {
-    let mut edited = document(vec![note(None, None, 12)]);
-    let definitions = [
-        FootnoteDefinition::new(vec![plain("first")], 12, Location::default()),
-        FootnoteDefinition::new(vec![plain("second")], 12, Location::default()),
-    ];
-    edited.set_footnotes(definitions.clone());
-    assert!(matches!(
-        edited.rebuild_footnotes(),
-        Err(FootnoteRebuildError::AmbiguousDefinition { .. })
-    ));
-    assert_eq!(edited.take_footnotes().collect::<Vec<_>>(), definitions);
 }
 
 #[rstest::rstest]
@@ -436,7 +422,7 @@ fn rebuilding_source_trees_keeps_selected_note_membership(
         })
         .collect();
     let mut edited = Document::from(parsed.document());
-    edited.rebuild_footnotes()?;
+    edited.rebuild()?;
     let mut repaired: Vec<_> = DocumentRef::from(&edited)
         .footnotes()
         .map(|note| {

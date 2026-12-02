@@ -1,9 +1,13 @@
-//! Explicit caption repair preserves prepared prefixes and other registrations.
+//! Rebuilding captions preserves prepared prefixes and other registrations.
+
+use std::collections::HashMap;
 
 use acdc_parser::{
     CaptionKind, CompatibilityMode, Location, Options,
     ast::{BlockRef, CaptionRef, DocumentRef, ImageRef, StructuralRef},
-    edit::{Block, Content, Document, InlineNode, Plain},
+    edit::{
+        Block, Content, Document, Image, InlineNode, Plain, RebuildError, ReferenceTarget, Source,
+    },
     parse,
 };
 
@@ -24,6 +28,13 @@ fn caption<'a>(document: DocumentRef<'a>, id: &str) -> Option<CaptionRef<'a>> {
     })
 }
 
+fn references<'a>(document: &Document<'a>) -> HashMap<String, ReferenceTarget<'a>> {
+    document
+        .references()
+        .map(|(id, reference)| (id.to_owned(), reference.clone()))
+        .collect()
+}
+
 fn numbered<'a>(document: DocumentRef<'a>, id: &str) -> Option<(&'a str, u32)> {
     if let CaptionRef::Numbered {
         label,
@@ -38,8 +49,8 @@ fn numbered<'a>(document: DocumentRef<'a>, id: &str) -> Option<(&'a str, u32)> {
 }
 
 #[test]
-fn moving_and_removing_blocks_refreshes_numbers_and_aliases_without_replaying_attributes()
--> Result<(), Error> {
+fn moving_and_removing_blocks_refreshes_numbers_without_replaying_attributes() -> Result<(), Error>
+{
     for mode in MODES {
         let parsed = parse(
             SOURCE,
@@ -47,15 +58,6 @@ fn moving_and_removing_blocks_refreshes_numbers_and_aliases_without_replaying_at
         )?;
         let original = serde_json::to_value(parsed.document())?;
         let mut document = Document::from(parsed.document());
-        let mut references: Vec<_> = document.take_references().collect();
-        let two = references
-            .iter()
-            .find(|(id, _)| *id == "two")
-            .ok_or("two")?
-            .1
-            .clone();
-        references.push(("alias".into(), two));
-        document.set_references(references);
         let blocks = document.blocks_mut();
         let second = blocks
             .iter()
@@ -75,7 +77,7 @@ fn moving_and_removing_blocks_refreshes_numbers_and_aliases_without_replaying_at
         document.set_attributes(
             Options::with_attributes([("figure-caption", "Wrong")])?.into_document_attributes(),
         );
-        document.rebuild_captions()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         assert_eq!(numbered(read, "two"), Some(("Later", 1)));
         assert_eq!(numbered(read, "blank"), Some(("", 2)));
@@ -83,17 +85,7 @@ fn moving_and_removing_blocks_refreshes_numbers_and_aliases_without_replaying_at
             read.references().get("two").ok_or("two")?.caption(),
             caption(read, "two")
         );
-        assert_eq!(
-            read.references().get("alias").ok_or("alias")?.caption(),
-            caption(read, "two")
-        );
-        assert!(
-            read.references()
-                .get("one")
-                .ok_or("stale membership retained")?
-                .caption()
-                .is_none()
-        );
+        assert!(!read.references().contains("one"));
         assert_eq!(caption(read, "unnumbered"), Some(CaptionRef::Unnumbered));
         assert_eq!(
             caption(read, "custom"),
@@ -106,7 +98,7 @@ fn moving_and_removing_blocks_refreshes_numbers_and_aliases_without_replaying_at
 }
 
 #[test]
-fn unchanged_repair_preserves_source_snapshots_and_all_counter_categories() -> Result<(), Error> {
+fn unchanged_rebuild_preserves_source_snapshots_and_all_counter_categories() -> Result<(), Error> {
     for mode in MODES {
         let parsed = parse(
             SOURCE,
@@ -114,7 +106,7 @@ fn unchanged_repair_preserves_source_snapshots_and_all_counter_categories() -> R
         )?;
         let before = serde_json::to_value(parsed.document())?;
         let mut document = Document::from(parsed.document());
-        document.rebuild_captions()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         assert_eq!(serde_json::to_value(read)?, before);
         for (id, label, number) in [
@@ -134,18 +126,11 @@ fn unchanged_repair_preserves_source_snapshots_and_all_counter_categories() -> R
                 "{id}"
             );
         }
-        let blocks: Vec<_> = std::mem::take(document.blocks_mut());
-        *document.blocks_mut() = blocks.clone();
-        let references: std::collections::HashMap<_, _> = document.take_references().collect();
-        document.set_references(references.clone());
-        document.rebuild_captions()?;
-        assert_eq!(std::mem::take(document.blocks_mut()), blocks);
-        assert_eq!(
-            document
-                .take_references()
-                .collect::<std::collections::HashMap<_, _>>(),
-            references
-        );
+        let blocks = document.blocks().to_vec();
+        let references = references(&document);
+        document.rebuild()?;
+        assert_eq!(document.blocks(), blocks);
+        assert_eq!(self::references(&document), references);
     }
     Ok(())
 }
@@ -158,7 +143,7 @@ fn inline_targets_keep_caption_ownership_ahead_of_duplicate_blocks() -> Result<(
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
         let mut document = Document::from(parsed.document());
-        document.rebuild_captions()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         assert_eq!(numbered(read, "shared"), Some(("Figure", 1)));
         assert!(
@@ -173,34 +158,66 @@ fn inline_targets_keep_caption_ownership_ahead_of_duplicate_blocks() -> Result<(
 }
 
 #[test]
-fn missing_prepared_context_fails_before_numbering_or_changing_reference_snapshots()
+fn a_block_without_a_caption_stays_unnumbered_and_clears_its_reference_snapshot()
 -> Result<(), Error> {
     let parsed = parse(SOURCE, &Options::default())?;
     let mut document = Document::from(parsed.document());
-    let mut blocks: Vec<_> = std::mem::take(document.blocks_mut());
-    for block in &mut blocks {
-        if let Block::Image(image) = block {
-            let mut metadata = image.metadata().clone();
-            if ImageRef::from(&*image)
+    for block in document.blocks_mut() {
+        if let Block::Image(image) = block
+            && ImageRef::from(&*image)
                 .id()
                 .is_some_and(|anchor| anchor.as_str() == "two")
-            {
-                metadata.caption = None;
-                image.set_metadata(metadata)?;
-            }
+        {
+            let mut metadata = image.metadata().clone();
+            metadata.caption = None;
+            image.set_metadata(metadata)?;
         }
     }
-    blocks.reverse();
-    *document.blocks_mut() = blocks.clone();
-    let references: std::collections::HashMap<_, _> = document.take_references().collect();
-    document.set_references(references.clone());
-    assert!(document.rebuild_captions().is_err());
-    assert_eq!(std::mem::take(document.blocks_mut()), blocks);
-    assert_eq!(
-        document
-            .take_references()
-            .collect::<std::collections::HashMap<_, _>>(),
-        references
+    document.rebuild()?;
+    let read = DocumentRef::from(&document);
+    assert_eq!(caption(read, "two"), None);
+    assert!(
+        read.references()
+            .get("two")
+            .ok_or("two")?
+            .caption()
+            .is_none()
+    );
+    assert_eq!(numbered(read, "one"), Some(("First", 1)));
+    assert_eq!(numbered(read, "blank"), Some(("", 2)));
+    assert_eq!(numbered(read, "cell"), Some(("", 3)));
+    assert_eq!(document.highest_caption_number(CaptionKind::Figure), 3);
+    Ok(())
+}
+
+#[test]
+fn a_constructed_titled_image_rebuilds_without_a_caption_and_stays_unnumbered() -> Result<(), Error>
+{
+    let parsed = parse(
+        "= T\n\n[#first]\n.First\nimage::first.svg[]\n",
+        &Options::default(),
+    )?;
+    let mut document = Document::from(parsed.document());
+    document.blocks_mut().insert(
+        0,
+        Block::Image(
+            Image::new(Source::name("new.svg"), Location::default()).with_title(vec![
+                InlineNode::Plain(Plain::new("Constructed", Location::default())),
+            ]),
+        ),
+    );
+    document.rebuild()?;
+    let read = DocumentRef::from(&document);
+    assert_eq!(numbered(read, "first"), Some(("Figure", 1)));
+    assert_eq!(document.highest_caption_number(CaptionKind::Figure), 1);
+    let image = read.blocks().next().ok_or("constructed image")?;
+    assert!(
+        CaptionRef::resolve(
+            image.attributes().ok_or("attributes")?,
+            read.attributes(),
+            None
+        )
+        .is_none()
     );
     Ok(())
 }
@@ -227,7 +244,7 @@ fn adding_or_removing_a_title_updates_only_the_prepared_automatic_counter() -> R
             }
         }
     }
-    document.rebuild_captions()?;
+    document.rebuild()?;
     let read = DocumentRef::from(&document);
     assert_eq!(numbered(read, "first"), Some(("Figure", 1)));
     assert!(matches!(
@@ -247,8 +264,7 @@ fn adding_or_removing_a_title_updates_only_the_prepared_automatic_counter() -> R
 }
 
 #[test]
-fn repeated_selected_includes_keep_prefix_snapshots_and_leave_footnotes_unchanged()
--> Result<(), Error> {
+fn repeated_selected_includes_keep_prefix_snapshots() -> Result<(), Error> {
     for mode in MODES {
         let directory = tempfile::tempdir()?;
         let path = directory.path().join("main.adoc");
@@ -278,22 +294,23 @@ fn repeated_selected_includes_keep_prefix_snapshots_and_leave_footnotes_unchange
                 true
             }
         });
-        document.rebuild_captions()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         assert_eq!(numbered(read, "shared"), Some(("Second", 1)));
         assert_eq!(
             read.references().get("shared").ok_or("shared")?.caption(),
             caption(read, "shared")
         );
-        assert_eq!(read.footnotes().count(), 2);
+        // The removed image's title footnote leaves the catalog with it.
+        assert_eq!(read.footnotes().count(), 1);
         assert_eq!(serde_json::to_value(parsed.document())?, before);
-        document.rebuild_references_and_toc()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         assert_eq!(
             read.references().get("shared").ok_or("shared")?.caption(),
             caption(read, "shared")
         );
-        assert_eq!(read.footnotes().count(), 2);
+        assert_eq!(read.footnotes().count(), 1);
     }
     Ok(())
 }
@@ -304,7 +321,7 @@ fn header_and_heading_targets_keep_ownership_ahead_of_captioned_duplicates() -> 
         let source = format!("{first}\n[#shared]\n.Image\nimage::bird.svg[]\n");
         let parsed = parse(&source, &Options::default())?;
         let mut document = Document::from(parsed.document());
-        document.rebuild_captions()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         assert_eq!(numbered(read, "shared"), Some(("Figure", 1)));
         assert!(
@@ -334,7 +351,10 @@ fn an_incompatible_numbered_category_requires_new_prepared_context() -> Result<(
     });
     image.set_metadata(metadata)?;
     *document.blocks_mut() = blocks.clone();
-    assert!(document.rebuild_captions().is_err());
-    assert_eq!(std::mem::take(document.blocks_mut()), blocks);
+    assert!(matches!(
+        document.rebuild(),
+        Err(RebuildError::IncompatibleCaption { .. })
+    ));
+    assert_eq!(document.blocks(), blocks);
     Ok(())
 }

@@ -545,12 +545,29 @@ mod tests {
         })
     }
 
+    fn set_footnote_signifiers<'a>(blocks: &mut [Block<'a>], signifier: XrefSignifier<'a>) {
+        for block in blocks {
+            if let Block::Section(section) = block {
+                set_footnote_signifiers(section.blocks_mut(), signifier);
+            } else if let Block::Paragraph(paragraph) = block {
+                for inline in paragraph.content_mut().inlines_mut() {
+                    if let InlineNode::Footnote(note) = inline
+                        && let Some(content) = note.content_mut()
+                    {
+                        for inline in content.inlines_mut() {
+                            if let InlineNode::CrossReference(xref) = inline {
+                                xref.set_signifier(signifier);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn short_prefixes(document: &Document<'_>) -> Vec<String> {
-        let mut snapshot = Document::from(acdc_parser::ast::DocumentRef::from(document));
-        let mut xrefs = paragraph_xrefs(snapshot.blocks());
-        let footnotes: Vec<_> = snapshot.take_footnotes().collect();
-        let references: std::collections::HashMap<_, _> = snapshot.take_references().collect();
-        for footnote in &footnotes {
+        let mut xrefs = paragraph_xrefs(document.blocks());
+        for footnote in document.footnotes() {
             xrefs.extend(content_xrefs(footnote.content()));
         }
         xrefs
@@ -561,7 +578,7 @@ mod tests {
                 xref.set_xrefstyle(XrefStyle::Short);
                 let guard = XrefGuard::default();
                 let display = resolve_xref(
-                    references.get(CrossReferenceRef::from(&xref).target()),
+                    document.reference(CrossReferenceRef::from(&xref).target()),
                     &xref,
                     &guard,
                 );
@@ -608,12 +625,12 @@ mod tests {
                 *section.metadata_mut() = metadata;
             }
         }
-        document.renumber_sections();
+        document.rebuild()?;
         assert_eq!(
             short_prefixes(&document),
             short_prefixes(&expected_document)
         );
-        document.renumber_sections();
+        document.rebuild()?;
         assert_eq!(
             short_prefixes(&document),
             short_prefixes(&expected_document)
@@ -628,7 +645,7 @@ mod tests {
                 *section.metadata_mut() = metadata;
             }
         }
-        document.renumber_sections();
+        document.rebuild()?;
         assert_eq!(short_prefixes(&document), short_prefixes(&parsed_document));
         Ok(())
     }
@@ -648,14 +665,7 @@ mod tests {
             (XrefSignifier::Omitted, "A"),
         ] {
             let mut document = cloned_document(&parsed_document);
-            let mut footnotes: Vec<_> = document.take_footnotes().collect();
-            for footnote in &mut footnotes {
-                for inline in footnote.content_mut().inlines_mut() {
-                    if let InlineNode::CrossReference(xref) = inline {
-                        xref.set_signifier(signifier);
-                    }
-                }
-            }
+            set_footnote_signifiers(document.blocks_mut(), signifier);
             for block in document.blocks_mut() {
                 if let Block::Section(section) = block
                     && section.id() == "target"
@@ -665,11 +675,9 @@ mod tests {
                     *section.metadata_mut() = metadata;
                 }
             }
-            document.set_footnotes(footnotes);
             // Cloning must preserve explicit overrides, including the original word.
             let mut document = cloned_document(&document);
-            document.renumber_sections();
-            document.renumber_sections();
+            document.rebuild()?;
             assert_eq!(
                 short_prefixes(&document).last().map(String::as_str),
                 Some(expected)
@@ -885,9 +893,6 @@ mod tests {
             &Options::default(),
         )?;
         let parsed_document = acdc_parser::edit::Document::from(parsed.document());
-        let mut parsed_document = parsed_document;
-        let references: std::collections::HashMap<_, _> =
-            parsed_document.take_references().collect();
         let guard = XrefGuard::default();
         let prefixes = parsed_document
             .blocks()
@@ -904,7 +909,7 @@ mod tests {
                     return None;
                 };
                 let XrefDisplay::ShortCaption(prefix) = resolve_xref(
-                    references.get(CrossReferenceRef::from(xref.as_ref()).target()),
+                    parsed_document.reference(CrossReferenceRef::from(xref.as_ref()).target()),
                     xref.as_ref(),
                     &guard,
                 ) else {

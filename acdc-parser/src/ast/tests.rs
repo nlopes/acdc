@@ -24,6 +24,8 @@ mod table_storage;
 mod video;
 
 #[cfg(feature = "asg")]
+mod asg_catalog_validation;
+#[cfg(feature = "asg")]
 mod asg_content_storage;
 #[cfg(feature = "asg")]
 mod asg_core_storage;

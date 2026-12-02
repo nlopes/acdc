@@ -385,34 +385,75 @@ mod tests {
     }
 }
 
-/// An explicit reference/TOC rebuild lacks prepared identity or label context.
+/// [`Document::rebuild`](crate::edit::Document::rebuild) cannot repair a derived
+/// catalog without guessing. The document is unchanged.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
-pub enum ReferenceRepairError {
+pub enum RebuildError {
+    /// A footnote reference has no definition in the tree or the retained catalog.
+    #[error("footnote {id:?} (number {number}) has no retained definition")]
+    MissingFootnoteDefinition {
+        /// The footnote's ID, if it is named.
+        id: Option<String>,
+        /// The footnote's number before the rebuild.
+        number: u32,
+        /// The footnote's span.
+        location: Box<Location>,
+    },
+    /// An anonymous footnote reference's number identifies more than one definition.
+    #[error("anonymous footnote number {number} identifies multiple definitions")]
+    AmbiguousFootnoteDefinition {
+        /// The footnote's number before the rebuild.
+        number: u32,
+        /// The footnote's span.
+        location: Box<Location>,
+    },
+    /// A footnote definition contains a reference to itself.
+    #[error("footnote {id:?} (number {number}) has a cyclic definition")]
+    CyclicFootnoteDefinition {
+        /// The footnote's ID, if it is named.
+        id: Option<String>,
+        /// The footnote's number before the rebuild.
+        number: u32,
+        /// The footnote's span.
+        location: Box<Location>,
+    },
+    /// A copied footnote, such as one in a TOC entry or index label, matches notes in
+    /// more than one scope that received different numbers.
+    #[error("footnote {id:?} (number {number}) belongs to multiple retained scopes")]
+    AmbiguousFootnoteOwner {
+        /// The footnote's ID, if it is named.
+        id: Option<String>,
+        /// The footnote's number before the rebuild.
+        number: u32,
+        /// The footnote's span.
+        location: Box<Location>,
+    },
+    /// The document has more footnote definitions than a `u32` can number.
+    #[error("too many footnote definitions")]
+    FootnoteNumberOverflow {
+        /// The span of the footnote that could not be numbered.
+        location: Box<Location>,
+    },
     /// A new heading needs an explicit ID or a new source parse to assign one.
     #[error("section has no assigned ID; supply an explicit ID or reparse its source")]
     UnassignedSectionId {
-        /// The caller-provided section span.
+        /// The section's span.
         location: Box<Location>,
     },
-    /// A document attribute has no retained prepared reference-label snapshot.
+    /// A document `reftext` attribute has no retained reference-label snapshot.
     #[error("document reftext has no prepared label; reparse its source")]
     MissingDocumentReftext {
-        /// The caller-provided document span.
+        /// The document's span.
         location: Box<Location>,
     },
-}
-
-/// An explicit caption rebuild lacks a compatible prepared prefix.
-#[derive(Clone, Debug, PartialEq, thiserror::Error)]
-#[non_exhaustive]
-pub enum CaptionRepairError {
-    /// Supply a resolved caption or reparse source to recover declaration context.
+    /// A block's stored numbered caption names a category that no longer fits the
+    /// block, such as a figure caption on a listing.
     #[error(
-        "caption has no prepared context for this block; supply a resolved caption or reparse its source"
+        "caption category no longer fits this block; supply a resolved caption or reparse its source"
     )]
-    MissingContext {
-        /// The caller-provided block span.
+    IncompatibleCaption {
+        /// The block's span.
         location: Box<Location>,
     },
 }

@@ -1,15 +1,24 @@
+use std::collections::HashMap;
+
 use acdc_parser::{
-    CompatibilityMode, FormatKind, Location, Options, SafeMode,
+    CompatibilityMode, DocumentAttributes, FormatKind, Location, Options, SafeMode,
     ast::{BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, TocEntryRef},
     edit::{
-        Anchor, Block, BlockMetadata, Content, Document, InlineNode, Plain, ReferenceTarget,
-        Section,
+        Anchor, Block, BlockMetadata, Content, Document, InlineNode, Plain, RebuildError,
+        ReferenceTarget, Section,
     },
     parse, parse_file,
 };
 
 type Error = Box<dyn std::error::Error>;
 const MODES: [CompatibilityMode; 2] = [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft];
+
+fn references<'a>(document: &Document<'a>) -> HashMap<String, ReferenceTarget<'a>> {
+    document
+        .references()
+        .map(|(id, reference)| (id.to_owned(), reference.clone()))
+        .collect()
+}
 
 fn title(text: &'static str) -> Content<'static> {
     Content::new(vec![InlineNode::Plain(Plain::new(
@@ -59,7 +68,7 @@ fn explicit_rebuild_tracks_insert_remove_replace_and_retains_generated_ids() -> 
         inserted.set_title(Some(title("Inserted")));
         *document.blocks_mut() = vec![Block::Section(retained), Block::Section(inserted)];
         assert!(DocumentRef::from(&document).references().contains("_same"));
-        document.rebuild_references_and_toc()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         assert!(!read.references().contains("_same"));
         assert_eq!(
@@ -99,7 +108,7 @@ fn copied_headings_with_equal_source_spans_keep_first_target_and_separate_toc_ow
         let second = first.clone();
         let mut document = Document::from(parsed.document());
         *document.blocks_mut() = vec![Block::Section(first), Block::Section(second)];
-        document.rebuild_references_and_toc()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         let entries: Vec<_> = read.toc_entries().collect();
         let [first, second] = entries.as_slice() else {
@@ -111,7 +120,7 @@ fn copied_headings_with_equal_source_spans_keep_first_target_and_separate_toc_ow
         assert!(!reference.matches_toc_entry(*second));
         assert_eq!(reference.section_number(), Some("1"));
         assert_eq!(second.number(), Some("2"));
-        document.renumber_sections();
+        document.rebuild()?;
         assert_eq!(
             DocumentRef::from(&document)
                 .references()
@@ -136,55 +145,26 @@ fn missing_assigned_identity_fails_before_changing_tree_or_catalogs() -> Result<
         Location::default(),
     )));
     let before = serde_json::to_value(DocumentRef::from(&document))?;
-    let references: std::collections::HashMap<_, _> = document.take_references().collect();
-    document.set_references(references.clone());
-    let toc: Vec<_> = document.take_toc_entries().collect();
-    document.set_toc_entries(toc.clone());
-    assert!(document.rebuild_references_and_toc().is_err());
+    let references = references(&document);
+    let toc = document.toc_entries().to_vec();
+    assert!(matches!(
+        document.rebuild(),
+        Err(RebuildError::UnassignedSectionId { .. })
+    ));
     assert_eq!(serde_json::to_value(DocumentRef::from(&document))?, before);
-    assert_eq!(
-        std::collections::HashMap::from(DocumentRef::from(&document).references()),
-        references
-            .iter()
-            .map(|(id, reference)| (&**id, reference.clone()))
-            .collect()
-    );
-    assert_eq!(
-        DocumentRef::from(&document)
-            .toc_entries()
-            .map(acdc_parser::edit::TocEntry::from)
-            .collect::<Vec<_>>(),
-        toc
-    );
+    assert_eq!(self::references(&document), references);
+    assert_eq!(document.toc_entries(), toc);
     Ok(())
 }
 
 #[test]
-fn aliases_follow_surviving_canonical_targets_and_disappear_with_the_target() -> Result<(), Error> {
+fn removed_targets_disappear_from_references_and_toc() -> Result<(), Error> {
     let parsed = parse("[#target]\n== Target\n", &Options::default())?;
     let mut document = Document::from(parsed.document());
-    let target = ReferenceTarget::from(
-        parsed
-            .document()
-            .references()
-            .get("target")
-            .ok_or("target")?,
-    );
-    let mut references: Vec<_> = document.take_references().collect();
-    references.push(("alias".into(), target));
-    document.set_references(references);
-    document.rebuild_references_and_toc()?;
-    let read = DocumentRef::from(&document);
-    assert_eq!(
-        read.references().get("alias").ok_or("alias")?.target(),
-        "target"
-    );
-    assert_eq!(
-        read.references().get("alias").ok_or("alias")?.title(),
-        read.references().get("target").ok_or("target")?.title()
-    );
+    document.rebuild()?;
+    assert!(DocumentRef::from(&document).references().contains("target"));
     document.blocks_mut().clear();
-    document.rebuild_references_and_toc()?;
+    document.rebuild()?;
     assert!(DocumentRef::from(&document).references().is_empty());
     assert_eq!(DocumentRef::from(&document).toc_entries().len(), 0);
     Ok(())
@@ -201,7 +181,7 @@ fn caller_supplied_title_presence_is_preserved_at_each_catalog_boundary() -> Res
         section.set_title(value);
         let mut document = Document::default();
         *document.blocks_mut() = vec![Block::Section(section)];
-        document.rebuild_references_and_toc()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         let entry = read.toc_entries().next().ok_or("entry")?;
         let reference = read.references().get("empty").ok_or("reference")?;
@@ -239,7 +219,7 @@ fn repeated_selected_includes_retain_source_locations_and_distinct_ownership() -
             .map(|entry| Location::from(entry.location()))
             .collect();
         let mut document = Document::from(parsed.document());
-        document.rebuild_references_and_toc()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         assert_eq!(
             read.toc_entries()
@@ -294,7 +274,7 @@ fn rebuild_reuses_selected_content_registration_and_caption_snapshots() -> Resul
             .ok_or("picture")?
             .caption();
         let mut document = Document::from(parsed.document());
-        document.rebuild_references_and_toc()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         let mut actual: Vec<_> = read.references().iter().map(|(id, _)| id).collect();
         actual.sort_unstable();
@@ -346,7 +326,7 @@ fn document_reftext_keeps_its_prepared_snapshot_and_reports_missing_context() ->
         let mut header = document.take_header().ok_or("header")?;
         header.set_title(Some(title("Changed")));
         document.set_header(Some(header));
-        document.rebuild_references_and_toc()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         assert_eq!(
             read.references().get("").ok_or("document top")?.xreflabel(),
@@ -361,9 +341,18 @@ fn document_reftext_keeps_its_prepared_snapshot_and_reports_missing_context() ->
                 .as_deref(),
             Some("Changed")
         );
-        let mut missing = Document::from(parsed.document());
-        let _ = missing.take_references();
-        assert!(missing.rebuild_references_and_toc().is_err());
+        // A reftext supplied after parsing has no prepared label to keep.
+        std::fs::write(&path, "= Guide\n\nxref:main.adoc[]\n")?;
+        let unlabelled = parse_file(
+            &path,
+            &Options::builder().with_compatibility_mode(mode).build()?,
+        )?;
+        let mut missing = Document::from(unlabelled.document());
+        missing.set_attributes(DocumentAttributes::from(parsed.document().attributes()));
+        assert!(matches!(
+            missing.rebuild(),
+            Err(RebuildError::MissingDocumentReftext { .. })
+        ));
     }
     Ok(())
 }
@@ -393,7 +382,7 @@ fn primary_block_ownership_does_not_become_section_metadata_when_spans_are_equal
             section.set_title(Some(title("Same")));
         }
     }
-    document.rebuild_references_and_toc()?;
+    document.rebuild()?;
     let read = DocumentRef::from(&document);
     let reference = read.references().get("shared").ok_or("shared")?;
     assert_eq!(reference.title().map(text).as_deref(), Some("Same"));
@@ -414,7 +403,7 @@ fn nested_asciidoc_cells_register_targets_without_entering_the_outer_toc() -> Re
         )?;
         let before = serde_json::to_value(parsed.document())?;
         let mut document = Document::from(parsed.document());
-        document.rebuild_references_and_toc()?;
+        document.rebuild()?;
         let read = DocumentRef::from(&document);
         assert_eq!(
             read.toc_entries().map(TocEntryRef::id).collect::<Vec<_>>(),
@@ -441,33 +430,18 @@ fn repeated_rebuilds_preserve_owned_equality_and_give_only_copies_new_identity()
         &Options::default(),
     )?;
     let mut document = Document::from(parsed.document());
-    document.rebuild_references_and_toc()?;
-    let references: std::collections::HashMap<_, _> = document.take_references().collect();
-    document.set_references(references.clone());
-    let toc: Vec<_> = document.take_toc_entries().collect();
-    document.set_toc_entries(toc.clone());
-    let blocks: Vec<_> = std::mem::take(document.blocks_mut());
-    *document.blocks_mut() = blocks.clone();
-    document.rebuild_references_and_toc()?;
-    assert_eq!(
-        std::collections::HashMap::from(DocumentRef::from(&document).references()),
-        references
-            .iter()
-            .map(|(id, reference)| (&**id, reference.clone()))
-            .collect()
-    );
-    assert_eq!(
-        DocumentRef::from(&document)
-            .toc_entries()
-            .map(acdc_parser::edit::TocEntry::from)
-            .collect::<Vec<_>>(),
-        toc
-    );
+    document.rebuild()?;
+    let references = references(&document);
+    let toc = document.toc_entries().to_vec();
+    let blocks = document.blocks().to_vec();
+    document.rebuild()?;
+    assert_eq!(self::references(&document), references);
+    assert_eq!(document.toc_entries(), toc);
     let rebuilt: Vec<_> = std::mem::take(document.blocks_mut());
     assert_eq!(rebuilt, blocks);
     let original = rebuilt.first().ok_or("heading")?.clone();
     *document.blocks_mut() = vec![original.clone(), original];
-    document.rebuild_references_and_toc()?;
+    document.rebuild()?;
     let read = DocumentRef::from(&document);
     let entries: Vec<_> = read.toc_entries().collect();
     let [first, copied] = entries.as_slice() else {
