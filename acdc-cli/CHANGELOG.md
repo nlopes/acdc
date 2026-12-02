@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- With a pager, terminal output starts once every input is converted, and a
+  failed input's error shows after you quit the pager.
+
 ## [0.4.2] - 2026-11-29
 
 ### Changed

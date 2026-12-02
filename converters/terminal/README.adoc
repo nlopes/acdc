@@ -68,6 +68,11 @@ one second. WezTerm, Konsole and Warp answer yes but can't draw placeholders,
 so they aren't asked. Windows and background jobs aren't asked either. Keys
 typed while acdc waits for the answer are lost.
 
+When the cli pages output, it sends the images to the terminal before starting the
+pager and adds the placeholder character to `LESSUTFCHARDEF` so `less` displays
+it. Versions of `less` without `LESSUTFCHARDEF` show `<U+10EEEE>` instead; use
+`--no-pager` with them.
+
 ## Syntax Highlighting
 
 Code blocks with the `[source,language]` attribute get automatic syntax highlighting in the terminal using giallo. The built-in grammar set includes:

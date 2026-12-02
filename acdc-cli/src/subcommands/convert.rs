@@ -1045,7 +1045,8 @@ mod tests {
             .build();
         let converter =
             acdc_converters_terminal::Converter::new(options.clone(), ParserOptions::builder())?;
-        let pager = Command::new("/bin/sh")
+        let mut pager = Command::new("/bin/sh");
+        pager
             .args([
                 "-c",
                 r#"while IFS= read -r line; do printf '%s\n' "$line"; done > "$1"; printf 'pager finished\n' >> "$1""#,
@@ -1053,8 +1054,7 @@ mod tests {
             ])
             .arg(&captured)
             .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .spawn()?;
+            .stdout(Stdio::null());
 
         let warning_count =
             run_terminal_through_pager(&converter, &options, &[warning, clean], pager)?;
@@ -1169,8 +1169,8 @@ mod tests {
     }
 }
 
-/// Spawn a pager process, returning the child process.
-/// Returns None if pager is disabled, unavailable, or stdout is not a TTY.
+/// Build the pager command for terminal output.
+/// Returns None if pager is disabled or stdout is not a TTY.
 ///
 /// Uses shell interpretation for the pager command (like git), allowing:
 /// - Paths with spaces: `"/Program Files/Git/usr/bin/less.exe" -FRX`
@@ -1181,9 +1181,10 @@ mod tests {
 /// - Windows: `more` (built-in, always available)
 ///
 /// On Unix, sets `LESSCHARSET=utf-8` if not already defined to ensure
-/// proper UTF-8 display in less.
+/// proper UTF-8 display in less, and adds the character that displays kitty
+/// images to `LESSUTFCHARDEF` so less shows it instead of `<U+10EEEE>`.
 #[cfg(feature = "terminal")]
-fn spawn_pager(no_pager: bool) -> Option<std::process::Child> {
+fn pager_command(no_pager: bool) -> Option<std::process::Command> {
     use std::io::IsTerminal;
 
     // Platform-specific defaults
@@ -1208,11 +1209,10 @@ fn spawn_pager(no_pager: bool) -> Option<std::process::Child> {
     // This handles paths with spaces, quoted arguments, and complex commands
     #[cfg(windows)]
     {
-        std::process::Command::new("cmd")
-            .args(["/c", &pager_cmd])
-            .stdin(std::process::Stdio::piped())
-            .spawn()
-            .ok()
+        let mut cmd = std::process::Command::new("cmd");
+        cmd.args(["/c", &pager_cmd])
+            .stdin(std::process::Stdio::piped());
+        Some(cmd)
     }
     #[cfg(not(windows))]
     {
@@ -1227,9 +1227,53 @@ fn spawn_pager(no_pager: bool) -> Option<std::process::Child> {
             cmd.env("LESSCHARSET", "utf-8");
         }
 
-        cmd.spawn()
-            .inspect_err(|error| tracing::error!(%error, %pager_cmd, "Could not spawn the pager"))
-            .ok()
+        // Keep the user's character definitions and mark the kitty image
+        // placeholder, a private-use character, as printable.
+        let definitions = match std::env::var("LESSUTFCHARDEF") {
+            Ok(user) if !user.is_empty() => format!("{user},10EEEE:p"),
+            _ => String::from("10EEEE:p"),
+        };
+        cmd.env("LESSUTFCHARDEF", definitions);
+
+        Some(cmd)
+    }
+}
+
+/// Show `text` in the pager after writing `graphics` to the terminal.
+///
+/// Pagers do not forward kitty graphics commands, so the images are stored in
+/// the terminal before the pager starts and the text only refers to them. If
+/// the pager cannot start, the text goes to stdout instead.
+#[cfg(feature = "terminal")]
+fn show_in_pager(
+    mut pager: std::process::Command,
+    graphics: &[u8],
+    text: &[u8],
+) -> std::io::Result<()> {
+    use std::io::{ErrorKind, Write};
+
+    let mut stdout = std::io::stdout().lock();
+    stdout.write_all(graphics)?;
+    stdout.flush()?;
+    let mut child = match pager.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            tracing::error!(%error, ?pager, "Could not spawn the pager");
+            stdout.write_all(text)?;
+            return stdout.flush();
+        }
+    };
+    drop(stdout);
+    let written = child
+        .stdin
+        .take()
+        .map_or(Ok(()), |mut stdin| stdin.write_all(text));
+    // Ignore the exit status: the reader may quit with `q`, which also closes
+    // the pipe before all of the text is written.
+    let _ = child.wait()?;
+    match written {
+        Err(error) if error.kind() != ErrorKind::BrokenPipe => Err(error),
+        Ok(()) | Err(_) => Ok(()),
     }
 }
 
@@ -1264,11 +1308,10 @@ fn run_terminal_stdin(
     document_attributes: OptionsBuilder<'static>,
     output_to_file: bool,
 ) -> Result<ConversionSummary, TerminalError> {
-    use std::io::BufWriter;
-
-    use acdc_converters_terminal::Converter;
-
-    let converter = Converter::new(base_options.clone(), document_attributes)?;
+    let pager = pager_command(args.no_pager || output_to_file);
+    let converter =
+        acdc_converters_terminal::Converter::new(base_options.clone(), document_attributes)?
+            .with_deferred_graphics(pager.is_some());
     let parser_options = converter.parser_options();
     let stdin = std::io::stdin();
     let mut reader = BufReader::new(stdin.lock());
@@ -1276,21 +1319,19 @@ fn run_terminal_stdin(
 
     // Try pager. The pager's screen takeover would visually bury anything we
     // eprintln! before it exits, so we drain warnings up front and print them
-    // after pager.wait().
-    if let Some(mut pager) = spawn_pager(args.no_pager || output_to_file) {
+    // after the pager exits.
+    if let Some(pager) = pager {
         let mut parsed = parsed;
         let parser_warnings = parsed.take_warnings();
         let mut converter_warnings = Vec::new();
-        if let Some(pager_stdin) = pager.stdin.take() {
-            let writer = BufWriter::new(pager_stdin);
-            let source = converter.warning_source();
-            let mut diagnostics =
-                acdc_converters_core::Diagnostics::new(&source, &mut converter_warnings);
-            converter.write_to(parsed.document(), writer, None, None, &mut diagnostics)?;
-        }
-        // `parsed` and its arena drop here; the pager output is already in flight.
+        let mut text = Vec::new();
+        let source = converter.warning_source();
+        let mut diagnostics =
+            acdc_converters_core::Diagnostics::new(&source, &mut converter_warnings);
+        converter.write_to(parsed.document(), &mut text, None, None, &mut diagnostics)?;
+        // `parsed` and its arena drop here; the output is already rendered.
         drop(parsed);
-        let _ = pager.wait()?;
+        show_in_pager(pager, &converter.take_graphics(), &text)?;
         let warning_count = parser_warnings.render(WarningRenderContext::new())
             + converter_warnings.render(WarningRenderContext::new());
         return Ok(ConversionSummary {
@@ -1311,33 +1352,39 @@ fn run_terminal_stdin(
 
 /// Write terminal output through the pager. Show warnings after the pager exits
 /// so they remain visible.
+///
+/// The output is rendered before the pager starts, so the converter's deferred
+/// image commands can reach the terminal first.
 #[cfg(feature = "terminal")]
 fn run_terminal_through_pager(
     converter: &acdc_converters_terminal::Converter<'static>,
     base_options: &Options,
     files: &[PathBuf],
-    mut pager: std::process::Child,
+    pager: std::process::Command,
 ) -> Result<usize, TerminalError> {
-    use std::io::BufWriter;
-
     let mut deferred: Vec<(Vec<Warning>, PathBuf)> = Vec::new();
     let mut converter_warnings = Vec::new();
-    if let Some(pager_stdin) = pager.stdin.take() {
-        let mut writer = BufWriter::new(pager_stdin);
-        let source = converter.warning_source();
-        let mut diagnostics =
-            acdc_converters_core::Diagnostics::new(&source, &mut converter_warnings);
-        for file in files {
+    let mut text = Vec::new();
+    let source = converter.warning_source();
+    let mut diagnostics = acdc_converters_core::Diagnostics::new(&source, &mut converter_warnings);
+    // Show what was rendered before reporting an input that failed.
+    let rendered = files
+        .iter()
+        .try_for_each(|file| -> Result<(), TerminalError> {
             let mut parsed = parse_terminal_file(base_options, converter.parser_options(), file)?;
             let parser_warnings = parsed.take_warnings();
-            converter.write_to(parsed.document(), &mut writer, None, None, &mut diagnostics)?;
-            // `parsed` drops here — output is already buffered into `writer`.
+            converter.write_to(
+                parsed.document(),
+                &mut text,
+                Some(file),
+                None,
+                &mut diagnostics,
+            )?;
             deferred.push((parser_warnings, file.clone()));
-        }
-        drop(writer); // Flush and close stdin
-    }
-    // Wait for pager, ignore exit status (user may quit with 'q')
-    let _ = pager.wait()?;
+            Ok(())
+        });
+    show_in_pager(pager, &converter.take_graphics(), &text)?;
+    rendered?;
     let mut warning_count = 0;
     for (warnings, file) in &deferred {
         warning_count += warnings.render(WarningRenderContext::new().with_file(file));
@@ -1352,8 +1399,6 @@ fn run_terminal_with_pager(
     base_options: &Options,
     document_attributes: OptionsBuilder<'static>,
 ) -> Result<ConversionSummary, TerminalError> {
-    use acdc_converters_terminal::Converter;
-
     // Check if --out-file specifies a file (not stdout)
     // If so, write directly to file without pager
     let output_to_file = matches!(
@@ -1366,11 +1411,13 @@ fn run_terminal_with_pager(
     }
 
     let files_to_process = selected_input_files(args);
-    let converter = Converter::new(base_options.clone(), document_attributes)?;
+    let pager = pager_command(args.no_pager || output_to_file);
+    let converter =
+        acdc_converters_terminal::Converter::new(base_options.clone(), document_attributes)?
+            .with_deferred_graphics(pager.is_some());
     let mut summary = ConversionSummary::default();
 
-    // Try to spawn pager.
-    if let Some(pager) = spawn_pager(args.no_pager || output_to_file) {
+    if let Some(pager) = pager {
         summary.warning_count =
             run_terminal_through_pager(&converter, base_options, files_to_process, pager)?;
     } else {
