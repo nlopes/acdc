@@ -665,6 +665,8 @@ mod wrap;
 
 pub use appearance::Capabilities;
 pub use error::Error;
+#[cfg(feature = "images")]
+pub use graphics::query_kitty_graphics;
 use terminal_visitor::TerminalVisitor;
 // `network` only adds remote images; without `images` the fetcher isn't built.
 #[cfg(all(feature = "network", not(feature = "images")))]
