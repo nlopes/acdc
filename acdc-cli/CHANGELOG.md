@@ -15,10 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default `less` pager. Versions of `less` without `LESSUTFCHARDEF` show
   `<U+10EEEE>` instead.
 - `convert --images auto|always|never` chooses when terminal output shows
-  images. `auto`, the default, asks the terminal. `never` shows `[Image: alt]`
-  and the image's link instead.
+  images. `auto`, the default, shows them in kitty, Ghostty and Rex, which it
+  recognizes from `TERM` (`xterm-kitty`, `xterm-ghostty`, `xterm-rex`),
+  `TERM_PROGRAM` (`ghostty`, `rex`) or kitty's `KITTY_WINDOW_ID`. It doesn't
+  ask the terminal, so keys typed before the pager opens reach the pager.
+  Inside tmux, screen or Zellij, in other terminals, and on Windows, `auto`
+  shows the alternative text; use `always` for another terminal that supports
+  the kitty graphics protocol. `never` shows `[Image: alt]` and the image's
+  link instead.
 - The `network` feature also enables remote images in terminal output.
-- Terminal output has clickable links in Rex.
+- Terminal output has clickable links in Rex, and in Ghostty and kitty when
+  `TERM` is generic, such as `xterm-256color`.
 
 ### Changed
 

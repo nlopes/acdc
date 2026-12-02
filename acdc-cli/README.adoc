@@ -233,8 +233,11 @@ Interactive terminal output uses `$PAGER`, defaulting to `less -FRX` on Unix and
 Use `--no-pager` or an empty `PAGER` to disable it.
 
 The `terminal-images` feature displays images in terminals that support the kitty graphics protocol, such as kitty, Ghostty and Rex.
-`--images auto`, the default, asks the terminal whether it supports them.
-`--images always` displays them without asking, and `--images never` shows the alternative text and link instead.
+`--images auto`, the default, enables images when stdout is a terminal that environment variables name as kitty, Ghostty or Rex: `TERM` set to `xterm-kitty`, `xterm-ghostty` or `xterm-rex`, `TERM_PROGRAM` set to `ghostty` or `rex`, or kitty's `KITTY_WINDOW_ID`.
+Inside tmux, screen or Zellij, in WezTerm, Konsole or Warp, and on Windows, it shows the alternative text.
+It does not query the terminal, so keys typed while acdc converts reach the pager.
+Use `--images always` for another terminal that supports the protocol, or for a terminal started from a shell inside tmux, which inherits `TMUX`.
+`--images never` shows the alternative text and link instead.
 Remote images also need the `network` feature and `-a allow-uri-read`.
 
 The `html-terminal` feature enables acdc-specific terminal previews in HTML, including `[terminal]` blocks and source blocks opted in with `:acdc-terminal:`.

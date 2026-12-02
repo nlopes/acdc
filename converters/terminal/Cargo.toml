@@ -9,7 +9,7 @@ publish = false
 [features]
 default = []
 # Kitty graphics protocol images, decoded with image and resvg.
-images = ["dep:base64", "dep:image", "dep:percent-encoding", "dep:resvg", "dep:rustix", "dep:url"]
+images = ["dep:base64", "dep:image", "dep:percent-encoding", "dep:resvg", "dep:url"]
 # Remote http(s) images. Takes effect with `images` and caller-supplied `allow-uri-read`.
 network = ["dep:ureq"]
 highlighting = ["dep:giallo", "acdc-converters-core/highlighting"]
@@ -38,10 +38,6 @@ percent-encoding = { workspace = true, optional = true }
 resvg = { version = "0.47", optional = true }
 ureq = { workspace = true, optional = true }
 url = { workspace = true, optional = true }
-
-[target.'cfg(unix)'.dependencies]
-# asks the terminal about kitty graphics (images only); crossterm already uses it
-rustix = { version = "1.1", features = ["process", "termios"], optional = true }
 
 [dev-dependencies]
 acdc-converters-dev.workspace = true
