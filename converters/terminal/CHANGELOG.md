@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   feature and the `allow-uri-read` attribute. Local images follow safe mode,
   as in HTML. Other terminals, tmux and screen, and output written to a file
   show the alternative text.
+- Links are clickable in Rex.
 
 ## [0.2.0] - 2026-11-28
 
