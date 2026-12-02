@@ -1,9 +1,10 @@
-//! Decode image bytes and render them as PNG at the size a placement needs.
+//! Decode image bytes and render them as PNG at the size a placement needs. A
+//! PNG that already fits is sent as read.
 
-use std::{borrow::Cow, io::Cursor, sync::Arc};
+use std::{borrow::Cow, cell::OnceCell, io::Cursor, sync::Arc};
 
 use image::{
-    DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageReader, Limits,
+    DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, Limits,
     codecs::png::PngEncoder, imageops::FilterType, metadata::Orientation,
 };
 use resvg::{
@@ -14,8 +15,17 @@ use resvg::{
 /// Decoded raster images may allocate at most this many bytes.
 const MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
 
-/// A decoded image, ready to render at any size.
+/// The `IEND` chunk that ends every complete PNG: length, type and CRC.
+const PNG_END: [u8; 12] = [0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82];
+
+/// An image, ready to render at any size.
 pub(super) enum Picture {
+    /// A complete, upright PNG, decoded only when a placement must reduce it.
+    Png {
+        bytes: Vec<u8>,
+        size: (u32, u32),
+        pixels: OnceCell<Result<DynamicImage, String>>,
+    },
     Raster(DynamicImage),
     Vector(Box<usvg::Tree>),
 }
@@ -46,25 +56,30 @@ impl Picture {
                 .map_err(|error| format!("invalid SVG: {error}"));
         }
 
-        let mut reader = ImageReader::new(Cursor::new(bytes))
-            .with_guessed_format()
-            .map_err(|error| error.to_string())?;
-        if reader.format().is_none() {
-            return Err("unsupported image format".into());
-        }
-        let mut limits = Limits::default();
-        limits.max_alloc = Some(MAX_DECODED_BYTES);
-        reader.limits(limits);
-        let mut decoder = reader.into_decoder().map_err(|error| error.to_string())?;
+        let (format, mut decoder) = raster_decoder(bytes)?;
         let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-        let mut image = DynamicImage::from_decoder(decoder).map_err(|error| error.to_string())?;
-        image.apply_orientation(orientation);
-        Ok(Self::Raster(image))
+        // A truncated PNG keeps a valid header, so only a PNG that ends with
+        // `IEND` skips decoding. A truncated one fails to decode and is reported.
+        if format == ImageFormat::Png
+            && orientation == Orientation::NoTransforms
+            && bytes.ends_with(&PNG_END)
+        {
+            return Ok(Self::Png {
+                bytes: bytes.to_vec(),
+                size: decoder.dimensions(),
+                pixels: OnceCell::new(),
+            });
+        }
+        upright_pixels(decoder, orientation).map(Self::Raster)
     }
 
     /// The natural size in pixels, at least 1 × 1.
     pub(super) fn size(&self) -> (u32, u32) {
         match self {
+            Self::Png {
+                size: (width, height),
+                ..
+            } => ((*width).max(1), (*height).max(1)),
             Self::Raster(image) => (image.width().max(1), image.height().max(1)),
             Self::Vector(tree) => (ceil_px(tree.size().width()), ceil_px(tree.size().height())),
         }
@@ -73,28 +88,34 @@ impl Picture {
     /// Render as PNG within `max_width` × `max_height` pixels, keeping the
     /// aspect ratio.
     ///
-    /// Raster images are only reduced; the terminal enlarges them. Vector
-    /// images are drawn at the full size so they stay sharp.
-    pub(super) fn to_png(&self, max_width: u32, max_height: u32) -> Result<Vec<u8>, String> {
+    /// Raster images are only reduced; the terminal enlarges them. A PNG that
+    /// fits is returned as read. Vector images are drawn at the full size so
+    /// they stay sharp.
+    pub(super) fn to_png(&self, max_width: u32, max_height: u32) -> Result<Cow<'_, [u8]>, String> {
         let (max_width, max_height) = (max_width.max(1), max_height.max(1));
+        let fits = |width: u32, height: u32| width <= max_width && height <= max_height;
         match self {
+            Self::Png {
+                bytes,
+                size: (width, height),
+                pixels,
+            } => {
+                if fits(*width, *height) {
+                    return Ok(Cow::Borrowed(bytes));
+                }
+                let image = pixels
+                    .get_or_init(|| decode_pixels(bytes))
+                    .as_ref()
+                    .map_err(Clone::clone)?;
+                encode_png(&reduce(image, max_width, max_height)).map(Cow::Owned)
+            }
             Self::Raster(image) => {
-                let fitted = if image.width() > max_width || image.height() > max_height {
-                    Cow::Owned(reduce(image, max_width, max_height))
+                let png = if fits(image.width(), image.height()) {
+                    encode_png(image)
                 } else {
-                    Cow::Borrowed(image)
+                    encode_png(&reduce(image, max_width, max_height))
                 };
-                let rgba = fitted.to_rgba8();
-                let mut png = Vec::new();
-                PngEncoder::new(&mut png)
-                    .write_image(
-                        rgba.as_raw(),
-                        rgba.width(),
-                        rgba.height(),
-                        ExtendedColorType::Rgba8,
-                    )
-                    .map_err(|error| error.to_string())?;
-                Ok(png)
+                png.map(Cow::Owned)
             }
             Self::Vector(tree) => {
                 let size = tree.size();
@@ -114,10 +135,57 @@ impl Picture {
                     Transform::from_scale(scale, scale),
                     &mut pixmap.as_mut(),
                 );
-                pixmap.encode_png().map_err(|error| error.to_string())
+                pixmap
+                    .encode_png()
+                    .map(Cow::Owned)
+                    .map_err(|error| error.to_string())
             }
         }
     }
+}
+
+/// A decoder for raster `bytes` that allocates at most [`MAX_DECODED_BYTES`].
+/// Only the header is read.
+fn raster_decoder(bytes: &[u8]) -> Result<(ImageFormat, impl ImageDecoder + '_), String> {
+    let mut reader = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|error| error.to_string())?;
+    let format = reader.format().ok_or("unsupported image format")?;
+    let mut limits = Limits::default();
+    limits.max_alloc = Some(MAX_DECODED_BYTES);
+    reader.limits(limits);
+    let decoder = reader.into_decoder().map_err(|error| error.to_string())?;
+    Ok((format, decoder))
+}
+
+/// Decode raster `bytes` into upright pixels.
+fn decode_pixels(bytes: &[u8]) -> Result<DynamicImage, String> {
+    let (_, mut decoder) = raster_decoder(bytes)?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    upright_pixels(decoder, orientation)
+}
+
+fn upright_pixels(
+    decoder: impl ImageDecoder,
+    orientation: Orientation,
+) -> Result<DynamicImage, String> {
+    let mut image = DynamicImage::from_decoder(decoder).map_err(|error| error.to_string())?;
+    image.apply_orientation(orientation);
+    Ok(image)
+}
+
+fn encode_png(image: &DynamicImage) -> Result<Vec<u8>, String> {
+    let rgba = image.to_rgba8();
+    let mut png = Vec::new();
+    PngEncoder::new(&mut png)
+        .write_image(
+            rgba.as_raw(),
+            rgba.width(),
+            rgba.height(),
+            ExtendedColorType::Rgba8,
+        )
+        .map_err(|error| error.to_string())?;
+    Ok(png)
 }
 
 /// Shrink `image` to fit within `max_width` × `max_height`, keeping its aspect
@@ -222,6 +290,36 @@ mod tests {
         assert_eq!(picture.size(), (40, 20));
         assert_eq!(png_size(&picture.to_png(10, 10)?)?, (10, 5));
         assert_eq!(png_size(&picture.to_png(400, 400)?)?, (40, 20));
+        Ok(())
+    }
+
+    #[test]
+    fn fitting_png_is_sent_as_read() -> TestResult {
+        let bytes = png(40, 20)?;
+        let picture = Picture::decode(&bytes, &no_fonts)?;
+        assert_eq!(picture.to_png(40, 20)?.as_ref(), bytes.as_slice());
+        assert_eq!(png_size(&picture.to_png(20, 20)?)?, (20, 10));
+        Ok(())
+    }
+
+    #[test]
+    fn truncated_png_is_decoded_and_rejected() -> TestResult {
+        let bytes = png(40, 20)?;
+        let truncated = bytes
+            .get(..bytes.len().saturating_sub(PNG_END.len() + 4))
+            .ok_or("the PNG is too short")?;
+        assert!(Picture::decode(truncated, &no_fonts).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn other_formats_are_sent_as_png() -> TestResult {
+        let mut bmp = Vec::new();
+        DynamicImage::new_rgba8(4, 2).write_to(&mut Cursor::new(&mut bmp), ImageFormat::Bmp)?;
+        let picture = Picture::decode(&bmp, &no_fonts)?;
+        let sent = picture.to_png(40, 20)?;
+        assert!(sent.starts_with(b"\x89PNG"));
+        assert_eq!(png_size(&sent)?, (4, 2));
         Ok(())
     }
 
