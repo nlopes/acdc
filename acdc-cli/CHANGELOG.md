@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The `terminal-images` feature shows images in terminals that support the
+  kitty graphics protocol, such as kitty, Ghostty and Rex, including remote SVG
+  badges with `network` and `-a allow-uri-read`. Images work through the
+  default `less` pager. Versions of `less` without `LESSUTFCHARDEF` show
+  `<U+10EEEE>` instead.
+- `convert --images auto|always|never` chooses when terminal output shows
+  images. `auto`, the default, asks the terminal. `never` shows `[Image: alt]`
+  and the image's link instead.
+- The `network` feature also enables remote images in terminal output.
+- Terminal output has clickable links in Rex.
+
 ### Changed
 
 - With a pager, terminal output starts once every input is converted, and a

@@ -232,6 +232,11 @@ Local images remain sequential, and warning order stays the same.
 Interactive terminal output uses `$PAGER`, defaulting to `less -FRX` on Unix and `more` on Windows.
 Use `--no-pager` or an empty `PAGER` to disable it.
 
+The `terminal-images` feature displays images in terminals that support the kitty graphics protocol, such as kitty, Ghostty and Rex.
+`--images auto`, the default, asks the terminal whether it supports them.
+`--images always` displays them without asking, and `--images never` shows the alternative text and link instead.
+Remote images also need the `network` feature and `-a allow-uri-read`.
+
 The `html-terminal` feature enables acdc-specific terminal previews in HTML, including `[terminal]` blocks and source blocks opted in with `:acdc-terminal:`.
 See link:../converters/html/README.adoc[the HTML converter documentation] for the rendering syntax, attributes, replay support, and Asciidoctor differences.
 
@@ -503,9 +508,13 @@ echo '{"contents":"= Hello","path":"test.adoc","type":"block"}' \
 | no
 | Ghostty-backed terminal session rendering; selects the terminal backend.
 
+| `terminal-images`
+| no
+| Kitty graphics images in the terminal backend; selects the terminal backend.
+
 | `network`
 | no
-| Remote includes and remote PDF assets when PDF is selected.
+| Remote includes, remote PDF assets when PDF is selected, and remote terminal images with `terminal-images`.
 
 | `execute`
 | no

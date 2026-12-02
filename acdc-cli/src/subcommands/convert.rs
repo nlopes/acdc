@@ -233,6 +233,17 @@ pub(crate) struct Args {
     #[arg(long)]
     no_pager: bool,
 
+    /// When the terminal backend displays images
+    ///
+    /// `auto` asks the terminal whether it displays kitty graphics images.
+    /// `always` displays them without asking. `never` shows `[Image: alt]`
+    /// instead, linked when the image has a `link` attribute and the terminal
+    /// supports hyperlinks. Output written to a file always shows the
+    /// alternative text.
+    #[cfg(feature = "terminal-images")]
+    #[arg(long, value_enum, value_name = "WHEN", default_value_t = ImageMode::Auto)]
+    images: ImageMode,
+
     /// Open the output file(s) after conversion
     ///
     /// Uses the system's default application to open generated files.
@@ -1024,6 +1035,83 @@ mod tests {
         assert_eq!(opened, paths);
     }
 
+    #[cfg(feature = "terminal-images")]
+    #[test]
+    fn images_option_selects_the_image_mode() -> MietteResult<()> {
+        use clap::Parser as _;
+
+        for (raw, mode) in [
+            (None, ImageMode::Auto),
+            (Some("auto"), ImageMode::Auto),
+            (Some("always"), ImageMode::Always),
+            (Some("never"), ImageMode::Never),
+        ] {
+            let mut command_line = vec!["acdc", "convert", "--backend", "terminal"];
+            command_line.extend(raw.into_iter().flat_map(|value| ["--images", value]));
+            command_line.push("document.adoc");
+            let cli =
+                crate::Cli::try_parse_from(command_line).map_err(|error| miette::miette!(error))?;
+            let crate::Commands::Convert(args) = cli.command else {
+                return Err(miette::miette!("test command selected another subcommand"));
+            };
+            assert_eq!(args.images, mode);
+        }
+        Ok(())
+    }
+
+    /// A terminal query that records whether it was asked.
+    #[cfg(feature = "terminal-images")]
+    fn query_answering(answer: bool, asked: &std::cell::Cell<bool>) -> impl FnOnce() -> bool + '_ {
+        move || {
+            asked.set(true);
+            answer
+        }
+    }
+
+    #[cfg(feature = "terminal-images")]
+    #[test]
+    fn auto_images_follow_the_terminal_answer() {
+        let asked = std::cell::Cell::new(false);
+        assert!(shows_images(
+            ImageMode::Auto,
+            false,
+            query_answering(true, &asked)
+        ));
+        assert!(asked.get());
+        assert!(!shows_images(
+            ImageMode::Auto,
+            false,
+            query_answering(false, &asked)
+        ));
+    }
+
+    #[cfg(feature = "terminal-images")]
+    #[test]
+    fn always_and_never_images_skip_the_terminal_query() {
+        let asked = std::cell::Cell::new(false);
+        assert!(shows_images(
+            ImageMode::Always,
+            false,
+            query_answering(false, &asked)
+        ));
+        assert!(!shows_images(
+            ImageMode::Never,
+            false,
+            query_answering(true, &asked)
+        ));
+        assert!(!asked.get());
+    }
+
+    #[cfg(feature = "terminal-images")]
+    #[test]
+    fn file_output_never_shows_images_or_queries_the_terminal() {
+        let asked = std::cell::Cell::new(false);
+        for mode in [ImageMode::Auto, ImageMode::Always, ImageMode::Never] {
+            assert!(!shows_images(mode, true, query_answering(true, &asked)));
+        }
+        assert!(!asked.get());
+    }
+
     #[cfg(all(feature = "terminal", unix))]
     #[test]
     fn fail_on_warnings_counts_pager_diagnostics_after_all_inputs_finish()
@@ -1277,6 +1365,64 @@ fn show_in_pager(
     }
 }
 
+/// Create the terminal converter, with images as `--images` selects.
+#[cfg(feature = "terminal")]
+#[cfg_attr(
+    not(feature = "terminal-images"),
+    expect(unused_variables, reason = "only `--images` reads them")
+)]
+fn terminal_converter(
+    args: &Args,
+    base_options: &Options,
+    document_attributes: OptionsBuilder<'static>,
+    output_to_file: bool,
+) -> Result<acdc_converters_terminal::Converter<'static>, TerminalError> {
+    let converter =
+        acdc_converters_terminal::Converter::new(base_options.clone(), document_attributes)?;
+    #[cfg(feature = "terminal-images")]
+    let converter = {
+        use std::io::IsTerminal as _;
+
+        let kitty_graphics = shows_images(args.images, output_to_file, || {
+            std::io::stdout().is_terminal() && acdc_converters_terminal::query_kitty_graphics()
+        });
+        let capabilities = acdc_converters_terminal::Capabilities {
+            kitty_graphics,
+            ..converter.terminal_capabilities().clone()
+        };
+        converter.with_terminal_capabilities(capabilities)
+    };
+    Ok(converter)
+}
+
+/// Whether the terminal backend displays images, for `--images`.
+///
+/// `query` asks the terminal, and runs only when `auto` needs the answer.
+/// Images are commands for the terminal, so a file never gets them.
+#[cfg(feature = "terminal-images")]
+fn shows_images(mode: ImageMode, output_to_file: bool, query: impl FnOnce() -> bool) -> bool {
+    if output_to_file {
+        return false;
+    }
+    match mode {
+        ImageMode::Auto => query(),
+        ImageMode::Always => true,
+        ImageMode::Never => false,
+    }
+}
+
+/// When the terminal backend displays images.
+#[cfg(feature = "terminal-images")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum ImageMode {
+    /// Display images when the terminal supports kitty graphics
+    Auto,
+    /// Display images without asking the terminal
+    Always,
+    /// Show alternative text and links instead of images
+    Never,
+}
+
 #[cfg(feature = "terminal")]
 fn parse_terminal_file(
     base_options: &Options,
@@ -1309,9 +1455,8 @@ fn run_terminal_stdin(
     output_to_file: bool,
 ) -> Result<ConversionSummary, TerminalError> {
     let pager = pager_command(args.no_pager || output_to_file);
-    let converter =
-        acdc_converters_terminal::Converter::new(base_options.clone(), document_attributes)?
-            .with_deferred_graphics(pager.is_some());
+    let converter = terminal_converter(args, base_options, document_attributes, output_to_file)?
+        .with_deferred_graphics(pager.is_some());
     let parser_options = converter.parser_options();
     let stdin = std::io::stdin();
     let mut reader = BufReader::new(stdin.lock());
@@ -1412,9 +1557,8 @@ fn run_terminal_with_pager(
 
     let files_to_process = selected_input_files(args);
     let pager = pager_command(args.no_pager || output_to_file);
-    let converter =
-        acdc_converters_terminal::Converter::new(base_options.clone(), document_attributes)?
-            .with_deferred_graphics(pager.is_some());
+    let converter = terminal_converter(args, base_options, document_attributes, output_to_file)?
+        .with_deferred_graphics(pager.is_some());
     let mut summary = ConversionSummary::default();
 
     if let Some(pager) = pager {

@@ -69,6 +69,8 @@ terminal-emulator = [
     "terminal",
     "acdc-converters-terminal/emulator",
 ]
+# Display images in kitty and Ghostty through the kitty graphics protocol.
+terminal-images = ["terminal", "acdc-converters-terminal/images"]
 
 # Development tools
 execute = ["dep:acdc-execute", "dep:regex"]  # Run command blocks from AsciiDoc documents
@@ -77,7 +79,7 @@ asg = ["acdc-parser/asg"]                  # Checked upstream and acdc ASG expor
 tck = ["asg"]                             # AsciiDoc Test Compatibility Kit adapter
 
 # Network access
-network = ["acdc-parser/network", "acdc-execute?/network", "acdc-lint?/network", "acdc-converters-pdf?/network", "acdc-converters-html?/network"]  # Enable remote includes and embedded HTML/PDF images
+network = ["acdc-parser/network", "acdc-execute?/network", "acdc-lint?/network", "acdc-converters-pdf?/network", "acdc-converters-html?/network", "acdc-converters-terminal?/network"]  # Enable remote includes and remote HTML/PDF/terminal images
 
 # Feature groups for convenience
 all-backends = ["html", "manpage", "markdown", "pdf", "terminal"]  # Enable all output converters
