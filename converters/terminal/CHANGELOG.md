@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- With the `images` feature, block image `width` and `height` are pixels, as
+  in HTML, instead of terminal cells. Images show only when the caller turns
+  them on in `Capabilities`. Other terminals show alternative text instead of
+  block-character, iTerm or sixel images.
+
+### Added
+
+- With the `images` feature, terminals that support the kitty graphics
+  protocol, such as kitty, Ghostty and Rex, show block and inline images,
+  including SVG. Images scroll with the text, sit inside paragraphs, pass
+  through `less`, and keep their `link` as a terminal hyperlink. Remote images
+  need the `network` feature and the `allow-uri-read` attribute. Local images
+  follow safe mode, as in HTML. Other terminals, tmux and screen, and output
+  written to a file show the alternative text.
+
 ## [0.2.0] - 2026-11-28
 
 ### Changed

@@ -1,0 +1,201 @@
+//! Decode image bytes and render them as PNG at the size a placement needs.
+
+use std::{borrow::Cow, io::Cursor, sync::Arc};
+
+use image::{
+    DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageReader, Limits,
+    codecs::png::PngEncoder, imageops::FilterType, metadata::Orientation,
+};
+use resvg::{
+    tiny_skia::{Pixmap, Transform},
+    usvg,
+};
+
+/// Decoded raster images may allocate at most this many bytes.
+const MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
+
+/// A decoded image, ready to render at any size.
+pub(super) enum Picture {
+    Raster(DynamicImage),
+    Vector(Box<usvg::Tree>),
+}
+
+impl Picture {
+    /// Decode PNG, JPEG, GIF, WebP, BMP, TIFF, or SVG bytes.
+    ///
+    /// `fonts` is called only for SVG input, which needs fonts to draw text.
+    /// An SVG may embed `data:` images but never loads files or URLs.
+    pub(super) fn decode(
+        bytes: &[u8],
+        fonts: impl FnOnce() -> Arc<usvg::fontdb::Database>,
+    ) -> Result<Self, String> {
+        if bytes.is_empty() {
+            return Err("the image is empty".into());
+        }
+        if looks_like_svg(bytes) {
+            let options = usvg::Options {
+                image_href_resolver: usvg::ImageHrefResolver {
+                    resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
+                    resolve_string: Box::new(|_, _| None),
+                },
+                fontdb: fonts(),
+                ..usvg::Options::default()
+            };
+            return usvg::Tree::from_data(bytes, &options)
+                .map(|tree| Self::Vector(Box::new(tree)))
+                .map_err(|error| format!("invalid SVG: {error}"));
+        }
+
+        let mut reader = ImageReader::new(Cursor::new(bytes))
+            .with_guessed_format()
+            .map_err(|error| error.to_string())?;
+        if reader.format().is_none() {
+            return Err("unsupported image format".into());
+        }
+        let mut limits = Limits::default();
+        limits.max_alloc = Some(MAX_DECODED_BYTES);
+        reader.limits(limits);
+        let mut decoder = reader.into_decoder().map_err(|error| error.to_string())?;
+        let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+        let mut image = DynamicImage::from_decoder(decoder).map_err(|error| error.to_string())?;
+        image.apply_orientation(orientation);
+        Ok(Self::Raster(image))
+    }
+
+    /// The natural size in pixels, at least 1 × 1.
+    pub(super) fn size(&self) -> (u32, u32) {
+        match self {
+            Self::Raster(image) => (image.width().max(1), image.height().max(1)),
+            Self::Vector(tree) => (ceil_px(tree.size().width()), ceil_px(tree.size().height())),
+        }
+    }
+
+    /// Render as PNG within `max_width` × `max_height` pixels, keeping the
+    /// aspect ratio.
+    ///
+    /// Raster images are only reduced; the terminal enlarges them. Vector
+    /// images are drawn at the full size so they stay sharp.
+    pub(super) fn to_png(&self, max_width: u32, max_height: u32) -> Result<Vec<u8>, String> {
+        let (max_width, max_height) = (max_width.max(1), max_height.max(1));
+        match self {
+            Self::Raster(image) => {
+                let fitted = if image.width() > max_width || image.height() > max_height {
+                    Cow::Owned(image.resize(max_width, max_height, FilterType::Triangle))
+                } else {
+                    Cow::Borrowed(image)
+                };
+                let rgba = fitted.to_rgba8();
+                let mut png = Vec::new();
+                PngEncoder::new(&mut png)
+                    .write_image(
+                        rgba.as_raw(),
+                        rgba.width(),
+                        rgba.height(),
+                        ExtendedColorType::Rgba8,
+                    )
+                    .map_err(|error| error.to_string())?;
+                Ok(png)
+            }
+            Self::Vector(tree) => {
+                let size = tree.size();
+                #[allow(
+                    clippy::cast_precision_loss,
+                    reason = "placement sizes are a few thousand pixels at most"
+                )]
+                let scale =
+                    (max_width as f32 / size.width()).min(max_height as f32 / size.height());
+                let mut pixmap = Pixmap::new(
+                    ceil_px(size.width() * scale),
+                    ceil_px(size.height() * scale),
+                )
+                .ok_or("the SVG has no drawable size")?;
+                resvg::render(
+                    tree,
+                    Transform::from_scale(scale, scale),
+                    &mut pixmap.as_mut(),
+                );
+                pixmap.encode_png().map_err(|error| error.to_string())
+            }
+        }
+    }
+}
+
+/// Round a pixel length up to a whole, positive pixel count.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the value is at least 1, and float-to-integer casts saturate at u32::MAX"
+)]
+fn ceil_px(value: f32) -> u32 {
+    if value.is_finite() {
+        value.ceil().max(1.0) as u32
+    } else {
+        1
+    }
+}
+
+/// Whether the bytes start, after any BOM or whitespace, with an XML
+/// declaration followed by `<svg`, or with `<svg` itself.
+fn looks_like_svg(bytes: &[u8]) -> bool {
+    let head = String::from_utf8_lossy(bytes.get(..1024).unwrap_or(bytes));
+    let head = head.trim_start_matches('\u{feff}').trim_start();
+    head.starts_with("<svg") || (head.starts_with("<?xml") && head.contains("<svg"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    fn no_fonts() -> Arc<usvg::fontdb::Database> {
+        Arc::new(usvg::fontdb::Database::new())
+    }
+
+    fn png(width: u32, height: u32) -> Result<Vec<u8>, image::ImageError> {
+        let mut bytes = Vec::new();
+        DynamicImage::new_rgba8(width, height)
+            .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)?;
+        Ok(bytes)
+    }
+
+    fn png_size(bytes: &[u8]) -> Result<(u32, u32), image::ImageError> {
+        let image = image::load_from_memory(bytes)?;
+        Ok((image.width(), image.height()))
+    }
+
+    #[test]
+    fn raster_is_reduced_but_not_enlarged() -> TestResult {
+        let picture = Picture::decode(&png(40, 20)?, no_fonts)?;
+        assert_eq!(picture.size(), (40, 20));
+        assert_eq!(png_size(&picture.to_png(10, 10)?)?, (10, 5));
+        assert_eq!(png_size(&picture.to_png(400, 400)?)?, (40, 20));
+        Ok(())
+    }
+
+    #[test]
+    fn svg_is_drawn_at_the_requested_size() -> TestResult {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>"#;
+        let picture = Picture::decode(svg, no_fonts)?;
+        assert_eq!(picture.size(), (20, 10));
+        let rendered = image::load_from_memory(&picture.to_png(80, 80)?)?.to_rgba8();
+        assert_eq!(rendered.dimensions(), (80, 40));
+        assert_eq!(rendered.get_pixel(40, 20).0, [255, 0, 0, 255]);
+        Ok(())
+    }
+
+    #[test]
+    fn svg_does_not_load_external_images() -> TestResult {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="4" height="4"><image width="4" height="4" xlink:href="secret.png"/></svg>"#;
+        let picture = Picture::decode(svg, no_fonts)?;
+        let rendered = image::load_from_memory(&picture.to_png(4, 4)?)?.to_rgba8();
+        assert!(rendered.pixels().all(|pixel| pixel.0[3] == 0));
+        Ok(())
+    }
+
+    #[test]
+    fn unknown_bytes_are_rejected() {
+        assert!(Picture::decode(b"not an image", no_fonts).is_err());
+        assert!(Picture::decode(b"", no_fonts).is_err());
+    }
+}

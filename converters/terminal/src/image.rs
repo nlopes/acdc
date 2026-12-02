@@ -1,8 +1,6 @@
 use std::io::Write;
 
 use acdc_converters_core::{TraversalContext, media::resolve_target};
-#[cfg(feature = "images")]
-use acdc_parser::ast::SourceKind;
 use acdc_parser::{
     CaptionKind,
     ast::{AttributeValueRef, ImageRef},
@@ -12,6 +10,8 @@ use crossterm::{
     style::{PrintStyledContent, Stylize},
 };
 
+#[cfg(feature = "images")]
+use crate::graphics::Fit;
 use crate::{Error, TerminalVisitor, inlines};
 
 impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
@@ -25,28 +25,15 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             .attributes()
             .get("link")
             .and_then(AttributeValueRef::as_str);
+        let source = resolve_target(&image.source().to_string(), traversal);
 
         #[cfg(feature = "images")]
-        let rendered_protocol_image = if let SourceKind::Path(path) = image.source().kind() {
-            let config = image_config(image, self.converter.terminal_width);
-            let path = resolve_target(&path.to_string_lossy(), traversal);
-            self.writer_mut().flush()?;
-            let displayed = viuer::print_from_file(&path, &config).is_ok();
-            if !displayed {
-                self.diagnostics.warn_with_advice(
-                    format!("failed to display image `{path}`"),
-                    "Verify the image path is relative to the input document and that the terminal image feature can load it.",
-                );
-            }
-            self.writer_mut().flush()?;
-            displayed
-        } else {
-            false
-        };
+        let displayed = self.render_image_placeholders(traversal, image, &source, link)?;
         #[cfg(not(feature = "images"))]
-        let rendered_protocol_image = false;
+        let displayed = false;
 
-        if !rendered_protocol_image || link.is_some() {
+        // A displayed image carries its link only as an OSC 8 hyperlink.
+        if !displayed || (link.is_some() && !self.converter.appearance.capabilities.osc8_links) {
             let rendered_alt = match image.alt() {
                 Some(content) => inlines::render_content_with_styles_to_owned(
                     content,
@@ -61,7 +48,6 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
                 inlines::maybe_render_osc8_link(target, &text, self.writer_mut(), converter)?;
             } else {
                 self.writer_mut().queue(PrintStyledContent(text.italic()))?;
-                let source = resolve_target(&image.source().to_string(), traversal);
                 if source != alt {
                     self.writer_mut()
                         .queue(PrintStyledContent(format!(" ({source})").dim()))?;
@@ -79,13 +65,49 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             "\n",
         )
     }
+
+    /// Write the image's placeholder rows when the terminal can display it.
+    #[cfg(feature = "images")]
+    fn render_image_placeholders(
+        &mut self,
+        traversal: &TraversalContext<'a>,
+        image: ImageRef<'_>,
+        source: &str,
+        link: Option<&str>,
+    ) -> Result<bool, Error> {
+        let max_cols = self.converter.image_columns();
+        let fit = Fit::Block {
+            width: dimension(image, "width"),
+            height: dimension(image, "height"),
+            max_cols,
+        };
+        let Some(placement) = self.converter.place_image(source, traversal, fit) else {
+            return Ok(false);
+        };
+        let padding = match alignment(image) {
+            Some("center") => max_cols.saturating_sub(placement.cols) / 2,
+            Some("right") => max_cols.saturating_sub(placement.cols),
+            _ => 0,
+        };
+        let padding = " ".repeat(usize::try_from(padding).unwrap_or(0));
+        let link = link.filter(|_| self.converter.appearance.capabilities.osc8_links);
+        let w = self.writer_mut();
+        for row in 0..placement.rows {
+            let cells = placement.row(row);
+            match link {
+                Some(target) => {
+                    writeln!(w, "{padding}\x1b]8;;{target}\x1b\\{cells}\x1b]8;;\x1b\\")?;
+                }
+                None => writeln!(w, "{padding}{cells}")?,
+            }
+        }
+        Ok(true)
+    }
 }
 
 #[cfg(feature = "images")]
-fn image_config(image: ImageRef<'_>, terminal_width: usize) -> viuer::Config {
-    let width = dimension(image, "width");
-    let height = dimension(image, "height");
-    let alignment = image
+fn alignment(image: ImageRef<'_>) -> Option<&str> {
+    image
         .attributes()
         .get("float")
         .and_then(AttributeValueRef::as_str)
@@ -94,20 +116,10 @@ fn image_config(image: ImageRef<'_>, terminal_width: usize) -> viuer::Config {
                 .attributes()
                 .get("align")
                 .and_then(AttributeValueRef::as_str)
-        });
-    let x = match (alignment, width) {
-        (Some("center"), Some(width)) => terminal_width.saturating_sub(width as usize) / 2,
-        (Some("right"), Some(width)) => terminal_width.saturating_sub(width as usize),
-        _ => 0,
-    };
-    viuer::Config {
-        width,
-        height,
-        x: u16::try_from(x).unwrap_or(u16::MAX),
-        ..viuer::Config::default()
-    }
+        })
 }
 
+/// A positive integer dimension, in pixels.
 #[cfg(feature = "images")]
 fn dimension(image: ImageRef<'_>, name: &str) -> Option<u32> {
     image
@@ -141,24 +153,13 @@ mod tests {
     }
 
     #[test]
-    fn protocol_image_uses_integer_dimensions_and_alignment()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let image = image(&[("width", "20"), ("height", "10"), ("align", "right")])?;
-        let config = image_config((&image).into(), 80);
+    fn dimensions_are_positive_integers() -> Result<(), Box<dyn std::error::Error>> {
+        let image = image(&[("width", "20"), ("height", "50%"), ("align", "right")])?;
+        let image = (&image).into();
 
-        assert_eq!(config.width, Some(20));
-        assert_eq!(config.height, Some(10));
-        assert_eq!(config.x, 60);
-        Ok(())
-    }
-
-    #[test]
-    fn protocol_image_ignores_percentage_dimensions() -> Result<(), Box<dyn std::error::Error>> {
-        let image = image(&[("width", "50%"), ("align", "center")])?;
-        let config = image_config((&image).into(), 80);
-
-        assert_eq!(config.width, None);
-        assert_eq!(config.x, 0);
+        assert_eq!(dimension(image, "width"), Some(20));
+        assert_eq!(dimension(image, "height"), None);
+        assert_eq!(alignment(image), Some("right"));
         Ok(())
     }
 }

@@ -120,11 +120,6 @@ fn selected_draft_buttons_render_in_plain_and_buffered_content() -> Result<(), E
     Ok(())
 }
 
-#[cfg(feature = "images")]
-fn temp_output_path(name: &str, extension: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("acdc-{name}-{}.{extension}", std::process::id()))
-}
-
 fn render_terminal(
     input: &str,
     width: usize,
@@ -158,11 +153,13 @@ fn render_terminal(
 const TEXT_TERMINAL: Capabilities = Capabilities {
     unicode: true,
     osc8_links: false,
+    kitty_graphics: false,
 };
 
 const OSC8_TERMINAL: Capabilities = Capabilities {
     unicode: true,
     osc8_links: true,
+    kitty_graphics: false,
 };
 
 fn strip_terminal_sequences(input: &str) -> String {
@@ -547,15 +544,20 @@ fn image_failure_warning_is_returned_in_conversion_result() -> Result<(), Error>
     let parsed = parse("image::definitely-missing-image.png[]\n", &parser_options)?;
     let doc = parsed.document();
     let converter = Converter::new(
-        ConverterOptions::default(),
+        ConverterOptions::builder()
+            .safe_mode(acdc_parser::SafeMode::Unsafe)
+            .build(),
         ParserOptions::builder()
             .with_attributes(acdc_parser::DocumentAttributes::from(doc.attributes()).into_inputs()),
     )?
-    .with_terminal_width(80);
-    let output_path = temp_output_path("terminal-warning", "txt");
+    .with_terminal_width(80)
+    // Images are read only for a terminal that displays them, never for a file.
+    .with_terminal_capabilities(Capabilities {
+        kitty_graphics: true,
+        ..TEXT_TERMINAL
+    });
 
-    let result = converter.convert_to_file(doc, None, &output_path)?;
-    let _ = std::fs::remove_file(&output_path);
+    let result = converter.convert_to_stdout(doc, None)?;
 
     assert!(result.warnings().iter().any(|warning| {
         warning.source.converter == "terminal"
@@ -650,6 +652,7 @@ fn blocks_roles_and_admonition_modes_have_terminal_distinctions() -> Result<(), 
     let ascii = Capabilities {
         unicode: false,
         osc8_links: false,
+        kitty_graphics: false,
     };
     let (no_unicode, _) = render_terminal(":icons: font\n\nNOTE: Text.\n", 80, ascii)?;
     assert!(!no_unicode.contains("ℹ️"), "{no_unicode:?}");
@@ -694,6 +697,7 @@ fn list_styles_bibliography_and_callout_ordinals_are_preserved() -> Result<(), E
     let ascii = Capabilities {
         unicode: false,
         osc8_links: false,
+        kitty_graphics: false,
     };
     let (ascii_output, _) = render_terminal(input, 80, ascii)?;
     let ascii_plain = strip_terminal_sequences(&ascii_output);

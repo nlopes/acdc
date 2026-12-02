@@ -33,26 +33,36 @@ image::images/table.adoc.png["Table Example"]
 
 ## Image Rendering
 
-With the `images` feature, local block images are sent to `viuer`. If the image
-cannot be displayed, or the feature is disabled, the converter prints useful
-alternative text and the source instead. Remote images are not fetched.
+With the `images` feature, terminals that support the kitty graphics protocol,
+such as kitty, Ghostty and Rex, display block and inline images through the
+protocol's Unicode placeholders. PNG, JPEG, GIF, WebP, BMP, TIFF, and SVG images
+are supported. An image is written as ordinary characters, so it scrolls with the
+text, sits inside a paragraph, and passes through `less`.
+
+Other terminals, tmux and screen, redirected output, and output written to a file
+show the alternative text and the source instead, as does an image that cannot be
+read.
+
+Images follow the HTML converter's access rules. The `secure` safe mode reads no
+images, the `safe` mode reads images inside the document's directory, and remote
+images need the `network` feature and the `allow-uri-read` attribute:
+
+....
+acdc convert --backend terminal -a allow-uri-read README.adoc
+....
 
 An image `link` is kept as an OSC 8 link when the terminal supports OSC 8. Other
 terminals show the target after the image label. An inline image's own link takes
 precedence over a link around the image.
 
-Positive integer `width` and `height` values are interpreted as terminal-cell
-dimensions for protocol images. `align=center` and `align=right` are applied when
-an integer width is available. Percentage dimensions, page-relative sizing,
-wrapping floats, and alignment without a known cell width have no terminal-image
-equivalent.
+Inline images take one text row. Positive integer `width` and `height` values on
+block images are pixels, as in HTML, converted to cells with the terminal's
+reported cell size. Images never exceed the available width or the terminal's
+height. `align` or `float` set to `center` or `right` positions a block image.
+Percentage dimensions and wrapping floats have no terminal equivalent.
 
-If you're using Ghostty or Kitty for example (and you're not overriding your `TERM`) you
-might have it set up to something that allows us to detect support for the right protocol.
-
-```
-TERM=xterm-kitty
-```
+`Capabilities::detect()` leaves images off. Turn them on by setting
+`kitty_graphics` in the capabilities passed to `with_terminal_capabilities()`.
 
 ## Syntax Highlighting
 

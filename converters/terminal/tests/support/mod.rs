@@ -20,6 +20,7 @@ pub(crate) fn render(path: &Path, osc8_links: bool) -> Result<FixtureOutput, Box
     .with_terminal_capabilities(Capabilities {
         unicode: true,
         osc8_links,
+        kitty_graphics: false,
     });
     let mut output = Vec::new();
     let mut warnings = Vec::new();

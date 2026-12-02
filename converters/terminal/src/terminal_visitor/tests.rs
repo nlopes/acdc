@@ -11,6 +11,7 @@ type Error = Box<dyn std::error::Error>;
 const TEXT_TERMINAL: Capabilities = Capabilities {
     unicode: true,
     osc8_links: false,
+    kitty_graphics: false,
 };
 
 #[test]

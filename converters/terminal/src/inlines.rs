@@ -877,16 +877,33 @@ fn render_inline_image<'a, W: Write + ?Sized>(
     converter: &Converter<'a>,
     traversal: &mut TraversalContext<'a>,
 ) -> Result<(), Error> {
+    let link = image
+        .attributes()
+        .get("link")
+        .and_then(AttributeValueRef::as_str);
+    #[cfg(feature = "images")]
+    {
+        // One text row of placeholders flows with the surrounding text.
+        let source =
+            acdc_converters_core::media::resolve_target(&image.source().to_string(), traversal);
+        let fit = crate::graphics::Fit::Inline {
+            max_cols: converter.image_columns(),
+        };
+        if let Some(placement) = converter.place_image(&source, traversal, fit) {
+            let cells = placement.row(0);
+            if let Some(target) = link {
+                return maybe_render_osc8_link(target, &cells, w, converter);
+            }
+            write!(w, "{cells}")?;
+            return Ok(());
+        }
+    }
     let alt = match image.alt() {
         Some(content) => render_content_with_styles_to_owned(content, converter, traversal)?,
         None => acdc_converters_core::media::image_alt_from_content(image.source(), image.alt()),
     };
     let text = format!("[Image: {alt}]");
-    if let Some(target) = image
-        .attributes()
-        .get("link")
-        .and_then(AttributeValueRef::as_str)
-    {
+    if let Some(target) = link {
         maybe_render_osc8_link(target, &text, w, converter)
     } else {
         write!(w, "{text}")?;
