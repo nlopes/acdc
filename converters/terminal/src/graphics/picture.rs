@@ -80,7 +80,7 @@ impl Picture {
         match self {
             Self::Raster(image) => {
                 let fitted = if image.width() > max_width || image.height() > max_height {
-                    Cow::Owned(image.resize(max_width, max_height, FilterType::Triangle))
+                    Cow::Owned(reduce(image, max_width, max_height))
                 } else {
                     Cow::Borrowed(image)
                 };
@@ -118,6 +118,26 @@ impl Picture {
             }
         }
     }
+}
+
+/// Shrink `image` to fit within `max_width` × `max_height`, keeping its aspect
+/// ratio.
+///
+/// A reduction of 2× or more averages the source pixels under each output
+/// pixel in one integer pass, several times faster than a filtered resize.
+/// Smaller reductions use the Triangle filter, because averaging aliases close
+/// to the original size.
+fn reduce(image: &DynamicImage, max_width: u32, max_height: u32) -> DynamicImage {
+    if is_large_reduction((image.width(), image.height()), (max_width, max_height)) {
+        image.thumbnail(max_width, max_height)
+    } else {
+        image.resize(max_width, max_height, FilterType::Triangle)
+    }
+}
+
+/// Whether fitting `from` within `to` shrinks it to half its size or less.
+fn is_large_reduction(from: (u32, u32), to: (u32, u32)) -> bool {
+    u64::from(to.0) * 2 <= u64::from(from.0) || u64::from(to.1) * 2 <= u64::from(from.1)
 }
 
 /// usvg's default font selection, after filling the SVG's empty font database
@@ -203,6 +223,36 @@ mod tests {
         assert_eq!(png_size(&picture.to_png(10, 10)?)?, (10, 5));
         assert_eq!(png_size(&picture.to_png(400, 400)?)?, (40, 20));
         Ok(())
+    }
+
+    #[test]
+    fn large_reductions_average_the_source_pixels() -> TestResult {
+        // Alternating black and white columns average to gray.
+        let stripes = image::RgbaImage::from_fn(8, 4, |x, _| {
+            let level = if x % 2 == 0 { 0 } else { 255 };
+            image::Rgba([level, level, level, 255])
+        });
+        let mut bytes = Vec::new();
+        DynamicImage::ImageRgba8(stripes)
+            .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)?;
+        let picture = Picture::decode(&bytes, &no_fonts)?;
+        let reduced = image::load_from_memory(&picture.to_png(2, 2)?)?.to_rgba8();
+        assert_eq!(reduced.dimensions(), (2, 1));
+        assert!(
+            reduced
+                .pixels()
+                .all(|pixel| (120..=135).contains(&pixel.0[0]) && pixel.0[3] == 255)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn only_reductions_of_2x_or_more_are_large() {
+        assert!(is_large_reduction((786, 338), (200, 200)));
+        assert!(is_large_reduction((40, 20), (20, 20)));
+        assert!(is_large_reduction((40, 20), (40, 10)));
+        assert!(!is_large_reduction((40, 20), (21, 20)));
+        assert!(!is_large_reduction((40, 20), (40, 20)));
     }
 
     #[test]
