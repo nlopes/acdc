@@ -52,7 +52,7 @@ crate; check the CLI manifest for backend and tool selection.
 | `highlighting` | off | html, terminal | giallo source highlighting |
 | `terminal` | off | html | Renders terminal previews into HTML; the cli exposes it as `html-terminal` |
 | `emulator` | off | terminal | Runs terminal output through a libghostty-vt terminal emulator and captures the rendered screen grid (static previews + session replays); the cli exposes it as `terminal-emulator` |
-| `images` | off | terminal | Kitty graphics images for terminals that support the protocol, with SVG through resvg |
+| `images` | off | terminal | Kitty graphics images for terminals that support the protocol, with SVG through resvg; the cli exposes it as `terminal-images` |
 
 Converters render resolved parser semantics and apply output escaping or retained
 raw-text substitutions. Do not reintroduce feature gates for language behavior.

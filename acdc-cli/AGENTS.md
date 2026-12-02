@@ -8,8 +8,8 @@ and `setext` Cargo features and `--setext` flag are removed. Asciidoctor mode
 supports Setext headings. See `acdc-parser/AGENTS.md` and `converters/AGENTS.md`.
 
 `network` enables parser remote includes and forwards to selected execute, lint,
-HTML and PDF crates. HTML/PDF image access still follows the converter's network
-policy, caller permission and safe mode.
+HTML, PDF and terminal crates. HTML/PDF/terminal image access still follows the
+converter's network policy, caller permission and safe mode.
 
 `highlighting` forwards to selected HTML and terminal backends without enabling
 either backend itself. `asg` enables checked upstream and named acdc exports.
