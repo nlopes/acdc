@@ -230,7 +230,13 @@ fn pipeline_cli_terminal_reader_files_and_pager_share_processing() -> TestResult
     assert_eq!(summary.warning_count, 1);
     assert!(std::fs::read_to_string(&pager_output)?.contains("pager:1"));
     assert_eq!(
-        run_terminal_through_pager(&converter, &[input], pager(&pager_output))?,
+        run_terminal_through_pager(
+            converter.converter(),
+            &Selection::Shared(selection),
+            &[input],
+            pager(&pager_output),
+            &mut None,
+        )?,
         0
     );
     assert!(std::fs::read_to_string(pager_output)?.contains("file:1"));
@@ -280,9 +286,11 @@ fn pipeline_cli_native_lists_use_terminal_reader_and_pager_paths() -> TestResult
         assert_eq!(std::fs::read_to_string(&pager_output)?, reader);
         assert_eq!(
             run_terminal_through_pager(
-                &converter,
+                converter.converter(),
+                &Selection::Shared(selected.clone()),
                 std::slice::from_ref(&input),
                 pager(&pager_output),
+                &mut None,
             )?,
             0
         );
