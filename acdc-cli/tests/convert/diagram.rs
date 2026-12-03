@@ -1694,6 +1694,103 @@ printf '%s' '<svg xmlns="http://www.w3.org/2000/svg"/>' > "$4"
         Ok(())
     }
 
+    /// Write the same diagram document into two directories, as the terminal
+    /// backend resolves each document's images from its own directory.
+    #[cfg(feature = "terminal-images")]
+    fn sources_in_two_directories(root: &Path) -> TestResult {
+        setup(root)?;
+        for folder in ["first", "second"] {
+            fs::create_dir(root.join(folder))?;
+            fs::write(root.join(folder).join("doc.adoc"), SOURCE)?;
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "terminal-images")]
+    fn assert_diagrams_beside_their_sources(root: &Path, terminal: &[u8]) {
+        assert!(
+            terminal.windows(3).any(|window| window == b"\x1b_G"),
+            "no kitty graphics command in the output:\n{}",
+            output_text(terminal)
+        );
+        for folder in ["first", "second"] {
+            assert!(root.join(folder).join("images/clock.svg").is_file());
+        }
+        assert!(!root.join("images").exists());
+    }
+
+    #[cfg(feature = "terminal-images")]
+    #[test]
+    fn terminal_displays_diagrams_from_each_source_directory() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        sources_in_two_directories(root)?;
+        let output = convert(
+            root,
+            &[
+                "--backend",
+                "terminal",
+                "--no-pager",
+                "--images",
+                "always",
+                "first/doc.adoc",
+                "second/doc.adoc",
+            ],
+            None,
+        )?;
+        assert!(output.status.success(), "{}", output_text(&output.stderr));
+        assert_diagrams_beside_their_sources(root, &output.stdout);
+        Ok(())
+    }
+
+    /// The pager path renders every input before the pager starts and sends
+    /// all of their images to the terminal first.
+    #[cfg(feature = "terminal-images")]
+    #[test]
+    fn terminal_pager_displays_diagrams_from_each_source_directory() -> TestResult {
+        use std::{fs::File, io::Read as _, os::fd::OwnedFd, thread};
+
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        sources_in_two_directories(root)?;
+        let (pty, pts) = pty_process::blocking::open()?;
+        pty.resize(pty_process::Size::new(24, 80))?;
+        let mut child = pty_process::blocking::Command::new(env!("CARGO_BIN_EXE_acdc"))
+            .current_dir(root)
+            .args([
+                "convert",
+                "--extension",
+                "diagram",
+                "--wavedrom-cli",
+                "./renderer",
+                "--fail-on-warnings",
+                "--backend",
+                "terminal",
+                "--images",
+                "always",
+                "first/doc.adoc",
+                "second/doc.adoc",
+            ])
+            .env("PAGER", "cat")
+            .env_remove("ACDC_LOG")
+            .spawn(pts)?;
+        let mut master = File::from(OwnedFd::from(pty));
+        let terminal = thread::spawn(move || {
+            let mut output = Vec::new();
+            let mut buffer = [0; 4096];
+            // Linux reports EIO once the terminal is closed; macOS reports end of file.
+            while let Ok(read @ 1..) = master.read(&mut buffer) {
+                output.extend_from_slice(buffer.get(..read).unwrap_or_default());
+            }
+            output
+        });
+        let status = child.wait()?;
+        let terminal = terminal.join().unwrap_or_default();
+        assert!(status.success(), "{}", output_text(&terminal));
+        assert_diagrams_beside_their_sources(root, &terminal);
+        Ok(())
+    }
+
     #[test]
     fn imagesoutdir_stages_diagrams_and_preserves_published_links() -> TestResult {
         let dir = tempfile::tempdir()?;
