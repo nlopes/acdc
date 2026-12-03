@@ -113,7 +113,7 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
             header.metadata = section.metadata.clone();
             let before = serde_json::to_value((&section, &header))?;
             let section_id = SectionRef::from(&section).resolve_id();
-            let header_id = crate::ast::DiscreteHeadingRef::from(&header).resolve_id();
+            let header_id = crate::ast::DiscreteHeadingRef::new(&header).resolve_id();
             assert_eq!(section_id, expected_id);
             assert_eq!(header_id, expected_id);
             assert_eq!(section_id, section.id());
@@ -132,7 +132,7 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
             assert_eq!(serde_json::to_value((&section, &header))?, before);
             if primary.is_none() && !anchors {
                 assert!(SectionRef::from(&section).id().is_none());
-                assert!(crate::ast::DiscreteHeadingRef::from(&header).id().is_none());
+                assert!(crate::ast::DiscreteHeadingRef::new(&header).id().is_none());
             }
         }
     }

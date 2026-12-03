@@ -11,25 +11,17 @@ type Error = Box<dyn std::error::Error>;
 fn canonical_target_is_independent_of_lookup_keys_and_retains_source_lifetime() -> Result<(), Error>
 {
     let target = String::from("canonical");
-    let previous = {
-        let mut reference = ReferenceTarget::new(&target, Location::default());
-        let map = std::collections::HashMap::from([("alias", reference.clone())]);
-        let read = acdc_parser::ast::ReferencesRef::from(&map);
-        assert_eq!(read.get("alias").ok_or("alias")?.target(), "canonical");
-        assert!(!read.contains("canonical"));
-        assert_eq!(
-            ReferenceTargetRef::from(&reference).target().as_ptr(),
-            target.as_ptr()
-        );
-        assert_eq!(
-            ReferenceTargetRef::from(&ReferenceTarget::from(read.get("alias").ok_or("alias")?))
-                .target(),
-            "canonical"
-        );
-        reference.replace_target("replacement")
-    };
-    assert_eq!(previous, "canonical");
-    assert_eq!(previous.as_ptr(), target.as_ptr());
+    let reference = ReferenceTarget::new(&target, Location::default());
+    let map = std::collections::HashMap::from([("alias", reference.clone())]);
+    let read = acdc_parser::ast::ReferencesRef::from(&map);
+    let alias = read.get("alias").ok_or("alias")?;
+    assert_eq!(alias.target(), "canonical");
+    assert_eq!(alias.target().as_ptr(), target.as_ptr());
+    assert!(!read.contains("canonical"));
+    assert_eq!(
+        ReferenceTargetRef::from(&reference).target().as_ptr(),
+        target.as_ptr()
+    );
     Ok(())
 }
 
@@ -55,21 +47,19 @@ fn reference_titles_have_one_presence_boundary() {
 fn toc_matching_requires_target_present_title_and_heading_end() -> Result<(), Error> {
     let parsed = parse("== Heading\n", &Options::default())?;
     let entry = parsed.document().toc_entries().next().ok_or("entry")?;
-    let mut reference = ReferenceTarget::from(
-        parsed
-            .document()
-            .references()
-            .get(entry.id())
-            .ok_or("reference")?,
-    );
-    assert!(ReferenceTargetRef::from(&reference).matches_toc_entry(entry));
-    reference.replace_target("another");
+    let parsed_reference = parsed
+        .document()
+        .references()
+        .get(entry.id())
+        .ok_or("reference")?;
+    assert!(parsed_reference.matches_toc_entry(entry));
+    let mut another = ReferenceTarget::new("another", Location::default());
+    another.set_title(entry.title().map(Content::from));
+    assert!(!ReferenceTargetRef::from(&another).matches_toc_entry(entry));
+    let mut reference = ReferenceTarget::new(entry.id(), Location::default());
     assert!(!ReferenceTargetRef::from(&reference).matches_toc_entry(entry));
-    reference.replace_target(entry.id());
-    reference.set_title(None);
-    assert!(!ReferenceTargetRef::from(&reference).matches_toc_entry(entry));
+    // The same target and title still need the heading's end location.
     reference.set_title(entry.title().map(Content::from));
-    reference.set_location(Location::default());
     assert!(!ReferenceTargetRef::from(&reference).matches_toc_entry(entry));
     let mut absent = TocEntry::new("target", Content::default(), 1, Location::default());
     absent.set_title(None);

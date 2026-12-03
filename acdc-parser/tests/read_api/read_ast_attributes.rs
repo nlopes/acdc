@@ -6,7 +6,7 @@ use acdc_parser::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef, InlineImageRef,
         InlineKind, InlineRef, ParagraphRef, TokensRef,
     },
-    edit::{Content, ElementId, InlineImage, Paragraph, Source},
+    edit::Paragraph,
     parse,
 };
 
@@ -151,18 +151,39 @@ fn scalar_values_and_owned_names_are_read_without_cloning_or_stripping_quotes() 
     Ok(())
 }
 
+fn inline_images(parsed: &acdc_parser::ParseResult) -> Result<Vec<InlineImageRef<'_>>, Error> {
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("expected paragraph".into());
+    };
+    Ok(paragraph
+        .content()
+        .inlines()
+        .filter_map(|inline| {
+            if let InlineKind::Image(image) = inline.kind() {
+                Some(image)
+            } else {
+                None
+            }
+        })
+        .collect())
+}
+
 #[test]
 fn image_fields_keep_absent_empty_and_contextual_names_distinct() -> Result<(), Error> {
-    let mut inline = InlineImage::new(Source::name("bird"), Location::default());
-    assert!(InlineImageRef::from(&inline).attributes().is_empty());
-    inline.set_tooltip(Some(Content::default()));
-    inline.metadata_mut().id = Some(ElementId::new("", Location::default()));
-    inline.set_attribute("tooltip".into(), "extension".into())?;
-    inline.set_attribute("style".into(), "".into())?;
-    inline.set_attribute("source".into(), "another extension".into())?;
-    let image = InlineImageRef::from(&inline);
+    let parsed = parse(
+        "image:bird[] image:bird[title=\"\",id=,tooltip=extension,style=,source=\"another extension\"]",
+        &Options::default(),
+    )?;
+    let [absent, image] = inline_images(&parsed)?[..] else {
+        return Err("expected two inline images".into());
+    };
+    assert!(absent.attributes().is_empty());
+    assert!(!absent.attributes().contains("title"));
     assert_inventory(image.attributes());
     assert_content(image.attributes(), "title", image.tooltip());
+    assert!(image.tooltip().is_some_and(ContentRef::is_empty));
     assert_content(image.attributes(), "alt", image.alt());
     assert_eq!(
         image.attributes().get("tooltip"),
@@ -180,16 +201,11 @@ fn image_fields_keep_absent_empty_and_contextual_names_distinct() -> Result<(), 
         image.attributes().get("id"),
         Some(AttributeValueRef::Text(""))
     );
-    for name in ["title", "alt", "id", "roles", "options"] {
-        assert!(inline.set_attribute(name.into(), "shadow".into()).is_err());
-    }
-    inline.set_tooltip(None);
-    assert!(!InlineImageRef::from(&inline).attributes().contains("title"));
     Ok(())
 }
 
 #[test]
-fn handles_and_iterators_support_shared_reads_after_temporary_handles() {
+fn handles_and_iterators_support_shared_reads_after_temporary_handles() -> Result<(), Error> {
     fn handle<T: Copy + Send + Sync>() {}
     fn iterator<I: Iterator + Send + Sync>(value: I) -> I {
         value
@@ -197,14 +213,17 @@ fn handles_and_iterators_support_shared_reads_after_temporary_handles() {
     handle::<AttributesRef<'_>>();
     handle::<AttributeValueRef<'_>>();
     handle::<TokensRef<'_>>();
-    let mut image = InlineImage::new(Source::name("bird"), Location::default());
-    image.metadata_mut().roles = vec!["one", "two"].into();
-    let entries = iterator(InlineImageRef::from(&image).attributes().iter());
-    let tokens = iterator(InlineImageRef::from(&image).roles().iter());
+    let parsed = parse("image:bird[role=\"one two\"]", &Options::default())?;
+    let [image] = inline_images(&parsed)?[..] else {
+        return Err("expected one inline image".into());
+    };
+    let entries = iterator(image.attributes().iter());
+    let tokens = iterator(image.roles().iter());
     std::thread::scope(|scope| {
         scope.spawn(move || assert_eq!(entries.count(), 1));
         scope.spawn(move || assert_eq!(tokens.count(), 2));
     });
+    Ok(())
 }
 
 #[rstest::rstest]

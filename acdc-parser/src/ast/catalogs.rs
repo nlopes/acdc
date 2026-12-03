@@ -317,14 +317,6 @@ impl<'doc> From<&'doc TocEntry<'doc>> for TocEntryRef<'doc> {
     }
 }
 
-/// Copies the registered target, including derived values and source locations.
-/// Source text remains borrowed. The copy does not refresh the catalog.
-impl<'doc> From<ReferenceTargetRef<'doc>> for ReferenceTarget<'doc> {
-    fn from(reference: ReferenceTargetRef<'doc>) -> Self {
-        reference.node.clone()
-    }
-}
-
 /// Copies the stored TOC entry, including its assigned number and source location.
 /// Source text remains borrowed. The copy does not discover or refresh headings.
 impl<'doc> From<TocEntryRef<'doc>> for TocEntry<'doc> {

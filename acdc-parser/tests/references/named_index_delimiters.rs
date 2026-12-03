@@ -1,11 +1,19 @@
 use acdc_parser::{
     Options,
-    ast::{InlineKind, InlineRef},
+    ast::{IndexTermRef, InlineKind, InlineRef},
     edit::InlineNode,
     parse, parse_inline,
 };
 
 type Error = Box<dyn std::error::Error>;
+
+fn index_term<'a>(node: &'a InlineNode<'a>) -> Result<IndexTermRef<'a>, Error> {
+    if let InlineKind::IndexTerm(term) = InlineRef::from(node).kind() {
+        Ok(term)
+    } else {
+        Err(format!("expected index term: {node:?}").into())
+    }
+}
 
 #[test]
 fn named_index_delimiters_register_notes_and_anchors_once() -> Result<(), Error> {
@@ -32,15 +40,11 @@ fn named_index_delimiters_preserve_registration_time_macro_text() -> Result<(), 
     let source = format!("indexterm2:[{label}]");
     let parsed = parse_inline(&source, &Options::default())?;
     let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [InlineNode::IndexTerm(term)] = parsed_inlines.as_slice() else {
+    let [term @ InlineNode::IndexTerm(_)] = parsed_inlines.as_slice() else {
         return Err("expected index term".into());
     };
-    let content = acdc_parser::edit::Content::from(
-        acdc_parser::ast::IndexTermRef::from(term.as_ref())
-            .catalog()
-            .term(),
-    )
-    .into_inlines();
+    let content =
+        acdc_parser::edit::Content::from(index_term(term)?.catalog().term()).into_inlines();
     let [InlineNode::Raw(catalog)] = content.as_slice() else {
         return Err("expected literal catalog text".into());
     };
@@ -94,7 +98,7 @@ fn named_index_delimiters_preserve_complete_children_and_source_spans(
     let source = format!("α {outer}[{label}] ω");
     let parsed = parse_inline(&source, &Options::default())?;
     let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [_, InlineNode::IndexTerm(term), InlineNode::Plain(tail)] = parsed_inlines.as_slice()
+    let [_, term @ InlineNode::IndexTerm(_), InlineNode::Plain(tail)] = parsed_inlines.as_slice()
     else {
         return Err(format!(
             "expected complete index term: {:?}",
@@ -103,19 +107,12 @@ fn named_index_delimiters_preserve_complete_children_and_source_spans(
         .into());
     };
     assert_eq!(acdc_parser::ast::PlainRef::from(tail).text(), " ω");
+    let term = index_term(term)?;
     assert_eq!(
-        &source[acdc_parser::ast::IndexTermRef::from(term.as_ref())
-            .location()
-            .absolute_start()
-            ..=acdc_parser::ast::IndexTermRef::from(term.as_ref())
-                .location()
-                .absolute_end()],
+        &source[term.location().absolute_start()..=term.location().absolute_end()],
         format!("{outer}[{label}]")
     );
-    let content = acdc_parser::edit::Content::from(
-        acdc_parser::ast::IndexTermRef::from(term.as_ref()).term(),
-    )
-    .into_inlines();
+    let content = acdc_parser::edit::Content::from(term.term()).into_inlines();
     let [InlineNode::Plain(_), node, InlineNode::Plain(after)] = content.as_slice() else {
         return Err(format!("expected complete child macro: {:?}", content.as_slice()).into());
     };

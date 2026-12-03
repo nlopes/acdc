@@ -12,7 +12,7 @@ fn decoration(value: TablePresentation) -> Decoration {
 
 fn resolve(block: &Table<'_>, defaults: &DocumentAttributes<'_>) -> TablePresentation {
     let expected = TablePresentation::from_attributes(&block.0.metadata, |name| defaults.get(name));
-    let attributes = Some(TableRef::from(block).attributes());
+    let attributes = Some(TableRef::new(&block.0).attributes());
     let actual = TablePresentation::resolve(attributes, defaults.into());
     assert_eq!(actual, expected);
     assert_eq!(
@@ -51,7 +51,7 @@ fn explicit_resolution_preserves_stored_source_position_and_unresolved_tables(
         (TableFrame::Sides, TableGrid::Rows, TableStripes::Odd),
         (TableFrame::Ends, TableGrid::Columns, TableStripes::Even),
     ]) {
-        let table = TableRef::from(block);
+        let table = TableRef::new(&block.0);
         let stored = table.presentation().ok_or("missing stored presentation")?;
         assert_eq!(decoration(stored), expected);
         assert_eq!(
@@ -61,7 +61,7 @@ fn explicit_resolution_preserves_stored_source_position_and_unresolved_tables(
         assert_eq!(table.presentation(), Some(stored));
     }
     let constructed = empty_table();
-    let table = TableRef::from(&constructed);
+    let table = TableRef::new(&constructed.0);
     assert_eq!(table.presentation(), None);
     assert_eq!(
         decoration(resolve(&constructed, &parsed.document_storage().attributes)),

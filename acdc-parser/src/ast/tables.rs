@@ -1,6 +1,6 @@
 use crate::{
     ColumnFormat, ColumnStyle, ColumnWidth, DocumentAttributeAssignment, HorizontalAlignment,
-    Table, TableCell, TablePresentation, TableRow, VerticalAlignment,
+    TableCell, TablePresentation, TableRow, VerticalAlignment,
     model::{Delimited, TableContent},
 };
 
@@ -167,7 +167,7 @@ impl<'doc> From<&'doc TableRow<'doc>> for TableRowRef<'doc> {
 /// A table cell and its parsed formatting.
 #[derive(Clone, Copy, Debug)]
 pub struct TableCellRef<'doc> {
-    pub(super) cell: &'doc TableCell<'doc>,
+    pub(crate) cell: &'doc TableCell<'doc>,
 }
 
 impl<'doc> TableCellRef<'doc> {
@@ -311,30 +311,9 @@ impl TablePresentation {
     }
 }
 
-impl<'doc> From<TableRef<'doc>> for Table<'doc> {
-    /// Copy the table block, including its metadata, title, rows and retained presentation.
-    fn from(table: TableRef<'doc>) -> Self {
-        Self(table.block.clone())
-    }
-}
-
 impl<'doc> From<TableRowRef<'doc>> for TableRow<'doc> {
     /// Copy this row and its cells without copying sibling rows.
     fn from(row: TableRowRef<'doc>) -> Self {
         row.row.clone()
-    }
-}
-
-impl<'doc> From<TableCellRef<'doc>> for TableCell<'doc> {
-    /// Copy this cell's prepared content, formatting and initial scope snapshot.
-    fn from(cell: TableCellRef<'doc>) -> Self {
-        cell.cell.clone()
-    }
-}
-
-impl From<ColumnFormatRef<'_>> for ColumnFormat {
-    /// Copy a column format without copying any cell content.
-    fn from(format: ColumnFormatRef<'_>) -> Self {
-        format.format.clone()
     }
 }

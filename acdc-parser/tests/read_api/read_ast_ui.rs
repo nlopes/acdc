@@ -1,11 +1,7 @@
 use acdc_parser::{
-    CompatibilityMode, FormatKind, Location, Options, SafeMode, StemNotation,
-    ast::{
-        BlockKind, ButtonRef, ContentRef, DocumentRef, InlineKind, KeyboardShortcutRef,
-        MenuPathRef, StemRef,
-    },
-    edit::{Content, InlineNode, KeyboardShortcut},
-    parse, parse_file, parse_inline,
+    CompatibilityMode, FormatKind, Options, SafeMode, StemNotation,
+    ast::{BlockKind, ContentRef, DocumentRef, InlineKind},
+    parse, parse_file,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -129,7 +125,7 @@ fn ui_payloads_keep_attribute_like_text_and_empty_values(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let parsed = parse(
-        ":experimental:\n\nbtn:[Save,role=red] kbd:[Ctrl,role=red] menu:File[Open > role=red]\n\nbtn:[] menu:File[]",
+        ":experimental:\n\nbtn:[Save,role=red] kbd:[Ctrl,role=red] menu:File[Open > role=red]\n\nbtn:[] menu:File[]\n\nkbd:[] kbd:[ ]",
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut paragraphs = paragraphs(parsed.document());
@@ -158,10 +154,23 @@ fn ui_payloads_keep_attribute_like_text_and_empty_values(
         }
     }
     assert_eq!(empty, 2);
-    let none = KeyboardShortcut::new(Vec::new(), Location::default());
-    let one = KeyboardShortcut::new(vec![Content::default()], Location::default());
-    assert!(KeyboardShortcutRef::from(&none).keys().next().is_none());
-    let mut keys = KeyboardShortcutRef::from(&one).keys();
+    let keyboards = paragraphs
+        .next()
+        .ok_or("keyboard paragraph")?
+        .inlines()
+        .filter_map(|inline| {
+            if let InlineKind::KeyboardShortcut(keyboard) = inline.kind() {
+                Some(keyboard)
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    let [none, one] = keyboards[..] else {
+        return Err("two keyboard shortcuts".into());
+    };
+    assert!(none.keys().next().is_none());
+    let mut keys = one.keys();
     assert!(keys.next().ok_or("present empty key")?.is_empty());
     assert!(keys.next().is_none());
     Ok(())
@@ -204,59 +213,6 @@ fn formula_reads_preserve_protected_text_and_selected_notation(
         Some(format!("{prefix}:[{{value}} *x* + y,role=red]").as_str())
     );
     assert_eq!(serde_json::to_value(parsed.document())?, before);
-    Ok(())
-}
-
-#[test]
-fn constructed_and_cloned_owners_use_the_same_reads() -> Result<(), Error> {
-    let options = Options::builder()
-        .with_attribute("experimental", "")
-        .build()?;
-    let parsed = parse_inline(
-        "btn:[Label] kbd:[Ctrl+S] menu:File[Open] stem:[x]",
-        &options,
-    )?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let mut families = 0;
-    for inline in parsed_inlines.as_slice() {
-        if let InlineNode::Button(owner) = inline {
-            let mut owner = owner.clone();
-            owner.replace_label(Content::default());
-            assert!(ButtonRef::from(&owner).label().is_empty());
-            families += 1;
-        } else if let InlineNode::KeyboardShortcut(owner) = inline {
-            assert_eq!(
-                KeyboardShortcutRef::from(owner)
-                    .keys()
-                    .map(text)
-                    .collect::<Result<Vec<_>, _>>()?,
-                ["Ctrl", "S"]
-            );
-            families += 1;
-        } else if let InlineNode::MenuPath(owner) = inline {
-            let mut owner = owner.clone();
-            owner.replace_target(Content::default());
-            *owner.items_mut() = vec![Content::default()];
-            assert!(MenuPathRef::from(&owner).target().is_empty());
-            assert!(
-                MenuPathRef::from(&owner)
-                    .items()
-                    .next()
-                    .ok_or("empty item")?
-                    .is_empty()
-            );
-            families += 1;
-        } else if let InlineNode::Stem(owner) = inline {
-            let mut owner = owner.clone();
-            owner.replace_text("");
-            owner.replace_notation(StemNotation::Latexmath);
-            let read = StemRef::from(&owner);
-            assert_eq!(read.text(), "");
-            assert_eq!(read.notation(), StemNotation::Latexmath);
-            families += 1;
-        }
-    }
-    assert_eq!(families, 4);
     Ok(())
 }
 

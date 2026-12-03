@@ -264,18 +264,6 @@ impl<'doc> From<&'doc crate::CalloutMarker> for CalloutMarkerRef<'doc> {
     }
 }
 
-impl<'doc> From<AnchorRef<'doc>> for crate::Anchor<'doc> {
-    fn from(read: AnchorRef<'doc>) -> Self {
-        read.node.clone()
-    }
-}
-
-impl From<CalloutMarkerRef<'_>> for crate::CalloutMarker {
-    fn from(read: CalloutMarkerRef<'_>) -> Self {
-        read.node.clone()
-    }
-}
-
 impl<'doc> From<InlineRef<'doc>> for InlineNode<'doc> {
     fn from(read: InlineRef<'doc>) -> Self {
         read.node.clone()

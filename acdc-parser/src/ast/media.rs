@@ -107,12 +107,6 @@ impl<'doc> InlineImageRef<'doc> {
     }
 }
 
-impl<'doc> From<&'doc InlineImage<'doc>> for InlineImageRef<'doc> {
-    fn from(image: &'doc InlineImage<'doc>) -> Self {
-        Self::new(image)
-    }
-}
-
 /// A media target.
 #[derive(Clone, Copy, Debug)]
 pub struct SourceRef<'doc> {
@@ -161,11 +155,5 @@ impl<'doc> From<&'doc Source<'doc>> for SourceRef<'doc> {
 impl fmt::Display for SourceRef<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.source.fmt(formatter)
-    }
-}
-
-impl<'doc> From<InlineImageRef<'doc>> for InlineImage<'doc> {
-    fn from(read: InlineImageRef<'doc>) -> Self {
-        read.node.clone()
     }
 }

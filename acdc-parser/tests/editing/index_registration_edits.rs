@@ -1,10 +1,10 @@
-//! Prepared index labels survive edits and collection visits authored occurrences once.
+//! Index-term collection visits authored occurrences once.
 
 use acdc_parser::{
     CompatibilityMode, Location, Options, SafeMode,
-    ast::{BlockRef, ContentRef, DocumentRef, IndexTermRef, IndexTermRelationshipRef, InlineKind},
-    edit::{Block, IndexTerm, IndexTermKind, IndexTermRelationship, InlineNode, Paragraph, Plain},
-    parse, parse_file,
+    ast::{BlockRef, ContentRef, DocumentRef, IndexTermRef, InlineKind},
+    edit::{Block, IndexTerm, IndexTermKind, InlineNode, Paragraph, Plain},
+    parse_file,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -43,120 +43,6 @@ fn labels(document: DocumentRef<'_>) -> Result<Vec<String>, Error> {
         .into_iter()
         .map(|term| text(term.catalog().term()))
         .collect()
-}
-
-#[test]
-fn editing_an_equal_source_label_keeps_its_initial_registration() -> Result<(), Error> {
-    for mode in MODES {
-        let parsed = parse(
-            "indexterm2:[Original]",
-            &Options::builder().with_compatibility_mode(mode).build()?,
-        )?;
-        let term = terms(parsed.document()).into_iter().next().ok_or("term")?;
-        let mut copied = IndexTerm::from(term);
-        copied.replace_kind(IndexTermKind::Flow(nodes("Changed").into()));
-        let read = IndexTermRef::from(&copied);
-        assert_eq!(text(read.term())?, "Changed");
-        assert_eq!(text(read.catalog().term())?, "Original");
-        assert_eq!(text(term.catalog().term())?, "Original");
-    }
-    Ok(())
-}
-
-#[test]
-fn caller_prepared_labels_also_define_a_stable_initial_catalog() -> Result<(), Error> {
-    let mut term = IndexTerm::new(
-        IndexTermKind::Flow(nodes("Prepared").into()),
-        Location::default(),
-    );
-    term.replace_kind(IndexTermKind::Flow(nodes("Changed").into()));
-    assert_eq!(text(IndexTermRef::from(&term).term())?, "Changed");
-    assert_eq!(
-        text(IndexTermRef::from(&term).catalog().term())?,
-        "Prepared"
-    );
-    Ok(())
-}
-
-#[test]
-fn hierarchy_presence_survives_changing_the_display_form() -> Result<(), Error> {
-    let mut term = IndexTerm::new(
-        IndexTermKind::Concealed {
-            term: nodes("Root").into(),
-            secondary: Some(Vec::new().into()),
-            tertiary: None,
-        },
-        Location::default(),
-    );
-    term.replace_kind(IndexTermKind::Flow(nodes("Visible").into()));
-    let read = IndexTermRef::from(&term);
-    assert!(read.is_visible());
-    assert!(read.secondary().is_none());
-    let catalog = read.catalog();
-    assert_eq!(text(catalog.term())?, "Root");
-    assert!(
-        catalog
-            .secondary()
-            .ok_or("present empty secondary")?
-            .is_empty()
-    );
-    assert!(catalog.tertiary().is_none());
-    Ok(())
-}
-
-#[test]
-fn removing_or_replacing_a_relationship_keeps_its_registered_target() -> Result<(), Error> {
-    for mode in MODES {
-        let parsed = parse(
-            "indexterm:[Root,see=Target]",
-            &Options::builder().with_compatibility_mode(mode).build()?,
-        )?;
-        let term = terms(parsed.document()).into_iter().next().ok_or("term")?;
-        for replace in [false, true] {
-            let mut copied = IndexTerm::from(term);
-            if replace {
-                copied.replace_relationship(Some(IndexTermRelationship::SeeAlso {
-                    targets: vec![nodes("Changed").into()],
-                }));
-            } else {
-                assert!(copied.take_relationship().is_some());
-            }
-            let Some(IndexTermRelationshipRef::See { target }) =
-                IndexTermRef::from(&copied).catalog().relationship()
-            else {
-                return Err("registered see target".into());
-            };
-            assert_eq!(text(target)?, "Target");
-        }
-    }
-    Ok(())
-}
-
-#[test]
-fn no_op_and_restored_edits_keep_owned_equality_and_native_json_elision() -> Result<(), Error> {
-    for source in [
-        "indexterm2:[Original]",
-        "[subs=\"macros,replacements\"]\nindexterm2:[Copyright (C)]",
-    ] {
-        let parsed = parse(source, &Options::default())?;
-        let read = terms(parsed.document()).into_iter().next().ok_or("term")?;
-        let mut copied = IndexTerm::from(read);
-        let original = copied.clone();
-        let before = serde_json::to_value(&copied)?;
-        let initial_kind = copied.replace_kind(IndexTermKind::Flow(nodes("Changed").into()));
-        copied.replace_kind(initial_kind);
-        assert_eq!(copied, original);
-        let same_kind = IndexTerm::from(read).replace_kind(IndexTermKind::Flow(Vec::new().into()));
-        copied.replace_kind(same_kind);
-        let relationship = copied.replace_relationship(Some(IndexTermRelationship::See {
-            target: nodes("Target").into(),
-        }));
-        assert!(copied.take_relationship().is_some());
-        copied.replace_relationship(relationship);
-        assert_eq!(copied, original);
-        assert_eq!(serde_json::to_value(&copied)?, before);
-    }
-    Ok(())
 }
 
 #[test]

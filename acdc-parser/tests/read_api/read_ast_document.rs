@@ -1,10 +1,7 @@
 use acdc_parser::{
-    CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue, FormatKind, Location,
-    Options, SafeMode,
-    ast::{
-        AttributeValueRef, AuthorRef, BlockKind, ContentRef, DocumentRef, HeaderRef, InlineKind,
-    },
-    edit::{Author, Content, Header},
+    CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue, FormatKind, Options,
+    SafeMode,
+    ast::{AttributeValueRef, BlockKind, ContentRef, DocumentRef, InlineKind},
     parse, parse_file,
 };
 
@@ -238,25 +235,37 @@ fn included_assignments_keep_authored_unicode_coordinates(
 }
 
 #[test]
-fn constructed_headers_keep_optional_content_and_shared_authors() -> Result<(), Error> {
+fn headers_keep_optional_content_and_shared_authors() -> Result<(), Error> {
     fn shared<T: Copy + Send + Sync>(_: T) {}
-    let author = Author::new("Ada", "Lovelace");
-    assert_eq!(AuthorRef::from(&author).last_name(), "Lovelace");
-    let mut header = Header::new(Location::default()).with_title(Content::default());
-    header.set_title(None);
-    assert!(HeaderRef::from(&header).title().is_none());
-    assert!(HeaderRef::from(&header).subtitle().is_none());
-    header.set_title(Some(Content::default()));
-    header.set_subtitle(Some(Content::default()));
-    *header.authors_mut() = vec![author];
-    let header = HeaderRef::from(&header);
-    assert!(header.title().ok_or("empty title")?.is_empty());
-    assert!(header.subtitle().ok_or("empty subtitle")?.is_empty());
+    let parsed = parse("= Main: Sub\nAda Lovelace\n\nBody.", &Options::default())?;
+    let header = parsed.document().header().ok_or("header")?;
+    assert_eq!(text(header.title().ok_or("title")?)?, "Main");
+    assert_eq!(text(header.subtitle().ok_or("subtitle")?)?, "Sub");
+    assert_eq!(
+        header.authors().next().ok_or("author")?.last_name(),
+        "Lovelace"
+    );
     shared(header);
     std::thread::scope(|scope| {
         let authors = header.authors();
         scope.spawn(move || assert_eq!(authors.count(), 1));
     });
+    let parsed = parse("= Title\n\nBody.", &Options::default())?;
+    assert!(
+        parsed
+            .document()
+            .header()
+            .ok_or("header")?
+            .subtitle()
+            .is_none()
+    );
+    let parsed = parse(
+        "= {empty}: {empty}\nAda Lovelace\n\nBody.",
+        &Options::default(),
+    )?;
+    let header = parsed.document().header().ok_or("header")?;
+    assert!(header.title().ok_or("empty title")?.is_empty());
+    assert!(header.subtitle().ok_or("empty subtitle")?.is_empty());
     let empty = parse("", &Options::default())?;
     let document = empty.document();
     assert!(document.header().is_none());

@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use acdc_parser::{
     AttributeValue, CompatibilityMode, DocumentAttributes, Location, Options, TableFrame,
     TableGrid, TablePresentation, TableStripes,
-    ast::{BlockKind, TableRef},
-    edit::Table,
+    ast::{BlockKind, BlockRef},
+    edit::{Block, BlockMetadata, Paragraph, Table},
     parse,
 };
 
@@ -17,20 +17,35 @@ fn decoration(value: TablePresentation) -> Decoration {
     (value.frame(), value.grid(), value.stripes())
 }
 
-fn resolve(block: &Table<'_>, defaults: &DocumentAttributes<'_>) -> TablePresentation {
-    let expected = TablePresentation::from_attributes(block.metadata(), |name| defaults.get(name));
-    let attributes = Some(TableRef::from(block).attributes());
+fn resolve(
+    block: &Block<'_>,
+    defaults: &DocumentAttributes<'_>,
+) -> Result<TablePresentation, Error> {
+    let metadata = block.metadata().ok_or("block metadata")?;
+    let expected = TablePresentation::from_attributes(metadata, |name| defaults.get(name));
+    let attributes = BlockRef::from(block).attributes();
     let actual = TablePresentation::resolve(attributes, defaults.into());
     assert_eq!(actual, expected);
     assert_eq!(
         TablePresentation::resolve_with(attributes, |name| defaults.get(name)),
         expected
     );
-    actual
+    Ok(actual)
 }
 
-fn empty_table() -> Table<'static> {
-    Table::new(Vec::new(), Location::default())
+fn empty_table() -> Block<'static> {
+    Block::DelimitedTable(Table::new(Vec::new(), Location::default()))
+}
+
+/// Local declarations on caller-built metadata; caller-built tables carry none.
+fn declared(value: &AttributeValue<'static>) -> Result<Block<'static>, Error> {
+    let mut metadata = BlockMetadata::new();
+    for name in ["frame", "grid", "stripes"] {
+        metadata.set_attribute(name.into(), value.clone())?;
+    }
+    Ok(Block::Paragraph(
+        Paragraph::new(Vec::new(), Location::default()).with_metadata(metadata),
+    ))
 }
 
 #[rstest::rstest]
@@ -111,19 +126,15 @@ fn local_values_mask_defaults_without_changing_their_meaning(
             (TableFrame::None, TableGrid::None, TableStripes::None),
         ),
     ] {
-        let mut block = empty_table();
-        if let Some(local) = local {
-            let mut metadata = block.metadata_mut();
-            for name in ["frame", "grid", "stripes"] {
-                metadata.set_attribute(name.into(), local.clone())?;
-            }
-            drop(metadata);
-        }
+        let block = match local {
+            Some(local) => declared(&local)?,
+            None => empty_table(),
+        };
         assert_eq!(
             decoration(resolve(
                 &block,
                 &DocumentAttributes::from(parsed.document().attributes())
-            )),
+            )?),
             expected
         );
     }
@@ -166,7 +177,7 @@ fn document_values_distinguish_absence_presence_unsets_and_exact_text(
             let value = resolve(
                 &empty_table(),
                 &DocumentAttributes::from(parsed.document().attributes()),
-            );
+            )?;
             assert_eq!(
                 TablePresentation::resolve(None, parsed.document().attributes()),
                 value
@@ -190,7 +201,10 @@ fn lookup_resolution_uses_body_assignments_and_unsets_without_updating_tables(
     let mut overlay = HashMap::new();
     let mut actual = Vec::new();
     let unresolved = empty_table();
-    let constructed = TableRef::from(&unresolved);
+    let BlockKind::DelimitedTable(constructed) = BlockRef::from(&unresolved).kind() else {
+        return Err("constructed table".into());
+    };
+    let unresolved = unresolved.metadata().ok_or("table metadata")?;
     for block in parsed.document().blocks() {
         if let BlockKind::DocumentAttribute(event) = block.kind() {
             overlay.insert(event.name(), event.assignment().value());
@@ -206,7 +220,7 @@ fn lookup_resolution_uses_body_assignments_and_unsets_without_updating_tables(
             assert_eq!(Some(resolved), stored);
             assert_eq!(
                 resolved,
-                TablePresentation::from_attributes(unresolved.metadata(), lookup)
+                TablePresentation::from_attributes(unresolved, lookup)
             );
             assert_eq!(table.presentation(), stored);
             assert_eq!(constructed.presentation(), None);
@@ -235,15 +249,10 @@ fn local_values_mask_lookup_defaults_without_requesting_them() -> Result<(), Err
         AttributeValue::Bool(false),
         AttributeValue::from(""),
     ] {
-        let mut block = empty_table();
-        let mut metadata = block.metadata_mut();
-        for name in ["frame", "grid", "stripes"] {
-            metadata.set_attribute(name.into(), value.clone())?;
-        }
-        drop(metadata);
+        let block = declared(&value)?;
         let mut requested = Vec::new();
         let resolved =
-            TablePresentation::resolve_with(Some(TableRef::from(&block).attributes()), |name| {
+            TablePresentation::resolve_with(BlockRef::from(&block).attributes(), |name| {
                 requested.push(name.to_owned());
                 None
             });

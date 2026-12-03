@@ -91,30 +91,6 @@ pub struct Formatted<'a> {
 }
 
 impl<'a> Formatted<'a> {
-    /// The retained role text, if any. An empty role is present.
-    #[must_use]
-    pub fn role(&self) -> Option<&str> {
-        self.role.as_deref()
-    }
-
-    /// The span's ID, if any.
-    #[must_use]
-    pub fn id(&self) -> Option<&ElementId<'a>> {
-        self.id.as_deref()
-    }
-
-    /// Whether the span was constrained or unconstrained.
-    #[must_use]
-    pub fn form(&self) -> FormattingForm {
-        self.form
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     /// Construct a span from prepared inlines without parsing them.
     #[must_use]
     pub fn new(
@@ -135,20 +111,10 @@ impl<'a> Formatted<'a> {
     }
 
     /// Which formatting this span applies.
+    #[cfg(test)]
     #[must_use]
-    pub fn kind(&self) -> FormatKind {
+    pub(crate) fn kind(&self) -> FormatKind {
         self.kind
-    }
-
-    /// Change the formatting, keeping content, ID, role, form, and location.
-    pub fn set_kind(&mut self, kind: FormatKind) {
-        self.kind = kind;
-    }
-
-    /// The formatted content.
-    #[must_use]
-    pub fn content(&self) -> &Content<'a> {
-        &self.content
     }
 
     /// Edit the content in place. Document registrations are not updated.
@@ -162,24 +128,10 @@ impl<'a> Formatted<'a> {
         self.role.replace(role.into())
     }
 
-    /// Remove the role text, leaving it absent.
-    pub fn take_role(&mut self) -> Option<Cow<'a, str>> {
-        self.role.take()
-    }
-
     /// Replace the span's ID without updating reference catalogs.
-    pub fn set_id(&mut self, id: Option<ElementId<'a>>) {
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn set_id(&mut self, id: Option<ElementId<'a>>) {
         self.id = id.map(Box::new);
-    }
-
-    /// Transfer the ID, leaving the span without one.
-    pub fn take_id(&mut self) -> Option<ElementId<'a>> {
-        self.id.take().map(|id| *id)
-    }
-
-    /// Set the retained source form without changing inline content.
-    pub fn set_form(&mut self, form: FormattingForm) {
-        self.form = form;
     }
 
     /// Replace the span's source location, retaining separate child and ID locations.
@@ -195,21 +147,10 @@ pub struct StandaloneCurvedApostrophe {
 }
 
 impl StandaloneCurvedApostrophe {
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     /// Construct a standalone typographic apostrophe.
     #[must_use]
     pub fn new(location: Location) -> Self {
         Self { location }
-    }
-
-    /// Replace this node's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 
@@ -220,21 +161,10 @@ pub struct LineBreak {
 }
 
 impl LineBreak {
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     /// Construct an explicit line break.
     #[must_use]
     pub fn new(location: Location) -> Self {
         Self { location }
-    }
-
-    /// Replace this node's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 
@@ -273,24 +203,6 @@ pub struct Plain<'a> {
 }
 
 impl<'a> Plain<'a> {
-    /// The prepared text.
-    #[must_use]
-    pub fn text(&self) -> &str {
-        &self.content
-    }
-
-    /// Whether quote substitution must keep this text literal.
-    #[must_use]
-    pub fn is_escaped(&self) -> bool {
-        self.escaped
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     /// Construct prepared ordinary text without parsing inline syntax.
     #[must_use]
     pub fn new(content: impl Into<Cow<'a, str>>, location: Location) -> Self {
@@ -310,7 +222,7 @@ impl<'a> Plain<'a> {
     }
 
     /// Set whether quote substitution must keep this text literal.
-    pub fn set_escaped(&mut self, escaped: bool) {
+    pub(crate) fn set_escaped(&mut self, escaped: bool) {
         self.escaped = escaped;
     }
 
@@ -318,11 +230,6 @@ impl<'a> Plain<'a> {
     pub fn replace_text(&mut self, content: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
         let content = content.into();
         std::mem::replace(&mut self.content, content)
-    }
-
-    /// Replace this node's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 
@@ -369,18 +276,6 @@ pub struct Raw<'a> {
 }
 
 impl<'a> Raw<'a> {
-    /// The prepared text.
-    #[must_use]
-    pub fn text(&self) -> &str {
-        &self.content
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     /// Construct prepared passthrough text with its remaining substitutions.
     #[must_use]
     pub fn new(
@@ -402,45 +297,6 @@ impl<'a> Raw<'a> {
         let content = content.into();
         std::mem::replace(&mut self.content, content)
     }
-
-    /// The substitutions the converter applies to this text, in order. Repeated
-    /// entries are significant.
-    #[must_use]
-    pub fn substitutions(&self) -> &[Substitution] {
-        &self.subs
-    }
-
-    /// Edit the ordered substitutions in place without reprocessing the text.
-    pub fn substitutions_mut(&mut self) -> &mut Vec<Substitution> {
-        &mut self.subs
-    }
-
-    /// Replace identity and roles, preserving absent versus present empty metadata.
-    pub fn set_metadata(&mut self, metadata: Option<crate::InlineMetadata<'a>>) {
-        self.metadata = metadata.map(Box::new);
-    }
-
-    /// The retained identity and roles, if any.
-    #[must_use]
-    pub fn metadata(&self) -> Option<&crate::InlineMetadata<'a>> {
-        self.metadata.as_deref()
-    }
-
-    /// Edit retained identity and roles in place. Absent metadata returns `None`;
-    /// add it with [`Self::set_metadata`].
-    pub fn metadata_mut(&mut self) -> Option<&mut crate::InlineMetadata<'a>> {
-        self.metadata.as_deref_mut()
-    }
-
-    /// Transfer identity and roles, leaving metadata absent.
-    pub fn take_metadata(&mut self) -> Option<crate::InlineMetadata<'a>> {
-        self.metadata.take().map(|metadata| *metadata)
-    }
-
-    /// Replace this node's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
-    }
 }
 
 /// Text from a literal, listing, or source context.
@@ -456,34 +312,11 @@ pub struct Verbatim<'a> {
 }
 
 impl<'a> Verbatim<'a> {
-    /// The prepared literal text.
-    #[must_use]
-    pub fn text(&self) -> &str {
-        &self.content
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     /// Construct prepared literal or code text without parsing inline syntax.
     #[must_use]
     pub fn new(content: impl Into<Cow<'a, str>>, location: Location) -> Self {
         let content = content.into();
         Self { content, location }
-    }
-
-    /// Replace prepared literal text and return the previous text.
-    pub fn replace_text(&mut self, content: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
-        let content = content.into();
-        std::mem::replace(&mut self.content, content)
-    }
-
-    /// Replace this node's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 
@@ -533,7 +366,7 @@ pub enum CalloutMarkerKind {
 ///
 /// ```compile_fail,E0616
 /// use acdc_parser::{Location, edit::CalloutMarker};
-/// let mut marker = CalloutMarker::auto(1, Location::default());
+/// let mut marker = CalloutMarker::explicit(1, Location::default());
 /// marker.number = 2;
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -547,24 +380,6 @@ pub struct CalloutMarker {
 }
 
 impl CalloutMarker {
-    /// How the marker was written.
-    #[must_use]
-    pub fn kind(&self) -> CalloutMarkerKind {
-        self.kind
-    }
-
-    /// The callout number.
-    #[must_use]
-    pub fn number(&self) -> usize {
-        self.number
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     /// Creates a new explicit callout reference with the given number.
     #[must_use]
     pub fn explicit(number: usize, location: Location) -> Self {
@@ -577,27 +392,12 @@ impl CalloutMarker {
 
     /// Creates a new auto-numbered callout reference with the resolved number.
     #[must_use]
-    pub fn auto(number: usize, location: Location) -> Self {
+    pub(crate) fn auto(number: usize, location: Location) -> Self {
         Self {
             kind: CalloutMarkerKind::Auto,
             number,
             location,
         }
-    }
-
-    /// Replace the marker form without renumbering its sequence.
-    pub fn set_kind(&mut self, kind: CalloutMarkerKind) {
-        self.kind = kind;
-    }
-
-    /// Replace the assigned number without changing other markers or list items.
-    pub fn set_number(&mut self, number: usize) {
-        self.number = number;
-    }
-
-    /// Replace this marker's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 

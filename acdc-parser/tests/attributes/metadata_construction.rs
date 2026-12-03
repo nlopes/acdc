@@ -1,9 +1,6 @@
 //! Checked builders preserve one owner for each semantic attribute.
 
-use acdc_parser::{
-    ElementAttributes, Location,
-    edit::{Anchor, Audio, BlockMetadata, Content, Image, InlineNode, Plain, Source, Video},
-};
+use acdc_parser::{ElementAttributes, edit::BlockMetadata};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -73,53 +70,5 @@ fn attribute_edits_reject_dedicated_names_and_leave_metadata_unchanged(
         .ok_or("reserved map accepted")?;
     assert_eq!(error.name, name);
     assert_eq!(metadata, before);
-    Ok(())
-}
-
-#[rstest::rstest]
-fn image_alt_is_reserved_with_absent_empty_and_present_content(
-    #[values(None, Some(Content::default()), Some(Content::new(vec![InlineNode::Plain(Plain::new("real", Location::default()))])))]
-    alt: Option<Content<'static>>,
-) -> Result<(), Error> {
-    let mut metadata = BlockMetadata::new();
-    metadata.set_attribute("alt".into(), "shadow".into())?;
-    let mut image = Image::new(Source::name("image"), Location::default());
-    image.set_alt(alt);
-    let error = image
-        .with_metadata(metadata)
-        .err()
-        .ok_or("alt shadow accepted")?;
-    assert_eq!(error.name, "alt");
-    Ok(())
-}
-
-#[test]
-fn extensions_stay_contextual_and_typed_values_are_preserved() -> Result<(), Error> {
-    let mut values = ElementAttributes::default();
-    values.set("alt".into(), "opaque video extension".into());
-    values.set("custom".into(), "".into());
-    let mut metadata = BlockMetadata::new().with_attributes(values)?;
-    metadata.id = Some(Anchor::new("id", Location::default()));
-    metadata.roles.push("wide");
-    metadata.options.push("loop");
-    metadata.replace_style("");
-    metadata.reftext = Some(Content::default());
-    let video =
-        Video::new(Source::name("video"), Location::default()).with_metadata(metadata.clone());
-    let audio =
-        Audio::new(Source::name("audio"), Location::default()).with_metadata(metadata.clone());
-    assert_eq!(video.metadata(), &metadata);
-    assert_eq!(audio.metadata(), &metadata);
-    let image =
-        Image::new(Source::name("image"), Location::default()).with_metadata(metadata.clone());
-    assert_eq!(image.err().ok_or("image alt accepted")?.name, "alt");
-    metadata.remove_attribute("alt")?;
-    let mut image = Image::new(Source::name("image"), Location::default());
-    image.set_alt(Some(Content::default()));
-    image.set_title(Some(Content::default()));
-    let image = image.with_metadata(metadata.clone())?;
-    assert_eq!(image.metadata(), &metadata);
-    assert!(acdc_parser::ast::ImageRef::from(&image).alt().is_some());
-    assert!(acdc_parser::ast::ImageRef::from(&image).title().is_some());
     Ok(())
 }

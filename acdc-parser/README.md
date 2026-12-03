@@ -133,9 +133,8 @@ Token equality compares presence and token order. An empty role on a formatting
 highlight makes it a generic span rather than marked text.
 
 Use `TokenAssignment::default()` for absent prepared roles/options and
-`TokenAssignment::new(Vec::new())` for explicit emptiness. Convert prepared
-vectors with `.into()`. Transfers retain presence; `into_tokens()` returns
-`None` for absence and `Some(Vec::new())` for an empty assignment.
+`TokenAssignment::from(Vec::new())` for explicit emptiness. Convert prepared
+vectors with `.into()`, or collect tokens into one. Copies retain presence.
 
 Missing content is `None`; explicitly empty content is `Some` with no inlines.
 A `None` title is absent; `Some(Content::default())` is present and empty.
@@ -156,8 +155,7 @@ references do not create definitions or bind to a later declaration.
 Native JSON marks a cell owner with `footnote_scope: true` and retains each body
 in its defining occurrence. Named ASG puts canonical bodies in the owning cell's
 `footnotes` array, including an empty array for an owner without definitions.
-Prepared edits can select an owner with `TableCell::set_footnotes()`; changing
-a cell's style does not change ownership. Footnote repair after a tree processor
+Changing a cell's style does not change ownership. Footnote repair after a tree processor
 edit treats each owner separately and can reuse its retained catalog after a
 definition is removed.
 Index terms keep display labels separate from registration-time labels.
@@ -173,30 +171,32 @@ child locations. Use the original source before offering an edit.
 
 The owned tree is in `acdc_parser::edit`. Its `Block` and `InlineNode` enums have
 the same variants as `BlockKind` and `InlineKind`, plus `InlineNode::Extension`
-for retained extension spellings. Each delimited kind, such as `Example` or
-`Listing`, starts with its default delimiter; use `set_delimiter()` for another
-spelling.
+for retained extension spellings. Converters use it to build or adjust the
+blocks and inline content they render. A delimited block built this way, such
+as an `Example` or a `Listing`, has its kind's default delimiter.
 
-Copy only what you need with `Block::from(block_ref)` or a concrete owner's
-`From` conversion. Copies are independent trees but can
-still borrow text from the parse result. Owned text is `Cow<str>`, so an edit can
-also hold text built after parsing, such as
-`Plain::new(format!("Revision {n}"), location)`. Child collections have a slice
-accessor and a `_mut` accessor named for the children, such as `blocks()` and
-`blocks_mut()`, so you can edit one child in place. Inline content works the same
-way: `content_mut()` returns the `Content`, and `inlines_mut()` its nodes. Every
-field has a borrowing getter named for it, such as `title()`, `location()`, or
-`marker()`. For single values, `set_*` assigns, `replace_*` assigns and returns
-the previous value, and `take_*` moves the value out.
-`Content::from(content_ref)` copies selected content; `into_inlines()` transfers
-it without copying.
+Copy only what you need with `Block::from(block_ref)`,
+`InlineNode::from(inline_ref)`, or `Content::from(content_ref)`. Copies are
+independent trees but can still borrow text from the parse result. Owned text
+is `Cow<str>`, so a node can also hold text built after parsing, such as
+`Plain::new(format!("Revision {n}"), location)`. Read an owned node through its
+typed view, such as `ParagraphRef::from(&paragraph)`, so built and parsed nodes
+render the same way.
 
-Owned fields are private. Read them through borrowing getters such as
-`metadata()`, and edit metadata in place with `metadata_mut()`. `BlockMetadata`
-checks attribute names itself, so a control cannot shadow a dedicated field: `set_attribute()` rejects a name such as `title` or `role` and
-leaves the metadata unchanged. A section or delimited block returns a
-`MetadataMut` guard; when it drops, the section's kind and a table's decoration
-follow the new metadata. Only images reserve `alt`, so `Image` keeps a checked
+The owned API covers what the bundled converters need: constructors for the
+nodes they build, `with_*` builders for optional parts, and in-place access
+where they adjust a copy, such as `Section::blocks_mut()`,
+`Paragraph::content_mut()`, or `Table::rows_mut()`. `into_inlines()` moves the
+nodes out of a `Content`. The `acdc_parser::edit` rustdoc lists the rest. Most
+0.11 field writes have no owned replacement; change the parsed document instead.
+
+Owned fields are private. `Block::metadata()` borrows any block's metadata, and
+paragraphs, sections, audio, video, and tables of contents have
+`metadata_mut()`. `BlockMetadata` checks attribute names itself, so a control
+cannot shadow a dedicated field: `set_attribute()` rejects a name such as
+`title` or `role` and leaves the metadata unchanged. `Section::metadata_mut()`
+returns a `MetadataMut` guard; when it drops, the section's kind follows the new
+metadata. Only images reserve `alt`, so `Image` keeps a checked
 `set_metadata()` instead of `metadata_mut()`. Setters accept prepared values:
 they do not parse markup, replay document assignments, encode destinations, or
 fetch resources.
@@ -329,7 +329,7 @@ macros. UI availability still follows the selected mode and `experimental`.
 `kbd:[]` has no keys; `kbd:[ ]` has one empty key. `menu:File[]` has no items;
 `menu:File[ ]` has one empty item, which Asciidoctor omits. Empty and
 whitespace-only button labels both remain empty labels. Caller-built empty
-formulas and UI components also remain valid.
+stem blocks and keyboard shortcuts also remain valid.
 Ordinary attributes can introduce key and menu separators. When `subs=` puts
 macros before attributes, introduced separators stay inside the existing label.
 Explicit attribute profiles keep their parsed content together as one label;
@@ -550,7 +550,7 @@ migration describes the last released API, 0.11.0.
 | `parsed.document().blocks` and other public storage fields | `parsed.document().blocks()` and typed `ast::*Ref` reads; match `BlockKind` / `InlineKind` |
 | Borrowed slices and `Deref` on content/title | `ContentRef::from(&content)`, then `inlines()` |
 | Inline-result backing slices | `parsed.content()` |
-| Struct literals or field writes | Constructors and prepared setters/transfers; use `From` to copy a selected typed read |
+| Struct literals or field writes | Constructors for the nodes converters build, `From` to copy a typed read, and in-place accessors where converters adjust a copy, such as `Section::blocks_mut()`. Change a parsed document with a tree processor, or edit the source and parse it again |
 | Common metadata maps for all values | `attributes()` for one typed inventory; dedicated content retains its semantic owner |
 | Scalar image alt and title/tooltip handling | `InlineImage` for inline images, `Image` for blocks; optional alt/tooltip content stays separate from caption titles |
 | String UI labels | Content values for button labels, keyboard keys, and menu targets/items |
@@ -560,17 +560,14 @@ migration describes the last released API, 0.11.0.
 | `Block::DelimitedBlock` with a `DelimitedBlockType` body | One variant per kind, matching `BlockKind`: `Block::DelimitedExample(Example)`, `Block::DelimitedListing(Listing)`, `Block::DelimitedTable(Table)`, `Block::DelimitedStem(StemBlock)`, and so on |
 | `InlineNode::Macro(InlineMacro::Link(..))` | One variant per kind, matching `InlineKind`: `InlineNode::Link(..)` |
 | `InlineNode::BoldText(..)` and the other formatting variants, including curved quotations | `InlineNode::Formatted(..)`; read `InlineKind::Formatted` and branch on `FormatKind` |
-| The `role` field on formatting spans | `FormattedRef::roles()` tokens, split on spaces, tabs, and line breaks; set it with `edit::Formatted::replace_role()` and clear it with `take_role()` |
-| `Title`, `Subtitle`, `Attribution`, and `CiteTitle` | `Option<edit::Content>`: `None` is absent and `Some(Content::default())` is present but empty. Title setters take and return `Option<Content>`; `with_title()` and the `Section`, `DiscreteHeading`, `Header`, and `TocEntry` constructors take `impl Into<Content>` |
+| The `role` field on formatting spans | `FormattedRef::roles()` tokens, split on spaces, tabs, and line breaks; set it with `edit::Formatted::replace_role()` |
+| `Title`, `Subtitle`, `Attribution`, and `CiteTitle` | `Option<edit::Content>`: `None` is absent and `Some(Content::default())` is present but empty. Title setters take `Option<Content>`; `with_title()` and the `Section` and `TocEntry` constructors take `impl Into<Content>` |
 | `Vec<InlineNode>` content, such as paragraph bodies, link text, span content, list principals, footnote bodies, and index terms | `edit::Content`; parameters take `impl Into<Content>`, so a `Vec<InlineNode>` still converts, and `into_inlines()` returns the nodes |
-| `push_*`, `set_*`, and `take_*` methods for child collections, and `clone_items()` | Slice and `_mut` accessors named for the children, such as `blocks()` / `blocks_mut()`, `items()` / `items_mut()`, and `content()` / `content_mut()` for inline content. `Content::inlines()` / `inlines_mut()` reach the nodes. Footnote content keeps `replace_content()` / `take_content()` because it is optional, and passthrough substitutions use `substitutions()` / `substitutions_mut()` |
-| `clone_metadata()` and `clone_attributes()` | `metadata()` and `attributes()`, which borrow. `Block::metadata()` returns `None` for blocks without metadata |
 | Writes to `BlockMetadata::attributes` | `attributes()` to read; `set_attribute()`, `remove_attribute()`, `set_attributes()`, and `take_attributes()` to change. Names with a dedicated field, such as `title`, `role`, or `style`, return `ReservedAttribute`. Edit a block's metadata in place with `metadata_mut()` |
-| `Author::from_parts()`, and constructors that take optional values, such as `Footnote::reference(id, ..)`, `InlinePassthrough::new(text, substitutions, ..)`, `DescriptionListItem::new(terms, definition, ..)`, `DescriptionListDefinition::new(principal, ..)`, and `Header::new(title, ..)` | Constructors that take only the required values, plus `with_*` builders for the optional parts, such as `Author::new(first, last).with_middle_name(..)` and `Footnote::reference(number, location).with_id(..)`. `Author` derives its initials and derives them again when a name changes |
-| `set_delimiter_locations(open, close)` | `set_open_delimiter_location()` and `set_close_delimiter_location()` |
+| `Author::from_parts()` | No replacement: authors and headers come only from parsing; read them through `AuthorRef` and `HeaderRef`. The remaining constructors take only the required values, with `with_*` builders for optional parts, such as `BlockMetadata::new().with_id(..)` |
 | Building a `Document`, writing its fields, `renumber_sections()`, and `renumber_captions()` | Documents are read-only. Change one with a tree processor, whose `DocumentEditor` repairs footnotes and references, or edit the source and parse it again. Read the catalogs with `DocumentRef::footnotes()`, `toc_entries()`, `references()`, and `reference(id)` |
 | The `Role` and `AttributeName` aliases | `Cow<str>` |
-| `&str` text in owned nodes, such as plain text, IDs, cross-reference targets, roles, markers, and `Source::Name` | `Cow<str>`; constructors and setters take `impl Into<Cow<str>>`, so a `&str` or `String` converts. Replaced text is returned as `Cow<str>`. Optional text has `replace_*` / `take_*` pairs, such as `replace_role()` / `take_role()`. Reads still return `&str`. Use `Source::name(..)` for a name source and `BlockMetadata::replace_style()` for a style |
+| `&str` text in owned nodes, such as plain text, IDs, cross-reference targets, roles, markers, and `Source::Name` | `Cow<str>`; constructors and setters take `impl Into<Cow<str>>`, so a `&str` or `String` converts. Replaced text is returned as `Cow<str>`. Optional text has `replace_*` / `take_*` pairs, such as `Mailto::replace_subject()` / `take_subject()`. Reads still return `&str`. Use `Source::name(..)` for a name source and `BlockMetadata::replace_style()` for a style |
 | `Table` (rows only) and `StemContent` | The `Table` and `StemBlock` blocks, which also hold metadata, title and delimiter |
 | Feature-controlled language behavior | `CompatibilityMode`; remove `pre-spec-subs` and `setext` from dependency feature lists |
 
@@ -647,8 +644,8 @@ The default safe mode remains Secure, as in 0.11.0.
 
 Read an admonition's source form with `AdmonitionRef::form()`. It distinguishes
 paragraphs, indented paragraphs, and the actual opening delimiter. Library-built
-compound admonitions start with `AdmonitionForm::Unspecified`; use `with_form`
-when the source form is known. Prepared copies and body edits retain it.
+compound admonitions report `AdmonitionForm::Unspecified`, and copies retain
+the form.
 
 Native JSON is a separate migration from the Rust layout:
 

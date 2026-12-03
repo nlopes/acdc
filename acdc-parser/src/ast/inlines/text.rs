@@ -1,12 +1,8 @@
 use crate::{
-    InlinePassthrough, LineBreak, PassthroughKind, Plain, Raw, StandaloneCurvedApostrophe,
-    Substitution, Verbatim, ast::TextPartRef,
+    InlinePassthrough, PassthroughKind, Plain, Raw, Substitution, Verbatim, ast::TextPartRef,
 };
 
-use super::{
-    InlinePassthroughRef, LineBreakRef, PlainRef, RawRef, StandaloneCurvedApostropheRef, SymbolRef,
-    VerbatimRef,
-};
+use super::{InlinePassthroughRef, PlainRef, RawRef, SymbolRef, VerbatimRef};
 
 impl<'doc> PlainRef<'doc> {
     /// The parsed text, without rendering or reconstructing source escapes.
@@ -124,18 +120,6 @@ impl<'doc> From<&'doc InlinePassthrough<'doc>> for InlinePassthroughRef<'doc> {
     }
 }
 
-impl<'doc> From<&'doc LineBreak> for LineBreakRef<'doc> {
-    fn from(owner: &'doc LineBreak) -> Self {
-        Self::new(owner)
-    }
-}
-
-impl<'doc> From<&'doc StandaloneCurvedApostrophe> for StandaloneCurvedApostropheRef<'doc> {
-    fn from(owner: &'doc StandaloneCurvedApostrophe) -> Self {
-        Self::new(owner)
-    }
-}
-
 impl SymbolRef<'_> {
     /// The resolved typographic meaning.
     #[must_use]
@@ -150,71 +134,10 @@ impl SymbolRef<'_> {
     }
 }
 
-impl<'doc> From<&'doc crate::Symbol> for SymbolRef<'doc> {
-    fn from(owner: &'doc crate::Symbol) -> Self {
-        Self::new(owner)
-    }
-}
-
 impl<'doc> super::CharacterReferenceRef<'doc> {
     /// The identified name or numeric value.
     #[must_use]
     pub fn kind(self) -> crate::CharacterReferenceKind<'doc> {
         self.node.kind()
-    }
-}
-
-impl<'doc> From<&'doc crate::CharacterReference<'doc>> for super::CharacterReferenceRef<'doc> {
-    fn from(owner: &'doc crate::CharacterReference<'doc>) -> Self {
-        Self::new(owner)
-    }
-}
-
-/// Copy the selected atom, retaining its prepared value and source span.
-impl<'doc> From<PlainRef<'doc>> for Plain<'doc> {
-    fn from(value: PlainRef<'doc>) -> Self {
-        value.node.clone()
-    }
-}
-
-/// Copy the selected atom, retaining its prepared value and source span.
-impl<'doc> From<VerbatimRef<'doc>> for Verbatim<'doc> {
-    fn from(value: VerbatimRef<'doc>) -> Self {
-        value.node.clone()
-    }
-}
-
-/// Copy the selected atom, retaining its prepared value and source span.
-impl<'doc> From<SymbolRef<'doc>> for crate::Symbol {
-    fn from(value: SymbolRef<'doc>) -> Self {
-        value.node.clone()
-    }
-}
-
-/// Copy the selected atom, retaining its prepared value and source span.
-impl<'doc> From<super::CharacterReferenceRef<'doc>> for crate::CharacterReference<'doc> {
-    fn from(value: super::CharacterReferenceRef<'doc>) -> Self {
-        value.node.clone()
-    }
-}
-
-/// Copy the selected atom, retaining its prepared value and source span.
-impl<'doc> From<LineBreakRef<'doc>> for LineBreak {
-    fn from(value: LineBreakRef<'doc>) -> Self {
-        value.node.clone()
-    }
-}
-
-/// Copy the selected atom, retaining its prepared value and source span.
-impl<'doc> From<StandaloneCurvedApostropheRef<'doc>> for StandaloneCurvedApostrophe {
-    fn from(value: StandaloneCurvedApostropheRef<'doc>) -> Self {
-        value.node.clone()
-    }
-}
-
-/// Copy the selected passthrough, retaining its requested interpretation and source span.
-impl<'doc> From<InlinePassthroughRef<'doc>> for InlinePassthrough<'doc> {
-    fn from(value: InlinePassthroughRef<'doc>) -> Self {
-        value.node.clone()
     }
 }

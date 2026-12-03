@@ -191,6 +191,7 @@ fn borrowed_label<'a>(value: Option<&Cow<'a, str>>) -> Cow<'a, str> {
     value.cloned().unwrap_or(Cow::Borrowed(""))
 }
 
+#[cfg(test)]
 fn owned_label(value: Option<&Cow<'_, str>>) -> Cow<'static, str> {
     value.map_or(Cow::Borrowed(""), |value| Cow::Owned(value.to_string()))
 }
@@ -199,7 +200,7 @@ impl<'a> Caption<'a> {
     /// Resolve caption behavior from the block's own attributes and the document attributes in
     /// effect at the block's source position. Sets no ordinal.
     #[must_use]
-    pub fn resolve(
+    pub(crate) fn resolve(
         metadata: &BlockMetadata<'a>,
         attributes: &DocumentAttributes<'a>,
         kind: CaptionKind,
@@ -246,8 +247,9 @@ impl Caption<'static> {
     /// [`Caption::resolve`] for metadata and attributes whose lifetimes are unrelated, as a
     /// converter's are: its stored attributes are independent of the borrowed document. Owns its
     /// strings, and sets no ordinal.
+    #[cfg(test)]
     #[must_use]
-    pub fn resolve_owned(
+    pub(crate) fn resolve_owned(
         metadata: &BlockMetadata<'_>,
         attributes: &DocumentAttributes<'_>,
         kind: CaptionKind,

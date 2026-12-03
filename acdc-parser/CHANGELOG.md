@@ -26,8 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Role and option metadata uses `TokenAssignment`. Convert vectors with
   `.into()`. `TokensRef::is_present()` tells absent from explicitly empty.
 - `ElementIdRef::location()` returns `None` for generated section IDs.
-- Read an admonition's source form with `AdmonitionRef::form()`. Library-built
-  compound admonitions need `with_form` to set a known form.
+- Read an admonition's source form with `AdmonitionRef::form()`. `with_form` is
+  removed; library-built compound admonitions report
+  `AdmonitionForm::Unspecified`.
 - Image alt text, tooltips, UI labels, credits, custom captions and reference
   labels are now parsed inline content. Use `InlineImage` for inline images and
   `Image` for block images.
@@ -56,32 +57,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Owned text is `Cow<str>`, so an owned node can hold text built after
   parsing, such as `format!` output. Constructors and setters take
   `impl Into<Cow<str>>`. Optional text has `replace_*` and `take_*` pairs,
-  such as `replace_role()` and `take_role()`. Build a name source with
-  `Source::name()`, and change a block style with
+  such as `Mailto::replace_subject()` and `take_subject()`. Build a name
+  source with `Source::name()`, and change a block style with
   `BlockMetadata::replace_style()`. The reference catalog uses `Cow<str>` keys.
-- Edit child collections in place through accessors named for the children,
-  such as `blocks()` and `blocks_mut()`, `items_mut()` or `rows_mut()`. They
-  replace the `push_*`, `set_*` and `take_*` methods. Inline content works the
-  same way through `content_mut()` and `Content::inlines_mut()`, and
-  passthrough substitutions through `substitutions_mut()`.
-- Every owned field has a borrowing getter named for it, such as `title()`,
-  `location()`, `metadata()` or `attributes()`. They replace
-  `clone_metadata()` and `clone_attributes()`. A `set_*` method returns
-  nothing, a `replace_*` method returns the previous value, and a `take_*`
-  method moves the value out.
-- Edit metadata in place with `metadata_mut()`. `BlockMetadata` checks
-  attribute names itself: `set_attribute()`, `remove_attribute()` and
-  `set_attributes()` reject a name that has a dedicated field, such as `title`
-  or `role`, so block `with_metadata()` builders no longer fail. Sections and
-  delimited blocks return a `MetadataMut` guard, which updates the section
-  kind and table decoration when dropped. `Image` keeps a checked
+- Owned node fields are private, and the owned API covers what converters
+  need: constructors for the nodes they build, `with_*` builders for optional
+  parts, `From` copies of typed reads, such as `Block::from(block_ref)`, and
+  in-place access where they adjust a copy, such as `Section::blocks_mut()` or
+  `Paragraph::content_mut()`. Read an owned node through its typed view, such
+  as `ParagraphRef::from(&paragraph)`. Most field writes have no replacement:
+  change a parsed document with a tree processor instead.
+- `BlockMetadata` checks attribute names itself: `set_attribute()`,
+  `remove_attribute()` and `set_attributes()` reject a name that has a
+  dedicated field, such as `title` or `role`, so block `with_metadata()`
+  builders no longer fail. Paragraphs, sections, audio, video and tables of
+  contents have `metadata_mut()`; a section's returns a `MetadataMut` guard
+  that updates the section kind when dropped. `Image` keeps a checked
   `set_metadata()`, because only images reserve `alt`.
-- Constructors take only the required values. Add optional parts with `with_*`
-  builders, such as `Author::new(first, last).with_middle_name(..)`,
-  `Footnote::reference(number, location).with_id(..)` and
-  `Header::new(location).with_title(..)`. `Author` derives its initials from
-  the names and derives them again when a name changes. Set the delimiter spans
-  with `set_open_delimiter_location()` and `set_close_delimiter_location()`.
+- `Author::from_parts()` is removed: authors come only from parsing. Read them
+  with `AuthorRef`.
 - Documents are read-only. You can no longer build a `Document` or edit a
   parsed one, and `renumber_sections()` and `renumber_captions()` are removed.
   To change a document after parsing, register a tree processor: its

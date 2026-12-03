@@ -9,19 +9,13 @@ use std::borrow::Cow;
 ///
 /// ```compile_fail,E0616
 /// use acdc_parser::{Location, edit::{Link, Source}};
-/// let mut link = Link::new(Source::Name("target"), Location::default());
+/// let mut link = Link::new(Source::Name("target".into()), Location::default());
 /// link.text = Vec::new();
-/// ```
-///
-/// ```compile_fail,E0624
-/// use acdc_parser::{Location, edit::{Link, Source}};
-/// let link = Link::new(Source::Name("target"), Location::default());
-/// let _ = link.attributes();
 /// ```
 ///
 /// ```compile_fail,E0599
 /// use acdc_parser::{Location, edit::{Link, Source}};
-/// let mut link = Link::new(Source::Name("target"), Location::default());
+/// let mut link = Link::new(Source::Name("target".into()), Location::default());
 /// link.options_mut().push("first");
 /// ```
 #[derive(Clone, Debug, PartialEq)]
@@ -59,21 +53,9 @@ impl<'a> Link<'a> {
         self
     }
 
-    /// Set scalar attributes without shadowing dedicated metadata.
-    ///
-    /// # Errors
-    /// Rejects the dedicated names listed by [`Self::set_attribute`].
-    pub fn with_attributes(
-        mut self,
-        attributes: ElementAttributes<'a>,
-    ) -> Result<Self, ReservedAttribute> {
-        self.set_attributes(attributes)?;
-        Ok(self)
-    }
-
     /// Whether fallback display text omits the target's URI scheme.
     #[must_use]
-    pub fn hides_uri_scheme(&self) -> bool {
+    pub(crate) fn hides_uri_scheme(&self) -> bool {
         self.hide_uri_scheme
     }
 }
@@ -95,7 +77,7 @@ pub struct UrlMacro<'a> {
 impl UrlMacro<'_> {
     /// Whether fallback display text omits the target's URI scheme.
     #[must_use]
-    pub fn hides_uri_scheme(&self) -> bool {
+    pub(crate) fn hides_uri_scheme(&self) -> bool {
         self.hide_uri_scheme
     }
 }
@@ -104,7 +86,7 @@ impl UrlMacro<'_> {
 ///
 /// ```compile_fail,E0616
 /// use acdc_parser::{Location, edit::{Mailto, Source}};
-/// let mut mail = Mailto::new(Source::Name("reader@example.org"), Location::default());
+/// let mut mail = Mailto::new(Source::Name("reader@example.org".into()), Location::default());
 /// mail.subject = Some("Subject");
 /// ```
 #[derive(Clone, Debug, PartialEq)]
@@ -121,22 +103,6 @@ pub struct Mailto<'a> {
     pub(crate) metadata: InlineMetadata<'a>,
     pub(crate) macro_attributes: MacroAttributes<'a>,
     pub(crate) location: Location,
-}
-
-impl<'a> UrlMacro<'a> {
-    /// Construct a URL macro with automatic display text.
-    #[must_use]
-    pub fn new(target: Source<'a>, location: Location) -> Self {
-        Self {
-            text: Vec::new().into(),
-            tooltip: None,
-            target,
-            location,
-            metadata: InlineMetadata::default(),
-            macro_attributes: MacroAttributes::default(),
-            hide_uri_scheme: false,
-        }
-    }
 }
 
 impl<'a> Mailto<'a> {
@@ -156,170 +122,79 @@ impl<'a> Mailto<'a> {
     }
 }
 
+/// Implement the controls every hyperlink owner shares, followed by the
+/// owner's own `{ ... }` methods.
 macro_rules! hyperlink_controls {
-    ($($owner:ident),+ $(,)?) => { $(
-        impl<'a> $owner<'a> {
-            /// Scalar controls and accepted extensions, excluding identity, roles, options, and tooltip.
-            #[must_use]
-            pub fn attributes(&self) -> &ElementAttributes<'a> {
-                &self.macro_attributes.attributes
-            }
-
-            /// Set a scalar control or extension attribute.
-            ///
-            /// # Errors
-            /// Rejects `title`, `id`, `role`/`roles`, and `opts`/`options`.
-            /// Use prepared tooltip, metadata, or option edits instead.
-            pub fn set_attribute(&mut self, name: Cow<'a, str>, value: AttributeValue<'a>) -> Result<(), ReservedAttribute> {
-                self.macro_attributes.set(name, value, &["title"])
-            }
-
-            /// Remove a scalar control or extension attribute.
-            ///
-            /// # Errors
-            /// Rejects the dedicated names listed by [`Self::set_attribute`].
-            pub fn remove_attribute(&mut self, name: &str) -> Result<Option<AttributeValue<'a>>, ReservedAttribute> {
-                self.macro_attributes.remove(name, &["title"])
-            }
-
-            /// Option tokens in their retained order.
-            #[must_use]
-            pub fn options(&self) -> &crate::TokenAssignment<'a> {
-                &self.macro_attributes.options
-            }
-
-            /// The label. An empty label selects automatic display text.
-            #[must_use]
-            pub fn text(&self) -> &Content<'a> {
-                &self.text
-            }
-
-            /// Edit the label in place without parsing or updating registrations.
-            pub fn text_mut(&mut self) -> &mut Content<'a> {
-                &mut self.text
-            }
-
-            /// Replace scalar controls after validating the complete map.
-            ///
-            /// # Errors
-            /// Rejects dedicated content, identity, role and option names, including aliases.
-            /// On error, this node stays unchanged.
-            pub fn set_attributes(&mut self, attributes: ElementAttributes<'a>) -> Result<(), ReservedAttribute> {
-                self.macro_attributes.replace(attributes, &["title"])
-            }
-
-            /// Transfer scalar controls, leaving none.
-            #[must_use]
-            pub fn take_attributes(&mut self) -> ElementAttributes<'a> {
-                std::mem::take(&mut self.macro_attributes.attributes)
-            }
-
-            /// Replace prepared options, retaining presence, order and source lifetimes.
-            /// An empty vector is an explicit assignment; the default value is absent.
-            pub fn replace_options(&mut self, options: impl Into<crate::TokenAssignment<'a>>) -> crate::TokenAssignment<'a> {
-                std::mem::replace(&mut self.macro_attributes.options, options.into())
-            }
-
-            /// Transfer the option assignment, leaving it absent.
-            pub fn take_options(&mut self) -> crate::TokenAssignment<'a> {
-                std::mem::take(&mut self.macro_attributes.options)
-            }
-
-            /// Append a prepared option name without interpreting or splitting it.
-            pub fn push_option(&mut self, option: impl Into<Cow<'a, str>>) {
-                let option = option.into();
-                self.macro_attributes.options.push(option);
-            }
-
-            /// The metadata, without the title or content.
-            #[must_use]
-            pub fn metadata(&self) -> &InlineMetadata<'a> {
-                &self.metadata
-            }
-
-            /// Edit identity and roles in place without registering them in a document.
-            pub fn metadata_mut(&mut self) -> &mut InlineMetadata<'a> {
-                &mut self.metadata
-            }
-
-            /// Hover content, if set.
-            #[must_use]
-            pub fn tooltip(&self) -> Option<&Content<'a>> {
-                self.tooltip.as_ref()
-            }
-
-            /// The link target.
-            #[must_use]
-            pub fn target(&self) -> &Source<'a> {
-                &self.target
-            }
-
-            /// The source span.
-            #[must_use]
-            pub fn location(&self) -> &Location {
-                &self.location
-            }
-
-            /// Set prepared hover content, retaining absent versus explicitly empty values.
-            pub fn set_tooltip(&mut self, tooltip: Option<Content<'a>>) {
-                self.tooltip = tooltip;
-            }
-
-            /// Transfer hover content, leaving it absent.
-            #[must_use]
-            pub fn take_tooltip(&mut self) -> Option<Content<'a>> {
-                self.tooltip.take()
-            }
-
-            /// Replace the prepared target without resolving paths, fetching or registration.
-            pub fn replace_target(&mut self, source: Source<'a>) -> Source<'a> {
-                std::mem::replace(&mut self.target, source)
-            }
-
-            /// Replace the node span, keeping the separate ID and content locations.
-            pub fn set_location(&mut self, location: Location) {
-                self.location = location;
-            }
-
-            pub(in crate::model) fn metadata_view(&self) -> InlineMetadataView<'_, 'a> {
-                InlineMetadataView {
-                    attributes: &self.macro_attributes.attributes,
-                    roles: &self.metadata.roles, options: &self.macro_attributes.options, id: &self.metadata.id,
+    ($($owner:ident { $($methods:tt)* })+) => {
+        $(
+            impl<'a> $owner<'a> {
+                /// Edit the label in place without parsing or updating registrations.
+                pub fn text_mut(&mut self) -> &mut Content<'a> {
+                    &mut self.text
                 }
+
+                /// Scalar controls and accepted extensions, excluding identity, roles,
+                /// options, and tooltip.
+                #[must_use]
+                pub(crate) fn attributes(&self) -> &ElementAttributes<'a> {
+                    &self.macro_attributes.attributes
+                }
+
+                /// Option tokens in their retained order.
+                #[must_use]
+                pub(crate) fn options(&self) -> &crate::TokenAssignment<'a> {
+                    &self.macro_attributes.options
+                }
+
+                pub(in crate::model) fn metadata_view(&self) -> InlineMetadataView<'_, 'a> {
+                    InlineMetadataView {
+                        attributes: &self.macro_attributes.attributes,
+                        roles: &self.metadata.roles,
+                        options: &self.macro_attributes.options,
+                        id: &self.metadata.id,
+                    }
+                }
+
+                $($methods)*
             }
+        )+
+    };
+}
+
+hyperlink_controls! {
+    Link {
+        /// Set a scalar control or extension attribute.
+        ///
+        /// # Errors
+        /// Rejects `title`, `id`, `role`/`roles`, and `opts`/`options`.
+        /// Use prepared tooltip, metadata, or option edits instead.
+        pub fn set_attribute(
+            &mut self,
+            name: Cow<'a, str>,
+            value: AttributeValue<'a>,
+        ) -> Result<(), ReservedAttribute> {
+            self.macro_attributes.set(name, value, &["title"])
         }
-    )+ };
-}
 
-hyperlink_controls!(Link, UrlMacro, Mailto);
+        /// Replace prepared options, retaining presence, order and source lifetimes.
+        /// An empty vector is an explicit assignment; the default value is absent.
+        pub fn replace_options(
+            &mut self,
+            options: impl Into<crate::TokenAssignment<'a>>,
+        ) -> crate::TokenAssignment<'a> {
+            std::mem::replace(&mut self.macro_attributes.options, options.into())
+        }
 
-impl Link<'_> {
-    /// Set whether automatic display text omits the URI scheme.
-    pub fn set_hide_uri_scheme(&mut self, hide: bool) {
-        self.hide_uri_scheme = hide;
+        /// Edit identity and roles in place without registering them in a document.
+        pub fn metadata_mut(&mut self) -> &mut InlineMetadata<'a> {
+            &mut self.metadata
+        }
     }
-}
-
-impl UrlMacro<'_> {
-    /// Set whether automatic display text omits the URI scheme.
-    pub fn set_hide_uri_scheme(&mut self, hide: bool) {
-        self.hide_uri_scheme = hide;
-    }
+    UrlMacro {}
+    Mailto {}
 }
 
 impl<'a> Mailto<'a> {
-    /// The message subject, if any.
-    #[must_use]
-    pub fn subject(&self) -> Option<&str> {
-        self.subject.as_deref()
-    }
-
-    /// The message body, if any.
-    #[must_use]
-    pub fn body(&self) -> Option<&str> {
-        self.body.as_deref()
-    }
-
     /// Set the subject without URI encoding or changing named controls,
     /// returning the previous value like [`Option::replace`].
     pub fn replace_subject(&mut self, subject: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {

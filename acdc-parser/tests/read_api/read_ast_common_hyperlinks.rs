@@ -2,9 +2,9 @@ use acdc_parser::{
     CompatibilityMode, FormatKind, Location, Options, SafeMode,
     ast::{
         AutolinkRef, BlockKind, ElementIdRef, HyperlinkRef, InlineKind, InlineRef, LinkRef,
-        MailtoRef, UrlMacroRef,
+        MailtoRef,
     },
-    edit::{InlineNode, Link, Mailto, Source, UrlMacro},
+    edit::{InlineNode, Link, Mailto, Source},
     parse, parse_file, parse_inline,
 };
 
@@ -175,11 +175,15 @@ fn display_policy_is_captured_per_occurrence_without_changing_the_target(
 #[test]
 fn typed_owner_conversions_and_xref_exclusion_keep_distinct_contracts() -> Result<(), Error> {
     let link = Link::new(Source::name("guide"), Location::default());
-    let url = UrlMacro::new(Source::name("target"), Location::default());
     let mail = Mailto::new(Source::name("team"), Location::default());
+    let parsed = parse_inline("https://example.org[]", &Options::default())?;
+    let Some(InlineKind::UrlMacro(url)) = parsed.content().inlines().next().map(InlineRef::kind)
+    else {
+        return Err("URL macro".into());
+    };
     for link in [
         HyperlinkRef::from(LinkRef::from(&link)),
-        HyperlinkRef::from(UrlMacroRef::from(&url)),
+        HyperlinkRef::from(url),
         HyperlinkRef::from(MailtoRef::from(&mail)),
     ] {
         assert!(link.text().is_empty());

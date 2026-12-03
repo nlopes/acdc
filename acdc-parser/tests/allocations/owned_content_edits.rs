@@ -53,16 +53,6 @@ fn selected_copies_preserve_inline_content_identity_and_locations(
     Ok(())
 }
 
-fn empty_content_copies_remain_present_titles() {
-    let empty = Content::default();
-    let content = ContentRef::from(&empty);
-    let copy = Content::from(content);
-    assert!(copy.is_empty());
-    assert_eq!(copy.len(), 0);
-    let title = Some(Content::from(content));
-    assert!(title.as_ref().is_some_and(Content::is_empty));
-}
-
 fn optional_title_copies_keep_absence_separate_from_empty() {
     for title in [None, Some(Content::default())] {
         let copied = title.as_ref().map(ContentRef::from).map(Content::from);
@@ -110,22 +100,26 @@ fn consuming_transfers_move_the_existing_node_allocation() {
     assert_eq!(stats.deallocations, 0);
 }
 
-fn typed_content_reads_do_not_allocate() {
-    let content = Content::new(vec![text("content")]);
-    let title = Content::new(vec![text("title")]);
+fn typed_content_reads_do_not_allocate() -> Result<(), Error> {
+    let parsed = parse(".title\ncontent\n", &Options::default())?;
+    let block = parsed.document().blocks().next().ok_or("block")?;
+    let BlockKind::Paragraph(paragraph) = block.kind() else {
+        return Err("paragraph".into());
+    };
+    let content = paragraph.content();
+    let title = block.title().ok_or("title")?;
     let region = Region::new(ALLOCATOR);
     for _ in 0..32 {
-        black_box(ContentRef::from(&content).inlines().count());
-        black_box(ContentRef::from(&title).inlines().count());
+        black_box(content.inlines().count());
+        black_box(title.inlines().count());
         black_box(content.is_empty());
-        black_box(content.len());
         black_box(title.is_empty());
-        black_box(title.len());
     }
     let stats = region.change();
     assert_eq!(stats.allocations, 0);
     assert_eq!(stats.reallocations, 0);
     assert_eq!(stats.deallocations, 0);
+    Ok(())
 }
 
 fn cost<T>(copy: impl FnOnce() -> T) -> (usize, usize) {
@@ -168,7 +162,7 @@ fn copying_empty_content_and_titles_does_not_allocate() {
 
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     trials! {
-        tests: [empty_content_copies_remain_present_titles, optional_title_copies_keep_absence_separate_from_empty, consuming_transfers_outlive_the_previous_content_owner, consuming_transfers_move_the_existing_node_allocation, typed_content_reads_do_not_allocate, selected_content_copy_cost_ignores_unrelated_blocks, copying_empty_content_and_titles_does_not_allocate],
+        tests: [optional_title_copies_keep_absence_separate_from_empty, consuming_transfers_outlive_the_previous_content_owner, consuming_transfers_move_the_existing_node_allocation, typed_content_reads_do_not_allocate, selected_content_copy_cost_ignores_unrelated_blocks, copying_empty_content_and_titles_does_not_allocate],
         modes: [selected_copies_preserve_inline_content_identity_and_locations],
     }
 }

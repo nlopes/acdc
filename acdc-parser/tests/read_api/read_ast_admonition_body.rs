@@ -1,9 +1,8 @@
 //! Simple admonition bodies expose their original paragraph without changing the tree.
 
 use acdc_parser::{
-    AdmonitionVariant, CompatibilityMode, Location, Options,
-    ast::{AdmonitionRef, BlockKind, ContentRef},
-    edit::{Admonition, Block, BlockMetadata, Content, Paragraph},
+    CompatibilityMode, Options,
+    ast::{BlockKind, ContentRef},
     parse,
 };
 
@@ -52,50 +51,46 @@ fn simple_admonitions_keep_paragraph_attributes_content_and_locations(
     Ok(())
 }
 
-#[test]
-fn constructed_admonitions_require_an_explicit_paragraph_form() -> Result<(), Error> {
-    let metadata = BlockMetadata::new()
-        .with_roles(vec!["alert"])
-        .with_options(vec!["unbreakable"]);
-    let paragraph = Paragraph::new(Vec::new(), Location::default())
-        .with_metadata(metadata.clone())
-        .with_title(Content::new(Vec::new()));
-    let admonition = Admonition::from_paragraph(
-        AdmonitionVariant::Tip,
-        paragraph.clone(),
-        Location::default(),
-    );
-    let selected = AdmonitionRef::from(&admonition)
+#[rstest::rstest]
+fn only_paragraph_admonitions_expose_a_simple_paragraph(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let options = Options::builder().with_compatibility_mode(mode).build()?;
+    let parsed = parse("[role=alert,title=\"\"]\nTIP: Text.", &options)?;
+    let BlockKind::Admonition(admonition) = parsed
+        .document()
+        .blocks()
+        .next()
+        .ok_or("admonition")?
+        .kind()
+    else {
+        return Err("expected admonition".into());
+    };
+    let selected = admonition
         .simple_paragraph()
-        .ok_or("constructed simple paragraph")?;
-    assert!(selected.content().is_empty());
+        .ok_or("paragraph simple paragraph")?;
     assert!(selected.title().is_none());
-    assert!(
-        AdmonitionRef::from(&admonition)
-            .title()
-            .is_some_and(ContentRef::is_empty)
-    );
-    assert!(AdmonitionRef::from(&admonition).roles().contains("alert"));
+    assert!(admonition.title().is_some_and(ContentRef::is_empty));
+    assert!(admonition.roles().contains("alert"));
+    assert!(selected.roles().is_empty());
 
-    for blocks in [
-        Vec::new(),
-        vec![
-            Block::Paragraph(paragraph.clone()),
-            Block::Paragraph(paragraph),
-        ],
-        vec![Block::Admonition(Admonition::new(
-            AdmonitionVariant::Note,
-            Vec::new(),
-            Location::default(),
-        ))],
-        vec![Block::Paragraph(Paragraph::new(
-            Vec::new(),
-            Location::default(),
-        ))],
+    for source in [
+        "[TIP]\n====\n====",
+        "[TIP]\n====\nOne.\n\nTwo.\n====",
+        "[TIP]\n====\nNOTE: Inner.\n====",
+        "[TIP]\n====\nOne.\n====",
     ] {
-        let owner = Admonition::new(AdmonitionVariant::Tip, blocks, Location::default())
-            .with_metadata(metadata.clone());
-        assert!(AdmonitionRef::from(&owner).simple_paragraph().is_none());
+        let parsed = parse(source, &options)?;
+        let BlockKind::Admonition(owner) = parsed
+            .document()
+            .blocks()
+            .next()
+            .ok_or("admonition")?
+            .kind()
+        else {
+            return Err(format!("expected admonition: {source:?}").into());
+        };
+        assert!(owner.simple_paragraph().is_none(), "{source:?}");
     }
     Ok(())
 }

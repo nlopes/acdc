@@ -7,9 +7,9 @@ use super::InlineNode;
 /// The counterpart of [`crate::ast::ContentRef`]. Optional content uses
 /// `Option<Content>`: `None` is absent, while an empty `Some` remains present.
 /// Constructors and setters accept `impl Into<Content>`, so a `Vec<InlineNode>`
-/// converts directly. Read the nodes with [`Self::inlines`] and edit them in
-/// place with [`Self::inlines_mut`]. Use [`Self::into_inlines`] to transfer
-/// prepared nodes, or `Content::from(content_ref)` to copy selected content.
+/// converts directly. Read the nodes with [`Self::inlines`]. Use
+/// [`Self::into_inlines`] to transfer prepared nodes, or
+/// `Content::from(content_ref)` to copy selected content.
 ///
 /// ```
 /// use acdc_parser::{Options, ast::ContentRef, parse_inline, edit::Content};
@@ -56,13 +56,13 @@ impl<'a> Content<'a> {
 
     /// Whether this content contains no inline nodes.
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
     /// Number of direct inline nodes.
     #[must_use]
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         self.0.len()
     }
 
@@ -73,7 +73,7 @@ impl<'a> Content<'a> {
     }
 
     /// Edit the direct inline nodes in place.
-    pub fn inlines_mut(&mut self) -> &mut Vec<InlineNode<'a>> {
+    pub(crate) fn inlines_mut(&mut self) -> &mut Vec<InlineNode<'a>> {
         &mut self.0
     }
 

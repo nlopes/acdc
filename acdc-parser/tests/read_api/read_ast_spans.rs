@@ -280,7 +280,7 @@ fn included_and_table_cell_spans_keep_original_source_context(
 }
 
 #[test]
-fn constructed_spans_keep_empty_identity_and_semantic_token_equality() -> Result<(), Error> {
+fn constructed_spans_keep_semantic_token_equality() {
     let mut bold = {
         let mut span = Formatted::new(
             FormatKind::Bold,
@@ -289,16 +289,12 @@ fn constructed_spans_keep_empty_identity_and_semantic_token_equality() -> Result
             Location::default(),
         );
         span.replace_role("one\ttwo\u{2003}one");
-        span.set_id(Some(acdc_parser::edit::ElementId::new(
-            "",
-            Location::default(),
-        )));
         span
     };
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     paragraph.metadata_mut().roles = vec!["one", "two\u{2003}one"].into();
     let span = FormattedRef::from(&bold);
-    assert_eq!(span.id().ok_or("empty id")?.as_str(), "");
+    assert!(span.id().is_none());
     assert!(span.content().is_empty());
     assert_eq!(span.roles(), ParagraphRef::from(&paragraph).roles());
     assert_eq!(
@@ -319,15 +315,4 @@ fn constructed_spans_keep_empty_identity_and_semantic_token_equality() -> Result
     assert!(FormattedRef::from(&highlight).is_marked());
     highlight.replace_role("");
     assert!(!FormattedRef::from(&highlight).is_marked());
-    highlight.take_role();
-    highlight.set_id(Some(acdc_parser::edit::ElementId::new(
-        "",
-        Location::default(),
-    )));
-    assert!(!FormattedRef::from(&highlight).is_marked());
-    assert_eq!(
-        FormattedRef::from(&highlight).attributes().get("id"),
-        Some(AttributeValueRef::Text(""))
-    );
-    Ok(())
 }

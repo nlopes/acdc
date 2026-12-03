@@ -1,11 +1,6 @@
-use std::{hint::black_box, num::NonZeroU32, ptr};
+use std::hint::black_box;
 
-use acdc_parser::{
-    CaptionKind, CompatibilityMode, Options,
-    ast::{CaptionRef, ReferenceTargetRef},
-    edit::{Caption, Content, ReferenceTarget},
-    parse,
-};
+use acdc_parser::{CaptionKind, CompatibilityMode, Options, ast::CaptionRef, parse};
 use stats_alloc::Region;
 
 use super::ALLOCATOR;
@@ -59,57 +54,6 @@ fn highest_caption_numbers_use_stored_tree_values_without_allocating(
     Ok(())
 }
 
-fn constructed_caption_states_do_not_gain_content_or_ordinals() -> Result<(), Error> {
-    let parsed = parse(SOURCE, &Options::default())?;
-    let mut reference = ReferenceTarget::from(
-        parsed
-            .document()
-            .references()
-            .get("figure")
-            .ok_or("figure")?,
-    );
-    reference.set_caption(None);
-    assert!(ReferenceTargetRef::from(&reference).caption().is_none());
-    reference.set_caption(Some(Caption::Custom("".into())));
-    assert_eq!(
-        ReferenceTargetRef::from(&reference).caption(),
-        Some(CaptionRef::Custom(""))
-    );
-    reference.set_caption(Some(Caption::CustomContent(Content::default())));
-    assert!(
-        matches!(ReferenceTargetRef::from(&reference).caption(), Some(CaptionRef::CustomContent(content)) if content.is_empty())
-    );
-    reference.set_caption(Some(Caption::Unnumbered));
-    assert_eq!(
-        ReferenceTargetRef::from(&reference).caption(),
-        Some(CaptionRef::Unnumbered)
-    );
-    for number in [None, NonZeroU32::new(7)] {
-        let caption = Caption::Numbered {
-            kind: CaptionKind::Figure,
-            label: "".into(),
-            number,
-        };
-        assert_eq!(
-            CaptionRef::from(&caption),
-            CaptionRef::Numbered {
-                kind: CaptionKind::Figure,
-                label: "",
-                number
-            }
-        );
-    }
-    let custom = Caption::Custom(String::from("Owned prefix. ").into());
-    let CaptionRef::Custom(label) = CaptionRef::from(&custom) else {
-        return Err("scalar custom caption".into());
-    };
-    let Caption::Custom(original) = &custom else {
-        return Err("owner custom caption".into());
-    };
-    assert!(ptr::eq(label, original.as_ref()));
-    Ok(())
-}
-
 fn caption_reads_are_shared_and_allocate_nothing() -> Result<(), Error> {
     fn shared<T: Copy + Send + Sync>() {}
     shared::<CaptionRef<'_>>();
@@ -142,7 +86,7 @@ fn caption_reads_are_shared_and_allocate_nothing() -> Result<(), Error> {
 
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     trials! {
-        tests: [constructed_caption_states_do_not_gain_content_or_ordinals, caption_reads_are_shared_and_allocate_nothing],
+        tests: [caption_reads_are_shared_and_allocate_nothing],
         modes: [highest_caption_numbers_use_stored_tree_values_without_allocating],
     }
 }

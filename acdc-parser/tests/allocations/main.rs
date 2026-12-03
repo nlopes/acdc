@@ -38,19 +38,9 @@ mod attribute_value_text;
 mod conditional_allocations;
 mod include_allocations;
 mod no_leak;
-mod owned_atom_edits;
-mod owned_catalog_edits;
 mod owned_content_edits;
-mod owned_header_copies;
-mod owned_hyperlink_edits;
-mod owned_inline_media_edits;
 mod owned_inline_selection;
-mod owned_list_item_edits;
-mod owned_macro_edits;
-mod owned_note_edits;
-mod owned_passthrough_edits;
 mod owned_span_edits;
-mod owned_table_edits;
 mod read_ast_attribute_allocations;
 mod read_ast_captions;
 mod read_ast_catalogs;
@@ -69,19 +59,9 @@ fn main() -> ExitCode {
         conditional_allocations::trials(),
         include_allocations::trials(),
         no_leak::trials(),
-        owned_atom_edits::trials(),
-        owned_catalog_edits::trials(),
         owned_content_edits::trials(),
-        owned_header_copies::trials(),
-        owned_hyperlink_edits::trials(),
-        owned_inline_media_edits::trials(),
         owned_inline_selection::trials(),
-        owned_list_item_edits::trials(),
-        owned_macro_edits::trials(),
-        owned_note_edits::trials(),
-        owned_passthrough_edits::trials(),
         owned_span_edits::trials(),
-        owned_table_edits::trials(),
         read_ast_attribute_allocations::trials(),
         read_ast_captions::trials(),
         read_ast_catalogs::trials(),

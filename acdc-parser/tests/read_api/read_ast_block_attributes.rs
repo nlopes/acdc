@@ -2,10 +2,10 @@ use acdc_parser::{
     CompatibilityMode, FormatKind, Location, Options, SafeMode, Substitution, SubstitutionOp,
     SubstitutionSpec,
     ast::{
-        AttributeValueRef, AttributesRef, BlockKind, BlockRef, HeaderRef, InlineKind,
-        SubstitutionEntryRef, SubstitutionSpecKind, SubstitutionSpecRef,
+        AttributeValueRef, AttributesRef, BlockKind, BlockRef, InlineKind, SubstitutionEntryRef,
+        SubstitutionSpecKind, SubstitutionSpecRef,
     },
-    edit::{Caption, Content, Paragraph},
+    edit::Paragraph,
     parse, parse_file,
 };
 
@@ -14,26 +14,16 @@ type Error = Box<dyn std::error::Error>;
 #[test]
 fn header_metadata_and_document_assignments_stay_distinct() -> Result<(), Error> {
     let parsed = parse(
-        "= Document\n:reftext: document value\n\nBody.",
+        "[reftext=\"\"]\n= Document\n:reftext: document value\n\nBody.",
         &Options::default(),
     )?;
-    let mut header =
-        acdc_parser::edit::Header::new(Location::default()).with_title(Content::default());
-    let metadata = header.metadata_mut();
-    metadata.reftext = Some(Content::default());
-    metadata.attribution = Some(Content::default());
-    metadata.citetitle = Some(Content::default());
-    metadata.caption = Some(Caption::CustomContent(Content::default()));
-    metadata.substitutions = Some(SubstitutionSpec::Modifiers(Vec::new()));
-    let attributes = HeaderRef::from(&header).attributes();
+    let header = parsed.document().header().ok_or("header")?;
+    let attributes = header.attributes();
     inventory(attributes);
-    for name in ["reftext", "attribution", "citetitle", "caption"] {
-        let Some(AttributeValueRef::Content(content)) = attributes.get(name) else {
-            return Err("header content".into());
-        };
-        assert!(content.is_empty());
-    }
-    assert!(attributes.contains("subs"));
+    let Some(AttributeValueRef::Content(reftext)) = attributes.get("reftext") else {
+        return Err("header reftext".into());
+    };
+    assert!(reftext.is_empty());
     assert_eq!(
         parsed
             .document()

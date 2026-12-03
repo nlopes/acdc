@@ -106,23 +106,6 @@ impl Serialize for Anchor<'_> {
 }
 
 impl<'a> Anchor<'a> {
-    /// The anchor ID.
-    #[must_use]
-    pub fn id(&self) -> &str {
-        &self.id
-    }
-
-    /// Citation text, if set.
-    #[must_use]
-    pub fn reftext(&self) -> Option<&Content<'a>> {
-        self.xreflabel.as_ref()
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
     pub(super) fn serialize_fields<M: SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
         map.serialize_entry("id", &self.id)?;
         if let Some(label) = &self.xreflabel {
@@ -155,26 +138,23 @@ impl<'a> Anchor<'a> {
     }
 
     /// Set the cross-reference label.
+    #[cfg(test)]
     #[must_use]
-    pub fn with_reftext(mut self, xreflabel: Option<Content<'a>>) -> Self {
+    pub(crate) fn with_reftext(mut self, xreflabel: Option<Content<'a>>) -> Self {
         self.set_reftext(xreflabel);
         self
     }
 
-    /// Replace the ID without renaming document catalog entries or xref targets.
-    pub fn replace_id(&mut self, id: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
-        let id = id.into();
-        std::mem::replace(&mut self.id, id)
-    }
-
     /// Set prepared citation text without parsing it or updating the reference catalog.
-    pub fn set_reftext(&mut self, reftext: Option<Content<'a>>) {
+    #[cfg(test)]
+    pub(crate) fn set_reftext(&mut self, reftext: Option<Content<'a>>) {
         self.reftext_source = None;
         self.xreflabel = reftext;
     }
 
     /// Transfer citation text, leaving it absent.
-    pub fn take_reftext(&mut self) -> Option<Content<'a>> {
+    #[cfg(test)]
+    pub(crate) fn take_reftext(&mut self) -> Option<Content<'a>> {
         self.reftext_source = None;
         self.xreflabel.take()
     }
@@ -182,7 +162,8 @@ impl<'a> Anchor<'a> {
     /// Classify this as a bibliography entry and set its prepared display label.
     /// `None` selects the ID fallback; empty content keeps an explicitly empty label.
     /// Citation reftext and document catalogs stay unchanged.
-    pub fn set_bibliography(&mut self, label: Option<Content<'a>>) {
+    #[cfg(test)]
+    pub(crate) fn set_bibliography(&mut self, label: Option<Content<'a>>) {
         self.bibliography = true;
         self.bibliography_label = label.map(|content| {
             Box::new(BibliographyLabel {
@@ -193,31 +174,22 @@ impl<'a> Anchor<'a> {
     }
 
     /// Remove bibliography classification and its display label, keeping citation text.
-    pub fn clear_bibliography(&mut self) {
+    #[cfg(test)]
+    pub(crate) fn clear_bibliography(&mut self) {
         self.bibliography = false;
         self.bibliography_label = None;
     }
 
-    /// Transfer the display label, keeping bibliography classification and citation text.
-    pub fn take_bibliography_label(&mut self) -> Option<Content<'a>> {
-        self.bibliography_label.take().map(|label| label.content)
-    }
-
-    /// Replace the anchor span, keeping the locations within its prepared labels.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
-    }
-
     /// Returns whether this anchor identifies a bibliography entry.
     #[must_use]
-    pub fn is_bibliography(&self) -> bool {
+    pub(crate) fn is_bibliography(&self) -> bool {
         self.bibliography
     }
 
     /// The bibliography display label, if this is a bibliography entry with an
     /// explicit label. `None` selects the ID fallback.
     #[must_use]
-    pub fn bibliography_label(&self) -> Option<&Content<'a>> {
+    pub(crate) fn bibliography_label(&self) -> Option<&Content<'a>> {
         self.bibliography
             .then_some(self.bibliography_label.as_deref())
             .flatten()
@@ -232,9 +204,9 @@ impl<'a> Anchor<'a> {
 /// Use [`Self::set_title`] to edit the stored title.
 ///
 /// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::{Title, TocEntry}};
-/// let mut entry = TocEntry::new("target", TitleSlot::default(), 1, Location::default());
-/// entry.title = TitleSlot::default();
+/// use acdc_parser::{Location, edit::{Content, TocEntry}};
+/// let mut entry = TocEntry::new("target", Content::default(), 1, Location::default());
+/// entry.title = Default::default();
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -257,42 +229,6 @@ pub struct TocEntry<'a> {
 }
 
 impl<'a> TocEntry<'a> {
-    /// The target section ID.
-    #[must_use]
-    pub fn id(&self) -> &str {
-        &self.id
-    }
-
-    /// The title, which may be explicitly empty.
-    #[must_use]
-    pub fn title(&self) -> Option<&Content<'a>> {
-        self.title.as_content()
-    }
-
-    /// The section level.
-    #[must_use]
-    pub fn level(&self) -> u8 {
-        self.level
-    }
-
-    /// The explicit reference label, if any.
-    #[must_use]
-    pub fn xreflabel(&self) -> Option<&Content<'a>> {
-        self.xreflabel.as_ref()
-    }
-
-    /// The section's structural category.
-    #[must_use]
-    pub fn kind(&self) -> SectionKind {
-        self.kind
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     pub(crate) fn for_section(
         id: impl Into<Cow<'a, str>>,
         title: TitleSlot<'a>,
@@ -338,7 +274,7 @@ impl<'a> TocEntry<'a> {
     ///
     /// Examples are `1`, `1.2`, `IV`, and `A.1`.
     #[must_use]
-    pub fn number(&self) -> Option<&str> {
+    pub(crate) fn number(&self) -> Option<&str> {
         self.number.as_ref().map(SectionNumber::as_str)
     }
 }
@@ -413,7 +349,7 @@ impl ReferenceTarget<'_> {
     /// This is `part`, `chapter`, `section`, `appendix`, or a special section's
     /// style such as `preface`. It selects the `<name>-refsig` attribute.
     #[must_use]
-    pub fn section_category(&self) -> Option<&str> {
+    pub(crate) fn section_category(&self) -> Option<&str> {
         self.section.as_ref().map(|section| section.name)
     }
 
@@ -432,7 +368,7 @@ impl ReferenceTarget<'_> {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub fn section_number(&self) -> Option<&str> {
+    pub(crate) fn section_number(&self) -> Option<&str> {
         self.section
             .as_ref()?
             .number
@@ -442,48 +378,18 @@ impl ReferenceTarget<'_> {
 
     /// Returns whether this target is a bibliography entry.
     #[must_use]
-    pub fn is_bibliography(&self) -> bool {
+    pub(crate) fn is_bibliography(&self) -> bool {
         self.bibliography
     }
 
     /// Returns whether the document contains an automatic citation to this target.
     #[must_use]
-    pub fn has_automatic_citation(&self) -> bool {
+    pub(crate) fn has_automatic_citation(&self) -> bool {
         self.automatic_citation
     }
 }
 
 impl<'a> ReferenceTarget<'a> {
-    /// The ID this target registers.
-    #[must_use]
-    pub fn target(&self) -> &str {
-        &self.target
-    }
-
-    /// The explicit reference label, if any.
-    #[must_use]
-    pub fn xreflabel(&self) -> Option<&Content<'a>> {
-        self.xreflabel.as_ref()
-    }
-
-    /// The target's title, if any.
-    #[must_use]
-    pub fn title(&self) -> Option<&Content<'a>> {
-        self.title.as_ref()
-    }
-
-    /// The target's caption, if any.
-    #[must_use]
-    pub fn caption(&self) -> Option<&Caption<'a>> {
-        self.caption.as_ref()
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     pub(crate) fn for_anchor(
         anchor: &Anchor<'a>,
         label: Option<&Content<'a>>,
@@ -536,7 +442,8 @@ impl<'a> ReferenceTarget<'a> {
     }
 
     /// Replace the canonical target without renaming lookup keys or editing its owner.
-    pub fn replace_target(&mut self, target: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn replace_target(&mut self, target: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
         let target = target.into();
         std::mem::replace(&mut self.target, target)
     }
@@ -557,25 +464,14 @@ impl<'a> ReferenceTarget<'a> {
         self.xreflabel = label;
     }
 
-    /// Remove reference text, retaining its original source lifetime and empty content.
-    #[must_use]
-    pub fn take_xreflabel(&mut self) -> Option<Content<'a>> {
-        self.xreflabel.take()
-    }
-
     /// Replace the retained caption without renumbering it or editing the target.
     pub fn set_caption(&mut self, caption: Option<Caption<'a>>) {
         self.caption = caption;
     }
 
-    /// Remove the retained caption without changing other catalog records.
-    #[must_use]
-    pub fn take_caption(&mut self) -> Option<Caption<'a>> {
-        self.caption.take()
-    }
-
     /// Replace the recorded target span without relocating the target element.
-    pub fn set_location(&mut self, location: Location) {
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn set_location(&mut self, location: Location) {
         self.location = location;
     }
 }
@@ -600,47 +496,9 @@ impl<'a> TocEntry<'a> {
         )
     }
 
-    /// Replace the ID without renaming reference-map keys or editing a heading.
-    pub fn replace_id(&mut self, id: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
-        let id = id.into();
-        std::mem::replace(&mut self.id, id)
-    }
-
     /// Replace prepared title content without editing its heading or reference target.
     pub fn set_title(&mut self, title: Option<Content<'a>>) {
         self.title = TitleSlot::from(title);
-    }
-
-    /// Remove the title, retaining its source lifetime and presence information.
-    #[must_use]
-    pub fn take_title(&mut self) -> Option<Content<'a>> {
-        std::mem::take(&mut self.title).into_content()
-    }
-
-    /// Replace prepared reference text without rebuilding registrations.
-    pub fn set_xreflabel(&mut self, label: Option<Content<'a>>) {
-        self.xreflabel = label;
-    }
-
-    /// Remove reference text, retaining its original source lifetime and empty content.
-    #[must_use]
-    pub fn take_xreflabel(&mut self) -> Option<Content<'a>> {
-        self.xreflabel.take()
-    }
-
-    /// Replace the stored level without changing order, membership or assigned numbers.
-    pub fn set_level(&mut self, level: u8) {
-        self.level = level;
-    }
-
-    /// Replace the structural category without renumbering or editing a heading.
-    pub fn set_kind(&mut self, kind: SectionKind) {
-        self.kind = kind;
-    }
-
-    /// Replace the recorded heading span without relocating its content.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 

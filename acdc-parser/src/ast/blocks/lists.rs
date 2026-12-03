@@ -35,7 +35,7 @@ node_ref!(
 );
 
 macro_rules! list_reads {
-    ($($name:ident, $owner:ident, $item:ident, $attributes:ident);+ $(;)?) => {
+    ($($name:ident, $item:ident, $attributes:ident);+ $(;)?) => {
         $(
             impl<'doc> $name<'doc> {
                 /// Items in their retained order.
@@ -80,21 +80,15 @@ macro_rules! list_reads {
                     self.attributes().options()
                 }
             }
-
-            impl<'doc> From<&'doc crate::$owner<'doc>> for $name<'doc> {
-                fn from(owner: &'doc crate::$owner<'doc>) -> Self {
-                    Self::new(owner)
-                }
-            }
         )+
     };
 }
 
 list_reads!(
-    UnorderedListRef, UnorderedList, ListItemRef, unordered_list;
-    OrderedListRef, OrderedList, ListItemRef, ordered_list;
-    DescriptionListRef, DescriptionList, DescriptionListItemRef, description_list;
-    CalloutListRef, CalloutList, CalloutListItemRef, callout_list;
+    UnorderedListRef, ListItemRef, unordered_list;
+    OrderedListRef, ListItemRef, ordered_list;
+    DescriptionListRef, DescriptionListItemRef, description_list;
+    CalloutListRef, CalloutListItemRef, callout_list;
 );
 
 macro_rules! marked_list {
@@ -248,24 +242,3 @@ impl<'doc> CalloutListItemRef<'doc> {
         CalloutMarkerRef::from(&self.node.callout)
     }
 }
-
-macro_rules! item_copies {
-    ($($read:ident, $owner:ident);+ $(;)?) => {
-        $(
-            impl<'doc> From<$read<'doc>> for crate::$owner<'doc> {
-                /// Copy only this item's prepared values, without rebuilding registrations.
-                fn from(item: $read<'doc>) -> Self {
-                    item.node.clone()
-                }
-            }
-        )+
-    };
-}
-
-item_copies!(
-    ListItemRef, ListItem;
-    DescriptionListItemRef, DescriptionListItem;
-    DescriptionListTermRef, DescriptionListTerm;
-    DescriptionListDefinitionRef, DescriptionListDefinition;
-    CalloutListItemRef, CalloutListItem;
-);

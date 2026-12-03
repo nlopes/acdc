@@ -10,8 +10,9 @@ use super::{
     PageBreakRef, TableOfContentsRef, ThematicBreakRef, TokensRef, VideoRef,
 };
 
+/// Metadata reads for each `$name`; an entry ending in `From` also reads its owner.
 macro_rules! metadata_reads {
-    ($($name:ident, $owner:ident, $attributes:ident);+ $(;)?) => {
+    ($($name:ident, $owner:ident, $attributes:ident $(, $from:ident)?);+ $(;)?) => {
         $(
             impl<'doc> $name<'doc> {
                 /// Read this element's retained attributes.
@@ -50,19 +51,21 @@ macro_rules! metadata_reads {
                 }
             }
 
-            impl<'doc> From<&'doc crate::$owner<'doc>> for $name<'doc> {
-                fn from(owner: &'doc crate::$owner<'doc>) -> Self {
-                    Self::new(owner)
+            $(
+                impl<'doc> $from<&'doc crate::$owner<'doc>> for $name<'doc> {
+                    fn from(owner: &'doc crate::$owner<'doc>) -> Self {
+                        Self::new(owner)
+                    }
                 }
-            }
+            )?
         )+
     };
 }
 
 metadata_reads!(
-    AudioRef, Audio, audio;
-    VideoRef, Video, video;
-    TableOfContentsRef, TableOfContents, table_of_contents;
+    AudioRef, Audio, audio, From;
+    VideoRef, Video, video, From;
+    TableOfContentsRef, TableOfContents, table_of_contents, From;
     DiscreteHeadingRef, DiscreteHeading, discrete_header;
     PageBreakRef, PageBreak, page_break;
 );
@@ -170,12 +173,6 @@ impl<'doc> ThematicBreakRef<'doc> {
     }
 }
 
-impl<'doc> From<&'doc crate::ThematicBreak<'doc>> for ThematicBreakRef<'doc> {
-    fn from(owner: &'doc crate::ThematicBreak<'doc>) -> Self {
-        Self::new(owner)
-    }
-}
-
 impl<'doc> CommentRef<'doc> {
     /// Whether this retained comment came from a line or a styled paragraph.
     #[must_use]
@@ -187,11 +184,5 @@ impl<'doc> CommentRef<'doc> {
     #[must_use]
     pub fn text(self) -> &'doc str {
         &self.node.content
-    }
-}
-
-impl<'doc> From<&'doc crate::Comment<'doc>> for CommentRef<'doc> {
-    fn from(owner: &'doc crate::Comment<'doc>) -> Self {
-        Self::new(owner)
     }
 }

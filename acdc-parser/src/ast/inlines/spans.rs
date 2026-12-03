@@ -56,13 +56,6 @@ impl<'doc> FormattedRef<'doc> {
     }
 }
 
-/// Copy only the selected span and its prepared descendants.
-impl<'doc> From<FormattedRef<'doc>> for crate::Formatted<'doc> {
-    fn from(value: FormattedRef<'doc>) -> Self {
-        value.node.clone()
-    }
-}
-
 impl<'doc> From<&'doc crate::Formatted<'doc>> for FormattedRef<'doc> {
     fn from(owner: &'doc crate::Formatted<'doc>) -> Self {
         Self::new(owner)

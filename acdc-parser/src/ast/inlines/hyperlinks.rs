@@ -1,5 +1,5 @@
 use crate::{
-    AttributeValue, Autolink, Link, Mailto, UrlMacro,
+    AttributeValue, Autolink, Link, Mailto,
     ast::{AttributesRef, ContentRef, ElementIdRef, LocationRef, SourceRef, TokensRef},
 };
 
@@ -83,8 +83,9 @@ impl<'doc> InlineRef<'doc> {
     }
 }
 
+/// Reads for a hyperlink view; a trailing `From` also reads `&$owner` as `$read`.
 macro_rules! hyperlink_reads {
-    ($owner:ident, $read:ident, $attributes:ident) => {
+    ($owner:ident, $read:ident, $attributes:ident $(, $from:ident)?) => {
         impl<'doc> $read<'doc> {
             /// Destination before converter resolution and mail query encoding.
             #[must_use]
@@ -138,17 +139,13 @@ macro_rules! hyperlink_reads {
             }
         }
 
-        impl<'doc> From<&'doc $owner<'doc>> for $read<'doc> {
-            fn from(owner: &'doc $owner<'doc>) -> Self {
-                Self::new(owner)
+        $(
+            impl<'doc> $from<&'doc $owner<'doc>> for $read<'doc> {
+                fn from(owner: &'doc $owner<'doc>) -> Self {
+                    Self::new(owner)
+                }
             }
-        }
-
-        impl<'doc> From<$read<'doc>> for $owner<'doc> {
-            fn from(read: $read<'doc>) -> Self {
-                read.node.clone()
-            }
-        }
+        )?
 
         impl<'doc> From<$read<'doc>> for HyperlinkRef<'doc> {
             fn from(link: $read<'doc>) -> Self {
@@ -158,9 +155,9 @@ macro_rules! hyperlink_reads {
     };
 }
 
-hyperlink_reads!(Link, LinkRef, link);
+hyperlink_reads!(Link, LinkRef, link, From);
 hyperlink_reads!(UrlMacro, UrlMacroRef, url);
-hyperlink_reads!(Mailto, MailtoRef, mailto);
+hyperlink_reads!(Mailto, MailtoRef, mailto, From);
 
 impl LinkRef<'_> {
     /// Whether automatic display text omits the URI scheme.
@@ -222,11 +219,5 @@ impl<'doc> From<&'doc Autolink<'doc>> for AutolinkRef<'doc> {
 impl<'doc> From<AutolinkRef<'doc>> for HyperlinkRef<'doc> {
     fn from(link: AutolinkRef<'doc>) -> Self {
         Self::Autolink(link)
-    }
-}
-
-impl<'doc> From<AutolinkRef<'doc>> for Autolink<'doc> {
-    fn from(read: AutolinkRef<'doc>) -> Self {
-        read.node.clone()
     }
 }

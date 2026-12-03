@@ -1,11 +1,11 @@
 //! Inline selection copies only the selected value; typed content exports native JSON.
 
-use std::hint::black_box;
+use std::{collections::BTreeSet, hint::black_box};
 
 use acdc_parser::{
-    self as parser, FormatKind, FormattingForm, Location, Options,
+    self as parser, Location, Options,
     ast::{ContentRef, InlineKind, InlineRef},
-    edit::{self, Content, InlineNode, Plain},
+    edit::{Content, InlineNode, Plain},
 };
 use stats_alloc::Region;
 
@@ -17,132 +17,89 @@ fn plain(text: &str) -> InlineNode<'_> {
     InlineNode::Plain(Plain::new(text, Location::default()).with_escaped(true))
 }
 
-fn atoms_and_spans(source: &str) -> Result<Vec<InlineNode<'_>>, Error> {
-    let loc = Location::default();
-    let mut values = vec![
-        plain(source),
-        InlineNode::Symbol(edit::Symbol::new(
-            parser::SymbolKind::Copyright,
-            loc.clone(),
-        )),
-        InlineNode::CharacterReference(
-            edit::CharacterReference::new(
-                parser::CharacterReferenceKind::Named("copy"),
-                loc.clone(),
-            )
-            .ok_or("character reference")?,
-        ),
-        InlineNode::Raw(edit::Raw::new(
-            source,
-            vec![parser::Substitution::Attributes],
-            loc.clone(),
-        )),
-        InlineNode::Verbatim(edit::Verbatim::new(source, loc.clone())),
-        InlineNode::StandaloneCurvedApostrophe(edit::StandaloneCurvedApostrophe::new(loc.clone())),
-        InlineNode::LineBreak(edit::LineBreak::new(loc.clone())),
-        InlineNode::Anchor(edit::Anchor::new(source, loc.clone())),
-        InlineNode::Callout(edit::CalloutMarker::auto(3, loc.clone())),
-    ];
-    for kind in [
-        FormatKind::Bold,
-        FormatKind::Italic,
-        FormatKind::Monospace,
-        FormatKind::Highlight,
-        FormatKind::Subscript,
-        FormatKind::Superscript,
-        FormatKind::DoubleQuoted,
-        FormatKind::SingleQuoted,
-    ] {
-        for form in [FormattingForm::Constrained, FormattingForm::Unconstrained] {
-            values.push(InlineNode::Formatted(edit::Formatted::new(
-                kind,
-                form,
-                vec![plain(source)],
-                loc.clone(),
-            )));
-        }
-    }
-    Ok(values)
-}
-
-fn macro_values(source: &str) -> Vec<InlineNode<'_>> {
-    let loc = Location::default();
-    let label = || Content::new(vec![plain(source)]);
-    vec![
-        InlineNode::Footnote(edit::Footnote::new(vec![plain(source)], 7, loc.clone())),
-        InlineNode::Icon(Box::new(edit::Icon::new(
-            edit::Source::name(source),
-            loc.clone(),
-        ))),
-        InlineNode::Image(Box::new(edit::InlineImage::new(
-            edit::Source::name(source),
-            loc.clone(),
-        ))),
-        InlineNode::KeyboardShortcut(edit::KeyboardShortcut::new(
-            vec![label(), Content::default()],
-            loc.clone(),
-        )),
-        InlineNode::Button(edit::Button::new(label(), loc.clone())),
-        InlineNode::MenuPath(edit::MenuPath::new(
-            label(),
-            vec![label(), Content::default()],
-            loc.clone(),
-        )),
-        InlineNode::UrlMacro(Box::new(edit::UrlMacro::new(
-            edit::Source::name(source),
-            loc.clone(),
-        ))),
-        InlineNode::Link(Box::new(edit::Link::new(
-            edit::Source::name(source),
-            loc.clone(),
-        ))),
-        InlineNode::Mailto(Box::new(edit::Mailto::new(
-            edit::Source::name(source),
-            loc.clone(),
-        ))),
-        InlineNode::Autolink(edit::Autolink::new(edit::Source::name(source), loc.clone())),
-        InlineNode::CrossReference(Box::new(
-            edit::CrossReference::new(source, loc.clone()).with_text(vec![plain(source)]),
-        )),
-        InlineNode::Passthrough(
-            edit::InlinePassthrough::new(parser::PassthroughKind::Macro, loc.clone())
-                .with_text(source)
-                .with_substitutions(vec![parser::Substitution::Quotes]),
-        ),
-        InlineNode::Stem(edit::Stem::new(
-            source,
-            parser::StemNotation::Latexmath,
-            loc.clone(),
-        )),
-        InlineNode::IndexTerm(Box::new(edit::IndexTerm::new(
-            edit::IndexTermKind::Concealed {
-                term: vec![plain(source)].into(),
-                secondary: Some(Vec::new().into()),
-                tertiary: None,
-            },
-            loc,
-        ))),
-    ]
-}
+/// A paragraph, a listing and its callout list that together produce every inline kind
+/// except `Passthrough`: parsing resolves passthrough macros, so no source keeps one.
+const EVERY_KIND: &str = ":experimental:\n\n\
+    [[target]]Plain (C) &copy; +++raw+++ it`'s line +\n\
+    *b* **b** _i_ __i__ `m` ``m`` #h# ##h## ~sub~ ^sup^ \"`dq`\" '`sq`'\n\
+    footnote:[Note] icon:heart[] image:bird.png[] kbd:[Ctrl+A] btn:[Save] menu:File[Open]\n\
+    https://example.org[URL] link:https://example.org[Link] mailto:a@example.org[Mail]\n\
+    https://example.org/plain <<target>> stem:[x^2] ((term))\n\n\
+    ----\nλ *literal* <1>\n----\n<1> Callout\n";
 
 fn generic_selected_copy_preserves_every_concrete_kind() -> Result<(), Error> {
-    let source = String::from("λ *prepared* {entry} footnote:[literal]");
-    let mut values = atoms_and_spans(&source)?;
-    values.extend(macro_values(&source));
-    assert_eq!(values.len(), 39);
-    for original in &values {
-        let read = InlineRef::from(original);
-        let copy = InlineNode::from(read);
-        assert_eq!(&copy, original);
-        assert_eq!(
-            serde_json::to_value(&copy)?,
-            serde_json::to_value(original)?
-        );
-        assert_eq!(
-            Location::from(InlineRef::from(&copy).location()),
-            Location::from(read.location())
-        );
+    let parsed = parser::parse(EVERY_KIND, &Options::default())?;
+    let mut kinds = BTreeSet::new();
+    let mut spans = BTreeSet::new();
+    for field in parsed.document().content_occurrences() {
+        let native = serde_json::to_value(field.content())?;
+        for (index, read) in field.content().inlines().enumerate() {
+            let copy = InlineNode::from(read);
+            assert_eq!(Some(&serde_json::to_value(&copy)?), native.get(index));
+            assert_eq!(
+                Location::from(InlineRef::from(&copy).location()),
+                Location::from(read.location())
+            );
+            let kind = read.kind();
+            if let InlineKind::Formatted(span) = kind {
+                spans.insert(format!("{:?} {:?}", span.kind(), span.form()));
+            }
+            let name = format!("{kind:?}");
+            kinds.insert(name.split('(').next().unwrap_or_default().to_owned());
+        }
     }
+    assert_eq!(
+        kinds,
+        BTreeSet::from(
+            [
+                "Anchor",
+                "Autolink",
+                "Button",
+                "Callout",
+                "CharacterReference",
+                "CrossReference",
+                "Footnote",
+                "Formatted",
+                "Icon",
+                "Image",
+                "IndexTerm",
+                "KeyboardShortcut",
+                "LineBreak",
+                "Link",
+                "Mailto",
+                "MenuPath",
+                "Plain",
+                "Raw",
+                "StandaloneCurvedApostrophe",
+                "Stem",
+                "Symbol",
+                "UrlMacro",
+                "Verbatim",
+            ]
+            .map(String::from)
+        )
+    );
+    // Subscript, superscript and curved quotes have a single parsed form.
+    assert_eq!(
+        spans,
+        BTreeSet::from(
+            [
+                "Bold Constrained",
+                "Bold Unconstrained",
+                "DoubleQuoted Unconstrained",
+                "Highlight Constrained",
+                "Highlight Unconstrained",
+                "Italic Constrained",
+                "Italic Unconstrained",
+                "Monospace Constrained",
+                "Monospace Unconstrained",
+                "SingleQuoted Unconstrained",
+                "Subscript Unconstrained",
+                "Superscript Unconstrained",
+            ]
+            .map(String::from)
+        )
+    );
     Ok(())
 }
 

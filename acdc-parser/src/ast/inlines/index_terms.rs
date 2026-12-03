@@ -126,15 +126,3 @@ impl<'doc> IndexTermRef<'doc> {
         }
     }
 }
-
-impl<'doc> From<&'doc IndexTerm<'doc>> for IndexTermRef<'doc> {
-    fn from(owner: &'doc IndexTerm<'doc>) -> Self {
-        Self::new(owner)
-    }
-}
-
-impl<'doc> From<IndexTermRef<'doc>> for IndexTerm<'doc> {
-    fn from(read: IndexTermRef<'doc>) -> Self {
-        read.node.clone()
-    }
-}

@@ -3,7 +3,6 @@ use std::hint::black_box;
 use acdc_parser::{
     FormatKind, Options, SafeMode,
     ast::{ContentRef, InlineKind, ReferenceTargetRef, ReferencesRef, TocEntryRef},
-    edit::{Content, ReferenceTarget},
     parse, parse_file,
 };
 use stats_alloc::Region;
@@ -47,18 +46,6 @@ fn catalog_labels_keep_absent_and_empty_values_separate() -> Result<(), Error> {
     assert!(untitled.title().is_none());
     assert!(untitled.xreflabel().is_none());
     assert!(references.get("missing").is_none());
-    let mut owned = ReferenceTarget::from(
-        parsed
-            .document()
-            .references()
-            .get("plain")
-            .ok_or("plain owner")?,
-    );
-    owned.set_title(Some(Content::new(Vec::new())));
-    owned.set_xreflabel(Some(Content::new(Vec::new())));
-    let empty_title = ReferenceTargetRef::from(&owned);
-    assert!(empty_title.title().is_some_and(ContentRef::is_empty));
-    assert!(empty_title.xreflabel().is_some_and(ContentRef::is_empty));
     Ok(())
 }
 

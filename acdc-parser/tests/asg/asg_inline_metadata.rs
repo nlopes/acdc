@@ -2,8 +2,8 @@
 
 use acdc_parser::{
     CompatibilityMode, FormatKind, FormattingForm, Location, Options, asg,
-    ast::ContentRef,
-    edit::{Content, ElementId, Formatted, InlineNode, Link, Source},
+    ast::{BlockKind, ContentRef},
+    edit::{Content, Formatted, InlineNode, Link, Source},
     parse, parse_file, parse_inline,
 };
 use serde_json::{Value, json};
@@ -93,16 +93,6 @@ fn empty_span_roles_preserve_generic_highlights_without_inventing_controls() -> 
             role.is_some()
         );
     }
-    let mut span = Formatted::new(
-        FormatKind::Bold,
-        FormattingForm::Unconstrained,
-        Vec::new(),
-        Location::default(),
-    );
-    span.set_id(Some(ElementId::new("", Location::default())));
-    let value = extended(&Content::new(vec![InlineNode::Formatted(span)]))?;
-    assert_eq!(value.pointer("/0/id"), Some(&json!("")));
-    assert_eq!(value.pointer("/0/form"), Some(&json!("unconstrained")));
     Ok(())
 }
 
@@ -117,17 +107,14 @@ fn nested_unsupported_values_still_report_their_own_path() -> Result<(), Error> 
         value.pointer("/blocks/0/inlines/0/tooltip/0/name"),
         Some(&json!("stem"))
     );
-    let mut link = Link::new(Source::name("target"), Location::default());
-    let invalid = acdc_parser::edit::CharacterReference::new(
-        acdc_parser::CharacterReferenceKind::Numeric(0),
-        Location::default(),
-    )
-    .ok_or("numeric reference")?;
-    link.set_tooltip(Some(Content::new(vec![InlineNode::CharacterReference(
-        invalid,
-    )])));
+    let parsed = parse("link:target[Label,title='[.r]+x+']", &Options::default())?;
+    let BlockKind::Paragraph(paragraph) =
+        parsed.document().blocks().next().ok_or("paragraph")?.kind()
+    else {
+        return Err("paragraph".into());
+    };
     assert!(
-        matches!(extended(&Content::new(vec![InlineNode::Link(Box::new(link))])), Err(asg::Error::Unsupported{path,..}) if path == "/0/tooltip/0")
+        matches!(asg::export_inlines_with_profile(paragraph.content(), asg::Profile::Acdc), Err(asg::Error::Unsupported { path, .. }) if path == "/0/tooltip/0/metadata/roles")
     );
     let mut link = Link::new(Source::name("target"), Location::default());
     link.set_attribute("literal".into(), "\"keep\"".to_owned().into())?;

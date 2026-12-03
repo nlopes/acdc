@@ -7,7 +7,7 @@ use std::num::NonZeroU32;
 
 use acdc_parser::{
     AttributeValue, CaptionKind, Options,
-    ast::{ContentRef, DocumentAttributeRef, InlineKind},
+    ast::{BlockKind, BlockRef, ContentRef, InlineKind},
     edit::{Block, BlockMetadata, Caption},
     parse,
 };
@@ -119,18 +119,24 @@ fn nested_examples_are_numbered_inner_first() -> Result<(), Error> {
         &Options::default(),
     )?;
     let document = parsed.document();
-    let blocks: Vec<_> = document.blocks().map(Block::from).collect();
+    let views: Vec<_> = document.blocks().collect();
+    let [outer_view, _] = views.as_slice() else {
+        return Err(format!("expected two blocks, got {views:?}").into());
+    };
+    let BlockKind::DelimitedExample(delimited) = outer_view.kind() else {
+        return Err("expected a delimited example".into());
+    };
+    let inner = delimited
+        .blocks()
+        .next()
+        .map(Block::from)
+        .ok_or("expected an inner block")?;
+    let blocks: Vec<_> = views.into_iter().map(Block::from).collect();
     let [outer, after] = blocks.as_slice() else {
         return Err(format!("expected two blocks, got {blocks:?}").into());
     };
 
-    let Block::DelimitedExample(delimited) = outer else {
-        return Err("expected a delimited example".into());
-    };
-    let inner_blocks: Vec<_> = delimited.blocks().to_vec();
-    let inner = inner_blocks.first().ok_or("expected an inner block")?;
-
-    assert_eq!(numbered(inner).and_then(|(_, _, n)| n), Some(1));
+    assert_eq!(numbered(&inner).and_then(|(_, _, n)| n), Some(1));
     assert_eq!(numbered(outer).and_then(|(_, _, n)| n), Some(2));
     assert_eq!(numbered(after).and_then(|(_, _, n)| n), Some(3));
     Ok(())
@@ -164,11 +170,10 @@ fn a_list_continuation_block_takes_a_caption() -> Result<(), Error> {
         &Options::default(),
     )?;
     let document = parsed.document();
-    let blocks: Vec<_> = document.blocks().map(Block::from).collect();
-    let Some(Block::UnorderedList(list)) = blocks.first() else {
-        return Err(format!("expected a list, got {blocks:?}").into());
+    let Some(BlockKind::UnorderedList(list)) = document.blocks().next().map(BlockRef::kind) else {
+        return Err("expected a list".into());
     };
-    let block = acdc_parser::ast::UnorderedListRef::from(list)
+    let block = list
         .items()
         .next()
         .and_then(|item| item.blocks().next())
@@ -189,11 +194,10 @@ fn table_headers_do_not_consume_body_and_footer_caption_numbers() -> Result<(), 
         &Options::default(),
     )?;
     let document = parsed.document();
-    let blocks: Vec<_> = document.blocks().map(Block::from).collect();
-    let Some(Block::DelimitedTable(delimited)) = blocks.first() else {
-        return Err(format!("expected a table, got {blocks:?}").into());
+    let Some(BlockKind::DelimitedTable(table)) = document.blocks().next().map(BlockRef::kind)
+    else {
+        return Err("expected a table".into());
     };
-    let table = acdc_parser::ast::TableRef::from(delimited);
 
     let mut seen = Vec::new();
     let header = table.header().ok_or("expected a header row")?;
@@ -297,13 +301,13 @@ fn a_metadata_line_applies_to_its_own_block() -> Result<(), Error> {
         &Options::default(),
     )?;
     let document = parsed.document();
-    let blocks: Vec<_> = document.blocks().map(Block::from).collect();
     assert!(matches!(
-        blocks.first(),
-        Some(Block::DocumentAttribute(attribute))
-            if DocumentAttributeRef::from(attribute).name() == "example-caption"
-                && DocumentAttributeRef::from(attribute).assignment().value().and_then(acdc_parser::DocumentAttributeValue::text) == Some("Metadata")
+        document.blocks().next().map(BlockRef::kind),
+        Some(BlockKind::DocumentAttribute(attribute))
+            if attribute.name() == "example-caption"
+                && attribute.assignment().value().and_then(acdc_parser::DocumentAttributeValue::text) == Some("Metadata")
     ));
+    let blocks: Vec<_> = document.blocks().map(Block::from).collect();
 
     let labels: Vec<_> = blocks
         .iter()

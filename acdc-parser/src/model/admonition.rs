@@ -1,6 +1,5 @@
 //! Admonition types for `AsciiDoc` documents.
 
-use super::Content;
 use std::{fmt::Display, mem, str::FromStr};
 
 use serde::{
@@ -88,32 +87,7 @@ impl FromStr for AdmonitionVariant {
 }
 
 impl<'a> Admonition<'a> {
-    /// The admonition label, such as NOTE or TIP.
-    #[must_use]
-    pub fn variant(&self) -> AdmonitionVariant {
-        self.variant
-    }
-
-    /// Whether the admonition is a paragraph or a delimited block.
-    #[must_use]
-    pub fn form(&self) -> AdmonitionForm<'a> {
-        self.form
-    }
-
-    /// The title, which may be explicitly empty.
-    #[must_use]
-    pub fn title(&self) -> Option<&Content<'a>> {
-        self.title.as_content()
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     /// Create a compound admonition without source-form information.
-    /// Use [`Self::with_form`] when its source form is known.
     #[must_use]
     pub fn new(variant: AdmonitionVariant, blocks: Vec<Block<'a>>, location: Location) -> Self {
         Self {
@@ -129,7 +103,7 @@ impl<'a> Admonition<'a> {
     /// Create a paragraph-form admonition with the paragraph's title and attributes.
     /// Body substitution settings remain on the paragraph as well.
     #[must_use]
-    pub fn from_paragraph(
+    pub(crate) fn from_paragraph(
         variant: AdmonitionVariant,
         mut paragraph: Paragraph<'a>,
         location: Location,
@@ -158,71 +132,14 @@ impl<'a> Admonition<'a> {
 
     /// Set source form without rewriting children or locations.
     #[must_use]
-    pub fn with_form(mut self, form: AdmonitionForm<'a>) -> Self {
+    pub(crate) fn with_form(mut self, form: AdmonitionForm<'a>) -> Self {
         self.set_form(form);
         self
     }
 
     /// Replace source-form information without rewriting children or locations.
-    pub fn set_form(&mut self, form: AdmonitionForm<'a>) {
+    pub(crate) fn set_form(&mut self, form: AdmonitionForm<'a>) {
         self.form = form;
-    }
-
-    /// Attach metadata without interpreting the content.
-    #[must_use]
-    pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
-        self.metadata = metadata;
-        self
-    }
-
-    /// Set the title.
-    #[must_use]
-    pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
-        self.set_title(Some(title.into()));
-        self
-    }
-
-    /// The metadata, without the title or content.
-    #[must_use]
-    pub fn metadata(&self) -> &BlockMetadata<'a> {
-        &self.metadata
-    }
-
-    /// Edit the metadata in place. Document registrations are not updated.
-    pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
-        &mut self.metadata
-    }
-
-    /// Replace the title, including an explicitly empty value.
-    pub fn set_title(&mut self, title: Option<Content<'a>>) {
-        self.title = TitleSlot::from(title);
-    }
-
-    /// Remove the title, leaving it absent.
-    #[must_use]
-    pub fn take_title(&mut self) -> Option<Content<'a>> {
-        mem::take(&mut self.title).into_content()
-    }
-
-    /// Child blocks in content order.
-    #[must_use]
-    pub fn blocks(&self) -> &[Block<'a>] {
-        &self.blocks
-    }
-
-    /// Edit child blocks in place. The source form and registrations don't change.
-    pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
-        &mut self.blocks
-    }
-
-    /// Replace the admonition category without rewriting child metadata.
-    pub fn set_variant(&mut self, variant: AdmonitionVariant) {
-        self.variant = variant;
-    }
-
-    /// Replace the block span without relocating children.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 

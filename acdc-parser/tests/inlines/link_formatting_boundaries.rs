@@ -1,26 +1,19 @@
-use acdc_parser::{FormatKind, Options, edit::InlineNode, parse, parse_inline};
+use acdc_parser::{
+    FormatKind, Options,
+    ast::{InlineKind, InlineRef},
+    parse, parse_inline,
+};
 
 type Error = Box<dyn std::error::Error>;
 
-fn formatted_content<'source>(
-    node: &InlineNode<'source>,
-) -> Result<Vec<InlineNode<'source>>, Error> {
-    if let InlineNode::Formatted(mut span) = node.clone()
-        && span.kind() == FormatKind::Bold
+fn formatted_content(node: InlineKind<'_>) -> Result<Vec<InlineRef<'_>>, Error> {
+    if let InlineKind::Formatted(span) = node
+        && matches!(
+            span.kind(),
+            FormatKind::Bold | FormatKind::Italic | FormatKind::Monospace | FormatKind::Highlight
+        )
     {
-        Ok(std::mem::take(span.content_mut()).into_inlines())
-    } else if let InlineNode::Formatted(mut span) = node.clone()
-        && span.kind() == FormatKind::Italic
-    {
-        Ok(std::mem::take(span.content_mut()).into_inlines())
-    } else if let InlineNode::Formatted(mut span) = node.clone()
-        && span.kind() == FormatKind::Monospace
-    {
-        Ok(std::mem::take(span.content_mut()).into_inlines())
-    } else if let InlineNode::Formatted(mut span) = node.clone()
-        && span.kind() == FormatKind::Highlight
-    {
-        Ok(std::mem::take(span.content_mut()).into_inlines())
+        Ok(span.content().inlines().collect())
     } else {
         Err(format!("expected formatting, got {node:?}").into())
     }
@@ -61,44 +54,51 @@ fn link_formatting_boundaries_keep_complete_labels_and_source_spans(
     };
     let source = format!("{marker}Before {link} end{marker}");
     let parsed = parse_inline(&source, &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
+    let parsed_inlines = parsed.content().inlines().collect::<Vec<_>>();
     let [outer] = parsed_inlines.as_slice() else {
-        return Err(format!(
-            "expected one complete formatted span: {:?}",
-            parsed_inlines.as_slice()
-        )
-        .into());
+        return Err(format!("expected one complete formatted span: {parsed_inlines:?}").into());
     };
-    let original_content = formatted_content(outer)?;
-    let [InlineNode::Plain(_), node, InlineNode::Plain(tail)] = original_content.as_slice() else {
+    let original_content = formatted_content(outer.kind())?;
+    let [plain, node, tail] = original_content.as_slice() else {
         return Err(format!("expected a link inside the outer formatting: {outer:?}").into());
     };
-    assert_eq!(acdc_parser::ast::PlainRef::from(tail).text(), " end");
+    let (InlineKind::Plain(_), InlineKind::Plain(tail)) = (plain.kind(), tail.kind()) else {
+        return Err(format!("expected text around the link: {original_content:?}").into());
+    };
+    assert_eq!(tail.text(), " end");
     let location = node.location();
     assert_eq!(
-        &source[location.absolute_start..=location.absolute_end],
+        &source[location.absolute_start()..=location.absolute_end()],
         link
     );
-    let text = if let InlineNode::UrlMacro(link) = node {
-        link.text().clone()
-    } else if let InlineNode::Link(link) = node {
-        link.text().clone()
-    } else if let InlineNode::Mailto(link) = node {
-        link.text().clone()
-    } else if let InlineNode::CrossReference(link) = node {
-        link.text().clone()
+    let kind = node.kind();
+    let text = if let InlineKind::UrlMacro(link) = kind {
+        link.text()
+    } else if let InlineKind::Link(link) = kind {
+        link.text()
+    } else if let InlineKind::Mailto(link) = kind {
+        link.text()
+    } else if let InlineKind::CrossReference(link) = kind {
+        link.text()
     } else {
-        return Err(format!("expected a complete link: {node:?}").into());
+        return Err(format!("expected a complete link: {kind:?}").into());
     }
-    .into_inlines();
-    let [inner, InlineNode::Plain(after)] = text.as_slice() else {
+    .inlines()
+    .collect::<Vec<_>>();
+    let [inner, after] = text.as_slice() else {
         return Err(format!("expected independently formatted label: {text:?}").into());
     };
-    assert_eq!(acdc_parser::ast::PlainRef::from(after).text(), " after");
-    assert_eq!(std::mem::discriminant(inner), std::mem::discriminant(outer));
+    let InlineKind::Plain(after) = after.kind() else {
+        return Err(format!("expected trailing label text: {text:?}").into());
+    };
+    assert_eq!(after.text(), " after");
+    assert_eq!(
+        std::mem::discriminant(&inner.kind()),
+        std::mem::discriminant(&outer.kind())
+    );
     let location = inner.location();
     assert_eq!(
-        &source[location.absolute_start..=location.absolute_end],
+        &source[location.absolute_start()..=location.absolute_end()],
         format!("{marker}café{marker}")
     );
     Ok(())

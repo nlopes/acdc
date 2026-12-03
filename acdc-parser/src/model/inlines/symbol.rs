@@ -59,25 +59,9 @@ pub struct Symbol {
 }
 
 impl Symbol {
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     /// Construct an already resolved typographic symbol.
     #[must_use]
     pub fn new(kind: SymbolKind, location: Location) -> Self {
         Self { kind, location }
-    }
-
-    /// Replace the resolved symbol without changing its source span.
-    pub fn set_kind(&mut self, kind: SymbolKind) {
-        self.kind = kind;
-    }
-
-    /// Replace this node's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }

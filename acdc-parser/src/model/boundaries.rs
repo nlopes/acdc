@@ -2,112 +2,25 @@
 
 use std::borrow::Cow;
 
-use super::Content;
 use super::{
-    Anchor, BlockMetadata, Comment, CommentKind, DiscreteHeading, DocumentAttribute, Location,
-    PageBreak, Section, TableOfContents, ThematicBreak, TitleSlot, section::SectionIdSettings,
+    Anchor, BlockMetadata, DiscreteHeading, Location, Section, TableOfContents, ThematicBreak,
+    TitleSlot, section::SectionIdSettings,
 };
+#[cfg(test)]
+use super::{Comment, CommentKind, Content};
 
-macro_rules! metadata_edits {
-    ($($name:ident),+ $(,)?) => {
-        $(
-            impl<'a> $name<'a> {
-                /// Attach metadata without interpreting the content.
-                #[must_use]
-                pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
-                    self.metadata = metadata;
-                    self
-                }
-
-                /// The metadata, without the title or content.
-                #[must_use]
-                pub fn metadata(&self) -> &BlockMetadata<'a> {
-                    &self.metadata
-                }
-
-                /// Edit the metadata in place. Document registrations are not updated.
-                pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
-                    &mut self.metadata
-                }
-            }
-        )+
-    };
+impl<'a> TableOfContents<'a> {
+    /// Edit the metadata in place. Document registrations are not updated.
+    pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
+        &mut self.metadata
+    }
 }
-
-metadata_edits!(DiscreteHeading, PageBreak, TableOfContents);
-
-macro_rules! title_edits {
-    ($($name:ident),+ $(,)?) => {
-        $(
-            impl<'a> $name<'a> {
-                /// The title, which may be explicitly empty.
-                #[must_use]
-                pub fn title(&self) -> Option<&Content<'a>> {
-                    self.title.as_content()
-                }
-
-                /// Replace the prepared title, including an explicitly empty value.
-                pub fn set_title(&mut self, title: Option<Content<'a>>) {
-                    self.title = TitleSlot::from(title);
-                }
-
-                /// Attach a prepared title without parsing or registering content.
-                #[must_use]
-                pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
-                    self.set_title(Some(title.into()));
-                    self
-                }
-
-                /// Remove the title, leaving it absent.
-                #[must_use]
-                pub fn take_title(&mut self) -> Option<Content<'a>> {
-                    std::mem::take(&mut self.title).into_content()
-                }
-            }
-        )+
-    };
-}
-
-title_edits!(DiscreteHeading, PageBreak, ThematicBreak);
-
-macro_rules! location_edits {
-    ($($name:ident),+ $(,)?) => {
-        $(
-            impl $name<'_> {
-                /// The source span.
-                #[must_use]
-                pub fn location(&self) -> &Location {
-                    &self.location
-                }
-
-                /// Replace the block span without relocating content or rebuilding registrations.
-                pub fn set_location(&mut self, location: Location) {
-                    self.location = location;
-                }
-            }
-        )+
-    };
-}
-
-location_edits!(
-    DiscreteHeading,
-    PageBreak,
-    TableOfContents,
-    ThematicBreak,
-    Comment,
-    DocumentAttribute
-);
 
 impl<'a> DiscreteHeading<'a> {
-    /// The heading level.
-    #[must_use]
-    pub fn level(&self) -> u8 {
-        self.level
-    }
-
     /// Construct a discrete heading without assigning an ID or registering a target.
+    #[cfg(test)]
     #[must_use]
-    pub fn new(title: impl Into<Content<'a>>, level: u8, location: Location) -> Self {
+    pub(crate) fn new(title: impl Into<Content<'a>>, level: u8, location: Location) -> Self {
         Self {
             metadata: BlockMetadata::default(),
             title: TitleSlot::from(Some(title.into())),
@@ -156,40 +69,13 @@ impl<'a> DiscreteHeading<'a> {
         self.id_settings
             .derive(&self.metadata, self.title.as_inlines())
     }
-
-    /// Replace the heading level without changing document structure or catalogs.
-    pub fn set_level(&mut self, level: u8) {
-        self.level = level;
-    }
-}
-
-impl PageBreak<'_> {
-    /// Construct a page break with no title or metadata.
-    #[must_use]
-    pub fn new(location: Location) -> Self {
-        Self {
-            title: TitleSlot::default(),
-            metadata: BlockMetadata::default(),
-            location,
-        }
-    }
-}
-
-impl TableOfContents<'_> {
-    /// Construct a TOC placement without rebuilding its document's registered entries.
-    #[must_use]
-    pub fn new(location: Location) -> Self {
-        Self {
-            metadata: BlockMetadata::default(),
-            location,
-        }
-    }
 }
 
 impl<'a> ThematicBreak<'a> {
     /// Construct a thematic break with no title or anchors.
+    #[cfg(test)]
     #[must_use]
-    pub fn new(location: Location) -> Self {
+    pub(crate) fn new(location: Location) -> Self {
         Self {
             location,
             ..Self::default()
@@ -201,35 +87,22 @@ impl<'a> ThematicBreak<'a> {
         self.anchors.last()
     }
 
-    /// Anchors in source order. The last one supplies the primary ID and
-    /// reference text.
-    #[must_use]
-    pub fn anchors(&self) -> &[Anchor<'a>] {
-        &self.anchors
-    }
-
     /// Edit anchors in place. Reference catalogs are not rebuilt.
-    pub fn anchors_mut(&mut self) -> &mut Vec<Anchor<'a>> {
+    #[cfg(test)]
+    pub(crate) fn anchors_mut(&mut self) -> &mut Vec<Anchor<'a>> {
         &mut self.anchors
     }
 }
 
+#[cfg(test)]
 impl<'a> Comment<'a> {
-    /// Whether this is a line or block comment.
-    #[must_use]
-    pub fn kind(&self) -> CommentKind {
-        self.kind
-    }
-
-    /// The comment text.
-    #[must_use]
-    pub fn text(&self) -> &str {
-        &self.content
-    }
-
     /// Construct a comment without interpreting or normalizing its text.
     #[must_use]
-    pub fn new(kind: CommentKind, text: impl Into<Cow<'a, str>>, location: Location) -> Self {
+    pub(crate) fn new(
+        kind: CommentKind,
+        text: impl Into<Cow<'a, str>>,
+        location: Location,
+    ) -> Self {
         let text = text.into();
         Self {
             kind,
@@ -237,16 +110,5 @@ impl<'a> Comment<'a> {
             location,
             prefix_events: None,
         }
-    }
-
-    /// Replace the retained syntactic category without changing text.
-    pub fn set_kind(&mut self, kind: CommentKind) {
-        self.kind = kind;
-    }
-
-    /// Replace comment text and transfer the previous text's source borrow.
-    pub fn replace_text(&mut self, text: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
-        let text = text.into();
-        std::mem::replace(&mut self.content, text)
     }
 }

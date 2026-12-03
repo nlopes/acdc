@@ -106,7 +106,7 @@ fn header_catalogs_keep_stale_duplicate_and_independent_label_checks() -> Result
         &Options::default(),
     )?;
     let mut document = Document::from(parsed.document());
-    let mut header = Header::from(parsed.document().header().ok_or("header")?);
+    let mut header = document.header.take().ok_or("header")?;
     header.set_subtitle(Some(Content::new(Vec::new())));
     document.header = Some(header);
     assert!(

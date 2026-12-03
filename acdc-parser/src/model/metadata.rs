@@ -49,8 +49,8 @@ impl<'a> BlockPrefixEvents<'a> {
 
 /// A `BlockMetadata` represents the metadata of a block in a document.
 ///
-/// Equality includes the values and empty slots from [`Self::positional_attributes`],
-/// but not their source locations. The block's own [`Self::location`] still participates.
+/// Equality includes the values and empty slots of positional attributes, but not
+/// their source locations. The block's own [`Self::location`] still participates.
 #[derive(Clone, Debug, Default, Serialize)]
 #[non_exhaustive]
 pub struct BlockMetadata<'a> {
@@ -164,7 +164,7 @@ impl PartialEq for BlockMetadata<'_> {
 impl<'a> BlockMetadata<'a> {
     /// Explicit caption content, independent of generated labels and counters.
     #[must_use]
-    pub fn caption_content(&self) -> Option<&super::Content<'a>> {
+    pub(crate) fn caption_content(&self) -> Option<&super::Content<'a>> {
         match &self.caption {
             Some(Caption::CustomContent(content)) => Some(content),
             _ => None,
@@ -316,11 +316,6 @@ impl<'a> BlockMetadata<'a> {
         self.style.replace(style.into())
     }
 
-    /// Remove the block style, leaving it unset.
-    pub fn take_style(&mut self) -> Option<Cow<'a, str>> {
-        self.style.take()
-    }
-
     /// Set the ID.
     #[must_use]
     pub fn with_id(mut self, id: Option<Anchor<'a>>) -> Self {
@@ -333,7 +328,7 @@ impl<'a> BlockMetadata<'a> {
     /// Returns `None` when the slot is empty or absent. See
     /// [`Self::positional_attributes`] for ordering, substitution, and merge behavior.
     #[must_use]
-    pub fn positional_attribute(&self, index: usize) -> Option<&'a str> {
+    pub(crate) fn positional_attribute(&self, index: usize) -> Option<&'a str> {
         self.raw_positional_attributes()
             .get(index)
             .map(|attribute| attribute.value)
@@ -362,7 +357,9 @@ impl<'a> BlockMetadata<'a> {
     /// `[source,rust]`, setting the named `language` attribute to `python` leaves
     /// positional slot 0 as `Some("rust")`. Metadata created with [`Self::new`] or
     /// [`Self::default`] has no positional slots; setting attributes does not add them.
-    pub fn positional_attributes(&self) -> impl ExactSizeIterator<Item = Option<&'a str>> + '_ {
+    pub(crate) fn positional_attributes(
+        &self,
+    ) -> impl ExactSizeIterator<Item = Option<&'a str>> + '_ {
         self.raw_positional_attributes()
             .iter()
             .map(|attribute| (!attribute.value.is_empty()).then_some(attribute.value))
@@ -459,7 +456,7 @@ impl<'a> BlockMetadata<'a> {
     /// the serialized fields. Only authored caption content is serialized; generated
     /// caption labels and ordinals do not make metadata nonempty.
     #[must_use]
-    pub fn is_empty_for_serialization(&self) -> bool {
+    pub(crate) fn is_empty_for_serialization(&self) -> bool {
         self.roles.is_absent()
             && self.options.is_absent()
             && self.style.is_none()
@@ -550,7 +547,7 @@ impl<'a> ElementId<'a> {
 ///
 /// Content and macro-specific attributes belong to the owning node.
 ///
-/// ```compile_fail
+/// ```compile_fail,E0609
 /// let metadata = acdc_parser::edit::InlineMetadata::default();
 /// let _ = metadata.caption;
 /// ```
@@ -584,18 +581,6 @@ pub(crate) struct MacroAttributes<'a> {
 }
 
 impl<'a> MacroAttributes<'a> {
-    pub(crate) fn replace(
-        &mut self,
-        attributes: ElementAttributes<'a>,
-        reserved: &[&str],
-    ) -> Result<(), ReservedAttribute> {
-        for (name, _) in attributes.iter() {
-            check_attribute_name(name, reserved)?;
-        }
-        self.attributes = attributes;
-        Ok(())
-    }
-
     pub(crate) fn set(
         &mut self,
         name: Cow<'a, str>,
@@ -607,6 +592,7 @@ impl<'a> MacroAttributes<'a> {
         Ok(())
     }
 
+    #[cfg(test)]
     pub(crate) fn remove(
         &mut self,
         name: &str,

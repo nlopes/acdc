@@ -40,26 +40,21 @@ pub struct TokenAssignment<'a>(Option<Vec<Cow<'a, str>>>);
 impl<'a> TokenAssignment<'a> {
     /// Create a present assignment, including an explicitly empty one.
     #[must_use]
-    pub fn new(tokens: Vec<Cow<'a, str>>) -> Self {
+    pub(crate) fn new(tokens: Vec<Cow<'a, str>>) -> Self {
         Self(Some(tokens))
     }
 
     /// Whether no assignment is present.
     #[must_use]
-    pub const fn is_absent(&self) -> bool {
+    pub(crate) const fn is_absent(&self) -> bool {
         self.0.is_none()
     }
 
     /// Whether there are no tokens. Absence and explicit emptiness both qualify.
+    #[cfg(test)]
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.as_slice().is_empty()
-    }
-
-    /// Consume the assignment without losing its presence.
-    #[must_use]
-    pub fn into_tokens(self) -> Option<Vec<Cow<'a, str>>> {
-        self.0
     }
 
     /// Append one prepared token, making the assignment present.

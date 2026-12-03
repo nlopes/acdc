@@ -1,4 +1,9 @@
-use acdc_parser::{CompatibilityMode, Options, edit::InlineNode, parse_inline};
+use acdc_parser::{
+    CompatibilityMode, Options,
+    ast::{InlineKind, InlineRef},
+    edit::InlineNode,
+    parse_inline,
+};
 use serde_json::Value;
 
 type TestError = Box<dyn std::error::Error>;
@@ -83,14 +88,9 @@ fn macros_have_one_projection_at_each_serialization_boundary(
                 .then_some(true)
         );
     }
-    if let InlineNode::Passthrough(pass) = node {
-        let mut copy = pass.clone();
-        let text = copy.take_text();
-        let substitutions = std::mem::take(copy.substitutions_mut());
-        assert_eq!(
-            expected.get("text").and_then(Value::as_str),
-            text.as_deref()
-        );
+    if let InlineKind::Passthrough(pass) = InlineRef::from(node).kind() {
+        let substitutions = pass.substitutions().collect::<Vec<_>>();
+        assert_eq!(expected.get("text").and_then(Value::as_str), pass.text());
         if !substitutions.is_empty() {
             assert_eq!(
                 expected.get("substitutions"),

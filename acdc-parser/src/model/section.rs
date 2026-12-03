@@ -75,6 +75,7 @@ impl SectionNumbering {
         }
     }
 
+    #[cfg(test)]
     const fn explicitly_enabled() -> Self {
         Self {
             enabled: true,
@@ -286,30 +287,6 @@ pub struct Section<'a> {
 }
 
 impl<'a> Section<'a> {
-    /// The title, which may be explicitly empty.
-    #[must_use]
-    pub fn title(&self) -> Option<&Content<'a>> {
-        self.title.as_content()
-    }
-
-    /// The section level.
-    #[must_use]
-    pub fn level(&self) -> u8 {
-        self.level
-    }
-
-    /// The structural category, from the section style.
-    #[must_use]
-    pub fn kind(&self) -> SectionKind {
-        self.kind
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     pub(crate) fn parsed(
         metadata: BlockMetadata<'a>,
         title: TitleSlot<'a>,
@@ -362,16 +339,11 @@ impl<'a> Section<'a> {
     }
 
     /// Attach metadata and classify the section from its prepared style.
+    #[cfg(test)]
     #[must_use]
-    pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
+    pub(crate) fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
         *self.metadata_mut() = metadata;
         self
-    }
-
-    /// The metadata, without the title or content.
-    #[must_use]
-    pub fn metadata(&self) -> &BlockMetadata<'a> {
-        &self.metadata
     }
 
     /// Edit the metadata in place. When the guard is dropped, the section is
@@ -394,14 +366,9 @@ impl<'a> Section<'a> {
     }
 
     /// Replace prepared title content without changing an assigned ID or catalogs.
-    pub fn set_title(&mut self, title: Option<Content<'a>>) {
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn set_title(&mut self, title: Option<Content<'a>>) {
         self.title = TitleSlot::from(title);
-    }
-
-    /// Remove the title without changing an assigned ID or catalogs.
-    #[must_use]
-    pub fn take_title(&mut self) -> Option<Content<'a>> {
-        std::mem::take(&mut self.title).into_content()
     }
 
     /// Child blocks in content order.
@@ -415,19 +382,6 @@ impl<'a> Section<'a> {
         &mut self.content
     }
 
-    /// Replace the nesting level without moving children or renumbering sections.
-    pub fn set_level(&mut self, level: SectionLevel) {
-        self.level = level;
-    }
-
-    /// Replace the section span without relocating titles, children or catalogs.
-    pub fn set_location(&mut self, location: Location) {
-        if self.location != location {
-            self.heading_location = location.clone();
-        }
-        self.location = location;
-    }
-
     /// Return the explicit or parser-assigned section ID.
     ///
     /// Parsed sections avoid collisions with preceding targets when generating IDs.
@@ -435,7 +389,7 @@ impl<'a> Section<'a> {
     /// A section parsed while `sectids` was unset has no ID unless it has an
     /// explicit one; this still derives one from its title.
     #[must_use]
-    pub fn id(&self) -> Cow<'a, str> {
+    pub(crate) fn id(&self) -> Cow<'a, str> {
         Self::explicit_id(&self.metadata)
             .or(self.id.as_ref())
             .map_or_else(
@@ -463,14 +417,16 @@ impl<'a> Section<'a> {
     /// Include or exclude this section from automatic numbering.
     ///
     /// [`Section::new`] disables numbering.
+    #[cfg(test)]
     #[must_use]
-    pub fn with_numbering(mut self, enabled: bool) -> Self {
+    pub(crate) fn with_numbering(mut self, enabled: bool) -> Self {
         self.set_numbering(enabled);
         self
     }
 
     /// Replace numbering policy and clear the assigned number.
-    pub fn set_numbering(&mut self, enabled: bool) {
+    #[cfg(test)]
+    pub(crate) fn set_numbering(&mut self, enabled: bool) {
         self.numbering = if enabled {
             SectionNumbering::explicitly_enabled()
         } else {
@@ -491,7 +447,7 @@ impl<'a> Section<'a> {
     ///
     /// Examples are `1`, `1.2`, `IV`, and `A.1`.
     #[must_use]
-    pub fn number(&self) -> Option<&str> {
+    pub(crate) fn number(&self) -> Option<&str> {
         self.numbering.number.as_ref().map(SectionNumber::as_str)
     }
 }
@@ -1110,7 +1066,10 @@ impl<'a> Section<'a> {
     /// Returns the `Display`-formatted form (prefixed with `_` for generated IDs)
     /// without checking for collisions. Use [`Section::id`] for parsed sections.
     #[must_use]
-    pub fn generate_id_string(metadata: &BlockMetadata<'a>, title: &[InlineNode<'a>]) -> String {
+    pub(crate) fn generate_id_string(
+        metadata: &BlockMetadata<'a>,
+        title: &[InlineNode<'a>],
+    ) -> String {
         if let Some(id) = Self::explicit_id(metadata) {
             return id.to_string();
         }

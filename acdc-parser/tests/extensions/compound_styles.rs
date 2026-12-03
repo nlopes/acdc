@@ -233,21 +233,25 @@ fn nesting_limit_is_per_active_child_parse_and_errors_at_the_included_invocation
 #[test]
 fn only_requested_bodies_execute_children() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register_block_style(BlockStyle::compound(
-        "panel",
-        [RawBlockContext::Listing],
-        || {
+    builder.register_block_style(
+        BlockStyle::compound("panel", [RawBlockContext::Listing], || {
             |input: RawBlockInput<'_>| {
-                Ok(match input.metadata.positional_attribute(0) {
+                let action = input
+                    .metadata
+                    .attributes()
+                    .get("action")
+                    .map(ToString::to_string);
+                Ok(match action.as_deref() {
                     Some("replace") => {
                         BlockStyleOutput::Block(BlockBuilder::paragraph("Replacement"))
                     }
                     Some("drop") => BlockStyleOutput::None,
-                    _ => BlockStyleOutput::ParseChildren,
+                    Some(_) | None => BlockStyleOutput::ParseChildren,
                 })
             }
-        },
-    ))?;
+        })
+        .with_positional_attributes(["action"]),
+    )?;
     builder.register(BlockMacro::new("fail", || {
         |_: &MacroInvocation<'_>, _: &mut MacroExecutionContext| Err("child ran".into())
     }))?;

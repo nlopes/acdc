@@ -1,7 +1,6 @@
 use acdc_parser::{
     CompatibilityMode, FormatKind, Location, Options,
     ast::{ContentRef, CrossReferenceRef, DocumentRef, InlineKind},
-    edit::Content,
     parse, parse_file,
 };
 
@@ -77,20 +76,10 @@ fn body_context_is_ordered(
         Some("Header label")
     );
     let nodes = xrefs(parsed.document());
-    let mut copy = acdc_parser::edit::CrossReference::from(*nodes.get(2).ok_or("body")?);
-    copy.set_document_reftext(Some(Content::default()));
-    assert!(
-        CrossReferenceRef::from(&copy)
-            .document_reftext()
-            .ok_or("empty")?
-            .is_empty()
-    );
-    copy.set_document_reftext(None);
-    assert!(CrossReferenceRef::from(&copy).document_reftext().is_none());
     assert_eq!(
         nodes
             .get(2)
-            .ok_or("original")?
+            .ok_or("body")?
             .document_reftext()
             .map(text)
             .as_deref(),
@@ -278,7 +267,7 @@ fn named_asg_keeps_context_separate_from_authored_text(
             .pointer("/blocks/1/inlines/2/document_reftext")
             .is_none()
     );
-    let occurrence = Content::new(vec![acdc_parser::edit::InlineNode::from(
+    let occurrence = acdc_parser::edit::Content::new(vec![acdc_parser::edit::InlineNode::from(
         parsed
             .document()
             .content_occurrences()

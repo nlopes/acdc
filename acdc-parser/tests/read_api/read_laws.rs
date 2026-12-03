@@ -1,12 +1,11 @@
 use std::{collections::BTreeSet, error::Error, fs};
 
 use acdc_parser::{
-    CompatibilityMode, Location, Options, SafeMode,
+    CompatibilityMode, Options, SafeMode,
     ast::{
-        AttributeValueRef, AttributesRef, ContentRef, ElementIdRef, InlineImageRef, InlineKind,
-        InlineRef, StructuralRef,
+        AttributeValueRef, AttributesRef, ContentRef, ElementIdRef, InlineKind, InlineRef,
+        StructuralRef,
     },
-    edit::{Content, InlineImage, Source},
     parse_file,
 };
 
@@ -323,34 +322,5 @@ fn family_reads_obey_attribute_and_ownership_laws(
         }
     }
     assert_eq!(serde_json::to_value(parsed.document())?, before);
-    Ok(())
-}
-
-#[test]
-fn independently_edited_values_keep_presence_and_scalar_controls_separate() -> TestResult {
-    let mut first = InlineImage::new(Source::name("first.png"), Location::default());
-    let mut second = first.clone();
-    first.set_alt(Some(Content::default()));
-    first.set_attribute("width".into(), "120".into())?;
-    second.set_tooltip(Some(Content::default()));
-    second.set_attribute("width".into(), "240".into())?;
-    for (owner, empty_name, missing_name, width) in [
-        (&first, "alt", "title", "120"),
-        (&second, "title", "alt", "240"),
-    ] {
-        let image = InlineImageRef::from(owner);
-        let attributes = image.attributes();
-        attribute_laws(attributes);
-        assert!(
-            matches!(attributes.get(empty_name), Some(AttributeValueRef::Content(content)) if content.is_empty())
-        );
-        assert_eq!(attributes.get(missing_name), None);
-        assert_eq!(
-            attributes.get("width"),
-            Some(AttributeValueRef::Text(width))
-        );
-    }
-    assert!(first.remove_attribute("title").is_err());
-    assert_eq!(InlineImageRef::from(&first).attributes().get("title"), None);
     Ok(())
 }

@@ -174,7 +174,7 @@ fn authoritative_fields_suppress_stale_scalars_and_generated_captions() -> Resul
     for name in ["attribution", "citetitle", "caption", "reftext", "subs"] {
         inline.set_attribute(name.into(), "extension".into())?;
         assert_eq!(
-            InlineImageRef::from(&inline).attributes().get(name),
+            InlineImageRef::new(&inline).attributes().get(name),
             Some(AttributeValueRef::Text("extension"))
         );
     }

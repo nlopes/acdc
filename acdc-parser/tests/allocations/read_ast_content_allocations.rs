@@ -106,9 +106,7 @@ fn deep_inline_walk_and_skipping_do_not_recurse() -> Result<(), Box<dyn Error>> 
             if let Block::Paragraph(mut paragraph) = block {
                 let mut pending: Vec<_> = std::mem::take(paragraph.content_mut()).into_inlines();
                 while let Some(inline) = pending.pop() {
-                    if let InlineNode::Formatted(mut span) = inline
-                        && span.kind() == FormatKind::Bold
-                    {
+                    if let InlineNode::Formatted(mut span) = inline {
                         pending.extend(std::mem::take(span.content_mut()).into_inlines());
                     }
                 }

@@ -100,7 +100,6 @@ fn caller_legacy_control_warns_once_and_document_locks_still_apply() -> Result<(
             assert!(warning.source_location().is_none());
         }
         let inline = parse_inline("link:https://example.org[Label,title=Tip]", &options)?;
-        let inline_inlines = acdc_parser::edit::Content::from(inline.content()).into_inlines();
         assert_eq!(
             inline
                 .warnings()
@@ -109,10 +108,11 @@ fn caller_legacy_control_warns_once_and_document_locks_still_apply() -> Result<(
                 .count(),
             usize::from(enabled)
         );
-        let Some(InlineNode::Link(link)) = inline_inlines.as_slice().first() else {
+        let Some(InlineKind::Link(link)) = inline.content().inlines().next().map(InlineRef::kind)
+        else {
             return Err("expected hyperlink".into());
         };
-        assert!(link.clone().take_tooltip().is_some());
+        assert!(link.tooltip().is_some());
     }
     Ok(())
 }

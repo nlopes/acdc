@@ -1,32 +1,10 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    CompatibilityMode, Location, Options, asg,
-    edit::{Content, Footnote, IndexTerm, IndexTermKind, InlineNode, Plain},
-    parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, ast::BlockKind, parse, parse_file};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
-
-fn text(value: &'static str) -> Vec<InlineNode<'static>> {
-    vec![InlineNode::Plain(Plain::new(value, Location::default()))]
-}
-
-fn note(number: u32, id: Option<&'static str>) -> InlineNode<'static> {
-    let mut note = Footnote::reference(number, Location::default());
-    if let Some(id) = id {
-        note.replace_id(id);
-    }
-    InlineNode::Footnote(note)
-}
-
-fn captured(content: Vec<InlineNode<'static>>) -> InlineNode<'static> {
-    let mut term = IndexTerm::new(IndexTermKind::Flow(content.into()), Location::default());
-    term.replace_kind(IndexTermKind::Flow(text("Current").into()));
-    InlineNode::IndexTerm(Box::new(term))
-}
 
 #[test]
 fn combined_constructs_export_deterministically_without_mutation() -> Result<(), Error> {
@@ -84,15 +62,29 @@ fn scalar_attributes_cannot_impersonate_identities_or_footnotes() -> Result<(), 
 }
 
 #[test]
-fn standalone_catalog_notes_still_require_document_context() {
-    let content = Content::new(vec![captured(vec![note(0, Some("unresolved"))])]);
-    assert!(matches!(
-        asg::export_inlines_with_profile((&content).into(), asg::Profile::Acdc),
-        Err(asg::Error::Unsupported {
-            construct: Some("footnote"),
-            ..
-        })
-    ));
+fn standalone_catalog_notes_still_require_document_context() -> Result<(), Error> {
+    for source in [
+        "((Term footnote:unresolved[Note.]))",
+        "(((Term footnote:unresolved[Note.])))",
+    ] {
+        let parsed = parse(source, &Options::default())?;
+        let BlockKind::Paragraph(paragraph) =
+            parsed.document().blocks().next().ok_or("paragraph")?.kind()
+        else {
+            return Err("paragraph".into());
+        };
+        assert!(
+            matches!(
+                asg::export_inlines_with_profile(paragraph.content(), asg::Profile::Acdc),
+                Err(asg::Error::Unsupported {
+                    construct: Some("footnote"),
+                    ..
+                })
+            ),
+            "{source}"
+        );
+    }
+    Ok(())
 }
 
 #[test]

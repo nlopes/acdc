@@ -1,10 +1,7 @@
 use acdc_parser::{
-    CompatibilityMode, ElementAttributes, FormatKind, Location, Options,
-    ast::{
-        AttributeValueRef, BlockKind, BlockRef, InlineKind, InlineRef, LinkRef, MailtoRef,
-        UrlMacroRef,
-    },
-    edit::{Content, InlineNode, Link, Mailto, Source, UrlMacro},
+    CompatibilityMode, FormatKind, Options,
+    ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind, InlineRef, MailtoRef},
+    edit::InlineNode,
     parse_inline,
 };
 
@@ -149,57 +146,6 @@ fn mail_payload_remains_unencoded_and_separate_from_named_extensions() -> Result
     Ok(())
 }
 
-#[rstest::rstest]
-fn dedicated_hyperlink_attributes_cannot_be_shadowed(
-    #[values("title", "id", "role", "roles", "opts", "options")] name: &str,
-) -> Result<(), Error> {
-    macro_rules! check {
-        ($ty:ident, $read:ident) => {{
-            let mut owner = $ty::new(Source::name("target"), Location::default());
-            assert_eq!(
-                owner
-                    .set_attribute(name.into(), "shadow".into())
-                    .err()
-                    .ok_or("rejected set")?
-                    .name,
-                name
-            );
-            assert_eq!(
-                owner
-                    .remove_attribute(name)
-                    .err()
-                    .ok_or("rejected remove")?
-                    .name,
-                name
-            );
-            assert!($read::from(&owner).attributes().is_empty());
-            owner.set_attribute("custom".into(), "".into())?;
-            owner.set_tooltip(Some(Content::default()));
-            owner.metadata_mut().roles.push("one");
-            owner.push_option("first");
-            let read = $read::from(&owner);
-            assert!(read.tooltip().ok_or("empty tooltip")?.is_empty());
-            assert_eq!(
-                read.attributes().get("custom"),
-                Some(AttributeValueRef::Text(""))
-            );
-            assert_eq!(read.roles().iter().collect::<Vec<_>>(), ["one"]);
-            assert_eq!(read.options().iter().collect::<Vec<_>>(), ["first"]);
-        }};
-    }
-    check!(Link, LinkRef);
-    check!(UrlMacro, UrlMacroRef);
-    check!(Mailto, MailtoRef);
-    let mut map = ElementAttributes::default();
-    map.set(name.into(), "shadow".into());
-    assert!(
-        Link::new(Source::name("target"), Location::default())
-            .with_attributes(map)
-            .is_err()
-    );
-    Ok(())
-}
-
 #[test]
 fn empty_link_text_keeps_automatic_display_policy() -> Result<(), Error> {
     let parsed = acdc_parser::parse(
@@ -223,53 +169,5 @@ fn empty_link_text_keeps_automatic_display_policy() -> Result<(), Error> {
     assert!(link.text().is_empty());
     assert!(link.hides_uri_scheme());
     assert!(link.tooltip().ok_or("empty tooltip")?.is_empty());
-    Ok(())
-}
-
-#[test]
-fn transferring_scalar_controls_preserves_dedicated_metadata() -> Result<(), Error> {
-    let mut link = Link::new(Source::name("guide.adoc"), Location::default());
-    let metadata = link.metadata_mut();
-    metadata.roles.push("resource");
-    link.push_option("nofollow");
-    link.set_tooltip(Some(Content::default()));
-    link.set_attribute("old".into(), "discarded".into())?;
-    let mut controls = ElementAttributes::default();
-    controls.set("window".into(), "reading".into());
-    let mut link = link.with_attributes(controls)?;
-    assert!(!link.attributes().contains_key("old"));
-    assert_eq!(LinkRef::from(&link).window(), Some("reading"));
-    assert_eq!(
-        link.metadata()
-            .clone()
-            .roles
-            .into_tokens()
-            .unwrap_or_default(),
-        ["resource"]
-    );
-    assert_eq!(
-        link.clone()
-            .take_options()
-            .into_tokens()
-            .unwrap_or_default(),
-        ["nofollow"]
-    );
-    assert!(
-        link.clone()
-            .take_tooltip()
-            .as_ref()
-            .ok_or("tooltip")?
-            .is_empty()
-    );
-    assert!(link.remove_attribute("window")?.is_some());
-    assert!(LinkRef::from(&link).window().is_none());
-    assert_eq!(
-        link.metadata()
-            .clone()
-            .roles
-            .into_tokens()
-            .unwrap_or_default(),
-        ["resource"]
-    );
     Ok(())
 }

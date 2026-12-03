@@ -6,7 +6,7 @@ use crate::{
 type Error = Box<dyn std::error::Error>;
 
 fn table<'doc>(block: &'doc Table<'doc>) -> TableRef<'doc> {
-    TableRef::from(block)
+    TableRef::new(&block.0)
 }
 
 fn decoration(block: &Table<'_>) -> Result<(TableFrame, TableGrid, TableStripes), Error> {

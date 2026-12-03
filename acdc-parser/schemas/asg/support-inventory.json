@@ -6403,6 +6403,7 @@
           "tests": [
             "asg/asg_inline_metadata.rs::source_metadata_survives_checked_export_without_changing_native_values",
             "asg/asg_inline_metadata.rs::empty_span_roles_preserve_generic_highlights_without_inventing_controls",
+            "src/asg/tests/caller_inlines.rs::empty_span_ids_keep_their_presence",
             "asg/asg_inline_metadata.rs::nested_unsupported_values_still_report_their_own_path",
             "asg/asg_inline_metadata.rs::inline_metadata_schema_rejects_block_only_and_unknown_fields",
             "src/asg/tests/inline_metadata.rs::inline_id_catalogs_keep_duplicate_and_stale_checks"
@@ -6839,6 +6840,7 @@
             "asg/asg_ui.rs::source_interface_labels_keep_component_order_and_nested_content",
             "src/asg/tests/ui.rs::prepared_labels_preserve_empty_components_and_inline_structure",
             "asg/asg_ui.rs::nested_label_errors_and_footnotes_keep_their_owners",
+            "src/asg/tests/caller_inlines.rs::nested_label_errors_keep_their_owners",
             "asg/asg_ui.rs::disabled_source_macros_and_strict_export_stay_literal_or_rejected",
             "asg/asg_ui.rs::interface_schema_is_closed_and_rejects_flattened_labels"
           ]

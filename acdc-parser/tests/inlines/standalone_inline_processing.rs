@@ -1,6 +1,6 @@
 use acdc_parser::{
     CompatibilityMode, FormatKind, Options,
-    ast::{BlockKind, BlockRef},
+    ast::{BlockKind, BlockRef, InlineKind},
     edit::InlineNode,
     parse, parse_inline,
 };
@@ -94,22 +94,21 @@ fn standalone_attribute_expansion_obeys_the_selected_mode(
         .build()?;
     let source = "π {word} (C)";
     let parsed = parse_inline(source, &options)?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
     assert!(
-        parsed_inlines
-            .as_slice()
-            .iter()
-            .any(|node| matches!(node, InlineNode::Symbol(_)))
+        parsed
+            .content()
+            .inlines()
+            .any(|node| matches!(node.kind(), InlineKind::Symbol(_)))
     );
-    let bold = parsed_inlines
-        .as_slice()
-        .iter()
-        .any(|node| matches!(node, InlineNode::Formatted(span) if span.kind() == FormatKind::Bold));
+    let bold = parsed
+        .content()
+        .inlines()
+        .any(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold));
     assert_eq!(bold, mode == CompatibilityMode::Draft);
-    for node in parsed_inlines.as_slice() {
+    for node in parsed.content().inlines() {
         let location = node.location();
-        assert!(location.absolute_start <= location.absolute_end);
-        assert!(location.absolute_end < source.len());
+        assert!(location.absolute_start() <= location.absolute_end());
+        assert!(location.absolute_end() < source.len());
     }
     Ok(())
 }

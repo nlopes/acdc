@@ -1,10 +1,8 @@
 use acdc_parser::{
     CompatibilityMode, Options,
     ast::{
-        BlockKind, ContentRef, ContentRole, DescriptionListDefinitionRef, DescriptionListItemRef,
-        InlineKind, StructuralRef,
+        BlockKind, ContentRef, ContentRole, DescriptionListDefinitionRef, InlineKind, StructuralRef,
     },
-    edit::{DescriptionListDefinition, DescriptionListItem},
     parse,
 };
 
@@ -117,20 +115,6 @@ fn shared_definition_visits_and_registers_authored_content_once(
             .count(),
         1
     );
-    let before = serde_json::to_value(document)?;
-    let mut copied = DescriptionListItem::from(item);
-    let definition = copied.take_definition().ok_or("copied definition")?;
-    assert!(DescriptionListItemRef::from(&copied).definition().is_none());
-    copied.set_definition(Some(definition));
-    assert_eq!(
-        DescriptionListDefinition::from(
-            DescriptionListItemRef::from(&copied)
-                .definition()
-                .ok_or("restored definition")?
-        ),
-        DescriptionListDefinition::from(item.definition().ok_or("original definition")?)
-    );
-    assert_eq!(serde_json::to_value(document)?, before);
     Ok(())
 }
 

@@ -1,7 +1,7 @@
 use acdc_parser::{
-    CompatibilityMode, FormatKind, Location, Options, XrefCaptionLabel, XrefSignifier, XrefStyle,
+    CompatibilityMode, FormatKind, Options, XrefStyle,
     ast::{AttributeValueRef, BlockKind, BlockRef, CrossReferenceRef, InlineKind, InlineRef},
-    edit::{CrossReference, InlineNode},
+    edit::InlineNode,
     parse_inline,
 };
 
@@ -138,69 +138,28 @@ fn xref_controls_preserve_empty_values_and_restore_protected_text() -> Result<()
 }
 
 #[test]
-fn xref_updates_have_one_owner_and_keep_reference_policy() -> Result<(), Error> {
-    let mut owner = CrossReference::new("target", Location::default());
-    assert!(CrossReferenceRef::from(&owner).attributes().is_empty());
-    for name in ["id", "role", "roles", "opts", "options", "xrefstyle"] {
-        assert_eq!(
-            owner
-                .set_attribute(name.into(), "shadow".into())
-                .err()
-                .ok_or("rejected set")?
-                .name,
-            name
-        );
-        assert_eq!(
-            owner
-                .remove_attribute(name)
-                .err()
-                .ok_or("rejected remove")?
-                .name,
-            name
-        );
-    }
-    owner.metadata_mut().roles.push("resource");
-    owner.push_option("nofollow");
-    owner.set_attribute("title".into(), "".into())?;
-    owner.set_attribute("reftext".into(), "extension".into())?;
-    owner.set_xrefstyle(XrefStyle::Full);
-    owner.set_caption_label(XrefCaptionLabel::NumberOnly);
-    owner.set_signifier(XrefSignifier::AtReference("Part"));
-    let node = CrossReferenceRef::from(&owner);
-    assert_eq!(
-        node.attributes().get("xrefstyle"),
-        Some(AttributeValueRef::Text("full"))
-    );
-    assert_eq!(node.caption_label(), XrefCaptionLabel::NumberOnly);
-    assert_eq!(node.signifier(), XrefSignifier::AtReference("Part"));
-    assert_eq!(node.roles().iter().collect::<Vec<_>>(), ["resource"]);
-    assert_eq!(node.options().iter().collect::<Vec<_>>(), ["nofollow"]);
-    assert!(node.text().is_empty());
-    owner.remove_attribute("title")?;
-    assert!(
-        !CrossReferenceRef::from(&owner)
-            .attributes()
-            .contains("title")
-    );
-    Ok(())
-}
-
-#[test]
 fn xref_source_aliases_share_token_ownership() -> Result<(), Error> {
     let parsed = parse_inline(
         "xref:target[role=old,roles=\"one two\",id=first,id=last,opts=old,options=\"new,other\"]",
         &Options::default(),
     )?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [InlineNode::CrossReference(owner)] = parsed_inlines.as_slice() else {
+    let kinds = parsed
+        .content()
+        .inlines()
+        .map(InlineRef::kind)
+        .collect::<Vec<_>>();
+    let [InlineKind::CrossReference(node)] = kinds.as_slice() else {
         return Err("xref".into());
     };
-    let node = CrossReferenceRef::from(owner.as_ref());
     assert_eq!(node.id().ok_or("ID")?.as_str(), "last");
     assert_eq!(node.roles().iter().collect::<Vec<_>>(), ["one", "two"]);
     assert_eq!(node.options().iter().collect::<Vec<_>>(), ["new", "other"]);
-    assert!(owner.attributes().get("roles").is_none());
-    assert!(owner.attributes().get("xrefstyle").is_none());
+    assert!(
+        node.attributes()
+            .iter()
+            .all(|(name, _)| !matches!(name, "roles" | "options" | "xrefstyle"))
+    );
+    assert!(node.attributes().get("xrefstyle").is_none());
     Ok(())
 }
 

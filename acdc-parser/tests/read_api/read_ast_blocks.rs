@@ -1,10 +1,10 @@
 use acdc_parser::{
     AdmonitionVariant, CompatibilityMode, FormatKind, Location, Options, SafeMode, StemNotation,
     ast::{
-        AdmonitionRef, AttributeValueRef, BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind,
-        QuoteRef, StructuralRef, TocEntryRef,
+        AttributeValueRef, BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, StructuralRef,
+        TocEntryRef,
     },
-    edit::{Admonition, Caption, Content, Quote},
+    edit::{Admonition, Block, BlockMetadata, Caption, Content, Quote},
     parse, parse_file,
 };
 
@@ -293,12 +293,16 @@ fn admonitions_expose_kind_metadata_and_children() -> Result<(), Error> {
     };
     assert_eq!(note.variant(), AdmonitionVariant::Note);
     assert_eq!(note.blocks().count(), 1);
-    let owned = Admonition::new(AdmonitionVariant::Tip, Vec::new(), Location::default());
-    assert_eq!(
-        AdmonitionRef::from(&owned).variant(),
-        AdmonitionVariant::Tip
-    );
-    assert!(AdmonitionRef::from(&owned).blocks().next().is_none());
+    let owned = Block::Admonition(Admonition::new(
+        AdmonitionVariant::Tip,
+        Vec::new(),
+        Location::default(),
+    ));
+    let BlockKind::Admonition(owned) = BlockRef::from(&owned).kind() else {
+        return Err("constructed admonition".into());
+    };
+    assert_eq!(owned.variant(), AdmonitionVariant::Tip);
+    assert!(owned.blocks().next().is_none());
     Ok(())
 }
 
@@ -307,18 +311,19 @@ fn constructed_blocks_keep_empty_content_and_optional_source() -> Result<(), Err
     fn shared<T: Send + Sync>(value: T) -> T {
         value
     }
-    let mut owner = Quote::new(Vec::new(), Location::default());
-    owner.set_delimiter("");
-    let mut metadata = owner.metadata_mut();
+    let mut metadata = BlockMetadata::new();
     metadata.attribution = Some(Content::default());
     metadata.caption = Some(Caption::CustomContent(Content::default()));
-    drop(metadata);
-    let quote = QuoteRef::from(&owner);
+    let owner =
+        Block::DelimitedQuote(Quote::new(Vec::new(), Location::default()).with_metadata(metadata));
+    let BlockKind::DelimitedQuote(quote) = BlockRef::from(&owner).kind() else {
+        return Err("constructed quote".into());
+    };
     assert!(quote.attribution().ok_or("attribution")?.is_empty());
     assert!(quote.citetitle().is_none());
     assert!(quote.caption_content().ok_or("caption")?.is_empty());
     assert!(quote.blocks().next().is_none());
-    assert_eq!(quote.delimiter(), "");
+    assert_eq!(quote.delimiter(), "____");
     assert!(quote.open_delimiter_location().is_none());
     assert!(quote.close_delimiter_location().is_none());
     assert!(quote.source_text().is_none());

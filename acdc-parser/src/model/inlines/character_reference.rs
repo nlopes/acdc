@@ -41,20 +41,7 @@ pub struct CharacterReference<'a> {
     pub(crate) location: Location,
 }
 
-impl CharacterReference<'_> {
-    /// Replace this node's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
-    }
-}
-
 impl<'a> CharacterReference<'a> {
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     /// Construct a reference from its identified value.
     ///
     /// Returns `None` for an invalid XML-style name. Numeric values need not be
@@ -80,7 +67,7 @@ impl<'a> CharacterReference<'a> {
 
     /// The named identity or numeric value, without source-format distinctions.
     #[must_use]
-    pub fn kind(&self) -> CharacterReferenceKind<'a> {
+    pub(crate) fn kind(&self) -> CharacterReferenceKind<'a> {
         self.kind
     }
 }

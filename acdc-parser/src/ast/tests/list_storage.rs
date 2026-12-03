@@ -26,7 +26,7 @@ fn cloned_owners_preserve_empty_lists_items_and_anchor_content() -> Result<(), E
     assert!(ListItemRef::from(&item).principal().is_empty());
     assert!(ListItemRef::from(&item).blocks().next().is_none());
     list.items.clear();
-    let read = UnorderedListRef::from(&list);
+    let read = UnorderedListRef::new(&list);
     assert!(read.items().next().is_none());
     assert!(read.title().ok_or("empty title")?.is_empty());
     shared(read);
@@ -65,14 +65,14 @@ fn list_owners_convert_to_the_same_public_handles() -> Result<(), Error> {
         assert_eq!(parsed.document_storage().blocks.len(), 1);
         for block in &parsed.document_storage().blocks {
             if let Block::OrderedList(list) = block {
-                assert_eq!(OrderedListRef::from(list).items().count(), list.items.len());
+                assert_eq!(OrderedListRef::new(list).items().count(), list.items.len());
             } else if let Block::DescriptionList(list) = block {
                 assert_eq!(
-                    DescriptionListRef::from(list).items().count(),
+                    DescriptionListRef::new(list).items().count(),
                     list.items.len()
                 );
             } else if let Block::CalloutList(list) = block {
-                assert_eq!(CalloutListRef::from(list).items().count(), list.items.len());
+                assert_eq!(CalloutListRef::new(list).items().count(), list.items.len());
             } else {
                 return Err("unexpected list form".into());
             }

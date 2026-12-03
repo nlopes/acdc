@@ -149,14 +149,6 @@ impl<'doc> From<&'doc crate::Header<'doc>> for HeaderRef<'doc> {
     }
 }
 
-/// Copy one header without copying the rest of its document or reparsing content.
-/// Source text can still borrow from the original owner.
-impl<'doc> From<HeaderRef<'doc>> for crate::Header<'doc> {
-    fn from(header: HeaderRef<'doc>) -> Self {
-        header.node.clone()
-    }
-}
-
 impl<'doc> AuthorRef<'doc> {
     /// The first name.
     #[must_use]
@@ -192,13 +184,6 @@ impl<'doc> AuthorRef<'doc> {
 impl<'doc> From<&'doc Author<'doc>> for AuthorRef<'doc> {
     fn from(author: &'doc Author<'doc>) -> Self {
         Self { author }
-    }
-}
-
-/// Copy prepared author values without normalization or allocation.
-impl<'doc> From<AuthorRef<'doc>> for Author<'doc> {
-    fn from(author: AuthorRef<'doc>) -> Self {
-        author.author.clone()
     }
 }
 
@@ -315,12 +300,6 @@ impl<'doc> DocumentAttributeRef<'doc> {
     }
 }
 
-impl<'doc> From<&'doc crate::DocumentAttribute<'doc>> for DocumentAttributeRef<'doc> {
-    fn from(attribute: &'doc crate::DocumentAttribute<'doc>) -> Self {
-        Self::new(attribute)
-    }
-}
-
 impl<'doc> FootnoteDefinitionRef<'doc> {
     /// The named footnote key; `None` for an anonymous note.
     #[must_use]
@@ -352,11 +331,5 @@ impl<'doc> From<DocumentAttributesRef<'doc>> for DocumentAttributes<'doc> {
 impl<'doc> From<&'doc FootnoteDefinition<'doc>> for FootnoteDefinitionRef<'doc> {
     fn from(owner: &'doc FootnoteDefinition<'doc>) -> Self {
         Self::new(owner)
-    }
-}
-
-impl<'doc> From<FootnoteDefinitionRef<'doc>> for FootnoteDefinition<'doc> {
-    fn from(read: FootnoteDefinitionRef<'doc>) -> Self {
-        read.node.clone()
     }
 }

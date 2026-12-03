@@ -1,7 +1,7 @@
 use acdc_parser::{
     AdmonitionForm, AdmonitionVariant, CompatibilityMode, Location, Options, SafeMode,
-    ast::{AdmonitionRef, BlockKind},
-    edit::{Admonition, Block, Paragraph},
+    ast::{BlockKind, BlockRef},
+    edit::{Admonition, Block},
     parse, parse_file,
 };
 
@@ -76,17 +76,7 @@ fn admonition_reads_and_prepared_copies_preserve_source_form(
             )
         );
         let copied = Block::from(block);
-        let Block::Admonition(mut copied) = copied else {
-            return Err("prepared admonition".into());
-        };
-        assert_eq!(AdmonitionRef::from(&copied).form(), expected);
-        assert_eq!(
-            Some(&serde_json::to_value(&copied)?),
-            serde_json::to_value(parsed.document())?.pointer("/blocks/0")
-        );
-        let children = std::mem::take(copied.blocks_mut());
-        *copied.blocks_mut() = children;
-        assert_eq!(AdmonitionRef::from(&copied).form(), expected);
+        assert!(matches!(copied, Block::Admonition(_)));
         assert_eq!(
             Some(&serde_json::to_value(&copied)?),
             serde_json::to_value(parsed.document())?.pointer("/blocks/0")
@@ -97,27 +87,17 @@ fn admonition_reads_and_prepared_copies_preserve_source_form(
 
 #[test]
 fn constructed_admonitions_do_not_invent_source_delimiters() -> Result<(), Error> {
-    let mut owner = Admonition::new(AdmonitionVariant::Note, Vec::new(), Location::default());
-    assert_eq!(
-        AdmonitionRef::from(&owner).form(),
-        AdmonitionForm::Unspecified
-    );
-    assert!(serde_json::to_value(&owner)?.get("form").is_none());
-    owner.set_form(AdmonitionForm::Delimited("--"));
-    assert_eq!(
-        serde_json::to_value(&owner)?.get("delimiter"),
-        Some(&serde_json::json!("--"))
-    );
-    let paragraph = Admonition::from_paragraph(
-        AdmonitionVariant::Tip,
-        Paragraph::new(Vec::new(), Location::default()),
+    let owner = Block::Admonition(Admonition::new(
+        AdmonitionVariant::Note,
+        Vec::new(),
         Location::default(),
-    );
-    assert_eq!(
-        AdmonitionRef::from(&paragraph).form(),
-        AdmonitionForm::Paragraph
-    );
-    let owner = owner.with_form(AdmonitionForm::Paragraph);
-    assert!(serde_json::to_value(owner)?.get("delimiter").is_none());
+    ));
+    let BlockKind::Admonition(admonition) = BlockRef::from(&owner).kind() else {
+        return Err("constructed admonition".into());
+    };
+    assert_eq!(admonition.form(), AdmonitionForm::Unspecified);
+    let value = serde_json::to_value(&owner)?;
+    assert!(value.get("form").is_none());
+    assert!(value.get("delimiter").is_none());
     Ok(())
 }

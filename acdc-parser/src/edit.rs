@@ -41,16 +41,17 @@ pub use crate::model::{
 /// ```
 /// use acdc_parser::{
 ///     Location, SectionKind,
+///     ast::SectionRef,
 ///     edit::{Content, Section},
 /// };
 ///
 /// let mut section = Section::new(Content::default(), 1, Vec::new(), Location::default());
 /// section.metadata_mut().replace_style("appendix");
-/// assert_eq!(section.kind(), SectionKind::Appendix);
+/// assert_eq!(SectionRef::from(&section).kind(), SectionKind::Appendix);
 ///
 /// let metadata = std::mem::take(&mut *section.metadata_mut());
 /// assert_eq!(metadata.style(), Some("appendix"));
-/// assert_eq!(section.kind(), SectionKind::Normal);
+/// assert_eq!(SectionRef::from(&section).kind(), SectionKind::Normal);
 /// ```
 pub struct MetadataMut<'n, 'a> {
     metadata: &'n mut BlockMetadata<'a>,

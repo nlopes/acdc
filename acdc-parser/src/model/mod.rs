@@ -153,28 +153,11 @@ pub struct Author<'a> {
     pub(crate) email: Option<Cow<'a, str>>,
 }
 
+#[cfg(all(test, feature = "asg"))]
 impl<'a> Header<'a> {
-    /// The title, which may be explicitly empty.
-    #[must_use]
-    pub fn title(&self) -> Option<&Content<'a>> {
-        self.title.as_content()
-    }
-
-    /// The subtitle, if any.
-    #[must_use]
-    pub fn subtitle(&self) -> Option<&Content<'a>> {
-        self.subtitle.as_ref()
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     /// Create a header without a title. Add one with [`Self::with_title`].
     #[must_use]
-    pub fn new(location: Location) -> Self {
+    pub(crate) fn new(location: Location) -> Self {
         Self {
             metadata: BlockMetadata::default(),
             title: TitleSlot::default(),
@@ -186,205 +169,30 @@ impl<'a> Header<'a> {
 
     /// Set the title, which may be explicitly empty.
     #[must_use]
-    pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
+    pub(crate) fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
         self.set_title(Some(title.into()));
         self
     }
 
     /// Attach metadata without interpreting the content.
     #[must_use]
-    pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
+    pub(crate) fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
         self.metadata = metadata;
         self
     }
 
-    /// Set the subtitle.
-    #[must_use]
-    pub fn with_subtitle(mut self, subtitle: impl Into<Content<'a>>) -> Self {
-        self.set_subtitle(Some(subtitle.into()));
-        self
-    }
-
-    /// Set the authors.
-    #[must_use]
-    pub fn with_authors(mut self, authors: Vec<Author<'a>>) -> Self {
-        self.authors = authors;
-        self
-    }
-
-    /// The metadata, without the title or content.
-    #[must_use]
-    pub fn metadata(&self) -> &BlockMetadata<'a> {
-        &self.metadata
-    }
-
-    /// Edit the metadata in place. Document registrations are not updated.
-    pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
-        &mut self.metadata
-    }
-
     /// Replace the title, including an explicitly empty value.
-    pub fn set_title(&mut self, title: Option<Content<'a>>) {
+    pub(crate) fn set_title(&mut self, title: Option<Content<'a>>) {
         self.title = TitleSlot::from(title);
     }
 
-    /// Remove the title, leaving it absent.
-    #[must_use]
-    pub fn take_title(&mut self) -> Option<Content<'a>> {
-        std::mem::take(&mut self.title).into_content()
-    }
-
     /// Replace the optional subtitle. `Some` retains explicit empty content.
-    pub fn set_subtitle(&mut self, subtitle: Option<Content<'a>>) {
+    pub(crate) fn set_subtitle(&mut self, subtitle: Option<Content<'a>>) {
         self.subtitle = subtitle;
-    }
-
-    /// Remove and return the optional subtitle.
-    #[must_use]
-    pub fn take_subtitle(&mut self) -> Option<Content<'a>> {
-        self.subtitle.take()
-    }
-
-    /// Authors in source order.
-    #[must_use]
-    pub fn authors(&self) -> &[Author<'a>] {
-        &self.authors
-    }
-
-    /// Edit authors in place. Author-derived document attributes are not updated.
-    pub fn authors_mut(&mut self) -> &mut Vec<Author<'a>> {
-        &mut self.authors
-    }
-
-    /// Replace the header span without relocating its content or metadata.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 
 impl<'a> Author<'a> {
-    /// The first name.
-    #[must_use]
-    pub fn first_name(&self) -> &str {
-        &self.first_name
-    }
-
-    /// The middle name, if any.
-    #[must_use]
-    pub fn middle_name(&self) -> Option<&str> {
-        self.middle_name.as_deref()
-    }
-
-    /// The last name.
-    #[must_use]
-    pub fn last_name(&self) -> &str {
-        &self.last_name
-    }
-
-    /// The initials.
-    #[must_use]
-    pub fn initials(&self) -> &str {
-        &self.initials
-    }
-
-    /// The email address, if any.
-    #[must_use]
-    pub fn email(&self) -> Option<&str> {
-        self.email.as_deref()
-    }
-
-    /// Create an author from display-ready names, without normalization. The
-    /// initials are the first letter of each non-empty name; set others with
-    /// [`Self::with_initials`] after the names.
-    #[must_use]
-    pub fn new(first_name: impl Into<Cow<'a, str>>, last_name: impl Into<Cow<'a, str>>) -> Self {
-        let mut author = Self {
-            first_name: first_name.into(),
-            middle_name: None,
-            last_name: last_name.into(),
-            initials: Cow::Borrowed(""),
-            email: None,
-        };
-        author.derive_initials();
-        author
-    }
-
-    /// Set the middle name and re-derive the initials.
-    #[must_use]
-    pub fn with_middle_name(mut self, middle_name: impl Into<Cow<'a, str>>) -> Self {
-        self.replace_middle_name(middle_name);
-        self
-    }
-
-    /// Set initials other than the derived ones. A later name change derives
-    /// them again.
-    #[must_use]
-    pub fn with_initials(mut self, initials: impl Into<Cow<'a, str>>) -> Self {
-        self.initials = initials.into();
-        self
-    }
-
-    /// Replace the first name without normalization and re-derive the initials.
-    pub fn set_first_name(&mut self, first_name: impl Into<Cow<'a, str>>) {
-        self.first_name = first_name.into();
-        self.derive_initials();
-    }
-
-    /// Set the middle name without normalization, returning the previous one like
-    /// [`Option::replace`]. The initials are derived again.
-    pub fn replace_middle_name(
-        &mut self,
-        middle_name: impl Into<Cow<'a, str>>,
-    ) -> Option<Cow<'a, str>> {
-        let previous = self.middle_name.replace(middle_name.into());
-        self.derive_initials();
-        previous
-    }
-
-    /// Remove the middle name and re-derive the initials.
-    pub fn take_middle_name(&mut self) -> Option<Cow<'a, str>> {
-        let previous = self.middle_name.take();
-        self.derive_initials();
-        previous
-    }
-
-    /// Replace the last name without normalization and re-derive the initials.
-    pub fn set_last_name(&mut self, last_name: impl Into<Cow<'a, str>>) {
-        self.last_name = last_name.into();
-        self.derive_initials();
-    }
-
-    /// Replace the initials. A later name change derives them again.
-    pub fn set_initials(&mut self, initials: impl Into<Cow<'a, str>>) {
-        self.initials = initials.into();
-    }
-
-    fn derive_initials(&mut self) {
-        let names = [
-            Some(&self.first_name),
-            self.middle_name.as_ref(),
-            Some(&self.last_name),
-        ];
-        self.initials = Cow::Owned(
-            names
-                .into_iter()
-                .flatten()
-                .filter_map(|name| name.chars().next())
-                .collect(),
-        );
-    }
-
-    /// Set the email address without updating document attributes, returning the
-    /// previous one like [`Option::replace`].
-    pub fn replace_email(&mut self, email: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
-        self.email.replace(email.into())
-    }
-
-    /// Remove the email address without updating document attributes.
-    pub fn take_email(&mut self) -> Option<Cow<'a, str>> {
-        self.email.take()
-    }
-
     /// Create a parsed author. Arena-allocates any underscore-normalized
     /// strings and computed initials.
     #[must_use]
@@ -432,13 +240,6 @@ impl<'a> Author<'a> {
             initials: Cow::Borrowed(arena.alloc_str(&initials)),
             email: None,
         }
-    }
-
-    /// Set the email address.
-    #[must_use]
-    pub fn with_email(mut self, email: impl Into<Cow<'a, str>>) -> Self {
-        self.replace_email(email);
-        self
     }
 
     /// Generate initials from first, optional middle, and last name parts
@@ -534,7 +335,7 @@ pub enum Block<'a> {
 impl<'a> Block<'a> {
     /// The source location of this block.
     #[must_use]
-    pub fn location(&self) -> &Location {
+    pub(crate) fn location(&self) -> &Location {
         match self {
             Block::Extension(e) => &e.location,
             Block::Section(s) => &s.location,
@@ -711,12 +512,6 @@ pub struct DocumentAttribute<'a> {
 }
 
 impl<'a> DocumentAttribute<'a> {
-    /// The attribute name.
-    #[must_use]
-    pub fn name(&self) -> &str {
-        &self.name
-    }
-
     pub(crate) fn accepted(
         name: Cow<'a, str>,
         applied: DocumentAttributeAssignment<'a>,
@@ -745,7 +540,7 @@ impl<'a> DocumentAttribute<'a> {
 
     /// Borrow the accepted set or unset assignment.
     #[must_use]
-    pub const fn assignment(&self) -> &DocumentAttributeAssignment<'a> {
+    pub(crate) const fn assignment(&self) -> &DocumentAttributeAssignment<'a> {
         &self.assignment
     }
 }
@@ -917,18 +712,6 @@ impl PartialEq for Paragraph<'_> {
 }
 
 impl<'a> Paragraph<'a> {
-    /// The title, which may be explicitly empty.
-    #[must_use]
-    pub fn title(&self) -> Option<&Content<'a>> {
-        self.title.as_content()
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     /// Create a new paragraph with the given content and location.
     #[must_use]
     pub fn new(content: impl Into<Content<'a>>, location: Location) -> Self {
@@ -947,7 +730,7 @@ impl<'a> Paragraph<'a> {
     /// Semantic edits retain this source snapshot. It is absent for constructed
     /// paragraphs and is not part of ASG serialization or semantic equality.
     #[must_use]
-    pub fn source_text(&self) -> Option<&'a str> {
+    pub(crate) fn source_text(&self) -> Option<&'a str> {
         self.source_text
     }
 
@@ -959,8 +742,9 @@ impl<'a> Paragraph<'a> {
     }
 
     /// Set the title.
+    #[cfg(all(test, feature = "asg"))]
     #[must_use]
-    pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
+    pub(crate) fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
         self.set_title(Some(title.into()));
         self
     }
@@ -977,14 +761,9 @@ impl<'a> Paragraph<'a> {
     }
 
     /// Replace the title, including an explicitly empty value.
-    pub fn set_title(&mut self, title: Option<Content<'a>>) {
+    #[cfg(test)]
+    pub(crate) fn set_title(&mut self, title: Option<Content<'a>>) {
         self.title = TitleSlot::from(title);
-    }
-
-    /// Remove the title, leaving it absent.
-    #[must_use]
-    pub fn take_title(&mut self) -> Option<Content<'a>> {
-        std::mem::take(&mut self.title).into_content()
     }
 
     /// The paragraph body.
@@ -1001,7 +780,8 @@ impl<'a> Paragraph<'a> {
     }
 
     /// Replace the paragraph span without relocating content or its source snapshot.
-    pub fn set_location(&mut self, location: Location) {
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn set_location(&mut self, location: Location) {
         self.location = location;
     }
 }

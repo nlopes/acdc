@@ -4,7 +4,7 @@ use acdc_parser::{
         AnchorRef, BlockKind, CalloutMarkerRef, ContentRef, DocumentRef, FootnoteRef, InlineKind,
         LocationRef,
     },
-    edit::{Anchor, Content, InlineNode},
+    edit::Anchor,
     parse, parse_file, parse_inline,
 };
 
@@ -85,23 +85,18 @@ fn footnote_catalog_reads_preserve_registration_snapshots() -> Result<(), Error>
 #[test]
 fn footnote_owner_reads_do_not_resolve_or_register_content() -> Result<(), Error> {
     let parsed = parse_inline("footnote:n[Body] footnote:n[]", &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [
-        InlineNode::Footnote(owner),
-        _,
-        InlineNode::Footnote(reference),
-    ] = parsed_inlines.as_slice()
-    else {
+    let [definition, reference] = notes(parsed.content()).collect::<Vec<_>>()[..] else {
         return Err("definition and reference".into());
     };
-    let mut owner = owner.clone();
-    owner.take_content();
-    owner.set_number(17);
-    let read = FootnoteRef::from(&owner);
-    assert_eq!(read.number(), 17);
-    assert_eq!(read.id(), Some("n"));
-    assert!(read.content().is_none());
-    assert!(FootnoteRef::from(reference).content().is_none());
+    shared(definition);
+    assert_eq!(definition.id(), Some("n"));
+    assert_eq!(
+        text(definition.content().ok_or("definition body")?)?,
+        "Body"
+    );
+    assert_eq!(reference.id(), Some("n"));
+    assert!(reference.content().is_none());
+    assert_eq!(reference.number(), definition.number());
     assert!(
         parse("No notes.", &Options::default())?
             .document()
@@ -164,11 +159,9 @@ fn bibliography_reads_separate_citation_from_display_content(
 
 #[test]
 fn ordinary_anchor_reads_preserve_absent_and_empty_labels() -> Result<(), Error> {
-    let mut owner = Anchor::new("entry", Location::default());
-    assert!(AnchorRef::from(&owner).reftext().is_none());
-    owner.set_reftext(Some(Content::default()));
+    let owner = Anchor::new("entry", Location::default());
     let read = AnchorRef::from(&owner);
-    assert!(read.reftext().ok_or("present empty")?.is_empty());
+    assert!(read.reftext().is_none());
     assert!(!read.is_bibliography());
     assert!(read.bibliography_label().is_none());
     let source = "é [[inline,Label]] here.";

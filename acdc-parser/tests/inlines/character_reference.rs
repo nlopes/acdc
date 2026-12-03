@@ -1,6 +1,6 @@
 use acdc_parser::{
     CharacterReferenceKind, FormatKind, Location,
-    ast::{BlockKind, BlockRef, CharacterReferenceRef, InlineKind, InlineRef},
+    ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     edit::{CharacterReference, InlineNode},
 };
 use serde_json::json;
@@ -40,8 +40,6 @@ fn character_reference_keeps_identity_in_typed_reads_and_native_json() -> Result
     ] {
         let reference =
             CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?;
-        let handle = CharacterReferenceRef::from(&reference);
-        assert_eq!(handle.kind(), kind);
         let node = InlineNode::CharacterReference(reference);
         let InlineKind::CharacterReference(handle) = InlineRef::from(&node).kind() else {
             return Err("wrong inline kind".into());
@@ -137,12 +135,11 @@ fn parsed_character_references_have_authoritative_identity() -> Result<(), Error
             .with_compatibility_mode(mode)
             .build()?;
         let parsed = acdc_parser::parse_inline("&copy; &#169; &#x1F600;", &options)?;
-        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-        let kinds: Vec<_> = parsed_inlines
-            .as_slice()
-            .iter()
+        let kinds: Vec<_> = parsed
+            .content()
+            .inlines()
             .filter_map(|node| {
-                if let InlineNode::CharacterReference(reference) = node {
+                if let InlineKind::CharacterReference(reference) = node.kind() {
                     Some(reference.kind())
                 } else {
                     None
@@ -266,9 +263,13 @@ fn document_and_caller_character_references_expand_once() -> Result<(), Error> {
             .with_attributes([("encoded", "&amp;copy;")])
             .build()?;
         let parsed = acdc_parser::parse_inline("{encoded}", &options)?;
-        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
+        let parsed_inlines = parsed
+            .content()
+            .inlines()
+            .map(InlineRef::kind)
+            .collect::<Vec<_>>();
         assert!(
-            matches!(parsed_inlines.as_slice(), [InlineNode::CharacterReference(reference)] if reference.kind() == CharacterReferenceKind::Named("copy"))
+            matches!(parsed_inlines.as_slice(), [InlineKind::CharacterReference(reference)] if reference.kind() == CharacterReferenceKind::Named("copy"))
         );
     }
     Ok(())
@@ -278,9 +279,17 @@ fn document_and_caller_character_references_expand_once() -> Result<(), Error> {
 fn later_quotes_span_resolved_character_references() -> Result<(), Error> {
     let parsed =
         acdc_parser::parse_inline("pass:c,r,q[*&#169;*]", &acdc_parser::Options::default())?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
+    let parsed_inlines = parsed
+        .content()
+        .inlines()
+        .map(InlineRef::kind)
+        .collect::<Vec<_>>();
+    let [InlineKind::Formatted(bold)] = parsed_inlines.as_slice() else {
+        return Err(format!("expected one bold span: {parsed_inlines:?}").into());
+    };
+    assert_eq!(bold.kind(), FormatKind::Bold);
     assert!(
-        matches!(parsed_inlines.as_slice(), [InlineNode::Formatted(bold)] if bold.kind() == FormatKind::Bold && matches!(bold.content().inlines().to_vec().as_slice(), [InlineNode::CharacterReference(reference)] if reference.kind() == CharacterReferenceKind::Numeric(169)))
+        matches!(bold.content().inlines().map(InlineRef::kind).collect::<Vec<_>>().as_slice(), [InlineKind::CharacterReference(reference)] if reference.kind() == CharacterReferenceKind::Numeric(169))
     );
     Ok(())
 }
@@ -425,15 +434,18 @@ fn later_formatting_can_enclose_reference_marker_characters() -> Result<(), Erro
         ("pass:c,r,q[#Before &#169; after#]", "&#169;"),
     ] {
         let parsed = acdc_parser::parse_inline(source, &options)?;
-        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
+        let parsed_inlines = parsed
+            .content()
+            .inlines()
+            .map(InlineRef::kind)
+            .collect::<Vec<_>>();
         assert!(
             matches!(
                 parsed_inlines.as_slice(),
-                [InlineNode::Formatted(span)]
+                [InlineKind::Formatted(span)]
                     if matches!(span.kind(), FormatKind::Italic | FormatKind::Highlight)
             ),
-            "{source}: {:?}",
-            parsed_inlines.as_slice()
+            "{source}: {parsed_inlines:?}"
         );
         let mut found = Vec::new();
         collect_reference_names(parsed.content().inlines(), &mut found);

@@ -1,12 +1,11 @@
 use std::borrow::Cow;
 
 use acdc_parser::{
-    CompatibilityMode, Location, Options, ParseResult, SafeMode,
+    CompatibilityMode, Options, ParseResult, SafeMode,
     ast::{
-        BlockKind, BlockRef, ContentRef, DiscreteHeadingRef, DocumentRef, ElementIdRef, IdOrigin,
-        InlineKind, ReferenceTargetRef, StructuralRef, TocEntryRef,
+        BlockKind, BlockRef, ContentRef, DocumentRef, ElementIdRef, IdOrigin, InlineKind,
+        ReferenceTargetRef, StructuralRef, TocEntryRef,
     },
-    edit::{DiscreteHeading, InlineNode, Plain},
     extensions::{
         BlockBuilder, BlockContext, DocumentEditor, Registry, TreeProcessor,
         TreeProcessorRegistration,
@@ -576,8 +575,7 @@ impl TreeProcessor for RemoveFirstSection {
 
 // SC-615
 /// `BlockRef::id()` reads the ID the parser generated for a discrete heading, as
-/// for a section. A caller-built heading has no assigned ID; its resolved ID
-/// still derives from the title.
+/// for a section.
 #[test]
 fn block_ids_include_generated_discrete_heading_ids() -> Result<(), Error> {
     for mode in MODES {
@@ -612,14 +610,6 @@ fn block_ids_include_generated_discrete_heading_ids() -> Result<(), Error> {
         );
     }
 
-    let built = DiscreteHeading::new(
-        vec![InlineNode::Plain(Plain::new("Built", Location::default()))],
-        1,
-        Location::default(),
-    );
-    let built = DiscreteHeadingRef::from(&built);
-    assert!(built.id().is_none());
-    assert_eq!(built.resolve_id(), "_built");
     Ok(())
 }
 

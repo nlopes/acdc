@@ -1,13 +1,25 @@
 use std::hint::black_box;
 
 use acdc_parser::{
-    FormatKind, FormattingForm, Location,
-    ast::{AttributeValueRef, FormattedRef, IconRef, InlineImageRef},
-    edit::{Content, Formatted, Icon, InlineImage, InlineNode, Plain, Source},
+    Location, Options, ParseResult,
+    ast::{AttributeValueRef, BlockKind, InlineKind, InlineRef},
+    edit::Content,
+    parse,
 };
 use stats_alloc::Region;
 
 use super::ALLOCATOR;
+
+type Error = Box<dyn std::error::Error>;
+
+/// The inlines of the first paragraph.
+fn inlines(parsed: &ParseResult) -> Result<impl Iterator<Item = InlineRef<'_>>, Error> {
+    let block = parsed.document().blocks().next().ok_or("paragraph")?;
+    let BlockKind::Paragraph(paragraph) = block.kind() else {
+        return Err("paragraph".into());
+    };
+    Ok(paragraph.content().inlines())
+}
 
 fn block_content_and_substitution_reads_do_not_allocate() {
     let mut paragraph = acdc_parser::edit::Paragraph::new(Vec::new(), Location::default());
@@ -44,22 +56,25 @@ fn block_content_and_substitution_reads_do_not_allocate() {
     assert_eq!(stats.deallocations, 0);
 }
 
-fn direct_attribute_reads_do_not_allocate_for_owned_text_or_content()
--> Result<(), Box<dyn std::error::Error>> {
-    let mut image = InlineImage::new(Source::name("bird"), Location::default());
-    image.set_attribute(
-        String::from("custom").into(),
-        String::from("\"owned text\"").into(),
+fn direct_attribute_reads_do_not_allocate_for_text_tokens_or_content() -> Result<(), Error> {
+    let parsed = parse(
+        "image:bird[Bird,custom=\"owned text\",role=\"one two\",opts=\"first,second\",title=\"\"]",
+        &Options::default(),
     )?;
-    image.metadata_mut().roles = vec!["one", "two"].into();
-    image.replace_options(vec!["first", "second"]);
-    image.set_alt(Some(Content::new(vec![InlineNode::Plain(Plain::new(
-        "Bird",
-        Location::default(),
-    ))])));
-    image.set_tooltip(Some(Content::default()));
+    let image = inlines(&parsed)?
+        .find_map(|inline| {
+            if let InlineKind::Image(image) = inline.kind() {
+                Some(image)
+            } else {
+                None
+            }
+        })
+        .ok_or("image")?;
+    assert!(image.attributes().contains("custom"));
+    assert!(image.roles().contains("two"));
+    assert!(image.alt().is_some());
     let region = Region::new(ALLOCATOR);
-    let attributes = InlineImageRef::from(&image).attributes();
+    let attributes = image.attributes();
     black_box(attributes.get(black_box("custom")));
     black_box(attributes.contains(black_box("role")));
     for (name, value) in attributes.iter() {
@@ -82,26 +97,20 @@ fn direct_attribute_reads_do_not_allocate_for_owned_text_or_content()
     Ok(())
 }
 
-fn span_attribute_reads_split_role_text_without_allocating() {
-    let bold = {
-        let mut prepared_span = Formatted::new(
-            FormatKind::Bold,
-            FormattingForm::Unconstrained,
-            vec![InlineNode::Plain(Plain::new(
-                "content",
-                Location::default(),
-            ))],
-            Location::default(),
-        );
-        prepared_span.replace_role("one\ttwo\u{2003}one");
-        prepared_span.set_id(Some(acdc_parser::edit::ElementId::new(
-            "span",
-            Location::default(),
-        )));
-        prepared_span
-    };
+fn span_attribute_reads_split_role_text_without_allocating() -> Result<(), Error> {
+    let parsed = parse("[#span.one.two.one]**content**", &Options::default())?;
+    let span = inlines(&parsed)?
+        .find_map(|inline| {
+            if let InlineKind::Formatted(span) = inline.kind() {
+                Some(span)
+            } else {
+                None
+            }
+        })
+        .ok_or("span")?;
+    assert!(span.id().is_some());
+    assert!(span.roles().contains("two"));
     let region = Region::new(ALLOCATOR);
-    let span = FormattedRef::from(&bold);
     black_box(span.id());
     black_box(span.form());
     black_box(span.roles().contains(black_box("two")));
@@ -123,19 +132,26 @@ fn span_attribute_reads_split_role_text_without_allocating() {
     assert_eq!(stats.allocations, 0);
     assert_eq!(stats.reallocations, 0);
     assert_eq!(stats.deallocations, 0);
+    Ok(())
 }
 
-fn icon_reads_borrow_content_and_controls_without_allocating()
--> Result<(), Box<dyn std::error::Error>> {
-    let mut icon = Icon::new(Source::name("star"), Location::default());
-    icon.set_attribute(String::from("custom").into(), String::from("owned").into())?;
-    icon.set_attribute("size".into(), "2x".into())?;
-    icon.metadata_mut().roles.push("red");
-    icon.push_option("nofollow");
-    icon.set_alt(Some(Content::default()));
-    icon.set_tooltip(Some(Content::default()));
+fn icon_reads_borrow_content_and_controls_without_allocating() -> Result<(), Error> {
+    let parsed = parse(
+        "icon:star[custom=owned,size=2x,role=red,opts=nofollow,alt=\"\",title=\"\"]",
+        &Options::default(),
+    )?;
+    let icon = inlines(&parsed)?
+        .find_map(|inline| {
+            if let InlineKind::Icon(icon) = inline.kind() {
+                Some(icon)
+            } else {
+                None
+            }
+        })
+        .ok_or("icon")?;
+    assert!(icon.attributes().contains("custom"));
+    assert!(icon.roles().contains("red"));
     let region = Region::new(ALLOCATOR);
-    let icon = IconRef::from(&icon);
     black_box(icon.target().kind());
     black_box(icon.id());
     black_box(icon.size());
@@ -156,21 +172,25 @@ fn icon_reads_borrow_content_and_controls_without_allocating()
     Ok(())
 }
 
-fn hyperlink_reads_do_not_allocate() -> Result<(), Box<dyn std::error::Error>> {
-    let mut link = acdc_parser::edit::Link::new(Source::name("guide.adoc"), Location::default());
-    link.set_attribute(
-        String::from("window").into(),
-        String::from("reading").into(),
+fn hyperlink_reads_do_not_allocate() -> Result<(), Error> {
+    let parsed = parse(
+        "link:guide.adoc[Guide,window=reading,role=one,opts=first,title=\"\"] mailto:a@example.org[Mail,Hello & café,\"\"]",
+        &Options::default(),
     )?;
-    link.metadata_mut().roles.push("one");
-    link.push_option("first");
-    link.set_tooltip(Some(Content::default()));
-    let mut mail =
-        acdc_parser::edit::Mailto::new(Source::name("mailto:a@example.org"), Location::default());
-    mail.replace_subject("Hello & café");
-    mail.replace_body("");
+    let mut link = None;
+    let mut mail = None;
+    for inline in inlines(&parsed)? {
+        if let InlineKind::Link(node) = inline.kind() {
+            link = Some(node);
+        } else if let InlineKind::Mailto(node) = inline.kind() {
+            mail = Some(node);
+        }
+    }
+    let (link, mail) = (link.ok_or("link")?, mail.ok_or("mailto")?);
+    assert_eq!(link.window(), Some("reading"));
+    assert!(link.roles().contains("one"));
+    assert!(mail.subject().is_some());
     let region = Region::new(ALLOCATOR);
-    let link = acdc_parser::ast::LinkRef::from(&link);
     black_box(link.target().kind());
     black_box(link.text().inlines().next());
     black_box(link.tooltip());
@@ -185,7 +205,6 @@ fn hyperlink_reads_do_not_allocate() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
-    let mail = acdc_parser::ast::MailtoRef::from(&mail);
     black_box(mail.subject());
     black_box(mail.body());
     let stats = region.change();
@@ -195,14 +214,23 @@ fn hyperlink_reads_do_not_allocate() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn cross_reference_reads_do_not_allocate() -> Result<(), Box<dyn std::error::Error>> {
-    let mut owner = acdc_parser::edit::CrossReference::new("target", Location::default());
-    owner.set_xrefstyle(acdc_parser::XrefStyle::Short);
-    owner.metadata_mut().roles.push("resource");
-    owner.push_option("nofollow");
-    owner.set_attribute(String::from("custom").into(), String::from("owned").into())?;
+fn cross_reference_reads_do_not_allocate() -> Result<(), Error> {
+    let parsed = parse(
+        "[[target]]Target xref:target[xrefstyle=short,role=resource,opts=nofollow,custom=owned]",
+        &Options::default(),
+    )?;
+    let node = inlines(&parsed)?
+        .find_map(|inline| {
+            if let InlineKind::CrossReference(node) = inline.kind() {
+                Some(node)
+            } else {
+                None
+            }
+        })
+        .ok_or("cross reference")?;
+    assert!(node.attributes().contains("custom"));
+    assert!(node.roles().contains("resource"));
     let region = Region::new(ALLOCATOR);
-    let node = acdc_parser::ast::CrossReferenceRef::from(&owner);
     black_box(node.target());
     black_box(node.target_is_local());
     black_box(node.text().inlines().next());
@@ -227,6 +255,13 @@ fn cross_reference_reads_do_not_allocate() -> Result<(), Box<dyn std::error::Err
 
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     trials! {
-        tests: [block_content_and_substitution_reads_do_not_allocate, direct_attribute_reads_do_not_allocate_for_owned_text_or_content, span_attribute_reads_split_role_text_without_allocating, icon_reads_borrow_content_and_controls_without_allocating, hyperlink_reads_do_not_allocate, cross_reference_reads_do_not_allocate],
+        tests: [
+            block_content_and_substitution_reads_do_not_allocate,
+            direct_attribute_reads_do_not_allocate_for_text_tokens_or_content,
+            span_attribute_reads_split_role_text_without_allocating,
+            icon_reads_borrow_content_and_controls_without_allocating,
+            hyperlink_reads_do_not_allocate,
+            cross_reference_reads_do_not_allocate,
+        ],
     }
 }

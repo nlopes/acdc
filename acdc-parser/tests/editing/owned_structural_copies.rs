@@ -1,68 +1,13 @@
+//! Block copies keep the declaration ranges of included source.
+
 use acdc_parser::{
-    CompatibilityMode, Location, Options, SafeMode, TableFrame,
-    ast::{BlockKind, BlockRef, StructuralRef, TableRef},
+    CompatibilityMode, Options, SafeMode,
+    ast::{BlockKind, BlockRef},
     edit::Block,
-    parse, parse_file,
+    parse_file,
 };
 
 type Error = Box<dyn std::error::Error>;
-
-const SOURCE: &str = "= Copies: Subtitle\nÉlodie Marie Durand <elodie@example.org>\nv2.1, 2026-11-04: Reviewed\n:sectnums:\n:table-frame: sides\n\n[#section,reftext='*Chosen*']\n== Heading\n\nText footnote:[Note].\n\n[#figure]\n.Figure\nimage::bird.png[alt='*Bird*']\n\n.Table\n|===\n|Cell\n|===\n\n:table-frame: ends\n\n|===\n|Later\n|===\n";
-
-#[rstest::rstest]
-fn block_copies_keep_source_position_table_defaults_and_edit_isolation(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
-) -> Result<(), Error> {
-    let parsed = parse(
-        SOURCE,
-        &Options::builder().with_compatibility_mode(mode).build()?,
-    )?;
-    let tables = parsed.document().descendants().filter_map(|node| {
-        if let StructuralRef::Block(block) = node
-            && matches!(block.kind(), BlockKind::DelimitedTable(_))
-        {
-            Some(block)
-        } else {
-            None
-        }
-    });
-    let mut frames = Vec::new();
-    for block in tables {
-        let BlockKind::DelimitedTable(original) = block.kind() else {
-            return Err("table".into());
-        };
-        let stored = original.presentation().ok_or("stored presentation")?;
-        let Block::DelimitedTable(mut copy) = Block::from(block) else {
-            return Err("copy".into());
-        };
-        let copied = TableRef::from(&copy);
-        assert_eq!(copied.presentation(), Some(stored));
-        assert_eq!(
-            Location::from(copied.location()),
-            Location::from(original.location())
-        );
-        assert_eq!(
-            copied.open_delimiter_location(),
-            original.open_delimiter_location()
-        );
-        assert_eq!(
-            copied.close_delimiter_location(),
-            original.close_delimiter_location()
-        );
-        let mut metadata = copy.metadata().clone();
-        metadata.set_attribute("frame".into(), "none".into())?;
-        *copy.metadata_mut() = metadata;
-        let copied = TableRef::from(&copy);
-        assert_eq!(
-            copied.presentation().ok_or("edited presentation")?.frame(),
-            TableFrame::None
-        );
-        assert_eq!(original.presentation(), Some(stored));
-        frames.push(stored.frame());
-    }
-    assert_eq!(frames, [TableFrame::Sides, TableFrame::Ends]);
-    Ok(())
-}
 
 #[rstest::rstest]
 fn copies_preserve_selected_include_source_and_declaration_ranges(

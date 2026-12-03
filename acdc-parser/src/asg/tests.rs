@@ -7,6 +7,7 @@ mod anchors;
 mod block_forms;
 mod block_stem;
 mod blocks;
+mod caller_inlines;
 mod callouts;
 mod checklists;
 mod content;

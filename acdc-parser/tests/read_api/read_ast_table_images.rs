@@ -1,14 +1,14 @@
-use std::{borrow::Cow, path::Path};
+use std::path::Path;
 
 use acdc_parser::{
-    AttributeValue, ColumnStyle, ColumnWidth, CompatibilityMode, FormatKind, HorizontalAlignment,
-    Location, Options, SafeMode, TableFrame, TableGrid, TableStripes, VerticalAlignment,
+    ColumnStyle, ColumnWidth, CompatibilityMode, FormatKind, HorizontalAlignment, Location,
+    Options, SafeMode, TableFrame, TableGrid, TableStripes, VerticalAlignment,
     ast::{
         AttributeValueRef, BlockKind, BlockRef, ColumnFormatRef, ContentRef, ElementIdRef,
         FormattedRef, ImageRef, InlineImageRef, InlineKind, InlineRef, SourceKind, SourceRef,
         TableCellRef, TableRef, TableRowRef,
     },
-    edit::{ColumnFormat, Content, Source, SourceUrl, Table, TableRow},
+    edit::{Block, ColumnFormat, Source, SourceUrl, Table, TableRow},
     parse, parse_file,
 };
 
@@ -249,21 +249,17 @@ fn local_declarations_remain_separate_from_source_order_presentation() -> Result
 
 #[test]
 fn constructed_tables_preserve_presence_and_exact_scalar_values() -> Result<(), Error> {
-    let owner = Table::new(Vec::new(), Location::default())
-        .with_header(Some(TableRow::new(Vec::new())))
-        .with_columns(vec![
-            ColumnFormat::new().with_width(ColumnWidth::Percentage(75)),
-        ]);
-    let mut block = owner.with_title(Content::new(Vec::new()));
-    let text = String::from("\"literal quotes\"");
-    let pointer = text.as_ptr();
-    let mut metadata = block.metadata_mut();
-    metadata.set_attribute("frame".into(), AttributeValue::String(Cow::Owned(text)))?;
-    metadata.set_attribute("grid".into(), false.into())?;
-    metadata.set_attribute("stripes".into(), AttributeValue::None)?;
-    drop(metadata);
-    let table = TableRef::from(&block);
-    assert!(table.title().is_some_and(ContentRef::is_empty));
+    let owner = Block::DelimitedTable(
+        Table::new(Vec::new(), Location::default())
+            .with_header(Some(TableRow::new(Vec::new())))
+            .with_columns(vec![
+                ColumnFormat::new().with_width(ColumnWidth::Percentage(75)),
+            ]),
+    );
+    let BlockKind::DelimitedTable(table) = BlockRef::from(&owner).kind() else {
+        return Err("constructed table".into());
+    };
+    assert!(table.title().is_none());
     assert_eq!(
         table
             .header()
@@ -279,13 +275,24 @@ fn constructed_tables_preserve_presence_and_exact_scalar_values() -> Result<(), 
         ColumnWidth::Percentage(75)
     );
     assert!(table.presentation().is_none());
-    let Some(AttributeValueRef::Text(text)) = table.declared_frame() else {
-        return Err("expected exact text".into());
+    assert!(table.declared_frame().is_none());
+
+    let parsed = parse(
+        "[title=\"\",frame=\"\\\"literal quotes\\\"\",grid=]\n|===\n|a\n|===",
+        &Options::default(),
+    )?;
+    let Some(BlockKind::DelimitedTable(table)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("parsed table".into());
     };
-    assert_eq!(text, "\"literal quotes\"");
-    assert_eq!(text.as_ptr(), pointer);
-    assert_eq!(table.declared_grid(), Some(AttributeValueRef::Bool(false)));
-    assert_eq!(table.declared_stripes(), Some(AttributeValueRef::None));
+    assert!(table.title().is_some_and(ContentRef::is_empty));
+    assert_eq!(
+        table.declared_frame(),
+        Some(AttributeValueRef::Text("\"literal quotes\""))
+    );
+    assert_eq!(table.declared_grid(), Some(AttributeValueRef::Text("")));
+    assert!(table.declared_stripes().is_none());
     Ok(())
 }
 

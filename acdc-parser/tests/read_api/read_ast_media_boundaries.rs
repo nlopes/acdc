@@ -3,10 +3,10 @@ use std::path::Path;
 use acdc_parser::{
     CommentKind, CompatibilityMode, FormatKind, Location, Options, SafeMode,
     ast::{
-        AnchorRef, AttributeValueRef, AudioRef, BlockKind, ContentRef, InlineKind, SourceKind,
-        ThematicBreakRef, VideoRef,
+        AnchorRef, AttributeValueRef, AudioRef, BlockKind, BlockRef, ContentRef, InlineKind,
+        SourceKind, VideoRef,
     },
-    edit::{Anchor, Audio, Caption, Content, Source, SourceUrl, ThematicBreak, Video},
+    edit::{Anchor, Audio, Block, Caption, Content, Source, SourceUrl, ThematicBreak, Video},
     parse, parse_file,
 };
 
@@ -296,7 +296,6 @@ fn constructed_owners_preserve_empty_content_and_scalar_controls() -> Result<(),
         Source::Url(SourceUrl::new("https://EXAMPLE.org:443/music")?),
         Location::default(),
     );
-    audio.set_title(Some(Content::default()));
     let metadata = audio.metadata_mut();
     metadata.caption = Some(Caption::CustomContent(Content::default()));
     metadata.set_attribute("custom".into(), false.into())?;
@@ -314,16 +313,13 @@ fn constructed_owners_preserve_empty_content_and_scalar_controls() -> Result<(),
         read.source().kind(),
         SourceKind::Url("https://EXAMPLE.org:443/music")
     );
-    assert!(read.title().ok_or("empty title")?.is_empty());
+    assert!(read.title().is_none());
     assert!(read.caption_content().ok_or("empty caption")?.is_empty());
     assert_eq!(
         read.attributes().get("custom"),
         Some(AttributeValueRef::Bool(false))
     );
-    assert_eq!(
-        read.attributes().get("title"),
-        read.title().map(AttributeValueRef::Content)
-    );
+    assert_eq!(read.attributes().get("title"), None);
     shared(read);
     std::thread::scope(|scope| {
         let anchors = read.anchors();
@@ -334,10 +330,21 @@ fn constructed_owners_preserve_empty_content_and_scalar_controls() -> Result<(),
     assert_eq!(video.source().kind(), SourceKind::Name(""));
     assert!(video.title().is_none());
     shared(video);
-    let rule = ThematicBreak::default();
-    let rule = ThematicBreakRef::from(&rule);
+    let rule = Block::ThematicBreak(ThematicBreak::default());
+    let BlockKind::ThematicBreak(rule) = BlockRef::from(&rule).kind() else {
+        return Err("thematic break".into());
+    };
     assert!(rule.attributes().is_empty());
     assert!(rule.id().is_none());
     shared(rule);
+    let parsed = parse("[title=\"\"]\naudio::music.mp3[]", &Options::default())?;
+    let Some(BlockKind::Audio(read)) = parsed.document().blocks().next().map(BlockRef::kind) else {
+        return Err("audio".into());
+    };
+    assert!(read.title().ok_or("empty title")?.is_empty());
+    assert_eq!(
+        read.attributes().get("title"),
+        read.title().map(AttributeValueRef::Content)
+    );
     Ok(())
 }

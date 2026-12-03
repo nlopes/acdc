@@ -10,8 +10,10 @@ use serde::{
 
 use crate::{Content, Error, SourceLocation};
 
+#[cfg(test)]
+use super::attributes::AttributeValue;
 use super::{
-    attributes::{AttributeValue, ElementAttributes},
+    attributes::ElementAttributes,
     location::{Location, Position},
     metadata::{
         BlockMetadata, InlineMetadata, InlineMetadataView, MacroAttributes, ReservedAttribute,
@@ -89,12 +91,6 @@ impl<'a> SourceUrl<'a> {
     pub(crate) fn original(&self) -> &str {
         &self.original
     }
-
-    /// Get the underlying `url::Url`.
-    #[must_use]
-    pub fn url(&self) -> &url::Url {
-        &self.url
-    }
 }
 
 impl std::ops::Deref for SourceUrl<'_> {
@@ -131,12 +127,6 @@ impl Source<'_> {
                 .filter(|s| !s.is_empty()),
             Source::Name(name) => Some(name),
         }
-    }
-}
-
-impl<'a> From<SourceUrl<'a>> for Source<'a> {
-    fn from(url: SourceUrl<'a>) -> Self {
-        Source::Url(url)
     }
 }
 
@@ -237,20 +227,6 @@ impl<'a> Audio<'a> {
         }
     }
 
-    /// Set the title.
-    #[must_use]
-    pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
-        self.set_title(Some(title.into()));
-        self
-    }
-
-    /// Attach metadata without interpreting the content.
-    #[must_use]
-    pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
-        self.metadata = metadata;
-        self
-    }
-
     /// The metadata, without the title or content.
     #[must_use]
     pub fn metadata(&self) -> &BlockMetadata<'a> {
@@ -325,12 +301,6 @@ pub struct Image<'a> {
 }
 
 impl<'a> Image<'a> {
-    /// Explicit alternative content. `None` selects the filename fallback.
-    #[must_use]
-    pub fn alt(&self) -> Option<&Content<'a>> {
-        self.alt.as_ref()
-    }
-
     /// Create a new image with the given source and location.
     #[must_use]
     pub fn new(source: Source<'a>, location: Location) -> Self {
@@ -341,13 +311,6 @@ impl<'a> Image<'a> {
             metadata: BlockMetadata::default(),
             location,
         }
-    }
-
-    /// Set the title.
-    #[must_use]
-    pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
-        self.set_title(Some(title.into()));
-        self
     }
 
     /// Replace metadata without shadowing dedicated fields.
@@ -389,87 +352,45 @@ impl<'a> Image<'a> {
     pub fn take_metadata(&mut self) -> BlockMetadata<'a> {
         std::mem::take(&mut self.metadata)
     }
+}
 
-    /// Replace explicit alternative content. `None` selects the filename fallback.
-    pub fn set_alt(&mut self, alt: Option<Content<'a>>) {
-        self.alt = alt;
+impl<'a> Video<'a> {
+    /// Replace prepared title content without rebuilding captions or registrations.
+    pub(crate) fn set_title(&mut self, title: Option<Content<'a>>) {
+        self.title = TitleSlot::from(title);
     }
 
-    /// Remove and return explicit alternative content without realizing its fallback.
+    /// Remove the title, leaving it absent.
     #[must_use]
-    pub fn take_alt(&mut self) -> Option<Content<'a>> {
-        self.alt.take()
+    pub fn take_title(&mut self) -> Option<Content<'a>> {
+        std::mem::take(&mut self.title).into_content()
     }
 }
 
-macro_rules! block_media_edits {
-    ($($name:ident),+ $(,)?) => {
-        $(
-            impl<'a> $name<'a> {
-                /// The title, which may be explicitly empty.
-                #[must_use]
-                pub fn title(&self) -> Option<&Content<'a>> {
-                    self.title.as_content()
-                }
+impl<'a> Image<'a> {
+    /// Replace prepared title content without rebuilding captions or registrations.
+    pub fn set_title(&mut self, title: Option<Content<'a>>) {
+        self.title = TitleSlot::from(title);
+    }
 
-                /// The media source.
-                #[must_use]
-                pub fn source(&self) -> &Source<'a> {
-                    &self.source
-                }
-
-                /// The source span.
-                #[must_use]
-                pub fn location(&self) -> &Location {
-                    &self.location
-                }
-
-                /// Replace prepared title content without rebuilding captions or registrations.
-                pub fn set_title(&mut self, title: Option<Content<'a>>) {
-                    self.title = TitleSlot::from(title);
-                }
-
-                /// Remove the title, leaving it absent.
-                #[must_use]
-                pub fn take_title(&mut self) -> Option<Content<'a>> {
-                    std::mem::take(&mut self.title).into_content()
-                }
-
-                /// Replace the complete target and return its previous prepared value.
-                ///
-                /// Does not resolve paths, split playlists or update document registrations.
-                pub fn replace_source(&mut self, source: Source<'a>) -> Source<'a> {
-                    std::mem::replace(&mut self.source, source)
-                }
-
-                /// Replace the media span without relocating content or metadata.
-                pub fn set_location(&mut self, location: Location) {
-                    self.location = location;
-                }
-            }
-        )+
-    };
+    /// Remove the title, leaving it absent.
+    #[must_use]
+    pub fn take_title(&mut self) -> Option<Content<'a>> {
+        std::mem::take(&mut self.title).into_content()
+    }
 }
-
-block_media_edits!(Audio, Video, Image);
 
 /// An inline image with distinct alternative text and hover text.
 ///
 /// ```compile_fail,E0616
 /// use acdc_parser::{Location, edit::{InlineImage, Source}};
-/// let mut node = InlineImage::new(Source::Name("target"), Location::default());
+/// let mut node = InlineImage::new(Source::Name("target".into()), Location::default());
 /// node.alt = None;
-/// ```
-///
-/// ```compile_fail,E0624
-/// use acdc_parser::{Location, edit::{InlineImage, Source}};
-/// let node = InlineImage::new(Source::Name("target"), Location::default());
-/// let _ = node.attributes();
 /// ```
 ///
 /// ```compile_fail,E0599
 /// use acdc_parser::{Location, edit::{InlineImage, Source}};
-/// let mut node = InlineImage::new(Source::Name("target"), Location::default());
+/// let mut node = InlineImage::new(Source::Name("target".into()), Location::default());
 /// node.options_mut().push("first");
 /// ```
 #[derive(Clone, Debug, PartialEq)]
@@ -486,30 +407,6 @@ pub struct InlineImage<'a> {
 }
 
 impl<'a> InlineImage<'a> {
-    /// The image source.
-    #[must_use]
-    pub fn source(&self) -> &Source<'a> {
-        &self.source
-    }
-
-    /// Alternative content, if set.
-    #[must_use]
-    pub fn alt(&self) -> Option<&Content<'a>> {
-        self.alt.as_ref()
-    }
-
-    /// Hover content, if set.
-    #[must_use]
-    pub fn tooltip(&self) -> Option<&Content<'a>> {
-        self.tooltip.as_ref()
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
     /// Construct an image with no explicit alternative or hover text.
     #[must_use]
     pub fn new(source: Source<'a>, location: Location) -> Self {
@@ -528,7 +425,7 @@ impl<'a> InlineImage<'a> {
     /// This map excludes alt, tooltip, identity, roles, and options. Read those
     /// values through their dedicated fields or methods.
     #[must_use]
-    pub fn attributes(&self) -> &ElementAttributes<'a> {
+    pub(crate) fn attributes(&self) -> &ElementAttributes<'a> {
         &self.macro_attributes.attributes
     }
 
@@ -537,7 +434,8 @@ impl<'a> InlineImage<'a> {
     /// # Errors
     /// Rejects `alt`, `title`, `id`, `role`/`roles`, and `opts`/`options`.
     /// Use prepared content, metadata, or option edits instead.
-    pub fn set_attribute(
+    #[cfg(test)]
+    pub(crate) fn set_attribute(
         &mut self,
         name: Cow<'a, str>,
         value: AttributeValue<'a>,
@@ -549,7 +447,8 @@ impl<'a> InlineImage<'a> {
     ///
     /// # Errors
     /// Rejects the dedicated names listed by [`Self::set_attribute`].
-    pub fn remove_attribute(
+    #[cfg(test)]
+    pub(crate) fn remove_attribute(
         &mut self,
         name: &str,
     ) -> Result<Option<AttributeValue<'a>>, ReservedAttribute> {
@@ -558,61 +457,20 @@ impl<'a> InlineImage<'a> {
 
     /// Read the macro's option names in their stored order.
     #[must_use]
-    pub fn options(&self) -> &crate::TokenAssignment<'a> {
+    pub(crate) fn options(&self) -> &crate::TokenAssignment<'a> {
         &self.macro_attributes.options
     }
 
-    /// Replace scalar controls after validating the complete map.
-    ///
-    /// # Errors
-    /// Rejects dedicated content, identity, role and option names, including aliases.
-    /// On error, this node stays unchanged.
-    pub fn set_attributes(
-        &mut self,
-        attributes: ElementAttributes<'a>,
-    ) -> Result<(), ReservedAttribute> {
-        self.macro_attributes.replace(attributes, &["alt", "title"])
-    }
-
-    /// Transfer scalar controls, leaving none.
-    #[must_use]
-    pub fn take_attributes(&mut self) -> ElementAttributes<'a> {
-        std::mem::take(&mut self.macro_attributes.attributes)
-    }
-
-    /// Replace prepared options, retaining presence, order and source lifetimes.
-    /// An empty vector is an explicit assignment; the default value is absent.
-    pub fn replace_options(
-        &mut self,
-        options: impl Into<crate::TokenAssignment<'a>>,
-    ) -> crate::TokenAssignment<'a> {
-        std::mem::replace(&mut self.macro_attributes.options, options.into())
-    }
-
-    /// Transfer the option assignment, leaving it absent.
-    pub fn take_options(&mut self) -> crate::TokenAssignment<'a> {
-        std::mem::take(&mut self.macro_attributes.options)
-    }
-
     /// Append a prepared option name without interpreting or splitting it.
-    pub fn push_option(&mut self, option: impl Into<Cow<'a, str>>) {
+    #[cfg(test)]
+    pub(crate) fn push_option(&mut self, option: impl Into<Cow<'a, str>>) {
         let option = option.into();
         self.macro_attributes.options.push(option);
     }
 
-    /// The metadata, without the title or content.
-    #[must_use]
-    pub fn metadata(&self) -> &InlineMetadata<'a> {
-        &self.metadata
-    }
-
-    /// Edit identity and roles in place without registering them in a document.
-    pub fn metadata_mut(&mut self) -> &mut InlineMetadata<'a> {
-        &mut self.metadata
-    }
-
     /// Set prepared alternative content; absence selects the converter's fallback.
-    pub fn set_alt(&mut self, alt: Option<Content<'a>>) {
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn set_alt(&mut self, alt: Option<Content<'a>>) {
         self.alt = alt;
     }
 
@@ -623,7 +481,8 @@ impl<'a> InlineImage<'a> {
     }
 
     /// Set prepared hover content, retaining absent versus explicitly empty values.
-    pub fn set_tooltip(&mut self, tooltip: Option<Content<'a>>) {
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn set_tooltip(&mut self, tooltip: Option<Content<'a>>) {
         self.tooltip = tooltip;
     }
 
@@ -636,11 +495,6 @@ impl<'a> InlineImage<'a> {
     /// Replace the prepared target without resolving paths, fetching or registration.
     pub fn replace_source(&mut self, source: Source<'a>) -> Source<'a> {
         std::mem::replace(&mut self.source, source)
-    }
-
-    /// Replace the node span, keeping the separate ID and content locations.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 
     pub(super) fn has_metadata(&self) -> bool {

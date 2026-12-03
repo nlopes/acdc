@@ -1,7 +1,6 @@
 use crate::{
-    CompatibilityMode, Content, Document, FormatKind, Location, Options, ReferenceTarget,
-    TitleSlot, TocEntry,
-    ast::{ContentRef, DocumentRef, InlineKind, ReferenceTargetRef, TocEntryRef},
+    CompatibilityMode, Content, Document, FormatKind, Location, Options, TitleSlot, TocEntry,
+    ast::{ContentRef, DocumentRef, InlineKind, TocEntryRef},
     parse,
 };
 type Error = Box<dyn std::error::Error>;
@@ -148,7 +147,7 @@ fn catalog_snapshots_preserve_registered_state_without_refreshing(
         let mut references = std::collections::HashMap::from(doc.references());
         for (id, reference) in doc.references().iter() {
             assert_eq!(
-                &ReferenceTarget::from(reference),
+                &reference.node.clone(),
                 references.get(id).ok_or("copied target")?
             );
         }
@@ -192,7 +191,7 @@ fn catalog_snapshots_preserve_registered_state_without_refreshing(
         let stale_doc = DocumentRef::from(&stale);
         for (id, reference) in stale_doc.references().iter() {
             assert_eq!(
-                &ReferenceTarget::from(reference),
+                &reference.node.clone(),
                 original.references.get(id).ok_or("original target")?
             );
         }
@@ -210,22 +209,6 @@ fn catalog_snapshots_preserve_registered_state_without_refreshing(
 #[test]
 fn catalog_snapshots_keep_absent_and_explicitly_empty_content() -> Result<(), Error> {
     let parsed = parse("[#target]\n== Original\n", &Options::default())?;
-    let original = parsed
-        .document_storage()
-        .references
-        .get("target")
-        .ok_or("target")?;
-    for title in [None, Some(TitleSlot::new(Vec::new()))] {
-        for label in [None, Some(Content::new(Vec::new()))] {
-            let mut owner = original.clone();
-            owner.title = title
-                .clone()
-                .map(|title| Content::new(title.into_inlines()));
-            owner.xreflabel = label;
-            let copied = ReferenceTarget::from(ReferenceTargetRef::from(&owner));
-            assert_eq!(copied, owner);
-        }
-    }
     let mut entry = parsed
         .document_storage()
         .toc_entries

@@ -514,30 +514,6 @@ impl<'doc> From<&'doc Block<'doc>> for BlockRef<'doc> {
     }
 }
 
-macro_rules! delimited_ref_from {
-    ($($kind:ident => $read:ident),+ $(,)?) => { $(
-        impl<'doc> From<&'doc $kind<'doc>> for $read<'doc> {
-            fn from(block: &'doc $kind<'doc>) -> Self {
-                Self::new(&block.0)
-            }
-        }
-    )+ };
-}
-
-delimited_ref_from! {
-    DelimitedComment => DelimitedCommentRef,
-    Example => ExampleRef,
-    Listing => ListingRef,
-    Literal => LiteralRef,
-    Open => OpenRef,
-    Passthrough => PassthroughRef,
-    Quote => QuoteRef,
-    Sidebar => SidebarRef,
-    StemBlock => StemBlockRef,
-    Table => TableRef,
-    Verse => VerseRef,
-}
-
 // Prepared displays expand a private copy of the document.
 impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
     fn from(document: DocumentRef<'doc>) -> Self {

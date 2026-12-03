@@ -190,7 +190,7 @@ mod integration {
         Document, Location, Options, asg,
         edit::{
             Anchor, Block, Content, Footnote, FootnoteDefinition, IndexTerm, IndexTermKind,
-            InlineNode, Paragraph, Plain, ReferenceTarget,
+            InlineNode, Paragraph, Plain,
         },
         parse,
     };
@@ -289,13 +289,13 @@ mod integration {
     #[test]
     fn independent_labels_and_extra_anchors_cannot_hide_dangling_notes() -> Result<(), Error> {
         let parsed = parse("[#target]\nBody.", &Options::default())?;
-        let primary = ReferenceTarget::from(
-            parsed
-                .document()
-                .references()
-                .get("target")
-                .ok_or("target")?,
-        );
+        let primary = parsed
+            .document()
+            .references()
+            .get("target")
+            .ok_or("target")?
+            .node
+            .clone();
         let mut alias = primary.clone();
         alias.set_xreflabel(Some(Content::new(vec![note(9, Some("missing"))])));
         let mut value = Document::from(parsed.document());
@@ -350,13 +350,13 @@ mod reference_graph {
             &Options::default(),
         )?;
         for label in [None, Some(Content::default()), Some(text("*literal*"))] {
-            let primary = ReferenceTarget::from(
-                parsed
-                    .document()
-                    .references()
-                    .get("target")
-                    .ok_or("primary")?,
-            );
+            let primary = parsed
+                .document()
+                .references()
+                .get("target")
+                .ok_or("primary")?
+                .node
+                .clone();
             let mut alias = primary.clone();
             alias.set_xreflabel(label.clone());
             alias.set_location(Location::default());
@@ -455,13 +455,13 @@ mod reference_graph {
             );
         }
         let mut document = Document::from(parsed.document());
-        let mut reference = ReferenceTarget::from(
-            parsed
-                .document()
-                .references()
-                .get("target")
-                .ok_or("target")?,
-        );
+        let mut reference = parsed
+            .document()
+            .references()
+            .get("target")
+            .ok_or("target")?
+            .node
+            .clone();
         reference.set_xreflabel(Some(text("Stale")));
         set_references(&mut document, [("target", reference)]);
         assert!(

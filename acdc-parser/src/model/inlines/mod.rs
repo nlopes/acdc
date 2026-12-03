@@ -82,64 +82,6 @@ pub enum InlineNode<'a> {
     Verbatim(Verbatim<'a>),
 }
 
-/// Wrap a node in its variant, boxing the large ones.
-macro_rules! inline_node_from {
-    ($($variant:ident($node:ident)),+ $(,)?) => { $(
-        impl<'a> From<$node<'a>> for InlineNode<'a> {
-            fn from(node: $node<'a>) -> Self {
-                Self::$variant(node.into())
-            }
-        }
-    )+ };
-}
-
-inline_node_from! {
-    Anchor(Anchor),
-    Autolink(Autolink),
-    Button(Button),
-    CharacterReference(CharacterReference),
-    CrossReference(CrossReference),
-    Footnote(Footnote),
-    Formatted(Formatted),
-    Icon(Icon),
-    Image(InlineImage),
-    IndexTerm(IndexTerm),
-    KeyboardShortcut(KeyboardShortcut),
-    Link(Link),
-    Mailto(Mailto),
-    MenuPath(MenuPath),
-    Passthrough(InlinePassthrough),
-    Plain(Plain),
-    Raw(Raw),
-    Stem(Stem),
-    UrlMacro(UrlMacro),
-    Verbatim(Verbatim),
-}
-
-impl From<CalloutMarker> for InlineNode<'_> {
-    fn from(node: CalloutMarker) -> Self {
-        Self::Callout(node)
-    }
-}
-
-impl From<LineBreak> for InlineNode<'_> {
-    fn from(node: LineBreak) -> Self {
-        Self::LineBreak(node)
-    }
-}
-
-impl From<StandaloneCurvedApostrophe> for InlineNode<'_> {
-    fn from(node: StandaloneCurvedApostrophe) -> Self {
-        Self::StandaloneCurvedApostrophe(node)
-    }
-}
-
-impl From<Symbol> for InlineNode<'_> {
-    fn from(node: Symbol) -> Self {
-        Self::Symbol(node)
-    }
-}
-
 impl InlineNode<'_> {
     /// Returns the source location of this inline node.
     #[must_use]

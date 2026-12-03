@@ -1,9 +1,9 @@
-//! Section edits preserve assigned identity until its authored selector changes.
+//! Section metadata and body edits leave assigned state and source provenance intact.
 
 use acdc_parser::{
-    CompatibilityMode, Location, Options, SectionKind,
-    ast::{BlockKind, ContentRef, DocumentRef, IdOrigin, SectionRef},
-    edit::{Anchor, Block, Content, Section},
+    CompatibilityMode, Options,
+    ast::{BlockKind, DocumentRef, SectionRef},
+    edit::{Block, Section},
     parse,
 };
 
@@ -18,92 +18,6 @@ fn section(document: DocumentRef<'_>, index: usize) -> Result<Section<'_>, Error
         return Err("section".into());
     };
     Ok(section)
-}
-
-#[rstest::rstest]
-fn transfers_preserve_the_assigned_collision_id_and_prepared_values(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
-) -> Result<(), Error> {
-    let parsed = parse(
-        SOURCE,
-        &Options::builder().with_compatibility_mode(mode).build()?,
-    )?;
-    let mut edited = section(parsed.document(), 1)?;
-    let original = edited.clone();
-    let metadata = std::mem::take(&mut *edited.metadata_mut());
-    let title = edited.take_title();
-    let blocks = std::mem::take(edited.blocks_mut());
-    let read = SectionRef::from(&edited);
-    assert!(read.title().is_none());
-    assert_eq!(read.blocks().count(), 0);
-    assert_eq!(read.id().ok_or("assigned ID")?.as_str(), "_same_2");
-    *edited.metadata_mut() = metadata;
-    edited.set_title(title);
-    *edited.blocks_mut() = blocks;
-    assert_eq!(edited, original);
-    assert_eq!(
-        serde_json::to_value(&edited)?,
-        serde_json::to_value(&original)?
-    );
-    Ok(())
-}
-
-#[rstest::rstest]
-fn semantic_edits_retain_assigned_ids_and_leave_catalogs_unchanged(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
-) -> Result<(), Error> {
-    let parsed = parse(
-        SOURCE,
-        &Options::builder().with_compatibility_mode(mode).build()?,
-    )?;
-    let before = serde_json::to_value(parsed.document())?;
-    let edited = section(parsed.document(), 1)?;
-    let mut metadata = edited.metadata().clone();
-    metadata.roles.push("edited");
-    metadata.set_attribute("custom".into(), "value".into())?;
-    let mut edited = edited.with_metadata(metadata);
-    edited.set_title(Some(Content::default()));
-    edited.set_level(3);
-    edited.set_location(Location::default());
-    let read = SectionRef::from(&edited);
-    assert_eq!(read.id().ok_or("assigned ID")?.as_str(), "_same_2");
-    assert_eq!(
-        read.id().ok_or("assigned ID")?.origin(),
-        IdOrigin::Generated
-    );
-    assert!(read.title().is_some_and(ContentRef::is_empty));
-    assert!(read.roles().contains("edited"));
-    assert_eq!(read.level(), 3);
-    assert_eq!(read.number(), Some("2"));
-    assert_eq!(serde_json::to_value(parsed.document())?, before);
-    assert!(parsed.document().references().contains("_same_2"));
-    Ok(())
-}
-
-#[rstest::rstest]
-fn changing_and_removing_authored_identity_invalidates_only_the_local_assignment(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
-) -> Result<(), Error> {
-    let parsed = parse(
-        SOURCE,
-        &Options::builder().with_compatibility_mode(mode).build()?,
-    )?;
-    let mut edited = section(parsed.document(), 1)?;
-    let mut metadata = edited.metadata().clone();
-    metadata.id = Some(Anchor::new("authored", Location::default()));
-    *edited.metadata_mut() = metadata;
-    let read = SectionRef::from(&edited);
-    assert_eq!(read.id().ok_or("authored ID")?.as_str(), "authored");
-    assert_eq!(read.id().ok_or("authored ID")?.origin(), IdOrigin::Explicit);
-    let mut metadata = std::mem::take(&mut *edited.metadata_mut());
-    assert!(SectionRef::from(&edited).id().is_none());
-    metadata.id = None;
-    *edited.metadata_mut() = metadata;
-    assert!(SectionRef::from(&edited).id().is_none());
-    assert_eq!(SectionRef::from(&edited).resolve_id(), "_same");
-    assert!(parsed.document().references().contains("_same_2"));
-    assert!(!parsed.document().references().contains("authored"));
-    Ok(())
 }
 
 #[rstest::rstest]
@@ -137,28 +51,6 @@ fn failed_metadata_replacements_leave_all_section_state_unchanged(
         );
         assert_eq!(edited, original, "{name}");
     }
-    Ok(())
-}
-
-#[test]
-fn prepared_styles_and_numbering_follow_explicit_edits() -> Result<(), Error> {
-    let parsed = parse(SOURCE, &Options::default())?;
-    let mut edited = section(parsed.document(), 1)?;
-    let mut metadata = edited.metadata().clone();
-    metadata.style = SectionKind::Appendix.as_style().map(Into::into);
-    *edited.metadata_mut() = metadata;
-    let read = SectionRef::from(&edited);
-    assert_eq!(read.kind(), SectionKind::Appendix);
-    assert_eq!(read.style(), Some("appendix"));
-    assert_eq!(read.number(), Some("2"));
-    edited.set_numbering(true);
-    assert!(SectionRef::from(&edited).number().is_none());
-    let mut metadata = std::mem::take(&mut *edited.metadata_mut());
-    assert_eq!(SectionRef::from(&edited).kind(), SectionKind::Normal);
-    metadata.replace_style("custom");
-    *edited.metadata_mut() = metadata;
-    assert_eq!(SectionRef::from(&edited).kind(), SectionKind::Normal);
-    assert_eq!(SectionRef::from(&edited).style(), Some("custom"));
     Ok(())
 }
 

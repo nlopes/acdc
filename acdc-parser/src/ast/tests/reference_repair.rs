@@ -385,10 +385,7 @@ fn registered_captions_keep_their_snapshot_until_repair() -> Result<(), Error> {
 fn shared_description_list_definitions_keep_one_catalog_and_repair_atomically(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
-    use crate::{
-        DescriptionList, DescriptionListDefinition, DescriptionListItem, DescriptionListTerm,
-        Section, ast::BlockKind,
-    };
+    use crate::{DescriptionList, DescriptionListItem, Section, ast::BlockKind};
     let parsed = parse(
         "[[first]]first::\n[[second]]second:: Shared footnote:shared[One note] and ((one index term)).\n+\nAttached footnote:shared[].\n",
         &options(mode)?,
@@ -399,10 +396,10 @@ fn shared_description_list_definitions_keep_one_catalog_and_repair_atomically(
     };
     let group = list.items().next().ok_or("group")?;
     let mut item = DescriptionListItem::new(
-        group.terms().map(DescriptionListTerm::from).collect(),
+        group.terms().map(|term| term.node.clone()).collect(),
         group.location().into(),
     );
-    item.set_definition(group.definition().map(DescriptionListDefinition::from));
+    item.set_definition(group.definition().map(|definition| definition.node.clone()));
     let list = DescriptionList::new(vec![item], list.location().into());
     let mut document = Document::from(parsed.document());
     document.blocks = vec![Block::DescriptionList(list.clone())];

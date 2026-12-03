@@ -346,13 +346,12 @@ fn deep_traversal_uses_a_heap_stack_and_can_cross_threads() -> Result<(), Error>
             .join()
             .map_err(|_| "traversal thread panicked".into())
     });
-    // Drop the constructed tree iteratively too, so the test measures traversal stack use.
-    while let Block::DelimitedOpen(mut block) = tree {
-        tree = std::mem::take(block.blocks_mut())
-            .into_iter()
-            .next()
-            .ok_or("nested block")?;
-    }
+    // Drop the constructed tree on a large stack, so the test measures traversal stack use only.
+    std::thread::Builder::new()
+        .stack_size(64 * 1024 * 1024)
+        .spawn(move || drop(tree))?
+        .join()
+        .map_err(|_| "drop thread panicked")?;
     let count: usize = result?;
     assert_eq!(count, 4096);
     Ok(())

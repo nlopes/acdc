@@ -1,11 +1,31 @@
 use acdc_parser::{
-    CompatibilityMode, Location, Options,
-    ast::{AttributeValueRef, BlockKind, BlockRef, IndexTermRef, InlineKind, InlineRef},
-    edit::{IndexTerm, IndexTermKind, InlineNode},
+    CompatibilityMode, Options,
+    ast::{
+        AttributeValueRef, BlockKind, BlockRef, ContentRef, IndexTermRef, InlineKind, InlineRef,
+    },
+    edit::InlineNode,
     parse, parse_inline,
 };
 
 type Error = Box<dyn std::error::Error>;
+
+/// The one index term in `content`, ignoring surrounding text.
+fn only_index_term(content: ContentRef<'_>) -> Result<IndexTermRef<'_>, Error> {
+    let terms = content
+        .inlines()
+        .filter_map(|inline| {
+            if let InlineKind::IndexTerm(term) = inline.kind() {
+                Some(term)
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    let [term] = terms[..] else {
+        return Err(format!("expected one index term: {terms:?}").into());
+    };
+    Ok(term)
+}
 
 #[rstest::rstest]
 fn index_metadata_has_one_owner_and_consistent_reads(
@@ -20,7 +40,7 @@ fn index_metadata_has_one_owner_and_consistent_reads(
     let [_, inline @ InlineNode::IndexTerm(owner)] = parsed_inlines.as_slice() else {
         return Err("index term".into());
     };
-    let node = IndexTermRef::from(owner.as_ref());
+    let node = only_index_term(parsed.content())?;
     assert_eq!(node.id().ok_or("ID")?.as_str(), "entry");
     assert_eq!(
         node.id()
@@ -57,44 +77,13 @@ fn index_metadata_has_one_owner_and_consistent_reads(
         assert_eq!(attributes.get(name), Some(value));
         assert_eq!(attributes.iter().filter(|(key, _)| *key == name).count(), 1);
     }
-    assert_eq!(serde_json::to_value(inline)?, serde_json::to_value(owner)?);
-    for name in [
-        "id", "role", "roles", "opts", "options", "terms", "see", "see-also",
-    ] {
-        assert!(owner.attributes().get(name).is_none(), "{name}");
-    }
-    Ok(())
-}
-
-#[test]
-fn index_control_edits_cannot_shadow_labels_or_metadata() -> Result<(), Error> {
-    let mut owner = IndexTerm::new(IndexTermKind::Flow(Vec::new().into()), Location::default());
-    for name in [
-        "id", "role", "roles", "opts", "options", "terms", "see", "see-also",
-    ] {
-        assert!(
-            owner.set_attribute(name.into(), "shadow".into()).is_err(),
-            "{name}"
-        );
-        assert!(owner.remove_attribute(name).is_err(), "{name}");
-    }
-    owner.set_attribute("custom".into(), "".into())?;
-    owner.metadata_mut().roles.push("entry");
-    owner.push_option("retained");
-    let node = IndexTermRef::from(&owner);
-    assert_eq!(
-        node.attributes().get("custom"),
-        Some(AttributeValueRef::Text(""))
-    );
-    assert_eq!(node.roles().iter().collect::<Vec<_>>(), ["entry"]);
-    assert_eq!(node.options().iter().collect::<Vec<_>>(), ["retained"]);
-    let Some(AttributeValueRef::ContentList(terms)) = node.attributes().get("terms") else {
-        return Err("primary level".into());
-    };
-    assert!(!terms.is_empty());
-    assert!(terms.iter().next().ok_or("empty primary")?.is_empty());
-    owner.remove_attribute("custom")?;
-    assert!(!IndexTermRef::from(&owner).attributes().contains("custom"));
+    let json = serde_json::to_value(owner)?;
+    assert_eq!(serde_json::to_value(inline)?, json);
+    let generic = json
+        .pointer("/metadata/attributes")
+        .and_then(serde_json::Value::as_object)
+        .ok_or("generic attributes")?;
+    assert_eq!(generic.keys().collect::<Vec<_>>(), ["custom", "title"]);
     Ok(())
 }
 
@@ -267,23 +256,17 @@ fn index_quoted_labels_keep_authored_escape_ranges(
     #[case] authored: &str,
 ) -> Result<(), Error> {
     let parsed = parse_inline(source, &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [_, InlineNode::IndexTerm(owner)] = parsed_inlines.as_slice() else {
-        return Err("index term".into());
+    let content = only_index_term(parsed.content())?
+        .term()
+        .inlines()
+        .map(InlineRef::kind)
+        .collect::<Vec<_>>();
+    let [InlineKind::Plain(label)] = content.as_slice() else {
+        return Err(format!("label: {content:?}").into());
     };
-    let content =
-        acdc_parser::edit::Content::from(IndexTermRef::from(owner.as_ref()).term()).into_inlines();
-    let [InlineNode::Plain(label)] = content.as_slice() else {
-        return Err(format!("label: {:?}", content.as_slice()).into());
-    };
-    assert_eq!(acdc_parser::ast::PlainRef::from(label).text(), expected);
+    assert_eq!(label.text(), expected);
     assert_eq!(
-        &source[acdc_parser::ast::PlainRef::from(label)
-            .location()
-            .absolute_start()
-            ..=acdc_parser::ast::PlainRef::from(label)
-                .location()
-                .absolute_end()],
+        &source[label.location().absolute_start()..=label.location().absolute_end()],
         authored
     );
     Ok(())
@@ -297,11 +280,7 @@ fn index_unquoted_none_controls_are_ignored(
         "indexterm2:[Visible,custom=before,custom=None,removed=None,title=\"None\",see=None,see-also=Target]",
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [InlineNode::IndexTerm(owner)] = parsed_inlines.as_slice() else {
-        return Err("index term".into());
-    };
-    let attributes = IndexTermRef::from(owner.as_ref()).attributes();
+    let attributes = only_index_term(parsed.content())?.attributes();
     assert_eq!(
         attributes.get("custom"),
         Some(AttributeValueRef::Text("before"))

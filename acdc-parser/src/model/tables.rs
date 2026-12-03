@@ -254,48 +254,10 @@ pub struct ColumnFormat {
 }
 
 impl ColumnFormat {
-    /// Horizontal alignment.
-    #[must_use]
-    pub fn halign(&self) -> HorizontalAlignment {
-        self.halign
-    }
-
-    /// Vertical alignment.
-    #[must_use]
-    pub fn valign(&self) -> VerticalAlignment {
-        self.valign
-    }
-
-    /// The column width.
-    #[must_use]
-    pub fn width(&self) -> ColumnWidth {
-        self.width
-    }
-
-    /// How cells in this column are interpreted.
-    #[must_use]
-    pub fn style(&self) -> ColumnStyle {
-        self.style
-    }
-
     /// Create a new column format with default values.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Set the horizontal alignment.
-    #[must_use]
-    pub fn with_halign(mut self, halign: HorizontalAlignment) -> Self {
-        self.halign = halign;
-        self
-    }
-
-    /// Set the vertical alignment.
-    #[must_use]
-    pub fn with_valign(mut self, valign: VerticalAlignment) -> Self {
-        self.valign = valign;
-        self
     }
 
     /// Set the column width.
@@ -477,46 +439,10 @@ const fn is_default_span(span: &usize) -> bool {
 }
 
 impl<'a> TableCell<'a> {
-    /// The number of columns this cell spans.
-    #[must_use]
-    pub fn colspan(&self) -> usize {
-        self.colspan
-    }
-
-    /// The number of rows this cell spans.
-    #[must_use]
-    pub fn rowspan(&self) -> usize {
-        self.rowspan
-    }
-
-    /// Horizontal alignment, if the cell sets one.
-    #[must_use]
-    pub fn halign(&self) -> Option<HorizontalAlignment> {
-        self.halign
-    }
-
-    /// Vertical alignment, if the cell sets one.
-    #[must_use]
-    pub fn valign(&self) -> Option<VerticalAlignment> {
-        self.valign
-    }
-
-    /// The cell style, if the cell sets one.
-    #[must_use]
-    pub fn style(&self) -> Option<ColumnStyle> {
-        self.style
-    }
-
-    /// Footnotes this `AsciiDoc` cell owns, if it owns any.
-    #[must_use]
-    pub fn footnotes(&self) -> Option<&[FootnoteDefinition<'a>]> {
-        self.footnotes.as_deref()
-    }
-
     /// Attribute assignments applied before this `AsciiDoc` cell's content.
     ///
     /// These initialize the nested scope; they do not change the parent document.
-    pub fn initial_attributes(
+    pub(crate) fn initial_attributes(
         &self,
     ) -> impl Iterator<Item = (&str, &DocumentAttributeAssignment<'a>)> {
         self.initial_attributes
@@ -548,12 +474,6 @@ impl<'a> TableCell<'a> {
 }
 
 impl<'a> TableRow<'a> {
-    /// Cells in row order.
-    #[must_use]
-    pub fn cells(&self) -> &[TableCell<'a>] {
-        &self.columns
-    }
-
     /// Edit cells in place. Span placeholders and neighboring positions are not
     /// recalculated.
     pub fn cells_mut(&mut self) -> &mut Vec<TableCell<'a>> {
@@ -565,26 +485,16 @@ impl<'a> TableCell<'a> {
     /// Replace this cell's prepared footnote catalog without registering occurrences.
     /// `Some`, including an empty catalog, makes the cell an independent owner.
     /// `None` uses the containing owner. Style changes do not change this boundary.
-    pub fn set_footnotes(&mut self, definitions: Option<Vec<FootnoteDefinition<'a>>>) {
+    #[cfg(test)]
+    pub(crate) fn set_footnotes(&mut self, definitions: Option<Vec<FootnoteDefinition<'a>>>) {
         self.footnotes = definitions;
     }
 
-    /// Remove the cell's footnote ownership and return its retained definitions.
-    #[must_use]
-    pub fn take_footnotes(&mut self) -> Option<Vec<FootnoteDefinition<'a>>> {
-        self.footnotes.take()
-    }
-
     /// Construct an unspanned cell from prepared blocks, without a nested scope snapshot.
+    #[cfg(all(test, feature = "asg"))]
     #[must_use]
-    pub fn new(content: Vec<Block<'a>>) -> Self {
+    pub(crate) fn new(content: Vec<Block<'a>>) -> Self {
         Self::with_format(content, 1, 1, None, None, None)
-    }
-
-    /// Child blocks in content order.
-    #[must_use]
-    pub fn blocks(&self) -> &[Block<'a>] {
-        &self.content
     }
 
     /// Edit child blocks in place. The cell's initial assignments are not replayed.
@@ -600,16 +510,6 @@ impl<'a> TableCell<'a> {
     /// Replace the retained row span without rebuilding the table grid.
     pub fn set_rowspan(&mut self, rowspan: usize) {
         self.rowspan = rowspan;
-    }
-
-    /// Replace the cell's horizontal alignment override.
-    pub fn set_halign(&mut self, halign: Option<HorizontalAlignment>) {
-        self.halign = halign;
-    }
-
-    /// Replace the cell's vertical alignment override.
-    pub fn set_valign(&mut self, valign: Option<VerticalAlignment>) {
-        self.valign = valign;
     }
 
     /// Replace the retained style without reinterpreting already prepared content.

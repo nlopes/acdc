@@ -142,17 +142,17 @@ fn images_preserve_independent_content_and_identity(
             .is_some_and(ContentRef::is_empty)
     );
     let mut inline = InlineImage::new(Source::name("bird"), Location::default());
-    assert!(InlineImageRef::from(&inline).alt().is_none());
-    assert!(InlineImageRef::from(&inline).tooltip().is_none());
+    assert!(InlineImageRef::new(&inline).alt().is_none());
+    assert!(InlineImageRef::new(&inline).tooltip().is_none());
     inline.tooltip = Some(Content::default());
     inline.metadata.id = Some(ElementId::new("constructed", Location::default()));
     assert!(
-        InlineImageRef::from(&inline)
+        InlineImageRef::new(&inline)
             .tooltip()
             .is_some_and(ContentRef::is_empty)
     );
     assert_eq!(
-        InlineImageRef::from(&inline)
+        InlineImageRef::new(&inline)
             .id()
             .ok_or("missing constructed ID")?
             .as_str(),

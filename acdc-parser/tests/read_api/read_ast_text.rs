@@ -1,10 +1,10 @@
 use acdc_parser::{
     CompatibilityMode, FormatKind, Location, Options, PassthroughKind, SafeMode, Substitution,
     ast::{
-        BlockKind, ContentRef, DocumentRef, InlineKind, InlinePassthroughRef, InlineRef,
-        LineBreakRef, PlainRef, RawRef, StandaloneCurvedApostropheRef, VerbatimRef,
+        BlockKind, ContentRef, DocumentRef, InlineKind, InlinePassthroughRef, InlineRef, PlainRef,
+        RawRef, VerbatimRef,
     },
-    edit::{InlineNode, LineBreak, Plain, Raw, StandaloneCurvedApostrophe, Verbatim},
+    edit::{InlineNode, Plain, Raw, Verbatim},
     parse, parse_file, parse_inline,
 };
 
@@ -184,19 +184,13 @@ fn retained_pass_reads_preserve_content_and_empty_values(
             .is_none()
     );
     let mut absent = owner.clone();
-    absent.take_text();
-    absent.set_kind(PassthroughKind::AttributeRef);
-    let substitutions = vec![
-        Substitution::Replacements,
-        Substitution::SpecialChars,
-        Substitution::Replacements,
-    ];
-    absent.substitutions_mut().clone_from(&substitutions);
+    assert_eq!(absent.take_text().as_deref(), Some("*bold*"));
     assert_eq!(InlinePassthroughRef::from(&absent).text(), None);
     assert_eq!(
         InlinePassthroughRef::from(&absent).kind(),
-        PassthroughKind::AttributeRef
+        PassthroughKind::Macro
     );
+    let substitutions = vec![Substitution::Quotes];
     assert_eq!(
         InlinePassthroughRef::from(&absent)
             .substitutions()
@@ -293,20 +287,15 @@ fn owner_reads_keep_distinct_text_policies_and_ordered_substitutions() {
         let read = RawRef::from(&raw);
         read.substitutions()
     };
-    assert_eq!(substitutions.collect::<Vec<_>>(), raw.substitutions());
+    assert_eq!(
+        substitutions.collect::<Vec<_>>(),
+        [
+            Substitution::SpecialChars,
+            Substitution::Replacements,
+            Substitution::SpecialChars,
+        ]
+    );
     assert_eq!(VerbatimRef::from(&verbatim).text(), "  *x*\n");
-    let apostrophe = StandaloneCurvedApostrophe::new(location.clone());
-    let line_break = LineBreak::new(location.clone());
-    assert_eq!(
-        StandaloneCurvedApostropheRef::from(&apostrophe)
-            .location()
-            .absolute_start(),
-        location.absolute_start
-    );
-    assert_eq!(
-        LineBreakRef::from(&line_break).location().absolute_start(),
-        location.absolute_start
-    );
 }
 
 #[rstest::rstest]

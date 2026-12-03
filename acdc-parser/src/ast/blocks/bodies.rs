@@ -1,4 +1,4 @@
-use crate::{Admonition, AdmonitionForm, AdmonitionVariant, Block, StemNotation};
+use crate::{AdmonitionForm, AdmonitionVariant, Block, StemNotation};
 
 use super::{
     AdmonitionRef, AttributesRef, BlockRef, ContentRef, DelimitedCommentRef, ElementIdRef,
@@ -211,12 +211,6 @@ impl<'doc> AdmonitionRef<'doc> {
     #[must_use]
     pub fn variant(self) -> AdmonitionVariant {
         self.node.variant
-    }
-}
-
-impl<'doc> From<&'doc Admonition<'doc>> for AdmonitionRef<'doc> {
-    fn from(admonition: &'doc Admonition<'doc>) -> Self {
-        Self::new(admonition)
     }
 }
 

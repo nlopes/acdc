@@ -3,7 +3,7 @@ use serde_json::json;
 use crate::{
     Document, Location, Options, asg,
     ast::StructuralRef,
-    edit::{Block, Footnote, InlineNode, Paragraph, Table, TableCell, TableRow},
+    edit::{Block, Footnote, InlineNode, Paragraph, Table, TableRow},
     parse,
 };
 
@@ -37,7 +37,7 @@ fn prepared_cells_reject_foreign_bindings_and_duplicate_global_numbers() -> Resu
     assert!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc).is_err());
     assert_eq!(serde_json::to_value(&document)?, before);
 
-    let cell = TableCell::from(cell);
+    let cell = cell.cell.clone();
     document.blocks = vec![Block::DelimitedTable(Table::new(
         vec![TableRow::new(vec![cell.clone(), cell])],
         Location::default(),

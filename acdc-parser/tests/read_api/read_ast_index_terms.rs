@@ -4,7 +4,6 @@ use acdc_parser::{
         BlockKind, BlockRef, ContentRef, IndexTermRef, IndexTermRelationshipRef, InlineKind,
         InlineRef,
     },
-    edit::InlineNode,
     parse, parse_inline,
 };
 
@@ -29,6 +28,19 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
 
 fn shared<T: Copy + Send + Sync>(_: T) {}
 
+fn index_terms(content: ContentRef<'_>) -> Result<Vec<IndexTermRef<'_>>, Error> {
+    content
+        .inlines()
+        .map(|inline| {
+            if let InlineKind::IndexTerm(node) = inline.kind() {
+                Ok(node)
+            } else {
+                Err(format!("expected only index terms: {inline:?}").into())
+            }
+        })
+        .collect()
+}
+
 #[rstest::rstest]
 fn index_reads_preserve_hierarchy_and_relationships(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
@@ -37,11 +49,9 @@ fn index_reads_preserve_hierarchy_and_relationships(
         "indexterm:[Primary,\"\",Tertiary,see-also=\"One,Two\"]",
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [InlineNode::IndexTerm(owner)] = parsed_inlines.as_slice() else {
+    let [node] = index_terms(parsed.content())?[..] else {
         return Err("index term".into());
     };
-    let node = IndexTermRef::from(owner.as_ref());
     shared(node);
     assert!(!node.is_visible());
     assert_eq!(text(node.term())?, "Primary");
@@ -73,11 +83,9 @@ fn index_reads_preserve_hierarchy_and_relationships(
 #[case("indexterm:[Hidden]", false)]
 fn index_reads_cover_each_form(#[case] source: &str, #[case] visible: bool) -> Result<(), Error> {
     let parsed = parse_inline(source, &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [InlineNode::IndexTerm(owner)] = parsed_inlines.as_slice() else {
+    let [node] = index_terms(parsed.content())?[..] else {
         return Err("index term".into());
     };
-    let node = IndexTermRef::from(owner.as_ref());
     assert_eq!(node.is_visible(), visible);
     assert!(node.secondary().is_none());
     assert!(node.tertiary().is_none());
@@ -118,13 +126,10 @@ fn index_catalog_reads_preserve_registration_time_labels() -> Result<(), Error> 
 #[test]
 fn index_reads_preserve_empty_see_target() -> Result<(), Error> {
     let parsed = parse_inline("indexterm2:[Visible,see=\"\"]", &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [InlineNode::IndexTerm(owner)] = parsed_inlines.as_slice() else {
+    let [node] = index_terms(parsed.content())?[..] else {
         return Err("index term".into());
     };
-    let Some(IndexTermRelationshipRef::See { target }) =
-        IndexTermRef::from(owner.as_ref()).relationship()
-    else {
+    let Some(IndexTermRelationshipRef::See { target }) = node.relationship() else {
         return Err("present see relationship".into());
     };
     assert!(target.is_empty());

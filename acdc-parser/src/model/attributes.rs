@@ -590,7 +590,7 @@ impl EntryFilter {
 ///
 /// Parsed attributes cannot be changed through the read API:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0599
 /// let mut attributes = acdc_parser::DocumentAttributes::default();
 /// attributes.set("name".into(), "value".into());
 /// ```

@@ -4,7 +4,6 @@ use acdc_parser::{
         BlockKind, BlockRef, ContentRef, DocumentRef, FormattedRef, InlineKind, InlineRef,
         LocationRef, ParagraphRef, SectionRef,
     },
-    edit::{Content, Paragraph},
     parse, parse_file,
 };
 
@@ -89,21 +88,20 @@ fn read_sections_titles_and_bodies_after_the_input_is_dropped(
 }
 
 #[test]
-fn constructed_titles_keep_presence_without_copying_the_owner() {
-    let missing = Paragraph::new(Vec::new(), Location::default());
-    assert!(ParagraphRef::from(&missing).title().is_none());
-    let mut empty = missing.with_title(Content::new(Vec::new()));
-    assert!(
-        ParagraphRef::from(&empty)
-            .title()
-            .is_some_and(ContentRef::is_empty)
-    );
-    assert!(ParagraphRef::from(&empty).content().is_empty());
-    assert!(
-        empty
-            .take_title()
-            .is_some_and(|title| ContentRef::from(&title).is_empty())
-    );
+fn paragraph_titles_keep_absent_and_empty_presence() -> Result<(), Error> {
+    let parsed = parse("Missing.\n\n[title=\"\"]\nEmpty.", &Options::default())?;
+    let paragraphs = parsed
+        .document()
+        .blocks()
+        .map(BlockRef::kind)
+        .collect::<Vec<_>>();
+    let [BlockKind::Paragraph(missing), BlockKind::Paragraph(empty)] = paragraphs.as_slice() else {
+        return Err("expected two paragraphs".into());
+    };
+    assert!(missing.title().is_none());
+    assert!(empty.title().is_some_and(ContentRef::is_empty));
+    assert_eq!(plain(empty.content())?, "Empty.");
+    Ok(())
 }
 
 #[test]

@@ -2,7 +2,7 @@
 
 use acdc_parser::{
     CharacterReferenceKind, CompatibilityMode, Location, Options, asg,
-    edit::{Button, CharacterReference, Content, InlineNode, KeyboardShortcut, MenuPath, Plain},
+    edit::{CharacterReference, Content, InlineNode, KeyboardShortcut, Plain},
     parse, parse_file,
 };
 use serde_json::{Value, json};
@@ -58,36 +58,13 @@ fn source_interface_labels_keep_component_order_and_nested_content() -> Result<(
 
 #[test]
 fn nested_label_errors_and_footnotes_keep_their_owners() -> Result<(), Error> {
-    for (value, path) in [
-        (
-            InlineNode::Button(Button::new(invalid()?, Location::default())),
-            "/0/inlines/0",
-        ),
-        (
-            InlineNode::KeyboardShortcut(KeyboardShortcut::new(
-                vec![plain("Ctrl"), invalid()?],
-                Location::default(),
-            )),
-            "/0/keys/1/0",
-        ),
-        (
-            InlineNode::MenuPath(MenuPath::new(invalid()?, Vec::new(), Location::default())),
-            "/0/target/0",
-        ),
-        (
-            InlineNode::MenuPath(MenuPath::new(
-                plain("File"),
-                vec![invalid()?],
-                Location::default(),
-            )),
-            "/0/items/0/0",
-        ),
-    ] {
-        let content = Content::new(vec![value]);
-        assert!(
-            matches!(asg::export_inlines_with_profile((&content).into(), asg::Profile::Acdc), Err(asg::Error::Unsupported{path:actual,..}) if actual == path)
-        );
-    }
+    let content = Content::new(vec![InlineNode::KeyboardShortcut(KeyboardShortcut::new(
+        vec![plain("Ctrl"), invalid()?],
+        Location::default(),
+    ))]);
+    assert!(
+        matches!(asg::export_inlines_with_profile((&content).into(), asg::Profile::Acdc), Err(asg::Error::Unsupported{path,..}) if path == "/0/keys/1/0")
+    );
     let parsed = parse(
         "= Guide\n:experimental:\n\nbtn:[Save footnote:n[Note.]]",
         &Options::default(),
