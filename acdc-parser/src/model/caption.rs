@@ -19,9 +19,7 @@ pub enum Caption<'a> {
     ///
     /// `kind` names the counter the ordinal came from. `number` is `Some` only for a block that
     /// had a title when ordinals were assigned; such a block consumed one ordinal from that
-    /// counter. It is `None` for a block that had no title, which consumed nothing — a consumer
-    /// that adds a title later either supplies its own ordinal or calls
-    /// [`Document::rebuild`](super::Document::rebuild).
+    /// counter. It is `None` for a block that had no title, which consumed nothing.
     Numbered {
         /// The counter this caption draws its ordinal from.
         kind: CaptionKind,

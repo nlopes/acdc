@@ -1,8 +1,4 @@
-use acdc_parser::{
-    ColumnStyle, CompatibilityMode, Options,
-    edit::{Block, Document, TableRow},
-    parse,
-};
+use acdc_parser::{CompatibilityMode, Options, parse};
 
 use super::HeadResources;
 
@@ -101,106 +97,26 @@ fn head_resources_find_attributes_at_the_start_of_cells_and_after_prose() -> Res
 }
 
 #[test]
-fn head_resources_keep_cell_overrides_and_column_defaults_after_owner_edits() -> Result<(), Error> {
-    fn with_cell_style(mut row: TableRow<'_>, style: Option<ColumnStyle>) -> TableRow<'_> {
-        let cells = std::mem::take(row.cells_mut()).into_iter().map(|mut cell| {
-            cell.set_style(style);
-            cell
-        });
-        *row.cells_mut() = cells.collect();
-        row
-    }
-
-    let source = "[cols=a]\n|===\n|\nInside.\n\n:stem:\n:icons: font\n\nAfter.\n|===\n";
-    let parsed = parse(source, &Options::default())?;
-    for (declared, local, expected) in [
-        (
-            ColumnStyle::Default,
-            Some(ColumnStyle::AsciiDoc),
-            (false, false, true),
-        ),
-        (ColumnStyle::AsciiDoc, None, (false, false, true)),
-        (ColumnStyle::Default, None, (true, true, false)),
+fn head_resources_keep_cell_overrides_and_column_defaults() -> Result<(), Error> {
+    let body = "\nInside.\n\n:stem:\n:icons: font\n\nAfter.\n|===\n";
+    for (table, expected) in [
+        ("[cols=1]\n|===\na|", (false, false, true)),
+        ("[cols=a]\n|===\n|", (false, false, true)),
+        ("[cols=1]\n|===\n|", (false, false, false)),
     ] {
-        let mut document = Document::default();
-        document.set_attributes(acdc_parser::DocumentAttributes::from(
-            parsed.document().attributes(),
-        ));
-        *document.blocks_mut() = parsed
-            .document()
-            .blocks()
-            .map(acdc_parser::edit::Block::from)
-            .collect();
-        for block in document.blocks_mut() {
-            if let Block::DelimitedTable(table) = block {
-                let formats = std::mem::take(table.columns_mut())
-                    .into_iter()
-                    .map(|format| format.with_style(declared));
-                *table.columns_mut() = formats.collect();
-                let header = table.take_header().map(|row| with_cell_style(row, local));
-                let footer = table.take_footer().map(|row| with_cell_style(row, local));
-                let rows = std::mem::take(table.rows_mut())
-                    .into_iter()
-                    .map(|row| with_cell_style(row, local));
-                *table.rows_mut() = rows.collect();
-                table.set_header(header);
-                table.set_footer(footer);
-            }
-        }
-        let resources = HeadResources::collect((&document).into());
-        assert_eq!(
-            (resources.stem, resources.font_icons, resources.nested_stem),
-            expected
-        );
+        let source = format!("{table}{body}");
+        assert_eq!(flags(&source, &Options::default())?, expected, "{source}");
     }
     Ok(())
 }
 
 #[test]
 fn head_resources_use_stored_cell_order_for_spanning_column_defaults() -> Result<(), Error> {
-    let parsed = parse(
-        "[cols=a]\n|===\n|Inside.\n\n:stem:\n:icons: font\n\nAfter.\n|===\n",
-        &Options::default(),
-    )?;
-    let mut document = Document::default();
-    *document.blocks_mut() = parsed
-        .document()
-        .blocks()
-        .map(acdc_parser::edit::Block::from)
-        .collect();
-    let blocks = document.blocks_mut();
-    let Some(Block::DelimitedTable(table)) = blocks.first_mut() else {
-        return Err("expected a table".into());
-    };
-    let mut rows: Vec<_> = std::mem::take(table.rows_mut());
-    let row = rows.first_mut().ok_or("expected a table row")?;
-    let mut second = std::mem::take(row.cells_mut())
-        .into_iter()
-        .next()
-        .ok_or("expected a table cell")?;
-    let mut first = second.clone();
-    first.blocks_mut().clear();
-    first.set_style(Some(ColumnStyle::Default));
-    first.set_colspan(2);
-    second.set_style(None);
-    *row.cells_mut() = vec![first, second];
-    *table.rows_mut() = rows;
-    let format = table
-        .columns()
-        .first()
-        .cloned()
-        .ok_or("expected a column format")?;
-    *table.columns_mut() = [
-        ColumnStyle::Default,
-        ColumnStyle::AsciiDoc,
-        ColumnStyle::Default,
-    ]
-    .into_iter()
-    .map(|style| format.clone().with_style(style))
-    .collect();
-    let resources = HeadResources::collect((&document).into());
     assert_eq!(
-        (resources.stem, resources.font_icons, resources.nested_stem),
+        flags(
+            "[cols=\"1,a,1\"]\n|===\n2+|\n|Inside.\n\n:stem:\n:icons: font\n\nAfter.\n|===\n",
+            &Options::default(),
+        )?,
         (false, false, true)
     );
     Ok(())

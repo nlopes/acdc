@@ -54,7 +54,7 @@ pub(super) fn apply<'a, 'doc>(
             metadata::location_property(result, "id_location", &primary.location, path)?;
         }
     }
-    if profile == Profile::Upstream {
+    if profile.is_upstream() {
         return Ok(());
     }
     let mut anchors = Vec::new();

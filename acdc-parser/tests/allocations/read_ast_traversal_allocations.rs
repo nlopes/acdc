@@ -1,9 +1,10 @@
 use std::hint::black_box;
 
 use acdc_parser::{
-    Location,
-    ast::{BlockRef, DocumentRef},
-    edit::{Block, Document, Open, Paragraph},
+    Location, Options,
+    ast::BlockRef,
+    edit::{Block, Open, Paragraph},
+    parse,
 };
 use stats_alloc::{Region, Stats};
 
@@ -24,10 +25,9 @@ fn tree(width: usize, depth: usize) -> Block<'static> {
     block
 }
 
-fn direct_children_and_flat_walks_do_not_allocate() {
-    let mut document = Document::default();
-    *document.blocks_mut() = (0..4096).map(|_| paragraph()).collect();
-    let root = DocumentRef::from(&document);
+fn direct_children_and_flat_walks_do_not_allocate() -> Result<(), acdc_parser::Error> {
+    let parsed = parse(&"Text.\n\n".repeat(4096), &Options::default())?;
+    let root = parsed.document();
     let region = Region::new(ALLOCATOR);
     let mut children = 0;
     for node in root.children() {
@@ -44,6 +44,7 @@ fn direct_children_and_flat_walks_do_not_allocate() {
     assert_eq!(stats.allocations, 0);
     assert_eq!(stats.reallocations, 0);
     assert_eq!(stats.deallocations, 0);
+    Ok(())
 }
 
 fn measure(block: &Block<'_>) -> (usize, Stats) {

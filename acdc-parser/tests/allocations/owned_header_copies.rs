@@ -5,7 +5,7 @@ use std::{hint::black_box, ptr};
 use acdc_parser::{
     CompatibilityMode, Options,
     ast::{AuthorRef, HeaderRef},
-    edit::{Author, Content, Document, Header},
+    edit::{Author, Content, Header},
     parse,
 };
 use stats_alloc::Region;
@@ -29,13 +29,9 @@ fn selected_copies_keep_values_and_edits_leave_the_parse_unchanged(
         let header = parsed.document().header().ok_or("header")?;
         Header::from(header)
     };
-    let expected = Document::from(parsed.document())
-        .take_header()
-        .ok_or("header")?;
-    assert_eq!(copy, expected);
     assert_eq!(
-        serde_json::to_value(&copy)?,
-        serde_json::to_value(&expected)?
+        Some(&serde_json::to_value(&copy)?),
+        before.pointer("/header")
     );
     copy.set_title(Some(Content::default()));
     let mut metadata = std::mem::take(copy.clone().metadata_mut());
@@ -70,15 +66,11 @@ fn author_copies_allocate_nothing_and_retain_source_text(
     assert_eq!(stats.allocations, 0);
     assert_eq!(stats.reallocations, 0);
     assert_eq!(stats.bytes_allocated, 0);
-    let expected = std::mem::take(
-        Document::from(parsed.document())
-            .take_header()
-            .ok_or("header")?
-            .authors_mut(),
-    )
-    .into_iter()
-    .next()
-    .ok_or("author")?;
+    let expected =
+        std::mem::take(Header::from(parsed.document().header().ok_or("header")?).authors_mut())
+            .into_iter()
+            .next()
+            .ok_or("author")?;
     assert_eq!(copy, expected);
     assert!(ptr::eq(
         AuthorRef::from(&copy).first_name().as_ptr(),
@@ -101,10 +93,8 @@ fn copy_cost(body: &str, mode: CompatibilityMode) -> Result<(usize, usize, usize
     let copy = black_box(Header::from(view));
     let stats = region.change();
     assert_eq!(
-        copy,
-        Document::from(parsed.document())
-            .take_header()
-            .ok_or("header")?
+        Some(&serde_json::to_value(&copy)?),
+        serde_json::to_value(parsed.document())?.pointer("/header")
     );
     Ok((
         stats.allocations,

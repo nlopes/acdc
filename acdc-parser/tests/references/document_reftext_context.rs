@@ -1,7 +1,7 @@
 use acdc_parser::{
     CompatibilityMode, FormatKind, Location, Options,
     ast::{ContentRef, CrossReferenceRef, DocumentRef, InlineKind},
-    edit::{Content, Document},
+    edit::Content,
     parse, parse_file,
 };
 
@@ -39,7 +39,7 @@ fn text(content: ContentRef<'_>) -> String {
 }
 
 #[rstest::rstest]
-fn body_context_is_ordered_and_survives_prepared_repair(
+fn body_context_is_ordered(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let source = "[[guide,Anchor label]]\n= Main: Subtitle\n:word: Header\n:reftext: {word} label\n\n<<guide>> xref:#[]\n\n:word: Body\n:reftext: *{word}* label\n:word: Later\n\n<<guide>> xref:#[] <<guide,Explicit>>\n\n:reftext:\n\n<<guide>>\n\n:reftext!:\n\n<<guide>>\n";
@@ -76,11 +76,6 @@ fn body_context_is_ordered_and_survives_prepared_repair(
             .and_then(acdc_parser::DocumentAttributeValue::as_str),
         Some("Header label")
     );
-    let before = serde_json::to_value(parsed.document())?;
-    let mut owned = Document::from(parsed.document());
-    owned.rebuild()?;
-    assert_eq!(contexts(DocumentRef::from(&owned)), expected);
-    assert_eq!(serde_json::to_value(DocumentRef::from(&owned))?, before);
     let nodes = xrefs(parsed.document());
     let mut copy = acdc_parser::edit::CrossReference::from(*nodes.get(2).ok_or("body")?);
     copy.set_document_reftext(Some(Content::default()));
@@ -374,39 +369,6 @@ fn caller_label_export_has_no_fabricated_source_coordinates() -> Result<(), Erro
         value
             .pointer("/references/guide/reftext/0/location")
             .is_none()
-    );
-    Ok(())
-}
-
-#[rstest::rstest]
-fn prepared_reordering_does_not_replay_document_attributes(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
-) -> Result<(), Error> {
-    let source = "[[guide]]\n= Main\n:reftext: Header\n\nBefore <<guide>>.\n\n:reftext: Body\n\nAfter <<guide>>.\n\n:reftext: Unused\n";
-    let parsed = parse(
-        source,
-        &Options::builder().with_compatibility_mode(mode).build()?,
-    )?;
-    let mut owned = Document::from(parsed.document());
-    owned.blocks_mut().reverse();
-    owned.set_attributes(acdc_parser::DocumentAttributes::default());
-    owned.rebuild()?;
-    let read = DocumentRef::from(&owned);
-    assert_eq!(
-        xrefs(read)
-            .iter()
-            .map(|xref| xref.document_reftext().map(text))
-            .collect::<Vec<_>>(),
-        [Some("Body".into()), None]
-    );
-    assert_eq!(
-        read.references()
-            .get("guide")
-            .ok_or("target")?
-            .xreflabel()
-            .map(text)
-            .as_deref(),
-        Some("Header")
     );
     Ok(())
 }

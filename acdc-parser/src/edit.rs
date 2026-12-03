@@ -1,9 +1,10 @@
-//! The owned document tree, for building and editing documents.
+//! Owned nodes, for building and changing blocks and inline content.
 //!
 //! [`crate::ParseResult::document`] returns read views from [`crate::ast`]. Copy
-//! a document or block into this tree with `Document::from(document_ref)` or
-//! `Block::from(block_ref)` when you need to change it, and read it again with
-//! `DocumentRef::from(&document)`.
+//! a block into this tree with `Block::from(block_ref)` when you need an owned
+//! value, and read it again with `BlockRef::from(&block)`. Documents are
+//! read-only: change one with a tree processor from [`crate::extensions`], or
+//! edit the source and parse it again.
 //!
 //! [`Block`] and [`InlineNode`] have the same variants as
 //! [`crate::ast::BlockKind`] and [`crate::ast::InlineKind`], so code that reads
@@ -16,22 +17,19 @@ use std::borrow::Cow;
 
 use crate::{SectionKind, model::DelimitedBody};
 
-pub use crate::{
-    error::RebuildError,
-    model::{
-        Admonition, Anchor, Audio, Author, Autolink, Block, BlockMetadata, Button, CalloutList,
-        CalloutListItem, CalloutMarker, Caption, CharacterReference, ColumnFormat, Comment,
-        Content, CrossReference, DelimitedComment, DescriptionList, DescriptionListDefinition,
-        DescriptionListItem, DescriptionListTerm, DiscreteHeading, Document, DocumentAttribute,
-        ElementId, Example, Footnote, FootnoteDefinition, Formatted, Header, Icon, Image,
-        IndexTerm, IndexTermKind, IndexTermRelationship, InlineImage, InlineMetadata, InlineNode,
-        InlinePassthrough, KeyboardShortcut, LineBreak, Link, ListItem, Listing, Literal, Mailto,
-        MenuPath, Open, OrderedList, PageBreak, Paragraph, Passthrough, Plain, Quote, Raw,
-        ReferenceTarget, ReservedAttribute, Section, Sidebar, Source, SourceUrl,
-        StandaloneCurvedApostrophe, Stem, StemBlock, Symbol, Table, TableCell, TableOfContents,
-        TableRow, ThematicBreak, TocEntry, TokenAssignment, UnorderedList, UrlMacro, Verbatim,
-        Verse, Video,
-    },
+pub use crate::model::{
+    Admonition, Anchor, Audio, Author, Autolink, Block, BlockMetadata, Button, CalloutList,
+    CalloutListItem, CalloutMarker, Caption, CharacterReference, ColumnFormat, Comment, Content,
+    CrossReference, DelimitedComment, DescriptionList, DescriptionListDefinition,
+    DescriptionListItem, DescriptionListTerm, DiscreteHeading, DocumentAttribute, ElementId,
+    Example, Footnote, FootnoteDefinition, Formatted, Header, Icon, Image, IndexTerm,
+    IndexTermKind, IndexTermRelationship, InlineImage, InlineMetadata, InlineNode,
+    InlinePassthrough, KeyboardShortcut, LineBreak, Link, ListItem, Listing, Literal, Mailto,
+    MenuPath, Open, OrderedList, PageBreak, Paragraph, Passthrough, Plain, Quote, Raw,
+    ReferenceTarget, ReservedAttribute, Section, Sidebar, Source, SourceUrl,
+    StandaloneCurvedApostrophe, Stem, StemBlock, Symbol, Table, TableCell, TableOfContents,
+    TableRow, ThematicBreak, TocEntry, TokenAssignment, UnorderedList, UrlMacro, Verbatim, Verse,
+    Video,
 };
 
 /// Mutable access to the metadata of a block that derives state from it.

@@ -1286,9 +1286,7 @@ mod title_media_tests {
         Converter as _, Options as ConverterOptions, WarningSource, visitor::DocumentVisitor,
     };
     use acdc_parser::{
-        AttributeValue, CompatibilityMode, Location, Options as ParserOptions,
-        edit::{Anchor, Block, Content, Document, Section},
-        parse, parse_inline,
+        CompatibilityMode, Location, Options as ParserOptions, edit::Content, parse, parse_inline,
     };
 
     type TestError = Box<dyn std::error::Error>;
@@ -1338,9 +1336,7 @@ mod title_media_tests {
                 "[subs=none]\n++++\nTRIGGER\n++++\n",
             ] {
                 let parsed = parse(input, &ParserOptions::default())?;
-                let parsed_stored = acdc_parser::edit::Document::from(parsed.document());
-                let parsed_blocks = parsed_stored.blocks();
-                let block = parsed_blocks.first().ok_or("expected block")?;
+                let block = parsed.document().blocks().next().ok_or("expected block")?;
                 let mut visitor = HtmlVisitor::new(
                     RejectCellText,
                     converter.clone(),
@@ -1350,7 +1346,7 @@ mod title_media_tests {
                 visitor.current_subs = vec![Substitution::SpecialChars];
                 visitor.render_options.inlines_verbatim = true;
                 let mut context = TraversalContext::new(parsed.document().attributes());
-                let Err(error) = context.visit_block(&mut visitor, BlockRef::from(block)) else {
+                let Err(error) = context.visit_block(&mut visitor, block) else {
                     return Err(format!("body must reach the failing writer: {input}").into());
                 };
                 assert!(error.to_string().contains("rejected cell text"));
@@ -1368,8 +1364,7 @@ mod title_media_tests {
             "First footnote:[FIRST *note*]. Second footnote:[SECOND _note_].\n",
             &ParserOptions::default(),
         )?;
-        let document = Document::from(parsed.document());
-        let retained = document.footnotes().to_vec();
+        let document = parsed.document();
         for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
             let converter = Rc::new(
                 Converter::new(ConverterOptions::default(), ParserOptions::builder())?
@@ -1387,9 +1382,8 @@ mod title_media_tests {
                 },
                 Diagnostics::new(&source, &mut warnings),
             );
-            let mut context =
-                TraversalContext::new(acdc_parser::ast::DocumentRef::from(&document).attributes());
-            visitor.visit_document_supplements(&mut context, DocumentRef::from(&document))?;
+            let mut context = TraversalContext::new(document.attributes());
+            visitor.visit_document_supplements(&mut context, document)?;
             let output = String::from_utf8(output)?;
             assert!(
                 output.find("FIRST").ok_or("first definition")?
@@ -1410,11 +1404,10 @@ mod title_media_tests {
             );
             assert!(
                 visitor
-                    .visit_document_supplements(&mut context, DocumentRef::from(&document))
+                    .visit_document_supplements(&mut context, document)
                     .is_err()
             );
         }
-        assert_eq!(document.footnotes(), retained);
         Ok(())
     }
 
@@ -1431,9 +1424,7 @@ mod title_media_tests {
             "[quote,Author,Book]\n____\nTRIGGER\n____\n",
         ] {
             let parsed = parse(input, &ParserOptions::default())?;
-            let parsed_stored = acdc_parser::edit::Document::from(parsed.document());
-            let parsed_blocks = parsed_stored.blocks();
-            let block = parsed_blocks.first().ok_or("expected block")?;
+            let block = parsed.document().blocks().next().ok_or("expected block")?;
             let mut visitor = HtmlVisitor::new(
                 RejectCellText,
                 converter.clone(),
@@ -1443,7 +1434,7 @@ mod title_media_tests {
             visitor.current_subs = vec![Substitution::SpecialChars];
             visitor.render_options.inlines_verbatim = true;
             let mut context = TraversalContext::new(parsed.document().attributes());
-            let Err(error) = context.visit_block(&mut visitor, BlockRef::from(block)) else {
+            let Err(error) = context.visit_block(&mut visitor, block) else {
                 return Err("body must reach the failing writer".into());
             };
             assert!(error.to_string().contains("rejected cell text"));
@@ -1454,49 +1445,20 @@ mod title_media_tests {
     }
 
     #[test]
-    fn paragraph_and_compound_attribution_presence_ignores_stale_scalars() -> Result<(), TestError>
-    {
-        let parsed = parse(
-            "[quote]\nParagraph.\n\n[quote]\n____\nCompound.\n____\n",
-            &ParserOptions::default(),
-        )?;
-        for (author, citation) in [(false, false), (true, false), (false, true), (true, true)] {
-            let mut document = acdc_parser::edit::Document::default();
-            document.set_attributes(acdc_parser::DocumentAttributes::from(
-                parsed.document().attributes(),
-            ));
-            *document.blocks_mut() = parsed
-                .document()
-                .blocks()
-                .map(acdc_parser::edit::Block::from)
-                .collect();
-            for block in document.blocks_mut() {
-                let mut metadata = if let Block::Paragraph(node) = block {
-                    node.metadata().clone()
-                } else if let Block::DelimitedQuote(node) = block {
-                    node.metadata().clone()
-                } else {
-                    return Err("expected quote".into());
-                };
-                metadata.attribution = author.then(|| Vec::new().into());
-                metadata.citetitle = citation.then(|| Vec::new().into());
-                assert!(
-                    metadata
-                        .set_attribute("attribution".into(), AttributeValue::from("SHADOW AUTHOR"))
-                        .is_err()
-                );
-                assert!(
-                    metadata
-                        .set_attribute("citetitle".into(), AttributeValue::from("SHADOW BOOK"))
-                        .is_err()
-                );
-                metadata.roles = vec!["", "one", "one"].into();
-                if let Block::Paragraph(node) = block {
-                    *node.metadata_mut() = metadata;
-                } else if let Block::DelimitedQuote(node) = block {
-                    *node.metadata_mut() = metadata;
-                }
-            }
+    fn paragraph_and_compound_attribution_presence_keeps_empty_values() -> Result<(), TestError> {
+        for (attribution, author, citation) in [
+            ("", false, false),
+            (",\"\"", true, false),
+            (",citetitle=\"\"", false, true),
+            (",\"\",\"\"", true, true),
+        ] {
+            let parsed = parse(
+                &format!(
+                    "[quote.one.one{attribution}]\nParagraph.\n\n\
+                     [quote.one.one{attribution}]\n____\nCompound.\n____\n"
+                ),
+                &ParserOptions::default(),
+            )?;
             for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
                 let converter =
                     Converter::new(ConverterOptions::default(), ParserOptions::builder())?
@@ -1505,7 +1467,7 @@ mod title_media_tests {
                 let source = WarningSource::new("html");
                 let mut warnings = Vec::new();
                 converter.convert_to_writer(
-                    (&document).into(),
+                    parsed.document(),
                     &mut output,
                     &RenderOptions {
                         embedded: true,
@@ -1514,7 +1476,6 @@ mod title_media_tests {
                     &mut Diagnostics::new(&source, &mut warnings),
                 )?;
                 let output = String::from_utf8(output)?;
-                assert!(!output.contains("SHADOW"));
                 assert_eq!(
                     output.matches("&#8212;").count(),
                     if author { 2 } else { 0 }
@@ -1523,7 +1484,7 @@ mod title_media_tests {
                     output.matches("<cite>").count(),
                     if citation { 2 } else { 0 }
                 );
-                assert_eq!(output.matches("  one one").count(), 2);
+                assert_eq!(output.matches(" one one").count(), 2);
                 assert_eq!(warnings, [] as [acdc_converters_core::Warning; 0]);
             }
         }
@@ -1569,61 +1530,32 @@ mod title_media_tests {
     }
 
     #[test]
-    fn constructed_section_and_discrete_ids_keep_fallbacks_and_role_order() -> Result<(), TestError>
-    {
-        let parsed = parse("== *Heading*\n", &ParserOptions::default())?;
-        let parsed_stored = acdc_parser::edit::Document::from(parsed.document());
-        let parsed_blocks = parsed_stored.blocks();
-        let Some(Block::Section(section)) = parsed_blocks.first() else {
-            return Err("expected section".into());
-        };
-        let discrete = parse("[discrete]\n== *Heading*\n", &ParserOptions::default())?;
-        let discrete_stored = acdc_parser::edit::Document::from(discrete.document());
-        let discrete_blocks = discrete_stored.blocks();
-        for (primary, fallback, expected) in [
-            (None, false, "_heading"),
-            (None, true, "fallback"),
-            (Some("primary"), true, "primary"),
-            (Some(""), true, ""),
+    fn section_and_discrete_ids_keep_fallbacks_and_role_order() -> Result<(), TestError> {
+        for (anchor, section, discrete, expected) in [
+            ("", "[.one.one]", "[discrete.one.one]", "_heading"),
+            (
+                "[[fallback]]\n",
+                "[.one.one]",
+                "[discrete.one.one]",
+                "fallback",
+            ),
+            (
+                "[[fallback]]\n",
+                "[#primary.one.one]",
+                "[discrete#primary.one.one]",
+                "primary",
+            ),
+            (
+                "[[fallback]]\n",
+                "[id=\"\",role=\"one one\"]",
+                "[discrete,id=\"\",role=\"one one\"]",
+                "",
+            ),
         ] {
-            let mut document = acdc_parser::edit::Document::default();
-            document.set_attributes(acdc_parser::DocumentAttributes::from(
-                parsed.document().attributes(),
-            ));
-            *document.blocks_mut() = vec![
-                Block::Section({
-                    let mut copy =
-                        Section::new(Content::default(), 1, Vec::new(), Location::default());
-                    copy.set_title(section.clone().take_title());
-                    copy
-                }),
-                discrete_blocks
-                    .first()
-                    .ok_or("expected discrete heading")?
-                    .clone(),
-            ];
-            for block in document.blocks_mut() {
-                let mut metadata = if let Block::Section(section) = block {
-                    section.metadata().clone()
-                } else if let Block::DiscreteHeading(header) = block {
-                    header.metadata().clone()
-                } else {
-                    return Err("expected heading".into());
-                };
-                metadata.id = primary.map(|id| Anchor::new(id, Location::default()));
-                metadata.anchors.clear();
-                if fallback {
-                    metadata
-                        .anchors
-                        .push(Anchor::new("fallback", Location::default()));
-                }
-                metadata.roles = vec!["one", "one"].into();
-                if let Block::Section(section) = block {
-                    *section.metadata_mut() = metadata;
-                } else if let Block::DiscreteHeading(header) = block {
-                    *header.metadata_mut() = metadata;
-                }
-            }
+            let parsed = parse(
+                &format!("{anchor}{section}\n== *Heading*\n\n{anchor}{discrete}\n== *Heading*\n"),
+                &ParserOptions::default(),
+            )?;
             for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
                 let converter =
                     Converter::new(ConverterOptions::default(), ParserOptions::builder())?
@@ -1632,7 +1564,7 @@ mod title_media_tests {
                 let mut warnings = Vec::new();
                 let mut output = Vec::new();
                 converter.convert_to_writer(
-                    (&document).into(),
+                    parsed.document(),
                     &mut output,
                     &RenderOptions {
                         embedded: true,
@@ -1751,53 +1683,27 @@ mod title_media_tests {
     }
 
     #[test]
-    fn constructed_media_preserve_scalar_controls_roles_and_identity() -> Result<(), TestError> {
+    fn media_preserve_scalar_controls_roles_and_identity() -> Result<(), TestError> {
+        let metadata = "[[fallback]]\n\
+             [#primary.one.one%autoplay%nocontrols,align=\"'center'\",width=\"\\\"320\\\"\",link=false]\n";
         for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
             let options = ParserOptions::builder()
                 .with_compatibility_mode(mode)
                 .build()?;
             let parsed = parse(
-                ".Image\nimage::photo.png[Alt]\n\n.Audio\naudio::song.ogg[]\n\n.Video\nvideo::clip.mp4[]\n",
+                &format!(
+                    "{metadata}.Image\nimage::photo.png[Alt]\n\n\
+                     {metadata}.Audio\naudio::song.ogg[]\n\n\
+                     {metadata}.Video\nvideo::clip.mp4[]\n"
+                ),
                 &options,
             )?;
-            let mut document = acdc_parser::edit::Document::default();
-            document.set_attributes(acdc_parser::DocumentAttributes::from(
-                parsed.document().attributes(),
-            ));
-            *document.blocks_mut() = parsed
-                .document()
-                .blocks()
-                .map(acdc_parser::edit::Block::from)
-                .collect();
-            for block in document.blocks_mut() {
-                let mut metadata = if let Block::Image(image) = block {
-                    image.metadata().clone()
-                } else if let Block::Audio(audio) = block {
-                    audio.metadata().clone()
-                } else if let Block::Video(video) = block {
-                    video.metadata().clone()
-                } else {
-                    return Err("expected media".into());
-                };
-                metadata.id = Some(Anchor::new("primary", Location::default()));
-                metadata
-                    .anchors
-                    .push(Anchor::new("fallback", Location::default()));
-                metadata.roles = vec!["one", "one"].into();
-                metadata.options = vec!["autoplay", "nocontrols"].into();
-                metadata.set_attribute("align".into(), AttributeValue::from("'center'"))?;
-                metadata.set_attribute("width".into(), AttributeValue::from("\"320\""))?;
-                metadata.set_attribute("link".into(), AttributeValue::Bool(false))?;
-                if let Block::Image(image) = block {
-                    image.set_metadata(metadata)?;
-                } else if let Block::Audio(audio) = block {
-                    *audio.metadata_mut() = metadata;
-                } else if let Block::Video(video) = block {
-                    *video.metadata_mut() = metadata;
-                } else {
-                    return Err("expected media".into());
-                }
-            }
+            // Draft mode keeps each role once.
+            let roles = if mode == CompatibilityMode::Draft {
+                " one"
+            } else {
+                " one one"
+            };
             for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
                 let converter =
                     Converter::new(ConverterOptions::default(), ParserOptions::builder())?
@@ -1806,7 +1712,7 @@ mod title_media_tests {
                 let mut warnings = Vec::new();
                 let mut bytes = Vec::new();
                 converter.convert_to_writer(
-                    (&document).into(),
+                    parsed.document(),
                     &mut bytes,
                     &RenderOptions {
                         embedded: true,
@@ -1817,7 +1723,7 @@ mod title_media_tests {
                 let output = String::from_utf8(bytes)?;
                 assert_eq!(output.matches("id=\"primary\"").count(), 3);
                 assert!(!output.contains("id=\"fallback\""));
-                assert_eq!(output.matches("one one").count(), 3);
+                assert_eq!(output.matches(roles).count(), 3, "{mode:?}");
                 assert!(output.contains("href=\"false\""));
                 assert_eq!(output.matches("width=\"&quot;320&quot;\"").count(), 2);
                 assert_eq!(output.matches(" autoplay").count(), 2);
@@ -1860,44 +1766,15 @@ mod title_media_tests {
     }
 
     #[test]
-    fn constructed_compound_blocks_keep_scalar_controls_and_id_policy() -> Result<(), TestError> {
+    fn compound_blocks_keep_scalar_controls_and_id_policy() -> Result<(), TestError> {
+        let metadata = "[[fallback]]\n\
+             [id=\"primary&\",role=\"one one\",width=\"\\\"75%\\\"\",float=\"'right'\",icon=false]\n";
         let parsed = parse(
-            ".Note\n[NOTE]\n====\nBody.\n====\n\n.Table\n|===\n|Cell\n|===\n",
+            &format!(
+                ".Note\n{metadata}[NOTE]\n====\nBody.\n====\n\n.Table\n{metadata}|===\n|Cell\n|===\n"
+            ),
             &ParserOptions::default(),
         )?;
-        let mut document = acdc_parser::edit::Document::default();
-        document.set_attributes(acdc_parser::DocumentAttributes::from(
-            parsed.document().attributes(),
-        ));
-        *document.blocks_mut() = parsed
-            .document()
-            .blocks()
-            .map(acdc_parser::edit::Block::from)
-            .collect();
-        for block in document.blocks_mut() {
-            let mut metadata = if let Block::Admonition(admonition) = block {
-                admonition.metadata().clone()
-            } else if let Block::DelimitedTable(block) = block {
-                block.metadata().clone()
-            } else {
-                return Err("expected compound block".into());
-            };
-            metadata.id = Some(Anchor::new("primary&", Location::default()));
-            metadata
-                .anchors
-                .push(Anchor::new("fallback", Location::default()));
-            metadata.roles = vec!["one", "one"].into();
-            metadata.set_attribute("width".into(), AttributeValue::from("\"75%\""))?;
-            metadata.set_attribute("float".into(), AttributeValue::from("'right'"))?;
-            metadata.set_attribute("icon".into(), AttributeValue::Bool(false))?;
-            if let Block::Admonition(admonition) = block {
-                *admonition.metadata_mut() = metadata;
-            } else if let Block::DelimitedTable(block) = block {
-                *block.metadata_mut() = metadata;
-            } else {
-                return Err("expected compound block".into());
-            }
-        }
         for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
             let converter = Converter::new(ConverterOptions::default(), ParserOptions::builder())?
                 .with_variant(variant)?;
@@ -1905,7 +1782,7 @@ mod title_media_tests {
             let mut warnings = Vec::new();
             let mut output = Vec::new();
             converter.convert_to_writer(
-                (&document).into(),
+                parsed.document(),
                 &mut output,
                 &RenderOptions {
                     embedded: true,
@@ -2042,83 +1919,57 @@ mod unhandled_block_tests {
 }
 
 #[cfg(test)]
-mod footnote_repair_tests {
+mod footnote_reference_tests {
     use std::rc::Rc;
 
     use acdc_converters_core::{
         Converter as _, Diagnostics, Options as ConverterOptions, TraversalContext, WarningSource,
         visitor::DocumentVisitor,
     };
-    use acdc_parser::{
-        CompatibilityMode, Location, Options as ParserOptions,
-        ast::DocumentRef,
-        edit::{Block, Document, Footnote, InlineNode, Paragraph},
-        parse,
-    };
+    use acdc_parser::{CompatibilityMode, Options as ParserOptions, parse};
 
     use super::{Converter, HtmlVariant, HtmlVisitor, RenderOptions};
 
     #[test]
-    fn repaired_references_have_one_definition_and_matching_destinations()
+    fn repeated_references_have_one_definition_and_matching_destinations()
     -> Result<(), Box<dyn std::error::Error>> {
         for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
-            for id in [None, Some("kept")] {
-                let input = if id.is_some() {
-                    "footnote:kept[Retained *body*.]"
+            let parsed = parse(
+                "footnote:kept[Retained *body*.]footnote:kept[]",
+                &ParserOptions::builder()
+                    .with_compatibility_mode(mode)
+                    .build()?,
+            )?;
+            for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
+                let converter = Rc::new(
+                    Converter::new(ConverterOptions::default(), ParserOptions::builder())?
+                        .with_variant(variant)?,
+                );
+                let source = WarningSource::new("html");
+                let mut warnings = Vec::new();
+                let mut output = Vec::new();
+                let mut visitor = HtmlVisitor::new(
+                    &mut output,
+                    converter,
+                    RenderOptions {
+                        embedded: true,
+                        ..RenderOptions::default()
+                    },
+                    Diagnostics::new(&source, &mut warnings),
+                );
+                let read = parsed.document();
+                visitor.visit_document(&mut TraversalContext::new(read.attributes()), read)?;
+                let output = String::from_utf8(output)?;
+                let target = if variant == HtmlVariant::Standard {
+                    "_footnotedef_1"
                 } else {
-                    "footnote:[Retained *body*.]"
+                    "_footnote_1"
                 };
-                let parsed = parse(
-                    input,
-                    &ParserOptions::builder()
-                        .with_compatibility_mode(mode)
-                        .build()?,
-                )?;
-                let mut document = Document::from(parsed.document());
-                *document.blocks_mut() = vec![Block::Paragraph(Paragraph::new(
-                    (0..2)
-                        .map(|_| {
-                            let mut note = Footnote::reference(1, Location::default());
-                            if let Some(id) = id {
-                                note.replace_id(id);
-                            }
-                            InlineNode::Footnote(note)
-                        })
-                        .collect::<Vec<_>>(),
-                    Location::default(),
-                ))];
-                document.rebuild()?;
-                for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
-                    let converter = Rc::new(
-                        Converter::new(ConverterOptions::default(), ParserOptions::builder())?
-                            .with_variant(variant)?,
-                    );
-                    let source = WarningSource::new("html");
-                    let mut warnings = Vec::new();
-                    let mut output = Vec::new();
-                    let mut visitor = HtmlVisitor::new(
-                        &mut output,
-                        converter,
-                        RenderOptions {
-                            embedded: true,
-                            ..RenderOptions::default()
-                        },
-                        Diagnostics::new(&source, &mut warnings),
-                    );
-                    let read = DocumentRef::from(&document);
-                    visitor.visit_document(&mut TraversalContext::new(read.attributes()), read)?;
-                    let output = String::from_utf8(output)?;
-                    let target = if variant == HtmlVariant::Standard {
-                        "_footnotedef_1"
-                    } else {
-                        "_footnote_1"
-                    };
-                    assert_eq!(output.matches(&format!("id=\"{target}\"")).count(), 1);
-                    assert_eq!(output.matches(&format!("href=\"#{target}\"")).count(), 2);
-                    assert_eq!(output.matches("id=\"_footnoteref_1\"").count(), 1);
-                    assert!(output.contains("<strong>body</strong>"));
-                    assert!(warnings.is_empty(), "{warnings:?}");
-                }
+                assert_eq!(output.matches(&format!("id=\"{target}\"")).count(), 1);
+                assert_eq!(output.matches(&format!("href=\"#{target}\"")).count(), 2);
+                assert_eq!(output.matches("id=\"_footnoteref_1\"").count(), 1);
+                assert!(output.contains("<strong>body</strong>"));
+                assert!(warnings.is_empty(), "{warnings:?}");
             }
         }
         Ok(())

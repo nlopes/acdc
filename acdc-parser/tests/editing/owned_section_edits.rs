@@ -3,7 +3,7 @@
 use acdc_parser::{
     CompatibilityMode, Location, Options, SectionKind,
     ast::{BlockKind, ContentRef, DocumentRef, IdOrigin, SectionRef},
-    edit::{Anchor, Block, Content, Document, Section},
+    edit::{Anchor, Block, Content, Section},
     parse,
 };
 
@@ -153,19 +153,6 @@ fn prepared_styles_and_numbering_follow_explicit_edits() -> Result<(), Error> {
     assert_eq!(read.number(), Some("2"));
     edited.set_numbering(true);
     assert!(SectionRef::from(&edited).number().is_none());
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::Section(edited));
-    document.rebuild()?;
-    let BlockKind::Section(read) = DocumentRef::from(&document)
-        .blocks()
-        .next()
-        .ok_or("section")?
-        .kind()
-    else {
-        return Err("section".into());
-    };
-    assert_eq!(read.number(), Some("A"));
-    let mut edited = section(DocumentRef::from(&document), 0)?;
     let mut metadata = std::mem::take(&mut *edited.metadata_mut());
     assert_eq!(SectionRef::from(&edited).kind(), SectionKind::Normal);
     metadata.replace_style("custom");

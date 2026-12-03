@@ -1036,15 +1036,6 @@ impl<'a> DocumentAttributes<'a> {
         }
     }
 
-    pub(crate) fn remove_derived_attributes(&mut self, matches: impl Fn(&str) -> bool) {
-        let previous_len = self.entries.len();
-        self.entries
-            .retain(|name, entry| entry.state.origin != AttributeOrigin::Derived || !matches(name));
-        if self.entries.len() != previous_len {
-            self.rebuild_entry_filter();
-        }
-    }
-
     /// Remove explicit assignments without changing shared base values.
     pub(crate) fn remove_explicit_with_prefix(&mut self, prefix: &str) {
         let names: Vec<_> = self

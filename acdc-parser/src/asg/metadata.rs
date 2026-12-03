@@ -1,8 +1,8 @@
 use serde_json::{Map, Value};
 
 use crate::{
-    Anchor, AttributeValue, BlockMetadata, Comment, Content, ElementAttributes, InlineMetadata,
-    Location, TitleSlot,
+    Anchor, AttributeValue, BlockMetadata, Caption, Comment, Content, ElementAttributes,
+    InlineMetadata, Location, TitleSlot,
 };
 
 use super::{Error, Profile, content, pointer, projection::inlines, unsupported};
@@ -94,6 +94,19 @@ pub(super) fn check_substitutions(value: &BlockMetadata<'_>, path: &str) -> Resu
     Ok(())
 }
 
+/// Whether `profile` has no mapping for this caption. The TCK profile omits a
+/// caption the parser generated and rejects only an authored prefix.
+fn rejects_caption(profile: Profile, caption: Option<&Caption<'_>>) -> bool {
+    match profile {
+        Profile::Upstream => caption.is_some(),
+        Profile::Tck => matches!(
+            caption,
+            Some(Caption::Custom(_) | Caption::CustomContent(_))
+        ),
+        Profile::Acdc => false,
+    }
+}
+
 pub(super) fn check(value: &BlockMetadata<'_>, path: &str, profile: Profile) -> Result<(), Error> {
     let at = pointer(path, "metadata");
     check_substitutions(value, path)?;
@@ -105,16 +118,13 @@ pub(super) fn check(value: &BlockMetadata<'_>, path: &str, profile: Profile) -> 
     })?;
     for (present, name) in [
         (value.has_prefix_events(), "prefix_events"),
+        (rejects_caption(profile, value.caption.as_ref()), "caption"),
         (
-            profile == Profile::Upstream && value.caption.is_some(),
-            "caption",
-        ),
-        (
-            profile == Profile::Upstream && value.attribution.is_some(),
+            profile.is_upstream() && value.attribution.is_some(),
             "attribution",
         ),
         (
-            profile == Profile::Upstream && value.citetitle.is_some(),
+            profile.is_upstream() && value.citetitle.is_some(),
             "citetitle",
         ),
     ] {
@@ -125,7 +135,7 @@ pub(super) fn check(value: &BlockMetadata<'_>, path: &str, profile: Profile) -> 
             ));
         }
     }
-    if profile == Profile::Upstream && usize::from(value.id.is_some()) + value.anchors.len() > 1 {
+    if profile.is_upstream() && usize::from(value.id.is_some()) + value.anchors.len() > 1 {
         return Err(unsupported(
             &pointer(&at, "anchors"),
             "multiple block identities need a lossless mapping",
@@ -138,7 +148,7 @@ pub(super) fn check(value: &BlockMetadata<'_>, path: &str, profile: Profile) -> 
                 "bibliography identity has no supported upstream mapping",
             ));
         }
-        if profile == Profile::Upstream
+        if profile.is_upstream()
             && let (Some(selected), Some(other)) = (&value.reftext, &anchor.xreflabel)
             && selected != other
         {

@@ -3,7 +3,7 @@
 use acdc_parser::{
     CompatibilityMode, FormatKind, FormattingForm, Location, Options, asg,
     ast::ContentRef,
-    edit::{Content, Document, ElementId, Formatted, InlineNode, Link, Source},
+    edit::{Content, ElementId, Formatted, InlineNode, Link, Source},
     parse, parse_file, parse_inline,
 };
 use serde_json::{Value, json};
@@ -179,27 +179,6 @@ fn inline_metadata_schema_rejects_block_only_and_unknown_fields() -> Result<(), 
     ] {
         assert!(!validator.is_valid(&wrapper(json!({"name":"span","type":"inline","variant":"generic","form":"constrained","inlines":[],"metadata":metadata}))));
     }
-    Ok(())
-}
-
-#[test]
-fn inline_id_catalogs_keep_duplicate_and_stale_checks() -> Result<(), Error> {
-    for source in [
-        "[#duplicate]*First* and [#duplicate]_Second_",
-        "link:one[One,id=duplicate] link:two[Two,id=duplicate]",
-        "[#duplicate]\n== Section\n\nlink:one[One,id=duplicate]",
-    ] {
-        let parsed = parse(source, &Options::default())?;
-        assert!(
-            matches!(asg::export_document_with_profile(parsed.document(), asg::Profile::Acdc), Err(asg::Error::Unsupported { message, .. }) if message.contains("duplicate"))
-        );
-    }
-    let parsed = parse("link:one[One,id=target]", &Options::default())?;
-    let mut document = Document::from(parsed.document());
-    document.blocks_mut().clear();
-    assert!(
-        matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc), Err(asg::Error::Unsupported { path, .. }) if path == "/references/target")
-    );
     Ok(())
 }
 

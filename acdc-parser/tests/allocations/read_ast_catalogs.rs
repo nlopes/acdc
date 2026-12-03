@@ -2,8 +2,8 @@ use std::hint::black_box;
 
 use acdc_parser::{
     FormatKind, Options, SafeMode,
-    ast::{ContentRef, DocumentRef, InlineKind, ReferenceTargetRef, ReferencesRef, TocEntryRef},
-    edit::{Content, Document, ReferenceTarget},
+    ast::{ContentRef, InlineKind, ReferenceTargetRef, ReferencesRef, TocEntryRef},
+    edit::{Content, ReferenceTarget},
     parse, parse_file,
 };
 use stats_alloc::Region;
@@ -103,12 +103,13 @@ fn catalog_handles_are_shared_and_do_not_allocate_on_reads() -> Result<(), Error
     Ok(())
 }
 
-fn empty_document_has_no_fabricated_catalog_entries() {
-    let document = Document::default();
-    let doc = DocumentRef::from(&document);
+fn empty_document_has_no_fabricated_catalog_entries() -> Result<(), Error> {
+    let parsed = parse("", &Options::default())?;
+    let doc = parsed.document();
     assert!(doc.references().is_empty());
     assert_eq!(doc.references().iter().len(), 0);
     assert_eq!(doc.toc_entries().len(), 0);
+    Ok(())
 }
 
 fn catalog_locations_resolve_to_the_included_source() -> Result<(), Error> {

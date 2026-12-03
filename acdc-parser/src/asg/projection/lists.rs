@@ -38,7 +38,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
     }
 
     fn list_item(&mut self, value: &'a ListItem<'doc>, path: &str) -> Result<Value, Error> {
-        if self.profile == Profile::Upstream && value.checked.is_some() {
+        if self.profile.is_upstream() && value.checked.is_some() {
             return Err(unsupported(
                 &pointer(path, "checked"),
                 "checklist state has no supported upstream field",
@@ -106,7 +106,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         path: &str,
     ) -> Result<Value, Error> {
         if value.callout.number == 0
-            || self.profile == Profile::Upstream
+            || self.profile.is_upstream()
                 && matches!(value.callout.kind, CalloutMarkerKind::Auto)
                 && value.callout.number != index + 1
         {
@@ -190,7 +190,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                     "a description term needs a known delimiter",
                 ));
             }
-            if self.profile == Profile::Upstream
+            if self.profile.is_upstream()
                 && (!term.anchors.is_empty() || term.delimiter != first.delimiter)
             {
                 return Err(unsupported(
@@ -228,7 +228,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                         self.profile,
                     )?,
                 );
-            } else if self.profile == Profile::Upstream && definition.blocks.is_empty() {
+            } else if self.profile.is_upstream() && definition.blocks.is_empty() {
                 return Err(unsupported(
                     &pointer(path, "definition"),
                     "an explicitly empty definition needs the acdc profile",

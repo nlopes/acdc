@@ -230,10 +230,7 @@ fn repair(document: &mut Document<'_>) -> Result<(), Error> {
         .collect();
     let origin = crate::SourceLocation::at_location(None, document.location.clone());
     document
-        .rebuild_footnotes()
-        .map_err(|error| failure(&origin, &error.to_string()))?;
-    document
-        .rebuild_extension_references()
+        .repair_catalogs()
         .map_err(|error| failure(&origin, &error.to_string()))?;
     for (id, reference) in &mut document.references {
         if let Some((occurrence, section)) = sections.get(id)

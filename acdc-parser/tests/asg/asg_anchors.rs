@@ -1,10 +1,6 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    CompatibilityMode, Location, Options, asg,
-    edit::{Anchor, Block, Content, Document, InlineNode, Paragraph, Plain},
-    parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, parse, parse_file};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -56,101 +52,6 @@ fn header_primary_uses_the_heading_anchor_selection() -> Result<(), Error> {
     assert_eq!(value.pointer("/header/anchors/0/id"), Some(&json!("first")));
     assert!(parsed.document().references().contains("last"));
     assert!(!parsed.document().references().contains("first"));
-    Ok(())
-}
-
-#[test]
-fn prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_spans()
--> Result<(), Error> {
-    let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let metadata = paragraph.metadata_mut();
-    metadata.id = Some(Anchor::new("id", Location::default()));
-    metadata.anchors =
-        vec![Anchor::new("id", Location::default()).with_reftext(Some(Content::default()))];
-    metadata.reftext = Some(Content::new(vec![InlineNode::Plain(Plain::new(
-        "Selected",
-        Location::default(),
-    ))]));
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::Paragraph(paragraph));
-    let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-    assert_eq!(value.pointer("/blocks/0/id"), Some(&json!("id")));
-    assert_eq!(
-        value.pointer("/blocks/0/anchors"),
-        Some(&json!([{"id":"id","reftext":[]}]))
-    );
-    assert_eq!(
-        value.pointer("/blocks/0/reftext/0/value"),
-        Some(&json!("Selected"))
-    );
-    assert!(value.pointer("/blocks/0/id_location").is_none());
-    Ok(())
-}
-
-#[test]
-fn anchor_children_and_bibliography_keep_explicit_boundaries() -> Result<(), Error> {
-    let invalid = Content::new(vec![InlineNode::CharacterReference(
-        acdc_parser::edit::CharacterReference::new(
-            acdc_parser::CharacterReferenceKind::Numeric(0),
-            Location::default(),
-        )
-        .ok_or("numeric reference")?,
-    )]);
-    let anchor = Anchor::new("inline", Location::default()).with_reftext(Some(invalid));
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
-        vec![InlineNode::Anchor(anchor)],
-        Location::default(),
-    )));
-    let result = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc);
-    assert!(
-        matches!(&result,Err(asg::Error::Unsupported{path,..}) if path=="/blocks/0/inlines/0/reftext/0"),
-        "{result:?}"
-    );
-    let mut anchor = Anchor::new("entry", Location::default());
-    anchor.set_bibliography(None);
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
-        vec![InlineNode::Anchor(anchor)],
-        Location::default(),
-    )));
-    let result = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc);
-    assert!(
-        matches!(
-            &result,
-            Err(asg::Error::Unsupported {
-                construct: Some("anchor"),
-                ..
-            })
-        ),
-        "{result:?}"
-    );
-    Ok(())
-}
-
-#[test]
-fn unused_primary_anchor_label_does_not_replace_effective_reference_text() -> Result<(), Error> {
-    let invalid = Content::new(vec![InlineNode::CharacterReference(
-        acdc_parser::edit::CharacterReference::new(
-            acdc_parser::CharacterReferenceKind::Numeric(0),
-            Location::default(),
-        )
-        .ok_or("numeric reference")?,
-    )]);
-    let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let metadata = paragraph.metadata_mut();
-    metadata.id = Some(Anchor::new("id", Location::default()).with_reftext(Some(invalid)));
-    metadata.reftext = Some(Content::new(vec![InlineNode::Plain(Plain::new(
-        "Selected",
-        Location::default(),
-    ))]));
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::Paragraph(paragraph));
-    let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-    assert_eq!(
-        value.pointer("/blocks/0/reftext/0/value"),
-        Some(&json!("Selected"))
-    );
     Ok(())
 }
 

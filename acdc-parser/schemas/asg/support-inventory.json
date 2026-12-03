@@ -5814,7 +5814,7 @@
           "name": "asg_preserves_formatted_titles_reftext_and_ids"
         },
         {
-          "file": "tests/asg/asg_diagnostics.rs",
+          "file": "src/asg/tests/diagnostics.rs",
           "name": "absent_header_title_reports_the_required_property"
         }
       ]
@@ -5831,7 +5831,7 @@
           "name": "asg_reads_classified_references_and_literal_ampersands"
         },
         {
-          "file": "tests/asg/asg.rs",
+          "file": "src/asg/tests/document.rs",
           "name": "asg_rejects_verbatim_without_a_literal_block_mapping"
         },
         {
@@ -5839,7 +5839,7 @@
           "name": "unsupported_inline_owners_are_rejected_inside_supported_paragraphs"
         },
         {
-          "file": "tests/asg/asg_blocks.rs",
+          "file": "src/asg/tests/blocks.rs",
           "name": "uncaptioned_library_listing_forms_are_supported"
         }
       ]
@@ -5852,7 +5852,7 @@
           "name": "asg_reads_retained_positional_slots"
         },
         {
-          "file": "tests/asg/asg_support.rs",
+          "file": "src/asg/tests/support.rs",
           "name": "supported_metadata_preserves_presence_and_rejects_extra_meaning"
         },
         {
@@ -5895,7 +5895,7 @@
           "name": "asg_preserves_endpoint_include_chains_and_unicode_columns"
         },
         {
-          "file": "tests/asg/asg.rs",
+          "file": "src/asg/tests/document.rs",
           "name": "asg_omits_unknown_optional_locations_and_rejects_partial_ones"
         }
       ]
@@ -5975,7 +5975,7 @@
           "name": "asg_does_not_run_pending_passthrough_operations"
         },
         {
-          "file": "tests/asg/asg_support.rs",
+          "file": "src/asg/tests/support.rs",
           "name": "supported_metadata_preserves_presence_and_rejects_extra_meaning"
         },
         {
@@ -5991,7 +5991,7 @@
           "name": "unresolved_substitution_instructions_are_not_silently_omitted"
         },
         {
-          "file": "tests/asg/asg_substitutions.rs",
+          "file": "src/asg/tests/substitutions.rs",
           "name": "typed_and_source_settings_share_the_same_output_semantics"
         }
       ]
@@ -6004,7 +6004,7 @@
           "name": "section_policy_errors_identify_the_native_property"
         },
         {
-          "file": "tests/asg/asg_support.rs",
+          "file": "src/asg/tests/support.rs",
           "name": "supported_metadata_preserves_presence_and_rejects_extra_meaning"
         }
       ]
@@ -6146,7 +6146,7 @@
           "name": "paragraph_and_indented_leaf_forms_have_no_delimiters"
         },
         {
-          "file": "tests/asg/asg_blocks.rs",
+          "file": "src/asg/tests/blocks.rs",
           "name": "media_targets_and_retained_slots_are_read_from_owners"
         },
         {
@@ -6154,7 +6154,7 @@
           "name": "toc_discrete_heading_and_breaks_use_their_schema_forms"
         },
         {
-          "file": "tests/asg/asg_blocks.rs",
+          "file": "src/asg/tests/blocks.rs",
           "name": "missing_forms_and_unsupported_semantics_fail_explicitly"
         },
         {
@@ -6162,7 +6162,7 @@
           "name": "nested_block_failures_keep_their_paths_and_owner"
         },
         {
-          "file": "tests/asg/asg_blocks.rs",
+          "file": "src/asg/tests/blocks.rs",
           "name": "uncaptioned_library_listing_forms_are_supported"
         },
         {
@@ -6174,11 +6174,11 @@
           "name": "complete_video_targets_and_provider_controls_survive_both_profiles"
         },
         {
-          "file": "tests/asg/asg_video.rs",
+          "file": "src/asg/tests/video.rs",
           "name": "video_source_variants_preserve_original_target_text"
         },
         {
-          "file": "tests/asg/asg_video.rs",
+          "file": "src/asg/tests/video.rs",
           "name": "non_utf8_video_paths_are_rejected_without_replacement_characters"
         }
       ]
@@ -6191,19 +6191,19 @@
           "name": "basic_tables_preserve_sections_cells_and_formatting"
         },
         {
-          "file": "tests/asg/asg_tables.rs",
+          "file": "src/asg/tests/tables.rs",
           "name": "empty_table_parts_keep_presence_and_prepared_column_values"
         },
         {
-          "file": "tests/asg/asg_tables.rs",
+          "file": "src/asg/tests/tables.rs",
           "name": "literal_column_context_preserves_prepared_verbatim_paragraphs"
         },
         {
-          "file": "tests/asg/asg_tables.rs",
+          "file": "src/asg/tests/tables.rs",
           "name": "table_decoration_keeps_source_defaults_after_prepared_metadata_edits"
         },
         {
-          "file": "tests/asg/asg_tables.rs",
+          "file": "src/asg/tests/tables.rs",
           "name": "strict_tables_and_invalid_ordinary_cell_blocks_reject"
         },
         {
@@ -6282,11 +6282,11 @@
           "name": "header_primary_uses_the_heading_anchor_selection"
         },
         {
-          "file": "tests/asg/asg_anchors.rs",
+          "file": "src/asg/tests/anchors.rs",
           "name": "prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_spans"
         },
         {
-          "file": "tests/asg/asg_anchors.rs",
+          "file": "src/asg/tests/anchors.rs",
           "name": "anchor_children_and_bibliography_keep_explicit_boundaries"
         },
         {
@@ -6294,7 +6294,7 @@
           "name": "anchor_schema_closes_declarations_and_inline_owners"
         },
         {
-          "file": "tests/asg/asg_anchors.rs",
+          "file": "src/asg/tests/anchors.rs",
           "name": "unused_primary_anchor_label_does_not_replace_effective_reference_text"
         }
       ]
@@ -6321,10 +6321,10 @@
           "handling": "Preserve resolved caption state and content arrays directly. Titles/reftext retain upstream arrays; reject unsupported nested semantics and stale derived catalogs. Other strict rejection rules remain unchanged.",
           "tests": [
             "../src/ast/tests/asg_content_storage.rs::resolved_content_fields_preserve_their_inline_trees",
-            "asg/asg_content.rs::content_presence_and_caption_variants_do_not_collapse",
+            "src/asg/tests/content.rs::content_presence_and_caption_variants_do_not_collapse",
             "../src/ast/tests/asg_content_storage.rs::captioned_targets_are_reconstructible_but_stale_catalogs_fail",
             "../src/ast/tests/asg_content_storage.rs::nested_unsupported_content_keeps_its_property_path",
-            "asg/asg_content.rs::programmatic_literal_content_is_not_parsed_again",
+            "src/asg/tests/content.rs::programmatic_literal_content_is_not_parsed_again",
             "asg/asg_content.rs::strict_export_is_unchanged_and_profiles_are_explicit",
             "asg/asg_content.rs::extension_schema_rejects_unknown_content_properties",
             "asg/asg_content.rs::extension_schema_only_changes_documented_properties"
@@ -6405,7 +6405,7 @@
             "asg/asg_inline_metadata.rs::empty_span_roles_preserve_generic_highlights_without_inventing_controls",
             "asg/asg_inline_metadata.rs::nested_unsupported_values_still_report_their_own_path",
             "asg/asg_inline_metadata.rs::inline_metadata_schema_rejects_block_only_and_unknown_fields",
-            "asg/asg_inline_metadata.rs::inline_id_catalogs_keep_duplicate_and_stale_checks"
+            "src/asg/tests/inline_metadata.rs::inline_id_catalogs_keep_duplicate_and_stale_checks"
           ]
         },
         "body-attributes": {
@@ -6465,7 +6465,7 @@
           "tests": [
             "asg/asg_block_forms.rs::block_forms_keep_actual_markers_and_native_body_owners",
             "asg/asg_block_forms.rs::strict_export_accepts_real_admonition_delimiters_only",
-            "asg/asg_block_forms.rs::unknown_forms_and_nested_unsupported_content_remain_explicit_errors",
+            "src/asg/tests/block_forms.rs::unknown_forms_and_nested_unsupported_content_remain_explicit_errors",
             "asg/asg_block_forms.rs::block_form_schema_rejects_invented_delimiters_and_wrong_body_shapes"
           ]
         },
@@ -6488,10 +6488,10 @@
           "handling": "Preserve main title and optional subtitle as separate inline arrays, including present-empty subtitle. Reuse shared metadata/content projection and reconcile header ID and document-top references with the existing combined catalog title. Author/header-attribute reconciliation remains unchanged. Strict header restrictions, independent document-level labels, aliases, stale/duplicate catalogs and unsupported nested content still reject.",
           "tests": [
             "asg/asg_header.rs::header_fields_remain_separate_and_references_are_reconstructible",
-            "asg/asg_header.rs::subtitle_presence_and_prepared_content_are_not_combined_or_reparsed",
-            "asg/asg_header.rs::strict_headers_and_unsupported_nested_content_keep_explicit_errors",
+            "src/asg/tests/header.rs::subtitle_presence_and_prepared_content_are_not_combined_or_reparsed",
+            "src/asg/tests/header.rs::strict_headers_and_unsupported_nested_content_keep_explicit_errors",
             "asg/asg_header.rs::header_extension_is_closed_and_keeps_content_arrays",
-            "asg/asg_header.rs::header_catalogs_keep_stale_duplicate_and_independent_label_checks"
+            "src/asg/tests/header.rs::header_catalogs_keep_stale_duplicate_and_independent_label_checks"
           ]
         },
         "checklists": {
@@ -6510,7 +6510,7 @@
           "handling": "An omitted checked property is an ordinary item; false is unchecked and true is checked. State stays separate from marker, principal and attachments, including nested lists and prepared ordered-list values. Callout items cannot acquire checkboxes. Original checkbox spelling is not retained in the native owner; export does not invent it. Strict export continues to reject checklist state.",
           "tests": [
             "asg/asg_checklists.rs::checklists_preserve_state_separately_from_item_content",
-            "asg/asg_checklists.rs::prepared_item_state_is_independent_of_marker_and_principal",
+            "src/asg/tests/checklists.rs::prepared_item_state_is_independent_of_marker_and_principal",
             "asg/asg_checklists.rs::strict_checklists_reject_while_nested_icons_are_preserved",
             "asg/asg_checklists.rs::checklist_schema_rejects_wrong_states_and_callout_checkboxes"
           ]
@@ -6568,14 +6568,14 @@
           "handling": "Preserve actual delimiter, complete/delimited spans, table sections, column formats, cell block owners and literal context. Optional resolved presentation is a source-position snapshot, distinct from explicit metadata controls. Original edit defaults are not another graph value. Empty/present parts remain distinct. Positive cell spans retain original cell order across sections; inconsistent grids reject. AsciiDoc cells retain native nested blocks and ordered initial set/unset assignments. Each cell overlays inherited state locally; body events stay nested and do not leak into siblings or outer content. An owning cell has a footnotes array, including an empty one. Native JSON uses footnote_scope to mark ownership without copying definition bodies. Names are local to an owner; numbers are unique across all owners.",
           "tests": [
             "asg/asg_tables.rs::basic_tables_preserve_sections_cells_and_formatting",
-            "asg/asg_tables.rs::empty_table_parts_keep_presence_and_prepared_column_values",
-            "asg/asg_tables.rs::literal_column_context_preserves_prepared_verbatim_paragraphs",
-            "asg/asg_tables.rs::table_decoration_keeps_source_defaults_after_prepared_metadata_edits",
-            "asg/asg_tables.rs::strict_tables_and_invalid_ordinary_cell_blocks_reject",
+            "src/asg/tests/tables.rs::empty_table_parts_keep_presence_and_prepared_column_values",
+            "src/asg/tests/tables.rs::literal_column_context_preserves_prepared_verbatim_paragraphs",
+            "src/asg/tests/tables.rs::table_decoration_keeps_source_defaults_after_prepared_metadata_edits",
+            "src/asg/tests/tables.rs::strict_tables_and_invalid_ordinary_cell_blocks_reject",
             "asg/asg_tables.rs::table_schema_rejects_unknown_fields_wrong_types_and_zero_spans",
             "asg/asg_table_spans.rs::spans_preserve_order_and_header_body_footer_transitions",
-            "asg/asg_table_spans.rs::invalid_prepared_spans_reject_at_the_owning_dimension",
-            "asg/asg_table_spans.rs::unspecified_width_does_not_allocate_by_span_size_or_invent_cells",
+            "src/asg/tests/table_spans.rs::invalid_prepared_spans_reject_at_the_owning_dimension",
+            "src/asg/tests/table_spans.rs::unspecified_width_does_not_allocate_by_span_size_or_invent_cells",
             "asg/asg_table_spans.rs::span_schema_is_positive_and_closed_inside_parent_blocks",
             "asg/asg_table_cells.rs::nested_cell_blocks_and_media_events_stay_in_their_scope",
             "asg/asg_table_cells.rs::initial_assignments_keep_native_order_and_distinct_normalized_snapshots",
@@ -6679,10 +6679,10 @@
           "tests": [
             "asg/asg_anchors.rs::retained_declarations_preserve_primary_selection_labels_and_locations",
             "asg/asg_anchors.rs::header_primary_uses_the_heading_anchor_selection",
-            "asg/asg_anchors.rs::prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_spans",
-            "asg/asg_anchors.rs::anchor_children_and_bibliography_keep_explicit_boundaries",
+            "src/asg/tests/anchors.rs::prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_spans",
+            "src/asg/tests/anchors.rs::anchor_children_and_bibliography_keep_explicit_boundaries",
             "asg/asg_anchors.rs::anchor_schema_closes_declarations_and_inline_owners",
-            "asg/asg_anchors.rs::unused_primary_anchor_label_does_not_replace_effective_reference_text"
+            "src/asg/tests/anchors.rs::unused_primary_anchor_label_does_not_replace_effective_reference_text"
           ]
         },
         "reference-registrations": {
@@ -6730,7 +6730,7 @@
           "tests": [
             "asg/asg_callouts.rs::source_markers_numbers_locations_and_literal_code_are_preserved",
             "asg/asg_callouts.rs::scoped_numbers_keep_repeated_and_unmatched_associations",
-            "asg/asg_callouts.rs::prepared_markers_do_not_renumber_or_invent_locations",
+            "src/asg/tests/callouts.rs::prepared_markers_do_not_renumber_or_invent_locations",
             "asg/asg_callouts.rs::callout_schema_closes_markers_and_scopes_item_numbers"
           ]
         },
@@ -6746,7 +6746,7 @@
           "handling": "The named profile exports semantic inline hard breaks with known provenance, distinct from plain wrapping and literal code. Configured and explicit break source forms share the native node. Content attributes recurse through the same mapping; strict upstream export rejects.",
           "tests": [
             "asg/asg_line_breaks.rs::semantic_breaks_keep_wrapping_literal_text_and_nested_locations",
-            "asg/asg_line_breaks.rs::prepared_content_attributes_keep_breaks_without_markup_or_fake_locations",
+            "src/asg/tests/line_breaks.rs::prepared_content_attributes_keep_breaks_without_markup_or_fake_locations",
             "asg/asg_line_breaks.rs::soft_wrapping_and_literal_plus_signs_do_not_become_breaks",
             "asg/asg_line_breaks.rs::inline_break_schema_is_closed_and_distinct_from_page_breaks"
           ]
@@ -6769,7 +6769,7 @@
           "handling": "The named profile keeps subscript/superscript spans and one quotation variant with explicit resolved Unicode opening/closing characters. Nested content/form/identity/roles/locations use the existing span contract. Standalone apostrophe remains canonical text; protected literal content is never reinterpreted. Strict rejects unsupported span variants.",
           "tests": [
             "asg/asg_typography.rs::resolved_text_and_nested_span_meaning_are_preserved",
-            "asg/asg_typography.rs::prepared_spans_keep_metadata_empty_content_and_unknown_locations",
+            "src/asg/tests/typography.rs::prepared_spans_keep_metadata_empty_content_and_unknown_locations",
             "asg/asg_typography.rs::literal_protection_and_strict_boundaries_stay_explicit",
             "asg/asg_typography.rs::quotation_schema_requires_bounded_pairs_only_on_quotations"
           ]
@@ -6789,8 +6789,8 @@
           "handling": "The named profile reuses the stem leaf/delimited form and keeps explicit resolved notation plus exact protected formula text. Empty text is an empty body; escaping is represented by text/raw. Known block provenance and metadata remain; no formula-child span is invented. Undelimited styled paragraphs remain ordinary. Strict rejects loss of notation.",
           "tests": [
             "asg/asg_block_stem.rs::notation_literal_formula_and_escaping_stay_resolved",
-            "asg/asg_block_stem.rs::prepared_formula_text_and_empty_presence_are_not_reparsed",
-            "asg/asg_block_stem.rs::undelimited_styles_stay_paragraphs_and_strict_notation_rejects",
+            "src/asg/tests/block_stem.rs::prepared_formula_text_and_empty_presence_are_not_reparsed",
+            "src/asg/tests/block_stem.rs::undelimited_styles_stay_paragraphs_and_strict_notation_rejects",
             "asg/asg_block_stem.rs::mathematical_schema_is_closed_and_rejects_prose_in_formula_bodies"
           ]
         },
@@ -6808,7 +6808,7 @@
           "handling": "The named profile keeps inline STEM placement, resolved notation, protected literal formula text and known location, reusing the block formula contract. Empty bodies stay explicit; nested formatting and content attributes recurse normally. Inline math owns normal escaping. No formula parsing, rendering or source-child spans; strict export rejects.",
           "tests": [
             "asg/asg_inline_stem.rs::inline_formulas_keep_placement_notation_and_literal_content",
-            "asg/asg_inline_stem.rs::prepared_empty_and_literal_formulas_share_the_block_content_policy",
+            "src/asg/tests/inline_stem.rs::prepared_empty_and_literal_formulas_share_the_block_content_policy",
             "asg/asg_inline_stem.rs::nested_formulas_keep_surrounding_formatting_and_strict_rejection",
             "asg/asg_inline_stem.rs::inline_math_schema_rejects_block_fields_and_prose_content"
           ]
@@ -6837,7 +6837,7 @@
           "handling": "The named profile keeps ordered shortcut components, button content and menu target/steps as inline arrays, including empty components and resolved nesting. Source enablement and delimiter interpretation are already resolved. Export emits no backend UI markup and invents no component spans. Strict upstream export rejects.",
           "tests": [
             "asg/asg_ui.rs::source_interface_labels_keep_component_order_and_nested_content",
-            "asg/asg_ui.rs::prepared_labels_preserve_empty_components_and_inline_structure",
+            "src/asg/tests/ui.rs::prepared_labels_preserve_empty_components_and_inline_structure",
             "asg/asg_ui.rs::nested_label_errors_and_footnotes_keep_their_owners",
             "asg/asg_ui.rs::disabled_source_macros_and_strict_export_stay_literal_or_rejected",
             "asg/asg_ui.rs::interface_schema_is_closed_and_rejects_flattened_labels"
@@ -6860,8 +6860,8 @@
           "handling": "The named profile keeps the icon target, separate alt/tooltip inline content, identity, roles, options and scalar controls. Document icon mode/settings remain in attributes and ordered events, including cell snapshots. Empty versus absent content survives. No asset resolution or backend markup; strict export rejects.",
           "tests": [
             "asg/asg_icons.rs::source_icon_modes_controls_and_content_are_preserved",
-            "asg/asg_icons.rs::prepared_icons_keep_absent_empty_and_literal_values",
-            "asg/asg_icons.rs::invalid_icon_children_and_controls_keep_exact_paths",
+            "src/asg/tests/icons.rs::prepared_icons_keep_absent_empty_and_literal_values",
+            "src/asg/tests/icons.rs::invalid_icon_children_and_controls_keep_exact_paths",
             "src/ast/tests/asg_catalog_validation.rs::canonical_note_icon_errors_and_strict_rejection_remain_explicit",
             "asg/asg_icons.rs::icon_schema_is_closed_and_uses_content_and_metadata_contracts"
           ]
@@ -6924,7 +6924,7 @@
           "handling": "Retain ordered term content once, paired term metadata with independent identities, optional principal presence, and one shared block collection. Known source locations are retained; unknown constructed locations follow the existing omission policy. Upstream retains terms/principal/blocks and rejects per-term identities, differing markers, and an explicitly empty definition.",
           "tests": [
             "asg/asg_description_groups.rs::description_exports_keep_term_order_and_definition_presence",
-            "asg/asg_description_groups.rs::constructed_empty_definitions_and_term_identities_need_named_export",
+            "src/asg/tests/description_groups.rs::constructed_empty_definitions_and_term_identities_need_named_export",
             "asg/asg_description_groups.rs::named_description_metadata_is_closed_and_checks_definition_presence"
           ]
         }

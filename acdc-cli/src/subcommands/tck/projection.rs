@@ -1,15 +1,15 @@
 use std::collections::HashSet;
 
 use acdc_parser::{
+    asg,
     ast::{DocumentRef, ElementIdRef, IdOrigin, StructuralRef},
-    edit::{Block, Caption, Document},
 };
 use serde_json::Value;
 
 use super::Error;
 
-// The current TCK compares a smaller graph than regular ASG export. Prepare a
-// private copy so caption snapshots and generated identities remain in the AST.
+// The TCK compares a smaller graph than regular ASG export: its profile omits
+// generated captions, and unreferenced generated section IDs are dropped here.
 pub(super) fn document(document: DocumentRef<'_>) -> Result<Value, Error> {
     let generated = document
         .descendants()
@@ -23,100 +23,11 @@ pub(super) fn document(document: DocumentRef<'_>) -> Result<Value, Error> {
         .filter(|id| id.origin() == IdOrigin::Generated)
         .map(ElementIdRef::as_str)
         .collect::<HashSet<_>>();
-    let mut copy = Document::from(document);
-    prepare_blocks(copy.blocks_mut())?;
-    // Reference caption snapshots follow the stripped block captions.
-    copy.rebuild()?;
-    let mut value = acdc_parser::asg::export_document((&copy).into())?;
+    let mut value = asg::export_document_with_profile(document, asg::Profile::Tck)?;
     let mut required = HashSet::new();
     reference_targets(&value, &mut required);
     omit_generated_ids(&mut value, &generated, &required);
     Ok(value)
-}
-
-fn omit_derived_caption(caption: &mut Option<Caption<'_>>) {
-    if matches!(
-        caption,
-        Some(Caption::Numbered { .. } | Caption::Unnumbered)
-    ) {
-        *caption = None;
-    }
-}
-
-// Drop a block's derived caption in place.
-macro_rules! prepare_metadata {
-    ($block:ident) => {
-        omit_derived_caption(&mut $block.metadata_mut().caption)
-    };
-}
-
-// Prepare a delimited block's metadata, then its child blocks.
-macro_rules! prepare_compound {
-    ($block:ident) => {{
-        prepare_metadata!($block);
-        prepare_blocks($block.blocks_mut())?;
-    }};
-}
-
-fn prepare_blocks(blocks: &mut [Block<'_>]) -> Result<(), Error> {
-    for block in blocks {
-        match block {
-            Block::Section(section) => prepare_blocks(section.blocks_mut())?,
-            Block::Paragraph(paragraph) => prepare_metadata!(paragraph),
-            Block::Image(image) => {
-                // Images check their alt attribute, so their metadata is replaced whole.
-                let mut metadata = image.take_metadata();
-                omit_derived_caption(&mut metadata.caption);
-                image.set_metadata(metadata)?;
-            }
-            Block::DelimitedExample(example) => prepare_compound!(example),
-            Block::DelimitedOpen(open) => prepare_compound!(open),
-            Block::DelimitedSidebar(sidebar) => prepare_compound!(sidebar),
-            Block::DelimitedQuote(quote) => prepare_compound!(quote),
-            Block::DelimitedComment(comment) => prepare_metadata!(comment),
-            Block::DelimitedListing(listing) => prepare_metadata!(listing),
-            Block::DelimitedLiteral(literal) => prepare_metadata!(literal),
-            Block::DelimitedPassthrough(passthrough) => prepare_metadata!(passthrough),
-            Block::DelimitedVerse(verse) => prepare_metadata!(verse),
-            Block::DelimitedStem(stem) => prepare_metadata!(stem),
-            Block::DelimitedTable(table) => prepare_metadata!(table),
-            Block::Admonition(admonition) => prepare_blocks(admonition.blocks_mut())?,
-            Block::UnorderedList(list) => {
-                for item in list.items_mut() {
-                    prepare_blocks(item.blocks_mut())?;
-                }
-            }
-            Block::OrderedList(list) => {
-                for item in list.items_mut() {
-                    prepare_blocks(item.blocks_mut())?;
-                }
-            }
-            Block::DescriptionList(list) => {
-                for item in list.items_mut() {
-                    if let Some(mut definition) = item.take_definition() {
-                        prepare_blocks(definition.blocks_mut())?;
-                        item.set_definition(Some(definition));
-                    }
-                }
-            }
-            Block::CalloutList(list) => {
-                for item in list.items_mut() {
-                    prepare_blocks(item.blocks_mut())?;
-                }
-            }
-            Block::TableOfContents(_)
-            | Block::DiscreteHeading(_)
-            | Block::DocumentAttribute(_)
-            | Block::ThematicBreak(_)
-            | Block::PageBreak(_)
-            | Block::Audio(_)
-            | Block::Video(_)
-            | Block::Comment(_)
-            | Block::Extension(_)
-            | _ => {}
-        }
-    }
-    Ok(())
 }
 
 fn reference_targets(value: &Value, targets: &mut HashSet<String>) {

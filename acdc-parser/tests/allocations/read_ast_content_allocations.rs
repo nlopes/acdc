@@ -1,9 +1,9 @@
 use std::{error::Error, hint::black_box};
 
 use acdc_parser::{
-    FormatKind, FormattingForm, Location, Options,
+    FormatKind, FormattingForm, Location, Options, ParseResult,
     ast::{BlockKind, BlockRef, DocumentRef, StructuralRef},
-    edit::{Block, Document, Formatted, InlineNode, Paragraph},
+    edit::{Block, Formatted, InlineNode, Paragraph},
     parse,
 };
 use stats_alloc::{Region, Stats};
@@ -49,34 +49,31 @@ fn direct_field_reads_do_not_allocate() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn flat_document(width: usize) -> Document<'static> {
-    let mut doc = Document::default();
-    *doc.blocks_mut() = (0..width)
-        .map(|_| Block::Paragraph(Paragraph::new(Vec::new(), Location::default())))
-        .collect();
-    doc
+fn flat_document(width: usize) -> Result<ParseResult, acdc_parser::Error> {
+    parse(&"Text.\n\n".repeat(width), &Options::default())
 }
 
-fn measure(doc: &Document<'_>) -> (usize, Stats) {
+fn measure(doc: DocumentRef<'_>) -> (usize, Stats) {
     let region = Region::new(ALLOCATOR);
     let mut count = 0;
-    for field in DocumentRef::from(doc).content_occurrences() {
+    for field in doc.content_occurrences() {
         black_box(field);
         count += 1;
     }
     (count, region.change())
 }
 
-fn traversal_storage_does_not_grow_with_sibling_count() {
-    let narrow = flat_document(1);
-    let wide = flat_document(4096);
-    let (narrow_count, narrow_stats) = measure(&narrow);
-    let (wide_count, wide_stats) = measure(&wide);
+fn traversal_storage_does_not_grow_with_sibling_count() -> Result<(), Box<dyn Error>> {
+    let narrow = flat_document(1)?;
+    let wide = flat_document(4096)?;
+    let (narrow_count, narrow_stats) = measure(narrow.document());
+    let (wide_count, wide_stats) = measure(wide.document());
     assert_eq!(narrow_count, 1);
     assert_eq!(wide_count, 4096);
     assert_eq!(narrow_stats.allocations, wide_stats.allocations);
     assert_eq!(narrow_stats.reallocations, wide_stats.reallocations);
     assert_eq!(narrow_stats.bytes_allocated, wide_stats.bytes_allocated);
+    Ok(())
 }
 
 fn deep_inline_walk_and_skipping_do_not_recurse() -> Result<(), Box<dyn Error>> {

@@ -81,24 +81,3 @@ pub(super) fn heading_location(section: SectionRef<'_>) -> Location {
     }
     location
 }
-
-#[cfg(test)]
-mod tests {
-    use acdc_parser::{
-        Location,
-        edit::{Anchor, Block, Document, InlineNode, Paragraph},
-    };
-
-    #[test]
-    fn ids_without_source_ranges_do_not_create_navigation_targets() {
-        let mut document = Document::default();
-        document.blocks_mut().push(Block::Paragraph(Paragraph::new(
-            vec![InlineNode::Anchor(Anchor::new(
-                "unlocated",
-                Location::default(),
-            ))],
-            Location::default(),
-        )));
-        assert!(super::occurrences((&document).into()).next().is_none());
-    }
-}

@@ -1,6 +1,6 @@
 use crate::{FormatKind, Formatted, FormattingForm, InlineNode};
 
-use super::{Error, InlineContext, Node, Profile, node, pointer, project_inlines, unsupported};
+use super::{Error, InlineContext, Node, node, pointer, project_inlines, unsupported};
 
 pub(super) fn project(
     value: &InlineNode<'_>,
@@ -73,7 +73,7 @@ fn span_node(
     } = span;
     let id = id.as_ref();
     for (present, property) in [(id.is_some(), "id"), (role.is_some(), "role")] {
-        if settings.profile == Profile::Upstream && present {
+        if settings.profile.is_upstream() && present {
             return Err(unsupported(
                 &pointer(path, property),
                 "upstream inline spans have no identity or role fields",

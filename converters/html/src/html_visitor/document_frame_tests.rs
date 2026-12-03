@@ -4,50 +4,29 @@ use acdc_converters_core::{
     Diagnostics, Options as ConverterOptions, TraversalContext, WarningSource,
     visitor::DocumentVisitor,
 };
-use acdc_parser::{
-    Location, Options,
-    edit::{Content, Document, Header},
-    parse,
-};
+use acdc_parser::{Options, parse};
 
 use crate::{Converter, Error, HtmlVariant, HtmlVisitor, RenderOptions};
 
 type TestError = Box<dyn std::error::Error>;
 
 #[test]
-fn frame_preserves_document_converter_and_replay_snapshots_after_owner_edits()
--> Result<(), TestError> {
-    let parsed = parse(
-        "[[first]]\n[[last]]\n= Frame\n:lang: fr\n:toc: left\n:toc-class: header-toc\n:revnumber: 1.0\n\nBody.\n",
-        &Options::default(),
-    )?;
+fn frame_preserves_document_converter_and_replay_snapshots() -> Result<(), TestError> {
     let replay = parse(
         ":lang: es\n:toc: right\n:toc-class: replay-toc\n\nBody.\n",
         &Options::default(),
     )?;
     for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
-        for (explicit, expected_id) in [(false, "last"), (true, "first")] {
-            let mut document = Document::default();
-            let mut original = Header::from(parsed.document().header().ok_or("expected a header")?);
-            let mut header = Header::new(Location::default())
-                .with_title(Content::default())
-                .with_metadata(std::mem::take(original.metadata_mut()));
-            header.set_title(original.take_title());
-            document.set_header(Some(header));
-            document.set_attributes(acdc_parser::DocumentAttributes::from(
-                parsed.document().attributes(),
-            ));
-            let mut header = document.take_header().ok_or("expected a header")?;
-            let mut metadata = std::mem::take(header.clone().metadata_mut());
-            assert_eq!(metadata.anchors.len(), 2);
-            metadata.id = if explicit {
-                metadata.anchors.first().cloned()
-            } else {
-                None
-            };
-            metadata.roles = vec!["alpha", "beta", "alpha"].into();
-            *header.metadata_mut() = metadata;
-            document.set_header(Some(header));
+        for (title_attributes, expected_id) in [
+            ("[.alpha.beta.alpha]", "last"),
+            ("[#first.alpha.beta.alpha]", "first"),
+        ] {
+            let parsed = parse(
+                &format!(
+                    "[[first]]\n[[last]]\n{title_attributes}\n= Frame\n:lang: fr\n:toc: left\n:toc-class: header-toc\n:revnumber: 1.0\n\nBody.\n"
+                ),
+                &Options::default(),
+            )?;
             let converter = Converter::new_with_variant(
                 ConverterOptions::default(),
                 Options::builder()
@@ -72,7 +51,7 @@ fn frame_preserves_document_converter_and_replay_snapshots_after_owner_edits()
                 Diagnostics::new(&source, &mut warnings),
             );
             let mut traversal = TraversalContext::new(replay.document().attributes());
-            visitor.visit_document_start(&mut traversal, (&document).into())?;
+            visitor.visit_document_start(&mut traversal, parsed.document())?;
             visitor.render_footer_version()?;
             let output = String::from_utf8(visitor.into_writer())?;
             assert!(output.contains("<html lang=\"fr\">"), "{output}");
@@ -87,7 +66,6 @@ fn frame_preserves_document_converter_and_replay_snapshots_after_owner_edits()
 #[test]
 fn frame_keeps_embedded_return_and_css_signature_error() -> Result<(), TestError> {
     let parsed = parse("= Frame\n\nBody.\n", &Options::default())?;
-    let parsed_stored = Document::from(parsed.document());
     for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
         for embedded in [false, true] {
             let converter = Converter::new_with_variant(
@@ -110,7 +88,7 @@ fn frame_keeps_embedded_return_and_css_signature_error() -> Result<(), TestError
                 Diagnostics::new(&source, &mut warnings),
             );
             let mut traversal = TraversalContext::new(parsed.document().attributes());
-            let result = visitor.visit_document_start(&mut traversal, (&parsed_stored).into());
+            let result = visitor.visit_document_start(&mut traversal, parsed.document());
             let output = String::from_utf8(visitor.into_writer())?;
             if embedded {
                 result?;
@@ -142,7 +120,6 @@ impl io::Write for RefusingWriter {
 #[test]
 fn frame_propagates_writer_failure_before_css_signature_validation() -> Result<(), TestError> {
     let parsed = parse("= Frame\n\nBody.\n", &Options::default())?;
-    let parsed_stored = Document::from(parsed.document());
     let converter = Converter::new_with_variant(
         ConverterOptions::default(),
         Options::builder().with_attribute("css-signature", "old-id"),
@@ -157,7 +134,7 @@ fn frame_propagates_writer_failure_before_css_signature_validation() -> Result<(
         Diagnostics::new(&source, &mut warnings),
     );
     let mut traversal = TraversalContext::new(parsed.document().attributes());
-    let result = visitor.visit_document_start(&mut traversal, (&parsed_stored).into());
+    let result = visitor.visit_document_start(&mut traversal, parsed.document());
     assert!(matches!(result, Err(Error::Io(error)) if error.to_string() == "closed"));
     Ok(())
 }
@@ -165,12 +142,7 @@ fn frame_propagates_writer_failure_before_css_signature_validation() -> Result<(
 #[test]
 fn headerless_frame_uses_converter_toc_placement_for_its_wrapper() -> Result<(), TestError> {
     let parsed = parse("== Section\n\nBody.\n", &Options::default())?;
-    let parsed_stored = acdc_parser::edit::Document::from(parsed.document());
-    assert!(
-        acdc_parser::ast::DocumentRef::from(&parsed_stored)
-            .header()
-            .is_none()
-    );
+    assert!(parsed.document().header().is_none());
     assert_eq!(parsed.document().toc_entries().len(), 1);
     for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
         for (converter_placement, replay_placement, has_wrapper) in
@@ -203,7 +175,7 @@ fn headerless_frame_uses_converter_toc_placement_for_its_wrapper() -> Result<(),
                 Diagnostics::new(&source, &mut warnings),
             );
             let mut traversal = TraversalContext::new(replay.document().attributes());
-            visitor.visit_body_content_start(&mut traversal, (&parsed_stored).into())?;
+            visitor.visit_body_content_start(&mut traversal, parsed.document())?;
             let output = String::from_utf8(visitor.into_writer())?;
             let opener = if variant == HtmlVariant::Standard {
                 "<div id=\"header\">"

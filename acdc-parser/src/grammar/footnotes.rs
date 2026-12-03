@@ -308,7 +308,9 @@ fn repair_owner<'a>(
 }
 
 impl Document<'_> {
-    /// Rebuild footnotes from prepared content without reparsing source.
+    /// Repair footnotes from prepared content without reparsing source, returning
+    /// the repaired document without publishing it, or `None` when the document
+    /// has no footnotes. [`Self::repair_catalogs`] commits the result.
     ///
     /// Each cell owner is rebuilt independently. Numbers remain unique across the document.
     /// Authored definitions win over stored catalog bodies; the first named body
@@ -321,16 +323,6 @@ impl Document<'_> {
     /// body and later occurrences become references. Empty definitions remain present.
     /// Source spans and declaration snapshots stay unchanged. Derived copies are not
     /// counted, but their retained number bindings are refreshed where available.
-    /// Errors leave the document unchanged.
-    pub(crate) fn rebuild_footnotes(&mut self) -> Result<(), RebuildError> {
-        if let Some(candidate) = self.with_repaired_footnotes()? {
-            self.commit_repair(candidate);
-        }
-        Ok(())
-    }
-
-    /// Prepare changed owners without publishing them, so a checked edit can
-    /// validate reference membership before committing either catalog.
     pub(crate) fn with_repaired_footnotes(&mut self) -> Result<Option<Self>, RebuildError> {
         if !super::location_walk::has_footnotes(self) {
             return Ok(None);
@@ -411,14 +403,14 @@ mod tests {
                 Location::default(),
             ))
         });
-        *document.blocks_mut() = vec![Block::Paragraph(Paragraph::new(
+        document.blocks = vec![Block::Paragraph(Paragraph::new(
             notes
                 .into_iter()
                 .chain([InlineNode::IndexTerm(Box::new(outer))])
                 .collect::<Vec<_>>(),
             Location::default(),
         ))];
-        document.rebuild_footnotes()?;
+        document.repair_catalogs()?;
         let mut numbers = Vec::new();
         walk_document_inline_nodes_mut(&mut document, &mut |inline| {
             if let InlineNode::Footnote(note) = inline {

@@ -450,10 +450,9 @@ fn source_document_stem(path: &str, has_fragment: bool) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use acdc_parser::{
-        Error, Location, Options, ParseResult, SectionKind, XrefCaptionLabel, XrefSignifier,
-        XrefStyle,
-        ast::{BlockKind, BlockRef, CrossReferenceRef, InlineKind, InlineRef},
-        edit::{Block, Content, CrossReference, Document, InlineNode},
+        Error, Location, Options, ParseResult, XrefCaptionLabel, XrefSignifier, XrefStyle,
+        ast::{BlockKind, BlockRef, CrossReferenceRef, DocumentRef, InlineKind, InlineRef},
+        edit::{Block, Content, CrossReference, InlineNode},
         parse,
     };
 
@@ -517,12 +516,6 @@ mod tests {
         xref
     }
 
-    fn cloned_document<'a>(document: &'a Document<'a>) -> Document<'a> {
-        let mut cloned = Document::from(acdc_parser::ast::DocumentRef::from(document));
-        cloned.set_header(None);
-        cloned
-    }
-
     fn paragraph_xrefs<'a>(blocks: &[Block<'a>]) -> Vec<CrossReference<'a>> {
         let mut references = Vec::new();
         for block in blocks {
@@ -545,40 +538,21 @@ mod tests {
         })
     }
 
-    fn set_footnote_signifiers<'a>(blocks: &mut [Block<'a>], signifier: XrefSignifier<'a>) {
-        for block in blocks {
-            if let Block::Section(section) = block {
-                set_footnote_signifiers(section.blocks_mut(), signifier);
-            } else if let Block::Paragraph(paragraph) = block {
-                for inline in paragraph.content_mut().inlines_mut() {
-                    if let InlineNode::Footnote(note) = inline
-                        && let Some(content) = note.content_mut()
-                    {
-                        for inline in content.inlines_mut() {
-                            if let InlineNode::CrossReference(xref) = inline {
-                                xref.set_signifier(signifier);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    fn short_prefixes(document: &Document<'_>) -> Vec<String> {
-        let mut xrefs = paragraph_xrefs(document.blocks());
+    fn short_prefixes(document: DocumentRef<'_>) -> Vec<String> {
+        let blocks: Vec<_> = document.blocks().map(Block::from).collect();
+        let mut xrefs = paragraph_xrefs(&blocks);
         for footnote in document.footnotes() {
-            xrefs.extend(content_xrefs(footnote.content()));
+            xrefs.extend(content_xrefs(&Content::from(footnote.content())));
         }
+        let references = std::collections::HashMap::from(document.references());
         xrefs
             .into_iter()
-            .map(|xref| {
-                let mut xref = xref.clone();
+            .map(|mut xref| {
                 // Include references whose style was basic when parsed.
                 xref.set_xrefstyle(XrefStyle::Short);
                 let guard = XrefGuard::default();
                 let display = resolve_xref(
-                    document.reference(CrossReferenceRef::from(&xref).target()),
+                    references.get(CrossReferenceRef::from(&xref).target()),
                     &xref,
                     &guard,
                 );
@@ -592,19 +566,14 @@ mod tests {
     }
 
     #[test]
-    fn renumbered_signifiers_match_reparsed_source() -> Result<(), Box<dyn std::error::Error>> {
+    fn appendix_signifiers_follow_the_refsig_at_each_reference()
+    -> Result<(), Box<dyn std::error::Error>> {
         let parsed = parse(
-            include_str!("../../../acdc-parser/fixtures/tests/xref_signifier_renumber.adoc"),
-            &Options::default(),
-        )?;
-        let parsed_document = acdc_parser::edit::Document::from(parsed.document());
-        let expected = parse(
             include_str!("../../../acdc-parser/fixtures/tests/xref_signifier_appendix.adoc"),
             &Options::default(),
         )?;
-        let expected_document = acdc_parser::edit::Document::from(expected.document());
         assert_eq!(
-            short_prefixes(&expected_document),
+            short_prefixes(parsed.document()),
             [
                 "Early Appendix A",
                 "Early Appendix A",
@@ -615,77 +584,28 @@ mod tests {
                 "Early Appendix A",
             ]
         );
-        let mut document = cloned_document(&parsed_document);
-        for block in document.blocks_mut() {
-            if let Block::Section(section) = block
-                && section.id() == "target"
-            {
-                let mut metadata = section.metadata().clone();
-                metadata.style = SectionKind::Appendix.as_style().map(Into::into);
-                *section.metadata_mut() = metadata;
-            }
-        }
-        document.rebuild()?;
-        assert_eq!(
-            short_prefixes(&document),
-            short_prefixes(&expected_document)
-        );
-        document.rebuild()?;
-        assert_eq!(
-            short_prefixes(&document),
-            short_prefixes(&expected_document)
-        );
-
-        for block in document.blocks_mut() {
-            if let Block::Section(section) = block
-                && section.id() == "target"
-            {
-                let mut metadata = section.metadata().clone();
-                metadata.style = SectionKind::Normal.as_style().map(Into::into);
-                *section.metadata_mut() = metadata;
-            }
-        }
-        document.rebuild()?;
-        assert_eq!(short_prefixes(&document), short_prefixes(&parsed_document));
         Ok(())
     }
 
     #[test]
-    fn signifier_overrides_survive_category_changes() -> Result<(), Box<dyn std::error::Error>> {
-        let parsed = parse(
-            include_str!("../../../acdc-parser/fixtures/tests/xref_signifier_renumber.adoc"),
-            &Options::default(),
-        )?;
-        let parsed_document = acdc_parser::edit::Document::from(parsed.document());
-        for (signifier, expected) in [
-            (XrefSignifier::Standard, "Appendix A"),
-            (XrefSignifier::AtReference("Chapter"), "Chapter A"),
-            (XrefSignifier::AtReference("Custom"), "Custom A"),
-            (XrefSignifier::AtReference(""), " A"),
-            (XrefSignifier::Omitted, "A"),
+    fn footnote_signifiers_follow_the_refsig_at_the_reference()
+    -> Result<(), Box<dyn std::error::Error>> {
+        for (refsig, expected) in [
+            ("", "Appendix A"),
+            (":appendix-refsig: Chapter\n", "Chapter A"),
+            (":appendix-refsig: Custom\n", "Custom A"),
+            (":appendix-refsig:\n", " A"),
+            (":appendix-refsig!:\n", "A"),
         ] {
-            let mut document = cloned_document(&parsed_document);
-            set_footnote_signifiers(document.blocks_mut(), signifier);
-            for block in document.blocks_mut() {
-                if let Block::Section(section) = block
-                    && section.id() == "target"
-                {
-                    let mut metadata = section.metadata().clone();
-                    metadata.style = SectionKind::Appendix.as_style().map(Into::into);
-                    *section.metadata_mut() = metadata;
-                }
-            }
-            // Cloning must preserve explicit overrides, including the original word.
-            let mut document = cloned_document(&document);
-            document.rebuild()?;
-            assert_eq!(
-                short_prefixes(&document).last().map(String::as_str),
-                Some(expected)
-            );
-            assert_eq!(
-                short_prefixes(&document).first().map(String::as_str),
-                Some("Early Appendix A")
-            );
+            let parsed = parse(
+                &format!(
+                    "= Reference signifiers\n:doctype: book\n:sectnums:\n{refsig}\n\
+                     [preface]\n== Preface\n\nNote.footnote:[Footnote: <<target>>.]\n\n\
+                     [appendix]\n[[target]]\n== Target\n"
+                ),
+                &Options::default(),
+            )?;
+            assert_eq!(short_prefixes(parsed.document()), [expected]);
         }
         Ok(())
     }
@@ -892,27 +812,25 @@ mod tests {
             ":figure-caption: BeforeFigure\n:table-caption: BeforeTable\n:example-caption: BeforeExample\n:listing-caption: BeforeListing\n:xrefstyle: short\n\nForward: <<figure>>; <<table>>; <<example>>; <<listing>>.\n\n:figure-caption: TargetFigure\n:table-caption: TargetTable\n:example-caption: TargetExample\n:listing-caption: TargetListing\n\n[[figure]]\n.Figure title\nimage::figure.svg[]\n\n[[table]]\n.Table title\n|===\n|Cell\n|===\n\n[[example]]\n.Example title\n====\nBody.\n====\n\n[[listing]]\n.Listing title\n----\nbody\n----\n\n:figure-caption: AfterFigure\n:table-caption: AfterTable\n:example-caption: AfterExample\n:listing-caption: AfterListing\n\nBackward: <<figure>>; <<table>>; <<example>>; <<listing>>.\n",
             &Options::default(),
         )?;
-        let parsed_document = acdc_parser::edit::Document::from(parsed.document());
+        let document = parsed.document();
+        let references = std::collections::HashMap::from(document.references());
         let guard = XrefGuard::default();
-        let prefixes = parsed_document
+        let prefixes = document
             .blocks()
-            .iter()
             .filter_map(|block| {
-                let Block::Paragraph(paragraph) = block else {
+                let BlockKind::Paragraph(paragraph) = block.kind() else {
                     return None;
                 };
                 Some(paragraph)
             })
             .flat_map(|paragraph| paragraph.content().inlines())
             .filter_map(|inline| {
-                let InlineNode::CrossReference(xref) = inline else {
+                let InlineKind::CrossReference(xref) = inline.kind() else {
                     return None;
                 };
-                let XrefDisplay::ShortCaption(prefix) = resolve_xref(
-                    parsed_document.reference(CrossReferenceRef::from(xref.as_ref()).target()),
-                    xref.as_ref(),
-                    &guard,
-                ) else {
+                let XrefDisplay::ShortCaption(prefix) =
+                    resolve_xref(references.get(xref.target()), xref, &guard)
+                else {
                     return None;
                 };
                 Some(prefix)

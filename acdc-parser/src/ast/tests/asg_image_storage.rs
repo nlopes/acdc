@@ -106,7 +106,7 @@ fn block_image_metadata_cannot_shadow_promoted_content() {
             .attributes
             .set(name.into(), AttributeValue::String("shadow".into()));
         let mut document = Document::default();
-        document.blocks_mut().push(Block::Image(image));
+        document.blocks.push(Block::Image(image));
         for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
             assert!(
                 matches!(asg::export_document_with_profile((&document).into(),profile),Err(asg::Error::Unsupported {path,..}) if path==format!("/blocks/0/metadata/attributes/{name}"))

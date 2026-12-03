@@ -5,7 +5,7 @@ use acdc_parser::{
     ast::{
         ExampleRef, FootnoteRef, LinkRef, ListItemRef, ParagraphRef, RawRef, SectionRef, TableRef,
     },
-    edit::{Block, Content, Document, InlineNode, TableRow},
+    edit::{Block, Content, Header, InlineNode, TableRow},
     parse,
 };
 
@@ -23,8 +23,8 @@ fn content(read: Option<acdc_parser::ast::ContentRef<'_>>) -> Option<Content<'_>
     read.map(Content::from)
 }
 
-fn section_and_body(document: &Document<'_>) -> Result<(), Error> {
-    let Some(Block::Section(section)) = document.blocks().first() else {
+fn section_and_body(block: &Block<'_>) -> Result<(), Error> {
+    let Block::Section(section) = block else {
         return Err("section".into());
     };
     let read = SectionRef::from(section);
@@ -117,9 +117,9 @@ fn owned_getters_match_the_read_view_of_the_same_node(
         SOURCE,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let document = Document::from(parsed.document());
-    let header = document.header().ok_or("header")?;
+    let header = Header::from(parsed.document().header().ok_or("header")?);
     assert!(header.title().is_some());
-    assert_eq!(document.footnotes().len(), 1);
-    section_and_body(&document)
+    section_and_body(&Block::from(
+        parsed.document().blocks().next().ok_or("section")?,
+    ))
 }

@@ -5,62 +5,6 @@ use serde_json::{Value, json};
 
 type Error = Box<dyn std::error::Error>;
 
-#[test]
-fn prepared_cells_reject_foreign_bindings_and_duplicate_global_numbers() -> Result<(), Error> {
-    use acdc_parser::{
-        Location,
-        ast::StructuralRef,
-        edit::{Block, Document, Footnote, InlineNode, Paragraph, Table, TableCell, TableRow},
-        parse,
-    };
-    let parsed = parse(
-        "[cols=a,options=noheader]\n|===\n|footnote:same[Cell.]\n|===\n",
-        &Options::default(),
-    )?;
-    let cell = parsed
-        .document()
-        .descendants()
-        .find_map(|node| {
-            if let StructuralRef::TableCell(cell) = node {
-                Some(cell)
-            } else {
-                None
-            }
-        })
-        .ok_or("cell")?;
-    let mut document = Document::from(parsed.document());
-    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
-        vec![InlineNode::Footnote(
-            Footnote::reference(1, Location::default()).with_id("same"),
-        )],
-        Location::default(),
-    )));
-    let before = serde_json::to_value(&document)?;
-    assert!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc).is_err());
-    assert_eq!(serde_json::to_value(&document)?, before);
-
-    let cell = TableCell::from(cell);
-    *document.blocks_mut() = vec![Block::DelimitedTable(Table::new(
-        vec![TableRow::new(vec![cell.clone(), cell])],
-        Location::default(),
-    ))];
-    assert!(
-        matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc),
-        Err(asg::Error::Unsupported { path, .. }) if path.ends_with("/footnotes/0/number"))
-    );
-    document.rebuild()?;
-    let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-    assert_eq!(
-        value.pointer("/blocks/0/rows/0/cells/0/footnotes/0/number"),
-        Some(&json!(1))
-    );
-    assert_eq!(
-        value.pointer("/blocks/0/rows/0/cells/1/footnotes/0/number"),
-        Some(&json!(2))
-    );
-    Ok(())
-}
-
 #[rstest::rstest]
 fn cell_catalogs_export_once_with_local_names_and_global_numbers(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,

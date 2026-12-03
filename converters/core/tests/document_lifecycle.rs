@@ -7,7 +7,6 @@ use acdc_converters_core::{
 use acdc_parser::{
     CompatibilityMode, Options,
     ast::{BlockKind, BlockRef, ContentRef, DocumentRef, HeaderRef},
-    edit::{Block, Content, Document, Header},
     parse,
 };
 
@@ -144,10 +143,9 @@ impl<'doc> DocumentVisitor<'doc> for ConstructedTrace {
 #[test]
 fn constructed_lifecycle_orders_framing_around_attribute_replay() -> Result<(), Error> {
     let parsed = parse(SOURCE, &Options::default())?;
-    let parsed_document = acdc_parser::edit::Document::from(parsed.document());
     let mut context = TraversalContext::new(parsed.document().attributes());
     let mut visitor = ConstructedTrace::default();
-    visitor.visit_document(&mut context, DocumentRef::from(&parsed_document))?;
+    visitor.visit_document(&mut context, parsed.document())?;
     let expected = [
         ("start", Some("header")),
         ("header", Some("header")),
@@ -192,10 +190,9 @@ const PREAMBLES: &[(&str, bool)] = &[
 fn constructed_preamble_requires_a_header_section_and_substantive_content() -> Result<(), Error> {
     for (source, wrapped) in PREAMBLES {
         let parsed = parse(source, &Options::default())?;
-        let parsed_document = acdc_parser::edit::Document::from(parsed.document());
         let mut context = TraversalContext::new(parsed.document().attributes());
         let mut visitor = ConstructedTrace::default();
-        visitor.visit_document(&mut context, DocumentRef::from(&parsed_document))?;
+        visitor.visit_document(&mut context, parsed.document())?;
         for phase in ["preamble-start", "preamble-end"] {
             assert_eq!(
                 visitor
@@ -216,11 +213,10 @@ fn constructed_preamble_requires_a_header_section_and_substantive_content() -> R
 #[test]
 fn constructed_errors_stop_all_later_document_hooks() -> Result<(), Error> {
     let parsed = parse(SOURCE, &Options::default())?;
-    let parsed_document = acdc_parser::edit::Document::from(parsed.document());
     let mut complete = ConstructedTrace::default();
     complete.visit_document(
         &mut TraversalContext::new(parsed.document().attributes()),
-        DocumentRef::from(&parsed_document),
+        parsed.document(),
     )?;
     for fail_at in 0..complete.0.entries.len() {
         let mut visitor = ConstructedTrace(Trace {
@@ -229,7 +225,7 @@ fn constructed_errors_stop_all_later_document_hooks() -> Result<(), Error> {
         });
         let mut context = TraversalContext::new(parsed.document().attributes());
         assert_eq!(
-            visitor.visit_document(&mut context, DocumentRef::from(&parsed_document)),
+            visitor.visit_document(&mut context, parsed.document()),
             Err("stop")
         );
         assert_eq!(
@@ -291,12 +287,11 @@ fn typed_and_constructed_lifecycles_agree_in_both_modes() -> Result<(), Error> {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         for source in PREAMBLES.iter().map(|case| case.0).chain([SOURCE]) {
             let parsed = parse(source, &options)?;
-            let parsed_document = acdc_parser::edit::Document::from(parsed.document());
             let mut owner = ConstructedTrace::default();
             let mut typed = TypedTrace::default();
             let mut owner_context = TraversalContext::new(parsed.document().attributes());
             let mut typed_context = TraversalContext::new(parsed.document().attributes());
-            owner.visit_document(&mut owner_context, DocumentRef::from(&parsed_document))?;
+            owner.visit_document(&mut owner_context, parsed.document())?;
             typed.visit_document(&mut typed_context, parsed.document())?;
             assert_eq!(typed.0.entries, owner.0.entries, "{mode:?}: {source:?}");
             assert_eq!(typed.1, parsed.document().title());
@@ -306,27 +301,15 @@ fn typed_and_constructed_lifecycles_agree_in_both_modes() -> Result<(), Error> {
 }
 
 #[test]
-fn attribute_only_preambles_remain_unwrapped_after_owner_edits() -> Result<(), Error> {
-    let parsed = parse(SOURCE, &Options::default())?;
-    let mut parsed_document = acdc_parser::edit::Document::from(parsed.document());
-    let mut document = Document::default();
-    let mut header = parsed_document.take_header().ok_or("header")?;
-    let location = acdc_parser::Location::from(HeaderRef::from(&header).location());
-    let mut rebuilt = Header::new(location).with_title(Content::default());
-    rebuilt.set_title(header.take_title());
-    document.set_header(Some(rebuilt));
-    document.set_attributes(parsed_document.take_attributes());
-    *document.blocks_mut() = std::mem::take(parsed_document.blocks_mut())
-        .into_iter()
-        .filter(|block| !matches!(block, Block::Paragraph(_)))
-        .collect();
-    let read = DocumentRef::from(&document);
+fn attribute_only_preambles_remain_unwrapped() -> Result<(), Error> {
+    let parsed = parse(
+        "= Doc\n:value: header\n\n:value: middle\n\n== Section\n\n:value!:\n\nBody.\n",
+        &Options::default(),
+    )?;
+    let read = parsed.document();
     let mut owner = ConstructedTrace::default();
     let mut typed = TypedTrace::default();
-    owner.visit_document(
-        &mut TraversalContext::new(read.attributes()),
-        DocumentRef::from(&document),
-    )?;
+    owner.visit_document(&mut TraversalContext::new(read.attributes()), read)?;
     typed.visit_document(&mut TraversalContext::new(read.attributes()), read)?;
     assert_eq!(typed.0.entries, owner.0.entries);
     assert!(typed.0.entries.iter().any(|entry| entry.0 == "attribute"));
@@ -344,11 +327,10 @@ fn attribute_only_preambles_remain_unwrapped_after_owner_edits() -> Result<(), E
 fn typed_and_constructed_errors_preserve_the_same_assignment_and_hook_prefix() -> Result<(), Error>
 {
     let parsed = parse(SOURCE, &Options::default())?;
-    let parsed_document = acdc_parser::edit::Document::from(parsed.document());
     let mut complete = ConstructedTrace::default();
     complete.visit_document(
-        &mut TraversalContext::new(DocumentRef::from(&parsed_document).attributes()),
-        DocumentRef::from(&parsed_document),
+        &mut TraversalContext::new(parsed.document().attributes()),
+        parsed.document(),
     )?;
     for fail_at in 0..complete.0.entries.len() {
         let trace = || Trace {
@@ -357,16 +339,14 @@ fn typed_and_constructed_errors_preserve_the_same_assignment_and_hook_prefix() -
         };
         let mut owner = ConstructedTrace(trace());
         let mut typed = TypedTrace(trace(), None);
-        let mut owner_context =
-            TraversalContext::new(DocumentRef::from(&parsed_document).attributes());
-        let mut typed_context =
-            TraversalContext::new(DocumentRef::from(&parsed_document).attributes());
+        let mut owner_context = TraversalContext::new(parsed.document().attributes());
+        let mut typed_context = TraversalContext::new(parsed.document().attributes());
         assert_eq!(
-            owner.visit_document(&mut owner_context, DocumentRef::from(&parsed_document)),
+            owner.visit_document(&mut owner_context, parsed.document()),
             Err("stop")
         );
         assert_eq!(
-            typed.visit_document(&mut typed_context, DocumentRef::from(&parsed_document)),
+            typed.visit_document(&mut typed_context, parsed.document()),
             Err("stop")
         );
         assert_eq!(typed.0.entries, owner.0.entries);

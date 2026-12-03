@@ -538,19 +538,7 @@ delimited_ref_from! {
     Verse => VerseRef,
 }
 
-/// Copy the complete document for independent edits, including its registered
-/// catalogs, source locations, and resolved captions and table presentation.
-/// Copies can still borrow source text and cannot outlive the parse result.
-///
-/// ```compile_fail,E0597
-/// use acdc_parser::{Options, parse, edit::Document};
-///
-/// let copy = {
-///     let parsed = parse("Text.", &Options::default()).unwrap();
-///     Document::from(parsed.document())
-/// };
-/// println!("{copy:?}");
-/// ```
+// Prepared displays expand a private copy of the document.
 impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
     fn from(document: DocumentRef<'doc>) -> Self {
         let document = document.node;

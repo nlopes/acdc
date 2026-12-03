@@ -1,10 +1,6 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    AdmonitionForm, AdmonitionVariant, CompatibilityMode, Location, Options, asg,
-    edit::{Admonition, Block, Document},
-    parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, parse, parse_file};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -104,42 +100,6 @@ fn strict_export_accepts_real_admonition_delimiters_only() -> Result<(), Error> 
                 matches!(asg::export_document(parsed.document()), Err(asg::Error::Unsupported {path, ..}) if path == "/blocks/0/delimiter")
             );
         }
-    }
-    Ok(())
-}
-
-#[test]
-fn unknown_forms_and_nested_unsupported_content_remain_explicit_errors() -> Result<(), Error> {
-    for form in [
-        AdmonitionForm::Unspecified,
-        AdmonitionForm::Delimited(""),
-        AdmonitionForm::Delimited(">"),
-        AdmonitionForm::Delimited("\""),
-    ] {
-        let owner = Admonition::new(AdmonitionVariant::Tip, Vec::new(), Location::default())
-            .with_form(form);
-        let mut document = Document::default();
-        document.blocks_mut().push(Block::Admonition(owner));
-        for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
-            assert!(
-                matches!(asg::export_document_with_profile((&document).into(), profile), Err(asg::Error::Unsupported {path, construct:Some("admonition"), ..}) if path == "/blocks/0/delimiter")
-            );
-        }
-    }
-    for (source, path) in [
-        (
-            "[TIP]\n====\nicon:heart[]\n====",
-            "/blocks/0/blocks/0/inlines/0",
-        ),
-        ("[sidebar]\nicon:heart[]", "/blocks/0/inlines/0"),
-        ("> icon:heart[]", "/blocks/0/blocks/0/inlines/0"),
-    ] {
-        let parsed = parse(source, &Options::default())?;
-        let value = asg::export_document_with_profile(parsed.document(), asg::Profile::Acdc)?;
-        assert_eq!(
-            value.pointer(&format!("{path}/target")),
-            Some(&json!("heart"))
-        );
     }
     Ok(())
 }

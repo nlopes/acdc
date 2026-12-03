@@ -1,7 +1,10 @@
-use acdc_parser::{
-    CompatibilityMode, Location, Options,
+//! Footnote repair after extension edits: removed definitions, forward
+//! references, nested notes and failures that leave the document unchanged.
+
+use crate::{
+    Block, CompatibilityMode, Document, Footnote, InlineNode, Location, Options, Paragraph, Plain,
+    RebuildError,
     ast::{BlockKind, DocumentRef, FootnoteDefinitionRef, InlineKind},
-    edit::{Block, Document, Footnote, InlineNode, Paragraph, Plain, RebuildError},
     parse,
 };
 
@@ -24,9 +27,10 @@ fn plain(text: &str) -> InlineNode<'_> {
 
 fn document(inlines: Vec<InlineNode<'_>>) -> Document<'_> {
     let paragraph = Paragraph::new(inlines, Location::default());
-    let mut document = Document::default();
-    *document.blocks_mut() = vec![Block::Paragraph(paragraph)];
-    document
+    Document {
+        blocks: vec![Block::Paragraph(paragraph)],
+        ..Document::default()
+    }
 }
 
 fn catalog(document: &Document<'_>) -> Vec<(Option<String>, u32)> {
@@ -45,8 +49,8 @@ fn removing_defining_blocks_promotes_surviving_references_and_drops_unused_catal
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut edited = Document::from(parsed.document());
-    edited.blocks_mut().remove(0);
-    edited.rebuild()?;
+    edited.blocks.remove(0);
+    edited.repair_catalogs()?;
     assert_eq!(
         catalog(&edited),
         [(Some("keep".to_owned()), 1), (Some("new".to_owned()), 2)]
@@ -78,7 +82,7 @@ fn removing_defining_blocks_promotes_surviving_references_and_drops_unused_catal
         .ok_or("retained definition")?;
     assert_eq!(definition.location().start().line(), 1);
     let before = serde_json::to_value(DocumentRef::from(&edited))?;
-    edited.rebuild()?;
+    edited.repair_catalogs()?;
     assert_eq!(serde_json::to_value(DocumentRef::from(&edited))?, before);
     Ok(())
 }
@@ -99,7 +103,7 @@ fn forward_references_empty_definitions_and_duplicate_bodies_use_one_selected_bo
             9,
         ),
     ]);
-    edited.rebuild()?;
+    edited.repair_catalogs()?;
     assert_eq!(catalog(&edited), [(Some("later".to_owned()), 1)]);
     let json = serde_json::to_value(DocumentRef::from(&edited))?;
     assert_eq!(
@@ -135,7 +139,7 @@ fn nested_definitions_are_numbered_before_their_parent_and_references_do_not_rep
         ),
         note(Some("inner"), None, 7),
     ]);
-    edited.rebuild()?;
+    edited.repair_catalogs()?;
     assert_eq!(
         catalog(&edited),
         [(Some("inner".to_owned()), 1), (Some("outer".to_owned()), 2)]
@@ -157,7 +161,10 @@ fn missing_and_cyclic_definitions_leave_the_document_unchanged(
         note(Some("missing"), body, 7),
     ]);
     let before = serde_json::to_value(DocumentRef::from(&edited))?;
-    let error = edited.rebuild().err().ok_or("expected binding error")?;
+    let error = edited
+        .repair_catalogs()
+        .err()
+        .ok_or("expected binding error")?;
     if cycle {
         assert!(matches!(
             error,
@@ -181,13 +188,13 @@ fn anonymous_forward_references_bind_unique_old_numbers_but_reject_ambiguous_num
         note(None, None, 41),
         note(None, Some(vec![plain("body")]), 41),
     ]);
-    edited.rebuild()?;
+    edited.repair_catalogs()?;
     assert_eq!(catalog(&edited), [(None, 1)]);
     let mut edited = document(vec![
         note(None, Some(vec![plain("first")]), 0),
         note(None, Some(vec![plain("second")]), 0),
     ]);
-    edited.rebuild()?;
+    edited.repair_catalogs()?;
     assert_eq!(catalog(&edited), [(None, 1), (None, 2)]);
     let mut edited = document(vec![
         note(None, Some(vec![plain("first")]), 0),
@@ -196,7 +203,7 @@ fn anonymous_forward_references_bind_unique_old_numbers_but_reject_ambiguous_num
     ]);
     let before = serde_json::to_value(DocumentRef::from(&edited))?;
     assert!(matches!(
-        edited.rebuild(),
+        edited.repair_catalogs(),
         Err(RebuildError::AmbiguousFootnoteDefinition { .. })
     ));
     assert_eq!(serde_json::to_value(DocumentRef::from(&edited))?, before);
@@ -211,8 +218,8 @@ fn retained_catalog_bodies_support_references_without_a_defining_occurrence() ->
     )?;
     let expected = parsed.document().footnotes().next().ok_or("definition")?;
     let mut edited = Document::from(parsed.document());
-    edited.blocks_mut().remove(0);
-    edited.rebuild()?;
+    edited.blocks.remove(0);
+    edited.repair_catalogs()?;
     assert_eq!(catalog(&edited), [(Some("kept".to_owned()), 1)]);
     let definition = DocumentRef::from(&edited)
         .footnotes()
@@ -233,7 +240,7 @@ fn selected_content_and_derived_copies_are_not_registered_twice(
     )?;
     assert_eq!(parsed.document().footnotes().count(), 3);
     let mut edited = Document::from(parsed.document());
-    edited.rebuild()?;
+    edited.repair_catalogs()?;
     assert_eq!(DocumentRef::from(&edited).footnotes().count(), 3);
     assert_eq!(
         DocumentRef::from(&edited)
@@ -243,7 +250,7 @@ fn selected_content_and_derived_copies_are_not_registered_twice(
         [1, 2, 3]
     );
     let before = serde_json::to_value(DocumentRef::from(&edited))?;
-    edited.rebuild()?;
+    edited.repair_catalogs()?;
     assert_eq!(serde_json::to_value(DocumentRef::from(&edited))?, before);
     Ok(())
 }
@@ -257,7 +264,7 @@ fn moved_blocks_refresh_toc_number_bindings_without_counting_copied_titles(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut edited = Document::from(parsed.document());
-    let blocks = edited.blocks_mut();
+    let blocks = &mut edited.blocks;
     blocks.insert(
         0,
         Block::Paragraph(Paragraph::new(
@@ -265,7 +272,7 @@ fn moved_blocks_refresh_toc_number_bindings_without_counting_copied_titles(
             Location::default(),
         )),
     );
-    edited.rebuild()?;
+    edited.repair_catalogs()?;
     assert_eq!(
         catalog(&edited),
         [
@@ -308,10 +315,10 @@ fn included_definition_provenance_survives_promotion_in_an_asciidoc_cell(
         &main,
         "[cols=a,options=noheader]\n|===\n|\ninclude::note.adoc[lines=2,indent=0]\n\nfootnote:included[] footnote:cell[Cell.]\n|===\n",
     )?;
-    let parsed = acdc_parser::parse_file(
+    let parsed = crate::parse_file(
         &main,
         &Options::builder()
-            .with_safe_mode(acdc_parser::SafeMode::Unsafe)
+            .with_safe_mode(crate::SafeMode::Unsafe)
             .with_compatibility_mode(mode)
             .build()?,
     )?;
@@ -320,25 +327,25 @@ fn included_definition_provenance_survives_promotion_in_an_asciidoc_cell(
         .document()
         .descendants()
         .find_map(|node| {
-            if let acdc_parser::ast::StructuralRef::TableCell(cell) = node {
+            if let crate::ast::StructuralRef::TableCell(cell) = node {
                 Some(cell)
             } else {
                 None
             }
         })
         .ok_or("cell")?;
-    let mut cell = acdc_parser::edit::TableCell::from(cell);
+    let mut cell = crate::edit::TableCell::from(cell);
     cell.blocks_mut().remove(0);
-    *edited.blocks_mut() = vec![Block::DelimitedTable(acdc_parser::edit::Table::new(
-        vec![acdc_parser::edit::TableRow::new(vec![cell])],
+    edited.blocks = vec![Block::DelimitedTable(crate::edit::Table::new(
+        vec![crate::edit::TableRow::new(vec![cell])],
         Location::default(),
     ))];
-    edited.rebuild()?;
+    edited.repair_catalogs()?;
     assert!(DocumentRef::from(&edited).footnotes().next().is_none());
     let cell = DocumentRef::from(&edited)
         .descendants()
         .find_map(|node| {
-            if let acdc_parser::ast::StructuralRef::TableCell(cell) = node {
+            if let crate::ast::StructuralRef::TableCell(cell) = node {
                 Some(cell)
             } else {
                 None
@@ -364,7 +371,7 @@ fn included_definition_provenance_survives_promotion_in_an_asciidoc_cell(
 fn an_edited_authored_body_overrides_the_retained_catalog_body() -> Result<(), Error> {
     let parsed = parse("Text footnote:key[catalog].\n", &Options::default())?;
     let mut edited = Document::from(parsed.document());
-    let Some(Block::Paragraph(paragraph)) = edited.blocks_mut().first_mut() else {
+    let Some(Block::Paragraph(paragraph)) = edited.blocks.first_mut() else {
         return Err("paragraph".into());
     };
     for inline in paragraph.content_mut().inlines_mut() {
@@ -372,7 +379,7 @@ fn an_edited_authored_body_overrides_the_retained_catalog_body() -> Result<(), E
             note.replace_content(vec![plain("authored")]);
         }
     }
-    edited.rebuild()?;
+    edited.repair_catalogs()?;
     let definition = DocumentRef::from(&edited)
         .footnotes()
         .next()
@@ -396,17 +403,17 @@ fn an_edited_authored_body_overrides_the_retained_catalog_body() -> Result<(), E
 #[case("title_macro_registration.adoc")]
 #[case("subs_profile_replacement_order.adoc")]
 #[case("compatibility_quote_content.adoc")]
-fn rebuilding_source_trees_keeps_selected_note_membership(
+fn repairing_source_trees_keeps_selected_note_membership(
     #[case] fixture: &str,
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures/tests")
         .join(fixture);
-    let parsed = acdc_parser::parse_file(
+    let parsed = crate::parse_file(
         path,
         &Options::builder()
-            .with_safe_mode(acdc_parser::SafeMode::Unsafe)
+            .with_safe_mode(crate::SafeMode::Unsafe)
             .with_compatibility_mode(mode)
             .build()?,
     )?;
@@ -422,7 +429,7 @@ fn rebuilding_source_trees_keeps_selected_note_membership(
         })
         .collect();
     let mut edited = Document::from(parsed.document());
-    edited.rebuild()?;
+    edited.repair_catalogs()?;
     let mut repaired: Vec<_> = DocumentRef::from(&edited)
         .footnotes()
         .map(|note| {

@@ -5,8 +5,8 @@ use acdc_converters_core::{
     visitor::InlineVisitor,
 };
 use acdc_parser::{
-    FormatKind, FormattingForm, Location, Options, Substitution,
-    edit::{CalloutMarker, Document, Formatted, InlineNode, Plain, Raw, Verbatim},
+    DocumentAttributes, FormatKind, FormattingForm, Location, Options, Substitution,
+    edit::{CalloutMarker, Formatted, InlineNode, Plain, Raw, Verbatim},
     parse_inline,
 };
 
@@ -16,7 +16,7 @@ type TestError = Box<dyn std::error::Error>;
 
 #[test]
 fn leaf_inputs_can_be_dropped_before_the_visitor() -> Result<(), TestError> {
-    let document = Document::default();
+    let attributes = DocumentAttributes::default();
     for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
         let converter = Rc::new(Converter::new_with_variant(
             ConverterOptions::default(),
@@ -31,8 +31,7 @@ fn leaf_inputs_can_be_dropped_before_the_visitor() -> Result<(), TestError> {
             RenderOptions::default(),
             Diagnostics::new(&source, &mut warnings),
         );
-        let mut traversal =
-            TraversalContext::new(acdc_parser::ast::DocumentRef::from(&document).attributes());
+        let mut traversal = TraversalContext::new(&attributes);
         let options = RenderOptions::default();
         {
             let text = String::from("temporary <text>");
@@ -170,7 +169,7 @@ fn retained_pass_skips_absent_and_empty_text_but_propagates_write_errors() -> Re
 
 #[test]
 fn span_warning_order_and_inline_state_survive_a_write_error() -> Result<(), TestError> {
-    let document = Document::default();
+    let attributes = DocumentAttributes::default();
     for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
         let converter = Rc::new(Converter::new_with_variant(
             ConverterOptions::default(),
@@ -185,8 +184,7 @@ fn span_warning_order_and_inline_state_survive_a_write_error() -> Result<(), Tes
             RenderOptions::default(),
             Diagnostics::new(&source, &mut warnings),
         );
-        let mut traversal =
-            TraversalContext::new(acdc_parser::ast::DocumentRef::from(&document).attributes());
+        let mut traversal = TraversalContext::new(&attributes);
         {
             let role = String::from("big \t small big");
             let node = InlineNode::Formatted({
@@ -223,7 +221,7 @@ fn span_warning_order_and_inline_state_survive_a_write_error() -> Result<(), Tes
 
 #[test]
 fn rich_inline_sequences_restore_context_after_write_errors() -> Result<(), TestError> {
-    let document = Document::default();
+    let attributes = DocumentAttributes::default();
     for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
         let converter = Rc::new(Converter::new_with_variant(
             ConverterOptions::default(),
@@ -238,8 +236,7 @@ fn rich_inline_sequences_restore_context_after_write_errors() -> Result<(), Test
             RenderOptions::default(),
             Diagnostics::new(&source, &mut warnings),
         );
-        let mut traversal =
-            TraversalContext::new(acdc_parser::ast::DocumentRef::from(&document).attributes());
+        let mut traversal = TraversalContext::new(&attributes);
         let boundaries = acdc_converters_core::substitutions::TextBoundaries::NONE;
         visitor.text_boundaries = boundaries;
         {
@@ -265,7 +262,7 @@ fn rich_inline_sequences_restore_context_after_write_errors() -> Result<(), Test
 
 #[test]
 fn typed_content_can_be_dropped_before_the_visitor_in_each_render_mode() -> Result<(), TestError> {
-    let document = Document::default();
+    let attributes = DocumentAttributes::default();
     for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
         for (basic, toc) in [(false, false), (true, false), (false, true)] {
             let converter = Rc::new(Converter::new_with_variant(
@@ -285,8 +282,7 @@ fn typed_content_can_be_dropped_before_the_visitor_in_each_render_mode() -> Resu
                 },
                 Diagnostics::new(&source, &mut warnings),
             );
-            let mut traversal =
-                TraversalContext::new(acdc_parser::ast::DocumentRef::from(&document).attributes());
+            let mut traversal = TraversalContext::new(&attributes);
             let boundaries = visitor.text_boundaries;
             {
                 let source = String::from(
@@ -348,7 +344,7 @@ fn typed_content_can_be_dropped_before_the_visitor_in_each_render_mode() -> Resu
 fn resolved_symbols_keep_html_encoding_without_reinterpreting_source() -> Result<(), TestError> {
     use acdc_parser::{SymbolKind, edit::Symbol};
 
-    let document = Document::default();
+    let attributes = DocumentAttributes::default();
     for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
         let converter = Rc::new(Converter::new_with_variant(
             ConverterOptions::default(),
@@ -363,8 +359,7 @@ fn resolved_symbols_keep_html_encoding_without_reinterpreting_source() -> Result
             RenderOptions::default(),
             Diagnostics::new(&source, &mut warnings),
         );
-        let mut traversal =
-            TraversalContext::new(acdc_parser::ast::DocumentRef::from(&document).attributes());
+        let mut traversal = TraversalContext::new(&attributes);
         let options = RenderOptions::default();
         let mut expected_output = String::new();
         for (kind, expected) in [

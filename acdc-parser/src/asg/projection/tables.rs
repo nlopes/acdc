@@ -7,9 +7,7 @@ use crate::{
     TablePresentation, TableRow, TableStripes,
 };
 
-use super::{
-    Error, Export, Node, Profile, attributes, diagnostics, metadata, node, pointer, unsupported,
-};
+use super::{Error, Export, Node, attributes, diagnostics, metadata, node, pointer, unsupported};
 
 impl<'a, 'doc> Export<'a, 'doc> {
     pub(super) fn table(
@@ -18,7 +16,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         path: &str,
     ) -> Result<Node, Error> {
         let table = &block.body;
-        if self.profile == Profile::Upstream {
+        if self.profile.is_upstream() {
             return Err(unsupported(
                 &pointer(path, "inner"),
                 "tables need the named acdc profile",

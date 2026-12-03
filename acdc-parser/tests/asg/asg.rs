@@ -1,9 +1,7 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    CompatibilityMode, Location, Options, OptionsBuilder, asg,
-    ast::ContentRef,
-    edit::{Block, Content, Document, Header, Paragraph},
+    CompatibilityMode, Location, Options, OptionsBuilder, asg, ast::ContentRef, edit::Content,
     parse,
 };
 use serde_json::{Value, json};
@@ -19,22 +17,6 @@ fn modes() -> Result<[Options<'static>; 2], Error> {
             .with_compatibility_mode(CompatibilityMode::Draft)
             .build()?,
     ])
-}
-
-#[test]
-fn asg_preserves_present_empty_header_titles() -> Result<(), Error> {
-    let parsed = parse("Text.", &Options::default())?;
-    let mut document = Document::default();
-    document.set_location(Location::from(parsed.document().location()));
-    document.set_header(Some(
-        Header::new(Location::from(
-            acdc_parser::ast::DocumentRef::from(&document).location(),
-        ))
-        .with_title(Content::default()),
-    ));
-    let value = asg::export_document((&document).into())?;
-    assert_eq!(value.pointer("/header/title"), Some(&json!([])));
-    Ok(())
 }
 
 #[test]
@@ -138,30 +120,6 @@ fn asg_does_not_run_pending_passthrough_operations() {
 }
 
 #[test]
-fn asg_omits_unknown_optional_locations_and_rejects_partial_ones() -> Result<(), Error> {
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
-        Vec::new(),
-        Location::default(),
-    )));
-    let value = asg::export_document((&document).into())?;
-    assert!(value.get("location").is_none());
-    assert!(value.pointer("/blocks/0/location").is_none());
-    let blocks = document.blocks_mut();
-    let Block::Paragraph(paragraph) = blocks.first_mut().ok_or("missing paragraph")? else {
-        return Err("wrong block".into());
-    };
-    let mut location =
-        acdc_parser::Location::from(acdc_parser::ast::ParagraphRef::from(&*paragraph).location());
-    location.start.line = 1;
-    paragraph.set_location(location);
-    assert!(
-        matches!(asg::export_document((&document).into()), Err(asg::Error::InvalidLocation { path, .. }) if path == "/blocks/0/location/1")
-    );
-    Ok(())
-}
-
-#[test]
 fn asg_preserves_endpoint_include_chains_and_unicode_columns() -> Result<(), Error> {
     let mut source = Location::default();
     source.start.line = 2;
@@ -256,42 +214,4 @@ fn asg_exports_use_the_audited_schema_pin() -> Result<(), Error> {
     );
     assert_eq!(schema.get("$id"), Some(&json!(asg::SCHEMA_ID)));
     Ok(())
-}
-
-#[test]
-fn asg_distinguishes_absent_and_present_empty_section_titles() -> Result<(), Error> {
-    for (title, present) in [(None, false), (Some(Content::default()), true)] {
-        let mut document = Document::default();
-        let mut section =
-            acdc_parser::edit::Section::new(Content::default(), 1, Vec::new(), Location::default());
-        section.set_title(title);
-        document.blocks_mut().push(Block::Section(section));
-        let result = asg::export_document((&document).into());
-        if present {
-            assert_eq!(result?.pointer("/blocks/0/title"), Some(&json!([])));
-        } else {
-            assert!(
-                matches!(result, Err(asg::Error::Unsupported { path, .. }) if path == "/blocks/0/title")
-            );
-        }
-    }
-    Ok(())
-}
-
-#[test]
-fn asg_rejects_verbatim_without_a_literal_block_mapping() {
-    let nodes = [acdc_parser::edit::InlineNode::Verbatim(
-        acdc_parser::edit::Verbatim::new("  literal\ntext  ", Location::default()),
-    )];
-    assert!(
-        matches!(asg::export_inlines(ContentRef::from(&Content::new(nodes.to_vec()))), Err(asg::Error::Unsupported { path, .. }) if path == "/0")
-    );
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
-        nodes.to_vec(),
-        Location::default(),
-    )));
-    assert!(
-        matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported { path, .. }) if path == "/blocks/0/inlines/0")
-    );
 }

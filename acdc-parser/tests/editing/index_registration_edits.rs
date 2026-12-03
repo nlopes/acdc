@@ -2,8 +2,8 @@
 
 use acdc_parser::{
     CompatibilityMode, Location, Options, SafeMode,
-    ast::{ContentRef, DocumentRef, IndexTermRef, IndexTermRelationshipRef, InlineKind},
-    edit::{Document, IndexTerm, IndexTermKind, IndexTermRelationship, InlineNode, Plain},
+    ast::{BlockRef, ContentRef, DocumentRef, IndexTermRef, IndexTermRelationshipRef, InlineKind},
+    edit::{Block, IndexTerm, IndexTermKind, IndexTermRelationship, InlineNode, Paragraph, Plain},
     parse, parse_file,
 };
 
@@ -160,49 +160,6 @@ fn no_op_and_restored_edits_keep_owned_equality_and_native_json_elision() -> Res
 }
 
 #[test]
-fn collection_follows_tree_membership_without_visiting_reference_or_footnote_copies()
--> Result<(), Error> {
-    for mode in MODES {
-        let parsed = parse(
-            "= Document ((Header))\n:label: Registered\n\n[#paragraph]\n.Title ((Caption))\nBody ((Body {label})) footnote:[((Note))].\n",
-            &Options::builder().with_compatibility_mode(mode).build()?,
-        )?;
-        assert_eq!(
-            labels(parsed.document())?,
-            ["Header", "Caption", "Body Registered", "Note"]
-        );
-        let mut document = Document::from(parsed.document());
-        let mut blocks: Vec<_> = std::mem::take(document.blocks_mut());
-        let body = blocks.pop().ok_or("paragraph")?;
-        document.blocks_mut().clear();
-        assert_eq!(labels(DocumentRef::from(&document))?, ["Header"]);
-        assert!(
-            DocumentRef::from(&document)
-                .references()
-                .contains("paragraph")
-        );
-        assert_eq!(DocumentRef::from(&document).footnotes().count(), 1);
-        *document.blocks_mut() = vec![body.clone(), body];
-        document.set_attributes(
-            Options::with_attributes([("label", "Wrong")])?.into_document_attributes(),
-        );
-        assert_eq!(
-            labels(DocumentRef::from(&document))?,
-            [
-                "Header",
-                "Caption",
-                "Body Registered",
-                "Note",
-                "Caption",
-                "Body Registered",
-                "Note"
-            ]
-        );
-    }
-    Ok(())
-}
-
-#[test]
 fn selected_repeated_includes_and_asciidoc_cells_keep_separate_occurrences() -> Result<(), Error> {
     for mode in MODES {
         let directory = tempfile::tempdir()?;
@@ -222,12 +179,8 @@ fn selected_repeated_includes_and_asciidoc_cells_keep_separate_occurrences() -> 
                 .with_compatibility_mode(mode)
                 .build()?,
         )?;
-        let mut document = Document::from(parsed.document());
-        document.set_attributes(
-            Options::with_attributes([("label", "Wrong")])?.into_document_attributes(),
-        );
         assert_eq!(
-            labels(DocumentRef::from(&document))?,
+            labels(parsed.document())?,
             ["Header", "Included First", "Included Second", "Cell Second"]
         );
     }
@@ -245,14 +198,21 @@ fn an_index_term_kept_only_in_a_catalog_is_not_an_authored_occurrence() -> Resul
         Location::default(),
     );
     outer.replace_kind(IndexTermKind::Flow(nodes("Displayed").into()));
-    let mut document = Document::default();
-    *document.blocks_mut() = vec![acdc_parser::edit::Block::Paragraph(
-        acdc_parser::edit::Paragraph::new(
-            vec![InlineNode::IndexTerm(Box::new(outer))],
-            Location::default(),
-        ),
-    )];
-    let occurrences = terms(DocumentRef::from(&document));
+    let block = Block::Paragraph(Paragraph::new(
+        vec![InlineNode::IndexTerm(Box::new(outer))],
+        Location::default(),
+    ));
+    let occurrences: Vec<_> = BlockRef::from(&block)
+        .content_occurrences()
+        .flat_map(|field| field.content().inlines())
+        .filter_map(|node| {
+            if let InlineKind::IndexTerm(term) = node.kind() {
+                Some(term)
+            } else {
+                None
+            }
+        })
+        .collect();
     assert_eq!(occurrences.len(), 1);
     let outer = occurrences.first().ok_or("outer")?;
     assert_eq!(text(outer.term())?, "Displayed");

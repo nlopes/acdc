@@ -1,6 +1,6 @@
 use acdc_converters_core::Options;
 use acdc_converters_html::{Converter, HtmlVariant, MATHJAX_LOADER_URL, RenderOptions};
-use acdc_parser::{CompatibilityMode, Options as ParserOptions, edit::Document, parse};
+use acdc_parser::{CompatibilityMode, Options as ParserOptions, parse};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use sha2::{Digest, Sha256};
 
@@ -31,7 +31,6 @@ fn equation_numbering_selects_safe_configuration_and_matching_csp(
             .with_compatibility_mode(mode)
             .build()?,
     )?;
-    let before = Document::from(parsed.document());
     let converter = Converter::new_with_variant(
         Options::default(),
         ParserOptions::builder().with_compatibility_mode(mode),
@@ -44,7 +43,6 @@ fn equation_numbering_selects_safe_configuration_and_matching_csp(
             ..RenderOptions::default()
         },
     )?;
-    assert_eq!(Document::from(parsed.document()), before);
     assert!(output.contains(r"\(x + 1\)"));
     assert!(output.contains(r"\[x = 2\]"));
     assert!(!output.contains("alert('bad')"));

@@ -76,16 +76,9 @@ pub(super) fn repair_document(
     document: &mut crate::Document<'_>,
     index: Option<&super::query::TargetIndex>,
 ) -> Result<Vec<Warning>, Error> {
-    let mut repaired = document
-        .with_repaired_footnotes()
+    document
+        .repair_catalogs()
         .map_err(|error| failure(document, error))?;
-    let candidate = repaired.as_mut().unwrap_or(document);
-    candidate
-        .rebuild_extension_references()
-        .map_err(|error| failure(candidate, error))?;
-    if let Some(repaired) = repaired {
-        document.commit_repair(repaired);
-    }
 
     if let Some(index) = index {
         index.repair_section_references(document);

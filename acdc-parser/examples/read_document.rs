@@ -1,9 +1,8 @@
-//! Read nested elements and their attributes, then prepare an independent edit.
+//! Read nested elements and their attributes.
 
 use acdc_parser::{
     Options,
-    ast::{BlockKind, DocumentRef, InlineKind, StructuralRef},
-    edit::Document,
+    ast::{BlockKind, InlineKind, StructuralRef},
     parse,
 };
 
@@ -42,12 +41,5 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             field.content().inlines().count()
         );
     }
-
-    let mut edited = Document::from(document);
-    edited.blocks_mut().reverse();
-    println!(
-        "Prepared copy: {} top-level blocks",
-        DocumentRef::from(&edited).blocks().count()
-    );
     Ok(())
 }

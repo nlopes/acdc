@@ -1,10 +1,5 @@
 use super::Content;
-use std::{
-    borrow::Cow,
-    collections::{HashMap, VecDeque},
-    fmt::Display,
-    sync::Arc,
-};
+use std::{borrow::Cow, collections::HashMap, fmt::Display, sync::Arc};
 
 use bumpalo::Bump;
 use serde::ser::{Serialize, SerializeMap, Serializer};
@@ -467,9 +462,7 @@ impl<'a> Section<'a> {
 
     /// Include or exclude this section from automatic numbering.
     ///
-    /// [`Section::new`] disables numbering. Call
-    /// [`Document::rebuild`](super::Document::rebuild) after changing this policy on a
-    /// section in a document.
+    /// [`Section::new`] disables numbering.
     #[must_use]
     pub fn with_numbering(mut self, enabled: bool) -> Self {
         self.set_numbering(enabled);
@@ -477,9 +470,6 @@ impl<'a> Section<'a> {
     }
 
     /// Replace numbering policy and clear the assigned number.
-    ///
-    /// Call [`Document::rebuild`](super::Document::rebuild) to assign numbers and refresh
-    /// reference and table-of-contents numbers after editing the tree.
     pub fn set_numbering(&mut self, enabled: bool) {
         self.numbering = if enabled {
             SectionNumbering::explicitly_enabled()
@@ -582,76 +572,6 @@ impl NumberingState {
             }
         }
         Some(SectionNumber::new(number))
-    }
-}
-
-/// Reassign numbers after AST mutation, matching existing TOC entries by section ID.
-///
-/// Entries with the empty ID, such as those of sections without an ID, are
-/// matched by section occurrence or heading location instead.
-pub(crate) fn renumber_sections<'a>(
-    blocks: &mut [Block<'a>],
-    toc_entries: &mut [TocEntry<'a>],
-    references: &mut HashMap<Cow<'a, str>, ReferenceTarget<'a>>,
-    is_book: bool,
-) {
-    let mut state = NumberingState::default();
-    let mut toc_numbers: HashMap<String, VecDeque<Option<SectionNumber>>> =
-        HashMap::with_capacity(toc_entries.len());
-    // Occurrence and heading location of each section recorded with the empty ID.
-    let mut unnamed_numbers: Vec<(Option<SectionOccurrence>, Location, Option<SectionNumber>)> =
-        Vec::new();
-    let mut record_number =
-        |section: &mut Section<'a>, numbers: SectionNumbers, name, record_toc: bool| {
-            section.numbering.number.clone_from(&numbers.shown);
-            update_section_reference(section, name, &numbers, references);
-            if !record_toc {
-                return;
-            }
-            match section.effective_id() {
-                Some(id) if !id.is_empty() => toc_numbers
-                    .entry(id.into_owned())
-                    .or_default()
-                    .push_back(numbers.shown),
-                Some(_) | None => unnamed_numbers.push((
-                    section.occurrence.clone(),
-                    section.heading_location.clone(),
-                    numbers.shown,
-                )),
-            }
-        };
-    renumber_blocks(blocks, &mut state, is_book, false, true, &mut record_number);
-    for entry in toc_entries {
-        let number = if entry.id.is_empty() {
-            unnamed_numbers
-                .iter()
-                .position(|(occurrence, heading, _)| {
-                    entry.records_heading(occurrence.as_ref(), heading)
-                })
-                .and_then(|index| unnamed_numbers.remove(index).2)
-        } else {
-            toc_numbers
-                .get_mut(&*entry.id)
-                .and_then(VecDeque::pop_front)
-                .unwrap_or_default()
-        };
-        entry.set_number(number);
-    }
-    let aliases: Vec<_> = references
-        .iter()
-        .filter_map(|(id, reference)| {
-            if *id == reference.target {
-                return None;
-            }
-            references
-                .get(&*reference.target)
-                .map(|canonical| (id.clone(), canonical.section.clone()))
-        })
-        .collect();
-    for (id, section) in aliases {
-        if let Some(reference) = references.get_mut(&*id) {
-            reference.section = section;
-        }
     }
 }
 
@@ -1226,114 +1146,9 @@ impl Serialize for Section<'_> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Anchor, Document, Options, Plain, parse};
+    use crate::{Anchor, Options, Plain, parse};
 
     use super::*;
-
-    #[test]
-    fn nested_section_references_follow_ast_edits_without_a_toc()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let parsed = parse(
-            include_str!("../../fixtures/tests/xref_nested_sections.adoc"),
-            &Options::default(),
-        )?;
-        let mut document = Document {
-            attributes: parsed.document_storage().attributes.clone(),
-            blocks: parsed.document_storage().blocks.clone(),
-            references: parsed.document_storage().references.clone(),
-            ..Document::default()
-        };
-        let outer = document
-            .blocks
-            .iter_mut()
-            .find_map(|block| {
-                if let Block::Section(section) = block {
-                    (section.id() == "outer").then_some(section)
-                } else {
-                    None
-                }
-            })
-            .ok_or("missing outer section")?;
-        let table = outer
-            .content
-            .iter_mut()
-            .find_map(|block| {
-                if let Block::DelimitedTable(crate::model::Table(delimited)) = block {
-                    Some(&mut delimited.body)
-                } else {
-                    None
-                }
-            })
-            .ok_or("missing table")?;
-        let cell = table
-            .rows
-            .first_mut()
-            .and_then(|row| row.columns.first_mut())
-            .ok_or("missing cell")?;
-        let inner = cell
-            .content
-            .iter()
-            .position(|block| matches!(block, Block::Section(section) if section.id() == "inner"))
-            .ok_or("missing inner section")?;
-        let second = cell
-            .content
-            .iter()
-            .position(|block| matches!(block, Block::Section(section) if section.id() == "second"))
-            .ok_or("missing second section")?;
-        cell.content.swap(inner, second);
-
-        // Fixtures cannot exercise AST edits or the nonserialized reference catalog.
-        document.renumber_sections();
-        assert_eq!(document.toc_entries, []);
-        for (id, name, number) in [
-            ("outer", "chapter", "1"),
-            ("inner", "section", "2"),
-            ("deep", "section", "2.1"),
-            ("second", "section", "1"),
-            ("sibling", "section", "1"),
-            ("after", "chapter", "2"),
-        ] {
-            let reference = document.references.get(id).ok_or("missing reference")?;
-            assert_eq!(reference.section_category(), Some(name), "{id}");
-            assert_eq!(reference.section_number(), Some(number), "{id}");
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn nested_duplicate_references_keep_the_first_target_when_renumbered()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let parsed = parse(
-            include_str!("../../fixtures/tests/xref_nested_duplicate_ids.adoc"),
-            &Options::default(),
-        )?;
-        let mut document = Document {
-            attributes: parsed.document_storage().attributes.clone(),
-            blocks: parsed.document_storage().blocks.clone(),
-            toc_entries: parsed.document_storage().toc_entries.clone(),
-            references: parsed.document_storage().references.clone(),
-            ..Document::default()
-        };
-        document.renumber_sections();
-        for (id, reference) in &document.references {
-            let original = parsed
-                .document_storage()
-                .references
-                .get(id)
-                .ok_or("missing reference")?;
-            assert_eq!(
-                reference.section_category(),
-                original.section_category(),
-                "{id}"
-            );
-            assert_eq!(
-                reference.section_number(),
-                original.section_number(),
-                "{id}"
-            );
-        }
-        Ok(())
-    }
 
     #[test]
     fn test_id_from_title() {
@@ -1545,67 +1360,5 @@ mod tests {
             Section::generate_id(&arena, &metadata, inlines),
             SafeId::Explicit("from_id")
         );
-    }
-
-    // SC-618
-    /// Renumbering after reordering sections without IDs keeps each TOC entry's
-    /// number with its own section. Renumbering doesn't reorder TOC entries.
-    #[test]
-    fn renumbering_reordered_id_less_sections_keeps_toc_numbers_with_their_sections()
-    -> Result<(), Box<dyn std::error::Error>> {
-        fn titles_and_numbers(document: &Document<'_>) -> Vec<(String, Option<String>)> {
-            crate::ast::DocumentRef::from(document)
-                .toc_entries()
-                .map(|entry| {
-                    let title = entry
-                        .title()
-                        .map(|title| {
-                            title
-                                .inlines()
-                                .filter_map(|inline| {
-                                    if let crate::ast::InlineKind::Plain(plain) = inline.kind() {
-                                        Some(plain.text())
-                                    } else {
-                                        None
-                                    }
-                                })
-                                .collect::<String>()
-                        })
-                        .unwrap_or_default();
-                    (title, entry.number().map(str::to_owned))
-                })
-                .collect()
-        }
-
-        for mode in [
-            crate::CompatibilityMode::Asciidoctor,
-            crate::CompatibilityMode::Draft,
-        ] {
-            let parsed = parse(
-                "= Doc\n:sectnums:\n:sectids!:\n\n== A\n\n== B\n",
-                &Options::builder().with_compatibility_mode(mode).build()?,
-            )?;
-            let mut document = Document::from(parsed.document());
-            assert_eq!(
-                titles_and_numbers(&document),
-                [
-                    ("A".to_owned(), Some("1".to_owned())),
-                    ("B".to_owned(), Some("2".to_owned())),
-                ],
-                "{mode:?}"
-            );
-
-            document.blocks.reverse();
-            document.renumber_sections();
-            assert_eq!(
-                titles_and_numbers(&document),
-                [
-                    ("A".to_owned(), Some("2".to_owned())),
-                    ("B".to_owned(), Some("1".to_owned())),
-                ],
-                "{mode:?}: each TOC entry must take its own section's new number"
-            );
-        }
-        Ok(())
     }
 }

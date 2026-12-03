@@ -1,7 +1,7 @@
-//! ASG export rejects malformed catalogs that the public edit API can no longer build.
+//! ASG export rejects malformed catalogs that no public API can build.
 //!
-//! `Document::rebuild` derives every catalog, so these states only arise from
-//! direct field writes. The exporter keeps validating them as a safety net.
+//! The parser and extension edits derive every catalog, so these states only arise
+//! from direct field writes. The exporter keeps validating them as a safety net.
 
 use std::borrow::Cow;
 
@@ -27,8 +27,8 @@ fn set_references<'a, K: Into<Cow<'a, str>>>(
 mod footnotes {
     use super::set_footnotes;
     use crate::{
-        Location, asg,
-        edit::{Block, Document, Footnote, FootnoteDefinition, InlineNode, Paragraph, Plain},
+        Document, Location, asg,
+        edit::{Block, Footnote, FootnoteDefinition, InlineNode, Paragraph, Plain},
     };
     use serde_json::json;
 
@@ -40,7 +40,7 @@ mod footnotes {
     ) -> Document<'static> {
         let mut document = Document::default();
         set_footnotes(&mut document, notes);
-        document.blocks_mut().push(Block::Paragraph(Paragraph::new(
+        document.blocks.push(Block::Paragraph(Paragraph::new(
             occurrences
                 .into_iter()
                 .map(InlineNode::Footnote)
@@ -141,10 +141,8 @@ mod footnotes {
 mod icons {
     use super::set_footnotes;
     use crate::{
-        AttributeValue, Location, Options, asg,
-        edit::{
-            Block, Document, Footnote, FootnoteDefinition, Icon, InlineNode, Paragraph, Source,
-        },
+        AttributeValue, Document, Location, Options, asg,
+        edit::{Block, Footnote, FootnoteDefinition, Icon, InlineNode, Paragraph, Source},
         parse,
     };
     use serde_json::Value;
@@ -168,7 +166,7 @@ mod icons {
                 Location::default(),
             )],
         );
-        document.blocks_mut().push(Block::Paragraph(Paragraph::new(
+        document.blocks.push(Block::Paragraph(Paragraph::new(
             vec![InlineNode::Footnote(Footnote::reference(
                 1,
                 Location::default(),
@@ -189,10 +187,10 @@ mod icons {
 mod integration {
     use super::{set_footnotes, set_references};
     use crate::{
-        Location, Options, asg,
+        Document, Location, Options, asg,
         edit::{
-            Anchor, Block, Content, Document, Footnote, FootnoteDefinition, IndexTerm,
-            IndexTermKind, InlineNode, Paragraph, Plain, ReferenceTarget,
+            Anchor, Block, Content, Footnote, FootnoteDefinition, IndexTerm, IndexTermKind,
+            InlineNode, Paragraph, Plain, ReferenceTarget,
         },
         parse,
     };
@@ -214,7 +212,7 @@ mod integration {
 
     fn document(content: Vec<InlineNode<'static>>) -> Document<'static> {
         let mut document = Document::default();
-        document.blocks_mut().push(Block::Paragraph(Paragraph::new(
+        document.blocks.push(Block::Paragraph(Paragraph::new(
             content,
             Location::default(),
         )));
@@ -314,7 +312,7 @@ mod integration {
                 .with_reftext(Some(Content::new(vec![note(9, Some("missing"))]))),
         ];
         let mut value = Document::default();
-        value.blocks_mut().push(Block::Paragraph(paragraph));
+        value.blocks.push(Block::Paragraph(paragraph));
         let result = export(&value);
         assert!(
             matches!(&result, Err(asg::Error::Unsupported{path,..}) if path == "/footnotes"),
@@ -327,10 +325,10 @@ mod integration {
 mod reference_graph {
     use super::set_references;
     use crate::{
-        Location, Options, asg,
+        Document, Location, Options, asg,
         edit::{
-            Anchor, Block, Content, DescriptionList, DescriptionListItem, Document, InlineNode,
-            Plain, ReferenceTarget,
+            Anchor, Block, Content, DescriptionList, DescriptionListItem, InlineNode, Plain,
+            ReferenceTarget,
         },
         parse,
     };
@@ -399,7 +397,7 @@ mod reference_graph {
         ];
         let mut document = Document::default();
         document
-            .blocks_mut()
+            .blocks
             .push(Block::DescriptionList(DescriptionList::new(
                 vec![DescriptionListItem::new(vec![term], Location::default())],
                 Location::default(),

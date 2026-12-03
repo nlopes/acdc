@@ -17,7 +17,6 @@ struct RebuiltReferences<'a> {
     occurrences: Occurrences,
     automatic: Vec<Cow<'a, str>>,
     needs_document_top: bool,
-    preserve_numbers: bool,
 }
 
 impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
@@ -77,9 +76,7 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
                 section.heading_location.clone(),
             );
             entry.occurrence = Some(occurrence);
-            if self.preserve_numbers {
-                section.preserve_toc_number(&mut entry);
-            }
+            section.preserve_toc_number(&mut entry);
             self.toc.push(entry);
         }
         Ok(())
@@ -217,35 +214,41 @@ fn document_reference<'a>(document: &Document<'a>) -> Result<ReferenceTarget<'a>
 }
 
 impl Document<'_> {
-    /// Rebuild reference and TOC membership from the current prepared tree and
-    /// reassign section numbers. The first occurrence of an ID owns its target.
+    /// Repair the catalogs an extension edit can leave stale: footnotes first,
+    /// so anchors in a restored definition body stay registered, then references
+    /// and the table of contents. Errors leave the document unchanged.
+    pub(crate) fn repair_catalogs(&mut self) -> Result<(), RebuildError> {
+        let mut repaired = self.with_repaired_footnotes()?;
+        repaired
+            .as_mut()
+            .unwrap_or(self)
+            .rebuild_extension_references()?;
+        if let Some(repaired) = repaired {
+            self.commit_repair(repaired);
+        }
+        Ok(())
+    }
+
+    /// Rebuild reference and TOC membership from the current prepared tree,
+    /// keeping surviving section numbers. The first occurrence of an ID owns its
+    /// target.
     ///
-    /// Assigned generated IDs are retained. New sections need an explicit ID;
-    /// this operation does not generate source text, parse labels, or retarget
-    /// cross-reference uses. Headings parsed while `sectids` was unset keep
-    /// having no ID and no target; their TOC entries have an empty ID. Existing
-    /// aliases follow surviving canonical targets. Document `reftext` retains
-    /// its prepared declaration snapshot.
+    /// Assigned generated IDs are retained; this does not generate source text,
+    /// parse labels, or retarget cross-reference uses. Headings parsed while
+    /// `sectids` was unset keep having no ID and no target; their TOC entries have
+    /// an empty ID. Existing aliases follow surviving canonical targets. Document
+    /// `reftext` retains its prepared declaration snapshot.
     ///
     /// Returns an error without changing the document if a section that needs an ID
     /// has no assigned or explicit ID, or a document reference label lacks prepared
     /// attribute context.
-    pub(crate) fn rebuild_references_and_toc(&mut self) -> Result<(), RebuildError> {
-        self.rebuild_membership(true)
-    }
-
     pub(crate) fn rebuild_extension_references(&mut self) -> Result<(), RebuildError> {
-        self.rebuild_membership(false)
-    }
-
-    fn rebuild_membership(&mut self, renumber: bool) -> Result<(), RebuildError> {
         let mut rebuilt = RebuiltReferences {
             entries: HashMap::new(),
             toc: Vec::new(),
             occurrences: Occurrences::default(),
             automatic: Vec::new(),
             needs_document_top: false,
-            preserve_numbers: !renumber,
         };
         if let Some(header) = &self.header {
             reference_walk::header(&mut rebuilt, header)?;
@@ -299,7 +302,7 @@ impl Document<'_> {
             true,
         )
         .unwrap_or_else(|never| match never {});
-        if !renumber {
+        {
             let previous: HashMap<_, _> = self
                 .references
                 .values()
@@ -315,9 +318,6 @@ impl Document<'_> {
         }
         self.references = rebuilt.entries;
         self.toc_entries = rebuilt.toc;
-        if renumber {
-            self.renumber_sections();
-        }
         Ok(())
     }
 }

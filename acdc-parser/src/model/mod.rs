@@ -8,8 +8,6 @@ use serde::{
     ser::{SerializeMap, Serializer},
 };
 
-use crate::RebuildError;
-
 mod admonition;
 mod anchor;
 pub(crate) use anchor::{
@@ -75,15 +73,14 @@ pub(crate) use title::TitleSlot;
 pub use token_assignment::TokenAssignment;
 pub(crate) use token_assignment::{is_token_separator, split_tokens, sub_text};
 
-/// An editable `AsciiDoc` document tree.
+/// The owned tree behind a [`crate::ParseResult`].
 ///
 /// Footnote definitions, table of contents entries, references, numbering,
-/// captions and author attributes are derived from the tree. Edits do not
-/// update them; call [`Self::rebuild`] after editing.
-/// Reparse source to recompute declaration-order attribute snapshots.
+/// captions and author attributes are derived while parsing. Extension edits
+/// repair footnotes and references with [`Self::rebuild_footnotes`] and
+/// [`Self::rebuild_extension_references`], keeping assigned numbers.
 #[derive(Default, Debug, PartialEq)]
-#[non_exhaustive]
-pub struct Document<'a> {
+pub(crate) struct Document<'a> {
     pub(crate) has_inline_macros: bool,
     pub(crate) generated_displays: crate::extensions::DisplayState<'a>,
     pub(crate) header: Option<Header<'a>>,
@@ -108,182 +105,14 @@ pub struct Document<'a> {
     pub(crate) location: Location,
 }
 
-impl<'a> Document<'a> {
-    /// The document header, if any.
-    #[must_use]
-    pub fn header(&self) -> Option<&Header<'a>> {
-        self.header.as_ref()
-    }
-
-    /// Document attributes at the end of the header.
-    #[must_use]
-    pub fn attributes(&self) -> &DocumentAttributes<'a> {
-        &self.attributes
-    }
-
-    /// Registered footnote bodies, in number order.
-    #[must_use]
-    pub fn footnotes(&self) -> &[FootnoteDefinition<'a>] {
-        &self.footnotes
-    }
-
-    /// Table of contents entries, in document order.
-    #[must_use]
-    pub fn toc_entries(&self) -> &[TocEntry<'a>] {
-        &self.toc_entries
-    }
-
-    /// Cross-reference targets and their IDs, in no particular order.
-    ///
-    /// An alias yields its canonical target under the alias. The empty ID
-    /// addresses the document top.
-    pub fn references(&self) -> impl ExactSizeIterator<Item = (&str, &ReferenceTarget<'a>)> {
-        self.references
-            .iter()
-            .map(|(id, reference)| (id.as_ref(), reference))
-    }
-
-    /// The cross-reference target registered for `id`, if any.
-    #[must_use]
-    pub fn reference(&self, id: &str) -> Option<&ReferenceTarget<'a>> {
-        self.references.get(id)
-    }
-
-    /// The source span.
-    #[must_use]
-    pub fn location(&self) -> &Location {
-        &self.location
-    }
-
-    /// Replace the header without updating author-derived document attributes.
-    pub fn set_header(&mut self, header: Option<Header<'a>>) {
-        self.header = header;
-    }
-
-    /// Remove and return the header without updating derived attributes.
-    #[must_use]
-    pub fn take_header(&mut self) -> Option<Header<'a>> {
-        self.header.take()
-    }
-
-    /// Replace the end-of-header snapshot without reinterpreting stored content.
-    pub fn set_attributes(&mut self, attributes: DocumentAttributes<'a>) {
-        self.attributes = attributes;
-    }
-
-    /// Remove the end-of-header snapshot, leaving empty document attributes.
-    #[must_use]
-    pub fn take_attributes(&mut self) -> DocumentAttributes<'a> {
-        std::mem::take(&mut self.attributes)
-    }
-
-    /// Top-level blocks in document order.
-    #[must_use]
-    pub fn blocks(&self) -> &[Block<'a>] {
-        &self.blocks
-    }
-
-    /// Edit top-level blocks in place. Call [`Self::rebuild`] afterward.
-    pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
-        &mut self.blocks
-    }
-
-    /// Replace the document span without relocating its children or catalogs.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
-    }
-
-    /// Rebuild everything derived from the tree after an edit: footnote numbers and
-    /// definitions, references and table of contents entries, section numbers,
-    /// caption numbers and author attributes.
-    ///
-    /// The rebuild works from prepared content and never reinterprets source.
-    /// It keeps assigned IDs, so a new section needs an explicit ID. A block without
-    /// a caption, such as one built with a constructor, stays unnumbered; a converter
-    /// numbers it with its own fallback after [`Self::highest_caption_number`].
-    /// Footnote references may still use a definition whose occurrence was removed,
-    /// and anonymous references bind by their previous number. Document `reftext`
-    /// keeps its prepared declaration snapshot. Caller defaults, locked inputs and
-    /// document assignments for author attributes are kept. Unreferenced footnote
-    /// definitions and removed targets are dropped.
-    ///
-    /// Rebuilding an unedited document leaves its reads unchanged.
-    ///
-    /// ```
-    /// use acdc_parser::{Options, edit::Document, parse};
-    ///
-    /// let parsed = parse("[#one]\n== One\n\n[#two]\n== Two\n", &Options::default())?;
-    /// let mut document = Document::from(parsed.document());
-    /// document.blocks_mut().remove(0);
-    /// assert!(document.reference("one").is_some());
-    /// document.rebuild()?;
-    /// assert!(document.reference("one").is_none());
-    /// assert_eq!(document.toc_entries().len(), 1);
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`RebuildError`] if the rebuild would have to guess: a missing,
-    /// ambiguous or cyclic footnote definition, a section without an ID, a document
-    /// `reftext` without a prepared label, or a numbered caption whose category no
-    /// longer fits its block. The document is then unchanged.
-    pub fn rebuild(&mut self) -> Result<(), RebuildError> {
-        let mut repaired = self.with_repaired_footnotes()?;
-        let document = repaired.as_mut().unwrap_or(self);
-        // Validate captions before reference repair writes anything; the later
-        // repairs do not change caption context.
-        document.validate_caption_context()?;
-        document.rebuild_references_and_toc()?;
-        document.refresh_captions();
-        document.rebuild_author_attributes();
-        if let Some(repaired) = repaired {
-            self.commit_repair(repaired);
-        }
-        Ok(())
-    }
-
-    /// Reassign section numbers from the current section tree, and give existing
-    /// targets, TOC entries and automatic cross-reference signifiers the new numbers.
-    pub(crate) fn renumber_sections(&mut self) {
-        let is_book = matches!(
-            self.attributes.get("doctype"),
-            Some(value) if value.as_str() == Some("book")
-        );
-        section::renumber_sections(
-            &mut self.blocks,
-            &mut self.toc_entries,
-            &mut self.references,
-            is_book,
-        );
-        let section_names = self
-            .references
-            .iter()
-            .filter_map(|(target, reference)| {
-                Some((target.clone(), reference.section.as_ref()?.name))
-            })
-            .collect::<HashMap<_, _>>();
-        crate::grammar::walk_document_inline_nodes_mut(self, &mut |inline| {
-            if let InlineNode::CrossReference(xref) = inline {
-                xref.refresh_signifier(section_names.get(&*xref.target).copied());
-            }
-        });
-    }
-
-    /// Reassign every automatic caption ordinal, numbering a block's content before
-    /// the block itself as asciidoctor does. A block whose caption is `None` stays
-    /// unnumbered.
-    pub(crate) fn renumber_captions(&mut self) {
-        caption::renumber_captions(&mut self.blocks);
-    }
-
+impl Document<'_> {
     /// The highest caption ordinal assigned to any block of `kind`, or 0 when none carries one.
     ///
     /// A converter that renders a title the parser never numbered — one on a caller-built
     /// block, or added after parsing — should start its own counter here, so its numbers
     /// cannot collide with the parser's.
     #[must_use]
-    pub fn highest_caption_number(&self, kind: CaptionKind) -> u32 {
+    pub(crate) fn highest_caption_number(&self, kind: CaptionKind) -> u32 {
         caption::highest_caption_number(&self.blocks, kind)
     }
 }

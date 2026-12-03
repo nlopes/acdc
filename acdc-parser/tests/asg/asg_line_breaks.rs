@@ -1,12 +1,6 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    CompatibilityMode, Location, Options, asg,
-    edit::{
-        Block, Content, Document, InlineImage, InlineNode, LineBreak, Paragraph, Plain, Source,
-    },
-    parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, parse, parse_file};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -55,37 +49,6 @@ fn semantic_breaks_keep_wrapping_literal_text_and_nested_locations() -> Result<(
         assert_eq!(serde_json::to_value(parsed.document())?, before);
         assert!(
             matches!(asg::export_document(parsed.document()), Err(asg::Error::Unsupported{path,..}) if path == "/blocks/0/inlines/1")
-        );
-    }
-    Ok(())
-}
-
-#[test]
-fn prepared_content_attributes_keep_breaks_without_markup_or_fake_locations() -> Result<(), Error> {
-    let nodes = vec![
-        InlineNode::Plain(Plain::new("Left", Location::default())),
-        InlineNode::LineBreak(LineBreak::new(Location::default())),
-        InlineNode::Plain(Plain::new("Right", Location::default())),
-    ];
-    let mut image = InlineImage::new(Source::name("bird.svg"), Location::default());
-    image.set_alt(Some(Content::new(nodes.clone())));
-    image.set_tooltip(Some(Content::new(nodes.clone())));
-    let paragraph = Paragraph::new(
-        vec![InlineNode::Image(Box::new(image))],
-        Location::default(),
-    )
-    .with_title(Content::new(nodes));
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::Paragraph(paragraph));
-    let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-    for path in [
-        "/blocks/0/title/1",
-        "/blocks/0/inlines/0/alt/1",
-        "/blocks/0/inlines/0/tooltip/1",
-    ] {
-        assert_eq!(
-            value.pointer(path),
-            Some(&json!({"name":"break","type":"inline"}))
         );
     }
     Ok(())

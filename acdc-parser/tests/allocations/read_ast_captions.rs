@@ -2,8 +2,8 @@ use std::{hint::black_box, num::NonZeroU32, ptr};
 
 use acdc_parser::{
     CaptionKind, CompatibilityMode, Options,
-    ast::{CaptionRef, DocumentRef, ReferenceTargetRef},
-    edit::{Block, Caption, Content, Document, ReferenceTarget},
+    ast::{CaptionRef, ReferenceTargetRef},
+    edit::{Caption, Content, ReferenceTarget},
     parse,
 };
 use stats_alloc::Region;
@@ -30,83 +30,31 @@ fn highest_caption_numbers_use_stored_tree_values_without_allocating(
         SOURCE,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
+    let empty = parse(
+        "",
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let before = serde_json::to_value(parsed.document())?;
+    let region = Region::new(ALLOCATOR);
+    let handle = parsed.document();
+    let numbers = black_box([
+        handle.highest_caption_number(CaptionKind::Example),
+        handle.highest_caption_number(CaptionKind::Table),
+        handle.highest_caption_number(CaptionKind::Figure),
+        handle.highest_caption_number(CaptionKind::Listing),
+    ]);
+    let stats = region.change();
+    assert_eq!(numbers, [1, 1, 1, 1]);
+    assert_eq!(stats.allocations, 0);
+    assert_eq!(stats.reallocations, 0);
+    assert_eq!(serde_json::to_value(parsed.document())?, before);
     for kind in [
         CaptionKind::Example,
         CaptionKind::Table,
         CaptionKind::Figure,
         CaptionKind::Listing,
     ] {
-        assert_eq!(parsed.document().highest_caption_number(kind), 1);
-        assert_eq!(
-            DocumentRef::from(&Document::default()).highest_caption_number(kind),
-            0
-        );
-    }
-    // The figure's registered caption stays numbered 1 while the loop edits the
-    // tree, so the counts below come from the tree.
-    let mut document = Document::from(parsed.document());
-
-    for (caption, expected_figure, expected_example) in [
-        (None, 0, 1),
-        (Some(Caption::Unnumbered), 0, 1),
-        (Some(Caption::Custom("Custom".into())), 0, 1),
-        (
-            Some(Caption::Numbered {
-                kind: CaptionKind::Figure,
-                label: "".into(),
-                number: None,
-            }),
-            0,
-            1,
-        ),
-        (
-            Some(Caption::Numbered {
-                kind: CaptionKind::Figure,
-                label: "".into(),
-                number: NonZeroU32::new(41),
-            }),
-            41,
-            1,
-        ),
-        (
-            Some(Caption::Numbered {
-                kind: CaptionKind::Example,
-                label: "Other category".into(),
-                number: NonZeroU32::new(17),
-            }),
-            0,
-            17,
-        ),
-    ] {
-        let blocks = document.blocks_mut();
-        let image = blocks
-            .iter_mut()
-            .find_map(|block| {
-                if let Block::Image(image) = block {
-                    Some(image)
-                } else {
-                    None
-                }
-            })
-            .ok_or("image")?;
-        image.set_title(None);
-        let mut metadata = image.take_metadata();
-        metadata.caption = caption;
-        image.set_metadata(metadata)?;
-        let before = serde_json::to_value(&document)?;
-        let region = Region::new(ALLOCATOR);
-        let handle = DocumentRef::from(&document);
-        let numbers = black_box([
-            handle.highest_caption_number(CaptionKind::Figure),
-            handle.highest_caption_number(CaptionKind::Example),
-            handle.highest_caption_number(CaptionKind::Table),
-            handle.highest_caption_number(CaptionKind::Listing),
-        ]);
-        let stats = region.change();
-        assert_eq!(numbers, [expected_figure, expected_example, 1, 1]);
-        assert_eq!(stats.allocations, 0);
-        assert_eq!(stats.reallocations, 0);
-        assert_eq!(serde_json::to_value(&document)?, before);
+        assert_eq!(empty.document().highest_caption_number(kind), 0);
     }
     Ok(())
 }
@@ -162,38 +110,6 @@ fn constructed_caption_states_do_not_gain_content_or_ordinals() -> Result<(), Er
     Ok(())
 }
 
-fn caption_reads_keep_registered_snapshots_until_the_rebuild() -> Result<(), Error> {
-    let parsed = parse(SOURCE, &Options::default())?;
-    let mut document = Document::from(parsed.document());
-    let blocks = document.blocks_mut();
-    let image = blocks
-        .iter_mut()
-        .find_map(|block| {
-            if let Block::Image(image) = block {
-                Some(image)
-            } else {
-                None
-            }
-        })
-        .ok_or("image")?;
-    let mut metadata = image.take_metadata();
-    metadata.caption = Some(Caption::Custom("Changed tree".into()));
-    image.set_metadata(metadata)?;
-    assert!(
-        matches!(DocumentRef::from(&document).references().get("figure").ok_or("figure")?.caption(), Some(CaptionRef::Numbered { number: Some(number), .. }) if number.get() == 1)
-    );
-    document.rebuild()?;
-    assert_eq!(
-        DocumentRef::from(&document)
-            .references()
-            .get("figure")
-            .ok_or("figure")?
-            .caption(),
-        Some(CaptionRef::Custom("Changed tree"))
-    );
-    Ok(())
-}
-
 fn caption_reads_are_shared_and_allocate_nothing() -> Result<(), Error> {
     fn shared<T: Copy + Send + Sync>() {}
     shared::<CaptionRef<'_>>();
@@ -226,7 +142,7 @@ fn caption_reads_are_shared_and_allocate_nothing() -> Result<(), Error> {
 
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     trials! {
-        tests: [constructed_caption_states_do_not_gain_content_or_ordinals, caption_reads_keep_registered_snapshots_until_the_rebuild, caption_reads_are_shared_and_allocate_nothing],
+        tests: [constructed_caption_states_do_not_gain_content_or_ordinals, caption_reads_are_shared_and_allocate_nothing],
         modes: [highest_caption_numbers_use_stored_tree_values_without_allocating],
     }
 }

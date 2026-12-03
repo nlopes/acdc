@@ -4,7 +4,7 @@ use acdc_parser::{
     ast::{
         AttributeValueRef, AuthorRef, BlockKind, ContentRef, DocumentRef, HeaderRef, InlineKind,
     },
-    edit::{Author, Content, Document, Header},
+    edit::{Author, Content, Header},
     parse, parse_file,
 };
 
@@ -257,8 +257,8 @@ fn constructed_headers_keep_optional_content_and_shared_authors() -> Result<(), 
         let authors = header.authors();
         scope.spawn(move || assert_eq!(authors.count(), 1));
     });
-    let document = Document::default();
-    let document = DocumentRef::from(&document);
+    let empty = parse("", &Options::default())?;
+    let document = empty.document();
     assert!(document.header().is_none());
     let attributes = document.attributes();
     shared(attributes);

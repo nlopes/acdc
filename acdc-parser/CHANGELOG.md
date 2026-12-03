@@ -53,7 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Subtitle`, `Attribution`, `CiteTitle` and `Vec<InlineNode>` fields. Optional
   content is `Option<Content>`, so absent stays distinct from empty. The `Role`
   and `AttributeName` aliases are removed.
-- Owned text is `Cow<str>`, so an edited document can hold text built after
+- Owned text is `Cow<str>`, so an owned node can hold text built after
   parsing, such as `format!` output. Constructors and setters take
   `impl Into<Cow<str>>`. Optional text has `replace_*` and `take_*` pairs,
   such as `replace_role()` and `take_role()`. Build a name source with
@@ -82,26 +82,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Header::new(location).with_title(..)`. `Author` derives its initials from
   the names and derives them again when a name changes. Set the delimiter spans
   with `set_open_delimiter_location()` and `set_close_delimiter_location()`.
-- `Document::rebuild()` replaces `renumber_sections()` and
-  `renumber_captions()`. Footnote definitions, references and TOC entries are
-  read-only: read them with `footnotes()`, `toc_entries()`, `references()` and
-  `reference(id)`. A section you build needs an explicit ID. A block without a
-  caption stays unnumbered, as before.
+- Documents are read-only. You can no longer build a `Document` or edit a
+  parsed one, and `renumber_sections()` and `renumber_captions()` are removed.
+  To change a document after parsing, register a tree processor: its
+  `DocumentEditor` checks each edit and repairs footnotes and references.
+  Otherwise, edit the source and parse it again. Read footnote definitions,
+  references and TOC entries with `DocumentRef::footnotes()`, `toc_entries()`,
+  `references()` and `reference(id)`.
 
 ### Added
 
 - The `asg` feature adds checked ASG export through `asg::export_document()`
   and `asg::export_inlines()`. `Profile::Acdc` extends the pinned upstream
   profile under `urn:acdc:asg:1`. Select it with the `_with_profile` variants.
-  Unsupported content returns a typed error.
+  Unsupported content returns a typed error. `Profile::Tck` is the subset the
+  AsciiDoc TCK compares: like the upstream profile, but it leaves out captions
+  the parser generated instead of rejecting them.
 - New reads include `ParseResult::conditionals()`,
   `DocumentRef::header_location()` and
   `DocumentAttributesRef::compatibility_mode()`.
-- After editing a document, `Document::rebuild()` updates everything derived
-  from the tree in one call: footnote definitions, references, the TOC,
-  section and caption numbers, and author attributes. If it would have to
-  guess, such as for a footnote without a definition, it returns a
-  `RebuildError` and leaves the document unchanged.
 - `OptionsBuilder::with_force_local_file_xrefs()` resolves file-qualified
   anchors locally in combined documents.
 - The caller attribute `max-attribute-value-size` caps document-defined

@@ -1,6 +1,6 @@
 use acdc_converters_core::{Converter as _, Diagnostics, Options, WarningSource};
 use acdc_converters_manpage::Converter;
-use acdc_parser::{CompatibilityMode, Options as ParserOptions, edit::Document, parse};
+use acdc_parser::{CompatibilityMode, Options as ParserOptions, parse};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -31,7 +31,6 @@ fn date_uses_the_resolved_header_snapshot(
             .with_compatibility_mode(mode)
             .build()?,
     )?;
-    let before = Document::from(parsed.document());
     let converter = Converter::new(
         Options::builder().embedded(embedded).build(),
         ParserOptions::builder().with_compatibility_mode(mode),
@@ -48,7 +47,6 @@ fn date_uses_the_resolved_header_snapshot(
     )?;
     let output = String::from_utf8(output)?;
     assert!(warnings.is_empty(), "{warnings:?}");
-    assert_eq!(Document::from(parsed.document()), before);
     assert!(output.contains(".SH \"SYNOPSIS\""));
     if embedded {
         assert!(!output.contains(".TH "));

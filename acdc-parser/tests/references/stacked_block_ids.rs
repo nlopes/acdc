@@ -1,7 +1,6 @@
 use acdc_parser::{
-    CompatibilityMode, Location, Options, WarningKind,
-    ast::{AnchorRef, BlockRef, ContentRef, DocumentRef, InlineKind, ReferenceTargetRef},
-    edit::{Anchor, Block, BlockMetadata, Document, Paragraph},
+    CompatibilityMode, Options, WarningKind,
+    ast::{AnchorRef, ContentRef, InlineKind, ReferenceTargetRef},
     parse,
 };
 
@@ -79,84 +78,6 @@ fn the_last_source_id_selects_the_registered_block(
         );
         assert!(value.pointer("/blocks/0/id_location").is_some());
         assert_eq!(serde_json::to_value(document)?, before);
-    }
-    let mut prepared = Document::from(document);
-    prepared.rebuild()?;
-    let repaired = DocumentRef::from(&prepared);
-    assert!(repaired.references().contains("second"));
-    assert!(!repaired.references().contains("first"));
-    assert_eq!(
-        label_text(
-            repaired
-                .references()
-                .get("second")
-                .and_then(ReferenceTargetRef::xreflabel)
-                .ok_or("repaired label")?
-        ),
-        "Selected"
-    );
-    assert_eq!(
-        repaired
-            .blocks()
-            .next()
-            .and_then(BlockRef::primary_anchor)
-            .map(AnchorRef::id),
-        Some("second")
-    );
-    Ok(())
-}
-
-#[test]
-fn prepared_ids_select_one_registration_without_inventing_source_spans() -> Result<(), Error> {
-    for explicit in [None, Some("selected")] {
-        let mut metadata = BlockMetadata::default();
-        metadata.anchors = vec![
-            Anchor::new("first", Location::default()),
-            Anchor::new("second", Location::default()),
-        ];
-        metadata.id = explicit.map(|id| Anchor::new(id, Location::default()));
-        let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-        *paragraph.metadata_mut() = metadata;
-        let mut document = Document::default();
-        document.blocks_mut().push(Block::Paragraph(paragraph));
-        let selected = explicit.unwrap_or("second");
-        let before = serde_json::to_value(DocumentRef::from(&document))?;
-        assert_eq!(
-            DocumentRef::from(&document)
-                .blocks()
-                .next()
-                .and_then(BlockRef::primary_anchor)
-                .map(AnchorRef::id),
-            Some(selected)
-        );
-        assert!(DocumentRef::from(&document).references().is_empty());
-        assert_eq!(serde_json::to_value(DocumentRef::from(&document))?, before);
-        document.rebuild()?;
-        let read = DocumentRef::from(&document);
-        for id in ["first", "second", "selected"] {
-            assert_eq!(read.references().contains(id), id == selected);
-        }
-        #[cfg(feature = "asg")]
-        {
-            let value = acdc_parser::asg::export_document_with_profile(
-                read,
-                acdc_parser::asg::Profile::Acdc,
-            )?;
-            assert_eq!(
-                value
-                    .pointer("/blocks/0/id")
-                    .and_then(serde_json::Value::as_str),
-                Some(selected)
-            );
-            assert!(value.pointer("/blocks/0/id_location").is_none());
-            for anchor in value
-                .pointer("/blocks/0/anchors")
-                .and_then(serde_json::Value::as_array)
-                .ok_or("declarations")?
-            {
-                assert!(anchor.get("location").is_none());
-            }
-        }
     }
     Ok(())
 }

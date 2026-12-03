@@ -105,9 +105,9 @@ fn check_mode(mode: CompatibilityMode) -> Result<(), Error> {
         SOURCE,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let document = acdc_parser::edit::Document::from(parsed.document());
+    let copied_references = std::collections::HashMap::from(parsed.document().references());
     let outer = CrossReference::new("labelled", Location::default());
-    let outer_reference = document.reference("labelled").ok_or("labelled")?;
+    let outer_reference = copied_references.get("labelled").ok_or("labelled")?;
     for target in [
         "plain",
         "chapter",
@@ -143,7 +143,7 @@ fn check_mode(mode: CompatibilityMode) -> Result<(), Error> {
                 let mut xref = CrossReference::new(target, Location::default());
                 xref.set_xrefstyle(style);
                 xref.set_target_is_local(local);
-                let reference = document.reference(target);
+                let reference = copied_references.get(target);
                 let owner = resolve_xref(reference, &xref, &owner_guard);
                 let typed = resolve_reference(
                     parsed.document().references().get(target),

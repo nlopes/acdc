@@ -20,12 +20,6 @@ pub(crate) enum Error {
     #[cfg(feature = "tck")]
     #[error("unsupported TCK type `{0}`; expected `block` or `inline`")]
     UnsupportedType(String),
-    #[cfg(feature = "tck")]
-    #[error(transparent)]
-    TckMetadata(#[from] acdc_parser::edit::ReservedAttribute),
-    #[cfg(feature = "tck")]
-    #[error(transparent)]
-    TckRebuild(#[from] acdc_parser::edit::RebuildError),
     #[error("ASG output requires a build with the `asg` feature")]
     UnavailableFormat,
 }
@@ -150,10 +144,6 @@ fn diagnostic(error: &Error) -> Value {
         Error::Asg(_) => "asg",
         #[cfg(feature = "tck")]
         Error::UnsupportedType(_) => "unsupported-type",
-        #[cfg(feature = "tck")]
-        Error::TckMetadata(_) => "invalid-tck-metadata",
-        #[cfg(feature = "tck")]
-        Error::TckRebuild(_) => "tck-rebuild",
         Error::UnavailableFormat => "unavailable-format",
     };
     json!({"severity":"error","kind":kind,"message":error.to_string()})

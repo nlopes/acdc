@@ -385,11 +385,10 @@ mod tests {
     }
 }
 
-/// [`Document::rebuild`](crate::edit::Document::rebuild) cannot repair a derived
-/// catalog without guessing. The document is unchanged.
+/// Catalog repair after an extension edit cannot proceed without guessing. The
+/// document is unchanged.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
-#[non_exhaustive]
-pub enum RebuildError {
+pub(crate) enum RebuildError {
     /// A footnote reference has no definition in the tree or the retained catalog.
     #[error("footnote {id:?} (number {number}) has no retained definition")]
     MissingFootnoteDefinition {
@@ -445,15 +444,6 @@ pub enum RebuildError {
     #[error("document reftext has no prepared label; reparse its source")]
     MissingDocumentReftext {
         /// The document's span.
-        location: Box<Location>,
-    },
-    /// A block's stored numbered caption names a category that no longer fits the
-    /// block, such as a figure caption on a listing.
-    #[error(
-        "caption category no longer fits this block; supply a resolved caption or reparse its source"
-    )]
-    IncompatibleCaption {
-        /// The block's span.
         location: Box<Location>,
     },
 }

@@ -37,7 +37,7 @@ pub(super) fn occurrence(note: &Footnote<'_>, path: &str) -> Result<Map<String, 
 }
 
 pub(super) fn definitions(document: &Document<'_>, profile: Profile) -> Result<Vec<Value>, Error> {
-    if profile == Profile::Upstream {
+    if profile.is_upstream() {
         if let Some(note) = document.footnotes.first() {
             return Err(unsupported(
                 "/footnotes/0",

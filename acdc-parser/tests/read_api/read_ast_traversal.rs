@@ -2,8 +2,8 @@ use std::ops::ControlFlow;
 
 use acdc_parser::{
     CompatibilityMode, Location, Options, SafeMode,
-    ast::{BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, StructuralRef},
-    edit::{Block, Document, Open, Paragraph, Table, TableRow},
+    ast::{BlockKind, BlockRef, ContentRef, InlineKind, StructuralRef},
+    edit::{Block, Open, Paragraph, Table, TableRow},
     parse, parse_file,
 };
 
@@ -242,8 +242,8 @@ fn structural_leaves_have_no_children(
 
 #[test]
 fn empty_structures_still_keep_rows_and_early_breaks_can_resume() -> Result<(), Error> {
-    let document = Document::default();
-    assert!(DocumentRef::from(&document).descendants().next().is_none());
+    let empty = parse("", &Options::default())?;
+    assert!(empty.document().descendants().next().is_none());
     let table = Table::new(vec![TableRow::new(Vec::new())], Location::default())
         .with_header(Some(TableRow::new(Vec::new())))
         .with_footer(Some(TableRow::new(Vec::new())));

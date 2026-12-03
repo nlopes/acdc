@@ -1183,9 +1183,12 @@ mod tests {
         for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
             let options = Options::builder().with_compatibility_mode(mode).build()?;
             let parsed = acdc_parser::parse("prefixindexterm2:[--]tail", &options)?;
-            let parsed_stored = acdc_parser::edit::Document::from(parsed.document());
-            let parsed_blocks = parsed_stored.blocks();
-            let Some(acdc_parser::edit::Block::Paragraph(paragraph)) = parsed_blocks.first() else {
+            let Some(acdc_parser::edit::Block::Paragraph(paragraph)) = parsed
+                .document()
+                .blocks()
+                .next()
+                .map(acdc_parser::edit::Block::from)
+            else {
                 return Err("expected paragraph".into());
             };
             let content: Vec<_> = paragraph.content().inlines().to_vec();

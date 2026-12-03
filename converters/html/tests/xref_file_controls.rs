@@ -1,6 +1,6 @@
 use acdc_converters_core::Options;
 use acdc_converters_html::{Converter, HtmlVariant, RenderOptions};
-use acdc_parser::{CompatibilityMode, Options as ParserOptions, edit::Document, parse, parse_file};
+use acdc_parser::{CompatibilityMode, Options as ParserOptions, parse, parse_file};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -42,7 +42,6 @@ fn file_controls_preserve_ast_targets_and_local_anchors(
             .with_compatibility_mode(mode)
             .build()?,
     )?;
-    let before = Document::from(parsed.document());
     let converter = Converter::new_with_variant(
         Options::default(),
         ParserOptions::builder().with_compatibility_mode(mode),
@@ -55,7 +54,6 @@ fn file_controls_preserve_ast_targets_and_local_anchors(
             ..RenderOptions::default()
         },
     )?;
-    assert_eq!(Document::from(parsed.document()), before);
     for expected in [
         "href=\"#local\">Local label</a>".to_string(),
         "href=\"#local\">Local</a>".to_string(),
@@ -102,11 +100,9 @@ fn file_controls_keep_included_references_local(
             .with_safe_mode(acdc_parser::SafeMode::Safe)
             .build()?,
     )?;
-    let before = Document::from(parsed.document());
     let converter =
         Converter::new_with_variant(Options::default(), ParserOptions::builder(), variant)?;
     let output = converter.convert_to_string(parsed.document(), &RenderOptions::default())?;
-    assert_eq!(Document::from(parsed.document()), before);
     assert!(output.contains("href=\"#target\">Before</a>"));
     assert!(output.contains("href=\"#target\">After</a>"));
     assert!(!output.contains("manual/part"));

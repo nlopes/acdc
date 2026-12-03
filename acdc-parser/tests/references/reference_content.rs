@@ -282,7 +282,7 @@ fn inline_entry_point_uses_the_same_parsed_label(
 #[test]
 fn reference_content_preserves_send_and_sync() {
     fn check<T: Send + Sync>() {}
-    check::<acdc_parser::edit::Document<'_>>();
+    check::<acdc_parser::ast::DocumentRef<'_>>();
 }
 
 #[rstest::rstest]

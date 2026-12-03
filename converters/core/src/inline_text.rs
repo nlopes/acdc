@@ -921,9 +921,8 @@ mod tests {
     }
 
     /// The inline nodes of the document's first body paragraph.
-    fn body_inlines<'a>(doc: &'a acdc_parser::edit::Document<'a>) -> Vec<InlineNode<'a>> {
-        acdc_parser::ast::DocumentRef::from(doc)
-            .blocks()
+    fn body_inlines(doc: acdc_parser::ast::DocumentRef<'_>) -> Vec<InlineNode<'_>> {
+        doc.blocks()
             .find_map(|block| {
                 if let acdc_parser::edit::Block::Paragraph(mut paragraph) =
                     acdc_parser::edit::Block::from(block)
@@ -940,7 +939,7 @@ mod tests {
     fn a_cross_reference_without_a_catalog_reads_as_its_target() -> Result<(), acdc_parser::Error> {
         // All an inter-document reference has is its target.
         let parsed = document("See <<titled>>.")?;
-        let doc = &acdc_parser::edit::Document::from(parsed.document());
+        let doc = parsed.document();
         assert_eq!(inlines_to_string(&body_inlines(doc)), "See titled.");
         Ok(())
     }
@@ -948,10 +947,10 @@ mod tests {
     #[test]
     fn a_cross_reference_reads_as_its_target_reference_text() -> Result<(), acdc_parser::Error> {
         let parsed = document("See <<titled>>, <<labelled>>, <<untitled>>, and <<missing>>.")?;
-        let doc = &acdc_parser::edit::Document::from(parsed.document());
+        let doc = parsed.document();
         assert_eq!(
             InlineTextTransform::default()
-                .references(acdc_parser::ast::DocumentRef::from(doc).references())
+                .references(doc.references())
                 .to_string(&body_inlines(doc)),
             "See A title, A label, [untitled], and [missing]."
         );
@@ -964,11 +963,11 @@ mod tests {
             "Named: <<Custom Label>>. Explicit: <<Custom Label,Chosen text>>. Title: <<Actual Title>>. ID: <<id>>.\n\n[#id,reftext=\"Custom Label\"]\n== Actual Title\n",
             &acdc_parser::Options::default(),
         )?;
-        let doc = &acdc_parser::edit::Document::from(parsed.document());
+        let doc = parsed.document();
 
         assert_eq!(
             InlineTextTransform::default()
-                .references(acdc_parser::ast::DocumentRef::from(doc).references())
+                .references(doc.references())
                 .to_string(&body_inlines(doc)),
             "Named: Custom Label. Explicit: Chosen text. Title: [Actual Title]. ID: Custom Label."
         );
@@ -978,10 +977,10 @@ mod tests {
     #[test]
     fn a_cross_reference_inside_reference_text_reads_as_its_id() -> Result<(), acdc_parser::Error> {
         let parsed = document("See <<recursive>>.")?;
-        let doc = &acdc_parser::edit::Document::from(parsed.document());
+        let doc = parsed.document();
         assert_eq!(
             InlineTextTransform::default()
-                .references(acdc_parser::ast::DocumentRef::from(doc).references())
+                .references(doc.references())
                 .to_string(&body_inlines(doc)),
             "See See [recursive] again."
         );
@@ -991,7 +990,7 @@ mod tests {
     #[test]
     fn a_link_reads_as_its_text_then_its_target() -> Result<(), acdc_parser::Error> {
         let parsed = document("See https://example.com[the site] and https://bare.example[].")?;
-        let doc = &acdc_parser::edit::Document::from(parsed.document());
+        let doc = parsed.document();
         assert_eq!(
             inlines_to_string(&body_inlines(doc)),
             "See the site and https://bare.example."
@@ -1002,7 +1001,7 @@ mod tests {
     #[test]
     fn a_menu_reads_as_its_target_then_its_items() -> Result<(), acdc_parser::Error> {
         let parsed = document("Choose menu:File[Open > Recent].")?;
-        let doc = &acdc_parser::edit::Document::from(parsed.document());
+        let doc = parsed.document();
         assert_eq!(
             inlines_to_string(&body_inlines(doc)),
             "Choose File > Open > Recent."
@@ -1013,7 +1012,7 @@ mod tests {
     #[test]
     fn character_references_decode_only_when_asked() -> Result<(), acdc_parser::Error> {
         let parsed = document("It{apos}s here.")?;
-        let doc = &acdc_parser::edit::Document::from(parsed.document());
+        let doc = parsed.document();
         let inlines = body_inlines(doc);
         assert_eq!(inlines_to_string(&inlines), "It&#39;s here.");
         assert_eq!(

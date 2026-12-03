@@ -1,7 +1,6 @@
 use acdc_parser::{
-    Location, Options,
-    ast::{BlockKind, BlockRef, DocumentRef, SectionRef, TocEntryRef},
-    edit::{Anchor, Block, BlockMetadata, Content, Document, Section},
+    Options,
+    ast::{BlockKind, BlockRef, SectionRef, TocEntryRef},
     parse,
 };
 
@@ -166,58 +165,5 @@ fn special_sections_follow_the_numbering_mode() -> Result<(), Error> {
     assert_eq!(number(normal), Some("1"));
     assert_eq!(number(numbered_preface), Some("2"));
     assert_eq!(number(numbered_child), Some("2.1"));
-    Ok(())
-}
-
-#[test]
-fn caller_created_sections_are_explicit_and_renumberable() -> Result<(), Error> {
-    let mut document = Document::default();
-    // A rebuild registers every section, so caller-built ones need explicit IDs.
-    let id = |id| BlockMetadata::default().with_id(Some(Anchor::new(id, Location::default())));
-    *document.blocks_mut() = vec![
-        Block::Section(
-            Section::new(Content::default(), 1, Vec::new(), Location::default())
-                .with_metadata(id("first")),
-        ),
-        Block::Section(
-            Section::new(Content::default(), 1, Vec::new(), Location::default())
-                .with_numbering(true)
-                .with_metadata(id("second")),
-        ),
-    ];
-
-    document.rebuild()?;
-    let first = section(
-        DocumentRef::from(&document)
-            .blocks()
-            .next()
-            .ok_or("expected first section")?,
-    )?;
-    let second = section(
-        DocumentRef::from(&document)
-            .blocks()
-            .nth(1)
-            .ok_or("expected second section")?,
-    )?;
-    assert_eq!(number(first), None);
-    assert_eq!(number(second), Some("1"));
-
-    let blocks = document.blocks_mut();
-    blocks.swap(0, 1);
-    document.rebuild()?;
-    let numbered = section(
-        DocumentRef::from(&document)
-            .blocks()
-            .next()
-            .ok_or("expected numbered section")?,
-    )?;
-    let unnumbered = section(
-        DocumentRef::from(&document)
-            .blocks()
-            .nth(1)
-            .ok_or("expected unnumbered section")?,
-    )?;
-    assert_eq!(number(numbered), Some("1"));
-    assert_eq!(number(unnumbered), None);
     Ok(())
 }

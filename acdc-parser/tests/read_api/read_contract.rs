@@ -4,9 +4,9 @@ use acdc_parser::{
     AttributeValue, CompatibilityMode, ElementAttributes, FormatKind, Options, ParseResult,
     TableFrame, TableGrid,
     ast::{
-        AttributeValueRef, BlockKind, BlockRef, FormattedRef, InlineImageRef, InlineKind, InlineRef,
+        AttributeValueRef, BlockKind, BlockRef, DocumentRef, FormattedRef, InlineImageRef,
+        InlineKind, InlineRef,
     },
-    edit::Document,
     parse,
 };
 
@@ -158,7 +158,7 @@ fn callers_can_share_immutable_document_reads() -> Result<(), Error> {
     fn assert_send<T: Send>() {}
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send::<ParseResult>();
-    assert_send_sync::<Document<'_>>();
+    assert_send_sync::<DocumentRef<'_>>();
 
     let parsed = parse("A paragraph.", &Options::default())?;
     let document = parsed.document();

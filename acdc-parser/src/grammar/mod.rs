@@ -8,6 +8,8 @@ pub(crate) mod attributes;
 mod brackets;
 mod character_references;
 mod document;
+#[cfg(test)]
+mod footnote_repair_tests;
 pub(crate) mod footnotes;
 pub(crate) mod helpers;
 mod inline_boundaries;

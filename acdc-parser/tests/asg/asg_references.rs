@@ -4,7 +4,11 @@
 use acdc_parser::{
     AttributeValue, CompatibilityMode, Location, Options, XrefSignifier, XrefStyle, asg,
     ast::{BlockKind, BlockRef, ContentRef},
-    edit::{Content, CrossReference, Document, InlineNode, Link, Source},
+    edit::{Content, CrossReference, InlineNode, Link, Source},
+    extensions::{
+        BlockBuilder, BlockContext, DocumentEditor, Registry, TreeProcessor,
+        TreeProcessorRegistration,
+    },
     parse, parse_inline,
 };
 use serde_json::{Value, json};
@@ -324,19 +328,41 @@ fn email_bracket_expansion_preserves_error_indices() -> Result<(), Error> {
 }
 
 // SC-617
-/// Rebuilding an unchanged document keeps the TOC entry of a section without an
-/// ID in step with its `reftext`, so checked export still succeeds.
+/// Repairing the catalogs after an edit that leaves the sections alone keeps the
+/// TOC entry of a section without an ID in step with its `reftext`, so checked
+/// export still succeeds.
 #[test]
 fn rebuilt_id_less_sections_keep_custom_reftext_for_export() -> Result<(), Error> {
-    let parsed = parse(
-        "= Doc\n:sectids!:\n\n[reftext=Custom]\n== Target\n",
-        &Options::default(),
-    )?;
+    /// Inserts a paragraph before the first section, leaving the sections alone.
+    struct InsertBeforeSection;
+
+    impl TreeProcessor for InsertBeforeSection {
+        fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), acdc_parser::Error> {
+            let target = editor
+                .query()
+                .select(BlockContext::Section)
+                .next()
+                .map(|view| view.target().clone());
+            if let Some(target) = target {
+                editor.insert_before(&target, BlockBuilder::paragraph("Inserted."))?;
+            }
+            Ok(())
+        }
+    }
+
+    let source = "= Doc\n:sectids!:\n\n[reftext=Custom]\n== Target\n";
+    let parsed = parse(source, &Options::default())?;
     asg::export_document_with_profile(parsed.document(), asg::Profile::Acdc)
         .map_err(|error| format!("before rebuilding: {error}"))?;
-    let mut document = Document::from(parsed.document());
-    document.rebuild()?;
-    asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)
+    let mut builder = Registry::builder();
+    builder.register_tree_processor(TreeProcessorRegistration::new("edit", || {
+        InsertBeforeSection
+    }))?;
+    let edited = builder
+        .build()
+        .parse(source, &Options::default())?
+        .finish()?;
+    asg::export_document_with_profile(edited.document(), asg::Profile::Acdc)
         .map_err(|error| format!("after rebuilding: {error}"))?;
     Ok(())
 }

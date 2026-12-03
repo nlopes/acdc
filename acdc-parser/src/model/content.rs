@@ -19,29 +19,6 @@ use super::InlineNode;
 /// # Ok::<(), acdc_parser::Error>(())
 /// ```
 ///
-/// ```
-/// use acdc_parser::{
-///     Location, Options,
-///     ast::{BlockKind, BlockRef, DocumentRef},
-///     edit::{Block, Document, InlineNode, Plain},
-///     parse,
-/// };
-/// let parsed = parse("First paragraph.", &Options::default())?;
-/// let mut edited = Document::from(parsed.document());
-/// if let Some(Block::Paragraph(paragraph)) = edited.blocks_mut().first_mut() {
-///     paragraph
-///         .content_mut()
-///         .inlines_mut()
-///         .push(InlineNode::Plain(Plain::new(" Edited.", Location::default())));
-/// }
-/// let read = DocumentRef::from(&edited);
-/// let Some(BlockKind::Paragraph(paragraph)) = read.blocks().next().map(BlockRef::kind) else {
-///     return Err("expected a paragraph".into());
-/// };
-/// assert_eq!(paragraph.content().inlines().count(), 2);
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// ```
-///
 /// ```compile_fail,E0308
 /// use acdc_parser::{edit::{Content, InlineNode}};
 /// let content = Content::default();

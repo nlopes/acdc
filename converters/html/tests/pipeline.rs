@@ -2,7 +2,7 @@
 
 use acdc_converters_core::{Converter as _, Diagnostics, Options, pipeline::Pipeline};
 use acdc_converters_html::{Converter, HtmlVariant};
-use acdc_parser::{Options as ParserOptions, edit::Document};
+use acdc_parser::Options as ParserOptions;
 
 #[test]
 fn pipeline_repeated_html_conversions_start_fresh_index_counters()
@@ -15,7 +15,6 @@ fn pipeline_repeated_html_conversions_start_fresh_index_counters()
         )?);
         let source = "= Document\n:acdc-index:\n\n((Term)). indexterm:[Alias,see=Term]\n\n[index]\n== Index\n\n[index]\n== Another Index";
         let parsed = pipeline.parse(source)?;
-        let original = Document::from(parsed.document());
         let mut outputs = Vec::new();
         for document in [
             parsed.document(),
@@ -40,7 +39,6 @@ fn pipeline_repeated_html_conversions_start_fresh_index_counters()
         for output in &outputs {
             assert_eq!(first, output);
         }
-        assert_eq!(Document::from(parsed.document()), original);
     }
     Ok(())
 }

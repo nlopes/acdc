@@ -1,11 +1,6 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    CompatibilityMode, Location, Options, asg,
-    ast::BlockKind,
-    edit::{Block, Document, Source, SourceUrl, Video},
-    parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, ast::BlockKind, parse_file};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -54,42 +49,4 @@ fn complete_video_targets_and_provider_controls_survive_both_profiles() -> Resul
         assert_eq!(serde_json::to_value(parsed.document())?, before);
     }
     Ok(())
-}
-
-#[test]
-fn video_source_variants_preserve_original_target_text() -> Result<(), Error> {
-    for source in [
-        Source::name("first,,third,"),
-        Source::Path("movie.mp4".into()),
-        Source::Url(SourceUrl::new(
-            "HTTPS://Example.org/Video%20A.mp4?x=1,2#t=3",
-        )?),
-    ] {
-        let expected = source.to_string();
-        let mut document = Document::default();
-        document
-            .blocks_mut()
-            .push(Block::Video(Video::new(source, Location::default())));
-        for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
-            let value = asg::export_document_with_profile((&document).into(), profile)?;
-            assert_eq!(value.pointer("/blocks/0/target"), Some(&json!(expected)));
-        }
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
-#[test]
-fn non_utf8_video_paths_are_rejected_without_replacement_characters() {
-    use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
-    let source = Source::Path(PathBuf::from(OsString::from_vec(vec![b'x', 0xff])));
-    let mut document = Document::default();
-    document
-        .blocks_mut()
-        .push(Block::Video(Video::new(source, Location::default())));
-    for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
-        assert!(
-            matches!(asg::export_document_with_profile((&document).into(),profile),Err(asg::Error::Unsupported {path,construct:Some("video"),..}) if path=="/blocks/0/target")
-        );
-    }
 }

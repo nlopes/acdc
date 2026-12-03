@@ -1,7 +1,6 @@
 use acdc_parser::{
-    CompatibilityMode, Location, Options, WarningKind,
-    ast::{AnchorRef, BlockRef, ContentRef, DocumentRef, InlineKind, ReferenceTargetRef},
-    edit::{Anchor, Block, Content, Document, Plain, ThematicBreak},
+    CompatibilityMode, Options, WarningKind,
+    ast::{AnchorRef, ContentRef, DocumentRef, InlineKind, ReferenceTargetRef},
     parse,
 };
 
@@ -19,7 +18,7 @@ type Error = Box<dyn std::error::Error>;
 #[case::label_after("[[second]]\n[reftext='Selected']", &["second"], Some("Selected"))]
 #[case::empty_label("[[second,Earlier]]\n[reftext='']", &["second"], Some(""))]
 #[case::no_label("[[first]]\n[[second]]", &["first", "second"], None)]
-fn source_ids_and_labels_survive_reads_exports_and_repair(
+fn source_ids_and_labels_survive_reads_and_exports(
     #[case] metadata: &str,
     #[case] declarations: &[&str],
     #[case] label: Option<&str>,
@@ -65,10 +64,6 @@ fn source_ids_and_labels_survive_reads_exports_and_repair(
         assert!(value.pointer("/references/first").is_none());
     }
     assert_eq!(serde_json::to_value(read)?, before);
-    let mut prepared = Document::from(read);
-    prepared.rebuild()?;
-    assert_catalog(DocumentRef::from(&prepared), label)?;
-    assert_eq!(serde_json::to_value(DocumentRef::from(&prepared))?, before);
     Ok(())
 }
 
@@ -166,40 +161,6 @@ fn duplicate_primary_ids_keep_the_first_label(
     );
     assert!(!parsed.document().references().contains("unused"));
     assert_eq!(parsed.warnings().iter().filter(|warning| matches!(&warning.kind, WarningKind::DuplicateId { id, .. } if id == "shared")).count(), 1);
-    Ok(())
-}
-
-#[test]
-fn prepared_selection_does_not_invent_registration_or_source_locations() -> Result<(), Error> {
-    let mut rule = ThematicBreak::new(Location::default());
-    *rule.anchors_mut() = vec![
-        Anchor::new("first", Location::default()),
-        Anchor::new("second", Location::default()).with_reftext(Some(Content::new(vec![
-            acdc_parser::edit::InlineNode::Plain(Plain::new("Selected", Location::default())),
-        ]))),
-    ];
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::ThematicBreak(rule));
-    let read = DocumentRef::from(&document);
-    assert_eq!(
-        read.blocks()
-            .next()
-            .and_then(BlockRef::id)
-            .ok_or("prepared ID")?
-            .as_str(),
-        "second"
-    );
-    assert!(read.references().is_empty());
-    document.rebuild()?;
-    let read = DocumentRef::from(&document);
-    assert_catalog(read, Some("Selected"))?;
-    #[cfg(feature = "asg")]
-    {
-        let value =
-            acdc_parser::asg::export_document_with_profile(read, acdc_parser::asg::Profile::Acdc)?;
-        assert!(value.pointer("/blocks/0/id_location").is_none());
-        assert!(value.pointer("/blocks/0/anchors/0/location").is_none());
-    }
     Ok(())
 }
 

@@ -1,44 +1,13 @@
 use acdc_parser::{
-    CompatibilityMode, DocumentAttributes, Location, Options, SafeMode, TableFrame,
-    ast::{BlockKind, BlockRef, DocumentRef, StructuralRef, TableRef},
-    edit::{Block, Document},
+    CompatibilityMode, Location, Options, SafeMode, TableFrame,
+    ast::{BlockKind, BlockRef, StructuralRef, TableRef},
+    edit::Block,
     parse, parse_file,
 };
 
 type Error = Box<dyn std::error::Error>;
 
 const SOURCE: &str = "= Copies: Subtitle\nÉlodie Marie Durand <elodie@example.org>\nv2.1, 2026-11-04: Reviewed\n:sectnums:\n:table-frame: sides\n\n[#section,reftext='*Chosen*']\n== Heading\n\nText footnote:[Note].\n\n[#figure]\n.Figure\nimage::bird.png[alt='*Bird*']\n\n.Table\n|===\n|Cell\n|===\n\n:table-frame: ends\n\n|===\n|Later\n|===\n";
-
-#[rstest::rstest]
-fn document_copies_keep_catalogs_and_allow_independent_edits(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
-) -> Result<(), Error> {
-    let parsed = parse(
-        SOURCE,
-        &Options::builder().with_compatibility_mode(mode).build()?,
-    )?;
-    let original = parsed.document();
-    let before = serde_json::to_value(original)?;
-    let mut copy = Document::from(original);
-    assert_eq!(serde_json::to_value(&copy)?, before);
-    assert_eq!(DocumentRef::from(&copy).footnotes().count(), 1);
-    assert_eq!(DocumentRef::from(&copy).toc_entries().count(), 1);
-    assert!(DocumentRef::from(&copy).references().contains("section"));
-    assert!(DocumentRef::from(&copy).references().contains("figure"));
-    copy.set_header(None);
-    copy.set_attributes(DocumentAttributes::default());
-    copy.blocks_mut().clear();
-    copy.set_location(Location::default());
-    copy.rebuild()?;
-    assert_eq!(copy.footnotes(), []);
-    assert_eq!(copy.toc_entries(), []);
-    assert_eq!(copy.references().len(), 0);
-    assert_eq!(serde_json::to_value(original)?, before);
-    assert_eq!(original.footnotes().count(), 1);
-    assert_eq!(original.toc_entries().count(), 1);
-    assert!(original.references().contains("figure"));
-    Ok(())
-}
 
 #[rstest::rstest]
 fn block_copies_keep_source_position_table_defaults_and_edit_isolation(
@@ -139,10 +108,9 @@ fn copies_preserve_selected_include_source_and_declaration_ranges(
         parsed.resolve_location(copied.location()).file,
         Some(included)
     );
-    let document = Document::from(parsed.document());
     assert_eq!(
-        serde_json::to_value(DocumentRef::from(&document))?,
-        serde_json::to_value(parsed.document())?
+        Some(&serde_json::to_value(&copy)?),
+        serde_json::to_value(parsed.document())?.pointer("/blocks/0")
     );
     Ok(())
 }

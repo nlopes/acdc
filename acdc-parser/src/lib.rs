@@ -160,7 +160,6 @@ pub mod asg;
 pub mod ast;
 mod author_attributes;
 mod blocks;
-mod caption_repair;
 mod constants;
 mod document_attribute;
 pub mod edit;

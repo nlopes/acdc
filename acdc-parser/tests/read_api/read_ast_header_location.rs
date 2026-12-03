@@ -1,11 +1,6 @@
 //! The document header span, with or without a document title.
 
-use acdc_parser::{
-    CompatibilityMode, Location, Options, Position, SafeMode,
-    ast::{DocumentRef, LocationRef},
-    edit::{Content, Document, Header},
-    parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, SafeMode, ast::LocationRef, parse, parse_file};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -180,34 +175,6 @@ fn untitled_header_span_ends_in_an_included_file(
     Ok(())
 }
 
-#[test]
-fn copied_documents_keep_the_untitled_header_span() -> Result<(), Error> {
-    let parsed = parse(":a: 1\n\nPara\n", &Options::default())?;
-    let mut copy = Document::from(parsed.document());
-    assert_eq!(
-        DocumentRef::from(&copy).header_location().map(lines),
-        Some((1, 1, 1, 5))
-    );
-    // A supplied header takes over the span.
-    let mut location = Location::default();
-    location.absolute_end = 4;
-    location.start = Position::new(1, 1);
-    location.end = Position::new(1, 5);
-    copy.set_header(Some(
-        Header::new(location.clone()).with_title(Content::default()),
-    ));
-    assert_eq!(
-        DocumentRef::from(&copy).header_location(),
-        Some(LocationRef::from(&location))
-    );
-    assert!(
-        DocumentRef::from(&Document::default())
-            .header_location()
-            .is_none()
-    );
-    Ok(())
-}
-
 #[rstest::rstest]
 fn leading_empty_lines_and_comments_do_not_start_header(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
@@ -246,8 +213,6 @@ fn header_span_handles_eof_unicode_and_crlf(
         location.end().column(),
         u32::try_from(header.lines().last().ok_or("last")?.chars().count())?
     );
-    let copied = Document::from(doc);
-    assert_eq!(DocumentRef::from(&copied).header_location(), Some(location));
     Ok(())
 }
 

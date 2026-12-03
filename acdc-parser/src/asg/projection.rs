@@ -273,10 +273,10 @@ fn project_header(header: &Header<'_>, profile: Profile) -> Result<Value, Error>
             "the upstream header requires a present title",
         ));
     }
-    if profile == Profile::Upstream {
+    if profile.is_upstream() {
         metadata::header(&header.metadata)?;
     }
-    if profile == Profile::Upstream && header.subtitle.is_some() {
+    if profile.is_upstream() && header.subtitle.is_some() {
         return Err(unsupported(
             "/header/subtitle",
             "the upstream header has no subtitle field",
@@ -696,7 +696,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                 && (reference.target != *id
                     || reference.document_label
                         == Some(crate::model::DocumentReferenceLabel::Attribute));
-            if self.profile == Profile::Upstream && reference.target != *id
+            if self.profile.is_upstream() && reference.target != *id
                 || reference.title.as_ref().map(Content::inlines)
                     != target.title.map(TitleSlot::as_inlines)
                 || !independent_label && reference.xreflabel.as_ref() != label
@@ -827,8 +827,10 @@ mod tests {
         let mut comment =
             crate::Comment::new(crate::CommentKind::Paragraph, "hidden", Location::default());
         comment.prefix_events = metadata.prefix_events;
-        let mut document = crate::Document::default();
-        *document.blocks_mut() = vec![crate::Block::Comment(comment)];
+        let document = crate::Document {
+            blocks: vec![crate::Block::Comment(comment)],
+            ..crate::Document::default()
+        };
         assert!(
             matches!(crate::asg::export_document((&document).into()), Err(Error::Unsupported { path, .. }) if path == "/blocks/0/prefix_events")
         );

@@ -17,32 +17,6 @@ fn unknown_identity_ranges_are_absent_in_native_json() -> Result<(), Error> {
 }
 
 #[test]
-#[cfg(feature = "asg")]
-fn partial_identity_ranges_remain_visible_and_fail_export() -> Result<(), Error> {
-    use acdc_parser::{
-        asg,
-        edit::{Block, Document, InlineNode, Paragraph},
-    };
-    use serde_json::json;
-    let mut location = Location::default();
-    location.end.line = 1;
-    let anchor = Anchor::new("partial", location);
-    assert_eq!(
-        serde_json::to_value(&anchor)?.pointer("/location/0/line"),
-        Some(&json!(0))
-    );
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
-        vec![InlineNode::Anchor(anchor)],
-        Location::default(),
-    )));
-    assert!(
-        matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc), Err(asg::Error::InvalidLocation{path,..}) if path == "/blocks/0/inlines/0/location/0")
-    );
-    Ok(())
-}
-
-#[test]
 fn parsed_ids_distinguish_authored_ranges_from_generated_values() -> Result<(), Error> {
     use acdc_parser::{
         CompatibilityMode, Options, SafeMode,
@@ -114,32 +88,13 @@ fn prepared_identity_reads_keep_absent_and_partial_ranges_distinct() {
 
 #[test]
 #[cfg(feature = "asg")]
-fn generated_ids_have_no_token_spans_and_unknown_anchors_export_without_them() -> Result<(), Error>
-{
-    use acdc_parser::{
-        Options, asg,
-        edit::{Block, Document, InlineNode, Paragraph},
-        parse,
-    };
+fn generated_ids_have_no_token_spans() -> Result<(), Error> {
+    use acdc_parser::{Options, asg, parse};
     use serde_json::json;
     let parsed = parse("== Generated\n\nBody.", &Options::default())?;
     let value = asg::export_document_with_profile(parsed.document(), asg::Profile::Acdc)?;
     assert_eq!(value.pointer("/blocks/0/id"), Some(&json!("_generated")));
     assert!(value.pointer("/blocks/0/id_location").is_none());
     assert!(value.pointer("/references/_generated/location").is_some());
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
-        vec![InlineNode::Anchor(Anchor::new(
-            "caller",
-            Location::default(),
-        ))],
-        Location::default(),
-    )));
-    let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-    assert_eq!(
-        value.pointer("/blocks/0/inlines/0/id"),
-        Some(&json!("caller"))
-    );
-    assert!(value.pointer("/blocks/0/inlines/0/location").is_none());
     Ok(())
 }

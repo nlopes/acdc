@@ -1,9 +1,4 @@
-use acdc_parser::{
-    CompatibilityMode, Location, Options, ParseResult,
-    ast::{BlockKind, BlockRef, DocumentRef, TableRowRef},
-    edit::{Block, Document, Table, TableRow},
-    parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, ParseResult, parse, parse_file};
 use lopdf::{Document as PdfDocument, Object, ObjectId, decode_text_string};
 use std::{
     collections::HashMap,
@@ -296,104 +291,6 @@ fn resolved_pdf_text_and_code_links_work_in_every_build() -> Result<(), Error> {
         assert_eq!(internal, [page]);
         assert_eq!(external, ["https://example.org"]);
     }
-    Ok(())
-}
-
-#[test]
-fn unresolved_tables_preserve_body_and_nested_cell_decoration() -> Result<(), Error> {
-    // Copy a block, rebuilding tables (and tables in their cells) without their
-    // resolved presentation while keeping the rest of the table block.
-    fn unresolved_block(block: BlockRef<'_>) -> Result<Block<'_>, Error> {
-        let BlockKind::DelimitedTable(source) = block.kind() else {
-            return Ok(Block::from(block));
-        };
-        let mut original = Table::from(source);
-        let rows = source
-            .rows()
-            .map(unresolved_row)
-            .collect::<Result<_, _>>()?;
-        let mut table = Table::new(rows, Location::from(source.delimited_location()))
-            .with_header(source.header().map(unresolved_row).transpose()?)
-            .with_footer(source.footer().map(unresolved_row).transpose()?)
-            .with_columns(std::mem::take(original.columns_mut()))
-            .with_metadata(std::mem::take(&mut *original.metadata_mut()));
-        table.set_title(original.take_title());
-        table.set_delimiter(source.delimiter());
-        table.set_location(Location::from(source.location()));
-        table.set_open_delimiter_location(source.open_delimiter_location().map(Location::from));
-        table.set_close_delimiter_location(source.close_delimiter_location().map(Location::from));
-        Ok(Block::DelimitedTable(table))
-    }
-
-    fn unresolved_row(source: TableRowRef<'_>) -> Result<TableRow<'_>, Error> {
-        let mut row = TableRow::from(source);
-        let cells = std::mem::take(row.cells_mut())
-            .into_iter()
-            .zip(source.cells())
-            .map(|(mut cell, source)| {
-                *cell.blocks_mut() = source
-                    .blocks()
-                    .map(unresolved_block)
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(cell)
-            })
-            .collect::<Result<Vec<_>, Error>>()?;
-        *row.cells_mut() = cells;
-        Ok(row)
-    }
-
-    let parsed = parse(
-        "= Tables\n:table-frame: all\n:table-grid: all\n\nBody.\n\n:table-frame: none\n:table-grid: none\n:table-stripes: odd\n\n[cols=\"a\"]\n|===\n|\nNested.\n\n[cols=\"2*\"]\n!===\n!A !B\n!C !D\n!===\n|===\n\n:table-frame: sides\n:table-grid: cols\n\n[cols=\"2*\"]\n|===\n|E |F\n|G |H\n|===\n",
-        &Options::default(),
-    )?;
-    let mut stored = Document::default();
-    stored.set_attributes(acdc_parser::DocumentAttributes::from(
-        parsed.document().attributes(),
-    ));
-    *stored.blocks_mut() = parsed
-        .document()
-        .blocks()
-        .map(acdc_parser::edit::Block::from)
-        .collect();
-    let mut unresolved = Document::from(DocumentRef::from(&stored));
-    *unresolved.blocks_mut() = DocumentRef::from(&stored)
-        .blocks()
-        .map(unresolved_block)
-        .collect::<Result<Vec<_>, _>>()?;
-    let directory = tempfile::tempdir()?;
-    let mut rendered = Vec::new();
-    for (name, document) in [("stored", &stored), ("unresolved", &unresolved)] {
-        let typst = directory.path().join(name).with_extension("typ");
-        let converter = cli_fixture_converter(
-            Options::builder().with_attributes(
-                acdc_parser::DocumentAttributes::from(
-                    acdc_parser::ast::DocumentRef::from(document).attributes(),
-                )
-                .into_inputs(),
-            ),
-        )?
-        .with_pdf_options(PdfOptions {
-            emit_typst: Some(typst.clone()),
-            ..PdfOptions::default()
-        });
-        let source = WarningSource::new("pdf");
-        let mut warnings = Vec::new();
-        converter.write_to(
-            document.into(),
-            &mut Vec::new(),
-            None,
-            None,
-            &mut Diagnostics::new(&source, &mut warnings),
-        )?;
-        assert!(warnings.is_empty(), "{warnings:?}");
-        let output = read_to_string(typst)?;
-        assert_eq!(output.matches("#table(columns:").count(), 3);
-        rendered.push(output);
-    }
-    let [stored, unresolved] = rendered.as_slice() else {
-        return Err("expected two renderings".into());
-    };
-    assert_eq!(stored, unresolved);
     Ok(())
 }
 
@@ -1948,35 +1845,6 @@ fn named_pdf_destinations_export_rendered_source_ids() -> Result<(), Error> {
     for id in ["unused-header", "escaped", "raw"] {
         assert!(!destinations.contains_key(id), "unexpected {id}");
     }
-    Ok(())
-}
-
-#[test]
-fn named_pdf_destinations_keep_caller_built_document_titles() -> Result<(), Error> {
-    let parsed = parse(
-        include_str!("fixtures/source/named_destinations.adoc"),
-        &Options::default(),
-    )?;
-    let mut header = acdc_parser::edit::Header::from(
-        parsed.document().header().ok_or("missing fixture header")?,
-    );
-    let mut document = Document::default();
-    document.set_header(Some({
-        let mut rebuilt = acdc_parser::edit::Header::new(acdc_parser::Location::from(
-            acdc_parser::ast::HeaderRef::from(&header).location(),
-        ))
-        .with_title(acdc_parser::edit::Content::default())
-        .with_metadata(std::mem::take(header.metadata_mut()));
-        rebuilt.set_title(header.take_title());
-        rebuilt
-    }));
-    document.set_attributes(acdc_parser::DocumentAttributes::from(
-        parsed.document().attributes(),
-    ));
-    let pdf = render_document((&document).into())?;
-    let destinations = named_destinations(&pdf)?;
-    assert!(destinations.contains_key("document-top"));
-    assert!(!destinations.contains_key("unused-header"));
     Ok(())
 }
 
@@ -4387,67 +4255,13 @@ fn repeated_selected_includes_keep_the_first_public_section_destination() -> Res
 }
 
 #[test]
-fn rebuilt_selected_include_catalogs_keep_first_public_and_separate_toc_destinations()
--> Result<(), Error> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/source/section_destination_identity.adoc");
-    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
-        let parsed = parse_file(
-            &path,
-            &Options::builder()
-                .with_safe_mode(acdc_parser::SafeMode::Unsafe)
-                .with_compatibility_mode(mode)
-                .build()?,
-        )?;
-        let mut document = Document::from(parsed.document());
-        document.rebuild()?;
-        let pdf = render_document(acdc_parser::ast::DocumentRef::from(&document))?;
-        assert_eq!(internal_link_pages(&pdf, 1)?, [3, 4, 5]);
-        assert_eq!(internal_link_pages(&pdf, 2)?, [3, 5]);
-        assert!(named_destinations(&pdf)?.contains_key("shared"));
-    }
-    Ok(())
-}
-
-#[test]
-fn rebuilt_toc_does_not_link_to_a_same_id_paragraph_with_equal_source_spans() -> Result<(), Error> {
-    use acdc_parser::{
-        Location,
-        edit::{Block, Content, InlineNode, Plain},
-    };
+fn toc_does_not_link_to_a_same_id_paragraph() -> Result<(), Error> {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let parsed = parse(
             "= Ownership\n:toc:\n\n[#shared]\n.Same\nParagraph.\n\nSee <<shared,Target>>.\n\n<<<\n\n[#shared]\n== Same\n\nHeading body.\n",
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
-        let mut document = Document::from(parsed.document());
-        for block in document.blocks_mut() {
-            let prepared_title = || {
-                Content::new(vec![InlineNode::Plain(Plain::new(
-                    "Same",
-                    Location::default(),
-                ))])
-            };
-            if let Block::Paragraph(paragraph) = block {
-                let mut metadata = paragraph.metadata().clone();
-                if metadata.id.is_some() {
-                    paragraph.set_location(Location::default());
-                    paragraph.set_title(Some(prepared_title()));
-                    if let Some(anchor) = &mut metadata.id {
-                        anchor.set_location(Location::default());
-                    }
-                    for anchor in &mut metadata.anchors {
-                        anchor.set_location(Location::default());
-                    }
-                    *paragraph.metadata_mut() = metadata;
-                }
-            } else if let Block::Section(section) = block {
-                section.set_location(Location::default());
-                section.set_title(Some(prepared_title()));
-            }
-        }
-        document.rebuild()?;
-        let pdf = render_document(acdc_parser::ast::DocumentRef::from(&document))?;
+        let pdf = render_parsed(&parsed)?;
         assert_eq!(internal_link_pages(&pdf, 1)?, [3]);
         assert_eq!(internal_link_pages(&pdf, 2)?, [2]);
         assert!(named_destinations(&pdf)?.contains_key("shared"));
@@ -4465,9 +4279,7 @@ fn raw_html_stays_literal_without_creating_pdf_links_or_destinations(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
-    let before = Document::from(parsed.document());
     let pdf = render_parsed(&parsed)?;
-    assert_eq!(Document::from(parsed.document()), before);
     let pages = pdf.get_pages().keys().copied().collect::<Vec<_>>();
     let text = pdf
         .extract_text(&pages)?

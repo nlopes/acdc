@@ -846,33 +846,11 @@ fn image_media_and_hidden_schemes_keep_static_link_information() -> Result<(), E
 }
 
 #[test]
-fn constructed_character_references_render_in_plain_and_formatted_content() -> Result<(), Error> {
-    use acdc_parser::{
-        CharacterReferenceKind, FormatKind, FormattingForm, Location,
-        edit::{Block, CharacterReference, Document, Formatted, InlineNode, Paragraph},
-    };
-    let mut content = Vec::new();
-    for kind in [
-        CharacterReferenceKind::Numeric(169),
-        CharacterReferenceKind::Named("amp"),
-        CharacterReferenceKind::Named("unknown"),
-    ] {
-        content.push(InlineNode::CharacterReference(
-            CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?,
-        ));
-    }
-    let bold = InlineNode::Formatted(Formatted::new(
-        FormatKind::Bold,
-        FormattingForm::Constrained,
-        content.clone(),
-        Location::default(),
-    ));
-    content.push(bold);
-    let mut doc = Document::default();
-    doc.blocks_mut().push(Block::Paragraph(Paragraph::new(
-        content,
-        Location::default(),
-    )));
+fn character_references_render_in_plain_and_formatted_content() -> Result<(), Error> {
+    let parsed = parse(
+        "&#169;&amp;&unknown; *&#169;&amp;&unknown;*\n",
+        &ParserOptions::default(),
+    )?;
     let converter = Converter::new(
         ConverterOptions::builder().embedded(true).build(),
         ParserOptions::builder(),
@@ -881,7 +859,7 @@ fn constructed_character_references_render_in_plain_and_formatted_content() -> R
     let mut warnings = Vec::new();
     let warning_source = WarningSource::new("terminal");
     converter.write_to(
-        (&doc).into(),
+        parsed.document(),
         &mut output,
         None,
         None,

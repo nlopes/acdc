@@ -82,7 +82,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
             Some("verse") => "verse",
             Some("pass") => "pass",
             Some(style @ ("sidebar" | "example" | "quote" | "abstract" | "partintro")) => {
-                if self.profile == Profile::Upstream {
+                if self.profile.is_upstream() {
                     metadata::check(&value.metadata, path, self.profile)?;
                     return Err(unsupported(
                         &pointer(path, "form"),
@@ -126,7 +126,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
     ) -> Result<Option<&'a str>, Error> {
         let marker = matches!(&*value.delimiter, "\"" | ">").then_some(&*value.delimiter);
         if value.delimiter.is_empty()
-            || (marker.is_some() && (self.profile == Profile::Upstream || !quote))
+            || (marker.is_some() && (self.profile.is_upstream() || !quote))
         {
             return Err(unsupported(
                 &pointer(path, "delimiter"),
@@ -196,7 +196,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         path: &str,
     ) -> Result<Node, Error> {
         let content = &block.body;
-        if self.profile == Profile::Upstream {
+        if self.profile.is_upstream() {
             return Err(unsupported(
                 &pointer(path, "notation"),
                 "resolved mathematical notation needs the named acdc profile",
@@ -238,7 +238,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         image: &'a Image<'doc>,
         path: &str,
     ) -> Result<Node, Error> {
-        if image.alt.is_some() && self.profile == Profile::Upstream {
+        if image.alt.is_some() && self.profile.is_upstream() {
             return Err(unsupported(
                 &pointer(path, "alt"),
                 "parsed alternative content needs an explicit content-attribute mapping",
@@ -293,7 +293,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         value: &'a ThematicBreak<'doc>,
         path: &str,
     ) -> Result<Node, Error> {
-        if self.profile == Profile::Upstream && value.anchors.len() > 1 {
+        if self.profile.is_upstream() && value.anchors.len() > 1 {
             return Err(unsupported(
                 &pointer(path, "anchors"),
                 "multiple break identities need a lossless mapping",
@@ -344,7 +344,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         title: Option<&'a TitleSlot<'doc>>,
         path: &str,
     ) -> Result<(), Error> {
-        if self.profile == Profile::Upstream && anchors.len() > 1 {
+        if self.profile.is_upstream() && anchors.len() > 1 {
             return Err(unsupported(
                 &pointer(path, "anchors"),
                 "multiple item identities need a lossless mapping",

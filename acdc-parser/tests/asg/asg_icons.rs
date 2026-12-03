@@ -1,29 +1,10 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    AttributeValue, CharacterReferenceKind, CompatibilityMode, Location, Options, asg,
-    edit::{
-        Block, CharacterReference, Content, Document, Icon, InlineNode, Paragraph, Plain, Source,
-    },
-    parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, parse_file};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
-
-fn document(icon: Icon<'static>) -> Document<'static> {
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
-        vec![InlineNode::Icon(Box::new(icon))],
-        Location::default(),
-    )));
-    document
-}
-
-fn export(document: &Document<'_>) -> Result<Value, asg::Error> {
-    asg::export_document_with_profile(document.into(), asg::Profile::Acdc)
-}
 
 #[test]
 fn source_icon_modes_controls_and_content_are_preserved() -> Result<(), Error> {
@@ -85,67 +66,6 @@ fn source_icon_modes_controls_and_content_are_preserved() -> Result<(), Error> {
             assert_eq!(value.pointer(path), Some(&expected), "{path}");
         }
         assert_eq!(serde_json::to_value(parsed.document())?, before);
-    }
-    Ok(())
-}
-
-#[test]
-fn prepared_icons_keep_absent_empty_and_literal_values() -> Result<(), Error> {
-    let mut icon = Icon::new(Source::name(""), Location::default());
-    icon.set_tooltip(Some(Content::default()));
-    icon.set_attribute("size".into(), AttributeValue::String("".into()))?;
-    let value = export(&document(icon))?;
-    assert_eq!(
-        value.pointer("/blocks/0/inlines/0/target"),
-        Some(&json!(""))
-    );
-    assert!(value.pointer("/blocks/0/inlines/0/alt").is_none());
-    assert_eq!(
-        value.pointer("/blocks/0/inlines/0/tooltip"),
-        Some(&json!([]))
-    );
-    assert_eq!(
-        value.pointer("/blocks/0/inlines/0/metadata/attributes/size"),
-        Some(&json!(""))
-    );
-    assert!(value.pointer("/blocks/0/inlines/0/location").is_none());
-    let mut icon = Icon::new(Source::name("étoile"), Location::default());
-    icon.set_alt(Some(Content::new(vec![InlineNode::Plain(Plain::new(
-        "*literal*",
-        Location::default(),
-    ))])));
-    let value = export(&document(icon))?;
-    assert_eq!(
-        value.pointer("/blocks/0/inlines/0/alt/0/value"),
-        Some(&json!("*literal*"))
-    );
-    assert!(value.pointer("/blocks/0/inlines/0/tooltip").is_none());
-    Ok(())
-}
-
-#[test]
-fn invalid_icon_children_and_controls_keep_exact_paths() -> Result<(), Error> {
-    for property in ["alt", "tooltip"] {
-        let mut icon = Icon::new(Source::name("star"), Location::default());
-        let content = Some(Content::new(vec![InlineNode::CharacterReference(
-            CharacterReference::new(CharacterReferenceKind::Numeric(0), Location::default())
-                .ok_or("numeric reference")?,
-        )]));
-        if property == "alt" {
-            icon.set_alt(content);
-        } else {
-            icon.set_tooltip(content);
-        }
-        assert!(
-            matches!(export(&document(icon)), Err(asg::Error::Unsupported{path,..}) if path == format!("/blocks/0/inlines/0/{property}/0"))
-        );
-    }
-    for value in [AttributeValue::None, AttributeValue::Bool(false)] {
-        let mut icon = Icon::new(Source::name("star"), Location::default());
-        icon.set_attribute("custom".into(), value)?;
-        assert!(
-            matches!(export(&document(icon)), Err(asg::Error::Unsupported{path,..}) if path == "/blocks/0/inlines/0/metadata/attributes/custom")
-        );
     }
     Ok(())
 }

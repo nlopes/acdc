@@ -176,7 +176,7 @@ fn cross_reference(
             ));
         }
     }
-    if xref.document_reftext.is_some() && settings.profile == Profile::Upstream {
+    if xref.document_reftext.is_some() && settings.profile.is_upstream() {
         return Err(unsupported(
             &pointer(path, "document_reftext"),
             "document label context has no supported upstream mapping",
@@ -270,7 +270,7 @@ fn with_metadata(
     path: &str,
     settings: InlineContext,
 ) -> Result<Node, Error> {
-    if settings.profile == Profile::Upstream {
+    if settings.profile.is_upstream() {
         check(value, attributes, options, tooltip, path)?;
     } else {
         metadata::apply_inline(&mut node, value, attributes, options, path)?;

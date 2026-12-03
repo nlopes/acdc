@@ -1,11 +1,8 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    CharacterReferenceKind, CompatibilityMode, FormatKind, FormattingForm, Location, Options, asg,
-    edit::{
-        Block, Button, CharacterReference, Content, Document, Formatted, InlineNode,
-        KeyboardShortcut, MenuPath, Paragraph, Plain,
-    },
+    CharacterReferenceKind, CompatibilityMode, Location, Options, asg,
+    edit::{Button, CharacterReference, Content, InlineNode, KeyboardShortcut, MenuPath, Plain},
     parse, parse_file,
 };
 use serde_json::{Value, json};
@@ -56,49 +53,6 @@ fn source_interface_labels_keep_component_order_and_nested_content() -> Result<(
         }
         assert_eq!(serde_json::to_value(parsed.document())?, before);
     }
-    Ok(())
-}
-
-#[test]
-fn prepared_labels_preserve_empty_components_and_inline_structure() -> Result<(), Error> {
-    let formatted = Content::new(vec![InlineNode::Formatted(Formatted::new(
-        FormatKind::Bold,
-        FormattingForm::Constrained,
-        vec![InlineNode::Plain(Plain::new(
-            "Formatted",
-            Location::default(),
-        ))],
-        Location::default(),
-    ))]);
-    let mut document = Document::default();
-    document.blocks_mut().push(Block::Paragraph(Paragraph::new(
-        vec![
-            InlineNode::Button(Button::new(plain("*literal*"), Location::default())),
-            InlineNode::KeyboardShortcut(KeyboardShortcut::new(
-                vec![Content::default(), formatted.clone(), Content::default()],
-                Location::default(),
-            )),
-            InlineNode::MenuPath(MenuPath::new(
-                Content::default(),
-                vec![Content::default(), formatted],
-                Location::default(),
-            )),
-        ],
-        Location::default(),
-    )));
-    let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-    for (path, expected) in [
-        ("/blocks/0/inlines/0/inlines/0/value", json!("*literal*")),
-        ("/blocks/0/inlines/1/keys/0", json!([])),
-        ("/blocks/0/inlines/1/keys/1/0/variant", json!("strong")),
-        ("/blocks/0/inlines/1/keys/2", json!([])),
-        ("/blocks/0/inlines/2/target", json!([])),
-        ("/blocks/0/inlines/2/items/0", json!([])),
-        ("/blocks/0/inlines/2/items/1/0/variant", json!("strong")),
-    ] {
-        assert_eq!(value.pointer(path), Some(&expected), "{path}");
-    }
-    assert!(value.pointer("/blocks/0/inlines/0/location").is_none());
     Ok(())
 }
 

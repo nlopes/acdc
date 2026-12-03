@@ -2,8 +2,8 @@
 
 use acdc_parser::{
     CompatibilityMode, Location, Options,
-    ast::{AuthorRef, ContentRef, DocumentRef, ElementIdRef, HeaderRef},
-    edit::{Author, Content, Document, Header},
+    ast::{AuthorRef, ContentRef, ElementIdRef, HeaderRef},
+    edit::{Author, Content, Header},
     parse,
 };
 
@@ -41,12 +41,8 @@ fn parts_outlive_the_header_and_keep_exact_prepared_values(
         SOURCE,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let original = Document::from(parsed.document())
-        .take_header()
-        .ok_or("header")?;
-    let expected = Document::from(parsed.document())
-        .take_header()
-        .ok_or("header")?;
+    let original = Header::from(parsed.document().header().ok_or("header")?);
+    let expected = Header::from(parsed.document().header().ok_or("header")?);
     let rebuilt = transfer(original);
     assert_eq!(rebuilt, expected);
     assert_eq!(
@@ -68,12 +64,8 @@ fn rejected_metadata_leaves_the_entire_header_unchanged(
         SOURCE,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let mut header = Document::from(parsed.document())
-        .take_header()
-        .ok_or("header")?;
-    let expected = Document::from(parsed.document())
-        .take_header()
-        .ok_or("header")?;
+    let mut header = Header::from(parsed.document().header().ok_or("header")?);
+    let expected = Header::from(parsed.document().header().ok_or("header")?);
     for name in [
         "title",
         "id",
@@ -106,9 +98,7 @@ fn title_and_subtitle_presence_survive_replacement_and_transfer(
         SOURCE,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let mut header = Document::from(parsed.document())
-        .take_header()
-        .ok_or("header")?;
+    let mut header = Header::from(parsed.document().header().ok_or("header")?);
     header.set_title(Some(Content::default()));
     header.set_subtitle(Some(Content::default()));
     let rebuilt = transfer(header);
@@ -122,52 +112,6 @@ fn title_and_subtitle_presence_survive_replacement_and_transfer(
     rebuilt.set_subtitle(None);
     assert!(HeaderRef::from(&rebuilt).title().is_none());
     assert!(HeaderRef::from(&rebuilt).subtitle().is_none());
-    Ok(())
-}
-
-#[rstest::rstest]
-fn author_edits_do_not_replay_author_derived_document_attributes(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
-) -> Result<(), Error> {
-    let parsed = parse(
-        SOURCE,
-        &Options::builder().with_compatibility_mode(mode).build()?,
-    )?;
-    let before = serde_json::to_value(parsed.document())?;
-    let mut document = Document::from(parsed.document());
-    let mut header = document.take_header().ok_or("header")?;
-    let authors = header.authors_mut();
-    assert_eq!(authors.len(), 1);
-    let author = authors.first_mut().ok_or("author")?;
-    author.set_first_name("New");
-    author.take_middle_name();
-    author.set_last_name("Name");
-    author.set_initials("NN");
-    author.take_email();
-    let read = AuthorRef::from(&*author);
-    assert_eq!(read.first_name(), "New");
-    assert_eq!(read.middle_name(), None);
-    assert_eq!(read.last_name(), "Name");
-    assert_eq!(read.initials(), "NN");
-    assert_eq!(read.email(), None);
-    document.set_header(Some(header));
-    let read = DocumentRef::from(&document);
-    assert_eq!(
-        read.header()
-            .ok_or("edited header")?
-            .authors()
-            .next()
-            .ok_or("edited author")?
-            .first_name(),
-        "New"
-    );
-    assert_eq!(
-        read.attributes()
-            .get("author")
-            .and_then(|value| value.text()),
-        Some("Élodie Marie Durand")
-    );
-    assert_eq!(serde_json::to_value(parsed.document())?, before);
     Ok(())
 }
 
@@ -200,9 +144,7 @@ fn cloned_headers_keep_source_lifetimes_for_prepared_metadata_edits(
         SOURCE,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let header = Document::from(parsed.document())
-        .take_header()
-        .ok_or("header")?;
+    let header = Header::from(parsed.document().header().ok_or("header")?);
     let marked = mark(header.clone());
     assert!(HeaderRef::from(&marked).roles().contains("selected"));
     assert!(!HeaderRef::from(&header).roles().contains("selected"));

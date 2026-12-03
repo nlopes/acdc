@@ -8,6 +8,44 @@ use super::DocumentEditor;
 ///
 /// Processors run in registration order. Each sees earlier edits; later edits
 /// do not repeat an earlier processor's selection or side effects.
+///
+/// This is how a document changes after parsing: each [`DocumentEditor`] edit is
+/// checked first and repairs footnotes and references afterwards.
+///
+/// ```
+/// use acdc_parser::{
+///     Error, Options,
+///     extensions::{
+///         BlockBuilder, BlockContext, DocumentEditor, Registry, TreeProcessor,
+///         TreeProcessorRegistration,
+///     },
+/// };
+///
+/// struct DraftNotice;
+///
+/// impl TreeProcessor for DraftNotice {
+///     fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+///         let first = editor
+///             .query()
+///             .select(BlockContext::Paragraph)
+///             .next()
+///             .map(|paragraph| paragraph.target().clone());
+///         if let Some(target) = first {
+///             editor.insert_before(&target, BlockBuilder::paragraph("Draft."))?;
+///         }
+///         Ok(())
+///     }
+/// }
+///
+/// let mut builder = Registry::builder();
+/// builder.register_tree_processor(TreeProcessorRegistration::new("draft", || DraftNotice))?;
+/// let parsed = builder
+///     .build()
+///     .parse("First paragraph.", &Options::default())?
+///     .finish()?;
+/// assert_eq!(parsed.document().blocks().count(), 2);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub trait TreeProcessor {
     /// Inspect and edit the accepted document through the host.
     ///

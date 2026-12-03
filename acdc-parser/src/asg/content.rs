@@ -21,7 +21,10 @@ pub(super) fn apply(
             );
         }
     }
-    if let Some(value) = &value.caption {
+    // The TCK profile omits generated captions; `metadata::check` rejects others.
+    if profile != Profile::Tck
+        && let Some(value) = &value.caption
+    {
         node.insert(
             "caption".into(),
             caption(value, &pointer(path, "caption"), profile)?,

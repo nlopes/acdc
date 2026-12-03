@@ -7,7 +7,11 @@ use acdc_converters_core::{
         number_prefixes, section_numbers,
     },
 };
-use acdc_parser::{AttributeValue, CompatibilityMode, Options, SectionKind, edit::Block, parse};
+use acdc_parser::{
+    AttributeValue, CompatibilityMode, Options, SectionKind,
+    edit::{Block, TocEntry},
+    parse,
+};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -19,13 +23,11 @@ fn local_levels_keep_exact_text_parsing_and_document_fallback() -> Result<(), Er
         "= Manual\n:toc: macro\n:toclevels: 4\n\ntoc::[]\n",
         &Options::default(),
     )?;
-    let mut document = acdc_parser::edit::Document::from(parsed.document());
-    let blocks: Vec<_> = std::mem::take(document.blocks_mut());
+    let blocks: Vec<_> = parsed.document().blocks().map(Block::from).collect();
     let Some(Block::TableOfContents(seed)) = blocks.first() else {
         return Err("missing TOC macro".into());
     };
-    let context =
-        TraversalContext::new(acdc_parser::ast::DocumentRef::from(&document).attributes());
+    let context = TraversalContext::new(parsed.document().attributes());
     for (local, expected) in [
         (None, 4),
         (Some(AttributeValue::Bool(false)), 4),
@@ -97,8 +99,11 @@ fn numbering_keeps_catalog_alignment_parts_specials_and_appendix_controls() -> R
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = parse(BOOK, &options)?;
-        let document = acdc_parser::edit::Document::from(parsed.document());
-        let entries = document.toc_entries().to_vec();
+        let entries: Vec<_> = parsed
+            .document()
+            .toc_entries()
+            .map(TocEntry::from)
+            .collect();
         let entries = &entries;
         assert_eq!(entries.len(), 7);
         assert!(has_real_parts(entries));
@@ -121,8 +126,7 @@ fn numbering_keeps_catalog_alignment_parts_specials_and_appendix_controls() -> R
             acdc_parser::ast::TocEntryRef::from(preface).kind(),
             SectionKind::Preface
         );
-        let context =
-            TraversalContext::new(acdc_parser::ast::DocumentRef::from(&document).attributes());
+        let context = TraversalContext::new(parsed.document().attributes());
         assert_eq!(
             section_numbers(
                 entries,
@@ -145,8 +149,11 @@ fn numbering_keeps_catalog_alignment_parts_specials_and_appendix_controls() -> R
         ] {
             let source = BOOK.replacen(":partnums:\n", &format!(":partnums:\n{declaration}"), 1);
             let parsed = parse(&source, &options)?;
-            let parsed_document = acdc_parser::edit::Document::from(parsed.document());
-            let entries = parsed_document.toc_entries().to_vec();
+            let entries: Vec<_> = parsed
+                .document()
+                .toc_entries()
+                .map(TocEntry::from)
+                .collect();
             let context = TraversalContext::new(parsed.document().attributes());
             let numbers = section_numbers(&entries, &NumberingConfig::new(&context, None, None));
             assert_eq!(
@@ -177,8 +184,11 @@ fn typed_catalog_helpers_accept_single_pass_and_temporary_inputs() -> Result<(),
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = parse(BOOK, &options)?;
-        let parsed_document = acdc_parser::edit::Document::from(parsed.document());
-        let entries = parsed_document.toc_entries().to_vec();
+        let entries: Vec<_> = parsed
+            .document()
+            .toc_entries()
+            .map(TocEntry::from)
+            .collect();
         let mut remaining = parsed.document().toc_entries();
         let mut pulled = 0;
         let input = std::iter::from_fn(|| {
