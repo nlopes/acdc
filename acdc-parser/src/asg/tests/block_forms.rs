@@ -9,13 +9,16 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 #[test]
 fn unknown_forms_and_nested_unsupported_content_remain_explicit_errors() -> Result<(), Error> {
     for form in [
-        AdmonitionForm::Unspecified,
         AdmonitionForm::Delimited(""),
         AdmonitionForm::Delimited(">"),
         AdmonitionForm::Delimited("\""),
     ] {
-        let owner = Admonition::new(AdmonitionVariant::Tip, Vec::new(), Location::default())
-            .with_form(form);
+        let owner = Admonition::new(
+            AdmonitionVariant::Tip,
+            form,
+            Vec::new(),
+            Location::default(),
+        );
         let document = Document {
             blocks: vec![Block::Admonition(owner)],
             ..Document::default()

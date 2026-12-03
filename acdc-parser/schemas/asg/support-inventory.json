@@ -57,8 +57,7 @@
             "0"
           ],
           "Indented": [],
-          "Paragraph": [],
-          "Unspecified": []
+          "Paragraph": []
         }
       },
       "representation": {
@@ -66,9 +65,6 @@
         "upstream": "#/$defs/parentBlock"
       },
       "properties": {
-        "variant:Unspecified": {
-          "policy": "authored-admonition-form"
-        },
         "variant:Paragraph": {
           "policy": "authored-admonition-form"
         },
@@ -5614,7 +5610,7 @@
     },
     "authored-admonition-form": {
       "handling": "context-dependent",
-      "reason": "Retain the actual source form and delimiter. Only delimited forms have an upstream parent-block counterpart; unspecified source provenance is not inferred."
+      "reason": "Retain the actual source form and delimiter. Only delimited forms have an upstream parent-block counterpart."
     },
     "block-id-reftext-promotion-does-not-cover": {
       "handling": "context-dependent",

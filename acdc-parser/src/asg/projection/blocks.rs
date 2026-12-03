@@ -54,10 +54,10 @@ impl<'a, 'doc> Export<'a, 'doc> {
                     "paragraph admonitions need the named acdc profile",
                 ));
             }
-            AdmonitionForm::Unspecified | AdmonitionForm::Delimited(_) => {
+            AdmonitionForm::Delimited(_) => {
                 return Err(unsupported(
                     &pointer(path, "delimiter"),
-                    "an admonition needs known source form and an actual delimiter for delimited form",
+                    "a delimited admonition needs an actual delimiter",
                 ));
             }
         }

@@ -25,8 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Read role and option tokens through `TokensRef`. `is_present()` tells absent
   from explicitly empty.
 - `ElementIdRef::location()` returns `None` for generated section IDs.
-- Read an admonition's source form with `AdmonitionRef::form()`. `with_form` is
-  removed.
+- Admonition native JSON records the source form, `paragraph`, `indented` or
+  `delimited`, and a delimited block's actual opening delimiter. Read it with
+  `AdmonitionRef::form()`.
 - Image alt text, tooltips, UI labels, credits, custom captions and reference
   labels are now parsed inline content. Read inline images through
   `InlineImageRef` and block images through `ImageRef`.

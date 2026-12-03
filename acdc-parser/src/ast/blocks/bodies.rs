@@ -181,7 +181,7 @@ impl<'doc> StemBlockRef<'doc> {
 }
 
 impl<'doc> AdmonitionRef<'doc> {
-    /// The authored source form, when known.
+    /// The authored source form.
     #[must_use]
     pub fn form(self) -> AdmonitionForm<'doc> {
         self.node.form

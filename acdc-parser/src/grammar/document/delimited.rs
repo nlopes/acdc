@@ -397,8 +397,12 @@ fn build_delimited_example<'input>(
         && let Ok(variant) = style.parse::<AdmonitionVariant>()
     {
         shell.metadata.style = None;
-        let mut admonition = Admonition::new(variant, blocks, shell.location)
-            .with_form(AdmonitionForm::Delimited(p.open_delim));
+        let mut admonition = Admonition::new(
+            variant,
+            AdmonitionForm::Delimited(p.open_delim),
+            blocks,
+            shell.location,
+        );
         admonition.title = shell.title;
         admonition.metadata = shell.metadata;
         return Ok(Block::Admonition(admonition));

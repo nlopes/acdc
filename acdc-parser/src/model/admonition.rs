@@ -32,8 +32,6 @@ pub(crate) struct Admonition<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AdmonitionForm<'a> {
-    /// A library-built admonition without source-form information.
-    Unspecified,
     /// An ordinary or styled paragraph.
     Paragraph,
     /// A styled indented paragraph.
@@ -87,10 +85,11 @@ impl FromStr for AdmonitionVariant {
 }
 
 impl<'a> Admonition<'a> {
-    /// Create a compound admonition without source-form information.
+    /// Create an admonition in the given source form.
     #[must_use]
     pub(crate) fn new(
         variant: AdmonitionVariant,
+        form: AdmonitionForm<'a>,
         blocks: Vec<Block<'a>>,
         location: Location,
     ) -> Self {
@@ -100,7 +99,7 @@ impl<'a> Admonition<'a> {
             blocks,
             title: TitleSlot::default(),
             location,
-            form: AdmonitionForm::Unspecified,
+            form,
         }
     }
 
@@ -129,21 +128,8 @@ impl<'a> Admonition<'a> {
         Self {
             metadata,
             title,
-            form,
-            ..Self::new(variant, vec![Block::Paragraph(paragraph)], location)
+            ..Self::new(variant, form, vec![Block::Paragraph(paragraph)], location)
         }
-    }
-
-    /// Set source form without rewriting children or locations.
-    #[must_use]
-    pub(crate) fn with_form(mut self, form: AdmonitionForm<'a>) -> Self {
-        self.set_form(form);
-        self
-    }
-
-    /// Replace source-form information without rewriting children or locations.
-    pub(crate) fn set_form(&mut self, form: AdmonitionForm<'a>) {
-        self.form = form;
     }
 }
 
@@ -157,7 +143,6 @@ impl Serialize for Admonition<'_> {
         state.serialize_entry("type", "block")?;
         state.serialize_entry("variant", &self.variant)?;
         match self.form {
-            AdmonitionForm::Unspecified => {}
             AdmonitionForm::Paragraph => state.serialize_entry("form", "paragraph")?,
             AdmonitionForm::Indented => state.serialize_entry("form", "indented")?,
             AdmonitionForm::Delimited(delimiter) => {
