@@ -50,11 +50,11 @@ fn render(
     roots: OutputDirectories<'_>,
     input: &DiagramInput<'_>,
 ) -> Result<BlockBuilder, String> {
-    let args = &input.metadata.attributes;
+    let args = input.arguments;
     let attrs = input.document_attributes;
     if ["mscgen", "mscgen_js"]
         .iter()
-        .any(|key| args.get(key).is_some() || attrs.get(key).is_some())
+        .any(|key| args.contains(key) || attrs.get(key).is_some())
     {
         return Err("set the mscgen executable when registering the diagram".into());
     }
@@ -67,7 +67,7 @@ fn render(
             ));
         }
     };
-    let font = args.get_string("font");
+    let font = args.text("font");
     let font = font
         .as_deref()
         .or_else(|| attrs.get("msc-font").and_then(DocumentAttributeValue::text));

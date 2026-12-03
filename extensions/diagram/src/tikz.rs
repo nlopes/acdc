@@ -29,15 +29,15 @@ pub fn tikz<'a>(
         .transpose()?;
     style("TikZ", output_dir.into(), move |root, input| {
         let attrs = input.document_attributes;
-        let args = &input.metadata.attributes;
+        let args = input.arguments;
         for key in ["lualatex", "pdflatex", "pdf2svg"] {
-            if args.get(key).is_some() || attrs.get(key).is_some() {
+            if args.contains(key) || attrs.get(key).is_some() {
                 return Err(format!(
                     "set the {key} executable when registering the TikZ style"
                 ));
             }
         }
-        let command = args.get_string("command");
+        let command = args.text("command");
         for value in [
             command.as_deref(),
             attrs
@@ -79,10 +79,8 @@ pub fn tikz<'a>(
         } else {
             None
         };
-        let preamble = args.get_string("preamble").as_deref() == Some("true")
-            || (&input.metadata.options)
-                .into_iter()
-                .any(|opt| *opt == "preamble");
+        let preamble =
+            args.text("preamble").as_deref() == Some("true") || args.has_option("preamble");
         let document = latex_document(&diagram_source(input), preamble);
         let identity = [document.as_str()];
         image(

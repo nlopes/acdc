@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
 - Honor renderer option defaults, `literal` and `jpg` format aliases, and explicit image dimensions on diagram file macros.
 
 - Caption local images with `meme::photo.jpg[Top,Bottom]` and `--extension diagram --magick PATH`. PNG is the default. Use `format=gif` for GIF and `opts=noupcase` to preserve letter case.
@@ -102,8 +104,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `subs=attributes` to a diagram block to expand document attributes in its source.
   Failed diagrams show the error and source in the output. Use `--fail-on-warnings` to
   return status 1 after conversion, or `-a diagram-on-error=abort` to stop at the block.
-
-### Added
 
 - The `terminal-images` feature shows images in terminals that support the
   kitty graphics protocol, such as kitty, Ghostty and Rex, including remote SVG

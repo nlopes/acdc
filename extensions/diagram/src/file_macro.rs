@@ -1,10 +1,9 @@
-use acdc_parser::{
-    BlockMetadata, SubstitutionSpec,
-    extensions::{BlockBuilder, BlockMacro, MacroExecutionContext, MacroInvocation, MacroTarget},
+use acdc_parser::extensions::{
+    BlockBuilder, BlockMacro, MacroExecutionContext, MacroInvocation, MacroTarget,
 };
 use std::{io, path::Path};
 
-use super::{DiagramInput, Directories, OutputDirectories, recover, require_unsafe};
+use super::{Arguments, DiagramInput, Directories, OutputDirectories, recover, require_unsafe};
 
 pub(super) fn file_macro<F>(
     label: &'static str,
@@ -26,27 +25,13 @@ where
         move |call: &MacroInvocation<'_>, context: &mut MacroExecutionContext| {
             let attrs = (&call.document_attributes).into();
             require_unsafe(label, attrs)?;
-            let mut metadata = BlockMetadata::new();
-            metadata.attributes = call.attributes.clone();
-            let options = call
-                .attributes
-                .get_string("opts")
-                .or_else(|| call.attributes.get_string("options"));
-            if let Some(options) = options.as_deref() {
-                metadata = metadata.with_options(options.split(',').map(str::trim).collect());
-            }
-            if let Some(subs) = call.attributes.get_string("subs") {
-                metadata.substitutions = Some(SubstitutionSpec::Source(
-                    subs.split(',').map(|part| part.trim().to_owned()).collect(),
-                ));
-            }
             let file = context.read_local_target();
             let input = DiagramInput {
                 source_file: file.as_ref().ok().map(|(path, _)| path.as_path()),
                 body: file
                     .as_ref()
                     .map_or(call.source.as_ref(), |(_, text)| text.as_str()),
-                metadata: &metadata,
+                arguments: Arguments::Macro(&call.attributes),
                 document_attributes: attrs,
             };
             let result = match &file {

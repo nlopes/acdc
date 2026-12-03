@@ -178,7 +178,7 @@ fn error_policy_uses_block_renderer_and_document_attributes_in_source_order() ->
         parsed
             .document()
             .blocks()
-            .filter(|b| matches!(b.kind(), BlockKind::Listing(_)))
+            .filter(|b| matches!(b.kind(), BlockKind::DelimitedListing(_)))
             .count(),
         3
     );

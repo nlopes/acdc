@@ -1,12 +1,11 @@
 //! Caption a local image using an explicitly configured `ImageMagick` executable.
 use super::{
-    DiagramInput, Directories, OutputDirectories,
+    Arguments, DiagramInput, Directories, OutputDirectories,
     asset::{self, Format},
     diagram_attribute, executable, image, recover, require_unsafe,
 };
-use acdc_parser::{
-    BlockMetadata,
-    extensions::{BlockBuilder, BlockMacro, MacroExecutionContext, MacroInvocation, MacroTarget},
+use acdc_parser::extensions::{
+    BlockBuilder, BlockMacro, MacroExecutionContext, MacroInvocation, MacroTarget,
 };
 use std::{
     borrow::Cow,
@@ -28,14 +27,11 @@ pub fn meme<'a>(tool: &Path, output: impl Into<OutputDirectories<'a>>) -> io::Re
         move |call: &MacroInvocation<'_>, context: &mut MacroExecutionContext| {
             let attrs = (&call.document_attributes).into();
             require_unsafe("meme", attrs)?;
-            let mut metadata = BlockMetadata::new();
-            metadata.attributes = call.attributes.clone();
+            let mut arguments = call.attributes.clone();
             // Anonymous memes sharing a background can have different captions.
-            metadata
-                .attributes
-                .insert_if_absent("target".into(), "".into());
+            arguments.insert_if_absent("target".into(), "".into());
             let input = DiagramInput {
-                metadata: &metadata,
+                arguments: Arguments::Macro(&arguments),
                 source_file: None,
                 body: call.source.as_ref(),
                 document_attributes: attrs,
@@ -78,9 +74,7 @@ fn render(
     input: &DiagramInput<'_>,
 ) -> Result<BlockBuilder, String> {
     for key in ["magick", "convert", "identify"] {
-        if input.metadata.attributes.get(key).is_some()
-            || input.document_attributes.get(key).is_some()
-        {
+        if input.arguments.contains(key) || input.document_attributes.get(key).is_some() {
             return Err("set the ImageMagick executable when registering the diagram".into());
         }
     }
@@ -99,14 +93,7 @@ fn render(
         .chain(CAPTION_ATTRIBUTES.iter().copied())
         .filter_map(|k| diagram_attribute(input, "meme", k).map(|v| (k, v)))
         .collect();
-    let flags = input
-        .metadata
-        .attributes
-        .get_string("opts")
-        .or_else(|| input.metadata.attributes.get_string("options"));
-    let noupcase = flags
-        .as_deref()
-        .is_some_and(|v| v.split(',').any(|s| s.trim() == "noupcase"));
+    let noupcase = input.arguments.has_option("noupcase");
     let identity = [
         background,
         "\0",

@@ -54,10 +54,10 @@ fn render(
     roots: OutputDirectories<'_>,
     input: &DiagramInput<'_>,
 ) -> Result<BlockBuilder, String> {
-    let args = &input.metadata.attributes;
+    let args = input.arguments;
     let attrs = input.document_attributes;
     for key in ["dot", "graphvizdot"] {
-        if args.get(key).is_some() || attrs.get(key).is_some() {
+        if args.contains(key) || attrs.get(key).is_some() {
             return Err("set the Graphviz executable when registering the style".into());
         }
     }
@@ -71,7 +71,7 @@ fn render(
             ));
         }
     };
-    let layout = args.get_string("layout");
+    let layout = args.text("layout");
     let layout = layout.as_deref().or_else(|| {
         attrs
             .get("graphviz-layout")

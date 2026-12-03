@@ -7,8 +7,8 @@ use std::{
 };
 
 use acdc_parser::{
-    BlockMetadata, DocumentAttributeValue, SafeMode, Substitution, VERBATIM,
-    ast::DocumentAttributesRef,
+    DocumentAttributeValue, ElementAttributes, SafeMode, Substitution, SubstitutionSpec, VERBATIM,
+    ast::{AttributeValueRef, AttributesRef, DocumentAttributesRef},
     extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput},
 };
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -103,8 +103,69 @@ fn executable(tool: PathBuf) -> io::Result<PathBuf> {
 struct DiagramInput<'a> {
     source_file: Option<&'a Path>,
     body: &'a str,
-    metadata: &'a BlockMetadata<'a>,
+    arguments: Arguments<'a>,
     document_attributes: DocumentAttributesRef<'a>,
+}
+
+/// The diagram's own attribute list: a styled block's or a file macro's.
+#[derive(Clone, Copy)]
+enum Arguments<'a> {
+    Block(AttributesRef<'a>),
+    Macro(&'a ElementAttributes<'a>),
+}
+
+impl<'a> Arguments<'a> {
+    /// A named or bound positional text value.
+    fn text(self, name: &str) -> Option<Cow<'a, str>> {
+        match self {
+            Self::Block(attributes) => attributes
+                .get(name)
+                .and_then(AttributeValueRef::as_str)
+                .map(Cow::Borrowed),
+            Self::Macro(attributes) => attributes.get_string(name),
+        }
+    }
+
+    fn contains(self, name: &str) -> bool {
+        match self {
+            Self::Block(attributes) => attributes.contains(name),
+            Self::Macro(attributes) => attributes.contains_key(name),
+        }
+    }
+
+    /// Whether `opts` (or its `options` alias) lists `option`.
+    fn has_option(self, option: &str) -> bool {
+        match self {
+            Self::Block(attributes) => matches!(
+                attributes.get("opts"),
+                Some(AttributeValueRef::Tokens(tokens)) if tokens.contains(option)
+            ),
+            Self::Macro(attributes) => attributes
+                .get_string("opts")
+                .or_else(|| attributes.get_string("options"))
+                .is_some_and(|options| options.split(',').any(|opt| opt.trim() == option)),
+        }
+    }
+
+    /// Whether the diagram source expands document attribute references.
+    fn substitutes_attributes(self) -> bool {
+        let substitutions = match self {
+            Self::Block(attributes) => match attributes.get("subs") {
+                Some(AttributeValueRef::Substitutions(spec)) => spec.resolve(VERBATIM),
+                _ => VERBATIM.to_vec(),
+            },
+            Self::Macro(attributes) => attributes.get_string("subs").map_or_else(
+                || VERBATIM.to_vec(),
+                |subs| {
+                    SubstitutionSpec::Source(
+                        subs.split(',').map(|part| part.trim().to_owned()).collect(),
+                    )
+                    .resolve(VERBATIM)
+                },
+            ),
+        };
+        substitutions.contains(&Substitution::Attributes)
+    }
 }
 
 #[derive(Clone)]
@@ -173,7 +234,7 @@ where
                 let input = DiagramInput {
                     source_file: None,
                     body: raw.body,
-                    metadata: raw.metadata,
+                    arguments: Arguments::Block(raw.attributes()),
                     document_attributes: raw.document_attributes,
                 };
                 require_unsafe(label, input.document_attributes)?;
@@ -220,9 +281,8 @@ fn recover(
 fn abort_on_error(input: &DiagramInput<'_>, label: &str) -> bool {
     let attrs = input.document_attributes;
     input
-        .metadata
-        .attributes
-        .get_string("on-error")
+        .arguments
+        .text("on-error")
         .as_deref()
         .or_else(|| {
             attrs
@@ -238,10 +298,7 @@ fn abort_on_error(input: &DiagramInput<'_>, label: &str) -> bool {
 }
 
 fn diagram_source<'a>(input: &DiagramInput<'a>) -> Cow<'a, str> {
-    if input
-        .metadata
-        .uses_substitution(&Substitution::Attributes, VERBATIM)
-    {
+    if input.arguments.substitutes_attributes() {
         let attrs = input.document_attributes;
         attrs.substitute_attributes(input.body, |name| attrs.get(name))
     } else {
@@ -255,7 +312,7 @@ fn diagram_attribute<'a>(
     key: &str,
 ) -> Option<Cow<'a, str>> {
     let attrs = input.document_attributes;
-    input.metadata.attributes.get_string(key).or_else(|| {
+    input.arguments.text(key).or_else(|| {
         attrs
             .get(&format!("{renderer}-{key}"))
             .or_else(|| attrs.get(&format!("diagram-{key}")))
@@ -269,8 +326,7 @@ fn render(
     input: &DiagramInput<'_>,
 ) -> Result<BlockBuilder, String> {
     let attrs = input.document_attributes;
-    let args = &input.metadata.attributes;
-    if args.get("wavedrom").is_some() || attrs.get("wavedrom").is_some() {
+    if input.arguments.contains("wavedrom") || attrs.get("wavedrom").is_some() {
         return Err("set the WaveDrom executable when registering the style".into());
     }
     let format = match diagram_attribute(input, "wavedrom", "format").as_deref() {
@@ -303,10 +359,7 @@ fn svg_option(
         return Ok(None);
     }
     for option in ["inline", "interactive"] {
-        if (&input.metadata.options)
-            .into_iter()
-            .any(|opt| *opt == option)
-        {
+        if input.arguments.has_option(option) {
             return Ok(Some(option));
         }
     }
@@ -328,7 +381,7 @@ fn render_svg(
     arguments: &[&str],
     generate: impl FnOnce(&str, &Path, &Path) -> io::Result<()>,
 ) -> Result<BlockBuilder, String> {
-    if input.metadata.attributes.get(tool_attribute).is_some()
+    if input.arguments.contains(tool_attribute)
         || input.document_attributes.get(tool_attribute).is_some()
     {
         return Err(format!(
@@ -398,8 +451,8 @@ fn image<'a>(
     generate: impl FnOnce(&Path, &Path) -> io::Result<()>,
 ) -> Result<BlockBuilder, String> {
     let attrs = input.document_attributes;
-    let args = &input.metadata.attributes;
-    let authored_target = args.get_string("target");
+    let args = input.arguments;
+    let authored_target = args.text("target");
     let target = authored_target
         .as_deref()
         .or_else(|| input.source_file?.file_stem()?.to_str())
@@ -455,9 +508,7 @@ fn image<'a>(
         asset::publish(&dir, filename, format, generate).map_err(|e| format!("{name}: {e}"))?;
     let mut image = BlockBuilder::image(physical_target.unwrap_or(image_target));
     if let Some(option) = option
-        && !(&input.metadata.options)
-            .into_iter()
-            .any(|opt| *opt == option)
+        && !args.has_option(option)
     {
         image = image.with_attributes(format!("opts={option}"));
     }
@@ -471,7 +522,7 @@ fn image<'a>(
         let scale = if native_scale {
             1.0
         } else {
-            args.get_string("scale")
+            args.text("scale")
                 .and_then(|value| value.parse::<f64>().ok())
                 .filter(|scale| scale.is_finite() && *scale >= 0.0)
                 .unwrap_or(1.0)

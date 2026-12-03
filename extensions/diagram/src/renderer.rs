@@ -77,9 +77,7 @@ impl Renderer {
             ("svgbob" | "ditaa", _) => document(&format!("{}-option-{key}", self.name)),
             ("syntrax", "style-file") => document("syntrax-style"),
             ("salt" | "plantuml", "smetana" | "debug") => {
-                let enabled = (&input.metadata.options)
-                    .into_iter()
-                    .any(|flag| *flag == key)
+                let enabled = input.arguments.has_option(key)
                     || diagram_attribute(input, self.name, &format!("{key}-option")).is_some();
                 enabled.then_some(Cow::Borrowed("true"))
             }
@@ -95,8 +93,7 @@ impl Renderer {
         roots: OutputDirectories<'_>,
         input: &DiagramInput<'_>,
     ) -> Result<BlockBuilder, String> {
-        if input.metadata.attributes.get(self.tool).is_some()
-            || input.document_attributes.get(self.tool).is_some()
+        if input.arguments.contains(self.tool) || input.document_attributes.get(self.tool).is_some()
         {
             return Err(format!(
                 "set the {} executable when registering the diagram",
