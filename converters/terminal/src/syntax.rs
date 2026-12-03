@@ -1,5 +1,8 @@
 use std::io::Write;
 
+#[cfg(feature = "highlighting")]
+use crossterm::style::{Color, ResetColor, SetForegroundColor};
+
 use crate::{Converter, Error};
 
 /// Highlight code and render to terminal.
@@ -107,8 +110,18 @@ fn highlight_session<W: Write + ?Sized>(
     Ok(())
 }
 
+/// The color of a `$` or `#` prompt: Solarized blue, the color both Solarized
+/// themes give a command word. A fixed color, because the bash grammar would
+/// read a `#` prompt as the start of a comment.
+#[cfg(feature = "highlighting")]
+const PROMPT_COLOR: Color = Color::Rgb {
+    r: 38,
+    g: 139,
+    b: 210,
+};
+
 /// Highlight command lines as shell with the prompt left out, so the grammar
-/// sees the command word first, and style each prompt on its own.
+/// sees the command word first, and give each prompt the prompt color.
 #[cfg(feature = "highlighting")]
 fn highlight_commands<W: Write + ?Sized>(
     writer: &mut W,
@@ -141,8 +154,13 @@ fn highlight_commands<W: Write + ?Sized>(
             writer.write_all(b"\n")?;
         }
         if !prompt.is_empty() {
-            highlight_text(writer, prompt.trim_end(), "bash", converter, None)?;
-            writer.write_all(b" ")?;
+            write!(
+                writer,
+                "{}{}{} ",
+                SetForegroundColor(PROMPT_COLOR),
+                prompt.trim_end(),
+                ResetColor
+            )?;
         }
         writer.write_all(line.as_bytes())?;
     }
@@ -227,6 +245,26 @@ mod tests {
             output.contains("\u{1b}[0m \u{1b}[38;2;38;139;210mid\u{1b}[0m"),
             "{output:?}"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn root_prompt_is_styled_like_the_user_prompt() -> Result<(), Error> {
+        for dark_mode in [false, true] {
+            let mut converter = create_test_converter();
+            converter.appearance = crate::Appearance::for_dark_mode(dark_mode);
+            let mut output = Vec::new();
+            highlight_text(&mut output, "$ id\n# id", "console", &converter, None)?;
+            let output = String::from_utf8_lossy(&output);
+            let (user, root) = output.split_once('\n').unwrap_or((&output, ""));
+            // The prompt color is the command color in both Solarized themes.
+            assert_eq!(
+                user, "\u{1b}[38;2;38;139;210m$\u{1b}[0m \u{1b}[38;2;38;139;210mid\u{1b}[0m",
+                "dark_mode={dark_mode}"
+            );
+            // Same prompt color, never the comment style the bash grammar gives `#`.
+            assert_eq!(root, user.replacen('$', "#", 1), "dark_mode={dark_mode}");
+        }
         Ok(())
     }
 
