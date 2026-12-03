@@ -1,0 +1,10 @@
+= Section Anchors After
+:sectanchors: after
+:sectnums:
+
+== First
+
+=== Nested
+
+[#custom-id]
+== Custom Id

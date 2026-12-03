@@ -1,0 +1,35 @@
+= Section Anchors
+:doctype: book
+:sectanchors:
+:sectnums:
+:partnums:
+
+= Part One
+
+== Chapter
+
+=== Level Two
+
+==== Level Three
+
+===== Level Four
+
+====== Level Five
+
+[discrete]
+== Discrete Heading
+
+[float]
+=== Float Heading
+
+[#custom-id]
+== Custom Id
+
+:sectanchors!:
+
+== Without Anchors
+
+:sectanchors:
+
+[appendix]
+== An Appendix

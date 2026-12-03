@@ -57,7 +57,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         let is_part = section.level() == 0 && section.kind() == SectionKind::Normal;
         let heading_level = effective_level + 1; // Level 1 = h2
 
-        if is_part {
+        let prefix = if is_part {
             // Parts (level 0) in book doctype: standalone h1 with class="sect0", no wrapper div
             let class = build_class("sect0", section.roles().iter());
             write!(
@@ -65,11 +65,9 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                 "<h{heading_level} id=\"{id}\" class=\"{class}\">"
             )?;
 
-            if let Some(number) = section.number() {
-                let prefix =
-                    part_number_prefix(number, string_attribute(traversal, "part-signifier"));
-                write!(self.writer, "{}", crate::inlines::escape_pcdata(&prefix))?;
-            }
+            section.number().map(|number| {
+                part_number_prefix(number, string_attribute(traversal, "part-signifier"))
+            })
         } else {
             if converter.variant() == HtmlVariant::Semantic {
                 let class = build_class(
@@ -83,20 +81,29 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             }
             write!(self.writer, "<h{heading_level} id=\"{id}\">")?;
 
-            if let Some(number) = section.number() {
-                let prefix = if is_appendix {
+            section.number().map(|number| {
+                if is_appendix {
                     appendix_number_prefix(number, string_attribute(traversal, "appendix-caption"))
                 } else {
                     let signifier = (section.level() == 1 && section.kind() == SectionKind::Normal)
                         .then(|| book_chapter_signifier(traversal, None))
                         .flatten();
                     section_number_prefix(number, signifier)
-                };
-                write!(self.writer, "{}", crate::inlines::escape_pcdata(&prefix))?;
-            }
-        }
+                }
+            })
+        };
 
+        let anchor = anchor_placement(traversal, converter.variant()).filter(|_| !id.is_empty());
+        if anchor == Some(AnchorPlacement::BeforeTitle) {
+            write_section_anchor(&mut self.writer, &id, converter.variant())?;
+        }
+        if let Some(prefix) = prefix {
+            write!(self.writer, "{}", crate::inlines::escape_pcdata(&prefix))?;
+        }
         self.visit_title(traversal, section.title())?;
+        if anchor == Some(AnchorPlacement::AfterTitle) {
+            write_section_anchor(&mut self.writer, &id, converter.variant())?;
+        }
         writeln!(self.writer, "</h{heading_level}>")?;
 
         // sect1 (or appendix demoted to sect1) gets a sectionbody wrapper in standard mode
@@ -134,6 +141,42 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
 
 fn string_attribute<'a>(attributes: &'a TraversalContext<'_>, name: &str) -> Option<&'a str> {
     attributes.get(name).and_then(|value| value.text())
+}
+
+/// Where `sectanchors` puts a section heading's self-link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AnchorPlacement {
+    BeforeTitle,
+    AfterTitle,
+}
+
+/// The `sectanchors` placement at this position, if set. `sectanchors=after` moves the link after
+/// the title, as in asciidoctor; `html5s` always puts it first.
+fn anchor_placement(
+    attributes: &TraversalContext<'_>,
+    variant: HtmlVariant,
+) -> Option<AnchorPlacement> {
+    let value = attributes.get("sectanchors")?;
+    match variant {
+        HtmlVariant::Standard if value.as_str() == Some("after") => {
+            Some(AnchorPlacement::AfterTitle)
+        }
+        HtmlVariant::Standard | HtmlVariant::Semantic => Some(AnchorPlacement::BeforeTitle),
+    }
+}
+
+/// Write the empty self-link `sectanchors` adds to a section heading; `id` is already escaped.
+fn write_section_anchor(
+    writer: &mut impl Write,
+    id: &str,
+    variant: HtmlVariant,
+) -> std::io::Result<()> {
+    // asciidoctor-html5s hides the link from assistive technology.
+    let hidden = match variant {
+        HtmlVariant::Standard => "",
+        HtmlVariant::Semantic => " aria-hidden=\"true\"",
+    };
+    write!(writer, "<a class=\"anchor\" href=\"#{id}\"{hidden}></a>")
 }
 
 pub(crate) fn visit_discrete_header<'a, W: Write>(
