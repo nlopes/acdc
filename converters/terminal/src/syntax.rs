@@ -98,12 +98,53 @@ fn highlight_session<W: Write + ?Sized>(
         if index > 0 {
             writer.write_all(b"\n")?;
         }
-        let text = lines.join("\n");
         if *is_command {
-            highlight_text(writer, &text, "bash", converter, diagnostics.as_deref_mut())?;
+            highlight_commands(writer, lines, converter, diagnostics.as_deref_mut())?;
         } else {
-            writer.write_all(text.as_bytes())?;
+            writer.write_all(lines.join("\n").as_bytes())?;
         }
+    }
+    Ok(())
+}
+
+/// Highlight command lines as shell with the prompt left out, so the grammar
+/// sees the command word first, and style each prompt on its own.
+#[cfg(feature = "highlighting")]
+fn highlight_commands<W: Write + ?Sized>(
+    writer: &mut W,
+    lines: &[&str],
+    converter: &Converter<'_>,
+    diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
+) -> Result<(), Error> {
+    let (prompts, commands): (Vec<&str>, Vec<&str>) = lines
+        .iter()
+        .map(|line| {
+            let split = if line.starts_with("$ ") || line.starts_with("# ") {
+                2
+            } else {
+                0
+            };
+            line.split_at(split)
+        })
+        .unzip();
+    let mut highlighted = Vec::new();
+    highlight_text(
+        &mut highlighted,
+        &commands.join("\n"),
+        "bash",
+        converter,
+        diagnostics,
+    )?;
+    let highlighted = String::from_utf8_lossy(&highlighted);
+    for (index, (prompt, line)) in prompts.iter().zip(highlighted.split('\n')).enumerate() {
+        if index > 0 {
+            writer.write_all(b"\n")?;
+        }
+        if !prompt.is_empty() {
+            highlight_text(writer, prompt.trim_end(), "bash", converter, None)?;
+            writer.write_all(b" ")?;
+        }
+        writer.write_all(line.as_bytes())?;
     }
     Ok(())
 }
@@ -175,6 +216,17 @@ mod tests {
         // Command, its continuation, plain output, command, trailing newline.
         assert_eq!(styled, [true, true, false, true, false], "{output:?}");
         assert!(output.contains("\nplain output\n"), "{output:?}");
+        // The prompt is styled apart so the command word gets the command color.
+        assert!(
+            output.starts_with(
+                "\u{1b}[38;2;38;139;210m$\u{1b}[0m \u{1b}[38;2;38;139;210mecho\u{1b}[0m"
+            ),
+            "{output:?}"
+        );
+        assert!(
+            output.contains("\u{1b}[0m \u{1b}[38;2;38;139;210mid\u{1b}[0m"),
+            "{output:?}"
+        );
         Ok(())
     }
 

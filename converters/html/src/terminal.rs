@@ -1476,7 +1476,7 @@ mod tests {
         assert!(html.contains(".terminal-view--light{background-color:#f6f8fa;color:#1f2328}"));
         assert!(html.contains("terminal-view--light\" data-cols="));
         assert!(html.contains("$</span>"));
-        assert!(html.contains(" acdc"));
+        assert!(html.contains(">acdc</span>"));
         assert!(html.contains("--version"));
         assert!(html.contains("0.2.0"));
         let preview_offset = html
@@ -1500,7 +1500,8 @@ mod tests {
         assert!(html.contains("listing-block terminal-block"));
         assert!(html.contains("<div class=\"terminal-view terminal-view--light\""));
         assert!(html.contains("$</span>"));
-        assert!(html.contains(" echo semantic"));
+        assert!(html.contains(">echo</span>"));
+        assert!(html.contains(" semantic"));
         Ok(())
     }
 
@@ -1527,7 +1528,7 @@ mod tests {
 
         // Prompt lines keep their shell colors.
         assert!(
-            html.contains("<span style=\"color:#2aa198\"> acdc convert"),
+            html.contains("$</span> <span style=\"color:#268bd2\">acdc</span>"),
             "command not highlighted: {html}"
         );
         // Program output starts at the line start, outside any colored span.
