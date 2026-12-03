@@ -1,7 +1,6 @@
 use acdc_parser::{
     CompatibilityMode, FormatKind, Options,
-    ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind, InlineRef, MailtoRef},
-    edit::InlineNode,
+    ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind, InlineRef},
     parse_inline,
 };
 
@@ -21,8 +20,8 @@ fn hyperlink_reads_preserve_metadata_and_content(
         &source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [inline] = parsed_inlines.as_slice() else {
+    let inlines = parsed.content().inlines().collect::<Vec<_>>();
+    let [inline] = inlines.as_slice() else {
         return Err("one inline".into());
     };
     macro_rules! check {
@@ -77,7 +76,7 @@ fn hyperlink_reads_preserve_metadata_and_content(
             shared(node.target());
         }};
     }
-    let kind = InlineRef::from(inline).kind();
+    let kind = inline.kind();
     if let InlineKind::Link(node) = kind {
         check!(node);
     } else if let InlineKind::UrlMacro(node) = kind {
@@ -87,17 +86,8 @@ fn hyperlink_reads_preserve_metadata_and_content(
     } else {
         return Err("hyperlink".into());
     }
-    let tree = serde_json::to_value(inline)?;
-    let direct = if let InlineNode::Link(node) = inline {
-        serde_json::to_value(node)?
-    } else if let InlineNode::UrlMacro(node) = inline {
-        serde_json::to_value(node)?
-    } else if let InlineNode::Mailto(node) = inline {
-        serde_json::to_value(node)?
-    } else {
-        return Err("hyperlink owner".into());
-    };
-    assert_eq!(direct, tree);
+    let native = serde_json::to_value(parsed.content())?;
+    let tree = native.get(0).ok_or("hyperlink JSON")?;
     assert_eq!(
         tree.pointer("/metadata/attributes/custom"),
         Some(&serde_json::json!("kept"))
@@ -123,14 +113,18 @@ fn mail_payload_remains_unencoded_and_separate_from_named_extensions() -> Result
         ),
     ] {
         let parsed = parse_inline(source, &Options::default())?;
-        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-        let [InlineNode::Mailto(owner)] = parsed_inlines.as_slice() else {
+        let inlines = parsed
+            .content()
+            .inlines()
+            .map(InlineRef::kind)
+            .collect::<Vec<_>>();
+        let [InlineKind::Mailto(mail)] = inlines.as_slice() else {
             return Err("mailto".into());
         };
-        let mail = MailtoRef::from(owner.as_ref());
         assert_eq!(mail.subject(), subject);
         assert_eq!(mail.body(), body);
-        let json = serde_json::to_value(parsed_inlines.as_slice().first().ok_or("mailto inline")?)?;
+        let native = serde_json::to_value(parsed.content())?;
+        let json = native.get(0).ok_or("mailto inline")?;
         assert_eq!(
             json.get("subject"),
             subject.map(serde_json::Value::from).as_ref()

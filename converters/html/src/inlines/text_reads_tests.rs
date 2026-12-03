@@ -5,14 +5,25 @@ use acdc_converters_core::{
     visitor::InlineVisitor,
 };
 use acdc_parser::{
-    DocumentAttributes, FormatKind, FormattingForm, Location, Options, Substitution,
-    edit::{CalloutMarker, Formatted, InlineNode, Plain, Raw, Verbatim},
+    DocumentAttributes, Options, ParseInlineResult, Substitution, SymbolKind,
+    ast::{InlineKind, InlinePassthroughRef, InlineRef},
     parse_inline,
 };
 
-use crate::{Converter, Error, HtmlVariant, HtmlVisitor, RenderOptions};
+use crate::{
+    Converter, Error, HtmlVariant, HtmlVisitor, RenderOptions,
+    test_support::{TestError, first_inlines},
+};
 
-type TestError = Box<dyn std::error::Error>;
+/// The retained passthrough that `parsed` starts with.
+fn first_passthrough(parsed: &ParseInlineResult) -> Result<InlinePassthroughRef<'_>, TestError> {
+    let Some(InlineKind::Passthrough(pass)) =
+        parsed.content().inlines().next().map(InlineRef::kind)
+    else {
+        return Err("expected a retained passthrough".into());
+    };
+    Ok(pass)
+}
 
 #[test]
 fn leaf_inputs_can_be_dropped_before_the_visitor() -> Result<(), TestError> {
@@ -35,34 +46,39 @@ fn leaf_inputs_can_be_dropped_before_the_visitor() -> Result<(), TestError> {
         let options = RenderOptions::default();
         {
             let text = String::from("temporary <text>");
-            let plain = Plain::new(&text, Location::default()).with_escaped(true);
-            let verbatim = Verbatim::new(&text, Location::default());
-            visitor.render_plain((&plain).into(), &options, &[Substitution::Replacements])?;
-            visitor.render_verbatim((&verbatim).into(), &[])?;
-            let callout = CalloutMarker::explicit(3, Location::default());
-            visitor.render_callout_ref(&traversal, (&callout).into())?;
+            visitor.render_plain(&text, &options, &[Substitution::Replacements])?;
+            visitor.render_verbatim(&text, &[])?;
+            let source = String::from("[source]\n----\ncode <3>\n----\n");
+            let listing = acdc_parser::parse(&source, &Options::default())?;
+            let callout = first_inlines(&listing)?
+                .into_iter()
+                .find_map(|node| {
+                    if let InlineKind::Callout(callout) = node.kind() {
+                        Some(callout)
+                    } else {
+                        None
+                    }
+                })
+                .ok_or("expected a callout")?;
+            visitor.render_callout_ref(&traversal, callout)?;
             let source = String::from(
                 r"pass:m[pass:[temporary-pass\]] latexmath:[x < y] https://example.test footnote:temporary[Note]",
             );
             let fragment = parse_inline(&source, &Options::default())?;
-            let fragment_inlines =
-                acdc_parser::edit::Content::from(fragment.content()).into_inlines();
             let mut macros = 0;
-            for node in fragment_inlines.as_slice() {
-                if let InlineNode::Passthrough(pass) = node {
-                    visitor.render_pass(pass.into())?;
+            for node in fragment.content().inlines() {
+                let kind = node.kind();
+                if let InlineKind::Passthrough(pass) = kind {
+                    visitor.render_pass(pass)?;
                     macros += 1;
-                } else if let InlineNode::Stem(stem) = node {
-                    visitor.render_stem(&mut traversal, stem.into())?;
+                } else if let InlineKind::Stem(stem) = kind {
+                    visitor.render_stem(&mut traversal, stem)?;
                     macros += 1;
-                } else if let InlineNode::Autolink(link) = node {
-                    visitor.render_autolink(link.into(), &options)?;
+                } else if let InlineKind::Autolink(link) = kind {
+                    visitor.render_autolink(link, &options)?;
                     macros += 1;
-                } else if let InlineNode::Footnote(note) = node {
-                    // Caller-created footnotes can use IDs outside the source grammar.
-                    let mut note = note.clone();
-                    note.replace_id("temporary\"note");
-                    visitor.render_footnote(&traversal, (&note).into(), &options)?;
+                } else if let InlineKind::Footnote(note) = kind {
+                    visitor.render_footnote(&traversal, note, &options)?;
                     macros += 1;
                 }
             }
@@ -71,11 +87,9 @@ fn leaf_inputs_can_be_dropped_before_the_visitor() -> Result<(), TestError> {
         let output = String::from_utf8(visitor.into_writer())?;
         assert!(output.contains("temporary-pass"), "{output}");
         assert!(output.contains("x &lt; y"), "{output}");
+        assert!(output.contains("<b class=\"conum\">(3)</b>"), "{output}");
         if variant == HtmlVariant::Standard {
-            assert!(
-                output.contains("id=\"_footnote_temporary&quot;note\""),
-                "{output}"
-            );
+            assert!(output.contains("id=\"_footnote_temporary\""), "{output}");
         }
         assert!(warnings.is_empty(), "{warnings:?}");
     }
@@ -111,10 +125,14 @@ fn raw_capture_owns_text_even_when_writing_its_placeholder_fails() -> Result<(),
     );
     visitor.captured_raw_fragments = Some(Vec::new());
     {
-        let text = String::from("temporary <raw>");
-        let raw = Raw::new(&text, Vec::new(), Location::default());
+        let source = String::from("pass:[temporary <raw>]");
+        let parsed = parse_inline(&source, &Options::default())?;
+        let Some(InlineKind::Raw(raw)) = parsed.content().inlines().next().map(InlineRef::kind)
+        else {
+            return Err("expected raw text".into());
+        };
         assert!(matches!(
-            visitor.render_raw((&raw).into()),
+            visitor.render_raw(raw, raw.text()),
             Err(Error::Io(_))
         ));
     }
@@ -131,8 +149,7 @@ fn raw_capture_owns_text_even_when_writing_its_placeholder_fails() -> Result<(),
 }
 
 #[test]
-fn retained_pass_skips_absent_and_empty_text_but_propagates_write_errors() -> Result<(), TestError>
-{
+fn retained_pass_skips_empty_text_but_propagates_write_errors() -> Result<(), TestError> {
     let converter = Rc::new(Converter::new_with_variant(
         ConverterOptions::default(),
         Options::builder(),
@@ -146,24 +163,14 @@ fn retained_pass_skips_absent_and_empty_text_but_propagates_write_errors() -> Re
         RenderOptions::default(),
         Diagnostics::new(&source, &mut warnings),
     );
-    let fragment = parse_inline(r"pass:m[pass:[content\]]", &Options::default())?;
-    let fragment_inlines = acdc_parser::edit::Content::from(fragment.content()).into_inlines();
-    let Some(InlineNode::Passthrough(pass)) = fragment_inlines.as_slice().first() else {
-        return Err("expected a retained passthrough".into());
-    };
-    for text in [None, Some("")] {
-        let mut pass = pass.clone();
-        if let Some(text) = text {
-            pass.replace_text(text);
-        } else {
-            pass.take_text();
-        }
-        visitor.render_pass((&pass).into())?;
-    }
-    assert!(matches!(
-        visitor.render_pass(pass.into()),
-        Err(Error::Io(_))
-    ));
+    let empty = parse_inline(r"pass:m[pass:[\]]", &Options::default())?;
+    let empty = first_passthrough(&empty)?;
+    assert_eq!(empty.text(), Some(""));
+    visitor.render_pass(empty)?;
+    let content = parse_inline(r"pass:m[pass:[content\]]", &Options::default())?;
+    let content = first_passthrough(&content)?;
+    assert_eq!(content.text(), Some("content"));
+    assert!(matches!(visitor.render_pass(content), Err(Error::Io(_))));
     Ok(())
 }
 
@@ -186,19 +193,18 @@ fn span_warning_order_and_inline_state_survive_a_write_error() -> Result<(), Tes
         );
         let mut traversal = TraversalContext::new(&attributes);
         {
-            let role = String::from("big \t small big");
-            let node = InlineNode::Formatted({
-                let mut span = Formatted::new(
-                    FormatKind::Highlight,
-                    FormattingForm::Constrained,
-                    Vec::new(),
-                    Location::default(),
-                );
-                span.replace_role(role.as_str());
-                span
-            });
+            let source = String::from("[big \t small big]#highlight#");
+            let parsed = parse_inline(&source, &Options::default())?;
+            let node = parsed.content().inlines().next().ok_or("expected a span")?;
+            let InlineKind::Formatted(span) = node.kind() else {
+                return Err("expected a span".into());
+            };
+            assert_eq!(
+                span.roles().iter().collect::<Vec<_>>(),
+                ["big", "small", "big"]
+            );
             assert!(matches!(
-                visitor.visit_inline_node(&mut traversal, (&node).into()),
+                visitor.visit_inline_node(&mut traversal, node),
                 Err(Error::Io(_))
             ));
         }
@@ -342,8 +348,10 @@ fn typed_content_can_be_dropped_before_the_visitor_in_each_render_mode() -> Resu
 
 #[test]
 fn resolved_symbols_keep_html_encoding_without_reinterpreting_source() -> Result<(), TestError> {
-    use acdc_parser::{SymbolKind, edit::Symbol};
-
+    let symbols = parse_inline(
+        "a -- b a--b ... (C) (R) (TM) it's -> <- => <= x",
+        &Options::default(),
+    )?;
     let attributes = DocumentAttributes::default();
     for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
         let converter = Rc::new(Converter::new_with_variant(
@@ -362,6 +370,10 @@ fn resolved_symbols_keep_html_encoding_without_reinterpreting_source() -> Result
         let mut traversal = TraversalContext::new(&attributes);
         let options = RenderOptions::default();
         let mut expected_output = String::new();
+        let mut nodes = symbols
+            .content()
+            .inlines()
+            .filter(|node| matches!(node.kind(), InlineKind::Symbol(_)));
         for (kind, expected) in [
             (SymbolKind::SpacedEmDash, "&thinsp;&mdash;&thinsp;"),
             (SymbolKind::WordBoundedEmDash, "&#8212;&#8203;"),
@@ -375,10 +387,12 @@ fn resolved_symbols_keep_html_encoding_without_reinterpreting_source() -> Result
             (SymbolKind::RightDoubleArrow, "&#8658;"),
             (SymbolKind::LeftDoubleArrow, "&#8656;"),
         ] {
-            let node = InlineNode::Symbol(Symbol::new(kind, Location::default()));
+            let node = nodes.next().ok_or("expected a symbol")?;
+            assert!(matches!(node.kind(), InlineKind::Symbol(symbol) if symbol.kind() == kind));
             expected_output.push_str(expected);
-            visitor.render_inline_node_content(&mut traversal, (&node).into(), &options, &[])?;
+            visitor.render_inline_node_content(&mut traversal, node, &options, &[])?;
         }
+        assert!(nodes.next().is_none());
         assert_eq!(String::from_utf8(visitor.into_writer())?, expected_output);
         assert!(warnings.is_empty(), "{warnings:?}");
     }
@@ -401,9 +415,8 @@ fn escaped_text_keeps_html_character_escaping() -> Result<(), TestError> {
             RenderOptions::default(),
             Diagnostics::new(&source, &mut warnings),
         );
-        let plain = Plain::new(r"Keep (C) \=> <tag> & raw", Location::default()).with_escaped(true);
         visitor.render_plain(
-            (&plain).into(),
+            r"Keep (C) \=> <tag> & raw",
             &RenderOptions::default(),
             &[
                 Substitution::SpecialChars,
@@ -437,12 +450,7 @@ fn retained_pass_uses_its_own_escaping_setting() -> Result<(), TestError> {
         Diagnostics::new(&source, &mut warnings),
     );
     let fragment = parse_inline(r"pass:m[pass:c[<tag> & raw\]]", &Options::default())?;
-    let fragment_inlines = acdc_parser::edit::Content::from(fragment.content()).into_inlines();
-    let node = fragment_inlines.as_slice().first().ok_or("passthrough")?;
-    let InlineNode::Passthrough(pass) = node else {
-        return Err("unprocessed pass macro".into());
-    };
-    visitor.render_pass(pass.into())?;
+    visitor.render_pass(first_passthrough(&fragment)?)?;
     let output = String::from_utf8(visitor.into_writer())?;
     assert!(output.contains("&lt;tag&gt; &amp; raw"), "{output}");
     assert!(warnings.is_empty(), "{warnings:?}");

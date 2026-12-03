@@ -7,50 +7,23 @@ use super::InlineNode;
 /// The counterpart of [`crate::ast::ContentRef`]. Optional content uses
 /// `Option<Content>`: `None` is absent, while an empty `Some` remains present.
 /// Constructors and setters accept `impl Into<Content>`, so a `Vec<InlineNode>`
-/// converts directly. Read the nodes with [`Self::inlines`]. Use
-/// [`Self::into_inlines`] to transfer prepared nodes, or
-/// `Content::from(content_ref)` to copy selected content.
-///
-/// ```
-/// use acdc_parser::{Options, ast::ContentRef, parse_inline, edit::Content};
-/// let parsed = parse_inline("*Bold* text", &Options::default())?;
-/// let copied = Content::from(parsed.content());
-/// assert_eq!(ContentRef::from(&copied), parsed.content());
-/// # Ok::<(), acdc_parser::Error>(())
-/// ```
-///
-/// ```compile_fail,E0308
-/// use acdc_parser::{edit::{Content, InlineNode}};
-/// let content = Content::default();
-/// let _: &[InlineNode<'_>] = &content;
-/// ```
-///
-/// ```compile_fail,E0599
-/// use acdc_parser::{edit::{Content, InlineNode}};
-/// let content = Content::default();
-/// let _: &[InlineNode<'_>] = content.as_ref();
-/// ```
-///
-/// ```compile_fail,E0277
-/// use acdc_parser::edit::Content;
-/// let content = Content::default();
-/// for _ in &content {}
-/// ```
+/// converts directly. Read the nodes with [`Self::inlines`], or use
+/// [`Self::into_inlines`] to transfer prepared nodes.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(transparent)]
 #[non_exhaustive]
-pub struct Content<'a>(Vec<InlineNode<'a>>);
+pub(crate) struct Content<'a>(Vec<InlineNode<'a>>);
 
 impl<'a> Content<'a> {
     /// Construct content from prepared inline nodes.
     #[must_use]
-    pub fn new(inlines: Vec<InlineNode<'a>>) -> Self {
+    pub(crate) fn new(inlines: Vec<InlineNode<'a>>) -> Self {
         Self(inlines)
     }
 
     /// Consume the content, retaining its inline nodes.
     #[must_use]
-    pub fn into_inlines(self) -> Vec<InlineNode<'a>> {
+    pub(crate) fn into_inlines(self) -> Vec<InlineNode<'a>> {
         self.0
     }
 
@@ -68,7 +41,7 @@ impl<'a> Content<'a> {
 
     /// Direct inline nodes in content order.
     #[must_use]
-    pub fn inlines(&self) -> &[InlineNode<'a>] {
+    pub(crate) fn inlines(&self) -> &[InlineNode<'a>] {
         &self.0
     }
 

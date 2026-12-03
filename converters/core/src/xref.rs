@@ -4,9 +4,13 @@ use std::{borrow::Cow, cell::Cell, rc::Rc};
 
 use acdc_parser::{
     XrefCaptionLabel, XrefSignifier, XrefStyle,
-    ast::{CaptionRef, ContentRef, CrossReferenceRef, InlineKind, ReferenceTargetRef},
-    edit::{Content, InlineNode},
+    ast::{
+        CaptionRef, ContentRef, CrossReferenceRef, InlineKind, InlineRef, PlainRef, RawRef,
+        ReferenceTargetRef, TextPartRef,
+    },
 };
+
+use crate::substitutions::TextBoundaries;
 
 /// Display content for an automatic cross-reference.
 #[derive(Debug)]
@@ -24,10 +28,10 @@ pub enum XrefDisplay<'r, Content> {
     /// A caption label and number or custom prefix, without the target title.
     ShortCaption(String),
     /// A parsed custom prefix, with its final unformatted period and space omitted.
-    /// Render it through [`with_caption_prefix`] while holding the scope.
+    /// Render it through [`CaptionPrefix`] while holding the scope.
     ShortCustomCaption(Content, XrefScope<'r>),
     /// A parsed custom prefix followed by the target title in quotation marks.
-    /// Render the prefix through [`with_caption_prefix`] while holding the scope.
+    /// Render the prefix through [`CaptionPrefix`] while holding the scope.
     FullCustomCaption(Content, Content, XrefScope<'r>),
     /// A caption prefix and the target title in quotation marks. A numbered
     /// section other than a chapter or appendix takes this form too, as in
@@ -339,46 +343,162 @@ fn caption_prefix(caption: CaptionRef<'_>, xref: CrossReferenceRef<'_>) -> Optio
     }
 }
 
-/// Render a custom reference prefix without one final unformatted period and space.
+/// A custom reference prefix without one final unformatted period and space.
 ///
-/// Formatting, raw substitutions, identity and source spans remain intact. The
-/// original content is unchanged; punctuation inside formatting remains visible.
-pub fn with_caption_prefix<R>(
-    content: ContentRef<'_>,
-    render: impl FnOnce(ContentRef<'_>) -> R,
-) -> R {
-    let Some((start, prefix)) = caption_suffix_start(content) else {
-        return render(content);
-    };
-    let mut nodes = Content::from(content).into_inlines();
-    if prefix.is_empty() {
-        nodes.truncate(start);
-    } else {
-        nodes.truncate(start + 1);
-        if let Some(InlineNode::Plain(node)) = nodes.last_mut() {
-            node.replace_text(prefix);
-        } else if let Some(InlineNode::Raw(node)) = nodes.last_mut() {
-            node.replace_text(prefix);
-        }
-    }
-    render(ContentRef::from(&Content::new(nodes)))
+/// Render the [leading](Self::leading) inlines unchanged, then the
+/// [tail](Self::tail), if any. Formatting, raw substitutions, identity and
+/// source spans remain intact; punctuation inside formatting remains visible.
+/// The content itself is unchanged.
+///
+/// Typography reads the neighbors of each piece as if the shortened prefix
+/// were one run of inlines: render the leading inlines inside
+/// [`Self::leading_boundaries`] and the tail inside [`Self::tail_boundaries`].
+#[derive(Clone, Copy, Debug)]
+pub struct CaptionPrefix<'doc> {
+    content: ContentRef<'doc>,
+    leading: usize,
+    tail: Option<CaptionTail<'doc>>,
 }
 
-fn caption_suffix_start(content: ContentRef<'_>) -> Option<(usize, &str)> {
+/// The final text inline of a [`CaptionPrefix`], with its text shortened.
+///
+/// Render `text` the way the node's own text renders.
+#[derive(Clone, Copy, Debug)]
+pub enum CaptionTail<'doc> {
+    /// Plain text. The node keeps its escape state.
+    Plain {
+        /// The plain inline.
+        node: PlainRef<'doc>,
+        /// The shortened text.
+        text: &'doc str,
+    },
+    /// Passthrough text without an ID or roles.
+    Raw {
+        /// The raw inline.
+        node: RawRef<'doc>,
+        /// The shortened text, with the node's remaining substitutions.
+        text: TextPartRef<'doc>,
+    },
+}
+
+impl<'doc> CaptionPrefix<'doc> {
+    /// Select the part of a parsed custom caption that a reference displays.
+    #[must_use]
+    pub fn new(content: ContentRef<'doc>) -> Self {
+        let (leading, tail) = caption_tail(content).unwrap_or((content.inlines().len(), None));
+        Self {
+            content,
+            leading,
+            tail,
+        }
+    }
+
+    /// The inlines before the tail, rendered unchanged.
+    pub fn leading(
+        self,
+    ) -> impl DoubleEndedIterator<Item = InlineRef<'doc>> + ExactSizeIterator + Clone + 'doc {
+        self.content.inlines().take(self.leading)
+    }
+
+    /// The final text inline with its shortened text, when the period and
+    /// space end inside it.
+    #[must_use]
+    pub fn tail(self) -> Option<CaptionTail<'doc>> {
+        self.tail
+    }
+
+    /// Whether nothing remains to render.
+    #[must_use]
+    pub fn is_empty(self) -> bool {
+        self.leading == 0 && self.tail.is_none()
+    }
+
+    /// The boundaries to render the leading inlines inside, from `outer`, the
+    /// boundaries the whole prefix renders inside. The tail's shortened text
+    /// follows the leading inlines.
+    #[must_use]
+    pub fn leading_boundaries(self, outer: TextBoundaries) -> TextBoundaries {
+        if let Some(tail) = self.tail
+            && let Some(node) = self.tail_inline()
+        {
+            outer.followed_by(node, tail.text())
+        } else {
+            outer
+        }
+    }
+
+    /// The boundaries to render the tail inside, from `outer`, the boundaries
+    /// the whole prefix renders inside. The leading inlines precede the tail.
+    #[must_use]
+    pub fn tail_boundaries(self, outer: TextBoundaries) -> TextBoundaries {
+        if self.tail.is_none() {
+            return outer;
+        }
+        outer.for_inline_refs(self.tail_inline(), self.leading().rev(), std::iter::empty())
+    }
+
+    /// The tail's own inline, whose kind sets its typography context.
+    fn tail_inline(self) -> Option<InlineRef<'doc>> {
+        self.content.inlines().nth(self.leading)
+    }
+}
+
+impl<'doc> CaptionTail<'doc> {
+    /// The shortened text.
+    #[must_use]
+    pub fn text(self) -> &'doc str {
+        match self {
+            Self::Plain { text, .. } => text,
+            Self::Raw { text, .. } => text.text(),
+        }
+    }
+
+    /// The same node with its text cut to `len` bytes, unless that leaves
+    /// no text.
+    fn shorten(self, len: usize) -> Option<Self> {
+        if len == 0 {
+            return None;
+        }
+        match self {
+            Self::Plain { node, text } => Some(Self::Plain {
+                node,
+                text: text.get(..len)?,
+            }),
+            Self::Raw { node, text } => Some(Self::Raw {
+                node,
+                text: text.prefix(len)?,
+            }),
+        }
+    }
+}
+
+/// Find the inline where a custom caption's final unformatted ". " starts.
+///
+/// Returns its index and, when text remains before the suffix, that inline
+/// with the remaining text. The suffix can span several trailing plain or raw
+/// text inlines; a raw inline with an ID or roles ends the search.
+fn caption_tail(content: ContentRef<'_>) -> Option<(usize, Option<CaptionTail<'_>>)> {
     let mut suffix = ". ";
     for (index, node) in content.inlines().enumerate().rev() {
-        let text = if let InlineKind::Plain(text) = node.kind() {
-            text.text()
-        } else if let InlineKind::Raw(text) = node.kind()
-            && text.id().is_none()
-            && text.roles().is_empty()
+        let tail = if let InlineKind::Plain(node) = node.kind() {
+            CaptionTail::Plain {
+                node,
+                text: node.text(),
+            }
+        } else if let InlineKind::Raw(node) = node.kind()
+            && node.id().is_none()
+            && node.roles().is_empty()
         {
-            text.text()
+            CaptionTail::Raw {
+                node,
+                text: node.text_part(),
+            }
         } else {
             return None;
         };
+        let text = tail.text();
         if let Some(prefix) = text.strip_suffix(suffix) {
-            return Some((index, prefix));
+            return Some((index, tail.shorten(prefix.len())));
         }
         suffix = suffix.strip_suffix(text)?;
     }
@@ -450,33 +570,63 @@ fn source_document_stem(path: &str, has_fragment: bool) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use acdc_parser::{
-        Error, Location, Options, ParseResult, XrefCaptionLabel, XrefSignifier, XrefStyle,
-        ast::{BlockKind, BlockRef, CrossReferenceRef, DocumentRef, InlineKind, InlineRef},
-        edit::{Block, Content, CrossReference, InlineNode},
+        Error, Options, ParseResult, XrefStyle,
+        ast::{
+            BlockKind, BlockRef, CaptionRef, ContentRef, CrossReferenceRef, DocumentRef,
+            InlineKind, InlineRef,
+        },
         parse,
     };
 
     use super::{
-        XrefDisplay, XrefGuard, interdocument_xref, interdocument_xref_with_suffix,
-        local_reference_id, resolve_local_reference, resolve_reference,
+        CaptionPrefix, CaptionTail, XrefDisplay, XrefGuard, interdocument_xref,
+        interdocument_xref_with_suffix, local_reference_id, resolve_local_reference,
+        resolve_reference,
     };
+    use crate::substitutions::TextBoundaries;
 
-    fn resolve_xref<'doc, 'guard>(
-        reference: Option<&'doc acdc_parser::edit::ReferenceTarget<'doc>>,
-        xref: impl Into<acdc_parser::ast::CrossReferenceRef<'doc>>,
-        guard: &'guard XrefGuard,
-    ) -> XrefDisplay<'guard, acdc_parser::ast::ContentRef<'doc>> {
-        resolve_reference(
-            reference.map(acdc_parser::ast::ReferenceTargetRef::from),
-            xref,
-            guard,
-        )
+    type TestError = Box<dyn std::error::Error>;
+
+    /// The cross-references in paragraphs, including those inside sections,
+    /// in document order.
+    fn paragraph_xrefs<'doc>(
+        blocks: impl Iterator<Item = BlockRef<'doc>>,
+    ) -> Vec<CrossReferenceRef<'doc>> {
+        let mut references = Vec::new();
+        for block in blocks {
+            if let BlockKind::Section(section) = block.kind() {
+                references.extend(paragraph_xrefs(section.blocks()));
+            } else if let BlockKind::Paragraph(paragraph) = block.kind() {
+                references.extend(content_xrefs(paragraph.content().inlines()));
+            }
+        }
+        references
+    }
+
+    fn content_xrefs<'doc>(
+        inlines: impl Iterator<Item = InlineRef<'doc>>,
+    ) -> impl Iterator<Item = CrossReferenceRef<'doc>> {
+        inlines.filter_map(|inline| {
+            if let InlineKind::CrossReference(xref) = inline.kind() {
+                Some(xref)
+            } else {
+                None
+            }
+        })
+    }
+
+    /// The last cross-reference in a paragraph of the document.
+    fn last_xref(document: DocumentRef<'_>) -> Result<CrossReferenceRef<'_>, TestError> {
+        paragraph_xrefs(document.blocks())
+            .pop()
+            .ok_or_else(|| "missing cross-reference".into())
     }
 
     /// Parse a document whose catalog holds `labelled` (an explicit label),
-    /// `titled` (a title), and `untitled` (neither).
-    fn catalog() -> Result<ParseResult, Error> {
-        let input = "= Doc\n\n\
+    /// `titled` (a title), and `untitled` (neither), followed by `references`.
+    fn catalog(references: &str) -> Result<ParseResult, Error> {
+        let input = format!(
+            "= Doc\n\n\
              Some [[labelled,A label]]text.\n\n\
              [[titled]]\n\
              .A title\n\
@@ -486,94 +636,58 @@ mod tests {
              [[untitled]]\n\
              ====\n\
              body\n\
-             ====\n";
-        parse(input, &Options::default())
-    }
-
-    fn xref(target: &'static str, style: XrefStyle) -> CrossReference<'static> {
-        let mut xref = CrossReference::new(target, Location::default());
-        xref.set_xrefstyle(style);
-        xref
+             ====\n\n\
+             {references}\n"
+        );
+        parse(&input, &Options::default())
     }
 
     /// A book with a numbered chapter, a section inside it and an appendix,
-    /// plus an unnumbered one before sectnums is turned on.
-    fn book() -> Result<ParseResult, Error> {
-        let input = "= Book\n:doctype: book\n\n[preface]\n== P\n\n\
+    /// plus an unnumbered one before sectnums is turned on, followed by
+    /// `references`.
+    fn book(references: &str) -> Result<ParseResult, Error> {
+        let input = format!(
+            "= Book\n:doctype: book\n\n[preface]\n== P\n\n\
              [[plain]]\n== Plain\n\nx\n\n:sectnums:\n\n\
              [[ch]]\n== Chap\n\n[[sec]]\n=== Sec\n\nx\n\n\
-             [appendix]\n[[app]]\n== App\n\nx\n";
-        parse(input, &Options::default())
+             [appendix]\n[[app]]\n== App\n\nx\n\n{references}\n"
+        );
+        parse(&input, &Options::default())
     }
 
-    fn styled(
-        target: &'static str,
-        style: XrefStyle,
-        signifier: XrefSignifier<'static>,
-    ) -> CrossReference<'static> {
-        let mut xref = xref(target, style);
-        xref.set_signifier(signifier);
-        xref
-    }
-
-    fn paragraph_xrefs<'a>(blocks: &[Block<'a>]) -> Vec<CrossReference<'a>> {
-        let mut references = Vec::new();
-        for block in blocks {
-            if let Block::Section(section) = block {
-                references.extend(paragraph_xrefs(section.blocks()));
-            } else if let Block::Paragraph(paragraph) = block {
-                references.extend(content_xrefs(paragraph.content()));
-            }
-        }
-        references
-    }
-
-    fn content_xrefs<'a>(content: &Content<'a>) -> impl Iterator<Item = CrossReference<'a>> {
-        content.inlines().iter().filter_map(|inline| {
-            if let InlineNode::CrossReference(xref) = inline {
-                Some(xref.as_ref().clone())
-            } else {
-                None
-            }
-        })
-    }
-
-    fn short_prefixes(document: DocumentRef<'_>) -> Vec<String> {
-        let blocks: Vec<_> = document.blocks().map(Block::from).collect();
-        let mut xrefs = paragraph_xrefs(&blocks);
+    /// Resolve every paragraph and footnote reference in `source` as a short
+    /// reference, including those written before `xrefstyle` is set.
+    fn short_prefixes(source: &str) -> Result<Vec<String>, TestError> {
+        let options = Options::builder()
+            .with_attribute("xrefstyle", "short")
+            .build()?;
+        let parsed = parse(source, &options)?;
+        let document = parsed.document();
+        let mut xrefs = paragraph_xrefs(document.blocks());
         for footnote in document.footnotes() {
-            xrefs.extend(content_xrefs(&Content::from(footnote.content())));
+            xrefs.extend(content_xrefs(footnote.content().inlines()));
         }
-        let references = std::collections::HashMap::from(document.references());
-        xrefs
+        let references = document.references();
+        Ok(xrefs
             .into_iter()
-            .map(|mut xref| {
-                // Include references whose style was basic when parsed.
-                xref.set_xrefstyle(XrefStyle::Short);
+            .map(|xref| {
                 let guard = XrefGuard::default();
-                let display = resolve_xref(
-                    references.get(CrossReferenceRef::from(&xref).target()),
-                    &xref,
-                    &guard,
-                );
+                let display = resolve_reference(references.get(xref.target()), xref, &guard);
                 if let XrefDisplay::ShortCaption(prefix) = display {
                     prefix
                 } else {
                     format!("unexpected reference: {display:?}")
                 }
             })
-            .collect()
+            .collect())
     }
 
     #[test]
-    fn appendix_signifiers_follow_the_refsig_at_each_reference()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let parsed = parse(
-            include_str!("../../../acdc-parser/fixtures/tests/xref_signifier_appendix.adoc"),
-            &Options::default(),
-        )?;
+    fn appendix_signifiers_follow_the_refsig_at_each_reference() -> Result<(), TestError> {
         assert_eq!(
-            short_prefixes(parsed.document()),
+            short_prefixes(include_str!(
+                "../../../acdc-parser/fixtures/tests/xref_signifier_appendix.adoc"
+            ))?,
             [
                 "Early Appendix A",
                 "Early Appendix A",
@@ -588,8 +702,7 @@ mod tests {
     }
 
     #[test]
-    fn footnote_signifiers_follow_the_refsig_at_the_reference()
-    -> Result<(), Box<dyn std::error::Error>> {
+    fn footnote_signifiers_follow_the_refsig_at_the_reference() -> Result<(), TestError> {
         for (refsig, expected) in [
             ("", "Appendix A"),
             (":appendix-refsig: Chapter\n", "Chapter A"),
@@ -597,35 +710,25 @@ mod tests {
             (":appendix-refsig:\n", " A"),
             (":appendix-refsig!:\n", "A"),
         ] {
-            let parsed = parse(
-                &format!(
-                    "= Reference signifiers\n:doctype: book\n:sectnums:\n{refsig}\n\
-                     [preface]\n== Preface\n\nNote.footnote:[Footnote: <<target>>.]\n\n\
-                     [appendix]\n[[target]]\n== Target\n"
-                ),
-                &Options::default(),
-            )?;
-            assert_eq!(short_prefixes(parsed.document()), [expected]);
+            let source = format!(
+                "= Reference signifiers\n:doctype: book\n:sectnums:\n{refsig}\n\
+                 [preface]\n== Preface\n\nNote.footnote:[Footnote: <<target>>.]\n\n\
+                 [appendix]\n[[target]]\n== Target\n"
+            );
+            assert_eq!(short_prefixes(&source)?, [expected]);
         }
         Ok(())
     }
 
-    /// What a section reference resolves to, as `(form, prefix)`.
-    fn section_form(
-        target: &'static str,
-        style: XrefStyle,
-        signifier: XrefSignifier<'static>,
-    ) -> Result<(&'static str, String), Error> {
-        let parsed = book()?;
-        let parsed_references = std::collections::HashMap::from(parsed.document().references());
-        let references = &parsed_references;
+    /// What a section reference resolves to, as `(form, prefix)`. `settings`
+    /// are attribute entries written before the reference.
+    fn section_form(target: &str, settings: &str) -> Result<(&'static str, String), TestError> {
+        let parsed = book(&format!("{settings}\n\n<<{target}>>"))?;
+        let document = parsed.document();
+        let xref = last_xref(document)?;
         let guard = XrefGuard::default();
         Ok(
-            match resolve_xref(
-                references.get(target),
-                &styled(target, style, signifier),
-                &guard,
-            ) {
+            match resolve_reference(document.references().get(target), xref, &guard) {
                 XrefDisplay::Title(..) => ("title", String::new()),
                 XrefDisplay::ShortCaption(prefix) => ("short", prefix),
                 XrefDisplay::FullCaption(prefix, ..) => ("quoted", prefix),
@@ -643,71 +746,65 @@ mod tests {
     }
 
     #[test]
-    fn a_numbered_section_honors_the_style() -> Result<(), Error> {
-        let standard = XrefSignifier::Standard;
+    fn a_numbered_section_honors_the_style() -> Result<(), TestError> {
         assert_eq!(
-            section_form("sec", XrefStyle::Basic, standard)?,
+            section_form("sec", ":xrefstyle: basic")?,
             ("title", String::new())
         );
         assert_eq!(
-            section_form("sec", XrefStyle::Short, standard)?,
+            section_form("sec", ":xrefstyle: short")?,
             ("short", "Section 1.1".to_string())
         );
         assert_eq!(
-            section_form("sec", XrefStyle::Full, standard)?,
+            section_form("sec", ":xrefstyle: full")?,
             ("quoted", "Section 1.1".to_string())
         );
         Ok(())
     }
 
     #[test]
-    fn a_special_section_has_no_standard_signifier() -> Result<(), Error> {
-        let parsed = parse(
+    fn a_special_section_has_no_standard_signifier() -> Result<(), TestError> {
+        let source = format!(
+            "{}\n\n:xrefstyle: short\n\n<<_preface>>\n",
             include_str!(
                 "../../html/tests/fixtures/source/html/embedded/book_special_section_numbering_all.adoc"
-            ),
-            &Options::default(),
-        )?;
-        let parsed_references = std::collections::HashMap::from(parsed.document().references());
+            )
+        );
+        let parsed = parse(&source, &Options::default())?;
+        let document = parsed.document();
+        let xref = last_xref(document)?;
+        assert_eq!(xref.target(), "_preface");
         let guard = XrefGuard::default();
         assert!(matches!(
-            resolve_xref(
-                parsed_references.get("_preface"),
-                &xref("_preface", XrefStyle::Short),
-                &guard,
-            ),
+            resolve_reference(document.references().get("_preface"), xref, &guard),
             XrefDisplay::ShortCaption(prefix) if prefix == "1"
         ));
         Ok(())
     }
 
     #[test]
-    fn a_chapter_or_appendix_title_is_emphasized_not_quoted() -> Result<(), Error> {
-        let standard = XrefSignifier::Standard;
+    fn a_chapter_or_appendix_title_is_emphasized_not_quoted() -> Result<(), TestError> {
         assert_eq!(
-            section_form("ch", XrefStyle::Full, standard)?,
+            section_form("ch", ":xrefstyle: full")?,
             ("emphasized", "Chapter 1".to_string())
         );
         assert_eq!(
-            section_form("app", XrefStyle::Full, standard)?,
+            section_form("app", ":xrefstyle: full")?,
             ("emphasized", "Appendix A".to_string())
         );
         assert_eq!(
-            section_form("ch", XrefStyle::Short, standard)?,
+            section_form("ch", ":xrefstyle: short")?,
             ("short", "Chapter 1".to_string())
         );
         Ok(())
     }
 
     #[test]
-    fn an_unnumbered_chapter_keeps_selected_title_emphasis() -> Result<(), Error> {
-        assert_eq!(
-            section_form("plain", XrefStyle::Default, XrefSignifier::Standard)?,
-            ("title", String::new())
-        );
-        for style in [XrefStyle::Basic, XrefStyle::Short, XrefStyle::Full] {
+    fn an_unnumbered_chapter_keeps_selected_title_emphasis() -> Result<(), TestError> {
+        assert_eq!(section_form("plain", "")?, ("title", String::new()));
+        for style in ["basic", "short", "full"] {
             assert_eq!(
-                section_form("plain", style, XrefSignifier::Standard)?,
+                section_form("plain", &format!(":xrefstyle: {style}"))?,
                 ("emphasized", String::new())
             );
         }
@@ -715,121 +812,104 @@ mod tests {
     }
 
     #[test]
-    fn the_signifier_recorded_at_the_reference_is_used() -> Result<(), Error> {
+    fn the_signifier_recorded_at_the_reference_is_used() -> Result<(), TestError> {
         assert_eq!(
-            section_form(
-                "sec",
-                XrefStyle::Short,
-                XrefSignifier::AtReference("Abschnitt")
-            )?,
+            section_form("sec", ":xrefstyle: short\n:section-refsig: Abschnitt")?,
             ("short", "Abschnitt 1.1".to_string())
         );
         assert_eq!(
-            section_form("sec", XrefStyle::Short, XrefSignifier::Omitted)?,
+            section_form("sec", ":xrefstyle: short\n:section-refsig!:")?,
             ("short", "1.1".to_string())
         );
         // An empty refsig still leaves the space before the number.
         assert_eq!(
-            section_form("sec", XrefStyle::Short, XrefSignifier::AtReference(""))?,
+            section_form("sec", ":xrefstyle: short\n:section-refsig:")?,
             ("short", " 1.1".to_string())
         );
         Ok(())
     }
 
+    /// Resolve the last reference in `references`, appended to the catalog.
+    fn resolve_in_catalog<T>(
+        references: &str,
+        target: &str,
+        check: impl FnOnce(XrefDisplay<'_, acdc_parser::ast::ContentRef<'_>>) -> T,
+    ) -> Result<T, TestError> {
+        let parsed = catalog(references)?;
+        let document = parsed.document();
+        let xref = last_xref(document)?;
+        let guard = XrefGuard::default();
+        Ok(check(resolve_reference(
+            document.references().get(target),
+            xref,
+            &guard,
+        )))
+    }
+
     #[test]
-    fn label_takes_precedence_over_title() -> Result<(), Error> {
+    fn label_takes_precedence_over_title() -> Result<(), TestError> {
         // `[[labelled,A label]]` sits on an inline anchor, which has no title;
         // a section with both is covered by the html and terminal fixtures.
-        let parsed = catalog()?;
-        let parsed_references = std::collections::HashMap::from(parsed.document().references());
-        let references = &parsed_references;
-        let guard = XrefGuard::default();
-        assert!(matches!(
-            resolve_xref(
-                references.get("labelled"),
-                &xref("labelled", XrefStyle::Basic),
-                &guard
-            ),
-            XrefDisplay::Label(..)
-        ));
+        assert!(resolve_in_catalog(
+            ":xrefstyle: basic\n\n<<labelled>>",
+            "labelled",
+            |display| matches!(display, XrefDisplay::Label(..))
+        )?);
         Ok(())
     }
 
     #[test]
-    fn title_resolves_when_there_is_no_label() -> Result<(), Error> {
-        let parsed = catalog()?;
-        let parsed_references = std::collections::HashMap::from(parsed.document().references());
-        let references = &parsed_references;
-        let guard = XrefGuard::default();
-        assert!(matches!(
-            resolve_xref(
-                references.get("titled"),
-                &xref("titled", XrefStyle::Basic),
-                &guard
-            ),
-            XrefDisplay::Title(..)
-        ));
+    fn title_resolves_when_there_is_no_label() -> Result<(), TestError> {
+        assert!(resolve_in_catalog(
+            ":xrefstyle: basic\n\n<<titled>>",
+            "titled",
+            |display| matches!(display, XrefDisplay::Title(..))
+        )?);
         Ok(())
     }
 
     #[test]
-    fn captioned_target_resolves_short_and_full_styles() -> Result<(), Error> {
-        let parsed = catalog()?;
-        let parsed_references = std::collections::HashMap::from(parsed.document().references());
-        let references = &parsed_references;
-        let guard = XrefGuard::default();
-
-        assert!(matches!(
-            resolve_xref(
-                references.get("titled"),
-                &xref("titled", XrefStyle::Short),
-                &guard
-            ),
-            XrefDisplay::ShortCaption(prefix) if prefix == "Example 1"
-        ));
-        assert!(matches!(
-            resolve_xref(
-                references.get("titled"),
-                &xref("titled", XrefStyle::Full),
-                &guard
-            ),
-            XrefDisplay::FullCaption(prefix, title, _scope)
-                if prefix == "Example 1"
-                    && matches!(title.inlines().map(acdc_parser::ast::InlineRef::kind).collect::<Vec<_>>().as_slice(), [acdc_parser::ast::InlineKind::Plain(text)] if text.text() == "A title")
-        ));
-        let mut number_only = xref("titled", XrefStyle::Short);
-        number_only.set_caption_label(XrefCaptionLabel::NumberOnly);
-        assert!(matches!(
-            resolve_xref(references.get("titled"), &number_only, &guard),
-            XrefDisplay::ShortCaption(prefix) if prefix == "1"
-        ));
+    fn captioned_target_resolves_short_and_full_styles() -> Result<(), TestError> {
+        assert!(resolve_in_catalog(
+            ":xrefstyle: short\n\n<<titled>>",
+            "titled",
+            |display| matches!(display, XrefDisplay::ShortCaption(prefix) if prefix == "Example 1")
+        )?);
+        assert!(resolve_in_catalog(
+            ":xrefstyle: full\n\n<<titled>>",
+            "titled",
+            |display| matches!(
+                display,
+                XrefDisplay::FullCaption(prefix, title, _scope)
+                    if prefix == "Example 1"
+                        && matches!(
+                            title.inlines().map(InlineRef::kind).collect::<Vec<_>>().as_slice(),
+                            [InlineKind::Plain(text)] if text.text() == "A title"
+                        )
+            )
+        )?);
+        assert!(resolve_in_catalog(
+            ":xrefstyle: short\n:example-caption:\n\n<<titled>>",
+            "titled",
+            |display| matches!(display, XrefDisplay::ShortCaption(prefix) if prefix == "1")
+        )?);
         Ok(())
     }
 
     #[test]
-    fn caption_labels_follow_reference_and_target_source_order() -> Result<(), Error> {
+    fn caption_labels_follow_reference_and_target_source_order() -> Result<(), TestError> {
         let parsed = parse(
             ":figure-caption: BeforeFigure\n:table-caption: BeforeTable\n:example-caption: BeforeExample\n:listing-caption: BeforeListing\n:xrefstyle: short\n\nForward: <<figure>>; <<table>>; <<example>>; <<listing>>.\n\n:figure-caption: TargetFigure\n:table-caption: TargetTable\n:example-caption: TargetExample\n:listing-caption: TargetListing\n\n[[figure]]\n.Figure title\nimage::figure.svg[]\n\n[[table]]\n.Table title\n|===\n|Cell\n|===\n\n[[example]]\n.Example title\n====\nBody.\n====\n\n[[listing]]\n.Listing title\n----\nbody\n----\n\n:figure-caption: AfterFigure\n:table-caption: AfterTable\n:example-caption: AfterExample\n:listing-caption: AfterListing\n\nBackward: <<figure>>; <<table>>; <<example>>; <<listing>>.\n",
             &Options::default(),
         )?;
         let document = parsed.document();
-        let references = std::collections::HashMap::from(document.references());
+        let references = document.references();
         let guard = XrefGuard::default();
-        let prefixes = document
-            .blocks()
-            .filter_map(|block| {
-                let BlockKind::Paragraph(paragraph) = block.kind() else {
-                    return None;
-                };
-                Some(paragraph)
-            })
-            .flat_map(|paragraph| paragraph.content().inlines())
-            .filter_map(|inline| {
-                let InlineKind::CrossReference(xref) = inline.kind() else {
-                    return None;
-                };
+        let prefixes = paragraph_xrefs(document.blocks())
+            .into_iter()
+            .filter_map(|xref| {
                 let XrefDisplay::ShortCaption(prefix) =
-                    resolve_xref(references.get(xref.target()), xref, &guard)
+                    resolve_reference(references.get(xref.target()), xref, &guard)
                 else {
                     return None;
                 };
@@ -854,97 +934,90 @@ mod tests {
     }
 
     #[test]
-    fn custom_and_disabled_captions_resolve_like_asciidoctor() -> Result<(), Error> {
-        let parsed = parse(
-            ":figure-caption!:\n\n[[disabled]]\n.Disabled title\nimage::disabled.svg[]\n\n[[custom]]\n.Custom title\n[caption=\"Exhibit: \"]\nimage::custom.svg[]\n",
-            &Options::default(),
-        )?;
-        let parsed_references = std::collections::HashMap::from(parsed.document().references());
-        let references = &parsed_references;
-        let guard = XrefGuard::default();
+    fn custom_and_disabled_captions_resolve_like_asciidoctor() -> Result<(), TestError> {
+        let resolve = |style: &str,
+                       target: &str,
+                       check: &dyn Fn(
+            &XrefDisplay<'_, acdc_parser::ast::ContentRef<'_>>,
+        ) -> bool| {
+            let parsed = parse(
+                &format!(
+                    ":figure-caption!:\n\n[[disabled]]\n.Disabled title\nimage::disabled.svg[]\n\n[[custom]]\n.Custom title\n[caption=\"Exhibit: \"]\nimage::custom.svg[]\n\n:xrefstyle: {style}\n\n<<{target}>>\n"
+                ),
+                &Options::default(),
+            )?;
+            let document = parsed.document();
+            let xref = last_xref(document)?;
+            let guard = XrefGuard::default();
+            let display = resolve_reference(document.references().get(target), xref, &guard);
+            Ok::<_, TestError>(check(&display))
+        };
 
-        assert!(matches!(
-            resolve_xref(
-                references.get("disabled"),
-                &xref("disabled", XrefStyle::Short),
-                &guard
-            ),
+        assert!(resolve("short", "disabled", &|display| matches!(
+            display,
             XrefDisplay::Title(..)
-        ));
-        assert!(matches!(
-            resolve_xref(
-                references.get("custom"),
-                &xref("custom", XrefStyle::Short),
-                &guard
-            ),
+        ))?);
+        assert!(resolve("short", "custom", &|display| matches!(
+            display,
             XrefDisplay::ShortCustomCaption(prefix, _scope)
-                if crate::InlineTextTransform::default().content_to_string(prefix) == "Exhibit: "
-        ));
-        assert!(matches!(
-            resolve_xref(
-                references.get("custom"),
-                &xref("custom", XrefStyle::Full),
-                &guard
-            ),
+                if crate::InlineTextTransform::default().content_to_string(*prefix) == "Exhibit: "
+        ))?);
+        assert!(resolve("full", "custom", &|display| matches!(
+            display,
             XrefDisplay::FullCustomCaption(prefix, ..)
-                if crate::InlineTextTransform::default().content_to_string(prefix) == "Exhibit: "
+                if crate::InlineTextTransform::default().content_to_string(*prefix) == "Exhibit: "
+        ))?);
+        Ok(())
+    }
+
+    #[test]
+    fn untitled_target_falls_back_to_its_id() -> Result<(), TestError> {
+        assert!(resolve_in_catalog(
+            ":xrefstyle: basic\n\n<<untitled>>",
+            "untitled",
+            |display| matches!(display, XrefDisplay::Fallback(text) if text == "[untitled]")
+        )?);
+        Ok(())
+    }
+
+    #[test]
+    fn absent_target_is_unresolved() -> Result<(), TestError> {
+        assert!(resolve_in_catalog(
+            ":xrefstyle: basic\n\n<<no-such-id>>",
+            "no-such-id",
+            |display| matches!(display, XrefDisplay::Unresolved(text) if text == "[no-such-id]")
+        )?);
+        Ok(())
+    }
+
+    #[test]
+    fn external_reference_ignores_a_matching_local_catalog_entry() -> Result<(), TestError> {
+        let parsed = catalog(":xrefstyle: basic\n\nxref:titled.adoc[]")?;
+        let document = parsed.document();
+        let external = last_xref(document)?;
+        assert!(!external.target_is_local());
+        assert_eq!(local_reference_id(external), "titled");
+        let guard = XrefGuard::default();
+        assert!(matches!(
+            resolve_reference(document.references().get("titled"), external, &guard),
+            XrefDisplay::External(target) if target == "titled.adoc"
         ));
         Ok(())
     }
 
     #[test]
-    fn untitled_target_falls_back_to_its_id() -> Result<(), Error> {
-        let parsed = catalog()?;
-        let parsed_references = std::collections::HashMap::from(parsed.document().references());
-        let references = &parsed_references;
-        let guard = XrefGuard::default();
-        assert!(matches!(
-            resolve_xref(
-                references.get("untitled"),
-                &xref("untitled", XrefStyle::Basic),
-                &guard
-            ),
-            XrefDisplay::Fallback(text) if text == "[untitled]"
-        ));
-        Ok(())
-    }
-
-    #[test]
-    fn absent_target_is_unresolved() {
-        let guard = XrefGuard::default();
-        assert!(matches!(
-            resolve_xref(None, &xref("no-such-id", XrefStyle::Basic), &guard),
-            XrefDisplay::Unresolved(text) if text == "[no-such-id]"
-        ));
-    }
-
-    #[test]
-    fn external_reference_ignores_a_matching_local_catalog_entry() -> Result<(), Error> {
-        let parsed = catalog()?;
-        let parsed_references = std::collections::HashMap::from(parsed.document().references());
-        let mut external = xref("titled", XrefStyle::Basic);
-        external.set_target_is_local(false);
-        let guard = XrefGuard::default();
-        assert!(matches!(
-            resolve_xref(parsed_references.get("titled"), &external, &guard),
-            XrefDisplay::External(target) if target == "titled"
-        ));
-        Ok(())
-    }
-
-    #[test]
-    fn local_display_preserves_label_precedence_and_occurrence_locality()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let parsed = catalog()?;
-        let references = parsed.document().references();
+    fn local_display_preserves_label_precedence_and_occurrence_locality() -> Result<(), TestError> {
         for (target, expected) in [("labelled", "A label"), ("titled", "A title")] {
-            let mut external = xref(target, XrefStyle::Full);
-            external.set_target_is_local(false);
+            let parsed = catalog(&format!(":xrefstyle: full\n\nxref:{target}.adoc[]"))?;
+            let references = parsed.document().references();
+            let external = last_xref(parsed.document())?;
+            let file = format!("{target}.adoc");
             let guard = XrefGuard::default();
             assert!(
-                matches!(resolve_reference(references.get(target), &external, &guard), XrefDisplay::External(value) if value == target)
+                matches!(resolve_reference(references.get(target), external, &guard), XrefDisplay::External(value) if value == file)
             );
-            let display = resolve_local_reference(references.get(target), &external, &guard);
+            assert_eq!(local_reference_id(external), target);
+            let display = resolve_local_reference(references.get(target), external, &guard);
             let content = if let XrefDisplay::Label(content, _) = &display {
                 assert_eq!(target, "labelled");
                 *content
@@ -961,60 +1034,99 @@ mod tests {
             );
             assert!(guard.is_resolving());
             assert!(
-                matches!(resolve_local_reference(references.get(target), &external, &guard), XrefDisplay::Nested(value) if value == format!("[{target}]"))
+                matches!(resolve_local_reference(references.get(target), external, &guard), XrefDisplay::Nested(value) if value == format!("[{target}]"))
             );
             drop(display);
             assert!(!guard.is_resolving());
-            assert!(!CrossReferenceRef::from(&external).target_is_local());
-            assert_eq!(
-                CrossReferenceRef::from(&external).xrefstyle(),
-                XrefStyle::Full
-            );
+            assert!(!external.target_is_local());
+            assert_eq!(external.target(), file);
+            assert_eq!(external.xrefstyle(), XrefStyle::Full);
         }
         Ok(())
     }
 
     #[test]
-    fn local_display_keeps_unresolved_and_top_fallbacks() {
+    fn local_display_keeps_unresolved_and_top_fallbacks() -> Result<(), TestError> {
         let guard = XrefGuard::default();
-        for (target, expected) in [
-            ("", "[^top]"),
-            ("missing", "[missing]"),
-            ("other.adoc#part", "[other#part]"),
+        for (reference, expected) in [
+            ("xref:#[]", "[^top]"),
+            ("xref:missing.adoc[]", "[missing]"),
+            ("xref:other.adoc#part[]", "[other#part]"),
         ] {
-            let mut external = xref(target, XrefStyle::Basic);
-            external.set_target_is_local(false);
+            let parsed = parse(&format!("{reference}\n"), &Options::default())?;
+            let xref = last_xref(parsed.document())?;
             assert!(
-                matches!(resolve_local_reference(None, &external, &guard), XrefDisplay::Unresolved(value) if value == expected)
+                matches!(resolve_local_reference(None, xref, &guard), XrefDisplay::Unresolved(value) if value == expected),
+                "{reference}"
             );
             assert!(!guard.is_resolving());
         }
+        Ok(())
     }
 
     #[test]
-    fn local_catalog_keys_preserve_locality_and_non_source_extensions() {
-        for (target, expected) in [
-            ("guide.adoc", "guide"),
-            ("guide.adoc#part", "guide#part"),
-            ("guide.adoc#", "guide"),
-            ("guide.pdf#", "guide.pdf"),
-            ("dir/guide.adoc", "dir/guide"),
-            ("guide.pdf#part", "guide.pdf#part"),
-            ("guide.asciidoc", "guide.asciidoc"),
-            ("guide.adoc.bak", "guide.adoc.bak"),
+    fn local_catalog_keys_preserve_locality_and_non_source_extensions() -> Result<(), TestError> {
+        for (reference, target, local, expected) in [
+            ("xref:guide.adoc[]", "guide.adoc", false, "guide"),
+            (
+                "xref:guide.adoc#part[]",
+                "guide.adoc#part",
+                false,
+                "guide#part",
+            ),
+            ("xref:guide.adoc#[]", "guide.adoc#", false, "guide"),
+            ("xref:guide.pdf#[]", "guide.pdf#", false, "guide.pdf"),
+            (
+                "xref:dir/guide.adoc[]",
+                "dir/guide.adoc",
+                false,
+                "dir/guide",
+            ),
+            (
+                "xref:guide.pdf#part[]",
+                "guide.pdf#part",
+                false,
+                "guide.pdf#part",
+            ),
+            (
+                "xref:guide.asciidoc[]",
+                "guide.asciidoc",
+                false,
+                "guide.asciidoc",
+            ),
+            (
+                "xref:guide.adoc.bak[]",
+                "guide.adoc.bak",
+                false,
+                "guide.adoc.bak",
+            ),
+            ("<<guide.adoc>>", "guide.adoc", true, "guide.adoc"),
+            (
+                "<<guide.asciidoc>>",
+                "guide.asciidoc",
+                true,
+                "guide.asciidoc",
+            ),
+            (
+                "<<guide.adoc.bak>>",
+                "guide.adoc.bak",
+                true,
+                "guide.adoc.bak",
+            ),
+            (
+                "<<dir/guide.adoc>>",
+                "dir/guide.adoc",
+                true,
+                "dir/guide.adoc",
+            ),
         ] {
-            for local in [false, true] {
-                let mut occurrence = xref(target, XrefStyle::Basic);
-                occurrence.set_target_is_local(local);
-                let read = CrossReferenceRef::from(&occurrence);
-                assert_eq!(
-                    local_reference_id(read),
-                    if local { target } else { expected }
-                );
-                assert_eq!(read.target(), target);
-                assert_eq!(read.target_is_local(), local);
-            }
+            let parsed = parse(&format!("{reference}\n"), &Options::default())?;
+            let read = last_xref(parsed.document())?;
+            assert_eq!(read.target(), target, "{reference}");
+            assert_eq!(read.target_is_local(), local, "{reference}");
+            assert_eq!(local_reference_id(read), expected, "{reference}");
         }
+        Ok(())
     }
 
     #[test]
@@ -1065,16 +1177,18 @@ mod tests {
     }
 
     #[test]
-    fn interdocument_target_is_not_an_unresolved_local_id() {
+    fn interdocument_target_is_not_an_unresolved_local_id() -> Result<(), TestError> {
+        let parsed = parse(
+            ":xrefstyle: basic\n\n<<other.adoc#part>>\n",
+            &Options::default(),
+        )?;
+        let xref = last_xref(parsed.document())?;
         let guard = XrefGuard::default();
         assert!(matches!(
-            resolve_xref(
-                None,
-                &xref("other.adoc#part", XrefStyle::Basic),
-                &guard
-            ),
+            resolve_reference(None, xref, &guard),
             XrefDisplay::External(target) if target == "other.adoc#part"
         ));
+        Ok(())
     }
 
     #[test]
@@ -1117,49 +1231,128 @@ mod tests {
     }
 
     #[test]
-    fn reference_inside_reference_text_is_nested() -> Result<(), Error> {
-        let parsed = catalog()?;
-        let parsed_references = std::collections::HashMap::from(parsed.document().references());
-        let references = &parsed_references;
+    fn reference_inside_reference_text_is_nested() -> Result<(), TestError> {
+        let parsed = catalog(":xrefstyle: basic\n\n<<titled>> <<labelled>>")?;
+        let document = parsed.document();
+        let references = document.references();
+        let xrefs = paragraph_xrefs(document.blocks());
+        let &[titled, labelled] = xrefs.as_slice() else {
+            return Err("expected two cross-references".into());
+        };
         let guard = XrefGuard::default();
 
-        let occurrence = xref("titled", XrefStyle::Basic);
-        let display = resolve_xref(references.get("titled"), &occurrence, &guard);
+        let display = resolve_reference(references.get("titled"), titled, &guard);
         assert!(matches!(display, XrefDisplay::Title(..)));
         assert!(guard.is_resolving());
         // While the outer resolution is open, a nested one cannot recurse.
         assert!(matches!(
-            resolve_xref(
-                references.get("labelled"),
-                &xref("labelled", XrefStyle::Basic),
-                &guard
-            ),
+            resolve_reference(references.get("labelled"), labelled, &guard),
             XrefDisplay::Nested(text) if text == "[labelled]"
         ));
 
         drop(display);
         assert!(!guard.is_resolving());
         assert!(matches!(
-            resolve_xref(
-                references.get("labelled"),
-                &xref("labelled", XrefStyle::Basic),
-                &guard
-            ),
+            resolve_reference(references.get("labelled"), labelled, &guard),
             XrefDisplay::Label(..)
         ));
         Ok(())
     }
 
+    /// The parsed custom caption of the document's `target`.
+    fn custom_caption(parsed: &ParseResult) -> Result<ContentRef<'_>, TestError> {
+        let reference = parsed
+            .document()
+            .references()
+            .get("target")
+            .ok_or("missing target")?;
+        let Some(CaptionRef::CustomContent(caption)) = reference.caption() else {
+            return Err("expected a parsed custom caption".into());
+        };
+        Ok(caption)
+    }
+
+    fn caption_document(caption: &str) -> Result<ParseResult, Error> {
+        parse(
+            &format!("[#target,caption='{caption}']\n.Title\n====\nBody.\n====\n"),
+            &Options::default(),
+        )
+    }
+
     #[test]
-    fn clones_of_a_guard_share_one_resolution() -> Result<(), Error> {
-        let parsed = catalog()?;
-        let parsed_references = std::collections::HashMap::from(parsed.document().references());
-        let references = &parsed_references;
+    fn caption_prefix_pieces_read_the_neighbors_of_the_shortened_caption() -> Result<(), TestError>
+    {
+        let outers = [
+            TextBoundaries::BOTH,
+            TextBoundaries::NONE,
+            TextBoundaries::BOTH.with_ordinary_replacements(false),
+            TextBoundaries::BOTH.with_neighbors(Some('q'), Some('r')),
+        ];
+        for (caption, shortened, tail, raw_tail) in [
+            ("pass:r[a--]b. ", "pass:r[a--]b", Some("b"), false),
+            (
+                "pass:r[a--]bcdef. ",
+                "pass:r[a--]bcdef",
+                Some("bcdef"),
+                false,
+            ),
+            ("*A* pass:r[-- B. ]", "*A* pass:r[-- B]", Some("B"), true),
+            ("*A* pass:c[<b>. ]", "*A* pass:c[<b>]", Some("<b>"), true),
+            ("*A* pass:r[x]. ", "*A* pass:r[x]", None, false),
+            ("Plain text. ", "Plain text", Some("Plain text"), false),
+            ("*Bold*", "*Bold*", None, false),
+        ] {
+            let parsed = caption_document(caption)?;
+            let expected = caption_document(shortened)?;
+            let prefix = CaptionPrefix::new(custom_caption(&parsed)?);
+            let run = custom_caption(&expected)?;
+            assert_eq!(prefix.tail().map(CaptionTail::text), tail, "{caption}");
+            assert_eq!(
+                matches!(prefix.tail(), Some(CaptionTail::Raw { .. })),
+                raw_tail,
+                "{caption}"
+            );
+            let len = prefix.leading().len() + usize::from(prefix.tail().is_some());
+            assert_eq!(len, run.inlines().len(), "{caption}");
+            let boundaries = |outer: TextBoundaries, index: usize| {
+                outer.for_inline_refs(
+                    run.inlines().nth(index),
+                    run.inlines().take(index).rev(),
+                    run.inlines().skip(index + 1),
+                )
+            };
+            for outer in outers {
+                let leading = prefix.leading_boundaries(outer);
+                for (index, node) in prefix.leading().enumerate() {
+                    let actual = leading.for_inline_refs(
+                        Some(node),
+                        prefix.leading().take(index).rev(),
+                        prefix.leading().skip(index + 1),
+                    );
+                    assert_eq!(actual, boundaries(outer, index), "{caption}: {index}");
+                }
+                if prefix.tail().is_some() {
+                    let index = prefix.leading().len();
+                    assert_eq!(
+                        prefix.tail_boundaries(outer),
+                        boundaries(outer, index),
+                        "{caption}: tail"
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn clones_of_a_guard_share_one_resolution() -> Result<(), TestError> {
+        let parsed = catalog(":xrefstyle: basic\n\n<<titled>>")?;
+        let document = parsed.document();
+        let occurrence = last_xref(document)?;
         let guard = XrefGuard::default();
         let clone = guard.clone();
 
-        let occurrence = xref("titled", XrefStyle::Basic);
-        let display = resolve_xref(references.get("titled"), &occurrence, &guard);
+        let display = resolve_reference(document.references().get("titled"), occurrence, &guard);
         assert!(clone.is_resolving());
         drop(display);
         assert!(!clone.is_resolving());

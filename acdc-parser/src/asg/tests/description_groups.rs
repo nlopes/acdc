@@ -1,11 +1,8 @@
 use serde_json::json;
 
 use crate::{
-    Document, Location, asg,
-    edit::{
-        Anchor, Block, DescriptionList, DescriptionListDefinition, DescriptionListItem,
-        DescriptionListTerm,
-    },
+    Anchor, Block, DescriptionList, DescriptionListDefinition, DescriptionListItem,
+    DescriptionListTerm, Document, Location, asg,
 };
 
 type Error = Box<dyn std::error::Error>;

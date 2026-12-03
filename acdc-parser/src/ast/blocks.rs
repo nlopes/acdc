@@ -15,10 +15,7 @@ use std::{
     ptr,
 };
 
-use crate::{
-    Block, DelimitedComment, Document, Example, Listing, Literal, Open, Paragraph, Passthrough,
-    Quote, Section, Sidebar, StemBlock, Table, Verse, model::Delimited,
-};
+use crate::{Block, Document, Paragraph, Section, model::Delimited};
 
 use super::{AttributesRef, ContentRef, ElementIdRef, ImageRef, LocationRef, TableRef, TokensRef};
 
@@ -420,7 +417,7 @@ impl<'doc> ParagraphRef<'doc> {
 
     /// Body text after document preprocessing, before inline substitutions.
     ///
-    /// Absent when no source text was retained, including constructed paragraphs.
+    /// Absent when no source text was retained, including paragraphs an extension built.
     #[must_use]
     pub fn source_text(self) -> Option<&'doc str> {
         self.node.source_text()
@@ -454,6 +451,7 @@ impl<'doc> From<&'doc Document<'doc>> for DocumentRef<'doc> {
     }
 }
 
+#[cfg(test)]
 impl<'doc> From<&'doc Section<'doc>> for SectionRef<'doc> {
     fn from(section: &'doc Section<'doc>) -> Self {
         Self::new(section)
@@ -488,8 +486,8 @@ impl<'doc> From<&'doc Block<'doc>> for BlockRef<'doc> {
                 BlockKind::DescriptionList(DescriptionListRef::new(node))
             }
             Block::Extension(node) => BlockKind::Extension(ExtensionRef::new(node)),
-            Block::Section(node) => BlockKind::Section(SectionRef::from(node)),
-            Block::Paragraph(node) => BlockKind::Paragraph(ParagraphRef::from(node)),
+            Block::Section(node) => BlockKind::Section(SectionRef::new(node)),
+            Block::Paragraph(node) => BlockKind::Paragraph(ParagraphRef::new(node)),
             Block::Image(node) => BlockKind::Image(ImageRef::new(node)),
             Block::Audio(node) => BlockKind::Audio(AudioRef::new(node)),
             Block::Video(node) => BlockKind::Video(VideoRef::new(node)),
@@ -551,8 +549,14 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
 
 /// Copy a block and its descendants for independent edits, preserving retained
 /// source and resolved values. The copy can still borrow source text.
+#[cfg(test)]
 impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
     fn from(block: BlockRef<'doc>) -> Self {
+        use crate::{
+            DelimitedComment, Example, Listing, Literal, Open, Passthrough, Quote, Sidebar,
+            StemBlock, Table, Verse,
+        };
+
         match block.kind() {
             BlockKind::TableOfContents(node) => Self::TableOfContents(node.node.clone()),
             BlockKind::Admonition(node) => Self::Admonition(node.node.clone()),

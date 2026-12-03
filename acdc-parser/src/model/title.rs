@@ -56,11 +56,6 @@ impl<'a> TitleSlot<'a> {
         self.content.as_ref()
     }
 
-    /// The title content, dropping any retained source.
-    pub(crate) fn into_content(self) -> Option<Content<'a>> {
-        self.content
-    }
-
     /// The title's inline nodes, or an empty vector if absent.
     pub(crate) fn into_inlines(self) -> Vec<InlineNode<'a>> {
         self.content.map_or_else(Vec::new, Content::into_inlines)

@@ -1,10 +1,8 @@
 use serde_json::json;
 
 use crate::{
-    Document, Location, Options, asg,
-    ast::StructuralRef,
-    edit::{Block, Footnote, InlineNode, Paragraph, Table, TableRow},
-    parse,
+    Block, Document, Footnote, InlineNode, Location, Options, Paragraph, Table, TableRow, asg,
+    ast::StructuralRef, parse,
 };
 
 type Error = Box<dyn std::error::Error>;

@@ -1,6 +1,4 @@
-use crate::{
-    InlinePassthrough, PassthroughKind, Plain, Raw, Substitution, Verbatim, ast::TextPartRef,
-};
+use crate::{PassthroughKind, Substitution, ast::TextPartRef};
 
 use super::{InlinePassthroughRef, PlainRef, RawRef, SymbolRef, VerbatimRef};
 
@@ -87,36 +85,6 @@ impl<'doc> InlinePassthroughRef<'doc> {
     /// Requested substitutions in order, before processing the macro content.
     pub fn substitutions(self) -> impl Iterator<Item = Substitution> + Send + Sync + 'doc {
         self.node.substitutions.iter().cloned()
-    }
-}
-
-impl<'doc> From<&'doc Plain<'doc>> for PlainRef<'doc> {
-    fn from(owner: &'doc Plain<'doc>) -> Self {
-        Self::new(owner)
-    }
-}
-
-impl<'doc> From<RawRef<'doc>> for Raw<'doc> {
-    fn from(owner: RawRef<'doc>) -> Self {
-        owner.node.clone()
-    }
-}
-
-impl<'doc> From<&'doc Raw<'doc>> for RawRef<'doc> {
-    fn from(owner: &'doc Raw<'doc>) -> Self {
-        Self::new(owner)
-    }
-}
-
-impl<'doc> From<&'doc Verbatim<'doc>> for VerbatimRef<'doc> {
-    fn from(owner: &'doc Verbatim<'doc>) -> Self {
-        Self::new(owner)
-    }
-}
-
-impl<'doc> From<&'doc InlinePassthrough<'doc>> for InlinePassthroughRef<'doc> {
-    fn from(owner: &'doc InlinePassthrough<'doc>) -> Self {
-        Self::new(owner)
     }
 }
 

@@ -2,22 +2,45 @@
 
 use acdc_converters_core::{
     InlineTextTransform,
-    xref::{XrefDisplay, XrefGuard, resolve_reference, with_caption_prefix},
+    xref::{CaptionPrefix, XrefDisplay, XrefGuard, resolve_reference},
 };
 use acdc_parser::{
-    CompatibilityMode, FormatKind, Location, Options, XrefStyle,
-    ast::{CaptionRef, ContentRef, InlineKind},
-    edit::{Caption, Content, CrossReference},
+    CompatibilityMode, FormatKind, Options, ParseResult, XrefStyle,
+    ast::{BlockKind, CaptionRef, CrossReferenceRef, InlineKind, ReferenceTargetRef},
     parse,
 };
 
 type Error = Box<dyn std::error::Error>;
 
+/// The cross-references in the document's top-level paragraphs.
+fn xrefs(parsed: &ParseResult) -> Vec<CrossReferenceRef<'_>> {
+    parsed
+        .document()
+        .blocks()
+        .filter_map(|block| {
+            if let BlockKind::Paragraph(paragraph) = block.kind() {
+                Some(paragraph.content().inlines())
+            } else {
+                None
+            }
+        })
+        .flatten()
+        .filter_map(|inline| {
+            if let InlineKind::CrossReference(xref) = inline.kind() {
+                Some(xref)
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
 #[test]
 fn registered_caption_content_keeps_formatting_policy_and_recursion_guard() -> Result<(), Error> {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let parsed = parse(
-            "[#target]\n.Title\n[caption='*Préfixe* ->. ']\n====\nBody.\n====\n",
+            "[#target]\n.Title\n[caption='*Préfixe* ->. ']\n====\nBody.\n====\n\n\
+             :xrefstyle: short\n\n<<target>>\n\n:xrefstyle: full\n\n<<target>>\n",
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
         let reference = parsed
@@ -28,12 +51,13 @@ fn registered_caption_content_keeps_formatting_policy_and_recursion_guard() -> R
         let Some(CaptionRef::CustomContent(original)) = reference.caption() else {
             return Err("expected parsed caption".into());
         };
-        let before = Content::from(original);
+        let before = serde_json::to_string(&original)?;
         let guard = XrefGuard::default();
-        let mut xref = CrossReference::new("target", Location::default());
-        for style in [XrefStyle::Short, XrefStyle::Full] {
-            xref.set_xrefstyle(style);
-            let display = resolve_reference(Some(reference), &xref, &guard);
+        let occurrences = xrefs(&parsed);
+        let styles = occurrences.iter().map(|xref| xref.xrefstyle());
+        assert!(styles.eq([XrefStyle::Short, XrefStyle::Full]));
+        for &xref in &occurrences {
+            let display = resolve_reference(Some(reference), xref, &guard);
             let prefix = if let XrefDisplay::ShortCustomCaption(prefix, _) = &display {
                 *prefix
             } else if let XrefDisplay::FullCustomCaption(prefix, _, _) = &display {
@@ -42,25 +66,24 @@ fn registered_caption_content_keeps_formatting_policy_and_recursion_guard() -> R
                 return Err(format!("expected custom caption, got {display:?}").into());
             };
             assert_eq!(prefix, original);
-            with_caption_prefix(prefix, |prefix| {
-                assert!(
-                    prefix
-                        .inlines()
-                        .any(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
-                );
-                assert_eq!(
-                    InlineTextTransform::default().content_to_string(prefix),
-                    "Préfixe →"
-                );
-            });
+            let prefix = CaptionPrefix::new(prefix);
+            assert!(
+                prefix
+                    .leading()
+                    .any(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
+            );
+            assert_eq!(
+                InlineTextTransform::default().caption_prefix_to_string(prefix),
+                "Préfixe →"
+            );
             assert!(guard.is_resolving());
             assert!(matches!(
-                resolve_reference(Some(reference), &xref, &guard),
+                resolve_reference(Some(reference), xref, &guard),
                 XrefDisplay::Nested(text) if text == "[target]"
             ));
             drop(display);
             assert!(!guard.is_resolving());
-            assert_eq!(Content::from(original), before);
+            assert_eq!(serde_json::to_string(&original)?, before);
         }
     }
     Ok(())
@@ -100,12 +123,11 @@ fn custom_caption_suffix_does_not_change_formatted_punctuation() -> Result<(), E
             let Some(CaptionRef::CustomContent(prefix)) = reference.caption() else {
                 return Err(format!("expected parsed caption: {source}").into());
             };
-            let original = Content::from(prefix);
-            let text = with_caption_prefix(prefix, |prefix| {
-                InlineTextTransform::default().content_to_string(prefix)
-            });
+            let original = serde_json::to_string(&prefix)?;
+            let text =
+                InlineTextTransform::default().caption_prefix_to_string(CaptionPrefix::new(prefix));
             assert_eq!(text, expected, "{mode:?}: {source}");
-            assert_eq!(prefix, ContentRef::from(&original));
+            assert_eq!(serde_json::to_string(&prefix)?, original);
         }
     }
     Ok(())
@@ -113,35 +135,48 @@ fn custom_caption_suffix_does_not_change_formatted_punctuation() -> Result<(), E
 
 #[test]
 fn empty_or_unnumbered_registered_captions_keep_title_fallback() -> Result<(), Error> {
-    let parsed = parse(
-        "[#target]\n.Title\nimage::photo.png[]\n",
-        &Options::default(),
-    )?;
-    let parsed_references = std::collections::HashMap::from(parsed.document().references());
-    let mut reference = parsed_references.get("target").ok_or("target")?.clone();
-    let mut xref = CrossReference::new("target", Location::default());
-    xref.set_xrefstyle(XrefStyle::Short);
-    let guard = XrefGuard::default();
-    for caption in [
-        None,
-        Some(Caption::Unnumbered),
-        Some(Caption::Custom("".into())),
-        Some(Caption::CustomContent(Content::default())),
-        Some(Caption::Numbered {
-            kind: acdc_parser::CaptionKind::Figure,
-            label: "Figure".into(),
-            number: None,
-        }),
+    for (source, caption) in [
+        ("[#target]\n.Title\nParagraph.\n", "none"),
+        // A listing has no caption unless `listing-caption` is set.
+        ("[#target]\n.Title\n----\ncode\n----\n", "unnumbered"),
+        (
+            ":figure-caption!:\n\n[#target]\n.Title\nimage::photo.png[]\n",
+            "unnumbered",
+        ),
+        (
+            "[#target,caption=\"\"]\n.Title\nimage::photo.png[]\n",
+            "empty custom",
+        ),
     ] {
-        reference.set_caption(caption);
-        assert!(matches!(
-            resolve_reference(
-                Some(acdc_parser::ast::ReferenceTargetRef::from(&reference)),
-                &xref,
-                &guard
+        let parsed = parse(
+            &format!("{source}\n:xrefstyle: short\n\n<<target>>\n"),
+            &Options::default(),
+        )?;
+        let reference = parsed.document().references().get("target");
+        let stored = reference.and_then(ReferenceTargetRef::caption);
+        if stored.is_none() {
+            assert_eq!(caption, "none", "{source}");
+        } else if let Some(CaptionRef::Unnumbered) = stored {
+            assert_eq!(caption, "unnumbered", "{source}");
+        } else if let Some(CaptionRef::CustomContent(prefix)) = stored
+            && prefix.is_empty()
+        {
+            assert_eq!(caption, "empty custom", "{source}");
+        } else {
+            return Err(format!("unexpected caption {stored:?}: {source}").into());
+        }
+        let occurrences = xrefs(&parsed);
+        let &[xref] = occurrences.as_slice() else {
+            return Err("expected one cross-reference".into());
+        };
+        let guard = XrefGuard::default();
+        assert!(
+            matches!(
+                resolve_reference(reference, xref, &guard),
+                XrefDisplay::Title(..)
             ),
-            XrefDisplay::Title(..)
-        ));
+            "{source}"
+        );
         assert!(!guard.is_resolving());
     }
     Ok(())

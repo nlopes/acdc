@@ -6,7 +6,6 @@ use std::{
     fmt::Write as _,
     io::Write,
     mem::{replace, take},
-    rc::Rc,
 };
 
 use acdc_converters_core::{
@@ -25,7 +24,7 @@ use acdc_converters_core::{
     table::{CellKind, GridRow, column_count, grid_rows, has_spans},
     toc::{Config as TocConfig, NumberingConfig, entry_level, has_parts, number_prefixes},
     visitor::{BlockVisitor, DocumentVisitor},
-    xref::{XrefDisplay, interdocument_xref, resolve_reference, with_caption_prefix},
+    xref::{CaptionPrefix, CaptionTail, XrefDisplay, interdocument_xref, resolve_reference},
 };
 use acdc_parser::{
     AdmonitionVariant, CaptionKind, ColumnStyle, ColumnWidth, FormatKind, HorizontalAlignment,
@@ -37,8 +36,8 @@ use acdc_parser::{
         DocumentRef, ElementIdRef, FootnoteDefinitionRef, FootnoteRef, HeaderRef, IconRef,
         ImageRef, IndexTermRef, IndexTermRelationshipRef, InlineImageRef, InlineKind, InlineRef,
         KeyboardShortcutRef, LinkRef, ListItemRef, OrderedListRef, PageBreakRef, ParagraphRef,
-        ReferenceTargetRef, SectionRef, SourceRef, TableCellRef, TableOfContentsRef, TableRef,
-        TableRowRef, ThematicBreakRef, TocEntryRef, TokensRef, UnorderedListRef, VideoRef,
+        RawRef, SectionRef, SourceRef, TableCellRef, TableOfContentsRef, TableRef, TableRowRef,
+        TextPartRef, ThematicBreakRef, TocEntryRef, TokensRef, UnorderedListRef, VideoRef,
     },
 };
 
@@ -733,6 +732,31 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         acdc_converters_core::visitor::InlineVisitor::visit_inline_node(self, traversal, node)
     }
 
+    /// Write a custom caption prefix.
+    fn write_caption_prefix(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        prefix: CaptionPrefix<'_>,
+    ) -> Result<(), Error> {
+        for node in prefix.leading() {
+            self.write_inline(traversal, node)?;
+        }
+        match prefix.tail() {
+            Some(CaptionTail::Plain { text, .. }) => self.write_escaped_text(text),
+            Some(CaptionTail::Raw { node, text }) => self.write_raw_text(node, text),
+            None => Ok(()),
+        }
+    }
+
+    /// Write `text`, a raw inline's current text, with the inline's ID and roles.
+    fn write_raw_text(&mut self, raw: RawRef<'_>, text: TextPartRef<'_>) -> Result<(), Error> {
+        self.write_inline_anchor(raw.id().map(ElementIdRef::as_str))?;
+        let roles = raw.roles().iter().collect::<Vec<_>>().join(" ");
+        let role = self.write_role_start(Some(&roles), raw.roles())?;
+        self.write_passthrough(text.text(), || text.substitutions())?;
+        self.write_role_end(role)
+    }
+
     fn write_escaped_text(&mut self, text: &str) -> Result<(), Error> {
         write!(
             self.writer,
@@ -900,9 +924,9 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         traversal: &mut TraversalContext<'a>,
         inlines: ContentRef<'_>,
     ) -> Result<IndexTermLabel, Error> {
-        let plain = InlineTextTransform::default()
-            .decode_char_refs(true)
-            .references(self.converter.references.as_ref().into())
+        let plain = self
+            .converter
+            .reference_text_transform()
             .content_to_string(inlines);
         let mut output = Vec::new();
         {
@@ -1525,9 +1549,8 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         section: SectionRef<'a>,
     ) -> Result<(), Error> {
         let section_title = section.title().map_or_else(String::new, |title| {
-            InlineTextTransform::default()
-                .decode_char_refs(true)
-                .references(self.converter.references.as_ref().into())
+            self.converter
+                .reference_text_transform()
                 .content_to_string(title)
         });
         let previous_section_title = self.current_section_title.replace(section_title);
@@ -2380,13 +2403,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 write!(self.writer, "{}", reference.kind())?;
             }
             InlineKind::LineBreak(_) => writeln!(self.writer, "  ")?,
-            InlineKind::Raw(text) => {
-                self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-                let roles = text.roles().iter().collect::<Vec<_>>().join(" ");
-                let role = self.write_role_start(Some(&roles), text.roles())?;
-                self.write_passthrough(text.text(), || text.substitutions())?;
-                self.write_role_end(role)?;
-            }
+            InlineKind::Raw(text) => self.write_raw_text(text, text.text_part())?,
             InlineKind::Verbatim(text) => self.write_code_span(text.text())?,
             InlineKind::StandaloneCurvedApostrophe(_) => {
                 write!(self.writer, "’")?;
@@ -2484,13 +2501,13 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             });
         }
 
-        // Clone the handles so the borrowed reference text and the resolution
-        // guard both outlive the `&mut self` render calls.
-        let references = Rc::clone(&self.converter.references);
+        // Copy the catalog and clone the guard so the borrowed reference text
+        // and the resolution guard both outlive the `&mut self` render calls.
+        let references = self.converter.references;
         let guard = self.converter.xref_guard.clone();
         self.with_index_collection(false, |visitor| {
             match resolve_reference(
-                references.get(target).map(ReferenceTargetRef::from),
+                references.and_then(|references| references.get(target)),
                 xref,
                 &guard,
             ) {
@@ -2512,18 +2529,13 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                         Ok(())
                     })
                 }
-                XrefDisplay::ShortCustomCaption(prefix, _scope) => {
-                    visitor.write_anchor_link(target, |visitor| {
-                        with_caption_prefix(prefix, |prefix| {
-                            visitor.write_content(traversal, prefix)
-                        })
-                    })
-                }
+                XrefDisplay::ShortCustomCaption(prefix, _scope) => visitor
+                    .write_anchor_link(target, |visitor| {
+                        visitor.write_caption_prefix(traversal, CaptionPrefix::new(prefix))
+                    }),
                 XrefDisplay::FullCustomCaption(prefix, inlines, _scope) => visitor
                     .write_anchor_link(target, |visitor| {
-                        with_caption_prefix(prefix, |prefix| {
-                            visitor.write_content(traversal, prefix)
-                        })?;
+                        visitor.write_caption_prefix(traversal, CaptionPrefix::new(prefix))?;
                         write!(visitor.writer, ", “")?;
                         visitor.write_content(traversal, inlines)?;
                         write!(visitor.writer, "”")?;

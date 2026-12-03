@@ -33,7 +33,6 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         Ok(Self {
             options,
             parser_options,
-            references: Rc::new(std::collections::HashMap::new()),
             xref_guard: acdc_converters_core::xref::XrefGuard::default(),
             example_counter: Rc::new(Cell::new(0)),
             figure_counter: Rc::new(Cell::new(0)),

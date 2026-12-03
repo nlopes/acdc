@@ -5,9 +5,8 @@ use acdc_converters_core::{
     visitor::{BlockVisitor, DocumentVisitor, InlineVisitor, is_formatting_span},
 };
 use acdc_parser::{
-    CompatibilityMode, FormatKind, Location, Options,
-    ast::{BlockKind, BlockRef, ContentRef, HeaderRef, InlineKind, InlineRef},
-    edit::{Content, InlineNode, Plain},
+    CompatibilityMode, FormatKind, Options,
+    ast::{BlockKind, BlockRef, HeaderRef, InlineKind, InlineRef},
     parse, parse_inline,
 };
 
@@ -51,9 +50,9 @@ impl<'doc> Trace<'doc> {
 }
 
 #[derive(Default)]
-struct ConstructedTrace<'doc>(Trace<'doc>);
+struct TypedTrace<'doc>(Trace<'doc>);
 
-impl<'doc> InlineVisitor<'doc> for ConstructedTrace<'doc> {
+impl<'doc> InlineVisitor<'doc> for TypedTrace<'doc> {
     type Error = &'static str;
 
     fn visit_inline_node(
@@ -66,17 +65,13 @@ impl<'doc> InlineVisitor<'doc> for ConstructedTrace<'doc> {
 }
 
 #[test]
-fn constructed_inline_sequence_visits_only_selected_direct_nodes() -> Result<(), Error> {
+fn inline_sequence_visits_only_selected_direct_nodes() -> Result<(), Error> {
     let document = parse("= Doc\n:marker: retained\n\nBody.\n", &Options::default())?;
     let mut context = TraversalContext::new(document.document().attributes());
-    let mut visitor = ConstructedTrace::default();
+    let mut visitor = TypedTrace::default();
     {
         let fragment = parse_inline(SOURCE, &Options::default())?;
-        let fragment_inlines = acdc_parser::edit::Content::from(fragment.content()).into_inlines();
-        visitor.visit_inline_nodes(
-            &mut context,
-            ContentRef::from(&Content::new(fragment_inlines.as_slice().to_vec())),
-        )?;
+        visitor.visit_inline_nodes(&mut context, fragment.content())?;
     }
     assert_eq!(
         visitor.0.entries,
@@ -91,23 +86,18 @@ fn constructed_inline_sequence_visits_only_selected_direct_nodes() -> Result<(),
 }
 
 #[test]
-fn constructed_inline_errors_stop_the_sequence_and_retain_attribute_borrows() -> Result<(), Error> {
+fn inline_errors_stop_the_sequence_and_retain_attribute_borrows() -> Result<(), Error> {
     let document = parse("= Doc\n:marker: retained\n\nBody.\n", &Options::default())?;
     let mut context = TraversalContext::new(document.document().attributes());
     for fail_at in 0..3 {
-        let mut visitor = ConstructedTrace(Trace {
+        let mut visitor = TypedTrace(Trace {
             fail_at: Some(fail_at),
             ..Trace::default()
         });
         {
             let fragment = parse_inline(SOURCE, &Options::default())?;
-            let fragment_inlines =
-                acdc_parser::edit::Content::from(fragment.content()).into_inlines();
             assert_eq!(
-                visitor.visit_inline_nodes(
-                    &mut context,
-                    ContentRef::from(&Content::new(fragment_inlines.as_slice().to_vec()))
-                ),
+                visitor.visit_inline_nodes(&mut context, fragment.content()),
                 Err("stop")
             );
         }
@@ -139,27 +129,6 @@ const SPANS: &[(&str, bool)] = &[
     ("footnote:[*Nested*]", false),
     ("https://example.org[*Label*]", false),
 ];
-
-#[test]
-fn owner_formatting_span_policy_covers_eight_spans_and_excludes_nested_fields() -> Result<(), Error>
-{
-    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
-        let options = Options::builder().with_compatibility_mode(mode).build()?;
-        for (source, expected) in SPANS {
-            let parsed = parse_inline(source, &options)?;
-            let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-            assert_eq!(
-                parsed_inlines.as_slice().iter().any(is_formatting_span),
-                *expected,
-                "{mode:?}: {source}"
-            );
-        }
-    }
-    Ok(())
-}
-
-#[derive(Default)]
-struct TypedTrace<'doc>(Trace<'doc>);
 
 #[test]
 fn typed_document_block_and_inline_callbacks_compose_in_one_converter() -> Result<(), Error> {
@@ -223,20 +192,8 @@ fn typed_document_block_and_inline_callbacks_compose_in_one_converter() -> Resul
     Ok(())
 }
 
-impl<'doc> InlineVisitor<'doc> for TypedTrace<'doc> {
-    type Error = &'static str;
-
-    fn visit_inline_node(
-        &mut self,
-        context: &mut TraversalContext<'doc>,
-        node: InlineRef<'_>,
-    ) -> Result<(), Self::Error> {
-        self.0.record(context, node)
-    }
-}
-
 #[test]
-fn typed_and_constructed_inline_sequences_agree_after_temporary_fragments_are_dropped()
+fn document_and_fragment_inline_sequences_agree_after_temporary_fragments_are_dropped()
 -> Result<(), Error> {
     let document = parse("= Doc\n:marker: retained\n\nBody.\n", &Options::default())?;
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
@@ -246,25 +203,26 @@ fn typed_and_constructed_inline_sequences_agree_after_temporary_fragments_are_dr
                 fail_at,
                 ..Trace::default()
             };
-            let mut owner = ConstructedTrace(trace());
-            let mut typed = TypedTrace(trace());
+            let mut paragraph = TypedTrace(trace());
+            let mut fragment = TypedTrace(trace());
             let mut context = TraversalContext::new(document.document().attributes());
             {
                 let source = String::from(SOURCE);
-                let fragment = parse_inline(&source, &options)?;
-                let fragment_inlines =
-                    acdc_parser::edit::Content::from(fragment.content()).into_inlines();
-                let expected = owner.visit_inline_nodes(
-                    &mut context,
-                    ContentRef::from(&Content::new(fragment_inlines.as_slice().to_vec())),
-                );
-                let actual = typed.visit_inline_nodes(&mut context, fragment.content());
+                let parsed = parse(&source, &options)?;
+                let Some(BlockKind::Paragraph(body)) =
+                    parsed.document().blocks().next().map(BlockRef::kind)
+                else {
+                    return Err("expected a paragraph".into());
+                };
+                let expected = paragraph.visit_inline_nodes(&mut context, body.content());
+                let inline = parse_inline(&source, &options)?;
+                let actual = fragment.visit_inline_nodes(&mut context, inline.content());
                 assert_eq!(actual, expected);
             }
-            assert_eq!(typed.0.entries, owner.0.entries);
-            assert_eq!(typed.0.text, owner.0.text);
+            assert_eq!(fragment.0.entries, paragraph.0.entries);
+            assert_eq!(fragment.0.text, paragraph.0.text);
             assert!(
-                typed
+                fragment
                     .0
                     .entries
                     .iter()
@@ -276,25 +234,22 @@ fn typed_and_constructed_inline_sequences_agree_after_temporary_fragments_are_dr
 }
 
 #[test]
-fn typed_trait_objects_accept_constructed_text_shorter_than_the_document() -> Result<(), Error> {
+fn typed_trait_objects_accept_fragments_shorter_than_the_document() -> Result<(), Error> {
     let document = parse("= Doc\n:marker: retained\n\nBody.\n", &Options::default())?;
     let mut context = TraversalContext::new(document.document().attributes());
     let mut trace = TypedTrace::default();
     let visitor: &mut dyn InlineVisitor<'_, Error = &'static str> = &mut trace;
     {
         let normalized = String::from("normalized");
-        let fragment = Content::new(vec![InlineNode::Plain(Plain::new(
-            &normalized,
-            Location::default(),
-        ))]);
-        visitor.visit_inline_nodes(&mut context, ContentRef::from(&fragment))?;
+        let fragment = parse_inline(&normalized, &Options::default())?;
+        visitor.visit_inline_nodes(&mut context, fragment.content())?;
     }
     {
         let fragment = parse_inline(" fragment", &Options::default())?;
         visitor.visit_inline_nodes(&mut context, fragment.content())?;
     }
-    let empty = Content::default();
-    visitor.visit_inline_nodes(&mut context, ContentRef::from(&empty))?;
+    let empty = parse_inline("", &Options::default())?;
+    visitor.visit_inline_nodes(&mut context, empty.content())?;
     assert_eq!(trace.0.text, "normalized fragment");
     assert_eq!(trace.0.entries.len(), 2);
     assert!(
@@ -354,19 +309,15 @@ fn standalone_content_reads_preserve_source_spans_and_borrowed_text() -> Result<
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         for (source, expected) in SPANS {
             let fragment = parse_inline(source, &options)?;
-            let fragment_inlines =
-                acdc_parser::edit::Content::from(fragment.content()).into_inlines();
             let read = fragment.content();
-            assert_eq!(read.inlines().len(), fragment_inlines.as_slice().len());
-            for (typed, owner) in read.inlines().zip(fragment_inlines.as_slice()) {
-                assert_eq!(Location::from(typed.location()), *owner.location());
-                if let (InlineKind::Plain(typed), InlineNode::Plain(owner)) = (typed.kind(), owner)
+            for (first, second) in read.inlines().zip(fragment.content().inlines()) {
+                assert_eq!(first.location(), second.location());
+                assert!(first.location().absolute_end() <= source.len());
+                if let (InlineKind::Plain(first), InlineKind::Plain(second)) =
+                    (first.kind(), second.kind())
                 {
-                    let mut copy = owner.clone();
-                    assert!(std::ptr::eq(
-                        typed.text(),
-                        &raw const *copy.replace_text("")
-                    ));
+                    // Reads borrow the parsed text instead of copying it.
+                    assert!(std::ptr::eq(first.text(), second.text()));
                 }
             }
             assert_eq!(

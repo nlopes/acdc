@@ -15,8 +15,8 @@ use acdc_converters_core::{
     role::role_text,
     substitutions::{Replacements, TextBoundaries, apply_passthrough_replacements_iter},
     xref::{
-        XrefDisplay, interdocument_xref, interdocument_xref_with_suffix, resolve_reference,
-        with_caption_prefix,
+        CaptionPrefix, CaptionTail, XrefDisplay, interdocument_xref,
+        interdocument_xref_with_suffix, resolve_reference,
     },
 };
 use acdc_parser::{
@@ -25,8 +25,8 @@ use acdc_parser::{
         AnchorRef, AttributeValueRef, AttributesRef, AutolinkRef, ButtonRef, CalloutMarkerRef,
         ContentRef, CrossReferenceRef, ElementIdRef, FootnoteRef, FormattedRef, IconRef,
         IndexTermRef, IndexTermRelationshipRef, InlineImageRef, InlineKind, InlinePassthroughRef,
-        InlineRef, KeyboardShortcutRef, LinkRef, MailtoRef, MenuPathRef, PlainRef, RawRef, StemRef,
-        TextPartRef, TokensRef, UrlMacroRef, VerbatimRef,
+        InlineRef, KeyboardShortcutRef, LinkRef, MailtoRef, MenuPathRef, RawRef, StemRef,
+        TokensRef, UrlMacroRef,
     },
 };
 
@@ -35,6 +35,7 @@ use crate::{
     constants::{encode_html_entities, escape_ampersands},
     image::image_link_control_attributes,
     image_helpers::attribute_scalar,
+    source::{SourceInline, SourceText, TextContext, TextKind},
 };
 
 #[cfg(test)]
@@ -58,8 +59,13 @@ fn replacements() -> Replacements<'static> {
     replacements
 }
 
-fn passthrough_substitution_text(raw: TextPartRef<'_>, text_boundaries: TextBoundaries) -> String {
-    let mut text = raw.text().to_owned();
+/// Apply a raw node's remaining substitutions to `text`, its current text.
+fn passthrough_substitution_text(
+    raw: RawRef<'_>,
+    text: &str,
+    text_boundaries: TextBoundaries,
+) -> String {
+    let mut text = text.to_owned();
     let mut applied_special_chars = false;
 
     for substitution in raw.substitutions() {
@@ -359,6 +365,40 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         result
     }
 
+    /// Visit source-block pieces, reading typography context from their current text.
+    pub(crate) fn visit_source_inlines(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        inlines: &[SourceInline<'_>],
+    ) -> Result<(), Error> {
+        if let Some(nodes) = inlines
+            .iter()
+            .map(|inline| inline.parsed())
+            .collect::<Option<Vec<_>>>()
+        {
+            return self.visit_inline_refs(traversal, nodes.into_iter());
+        }
+        let previous_boundaries = self.text_boundaries;
+        let context = TextContext::new(inlines);
+        let result = (|| {
+            for (index, inline) in inlines.iter().enumerate() {
+                let boundaries = if self.render_options.in_inline_span {
+                    TextBoundaries::NONE
+                } else {
+                    previous_boundaries
+                };
+                self.text_boundaries = context.boundaries(boundaries, index);
+                match *inline {
+                    SourceInline::Parsed(node) => self.visit_inline_ref(traversal, node)?,
+                    SourceInline::Text(text) => self.render_source_text(text)?,
+                }
+            }
+            self.close_inline_link()
+        })();
+        self.text_boundaries = previous_boundaries;
+        result
+    }
+
     /// Render inline content without nesting generated anchors inside label links.
     fn render_inline_node(
         &mut self,
@@ -423,7 +463,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         subs: &[Substitution],
     ) -> Result<(), Error> {
         match node.kind() {
-            InlineKind::Plain(p) => self.render_plain(p, options, subs),
+            InlineKind::Plain(p) => self.render_plain(p.text(), options, subs),
             InlineKind::CharacterReference(reference) => {
                 write!(self.writer_mut(), "{}", reference.kind())?;
                 Ok(())
@@ -436,8 +476,8 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                 )?;
                 Ok(())
             }
-            InlineKind::Raw(r) => self.render_raw(r),
-            InlineKind::Verbatim(v) => self.render_verbatim(v, subs),
+            InlineKind::Raw(r) => self.render_raw(r, r.text()),
+            InlineKind::Verbatim(v) => self.render_verbatim(v.text(), subs),
             InlineKind::Callout(c) => self.render_callout_ref(traversal, c),
             InlineKind::Formatted(span) => self.render_formatted(traversal, span, options),
             InlineKind::StandaloneCurvedApostrophe(_) => self.render_standalone_apostrophe(),
@@ -577,14 +617,14 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
 
     fn render_plain(
         &mut self,
-        p: PlainRef<'_>,
+        text: &str,
         options: &RenderOptions,
         subs: &[Substitution],
     ) -> Result<(), Error> {
-        if p.text().is_empty() {
+        if text.is_empty() {
             return Ok(());
         }
-        let text = escape_inline_text(p.text(), subs);
+        let text = escape_inline_text(text, subs);
         let w = self.writer_mut();
         if options.hardbreaks {
             write!(w, "{}", text.replace('\n', "<br>"))?;
@@ -594,8 +634,9 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         Ok(())
     }
 
-    fn render_raw(&mut self, r: RawRef<'_>) -> Result<(), Error> {
-        let mut text = passthrough_substitution_text(r.text_part(), self.text_boundaries());
+    /// Render a raw node with `text`, its current text.
+    fn render_raw(&mut self, r: RawRef<'_>, text: &str) -> Result<(), Error> {
+        let mut text = passthrough_substitution_text(r, text, self.text_boundaries());
         let id = r.id().filter(|_| !self.converter.xref_guard.is_resolving());
         if id.is_some() || !r.roles().is_empty() {
             text = format!(
@@ -614,9 +655,31 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         Ok(())
     }
 
-    fn render_verbatim(&mut self, v: VerbatimRef<'_>, subs: &[Substitution]) -> Result<(), Error> {
-        write!(self.writer_mut(), "{}", escape_inline_text(v.text(), subs))?;
+    fn render_verbatim(&mut self, text: &str, subs: &[Substitution]) -> Result<(), Error> {
+        write!(self.writer_mut(), "{}", escape_inline_text(text, subs))?;
         Ok(())
+    }
+
+    /// Render source text like the parsed inline it replaces, inside any
+    /// open link label.
+    fn render_source_text(&mut self, text: SourceText<'_>) -> Result<(), Error> {
+        if let Some(mut link) = self.inline_link.take() {
+            link.open(self.writer_mut())?;
+            let result = self.render_source_text_content(text);
+            self.inline_link = Some(link);
+            return result;
+        }
+        self.render_source_text_content(text)
+    }
+
+    fn render_source_text_content(&mut self, text: SourceText<'_>) -> Result<(), Error> {
+        let options = self.render_options.clone();
+        let subs = self.current_subs.clone();
+        match text.kind {
+            TextKind::Plain => self.render_plain(text.text, &options, &subs),
+            TextKind::Verbatim => self.render_verbatim(text.text, &subs),
+            TextKind::Raw(raw) => self.render_raw(raw, text.text),
+        }
     }
 
     fn render_callout_ref(
@@ -1147,8 +1210,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             let display = resolve_reference(
                 converter
                     .references
-                    .get(target)
-                    .map(acdc_parser::ast::ReferenceTargetRef::from),
+                    .and_then(|references| references.get(target)),
                 xref,
                 &converter.xref_guard,
             );
@@ -1297,15 +1359,22 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         options: &RenderOptions,
         subs: &[Substitution],
     ) -> Result<(), Error> {
-        with_caption_prefix(prefix, |prefix| {
-            if prefix.is_empty() {
-                return self.open_inline_link();
-            }
-            for inline in prefix.inlines() {
-                self.render_inline_node(traversal, inline, options, subs)?;
-            }
-            Ok(())
-        })
+        let prefix = CaptionPrefix::new(prefix);
+        if prefix.is_empty() {
+            return self.open_inline_link();
+        }
+        for inline in prefix.leading() {
+            self.render_inline_node(traversal, inline, options, subs)?;
+        }
+        let Some(tail) = prefix.tail() else {
+            return Ok(());
+        };
+        // Text never splits a link label; it renders inside the open one.
+        self.open_inline_link()?;
+        match tail {
+            CaptionTail::Plain { text, .. } => self.render_plain(text, options, subs),
+            CaptionTail::Raw { node, text } => self.render_raw(node, text.text()),
+        }
     }
 
     fn interdocument_xref(

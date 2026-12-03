@@ -205,10 +205,23 @@ fn rows_have_spans<'a>(mut rows: impl Iterator<Item = TableRowRef<'a>>) -> bool 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use acdc_parser::edit::ColumnFormat;
+    use acdc_parser::{Options, ast::BlockKind};
 
-    fn make_column(width: ColumnWidth) -> ColumnFormat {
-        ColumnFormat::new().with_width(width)
+    type Error = Box<dyn std::error::Error>;
+
+    /// Column widths of a one-row table with the given `cols` specification.
+    fn widths(cols: &[&str]) -> Result<Vec<Option<f64>>, Error> {
+        let source = format!(
+            "[cols=\"{}\"]\n|===\n{}\n|===\n",
+            cols.join(","),
+            "| cell ".repeat(cols.len())
+        );
+        let parsed = acdc_parser::parse(&source, &Options::default())?;
+        let block = parsed.document().blocks().next().ok_or("missing table")?;
+        let BlockKind::DelimitedTable(table) = block.kind() else {
+            return Err(format!("expected a table: {source}").into());
+        };
+        Ok(column_widths(table.columns()))
     }
 
     fn assert_widths_close(actual: &[Option<f64>], expected: &[f64]) {
@@ -219,47 +232,34 @@ mod tests {
     }
 
     #[test]
-    fn test_proportional_widths() {
-        let columns = [
-            make_column(ColumnWidth::Proportional(1)),
-            make_column(ColumnWidth::Proportional(3)),
-        ];
-        let widths = column_widths(columns.iter().map(ColumnFormatRef::from));
+    fn test_proportional_widths() -> Result<(), Error> {
+        let widths = widths(&["1", "3"])?;
         assert_widths_close(&widths, &[25.0, 75.0]);
+        Ok(())
     }
 
     #[test]
-    fn test_equal_proportional_widths() {
-        let columns = [
-            make_column(ColumnWidth::Proportional(1)),
-            make_column(ColumnWidth::Proportional(1)),
-            make_column(ColumnWidth::Proportional(1)),
-        ];
-        let widths = column_widths(columns.iter().map(ColumnFormatRef::from));
+    fn test_equal_proportional_widths() -> Result<(), Error> {
+        let widths = widths(&["1", "1", "1"])?;
         assert_eq!(widths.len(), 3);
         for w in &widths {
             assert!(w.is_some_and(|w| (w - 33.333).abs() < 0.01));
         }
+        Ok(())
     }
 
     #[test]
-    fn test_percentage_widths() {
-        let columns = [
-            make_column(ColumnWidth::Percentage(25)),
-            make_column(ColumnWidth::Percentage(75)),
-        ];
-        let widths = column_widths(columns.iter().map(ColumnFormatRef::from));
+    fn test_percentage_widths() -> Result<(), Error> {
+        let widths = widths(&["25%", "75%"])?;
         assert_eq!(widths, vec![Some(25.0), Some(75.0)]);
+        Ok(())
     }
 
     #[test]
-    fn test_auto_widths() {
-        let columns = [
-            make_column(ColumnWidth::Auto),
-            make_column(ColumnWidth::Auto),
-        ];
-        let widths = column_widths(columns.iter().map(ColumnFormatRef::from));
+    fn test_auto_widths() -> Result<(), Error> {
+        let widths = widths(&["~", "~"])?;
         assert_eq!(widths, vec![None, None]);
+        Ok(())
     }
 
     #[test]
@@ -269,14 +269,9 @@ mod tests {
     }
 
     #[test]
-    fn test_percentage_over_100_normalized() {
+    fn test_percentage_over_100_normalized() -> Result<(), Error> {
         // [cols="34%,36%,31%"] sums to 101% → normalize to 100%
-        let columns = [
-            make_column(ColumnWidth::Percentage(34)),
-            make_column(ColumnWidth::Percentage(36)),
-            make_column(ColumnWidth::Percentage(31)),
-        ];
-        let widths = column_widths(columns.iter().map(ColumnFormatRef::from));
+        let widths = widths(&["34%", "36%", "31%"])?;
         let sum: f64 = widths.iter().flatten().sum();
         assert!((sum - 100.0).abs() < 0.01, "sum was {sum}");
         assert_widths_close(
@@ -287,17 +282,13 @@ mod tests {
                 31.0 * 100.0 / 101.0,
             ],
         );
+        Ok(())
     }
 
     #[test]
-    fn test_percentage_under_100_normalized() {
+    fn test_percentage_under_100_normalized() -> Result<(), Error> {
         // [cols="20%,30%,40%"] sums to 90% → normalize to 100%
-        let columns = [
-            make_column(ColumnWidth::Percentage(20)),
-            make_column(ColumnWidth::Percentage(30)),
-            make_column(ColumnWidth::Percentage(40)),
-        ];
-        let widths = column_widths(columns.iter().map(ColumnFormatRef::from));
+        let widths = widths(&["20%", "30%", "40%"])?;
         let sum: f64 = widths.iter().flatten().sum();
         assert!((sum - 100.0).abs() < 0.01, "sum was {sum}");
         assert_widths_close(
@@ -308,28 +299,20 @@ mod tests {
                 40.0 * 100.0 / 90.0,
             ],
         );
+        Ok(())
     }
 
     #[test]
-    fn test_percentage_exact_100_unchanged() {
-        let columns = [
-            make_column(ColumnWidth::Percentage(25)),
-            make_column(ColumnWidth::Percentage(25)),
-            make_column(ColumnWidth::Percentage(50)),
-        ];
-        let widths = column_widths(columns.iter().map(ColumnFormatRef::from));
+    fn test_percentage_exact_100_unchanged() -> Result<(), Error> {
+        let widths = widths(&["25%", "25%", "50%"])?;
         assert_eq!(widths, vec![Some(25.0), Some(25.0), Some(50.0)]);
+        Ok(())
     }
 
     #[test]
-    fn test_auto_with_percentage_over_100() {
+    fn test_auto_with_percentage_over_100() -> Result<(), Error> {
         // [cols="~,60%,50%"] non-auto sum=110% → normalize percentages, auto stays 0.0
-        let columns = [
-            make_column(ColumnWidth::Auto),
-            make_column(ColumnWidth::Percentage(60)),
-            make_column(ColumnWidth::Percentage(50)),
-        ];
-        let widths = column_widths(columns.iter().map(ColumnFormatRef::from));
+        let widths = widths(&["~", "60%", "50%"])?;
         let pct_sum: f64 = widths.iter().flatten().sum();
         assert!((pct_sum - 100.0).abs() < 0.01, "pct sum was {pct_sum}");
         let mut widths = widths.into_iter();
@@ -338,30 +321,22 @@ mod tests {
             &widths.collect::<Vec<_>>(),
             &[60.0 * 100.0 / 110.0, 50.0 * 100.0 / 110.0],
         );
+        Ok(())
     }
 
     #[test]
-    fn test_all_auto_no_normalization() {
-        let columns = [
-            make_column(ColumnWidth::Auto),
-            make_column(ColumnWidth::Auto),
-        ];
-        let widths = column_widths(columns.iter().map(ColumnFormatRef::from));
+    fn test_all_auto_no_normalization() -> Result<(), Error> {
+        let widths = widths(&["~", "~"])?;
         assert_eq!(widths, vec![None, None]);
+        Ok(())
     }
 
     #[test]
-    fn test_complex_proportional() {
+    fn test_complex_proportional() -> Result<(), Error> {
         // [cols="2,1,1,1,1"] -> 33.33%, 16.67%, 16.67%, 16.67%, 16.67%
-        let columns = [
-            make_column(ColumnWidth::Proportional(2)),
-            make_column(ColumnWidth::Proportional(1)),
-            make_column(ColumnWidth::Proportional(1)),
-            make_column(ColumnWidth::Proportional(1)),
-            make_column(ColumnWidth::Proportional(1)),
-        ];
-        let widths = column_widths(columns.iter().map(ColumnFormatRef::from));
+        let widths = widths(&["2", "1", "1", "1", "1"])?;
         assert_widths_close(&widths, &[33.333, 16.667, 16.667, 16.667, 16.667]);
+        Ok(())
     }
 
     mod grid {

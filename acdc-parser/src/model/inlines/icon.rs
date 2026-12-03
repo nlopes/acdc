@@ -1,5 +1,5 @@
 #[cfg(all(test, feature = "asg"))]
-use crate::{AttributeValue, ReservedAttribute};
+use crate::{AttributeValue, model::metadata::ReservedAttribute};
 use crate::{
     Content, ElementAttributes, InlineMetadata, Location, Source,
     model::metadata::{InlineMetadataView, MacroAttributes},
@@ -8,23 +8,9 @@ use crate::{
 use std::borrow::Cow;
 
 /// An inline icon with independent content, identity, and macro controls.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::edit::Icon;
-/// fn edit(node: &mut Icon<'_>) {
-///     node.alt = None;
-/// }
-/// ```
-///
-/// ```compile_fail,E0599
-/// use acdc_parser::edit::Icon;
-/// fn edit(node: &mut Icon<'_>) {
-///     node.options_mut().push("first");
-/// }
-/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Icon<'a> {
+pub(crate) struct Icon<'a> {
     /// Explicit alternative content; the target supplies the default.
     pub(crate) alt: Option<Content<'a>>,
     /// Hover content supplied by `title=`.
@@ -85,21 +71,10 @@ impl<'a> Icon<'a> {
         self.alt = alt;
     }
 
-    /// Transfer alternative content, leaving it absent.
-    #[must_use]
-    pub fn take_alt(&mut self) -> Option<Content<'a>> {
-        self.alt.take()
-    }
-
     /// Set prepared hover content, retaining absent versus explicitly empty values.
     #[cfg(all(test, feature = "asg"))]
     pub(crate) fn set_tooltip(&mut self, tooltip: Option<Content<'a>>) {
         self.tooltip = tooltip;
-    }
-
-    /// Replace the prepared target without resolving paths, fetching or registration.
-    pub fn replace_target(&mut self, source: Source<'a>) -> Source<'a> {
-        std::mem::replace(&mut self.target, source)
     }
 
     pub(in crate::model) fn has_metadata(&self) -> bool {

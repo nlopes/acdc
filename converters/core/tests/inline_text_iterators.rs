@@ -5,8 +5,7 @@ use std::fmt;
 use acdc_converters_core::{InlineTextTransform, substitutions::TextBoundaries};
 use acdc_parser::{
     CompatibilityMode, Options,
-    ast::{InlineRef, ParagraphRef},
-    edit::Block,
+    ast::{BlockKind, InlineRef},
     parse, parse_inline,
 };
 
@@ -35,15 +34,14 @@ fn text_policy_preserves_content_and_fragment_context() -> Result<(), Error> {
             ("First +\nsecond.", "First\nsecond.", "First\nsecond."),
         ] {
             let parsed = parse(source, &options)?;
-            let parsed_blocks: Vec<_> = parsed
-                .document()
-                .blocks()
-                .map(acdc_parser::edit::Block::from)
-                .collect();
-            let [Block::Paragraph(paragraph)] = parsed_blocks.as_slice() else {
+            let mut blocks = parsed.document().blocks();
+            let (Some(block), None) = (blocks.next(), blocks.next()) else {
                 return Err("one paragraph".into());
             };
-            let legacy_inlines = paragraph.content().inlines();
+            let BlockKind::Paragraph(paragraph) = block.kind() else {
+                return Err("one paragraph".into());
+            };
+            let inlines: Vec<_> = paragraph.content().inlines().collect();
             for (transform, expected) in [
                 (InlineTextTransform::default().line_break("\n"), semantic),
                 (
@@ -52,23 +50,17 @@ fn text_policy_preserves_content_and_fragment_context() -> Result<(), Error> {
                 ),
             ] {
                 let mut content = String::new();
-                transform.write_inlines(
-                    &mut content,
-                    ParagraphRef::from(paragraph).content().inlines(),
-                )?;
-                let mut owner_content = String::new();
-                transform.write(&mut owner_content, legacy_inlines)?;
-                assert_eq!(content, owner_content);
+                transform.write_inlines(&mut content, paragraph.content().inlines())?;
                 assert_eq!(content, expected, "{source:?} {mode:?}");
                 let mut fragments = String::new();
-                for (index, node) in legacy_inlines.iter().enumerate() {
+                for (index, &node) in inlines.iter().enumerate() {
                     transform
                         .text_boundaries(TextBoundaries::BOTH.for_inline_refs(
-                            Some(InlineRef::from(node)),
-                            legacy_inlines.iter().take(index).rev().map(InlineRef::from),
-                            legacy_inlines.iter().skip(index + 1).map(InlineRef::from),
+                            Some(node),
+                            inlines.iter().take(index).rev().copied(),
+                            inlines.iter().skip(index + 1).copied(),
                         ))
-                        .write_inlines(&mut fragments, std::iter::once(InlineRef::from(node)))?;
+                        .write_inlines(&mut fragments, std::iter::once(node))?;
                 }
                 assert_eq!(fragments, content);
             }
@@ -116,42 +108,39 @@ fn typed_text_writing_accepts_temporary_inputs_and_appends_to_the_writer() -> Re
 }
 
 #[test]
-fn typed_catalog_projection_keeps_explicit_empty_labels() -> Result<(), Error> {
+fn typed_catalog_projection_keeps_label_title_and_id_fallbacks() -> Result<(), Error> {
     use acdc_converters_core::xref::reference_text;
-    use acdc_parser::{ast::ReferencesRef, edit::Content};
 
-    fn project(references: ReferencesRef<'_>, content: acdc_parser::ast::ContentRef<'_>) -> String {
-        InlineTextTransform::default()
-            .references(references)
-            .content_to_string(content)
-    }
-
-    let parsed = parse("[#target]\n== Title\n", &Options::default())?;
     let inline = parse_inline("<<target>>", &Options::default())?;
-    let mut catalog: std::collections::HashMap<_, _> = parsed.document().references().into();
-
-    assert_eq!(
-        project(ReferencesRef::from(&catalog), inline.content()),
-        "Title"
-    );
-    catalog
-        .get_mut("target")
-        .ok_or("target")?
-        .set_xreflabel(Some(Content::new(Vec::new())));
-    let references = ReferencesRef::from(&catalog);
-    assert!(
-        reference_text(references.get("target").ok_or("target")?)
-            .is_some_and(acdc_parser::ast::ContentRef::is_empty)
-    );
-    assert_eq!(project(references, inline.content()), "");
-    catalog
-        .get_mut("target")
-        .ok_or("target")?
-        .set_xreflabel(None);
-    catalog.get_mut("target").ok_or("target")?.set_title(None);
-    let references = ReferencesRef::from(&catalog);
-    assert!(reference_text(references.get("target").ok_or("target")?).is_none());
-    assert_eq!(project(references, inline.content()), "[target]");
-    assert_eq!(catalog.len(), 1);
+    // The parser does not register an empty reference label, so the title
+    // still applies.
+    for (source, label, expected) in [
+        ("[#target]\n== Title\n", Some("Title"), "Title"),
+        (
+            "[#target,reftext=\"Label\"]\n== Title\n",
+            Some("Label"),
+            "Label",
+        ),
+        ("[#target,reftext=\"\"]\n== Title\n", Some("Title"), "Title"),
+        ("[#target]\n====\nBody.\n====\n", None, "[target]"),
+    ] {
+        let parsed = parse(source, &Options::default())?;
+        let references = parsed.document().references();
+        assert_eq!(references.len(), 1, "{source}");
+        assert_eq!(
+            reference_text(references.get("target").ok_or("target")?)
+                .map(|text| InlineTextTransform::default().content_to_string(text))
+                .as_deref(),
+            label,
+            "{source}"
+        );
+        assert_eq!(
+            InlineTextTransform::default()
+                .references(references)
+                .content_to_string(inline.content()),
+            expected,
+            "{source}"
+        );
+    }
     Ok(())
 }

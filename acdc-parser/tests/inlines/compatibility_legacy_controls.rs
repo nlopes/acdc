@@ -1,7 +1,6 @@
 use acdc_parser::{
     CompatibilityMode, Options, SafeMode, WarningKind,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
-    edit::InlineNode,
     parse, parse_file, parse_inline,
 };
 
@@ -17,16 +16,15 @@ fn standalone_ui_macros_follow_mode_and_caller_activation() -> Result<(), Error>
             }
             let parsed =
                 parse_inline("kbd:[Ctrl+C] btn:[Save] menu:File[Open]", &builder.build()?)?;
-            let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-            let count = parsed_inlines
-                .as_slice()
-                .iter()
+            let count = parsed
+                .content()
+                .inlines()
                 .filter(|node| {
                     matches!(
-                        node,
-                        InlineNode::KeyboardShortcut(_)
-                            | InlineNode::Button(_)
-                            | InlineNode::MenuPath(_)
+                        node.kind(),
+                        InlineKind::KeyboardShortcut(_)
+                            | InlineKind::Button(_)
+                            | InlineKind::MenuPath(_)
                     )
                 })
                 .count();

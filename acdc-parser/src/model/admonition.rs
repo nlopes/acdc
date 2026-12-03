@@ -19,7 +19,7 @@ use super::{
 /// An `Admonition` represents an admonition in a document.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Admonition<'a> {
+pub(crate) struct Admonition<'a> {
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) variant: AdmonitionVariant,
     pub(crate) blocks: Vec<Block<'a>>,
@@ -89,7 +89,11 @@ impl FromStr for AdmonitionVariant {
 impl<'a> Admonition<'a> {
     /// Create a compound admonition without source-form information.
     #[must_use]
-    pub fn new(variant: AdmonitionVariant, blocks: Vec<Block<'a>>, location: Location) -> Self {
+    pub(crate) fn new(
+        variant: AdmonitionVariant,
+        blocks: Vec<Block<'a>>,
+        location: Location,
+    ) -> Self {
         Self {
             metadata: BlockMetadata::default(),
             variant,

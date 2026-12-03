@@ -11,8 +11,7 @@ use std::{
 };
 
 use acdc_parser::{
-    CompatibilityMode, Error, Options, SafeMode, WarningKind,
-    edit::{Block, InlineNode},
+    Block, CompatibilityMode, Error, InlineNode, Options, SafeMode, WarningKind,
     extensions::{
         BlockMacro, BlockMacroOutput, BlockMacroProcessor, MacroContext, MacroInvocation,
         MacroTarget, RegistrationError, Registry,
@@ -428,10 +427,10 @@ fn extensions_output_captions_use_source_position_attributes() -> TestResult {
         .filter_map(|block| block.metadata()?.caption.as_ref())
         .collect();
     assert!(
-        matches!(captions[0], acdc_parser::edit::Caption::Numbered { label, number, .. } if label == "Before" && number.is_some_and(|number| number.get() == 1))
+        matches!(captions[0], acdc_parser::Caption::Numbered { label, number, .. } if label == "Before" && number.is_some_and(|number| number.get() == 1))
     );
     assert!(
-        matches!(captions[1], acdc_parser::edit::Caption::Numbered { label, number, .. } if label == "After" && number.is_some_and(|number| number.get() == 2))
+        matches!(captions[1], acdc_parser::Caption::Numbered { label, number, .. } if label == "After" && number.is_some_and(|number| number.get() == 2))
     );
     Ok(())
 }

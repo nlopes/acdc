@@ -1,11 +1,10 @@
 use acdc_parser::{
-    CompatibilityMode, FormatKind, Location, Options, SafeMode, Substitution, SubstitutionOp,
+    CompatibilityMode, FormatKind, Options, SafeMode, Substitution, SubstitutionOp,
     SubstitutionSpec,
     ast::{
-        AttributeValueRef, AttributesRef, BlockKind, BlockRef, InlineKind, SubstitutionEntryRef,
+        AttributeValueRef, AttributesRef, BlockKind, InlineKind, SubstitutionEntryRef,
         SubstitutionSpecKind, SubstitutionSpecRef,
     },
-    edit::Paragraph,
     parse, parse_file,
 };
 
@@ -285,26 +284,12 @@ fn blocks_without_element_attributes_stay_distinct_from_empty_attributes() -> Re
 }
 
 #[test]
-fn block_attributes_borrow_the_current_owner_beyond_temporary_handles() -> Result<(), Error> {
-    let mut owner = Paragraph::new(Vec::new(), Location::default());
-    let metadata = owner.metadata_mut();
-    metadata.set_attribute("indent".into(), "2".into())?;
-    let block = acdc_parser::edit::Block::Paragraph(owner);
-    let attributes = { BlockRef::from(&block).attributes().ok_or("attributes")? };
-    assert_eq!(attributes.get("indent"), Some(AttributeValueRef::Text("2")));
-    let acdc_parser::edit::Block::Paragraph(mut owner) = block else {
-        return Err("paragraph".into());
+fn block_attributes_borrow_the_document_beyond_temporary_handles() -> Result<(), Error> {
+    let parsed = parse("[indent=2]\nText.\n", &Options::default())?;
+    let attributes = {
+        let block = parsed.document().blocks().next().ok_or("paragraph")?;
+        block.attributes().ok_or("attributes")?
     };
-    owner
-        .metadata_mut()
-        .set_attribute("indent".into(), "4".into())?;
-    let block = acdc_parser::edit::Block::Paragraph(owner);
-    assert_eq!(
-        BlockRef::from(&block)
-            .attributes()
-            .ok_or("attributes")?
-            .get("indent"),
-        Some(AttributeValueRef::Text("4"))
-    );
+    assert_eq!(attributes.get("indent"), Some(AttributeValueRef::Text("2")));
     Ok(())
 }

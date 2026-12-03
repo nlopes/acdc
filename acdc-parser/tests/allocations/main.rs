@@ -38,9 +38,6 @@ mod attribute_value_text;
 mod conditional_allocations;
 mod include_allocations;
 mod no_leak;
-mod owned_content_edits;
-mod owned_inline_selection;
-mod owned_span_edits;
 mod read_ast_attribute_allocations;
 mod read_ast_captions;
 mod read_ast_catalogs;
@@ -59,9 +56,6 @@ fn main() -> ExitCode {
         conditional_allocations::trials(),
         include_allocations::trials(),
         no_leak::trials(),
-        owned_content_edits::trials(),
-        owned_inline_selection::trials(),
-        owned_span_edits::trials(),
         read_ast_attribute_allocations::trials(),
         read_ast_captions::trials(),
         read_ast_catalogs::trials(),

@@ -10,8 +10,7 @@ use std::{
 };
 
 use acdc_parser::{
-    CompatibilityMode, Options, SafeMode, WarningKind,
-    edit::{Block, InlineNode},
+    Block, CompatibilityMode, InlineNode, Options, SafeMode, WarningKind,
     extensions::{BlockBuilder, BlockContext, DocumentEditor, Registry, TargetError},
 };
 

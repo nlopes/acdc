@@ -2,14 +2,11 @@
 
 use acdc_converters_core::{
     TraversalContext,
-    toc::{
-        Config, NumberingConfig, effective_level, entry_level, has_parts, has_real_parts,
-        number_prefixes, section_numbers,
-    },
+    toc::{Config, NumberingConfig, entry_level, has_parts, number_prefixes},
 };
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, Options, SectionKind,
-    edit::{Block, TocEntry},
+    CompatibilityMode, Options, SectionKind,
+    ast::{BlockKind, BlockRef},
     parse,
 };
 
@@ -19,34 +16,27 @@ const BOOK: &str = "= Book\n:doctype: book\n:sectnums:\n:partnums:\n\n[preface]\
 
 #[test]
 fn local_levels_keep_exact_text_parsing_and_document_fallback() -> Result<(), Error> {
-    let parsed = parse(
-        "= Manual\n:toc: macro\n:toclevels: 4\n\ntoc::[]\n",
-        &Options::default(),
-    )?;
-    let blocks: Vec<_> = parsed.document().blocks().map(Block::from).collect();
-    let Some(Block::TableOfContents(seed)) = blocks.first() else {
-        return Err("missing TOC macro".into());
-    };
-    let context = TraversalContext::new(parsed.document().attributes());
     for (local, expected) in [
-        (None, 4),
-        (Some(AttributeValue::Bool(false)), 4),
-        (Some(AttributeValue::None), 4),
-        (Some("".into()), 4),
-        (Some("0".into()), 0),
-        (Some("255".into()), 255),
-        (Some("256".into()), 4),
-        (Some(" 3 ".into()), 4),
-        (Some("\"3\"".into()), 4),
-        (Some("3".into()), 3),
+        ("", 4),
+        ("levels", 4),
+        ("levels=\"\"", 4),
+        ("levels=0", 0),
+        ("levels=255", 255),
+        ("levels=256", 4),
+        ("levels=\" 3 \"", 4),
+        ("levels='\"3\"'", 4),
+        ("levels=3", 3),
     ] {
-        let mut toc = seed.clone();
-        if let Some(value) = local {
-            toc.metadata_mut().set_attribute("levels".into(), value)?;
-        }
-        let config = Config::from_attributes(Some(&toc), &context);
-        assert_config(&config, &Config::resolve(Some((&toc).into()), &context));
-        assert_eq!(config.levels(), expected);
+        let source = format!("= Manual\n:toc: macro\n:toclevels: 4\n\ntoc::[{local}]\n");
+        let parsed = parse(&source, &Options::default())?;
+        let Some(BlockKind::TableOfContents(toc)) =
+            parsed.document().blocks().next().map(BlockRef::kind)
+        else {
+            return Err("missing TOC macro".into());
+        };
+        let context = TraversalContext::new(parsed.document().attributes());
+        let config = Config::resolve(Some(toc), &context);
+        assert_eq!(config.levels(), expected, "{local}");
         assert_eq!(config.placement(), "macro");
         assert_eq!(config.toc_class(), "toc");
     }
@@ -84,8 +74,7 @@ fn configuration_keeps_placement_class_and_empty_title_rules() -> Result<(), Err
         let source = format!("= Manual\n{attributes}\nText.\n");
         let parsed = parse(&source, &Options::default())?;
         let context = TraversalContext::new(parsed.document().attributes());
-        let config = Config::from_attributes(None, &context);
-        assert_config(&config, &Config::resolve(None, &context));
+        let config = Config::resolve(None, &context);
         assert_eq!(config.placement(), placement, "{attributes}");
         assert_eq!(config.toc_class(), class, "{attributes}");
         assert_eq!(config.title(), title, "{attributes}");
@@ -99,37 +88,20 @@ fn numbering_keeps_catalog_alignment_parts_specials_and_appendix_controls() -> R
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = parse(BOOK, &options)?;
-        let entries: Vec<_> = parsed
-            .document()
-            .toc_entries()
-            .map(TocEntry::from)
-            .collect();
-        let entries = &entries;
+        let entries: Vec<_> = parsed.document().toc_entries().collect();
         assert_eq!(entries.len(), 7);
-        assert!(has_real_parts(entries));
         assert!(has_parts(parsed.document().toc_entries()));
-        for entry in entries {
-            for parts in [false, true] {
-                assert_eq!(
-                    effective_level(entry, parts),
-                    entry_level(entry.into(), parts)
-                );
-            }
-        }
         let [preface, _, part, ..] = entries.as_slice() else {
             return Err("missing book entries".into());
         };
-        assert_eq!(effective_level(preface, false), 1);
-        assert_eq!(effective_level(preface, true), 0);
-        assert_eq!(effective_level(part, false), 0);
-        assert_eq!(
-            acdc_parser::ast::TocEntryRef::from(preface).kind(),
-            SectionKind::Preface
-        );
+        assert_eq!(entry_level(*preface, false), 1);
+        assert_eq!(entry_level(*preface, true), 0);
+        assert_eq!(entry_level(*part, false), 0);
+        assert_eq!(preface.kind(), SectionKind::Preface);
         let context = TraversalContext::new(parsed.document().attributes());
         assert_eq!(
-            section_numbers(
-                entries,
+            number_prefixes(
+                entries.iter().copied(),
                 &NumberingConfig::new(&context, Some("Part"), Some("Chapter"))
             ),
             [
@@ -149,34 +121,18 @@ fn numbering_keeps_catalog_alignment_parts_specials_and_appendix_controls() -> R
         ] {
             let source = BOOK.replacen(":partnums:\n", &format!(":partnums:\n{declaration}"), 1);
             let parsed = parse(&source, &options)?;
-            let entries: Vec<_> = parsed
-                .document()
-                .toc_entries()
-                .map(TocEntry::from)
-                .collect();
             let context = TraversalContext::new(parsed.document().attributes());
-            let numbers = section_numbers(&entries, &NumberingConfig::new(&context, None, None));
+            let numbers = number_prefixes(
+                parsed.document().toc_entries(),
+                &NumberingConfig::new(&context, None, None),
+            );
             assert_eq!(
                 numbers.get(5).ok_or("missing appendix prefix")?.as_deref(),
                 Some(expected)
             );
-            assert_eq!(
-                numbers,
-                number_prefixes(
-                    parsed.document().toc_entries(),
-                    &NumberingConfig::new(&context, None, None)
-                )
-            );
         }
     }
     Ok(())
-}
-
-fn assert_config(owner: &Config, typed: &Config) {
-    assert_eq!(owner.placement(), typed.placement());
-    assert_eq!(owner.title(), typed.title());
-    assert_eq!(owner.levels(), typed.levels());
-    assert_eq!(owner.toc_class(), typed.toc_class());
 }
 
 #[test]
@@ -184,11 +140,7 @@ fn typed_catalog_helpers_accept_single_pass_and_temporary_inputs() -> Result<(),
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = parse(BOOK, &options)?;
-        let entries: Vec<_> = parsed
-            .document()
-            .toc_entries()
-            .map(TocEntry::from)
-            .collect();
+        let entries: Vec<_> = parsed.document().toc_entries().collect();
         let mut remaining = parsed.document().toc_entries();
         let mut pulled = 0;
         let input = std::iter::from_fn(|| {
@@ -212,7 +164,7 @@ fn typed_catalog_helpers_accept_single_pass_and_temporary_inputs() -> Result<(),
         });
         let numbers = number_prefixes(input, &config);
         assert_eq!(pulled, 7);
-        assert_eq!(numbers, section_numbers(&entries, &config));
+        assert_eq!(numbers, number_prefixes(entries.iter().copied(), &config));
         assert_eq!(
             number_prefixes(std::iter::empty(), &config),
             Vec::<Option<String>>::new()

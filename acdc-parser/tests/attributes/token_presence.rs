@@ -197,32 +197,3 @@ fn asg_preserves_empty_inline_tokens_or_reports_the_unsupported_path(
     assert_eq!(serde_json::to_value(parsed.document())?, before);
     Ok(())
 }
-
-#[cfg(feature = "asg")]
-#[test]
-fn empty_span_roles_stay_distinct_from_absence_in_asg() -> Result<(), Error> {
-    use acdc_parser::{
-        FormatKind, FormattingForm, Location,
-        asg::{self, Profile},
-        ast::ContentRef,
-        edit::{Content, Formatted, InlineNode},
-    };
-
-    let mut span = Formatted::new(
-        FormatKind::Bold,
-        FormattingForm::Constrained,
-        Vec::new(),
-        Location::default(),
-    );
-    span.replace_role("");
-    let content = Content::new(vec![InlineNode::Formatted(span)]);
-    let value = asg::export_inlines_with_profile(ContentRef::from(&content), Profile::Acdc)?;
-    assert_eq!(
-        value.pointer("/0/metadata/roles"),
-        Some(&serde_json::json!([]))
-    );
-    assert!(
-        matches!(asg::export_inlines(ContentRef::from(&content)), Err(asg::Error::Unsupported { path, .. }) if path == "/0/role")
-    );
-    Ok(())
-}

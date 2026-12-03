@@ -103,14 +103,15 @@
 
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     io::Write,
     path::{Path, PathBuf},
     rc::Rc,
 };
 
 use acdc_converters_core::{
-    BackendProfile, BackendTarget, Diagnostics, Options, TraversalContext, WarningSource,
+    BackendProfile, BackendTarget, Diagnostics, InlineTextTransform, Options, TraversalContext,
+    WarningSource,
     registry::{ConverterSpec, Variant},
     section::contains_index_section,
     visitor::DocumentVisitor,
@@ -118,8 +119,7 @@ use acdc_converters_core::{
 };
 use acdc_parser::{
     CaptionKind, Options as ParserOptions,
-    ast::{AttributesRef, CaptionRef, DocumentAttributesRef, DocumentRef},
-    edit::ReferenceTarget,
+    ast::{AttributesRef, CaptionRef, DocumentAttributesRef, DocumentRef, ReferencesRef},
 };
 
 /// Static backend selection offered to applications before parsing.
@@ -223,9 +223,9 @@ impl std::fmt::Display for MarkdownVariant {
 pub struct Converter<'a> {
     options: Options,
     parser_options: ParserOptions<'a>,
-    /// Cross-reference targets keyed by id, cloned from `Document::references`,
-    /// so `<<id>>` resolves to its target's reference text.
-    references: Rc<HashMap<&'a str, ReferenceTarget<'a>>>,
+    /// The document's cross-reference targets, so `<<id>>` resolves to its
+    /// target's reference text; absent until a document is converted.
+    references: Option<ReferencesRef<'a>>,
     /// Keeps a cross-reference inside a resolved target's text from recursing.
     xref_guard: XrefGuard,
     document: Option<DocumentRef<'a>>,
@@ -241,7 +241,7 @@ pub struct Converter<'a> {
     variant: MarkdownVariant,
 }
 
-impl Converter<'_> {
+impl<'a> Converter<'a> {
     /// Override the Markdown variant (`CommonMark` or GitHub Flavored).
     #[must_use]
     pub fn with_variant(mut self, variant: MarkdownVariant) -> Self {
@@ -277,6 +277,14 @@ impl Converter<'_> {
 
     fn mark_fallback(&self, key: &'static str) -> bool {
         self.warned_fallbacks.borrow_mut().insert(key)
+    }
+
+    /// Plain-text extraction that decodes character references and, once a
+    /// document is being converted, resolves cross-references through its catalog.
+    fn reference_text_transform(&self) -> InlineTextTransform<'static, 'a> {
+        let transform = InlineTextTransform::default().decode_char_refs(true);
+        self.references
+            .map_or(transform, |references| transform.references(references))
     }
 
     fn caption_prefix(
@@ -331,7 +339,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         Ok(Self {
             options,
             parser_options,
-            references: Rc::new(HashMap::new()),
+            references: None,
             xref_guard: XrefGuard::default(),
             document: None,
             example_counter: Rc::new(Cell::new(0)),
@@ -383,7 +391,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
             options: self.options.clone(),
             parser_options: ParserOptions::default()
                 .with_document_attributes(doc.attributes().into()),
-            references: Rc::new(doc.references().into()),
+            references: Some(doc.references()),
             xref_guard: XrefGuard::default(),
             document: Some(doc),
             example_counter: Rc::new(Cell::new(doc.highest_caption_number(CaptionKind::Example))),

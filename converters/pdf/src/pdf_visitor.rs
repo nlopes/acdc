@@ -1,6 +1,5 @@
 use std::{
     borrow::Cow, collections::HashSet, fmt::Write as _, mem::replace, num::NonZeroU32, ops::Range,
-    rc::Rc,
 };
 
 use acdc_converters_core::{
@@ -18,7 +17,7 @@ use acdc_converters_core::{
     table::{CellKind, GridRow, column_count, grid_rows},
     toc::{Config as TocConfig, NumberingConfig, entry_level, has_parts, number_prefixes},
     visitor::InlineVisitor,
-    xref::{XrefDisplay, interdocument_xref, resolve_reference, with_caption_prefix},
+    xref::{CaptionPrefix, CaptionTail, XrefDisplay, interdocument_xref, resolve_reference},
 };
 use acdc_parser::{
     CaptionKind, ColumnStyle, ColumnWidth, FormatKind, HorizontalAlignment, Location, SectionKind,
@@ -27,10 +26,10 @@ use acdc_parser::{
         AnchorRef, AttributeValueRef, AttributesRef, AutolinkRef, BlockKind, BlockRef, CaptionRef,
         ColumnFormatRef, ContentRef, CrossReferenceRef, DescriptionListDefinitionRef,
         DescriptionListRef, DescriptionListTermRef, DocumentRef, ElementIdRef,
-        FootnoteDefinitionRef, FootnoteRef, IconRef, ImageRef, IndexTermRef,
-        IndexTermRelationshipRef, InlineImageRef, InlineKind, InlineRef, ListItemRef, LocationRef,
-        MenuPathRef, PageBreakRef, ParagraphRef, RawRef, ReferenceTargetRef, SectionRef, SourceRef,
-        TableCellRef, TableOfContentsRef, TableRef, TableRowRef, TokensRef, UnorderedListRef,
+        FootnoteDefinitionRef, FootnoteRef, IconRef, IndexTermRef, IndexTermRelationshipRef,
+        InlineImageRef, InlineKind, InlineRef, ListItemRef, LocationRef, MenuPathRef, PageBreakRef,
+        ParagraphRef, RawRef, ReferenceTargetRef, SectionRef, SourceRef, TableCellRef,
+        TableOfContentsRef, TableRef, TableRowRef, TextPartRef, TokensRef, UnorderedListRef,
     },
 };
 use acdc_pdf_images::ImageMap;
@@ -43,6 +42,7 @@ use unicode_width::UnicodeWidthChar;
 use crate::{
     Converter, Error, PageNumberingPlan, PageSetup, TypstSourceConfig,
     anchors::{self, Anchors, IndexIds, SectionKey},
+    block_image::{BlockImage, BlockImageCaption},
     code_wrap_columns, encode_bibliography_reference_label, encode_footnote_label, encode_label,
     has_autofit_option,
     index::{CatalogEntry, CatalogRelationship, CatalogTerm, IndexCatalog, PageSequenceStyle},
@@ -501,7 +501,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             writer: Writer::new(),
             anchors: Anchors::new(
                 document.toc_entries(),
-                &converter.references,
+                document.references(),
                 sections_without_id,
             ),
             converter,
@@ -924,6 +924,30 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         traversal: &mut TraversalContext<'a>,
         nodes: impl DoubleEndedIterator<Item = InlineRef<'inline>> + ExactSizeIterator + Clone,
     ) -> Result<(), Error> {
+        let outer = self.inline_run_boundaries();
+        self.write_inline_refs_within(traversal, nodes, outer)?;
+        Ok(())
+    }
+
+    /// The boundaries a run of inlines renders inside. A formatting span's
+    /// text edges are not paragraph edges.
+    fn inline_run_boundaries(&self) -> TextBoundaries {
+        let boundaries = if self.in_inline_span {
+            TextBoundaries::NONE
+        } else {
+            self.text_boundaries
+        };
+        boundaries.with_ordinary_replacements(false)
+    }
+
+    /// Write a run of inlines inside `outer`. Returns whether the run ends in
+    /// plain text that ends with whitespace, which following plain text continues.
+    fn write_inline_refs_within<'inline>(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        nodes: impl DoubleEndedIterator<Item = InlineRef<'inline>> + ExactSizeIterator + Clone,
+        outer: TextBoundaries,
+    ) -> Result<bool, Error> {
         let previous_boundaries = self.text_boundaries;
         let siblings = nodes.clone();
         let result = (|| {
@@ -932,35 +956,62 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 let continuation = previous_plain_space;
                 previous_plain_space = matches!(node.kind(), InlineKind::Plain(text)
                     if text.text().ends_with([' ', '\t', '\n', '\r']));
-                let boundaries = if self.in_inline_span {
-                    TextBoundaries::NONE
-                } else {
-                    previous_boundaries
-                };
-                self.text_boundaries = boundaries
-                    .with_ordinary_replacements(false)
-                    .for_inline_refs(
-                        Some(node),
-                        siblings.clone().take(index).rev(),
-                        siblings.clone().skip(index + 1),
-                    );
-                if let InlineKind::Plain(plain) = node.kind()
-                    && matches!(self.text_whitespace, TextWhitespace::Collapse)
-                    && self.pre_wrap_depth == 0
-                    && continuation
-                {
-                    let text = plain.text().trim_start_matches([' ', '\t', '\n', '\r']);
-                    if !text.is_empty() {
-                        self.write_plain(text);
-                    }
+                self.text_boundaries = outer.for_inline_refs(
+                    Some(node),
+                    siblings.clone().take(index).rev(),
+                    siblings.clone().skip(index + 1),
+                );
+                if let InlineKind::Plain(plain) = node.kind() {
+                    self.write_plain_after(plain.text(), continuation);
                 } else {
                     InlineVisitor::visit_inline_node(self, traversal, node)?;
                 }
             }
-            Ok(())
+            Ok(previous_plain_space)
         })();
         self.text_boundaries = previous_boundaries;
         result
+    }
+
+    /// Write `text`, a plain inline's current text. When whitespace collapses,
+    /// text that continues plain text ending in whitespace drops its leading
+    /// whitespace.
+    fn write_plain_after(&mut self, text: &str, continuation: bool) {
+        if matches!(self.text_whitespace, TextWhitespace::Collapse)
+            && self.pre_wrap_depth == 0
+            && continuation
+        {
+            let text = text.trim_start_matches([' ', '\t', '\n', '\r']);
+            if !text.is_empty() {
+                self.write_plain(text);
+            }
+        } else {
+            self.write_plain(text);
+        }
+    }
+
+    /// Write a custom caption prefix as one run of inlines.
+    fn write_caption_prefix(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        prefix: CaptionPrefix<'_>,
+    ) -> Result<(), Error> {
+        let outer = self.inline_run_boundaries();
+        let continuation = self.write_inline_refs_within(
+            traversal,
+            prefix.leading(),
+            prefix.leading_boundaries(outer),
+        )?;
+        let Some(tail) = prefix.tail() else {
+            return Ok(());
+        };
+        let previous_boundaries = replace(&mut self.text_boundaries, prefix.tail_boundaries(outer));
+        match tail {
+            CaptionTail::Plain { text, .. } => self.write_plain_after(text, continuation),
+            CaptionTail::Raw { node, text } => self.write_raw(node, text),
+        }
+        self.text_boundaries = previous_boundaries;
+        Ok(())
     }
 
     pub(crate) fn write_text_expr(&mut self, text: &str) {
@@ -1102,7 +1153,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 code.append(self.format_code_text(node, child));
             } else if let Some(link) = resolve_code_link(
                 node,
-                self.converter.references.as_ref().into(),
+                self.document.references(),
                 code_output_extension(traversal),
             ) {
                 let mut child = if let Some(children) =
@@ -1291,12 +1342,13 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         self.write_text_expr(&text);
     }
 
-    pub(crate) fn write_raw(&mut self, raw: RawRef<'_>) {
+    /// Write `part`, a raw inline's current text, with the inline's ID and roles.
+    pub(crate) fn write_raw(&mut self, raw: RawRef<'_>, part: TextPartRef<'_>) {
         let span =
             self.write_inline_span_start(raw.id().map(ElementIdRef::as_str), raw.roles().iter());
-        let mut text = raw.text().to_string();
+        let mut text = part.text().to_string();
         let mut applied_special_chars = false;
-        for substitution in raw.substitutions() {
+        for substitution in part.substitutions() {
             match substitution {
                 Substitution::SpecialChars => {
                     if applied_special_chars {
@@ -1310,7 +1362,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 Substitution::Replacements => {
                     text = apply_passthrough_replacements_iter(
                         &text,
-                        raw.substitutions(),
+                        part.substitutions(),
                         &Replacements::unicode(),
                         self.text_boundaries,
                     )
@@ -2233,7 +2285,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 )?;
                 code.append(self.format_code_text(node, child));
             } else if let Some(link) =
-                resolve_code_link(node, self.converter.references.as_ref().into(), extension)
+                resolve_code_link(node, self.document.references(), extension)
             {
                 let mut child = if let Some(children) =
                     code_link_content(node).filter(|nodes| !nodes.is_empty())
@@ -2846,10 +2898,10 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             return self.write_content(traversal, item.principal());
         }
         self.write_inline_anchor(anchor.id());
-        let references = Rc::clone(&self.converter.references);
-        let backlink = references
+        let backlink = self
+            .document
+            .references()
             .get(anchor.id())
-            .map(ReferenceTargetRef::from)
             .is_some_and(ReferenceTargetRef::has_automatic_citation);
         if backlink {
             let label = encode_bibliography_reference_label(anchor.id());
@@ -3742,31 +3794,27 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     pub(crate) fn write_block_image(
         &mut self,
         traversal: &mut TraversalContext<'a>,
-        image: ImageRef<'_>,
+        image: &BlockImage<'_>,
     ) -> Result<(), Error> {
-        if block_image_float(Some(image.attributes())).is_some() {
+        if block_image_float(Some(image.attributes)).is_some() {
             self.warn_unsupported(
                 "block image side wrapping",
                 "rendering the image on the requested side with following content below it",
-                Some(&Location::from(image.location())),
+                Some(&Location::from(image.location)),
             );
         }
-        let has_caption = image.title().is_some();
+        let has_caption = image.title.is_some();
         if has_caption {
             self.writer
                 .write_raw_markup("#block(width: 100%, breakable: false)[\n");
         }
-        let source = Self::static_media_source_target(traversal, image.source());
-        let alt = block_image_alt(image);
-        let link = image
-            .attributes()
-            .get("link")
-            .and_then(AttributeValueRef::as_str)
-            .filter(|target| !target.is_empty());
+        let source = Self::static_media_target(traversal, &image.target);
+        let alt = image.alt_text.as_str();
+        let link = image.link.filter(|target| !target.is_empty());
         if let Some(asset) = self.assets.get(&source) {
-            let width = image_width(image.attributes(), true);
-            let alignment = block_image_alignment(Some(image.attributes()));
-            let align_to_page = image.options().contains("align-to-page");
+            let width = image_width(image.attributes, true);
+            let alignment = block_image_alignment(Some(image.attributes));
+            let align_to_page = image.options.contains("align-to-page");
             let uses_doc_image = !align_to_page
                 && alignment == BlockImageAlignment::Left
                 && matches!(
@@ -3785,7 +3833,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 self.writer.write_raw_markup("#docimage(");
                 self.writer.write_string_literal(&asset.virtual_path);
                 self.writer.write_raw_markup(", alt: ");
-                self.writer.write_string_literal(&alt);
+                self.writer.write_string_literal(alt);
                 match width {
                     Some(ImageWidth::Points { value, .. }) => {
                         let _ = write!(self.writer, ", width: {value}pt");
@@ -3803,7 +3851,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             } else {
                 self.write_positioned_block_image(
                     &asset.virtual_path,
-                    &alt,
+                    alt,
                     width,
                     alignment,
                     link,
@@ -3811,17 +3859,22 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 );
             }
         } else {
-            self.write_block_image_fallback(traversal, image, &alt, link)?;
+            self.write_block_image_fallback(traversal, image, link)?;
             self.writer.write_raw_markup("\n");
         }
         if has_caption {
-            self.write_captioned_title_with(
-                traversal,
-                "imagecaption",
-                image.title(),
-                Some(image.attributes()),
-                Some(CaptionKind::Figure),
-            )?;
+            match image.caption {
+                BlockImageCaption::Figure => self.write_captioned_title_with(
+                    traversal,
+                    "imagecaption",
+                    image.title,
+                    Some(image.attributes),
+                    Some(CaptionKind::Figure),
+                )?,
+                BlockImageCaption::TitleOnly => {
+                    self.write_static_media_caption(traversal, image.title)?;
+                }
+            }
             self.writer.write_raw_markup("]\n\n");
         } else {
             self.writer.write_raw_markup("\n");
@@ -3832,8 +3885,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     fn write_block_image_fallback(
         &mut self,
         traversal: &mut TraversalContext<'a>,
-        image: ImageRef<'_>,
-        alt: &str,
+        image: &BlockImage<'_>,
         link: Option<&str>,
     ) -> Result<(), Error> {
         if let Some(target) = link {
@@ -3842,16 +3894,16 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             self.writer.write_raw_markup(")[");
         }
         self.write_text_expr("[");
-        if let Some(content) = image.alt() {
+        if let Some(content) = image.alt {
             self.write_content(traversal, content)?;
         } else {
-            self.write_text_expr(alt);
+            self.write_text_expr(&image.alt_text);
         }
         self.write_text_expr("]");
         if link.is_some() {
             self.writer.write_raw_markup("]");
         }
-        self.write_text_expr(&format!(" | {}", image.source()));
+        self.write_text_expr(&format!(" | {}", image.target));
         Ok(())
     }
 
@@ -4454,9 +4506,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         traversal: &mut TraversalContext<'a>,
         xref: CrossReferenceRef<'_>,
     ) -> Result<(), Error> {
-        // Clone the handles so the borrowed reference text and the resolution
-        // guard both outlive the `&mut self` render calls.
-        let references = Rc::clone(&self.converter.references);
+        // The catalog borrows the document, and the cloned resolution guard is
+        // independent of `self`, so both outlive the `&mut self` render calls.
+        let references = self.document.references();
         let guard = self.converter.xref_guard.clone();
         let target = xref.target();
 
@@ -4467,7 +4519,6 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         if xref.text().is_empty()
             && references
                 .get(target)
-                .map(ReferenceTargetRef::from)
                 .is_some_and(ReferenceTargetRef::is_bibliography)
             && self
                 .bibliography_backlinks_written
@@ -4484,7 +4535,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 self.write_external_link(&external_target, |visitor| {
                     visitor.write_content(traversal, xref.text())
                 })?;
-            } else if references.contains_key(target) {
+            } else if references.contains(target) {
                 self.write_labelled_link(target, |visitor| {
                     visitor.write_content(traversal, xref.text())
                 })?;
@@ -4496,7 +4547,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
 
         let previous = self.index_catalog.set_suspended(true);
         let previous_anchors = replace(&mut self.anchors.suspended, true);
-        let reference = references.get(target).map(ReferenceTargetRef::from);
+        let reference = references.get(target);
         let result = self.write_xref_display(
             traversal,
             target,
@@ -4587,14 +4638,13 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         prefix: ContentRef<'_>,
     ) -> Result<(), Error> {
         let previous = replace(&mut self.text_whitespace, TextWhitespace::Preserve);
-        let result = with_caption_prefix(prefix, |prefix| {
-            if prefix.is_empty() {
-                self.write_text_expr("");
-                Ok(())
-            } else {
-                self.write_content(traversal, prefix)
-            }
-        });
+        let prefix = CaptionPrefix::new(prefix);
+        let result = if prefix.is_empty() {
+            self.write_text_expr("");
+            Ok(())
+        } else {
+            self.write_caption_prefix(traversal, prefix)
+        };
         self.text_whitespace = previous;
         result
     }
@@ -4692,10 +4742,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             })
             .filter(|id| {
                 location.is_some_and(|location| {
-                    self.converter
-                        .references
-                        .get(*id)
-                        .map(ReferenceTargetRef::from)
+                    self.document
+                        .references()
+                        .get(id)
                         .is_some_and(|reference| reference.location() == location)
                 })
             });
@@ -5370,10 +5419,6 @@ pub(crate) fn builtin_icon_glyph(name: &str) -> Option<&'static str> {
     }
 }
 
-fn block_image_alt(image: ImageRef<'_>) -> String {
-    acdc_converters_core::media::image_alt_from_content(image.source(), image.alt())
-}
-
 fn block_image_alignment(attributes: Option<AttributesRef<'_>>) -> BlockImageAlignment {
     if let Some(side) = block_image_float(attributes) {
         return side;
@@ -5541,22 +5586,36 @@ mod tests {
         wrap_code_text_with_line_origins,
     };
     use acdc_parser::{
-        AttributeValue, Location,
-        ast::ImageRef,
-        edit::{Image, Source},
+        Options, ParseResult,
+        ast::{AttributesRef, BlockKind, BlockRef},
+        parse,
     };
 
-    fn image_with_width(
-        width: &'static str,
-    ) -> Result<acdc_parser::edit::Image<'static>, Box<dyn std::error::Error>> {
-        let mut image = acdc_parser::edit::Image::new(
-            acdc_parser::edit::Source::name("bird"),
-            acdc_parser::Location::default(),
-        );
-        let mut metadata = image.take_metadata();
-        metadata.set_attribute("width".into(), AttributeValue::String(width.into()))?;
-        image.set_metadata(metadata)?;
-        Ok(image)
+    type TestError = Box<dyn std::error::Error>;
+
+    /// The attributes of the block image a parsed document starts with.
+    fn image_attributes(parsed: &ParseResult) -> Result<AttributesRef<'_>, TestError> {
+        let Some(BlockKind::Image(image)) = parsed.document().blocks().next().map(BlockRef::kind)
+        else {
+            return Err("expected a block image".into());
+        };
+        Ok(image.attributes())
+    }
+
+    fn parsed_image_width(
+        source: &str,
+        supports_viewport_width: bool,
+    ) -> Result<Option<ImageWidth>, TestError> {
+        let parsed = parse(source, &Options::default())?;
+        Ok(image_width(
+            image_attributes(&parsed)?,
+            supports_viewport_width,
+        ))
+    }
+
+    fn parsed_image_alignment(source: &str) -> Result<BlockImageAlignment, TestError> {
+        let parsed = parse(source, &Options::default())?;
+        Ok(block_image_alignment(Some(image_attributes(&parsed)?)))
     }
 
     fn assert_measurement(input: &str, expected: f64) {
@@ -5568,26 +5627,23 @@ mod tests {
     }
 
     #[test]
-    fn image_width_matches_asciidoctor_pdf_units() -> Result<(), Box<dyn std::error::Error>> {
+    fn image_width_matches_asciidoctor_pdf_units() -> Result<(), TestError> {
         assert_eq!(
-            image_width(ImageRef::from(&image_with_width("120")?).attributes(), true),
+            parsed_image_width("image::bird[width=120]", true)?,
             Some(ImageWidth::Points {
                 value: 90.0,
                 constrain_to_bounds: true,
             })
         );
         assert_eq!(
-            image_width(ImageRef::from(&image_with_width("40%")?).attributes(), true),
+            parsed_image_width("image::bird[width=40%]", true)?,
             Some(ImageWidth::ContainerRatio {
                 value: 0.4,
                 constrain_to_bounds: true,
             })
         );
         assert_eq!(
-            image_width(
-                ImageRef::from(&image_with_width("150%")?).attributes(),
-                true
-            ),
+            parsed_image_width("image::bird[width=150%]", true)?,
             Some(ImageWidth::ContainerRatio {
                 value: 1.0,
                 constrain_to_bounds: true,
@@ -5595,10 +5651,7 @@ mod tests {
         );
         for ignored in ["120px", "12.5", "-1", "invalid%"] {
             assert_eq!(
-                image_width(
-                    ImageRef::from(&image_with_width(ignored)?).attributes(),
-                    true
-                ),
+                parsed_image_width(&format!("image::bird[width={ignored}]"), true)?,
                 None
             );
         }
@@ -5618,14 +5671,9 @@ mod tests {
     }
 
     #[test]
-    fn pdfwidth_overrides_width_and_uses_pdf_measurements() -> Result<(), Box<dyn std::error::Error>>
-    {
-        let mut image = image_with_width("40")?;
-        let mut metadata = image.take_metadata();
-        metadata.set_attribute("pdfwidth".into(), AttributeValue::String("60".into()))?;
-        image.set_metadata(metadata)?;
+    fn pdfwidth_overrides_width_and_uses_pdf_measurements() -> Result<(), TestError> {
         assert_eq!(
-            image_width(ImageRef::from(&image).attributes(), true),
+            parsed_image_width("image::bird[width=40,pdfwidth=60]", true)?,
             Some(ImageWidth::Points {
                 value: 60.0,
                 constrain_to_bounds: false,
@@ -5649,44 +5697,30 @@ mod tests {
     }
 
     #[test]
-    fn pdf_image_scale_attributes_follow_reference_precedence()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let mut image = image_with_width("120")?;
-        let mut metadata = image.take_metadata();
-        metadata.set_attribute("scaledwidth".into(), AttributeValue::String("40%".into()))?;
-        metadata.set_attribute("scale".into(), AttributeValue::String("25".into()))?;
-        metadata.set_attribute("pdfwidth".into(), AttributeValue::String("72pt".into()))?;
-        image.set_metadata(metadata)?;
-
+    fn pdf_image_scale_attributes_follow_reference_precedence() -> Result<(), TestError> {
         assert_eq!(
-            image_width(ImageRef::from(&image).attributes(), true),
+            parsed_image_width(
+                "image::bird[width=120,scaledwidth=40%,scale=25,pdfwidth=72pt]",
+                true
+            )?,
             Some(ImageWidth::Points {
                 value: 72.0,
                 constrain_to_bounds: false,
             })
         );
-        let mut metadata = image.take_metadata();
-        metadata.remove_attribute("pdfwidth")?;
-        image.set_metadata(metadata)?;
         assert_eq!(
-            image_width(ImageRef::from(&image).attributes(), true),
+            parsed_image_width("image::bird[width=120,scaledwidth=40%,scale=25]", true)?,
             Some(ImageWidth::IntrinsicRatio(0.25))
         );
-        let mut metadata = image.take_metadata();
-        metadata.remove_attribute("scale")?;
-        image.set_metadata(metadata)?;
         assert_eq!(
-            image_width(ImageRef::from(&image).attributes(), true),
+            parsed_image_width("image::bird[width=120,scaledwidth=40%]", true)?,
             Some(ImageWidth::ContainerRatio {
                 value: 0.4,
                 constrain_to_bounds: false,
             })
         );
-        let mut metadata = image.take_metadata();
-        metadata.set_attribute("scaledwidth".into(), AttributeValue::String("1in".into()))?;
-        image.set_metadata(metadata)?;
         assert_eq!(
-            image_width(ImageRef::from(&image).attributes(), true),
+            parsed_image_width("image::bird[width=120,scaledwidth=1in]", true)?,
             Some(ImageWidth::Points {
                 value: 72.0,
                 constrain_to_bounds: false,
@@ -5696,51 +5730,24 @@ mod tests {
     }
 
     #[test]
-    fn pdfwidth_supports_container_intrinsic_and_block_viewport_units()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let image_with_pdfwidth = |width: &'static str| -> Result<
-            acdc_parser::edit::Image<'static>,
-            Box<dyn std::error::Error>,
-        > {
-            let mut image = acdc_parser::edit::Image::new(
-                acdc_parser::edit::Source::name("bird"),
-                acdc_parser::Location::default(),
-            );
-            let mut metadata = image.take_metadata();
-            metadata.set_attribute("pdfwidth".into(), AttributeValue::String(width.into()))?;
-            image.set_metadata(metadata)?;
-            Ok(image)
-        };
-
+    fn pdfwidth_supports_container_intrinsic_and_block_viewport_units() -> Result<(), TestError> {
         assert_eq!(
-            image_width(
-                ImageRef::from(&image_with_pdfwidth("200%")?).attributes(),
-                true
-            ),
+            parsed_image_width("image::bird[pdfwidth=200%]", true)?,
             Some(ImageWidth::ContainerRatio {
                 value: 2.0,
                 constrain_to_bounds: false,
             })
         );
         assert_eq!(
-            image_width(
-                ImageRef::from(&image_with_pdfwidth("50iw")?).attributes(),
-                true
-            ),
+            parsed_image_width("image::bird[pdfwidth=50iw]", true)?,
             Some(ImageWidth::IntrinsicRatio(0.5))
         );
         assert_eq!(
-            image_width(
-                ImageRef::from(&image_with_pdfwidth("50vw")?).attributes(),
-                true
-            ),
+            parsed_image_width("image::bird[pdfwidth=50vw]", true)?,
             Some(ImageWidth::ViewportRatio(0.5))
         );
         assert_eq!(
-            image_width(
-                ImageRef::from(&image_with_pdfwidth("50vw")?).attributes(),
-                false
-            ),
+            parsed_image_width("image::bird[pdfwidth=50vw]", false)?,
             Some(ImageWidth::Points {
                 value: 50.0,
                 constrain_to_bounds: false,
@@ -5750,54 +5757,33 @@ mod tests {
     }
 
     #[test]
-    fn block_image_alignment_follows_float_attribute_and_role_precedence()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let mut image = Image::new(Source::name("example"), Location::default());
-        assert_eq!(
-            block_image_alignment(Some(ImageRef::from(&image).attributes())),
-            BlockImageAlignment::Left
-        );
-
-        let mut metadata = image.take_metadata();
-        metadata.roles = vec!["left", "unrelated", "right"].into();
-        image.set_metadata(metadata)?;
-        assert_eq!(
-            block_image_alignment(Some(ImageRef::from(&image).attributes())),
-            BlockImageAlignment::Right
-        );
-
-        let mut metadata = image.take_metadata();
-        metadata.set_attribute("align".into(), AttributeValue::String("center".into()))?;
-        image.set_metadata(metadata)?;
-        assert_eq!(
-            block_image_alignment(Some(ImageRef::from(&image).attributes())),
-            BlockImageAlignment::Center
-        );
-
-        let mut metadata = image.take_metadata();
-        metadata.set_attribute("align".into(), AttributeValue::String("invalid".into()))?;
-        image.set_metadata(metadata)?;
-        assert_eq!(
-            block_image_alignment(Some(ImageRef::from(&image).attributes())),
-            BlockImageAlignment::Left
-        );
-
-        let mut metadata = image.take_metadata();
-        metadata.set_attribute("float".into(), AttributeValue::String("right".into()))?;
-        image.set_metadata(metadata)?;
-        assert_eq!(
-            block_image_alignment(Some(ImageRef::from(&image).attributes())),
-            BlockImageAlignment::Right
-        );
-
-        let mut metadata = image.take_metadata();
-        metadata.set_attribute("float".into(), AttributeValue::String("invalid".into()))?;
-        metadata.set_attribute("align".into(), AttributeValue::String("center".into()))?;
-        image.set_metadata(metadata)?;
-        assert_eq!(
-            block_image_alignment(Some(ImageRef::from(&image).attributes())),
-            BlockImageAlignment::Center
-        );
+    fn block_image_alignment_follows_float_attribute_and_role_precedence() -> Result<(), TestError>
+    {
+        for (source, expected) in [
+            ("image::example[]", BlockImageAlignment::Left),
+            (
+                "[.left.unrelated.right]\nimage::example[]",
+                BlockImageAlignment::Right,
+            ),
+            (
+                "[.left.unrelated.right]\nimage::example[align=center]",
+                BlockImageAlignment::Center,
+            ),
+            (
+                "[.left.unrelated.right]\nimage::example[align=invalid]",
+                BlockImageAlignment::Left,
+            ),
+            (
+                "[.left.unrelated.right]\nimage::example[align=invalid,float=right]",
+                BlockImageAlignment::Right,
+            ),
+            (
+                "[.left.unrelated.right]\nimage::example[align=center,float=invalid]",
+                BlockImageAlignment::Center,
+            ),
+        ] {
+            assert_eq!(parsed_image_alignment(source)?, expected, "{source}");
+        }
         Ok(())
     }
 

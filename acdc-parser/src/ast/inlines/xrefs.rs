@@ -1,5 +1,5 @@
 use crate::{
-    CrossReference, XrefCaptionLabel, XrefSignifier, XrefStyle,
+    XrefCaptionLabel, XrefSignifier, XrefStyle,
     ast::{AttributesRef, ContentRef, ElementIdRef, TokensRef},
 };
 
@@ -81,11 +81,5 @@ impl<'doc> CrossReferenceRef<'doc> {
     #[must_use]
     pub fn attributes(self) -> AttributesRef<'doc> {
         AttributesRef::cross_reference(self.node)
-    }
-}
-
-impl<'doc> From<&'doc CrossReference<'doc>> for CrossReferenceRef<'doc> {
-    fn from(owner: &'doc CrossReference<'doc>) -> Self {
-        Self::new(owner)
     }
 }

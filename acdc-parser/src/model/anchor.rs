@@ -73,15 +73,9 @@ pub(crate) enum DocumentReferenceLabel {
 /// An `Anchor` represents an anchor in a document.
 ///
 /// An anchor is a reference point in a document that can be linked to.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::Anchor};
-/// let mut anchor = Anchor::new("entry", Location::default());
-/// anchor.id = "changed";
-/// ```
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
-pub struct Anchor<'a> {
+pub(crate) struct Anchor<'a> {
     pub(crate) id: Cow<'a, str>,
     pub(crate) xreflabel: Option<Content<'a>>,
     pub(crate) location: Location,
@@ -125,7 +119,7 @@ impl<'a> Anchor<'a> {
 
     /// Create a new anchor with the given ID and location.
     #[must_use]
-    pub fn new(id: impl Into<Cow<'a, str>>, location: Location) -> Self {
+    pub(crate) fn new(id: impl Into<Cow<'a, str>>, location: Location) -> Self {
         let id = id.into();
         Self {
             id,
@@ -202,15 +196,9 @@ impl<'a> Anchor<'a> {
 /// This is collected during parsing from Section.
 ///
 /// Use [`Self::set_title`] to edit the stored title.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::{Content, TocEntry}};
-/// let mut entry = TocEntry::new("target", Content::default(), 1, Location::default());
-/// entry.title = Default::default();
-/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct TocEntry<'a> {
+pub(crate) struct TocEntry<'a> {
     pub(crate) occurrence: Option<SectionOccurrence>,
     /// Unique identifier for this section (used for anchor links)
     pub(crate) id: Cow<'a, str>,
@@ -312,15 +300,9 @@ pub(crate) struct SectionReference {
 /// to its target's text in O(1). Lookup keys can be aliases of the stored target.
 ///
 /// Use [`Self::set_title`] to edit the stored title.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::ReferenceTarget};
-/// let mut reference = ReferenceTarget::new("target", Location::default());
-/// reference.title = None;
-/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct ReferenceTarget<'a> {
+pub(crate) struct ReferenceTarget<'a> {
     pub(crate) occurrence: Option<SectionOccurrence>,
     pub(crate) document_label: Option<DocumentReferenceLabel>,
     pub(crate) target: Cow<'a, str>,
@@ -425,7 +407,7 @@ impl<'a> ReferenceTarget<'a> {
 
     /// Construct a registered target without display content or derived classifications.
     #[must_use]
-    pub fn new(target: impl Into<Cow<'a, str>>, location: Location) -> Self {
+    pub(crate) fn new(target: impl Into<Cow<'a, str>>, location: Location) -> Self {
         let target = target.into();
         Self {
             occurrence: None,
@@ -449,56 +431,21 @@ impl<'a> ReferenceTarget<'a> {
     }
 
     /// Replace prepared title content; `Some` preserves an explicitly empty title.
-    pub fn set_title(&mut self, title: Option<Content<'a>>) {
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn set_title(&mut self, title: Option<Content<'a>>) {
         self.title = title;
     }
 
-    /// Remove the retained title, including a present empty title.
-    #[must_use]
-    pub fn take_title(&mut self) -> Option<Content<'a>> {
-        self.title.take()
-    }
-
     /// Replace prepared reference text without editing the target element or map key.
-    pub fn set_xreflabel(&mut self, label: Option<Content<'a>>) {
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn set_xreflabel(&mut self, label: Option<Content<'a>>) {
         self.xreflabel = label;
-    }
-
-    /// Replace the retained caption without renumbering it or editing the target.
-    pub fn set_caption(&mut self, caption: Option<Caption<'a>>) {
-        self.caption = caption;
     }
 
     /// Replace the recorded target span without relocating the target element.
     #[cfg(all(test, feature = "asg"))]
     pub(crate) fn set_location(&mut self, location: Location) {
         self.location = location;
-    }
-}
-
-impl<'a> TocEntry<'a> {
-    /// Construct a normal prepared TOC entry without a reference label or assigned number.
-    #[must_use]
-    pub fn new(
-        id: impl Into<Cow<'a, str>>,
-        title: impl Into<Content<'a>>,
-        level: u8,
-        location: Location,
-    ) -> Self {
-        let id = id.into();
-        Self::for_section(
-            id,
-            TitleSlot::from(Some(title.into())),
-            level,
-            None,
-            SectionKind::Normal,
-            location,
-        )
-    }
-
-    /// Replace prepared title content without editing its heading or reference target.
-    pub fn set_title(&mut self, title: Option<Content<'a>>) {
-        self.title = TitleSlot::from(title);
     }
 }
 

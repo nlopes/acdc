@@ -1,7 +1,6 @@
 use acdc_parser::{
-    CompatibilityMode, FormatKind, FormattingForm, Location, Options, SafeMode,
-    ast::{AttributeValueRef, BlockKind, FormattedRef, InlineKind, ParagraphRef},
-    edit::{Formatted, Paragraph},
+    CompatibilityMode, FormatKind, FormattingForm, Options, SafeMode,
+    ast::{AttributeValueRef, BlockKind, FormattedRef, InlineKind},
     parse, parse_file,
 };
 
@@ -280,39 +279,32 @@ fn included_and_table_cell_spans_keep_original_source_context(
 }
 
 #[test]
-fn constructed_spans_keep_semantic_token_equality() {
-    let mut bold = {
-        let mut span = Formatted::new(
-            FormatKind::Bold,
-            FormattingForm::Unconstrained,
-            Vec::new(),
-            Location::default(),
-        );
-        span.replace_role("one\ttwo\u{2003}one");
-        span
+fn span_and_block_roles_keep_semantic_token_equality() -> Result<(), Error> {
+    let parsed = parse(
+        "[role=\"one two\u{2003}one\"]\n[one\ttwo\u{2003}one]**x**\n\n[role=\" \"]\nText.\n",
+        &Options::default(),
+    )?;
+    let mut blocks = parsed.document().blocks();
+    let BlockKind::Paragraph(paragraph) = blocks.next().ok_or("paragraph")?.kind() else {
+        return Err("paragraph".into());
     };
-    let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    paragraph.metadata_mut().roles = vec!["one", "two\u{2003}one"].into();
-    let span = FormattedRef::from(&bold);
+    let InlineKind::Formatted(span) = paragraph.content().inlines().next().ok_or("span")?.kind()
+    else {
+        return Err("span".into());
+    };
+    assert_eq!(span.kind(), FormatKind::Bold);
     assert!(span.id().is_none());
-    assert!(span.content().is_empty());
-    assert_eq!(span.roles(), ParagraphRef::from(&paragraph).roles());
+    // Span roles keep their authored text; block roles are a token list.
+    assert_eq!(span.roles(), paragraph.roles());
     assert_eq!(
         span.attributes().get("role"),
-        ParagraphRef::from(&paragraph).attributes().get("role")
+        paragraph.attributes().get("role")
     );
-    bold.replace_role(" \t\r\n");
-    let span = FormattedRef::from(&bold);
-    assert!(span.roles().is_empty());
-    assert!(span.roles().is_present());
-    assert!(span.attributes().contains("role"));
-    let mut highlight = Formatted::new(
-        FormatKind::Highlight,
-        FormattingForm::Constrained,
-        Vec::new(),
-        Location::default(),
-    );
-    assert!(FormattedRef::from(&highlight).is_marked());
-    highlight.replace_role("");
-    assert!(!FormattedRef::from(&highlight).is_marked());
+    let BlockKind::Paragraph(blank) = blocks.next().ok_or("blank roles")?.kind() else {
+        return Err("blank roles".into());
+    };
+    assert!(blank.roles().is_empty());
+    assert!(blank.roles().is_present());
+    assert!(blank.attributes().contains("role"));
+    Ok(())
 }

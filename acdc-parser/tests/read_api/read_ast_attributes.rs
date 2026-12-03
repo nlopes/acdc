@@ -1,12 +1,10 @@
-use std::borrow::Cow;
-
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, FormatKind, Location, Options,
+    AttributeValue, CompatibilityMode, ElementAttributes, FormatKind, Location, Options,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef, InlineImageRef,
-        InlineKind, InlineRef, ParagraphRef, TokensRef,
+        InlineKind, InlineRef, TokensRef,
     },
-    edit::Paragraph,
+    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
     parse,
 };
 
@@ -118,29 +116,48 @@ fn nested_callers_read_typed_and_generic_content_consistently(
 #[test]
 fn scalar_values_and_owned_names_are_read_without_cloning_or_stripping_quotes() -> Result<(), Error>
 {
-    let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let metadata = paragraph.metadata_mut();
-    let name = String::from("custom");
-    let name_pointer = name.as_ptr();
-    let text = String::from("\"literal quotes\"");
-    let text_pointer = text.as_ptr();
-    metadata.set_attribute(Cow::Owned(name), AttributeValue::String(Cow::Owned(text)))?;
-    metadata.set_attribute("empty".into(), "".into())?;
-    metadata.set_attribute("false".into(), false.into())?;
-    metadata.set_attribute("none".into(), AttributeValue::None)?;
-    let attributes = ParagraphRef::from(&paragraph).attributes();
+    // No source spells false or valueless block attributes; style defaults supply them.
+    let mut defaults = ElementAttributes::default();
+    defaults.set("false".into(), false.into());
+    defaults.set("none".into(), AttributeValue::None);
+    let mut registry = Registry::builder();
+    registry.register_block_style(
+        BlockStyle::raw("carrier", [RawBlockContext::Listing], || {
+            |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Text.")))
+        })
+        .with_defaults(defaults),
+    )?;
+    let parsed = registry
+        .build()
+        .parse(
+            "[carrier,custom=\"\\\"literal quotes\\\"\",empty=]\n----\nbody\n----\n",
+            &Options::default(),
+        )?
+        .finish()?;
+    let attributes = parsed
+        .document()
+        .blocks()
+        .next()
+        .ok_or("paragraph")?
+        .attributes()
+        .ok_or("attributes")?;
     assert_inventory(attributes);
     let Some(AttributeValueRef::Text(text)) = attributes.get(&String::from("custom")) else {
         return Err("expected scalar text".into());
     };
     assert_eq!(text, "\"literal quotes\"");
-    assert_eq!(text.as_ptr(), text_pointer);
     let (name, value) = attributes
         .iter()
         .find(|(name, _)| *name == "custom")
         .ok_or("missing custom entry")?;
-    assert_eq!(name.as_ptr(), name_pointer);
     assert_eq!(value, AttributeValueRef::Text(text));
+    // Repeated reads return the stored text, not copies.
+    assert_eq!(value.as_str().map(str::as_ptr), Some(text.as_ptr()));
+    let (again, _) = attributes
+        .iter()
+        .find(|(name, _)| *name == "custom")
+        .ok_or("missing custom entry")?;
+    assert_eq!(again.as_ptr(), name.as_ptr());
     assert_eq!(attributes.get("empty"), Some(AttributeValueRef::Text("")));
     assert_eq!(
         attributes.get("false"),
@@ -270,13 +287,6 @@ fn attribute_locations_keep_recorded_spans_and_absence(
         return Err("expected inline image".into());
     };
     assert!(image.attributes().location().is_none());
-    let constructed = Paragraph::new(Vec::new(), Location::default());
-    assert!(
-        ParagraphRef::from(&constructed)
-            .attributes()
-            .location()
-            .is_none()
-    );
     Ok(())
 }
 

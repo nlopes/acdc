@@ -1,28 +1,10 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    CharacterReferenceKind, CompatibilityMode, Location, Options, asg,
-    edit::{CharacterReference, Content, InlineNode, KeyboardShortcut, Plain},
-    parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, parse, parse_file};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
-
-fn plain(text: &'static str) -> Content<'static> {
-    Content::new(vec![InlineNode::Plain(Plain::new(
-        text,
-        Location::default(),
-    ))])
-}
-
-fn invalid() -> Result<Content<'static>, Error> {
-    Ok(Content::new(vec![InlineNode::CharacterReference(
-        CharacterReference::new(CharacterReferenceKind::Numeric(0), Location::default())
-            .ok_or("numeric reference")?,
-    )]))
-}
 
 #[test]
 fn source_interface_labels_keep_component_order_and_nested_content() -> Result<(), Error> {
@@ -58,13 +40,6 @@ fn source_interface_labels_keep_component_order_and_nested_content() -> Result<(
 
 #[test]
 fn nested_label_errors_and_footnotes_keep_their_owners() -> Result<(), Error> {
-    let content = Content::new(vec![InlineNode::KeyboardShortcut(KeyboardShortcut::new(
-        vec![plain("Ctrl"), invalid()?],
-        Location::default(),
-    ))]);
-    assert!(
-        matches!(asg::export_inlines_with_profile((&content).into(), asg::Profile::Acdc), Err(asg::Error::Unsupported{path,..}) if path == "/0/keys/1/0")
-    );
     let parsed = parse(
         "= Guide\n:experimental:\n\nbtn:[Save footnote:n[Note.]]",
         &Options::default(),

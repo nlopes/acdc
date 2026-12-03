@@ -106,8 +106,7 @@ macro_rules! delimited_source {
 
                 /// Body text after document preprocessing, before inline substitutions.
                 ///
-                /// Excludes metadata and delimiters. Absent when no source text was retained,
-                /// including constructed blocks.
+                /// Excludes metadata and delimiters. Absent when no source text was retained.
                 #[must_use]
                 pub fn source_text(self) -> Option<&'doc str> {
                     self.node.source_text
@@ -211,12 +210,5 @@ impl<'doc> AdmonitionRef<'doc> {
     #[must_use]
     pub fn variant(self) -> AdmonitionVariant {
         self.node.variant
-    }
-}
-
-/// Copy the selected formula value without its containing block's metadata.
-impl<'doc> From<StemBlockRef<'doc>> for crate::model::StemContent<'doc> {
-    fn from(value: StemBlockRef<'doc>) -> Self {
-        value.body.clone()
     }
 }

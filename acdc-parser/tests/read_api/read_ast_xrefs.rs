@@ -1,7 +1,6 @@
 use acdc_parser::{
     CompatibilityMode, FormatKind, Options, XrefStyle,
     ast::{AttributeValueRef, BlockKind, BlockRef, CrossReferenceRef, InlineKind, InlineRef},
-    edit::InlineNode,
     parse_inline,
 };
 
@@ -18,13 +17,15 @@ fn cross_reference_reads_keep_labels_and_controls_separate(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [inline @ InlineNode::CrossReference(owner)] = parsed_inlines.as_slice() else {
+    let inlines = parsed
+        .content()
+        .inlines()
+        .map(InlineRef::kind)
+        .collect::<Vec<_>>();
+    let [InlineKind::CrossReference(node)] = inlines.as_slice() else {
         return Err("one xref".into());
     };
-    let InlineKind::CrossReference(node) = InlineRef::from(inline).kind() else {
-        return Err("xref read".into());
-    };
+    let node = *node;
     shared(node);
     assert_eq!(node.target(), "target");
     assert!(node.target_is_local());
@@ -61,8 +62,8 @@ fn cross_reference_reads_keep_labels_and_controls_separate(
         assert_eq!(attributes.get(name), Some(value));
         assert_eq!(attributes.iter().filter(|(key, _)| *key == name).count(), 1);
     }
-    let tree = serde_json::to_value(inline)?;
-    assert_eq!(tree, serde_json::to_value(owner)?);
+    let native = serde_json::to_value(parsed.content())?;
+    let tree = native.get(0).ok_or("xref JSON")?;
     assert_eq!(
         tree.pointer("/metadata/attributes/title"),
         Some(&serde_json::json!("Hover *text*"))
@@ -89,11 +90,14 @@ fn xref_attributes_do_not_supply_an_explicit_label() -> Result<(), Error> {
         ("xref:target[xrefstyle=unknown]", true, XrefStyle::Basic),
     ] {
         let parsed = parse_inline(source, &Options::default())?;
-        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-        let [InlineNode::CrossReference(owner)] = parsed_inlines.as_slice() else {
+        let inlines = parsed
+            .content()
+            .inlines()
+            .map(InlineRef::kind)
+            .collect::<Vec<_>>();
+        let [InlineKind::CrossReference(node)] = inlines.as_slice() else {
             return Err("xref".into());
         };
-        let node = CrossReferenceRef::from(owner.as_ref());
         assert!(node.text().is_empty());
         assert_eq!(node.target_is_local(), local);
         assert_eq!(node.xrefstyle(), style);

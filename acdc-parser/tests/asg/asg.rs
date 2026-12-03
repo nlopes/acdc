@@ -1,9 +1,6 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    CompatibilityMode, Location, Options, OptionsBuilder, asg, ast::ContentRef, edit::Content,
-    parse,
-};
+use acdc_parser::{CompatibilityMode, Options, OptionsBuilder, asg, parse};
 use serde_json::{Value, json};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -102,53 +99,6 @@ fn asg_rejects_unsupported_meaning_at_any_depth() -> Result<(), Error> {
             assert_eq!(serde_json::to_value(parsed.document())?, before);
         }
     }
-    Ok(())
-}
-
-#[test]
-fn asg_does_not_run_pending_passthrough_operations() {
-    let nodes = [acdc_parser::edit::InlineNode::Raw(
-        acdc_parser::edit::Raw::new(
-            "{missing}",
-            vec![acdc_parser::Substitution::Attributes],
-            Location::default(),
-        ),
-    )];
-    assert!(
-        matches!(asg::export_inlines(ContentRef::from(&Content::new(nodes.to_vec()))), Err(asg::Error::Unsupported { path, .. }) if path == "/0/substitutions")
-    );
-}
-
-#[test]
-fn asg_preserves_endpoint_include_chains_and_unicode_columns() -> Result<(), Error> {
-    let mut source = Location::default();
-    source.start.line = 2;
-    source.start.column = 3;
-    source.end.line = 7;
-    source.end.column = 9;
-    source.start.file = Some(vec!["outer.adoc".into(), "α.adoc".into()].into());
-    source.end.file = Some(vec!["end.adoc".into()].into());
-    let nodes = [acdc_parser::edit::InlineNode::Plain(
-        acdc_parser::edit::Plain::new("α", source.clone()).with_escaped(true),
-    )];
-    let value = asg::export_inlines(ContentRef::from(&Content::new(nodes.to_vec())))?;
-    assert_eq!(
-        value.pointer("/0/location/0/file"),
-        Some(&json!(["outer.adoc", "α.adoc"]))
-    );
-    assert_eq!(
-        value.pointer("/0/location/1/file"),
-        Some(&json!(["end.adoc"]))
-    );
-    assert_eq!(value.pointer("/0/location/0/col"), Some(&json!(3)));
-    source.start.file = Some(Vec::new().into());
-    let nodes = [acdc_parser::edit::InlineNode::Plain(
-        acdc_parser::edit::Plain::new("α", source).with_escaped(true),
-    )];
-    assert!(matches!(
-        asg::export_inlines(ContentRef::from(&Content::new(nodes.to_vec()))),
-        Err(asg::Error::InvalidLocation { .. })
-    ));
     Ok(())
 }
 

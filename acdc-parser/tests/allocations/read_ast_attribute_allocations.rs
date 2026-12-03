@@ -1,9 +1,8 @@
 use std::hint::black_box;
 
 use acdc_parser::{
-    Location, Options, ParseResult,
+    Options, ParseResult,
     ast::{AttributeValueRef, BlockKind, InlineKind, InlineRef},
-    edit::Content,
     parse,
 };
 use stats_alloc::Region;
@@ -21,20 +20,28 @@ fn inlines(parsed: &ParseResult) -> Result<impl Iterator<Item = InlineRef<'_>>, 
     Ok(paragraph.content().inlines())
 }
 
-fn block_content_and_substitution_reads_do_not_allocate() {
-    let mut paragraph = acdc_parser::edit::Paragraph::new(Vec::new(), Location::default());
-    let metadata = paragraph.metadata_mut();
-    metadata.attribution = Some(Content::default());
-    metadata.citetitle = Some(Content::default());
-    metadata.reftext = Some(Content::default());
-    metadata.caption = Some(acdc_parser::edit::Caption::CustomContent(Content::default()));
-    metadata.substitutions = Some(acdc_parser::SubstitutionSpec::Source(vec![
-        String::from("q"),
-        String::from("+macros"),
-        String::from("unknown"),
-    ]));
+fn block_content_and_substitution_reads_do_not_allocate() -> Result<(), Error> {
+    let parsed = parse(
+        "[attribution='Credit',citetitle='Cite',reftext='Reference',caption='Prefix',subs=\"quotes,+macros,unknown\"]\nText.\n",
+        &Options::default(),
+    )?;
+    let block = parsed.document().blocks().next().ok_or("paragraph")?;
+    let BlockKind::Paragraph(paragraph) = block.kind() else {
+        return Err("paragraph".into());
+    };
+    let attributes = paragraph.attributes();
+    for name in ["attribution", "citetitle", "reftext", "caption"] {
+        assert!(
+            matches!(attributes.get(name), Some(AttributeValueRef::Content(_))),
+            "{name}"
+        );
+    }
+    assert!(matches!(
+        attributes.get("subs"),
+        Some(AttributeValueRef::Substitutions(_))
+    ));
     let region = Region::new(ALLOCATOR);
-    let attributes = acdc_parser::ast::ParagraphRef::from(&paragraph).attributes();
+    let attributes = paragraph.attributes();
     for (name, value) in attributes.iter() {
         black_box(attributes.get(name));
         black_box(attributes.contains(name));
@@ -54,6 +61,7 @@ fn block_content_and_substitution_reads_do_not_allocate() {
     assert_eq!(stats.allocations, 0);
     assert_eq!(stats.reallocations, 0);
     assert_eq!(stats.deallocations, 0);
+    Ok(())
 }
 
 fn direct_attribute_reads_do_not_allocate_for_text_tokens_or_content() -> Result<(), Error> {

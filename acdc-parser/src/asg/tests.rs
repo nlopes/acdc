@@ -8,6 +8,7 @@ mod block_forms;
 mod block_stem;
 mod blocks;
 mod caller_inlines;
+mod caller_references;
 mod callouts;
 mod checklists;
 mod content;

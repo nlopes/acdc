@@ -1,7 +1,6 @@
 use crate::{
-    Document, Location, asg,
+    Block, Content, Document, Header, InlineNode, Location, Paragraph, Verbatim, asg,
     ast::ParagraphRef,
-    edit::{Block, Content, Header, InlineNode, Paragraph, Verbatim},
 };
 
 #[test]

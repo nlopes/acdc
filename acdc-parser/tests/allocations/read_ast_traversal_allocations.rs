@@ -1,28 +1,44 @@
 use std::hint::black_box;
 
 use acdc_parser::{
-    Location, Options,
-    ast::BlockRef,
-    edit::{Block, Open, Paragraph},
+    Options, ParseResult,
+    ast::{BlockKind, BlockRef},
     parse,
 };
 use stats_alloc::{Region, Stats};
 
 use super::ALLOCATOR;
 
-fn paragraph() -> Block<'static> {
-    Block::Paragraph(Paragraph::new(Vec::new(), Location::default()))
+type Error = Box<dyn std::error::Error>;
+
+/// One example block holding `width` paragraphs, wrapped `depth` times in
+/// example blocks that each hold the inner block and one paragraph. Longer
+/// delimiters nest inside shorter ones.
+fn tree(width: usize, depth: usize) -> Result<ParseResult, acdc_parser::Error> {
+    let delimiter = |level: usize| "=".repeat(4 + level);
+    let mut source = String::new();
+    for level in 0..=depth {
+        source.push_str(&delimiter(level));
+        source.push('\n');
+    }
+    source.push_str(&"Text.\n\n".repeat(width));
+    for level in (0..=depth).rev() {
+        if level < depth {
+            source.push_str("\nText.\n");
+        }
+        source.push_str(&delimiter(level));
+        source.push('\n');
+    }
+    parse(&source, &Options::default())
 }
 
-fn tree(width: usize, depth: usize) -> Block<'static> {
-    let mut block = Block::DelimitedOpen(Open::new(
-        (0..width).map(|_| paragraph()).collect(),
-        Location::default(),
-    ));
-    for _ in 0..depth {
-        block = Block::DelimitedOpen(Open::new(vec![block, paragraph()], Location::default()));
+/// The outermost example block.
+fn root(parsed: &ParseResult) -> Result<BlockRef<'_>, Error> {
+    let block = parsed.document().blocks().next().ok_or("example")?;
+    if !matches!(block.kind(), BlockKind::DelimitedExample(_)) {
+        return Err("example".into());
     }
-    block
+    Ok(block)
 }
 
 fn direct_children_and_flat_walks_do_not_allocate() -> Result<(), acdc_parser::Error> {
@@ -47,38 +63,41 @@ fn direct_children_and_flat_walks_do_not_allocate() -> Result<(), acdc_parser::E
     Ok(())
 }
 
-fn measure(block: &Block<'_>) -> (usize, Stats) {
+fn measure(block: BlockRef<'_>) -> (usize, Stats) {
     let region = Region::new(ALLOCATOR);
     let mut count = 0;
-    for node in BlockRef::from(block).descendants() {
+    for node in block.descendants() {
         black_box(node);
         count += 1;
     }
     (count, region.change())
 }
 
-fn nested_walk_scratch_depends_on_depth_not_width() {
-    let narrow = tree(1, 40);
-    let wide = tree(4096, 40);
-    let (narrow_count, narrow_stats) = measure(&narrow);
-    let (wide_count, wide_stats) = measure(&wide);
+fn nested_walk_scratch_depends_on_depth_not_width() -> Result<(), Error> {
+    let narrow = tree(1, 40)?;
+    let wide = tree(4096, 40)?;
+    let (narrow_count, narrow_stats) = measure(root(&narrow)?);
+    let (wide_count, wide_stats) = measure(root(&wide)?);
     assert_eq!((narrow_count, wide_count), (81, 4176));
     assert!(narrow_stats.allocations > 0);
     assert_eq!(narrow_stats.allocations, wide_stats.allocations);
     assert_eq!(narrow_stats.reallocations, wide_stats.reallocations);
     assert_eq!(narrow_stats.bytes_allocated, wide_stats.bytes_allocated);
     assert_eq!(narrow_stats.bytes_reallocated, wide_stats.bytes_reallocated);
+    Ok(())
 }
 
-fn stopping_before_descent_does_not_allocate_pending_stack_frames() {
-    let owner = tree(4096, 40);
+fn stopping_before_descent_does_not_allocate_pending_stack_frames() -> Result<(), Error> {
+    let parsed = tree(4096, 40)?;
+    let owner = root(&parsed)?;
     let region = Region::new(ALLOCATOR);
-    let count = BlockRef::from(&owner).descendants().take(1).count();
+    let count = owner.descendants().take(1).count();
     let stats = region.change();
     assert_eq!(count, 1);
     assert_eq!(stats.allocations, 0);
     assert_eq!(stats.reallocations, 0);
     assert_eq!(stats.deallocations, 0);
+    Ok(())
 }
 
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {

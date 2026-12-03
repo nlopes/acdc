@@ -3,18 +3,11 @@
 use std::borrow::Cow;
 
 use super::{
-    Anchor, BlockMetadata, DiscreteHeading, Location, Section, TableOfContents, ThematicBreak,
-    TitleSlot, section::SectionIdSettings,
+    Anchor, BlockMetadata, DiscreteHeading, Location, Section, ThematicBreak, TitleSlot,
+    section::SectionIdSettings,
 };
 #[cfg(test)]
 use super::{Comment, CommentKind, Content};
-
-impl<'a> TableOfContents<'a> {
-    /// Edit the metadata in place. Document registrations are not updated.
-    pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
-        &mut self.metadata
-    }
-}
 
 impl<'a> DiscreteHeading<'a> {
     /// Construct a discrete heading without assigning an ID or registering a target.

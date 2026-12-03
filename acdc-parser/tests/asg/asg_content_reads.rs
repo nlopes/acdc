@@ -1,9 +1,9 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    CompatibilityMode, Location, Options, asg,
-    ast::{BlockKind, ContentRef, InlineKind},
-    edit::{Content, InlineNode, Plain},
+    CompatibilityMode, Options, ParseResult, asg,
+    ast::{BlockKind, InlineKind},
+    extensions::{BlockMacro, BlockMacroOutput, MacroExecutionContext, MacroInvocation, Registry},
     parse, parse_inline,
 };
 use serde_json::json;
@@ -130,25 +130,43 @@ fn absent_and_present_empty_image_content_remain_distinct() -> Result<(), Error>
     Ok(())
 }
 
+/// A block macro whose paragraph text is literal: the host does not parse it as markup.
+fn literal_paragraph(text: &'static str) -> Result<ParseResult, Error> {
+    let mut registry = Registry::builder();
+    registry.register(BlockMacro::new("literal", move || {
+        move |_: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
+            Ok(BlockMacroOutput::Paragraph(text.into()))
+        }
+    }))?;
+    Ok(registry
+        .build()
+        .parse("literal::[]", &Options::default())?
+        .finish()?)
+}
+
 #[test]
 fn caller_built_content_exports_literal_text_without_reparsing() -> Result<(), Error> {
-    for text in [None, Some("*literal* {name} α")] {
-        let content = Content::new(
-            text.into_iter()
-                .map(|content| InlineNode::Plain(Plain::new(content, Location::default())))
-                .collect(),
-        );
-        let before = serde_json::to_value(&content)?;
+    let text = "*literal* {name} α";
+    let parsed = literal_paragraph(text)?;
+    let BlockKind::Paragraph(paragraph) =
+        parsed.document().blocks().next().ok_or("paragraph")?.kind()
+    else {
+        return Err("paragraph".into());
+    };
+    let empty = parse_inline("", &Options::default())?;
+    for (content, text) in [(paragraph.content(), Some(text)), (empty.content(), None)] {
+        let before = serde_json::to_value(content)?;
         for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
-            let value = asg::export_inlines_with_profile(ContentRef::from(&content), profile)?;
+            let value = asg::export_inlines_with_profile(content, profile)?;
             if let Some(text) = text {
                 assert_eq!(value.pointer("/0/name"), Some(&json!("text")));
                 assert_eq!(value.pointer("/0/value"), Some(&json!(text)));
                 assert!(value.pointer("/0/inlines").is_none());
+                assert!(value.pointer("/1").is_none());
             } else {
                 assert_eq!(value, json!([]));
             }
-            assert_eq!(serde_json::to_value(&content)?, before);
+            assert_eq!(serde_json::to_value(content)?, before);
         }
     }
     Ok(())

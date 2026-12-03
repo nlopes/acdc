@@ -8,8 +8,7 @@ use std::{
 };
 
 use acdc_parser::{
-    Error, Options, SafeMode, WarningKind,
-    edit::{Block, InlineNode},
+    Block, Error, InlineNode, Options, SafeMode, WarningKind,
     extensions::{
         BlockBuilder, BlockContext, BlockMacro, DocumentEditor, MacroTarget, Registry, TargetId,
         TreeProcessor, TreeProcessorRegistration,
@@ -425,16 +424,16 @@ fn extensions_generated_captions_keep_source_labels_and_advance_past_removed_ord
     )?;
     let references = &result.parsed.document_storage().references;
     assert!(matches!(&references["automatic"].caption,
-        Some(acdc_parser::edit::Caption::Numbered { label, number: Some(number), .. })
+        Some(acdc_parser::Caption::Numbered { label, number: Some(number), .. })
         if label == "Early" && number.get() == 3));
     assert!(
         matches!(&references["custom"].caption,
-        Some(acdc_parser::edit::Caption::CustomContent(label)) if matches!(label.inlines(), [InlineNode::Raw(text)] if text.content == "Custom ")),
+        Some(acdc_parser::Caption::CustomContent(label)) if matches!(label.inlines(), [InlineNode::Raw(text)] if text.content == "Custom ")),
         "{:?}",
         references["custom"].caption
     );
     assert!(matches!(&references["survivor"].caption,
-        Some(acdc_parser::edit::Caption::Numbered { number: Some(number), .. }) if number.get() == 2));
+        Some(acdc_parser::Caption::Numbered { number: Some(number), .. }) if number.get() == 2));
     Ok(())
 }
 
@@ -637,7 +636,7 @@ fn extensions_removal_repairs_catalogs_without_renumbering_survivors() -> TestRe
             .cloned()
     );
     assert!(matches!(document.references["figure-stay"].caption,
-        Some(acdc_parser::edit::Caption::Numbered { number: Some(number), .. }) if number.get() == 2));
+        Some(acdc_parser::Caption::Numbered { number: Some(number), .. }) if number.get() == 2));
     assert_eq!(document.footnotes.len(), 1);
     assert_eq!(document.footnotes[0].number, 1);
     assert!(result.parsed.warnings().iter().any(|warning| matches!(&warning.kind, WarningKind::UnresolvedReference { target } if target == "gone")));

@@ -470,17 +470,13 @@ mod tests {
         )?;
         let parent_document = parent.document();
         let child = parse("Body.\n\n:name: child\n", &Options::default())?;
-        let child_blocks: Vec<_> = child
-            .document()
-            .blocks()
-            .map(acdc_parser::edit::Block::from)
-            .collect();
+        let child_document = child.document();
         let mut context = TraversalContext::new(parent_document.attributes());
         let mut observer = Observer::default();
         context.visit_blocks(&mut observer, parent_document.blocks())?;
         for fail in [false, true] {
             let result = context.with_scope(|context| {
-                let Ok(()) = context.visit_blocks(&mut observer, &child_blocks);
+                let Ok(()) = context.visit_blocks(&mut observer, child_document.blocks());
                 assert!(context.is_nested_document());
                 assert_eq!(document_attribute_text(context.get("name")), Some("child"));
                 if fail {

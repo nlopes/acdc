@@ -27,25 +27,9 @@ use std::borrow::Cow;
 use acdc_parser::{
     DocumentAttributes,
     ast::{ContentRef, SourceKind, SourceRef},
-    edit::{Content, Source},
 };
 
 use crate::TraversalContext;
-
-/// Resolve the text alternative for an icon.
-///
-/// An explicit `alt` attribute takes precedence. Otherwise, hyphens and
-/// underscores in the icon target become spaces.
-#[must_use]
-pub fn alt<'a>(target: &Source<'a>, content: Option<&Content<'_>>) -> Cow<'a, str> {
-    resolve_alt(
-        || match target {
-            Source::Name(name) => name.clone(),
-            Source::Path(_) | Source::Url(_) => Cow::Owned(target.to_string()),
-        },
-        content.map(ContentRef::from),
-    )
-}
 
 /// Resolve an icon alternative from a typed target and optional content.
 ///
@@ -179,17 +163,33 @@ pub fn custom_image_source(attributes: &TraversalContext<'_>, target: &str) -> S
 mod tests {
     use std::borrow::Cow;
 
-    use acdc_parser::{AttributeValue, Options};
+    use acdc_parser::{
+        AttributeValue, Options, ParseInlineResult,
+        ast::{IconRef, InlineKind, InlineRef},
+        parse_inline,
+    };
 
     use super::*;
 
+    type Error = Box<dyn std::error::Error>;
+
+    fn first_icon(parsed: &ParseInlineResult) -> Result<IconRef<'_>, Error> {
+        let Some(InlineKind::Icon(icon)) = parsed.content().inlines().next().map(InlineRef::kind)
+        else {
+            return Err("expected an icon".into());
+        };
+        Ok(icon)
+    }
+
     #[test]
-    fn default_alt_can_outlive_the_source_wrapper() {
+    fn default_alt_can_outlive_the_source_wrapper() -> Result<(), Error> {
+        let parsed = parse_inline("icon:arrow[]", &Options::default())?;
         let text = {
-            let target = Source::name("arrow");
-            alt(&target, None)
+            let target = first_icon(&parsed)?.target();
+            alt_from_content(target, None)
         };
         assert!(matches!(text, Cow::Borrowed("arrow")));
+        Ok(())
     }
 
     #[test]
@@ -275,19 +275,22 @@ mod tests {
     }
 
     #[test]
-    fn alt_prefers_explicit_text_then_normalizes_the_target() {
-        let target = Source::name("arrow-left");
-        assert_eq!(alt(&target, None), "arrow left");
-        let content = Content::new(vec![acdc_parser::edit::InlineNode::Plain(
-            acdc_parser::edit::Plain::new("Back", acdc_parser::Location::default()),
-        )]);
-        assert_eq!(alt(&target, Some(&content)), "Back");
+    fn alt_prefers_explicit_text_then_normalizes_the_target() -> Result<(), Error> {
+        let parsed = parse_inline("icon:arrow-left[]", &Options::default())?;
+        let icon = first_icon(&parsed)?;
+        assert_eq!(icon.alt(), None);
+        assert_eq!(alt_from_content(icon.target(), icon.alt()), "arrow left");
+        let parsed = parse_inline("icon:arrow-left[alt=Back]", &Options::default())?;
+        let icon = first_icon(&parsed)?;
+        assert!(icon.alt().is_some());
+        assert_eq!(alt_from_content(icon.target(), icon.alt()), "Back");
+        Ok(())
     }
 
     #[test]
-    fn image_source_honors_directory_and_type_attributes() -> Result<(), Box<dyn std::error::Error>>
-    {
-        let target = Source::name("arrow-left");
+    fn image_source_honors_directory_and_type_attributes() -> Result<(), Error> {
+        let parsed = parse_inline("icon:arrow-left[]", &Options::default())?;
+        let target = first_icon(&parsed)?.target();
         let mut attributes = std::collections::HashMap::<
             std::borrow::Cow<'_, str>,
             acdc_parser::AttributeValue<'_>,
@@ -301,7 +304,7 @@ mod tests {
                         .build()?
                         .into_document_attributes()
                 ),
-                &target
+                target
             ),
             "./images/icons/arrow-left.png"
         );
@@ -319,7 +322,7 @@ mod tests {
                         .build()?
                         .into_document_attributes()
                 ),
-                &target
+                target
             ),
             "assets/icons/arrow-left.svg"
         );
@@ -336,7 +339,7 @@ mod tests {
                         .build()?
                         .into_document_attributes()
                 ),
-                &target
+                target
             ),
             "assets/icons/arrow-left.png"
         );

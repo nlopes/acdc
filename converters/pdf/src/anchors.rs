@@ -7,10 +7,9 @@ use std::{
 use acdc_parser::{
     SectionKind,
     ast::{
-        BlockKind, BlockRef, DocumentRef, InlineRef, ReferenceTargetRef, SectionRef, StructuralRef,
+        BlockKind, BlockRef, DocumentRef, InlineRef, ReferencesRef, SectionRef, StructuralRef,
         TocEntryRef,
     },
-    edit::ReferenceTarget,
 };
 
 use crate::encode_label;
@@ -52,7 +51,7 @@ impl<'a> Anchors<'a> {
     /// so each one is matched to its section, which keeps a title-derived label.
     pub(crate) fn new(
         entries: impl ExactSizeIterator<Item = TocEntryRef<'a>>,
-        references: &HashMap<&'a str, ReferenceTarget<'a>>,
+        references: ReferencesRef<'_>,
         sections_without_id: impl IntoIterator<Item = SectionRef<'a>>,
     ) -> Self {
         let mut anchors = Self {
@@ -76,9 +75,9 @@ impl<'a> Anchors<'a> {
                     SectionKey::Id(entry.id().to_owned()),
                 )
             };
-            let first = references.get(id.as_ref()).is_none_or(|reference| {
-                ReferenceTargetRef::from(reference).matches_toc_entry(entry)
-            });
+            let first = references
+                .get(id.as_ref())
+                .is_none_or(|reference| reference.matches_toc_entry(entry));
             let label = if first && seen.insert(id.clone()) {
                 encode_label(&id)
             } else {
@@ -209,38 +208,39 @@ fn take_section_for<'a>(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
-
-    use acdc_parser::{
-        Location,
-        edit::{Content, ReferenceTarget, TocEntry},
-    };
+    use acdc_parser::{Options, parse};
 
     use super::Anchors;
 
+    fn toc_labels(source: &str) -> Result<Vec<String>, acdc_parser::Error> {
+        let parsed = parse(source, &Options::default())?;
+        let document = parsed.document();
+        let mut sections = Vec::new();
+        super::sections_without_id(document.blocks(), &mut sections);
+        Ok(Anchors::new(document.toc_entries(), document.references(), sections).toc_labels)
+    }
+
     #[test]
-    fn constructed_title_presence_has_one_boundary_for_public_destinations() {
-        for entry_title in [None, Some(Content::default())] {
-            for reference_title in [None, Some(Content::default())] {
-                let matches = reference_title.is_some() && entry_title.is_some();
-                let mut reference = ReferenceTarget::new("target", Location::default());
-                reference.set_title(reference_title);
-                let mut entry = TocEntry::new("target", Content::default(), 1, Location::default());
-                entry.set_title(entry_title.clone());
-                let entries = [entry];
-                let references = HashMap::from([("target", reference)]);
-                let anchors = Anchors::new(
-                    entries.iter().map(acdc_parser::ast::TocEntryRef::from),
-                    &references,
-                    [],
-                );
-                let expected = if matches {
-                    crate::encode_label("target")
-                } else {
-                    String::from("acdc-section-0")
-                };
-                assert_eq!(anchors.toc_labels, [expected]);
-            }
-        }
+    fn only_the_heading_that_registered_an_id_gets_its_public_destination()
+    -> Result<(), acdc_parser::Error> {
+        // The heading's own target has a title that matches its entry.
+        assert_eq!(
+            toc_labels("[#target]\n== Heading\n")?,
+            [crate::encode_label("target")]
+        );
+        // A titleless target registered first never matches the heading.
+        assert_eq!(
+            toc_labels("[[target]]Paragraph.\n\n[#target]\n== Heading\n")?,
+            ["acdc-section-0"]
+        );
+        // A repeated ID keeps its public destination on the heading that declared it.
+        assert_eq!(
+            toc_labels("[#target]\n== Same\n\n[#target]\n== Same\n")?,
+            [
+                crate::encode_label("target"),
+                String::from("acdc-section-0")
+            ]
+        );
+        Ok(())
     }
 }

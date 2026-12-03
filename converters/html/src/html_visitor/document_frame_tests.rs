@@ -159,13 +159,7 @@ fn headerless_frame_uses_converter_toc_placement_for_its_wrapper() -> Result<(),
                     .with_attribute("toc-placement", converter_placement),
                 variant,
             )?;
-            converter.toc_entries.clone_from(
-                &parsed
-                    .document()
-                    .toc_entries()
-                    .map(acdc_parser::edit::TocEntry::from)
-                    .collect(),
-            );
+            converter.toc_entries = parsed.document().toc_entries().collect();
             let source = WarningSource::new("html");
             let mut warnings = Vec::new();
             let mut visitor = HtmlVisitor::new(

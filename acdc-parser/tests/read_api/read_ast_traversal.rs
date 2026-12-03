@@ -1,9 +1,8 @@
 use std::ops::ControlFlow;
 
 use acdc_parser::{
-    CompatibilityMode, Location, Options, SafeMode,
-    ast::{BlockKind, BlockRef, ContentRef, InlineKind, StructuralRef},
-    edit::{Block, Open, Paragraph, Table, TableRow},
+    CompatibilityMode, Options, SafeMode,
+    ast::{BlockKind, ContentRef, InlineKind, StructuralRef},
     parse, parse_file,
 };
 
@@ -241,20 +240,9 @@ fn structural_leaves_have_no_children(
 }
 
 #[test]
-fn empty_structures_still_keep_rows_and_early_breaks_can_resume() -> Result<(), Error> {
+fn empty_documents_have_no_descendants_and_early_breaks_can_resume() -> Result<(), Error> {
     let empty = parse("", &Options::default())?;
     assert!(empty.document().descendants().next().is_none());
-    let table = Table::new(vec![TableRow::new(Vec::new())], Location::default())
-        .with_header(Some(TableRow::new(Vec::new())))
-        .with_footer(Some(TableRow::new(Vec::new())));
-    let owner = Block::DelimitedTable(table);
-    assert_eq!(
-        BlockRef::from(&owner)
-            .descendants()
-            .map(label)
-            .collect::<Vec<_>>(),
-        ["row", "row", "row"]
-    );
 
     let parsed = parse("====\nNested.\n====\n\nAfter.", &Options::default())?;
     let mut nodes = parsed.document().descendants();
@@ -320,39 +308,5 @@ fn included_and_cell_blocks_keep_original_source_locations(
     assert_eq!(text(included.content()), "é Included.");
     assert_eq!(text(cell.content()), "é Cell.");
     assert_eq!(serde_json::to_value(parsed.document())?, before);
-    Ok(())
-}
-
-#[test]
-fn deep_traversal_uses_a_heap_stack_and_can_cross_threads() -> Result<(), Error> {
-    fn shared<T: Send + Sync>(value: T) -> T {
-        value
-    }
-    let mut tree = Block::Paragraph(Paragraph::new(Vec::new(), Location::default()));
-    for _ in 0..2048 {
-        tree = Block::DelimitedOpen(Open::new(
-            vec![
-                tree,
-                Block::Paragraph(Paragraph::new(Vec::new(), Location::default())),
-            ],
-            Location::default(),
-        ));
-    }
-    let result: Result<usize, Error> = std::thread::scope(|scope| {
-        let nodes = shared(BlockRef::from(&tree).descendants());
-        std::thread::Builder::new()
-            .stack_size(64 * 1024)
-            .spawn_scoped(scope, move || nodes.count())?
-            .join()
-            .map_err(|_| "traversal thread panicked".into())
-    });
-    // Drop the constructed tree on a large stack, so the test measures traversal stack use only.
-    std::thread::Builder::new()
-        .stack_size(64 * 1024 * 1024)
-        .spawn(move || drop(tree))?
-        .join()
-        .map_err(|_| "drop thread panicked")?;
-    let count: usize = result?;
-    assert_eq!(count, 4096);
     Ok(())
 }

@@ -39,7 +39,6 @@ use acdc_parser::{
         ContentRole, DocumentAttributesRef, DocumentRef, IndexTermRef, IndexTermRelationshipRef,
         InlineKind, LocationRef, ParagraphRef,
     },
-    edit::ReferenceTarget,
 };
 use acdc_pdf_images::{
     Error as ImageError, ImageMap, ResolveConfig, ResolveFailure, SourcePolicy, resolve,
@@ -55,6 +54,7 @@ use lopdf::{Document as PdfDocument, Object, dictionary};
 pub const REGISTRATION: ConverterSpec<()> = ConverterSpec::new("pdf", ());
 
 mod anchors;
+mod block_image;
 mod converter;
 mod error;
 mod heading_index;
@@ -334,10 +334,6 @@ impl PageSetup {
 pub struct Converter<'a> {
     options: Options,
     parser_options: ParserOptions<'a>,
-    /// Cross-reference targets keyed by id, cloned from `Document::references`.
-    /// Shared so a resolved target's reference text can be borrowed while the
-    /// visitor renders it.
-    references: Rc<HashMap<&'a str, ReferenceTarget<'a>>>,
     /// Keeps a cross-reference inside a resolved target's text from recursing.
     xref_guard: XrefGuard,
     /// Fallback counter for example captions the parser did not number.
@@ -507,7 +503,6 @@ impl Converter<'_> {
             .with_pdf_options(self.pdf_options.clone());
         converter.parser_options =
             ParserOptions::default().with_document_attributes(doc.attributes().into());
-        converter.references = Rc::new(doc.references().into());
         // The parser numbers every caption it resolved. These counters only number a title it
         // could not — one on a caller-built block, or added after parsing — so they start past
         // every assigned ordinal instead of colliding with one. Assigning rather than raising

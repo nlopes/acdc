@@ -12,16 +12,9 @@ use crate::{
 pub const ICON_SIZES: &[&str] = &["1x", "2x", "3x", "4x", "5x", "lg", "fw"];
 
 /// An inline passthrough with its own substitution settings.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::edit::InlinePassthrough;
-/// fn edit(value: &mut InlinePassthrough<'_>) {
-///     value.text = Some("changed".into());
-/// }
-/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
-pub struct InlinePassthrough<'a> {
+pub(crate) struct InlinePassthrough<'a> {
     pub(crate) attribute_fragments: Box<[crate::model::AttributeInlineFragment]>,
     pub(crate) text: Option<Cow<'a, str>>,
     pub(crate) substitutions: Vec<Substitution>,
@@ -29,10 +22,10 @@ pub struct InlinePassthrough<'a> {
     pub(crate) kind: PassthroughKind,
 }
 
+#[cfg(test)]
 impl<'a> InlinePassthrough<'a> {
     /// Construct a passthrough without text or substitutions. Add them with
     /// [`Self::with_text`] and [`Self::with_substitutions`]; neither is processed.
-    #[cfg(test)]
     #[must_use]
     pub(crate) fn new(kind: PassthroughKind, location: Location) -> Self {
         Self {
@@ -45,7 +38,6 @@ impl<'a> InlinePassthrough<'a> {
     }
 
     /// Set the text without processing it. Empty text stays present.
-    #[cfg(test)]
     #[must_use]
     pub(crate) fn with_text(mut self, text: impl Into<Cow<'a, str>>) -> Self {
         self.text = Some(text.into());
@@ -53,7 +45,6 @@ impl<'a> InlinePassthrough<'a> {
     }
 
     /// Set the ordered substitutions without processing the text.
-    #[cfg(test)]
     #[must_use]
     pub(crate) fn with_substitutions(mut self, substitutions: Vec<Substitution>) -> Self {
         self.substitutions = substitutions;
@@ -62,19 +53,12 @@ impl<'a> InlinePassthrough<'a> {
 
     /// Set the text without processing it or replaying earlier attribute values,
     /// returning the previous text like [`Option::replace`]. Empty text stays present.
-    pub fn replace_text(&mut self, text: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+    pub(crate) fn replace_text(&mut self, text: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.attribute_fragments = Box::default();
         self.text.replace(text.into())
     }
 
-    /// Remove the text, leaving it absent.
-    pub fn take_text(&mut self) -> Option<Cow<'a, str>> {
-        self.attribute_fragments = Box::default();
-        self.text.take()
-    }
-
     /// The requested substitutions, in order. Repeated entries are significant.
-    #[cfg(test)]
     #[must_use]
     pub(crate) fn substitutions(&self) -> &[Substitution] {
         &self.substitutions
@@ -82,21 +66,18 @@ impl<'a> InlinePassthrough<'a> {
 
     /// Edit the ordered substitutions in place without processing the text.
     /// Earlier attribute values are not reapplied.
-    #[cfg(test)]
     pub(crate) fn substitutions_mut(&mut self) -> &mut Vec<Substitution> {
         self.attribute_fragments = Box::default();
         &mut self.substitutions
     }
 
     /// Replace the passthrough form without interpreting text or reconstructing delimiters.
-    #[cfg(test)]
     pub(crate) fn set_kind(&mut self, kind: PassthroughKind) {
         self.attribute_fragments = Box::default();
         self.kind = kind;
     }
 
     /// Replace this node's recorded source span.
-    #[cfg(test)]
     pub(crate) fn set_location(&mut self, location: Location) {
         self.location = location;
     }
@@ -115,16 +96,9 @@ pub enum PassthroughKind {
 }
 
 /// A `Footnote` represents an inline footnote in a document.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::edit::Footnote;
-/// fn edit(note: &mut Footnote<'_>) {
-///     note.content = None;
-/// }
-/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Footnote<'a> {
+pub(crate) struct Footnote<'a> {
     /// Keep discarded named bodies available for conflict diagnostics.
     pub(crate) definition_source: Option<&'a str>,
     /// Capture the body before later substitutions; consumed after source mapping.
@@ -135,10 +109,10 @@ pub struct Footnote<'a> {
     pub(crate) location: Location,
 }
 
+#[cfg(test)]
 impl<'a> Footnote<'a> {
     /// Construct an anonymous note with prepared content and an assigned number.
     /// This does not register or renumber notes in a document.
-    #[cfg(test)]
     #[must_use]
     pub(crate) fn new(content: impl Into<Content<'a>>, number: u32, location: Location) -> Self {
         let content = content.into();
@@ -154,7 +128,6 @@ impl<'a> Footnote<'a> {
 
     /// Construct an anonymous reference without a definition body. Name it with
     /// [`Self::with_id`]. The number and location are kept as given.
-    #[cfg(test)]
     #[must_use]
     pub(crate) fn reference(number: u32, location: Location) -> Self {
         Self {
@@ -168,7 +141,6 @@ impl<'a> Footnote<'a> {
     }
 
     /// Set the named key without registering a definition or resolving references.
-    #[cfg(test)]
     #[must_use]
     pub(crate) fn with_id(mut self, id: impl Into<Cow<'a, str>>) -> Self {
         self.id = Some(id.into());
@@ -177,14 +149,13 @@ impl<'a> Footnote<'a> {
 
     /// Set the named key without registering a definition or resolving references,
     /// returning the previous key like [`Option::replace`].
-    pub fn replace_id(&mut self, id: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+    pub(crate) fn replace_id(&mut self, id: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.clear_registration_source();
         self.id.replace(id.into())
     }
 
     /// Edit the retained body in place without parsing it or updating registered
     /// definitions. A reference without a definition returns `None`.
-    #[cfg(test)]
     pub(crate) fn content_mut(&mut self) -> Option<&mut Content<'a>> {
         self.clear_registration_source();
         self.content.as_mut()
@@ -192,7 +163,6 @@ impl<'a> Footnote<'a> {
 
     /// Set the body, returning the previous one like [`Option::replace`]. A
     /// reference becomes a definition. Registered definitions are not updated.
-    #[cfg(test)]
     pub(crate) fn replace_content(
         &mut self,
         content: impl Into<Content<'a>>,
@@ -202,7 +172,7 @@ impl<'a> Footnote<'a> {
     }
 
     /// Transfer the retained body, leaving a reference without a definition.
-    pub fn take_content(&mut self) -> Option<Content<'a>> {
+    pub(crate) fn take_content(&mut self) -> Option<Content<'a>> {
         self.clear_registration_source();
         self.content.take()
     }
@@ -216,7 +186,7 @@ impl<'a> Footnote<'a> {
 /// A registered footnote body, separate from its inline occurrences.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct FootnoteDefinition<'a> {
+pub(crate) struct FootnoteDefinition<'a> {
     pub(crate) registration_substitutions: Option<crate::model::substitution::SubstitutionPlan>,
     pub(crate) id: Option<Cow<'a, str>>,
     pub(crate) content: Content<'a>,
@@ -247,54 +217,35 @@ impl<'a> FootnoteDefinition<'a> {
 }
 
 /// A `Button` represents an inline button in a document.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::edit::{Button, Content};
-/// fn edit(owner: &mut Button<'_>) {
-///     owner.label = Content::default();
-/// }
-/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Button<'a> {
+pub(crate) struct Button<'a> {
     pub(crate) label: Content<'a>,
     pub(crate) location: Location,
 }
 
 /// An inline menu navigation path.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::edit::MenuPath;
-/// fn edit(owner: &mut MenuPath<'_>) {
-///     owner.items = Vec::new();
-/// }
-/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct MenuPath<'a> {
+pub(crate) struct MenuPath<'a> {
     pub(crate) target: Content<'a>,
     pub(crate) items: Vec<Content<'a>>,
     pub(crate) location: Location,
 }
 
 /// An inline keyboard shortcut.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::{Content, KeyboardShortcut}};
-/// let mut owner = KeyboardShortcut::new(Vec::new(), Location::default());
-/// owner.keys = Vec::new();
-/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct KeyboardShortcut<'a> {
+pub(crate) struct KeyboardShortcut<'a> {
     pub(crate) keys: Vec<Key<'a>>,
     pub(crate) location: Location,
 }
 
+#[cfg(all(test, feature = "asg"))]
 impl<'a> KeyboardShortcut<'a> {
     /// Creates a new `KeyboardShortcut` with the given keys.
     #[must_use]
-    pub fn new(keys: Vec<Key<'a>>, location: Location) -> Self {
+    pub(crate) fn new(keys: Vec<Key<'a>>, location: Location) -> Self {
         Self { keys, location }
     }
 }
@@ -327,21 +278,9 @@ type Key<'a> = Content<'a>;
 /// A `CrossReference` represents an inline cross-reference (xref) in a document.
 ///
 /// Equality and debug output omit parser-only state.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::CrossReference};
-/// let mut node = CrossReference::new("target", Location::default());
-/// node.text = Vec::new();
-/// ```
-///
-/// ```compile_fail,E0599
-/// use acdc_parser::{Location, edit::CrossReference};
-/// let mut node = CrossReference::new("target", Location::default());
-/// node.options_mut().push("option");
-/// ```
 #[derive(Clone)]
 #[non_exhaustive]
-pub struct CrossReference<'a> {
+pub(crate) struct CrossReference<'a> {
     pub(crate) generated_display: Option<Box<crate::extensions::GeneratedDisplay<'a>>>,
     /// The effective link target. A resolved natural reference contains the
     /// matching ID; references to fully included sources contain the fragment ID.
@@ -370,7 +309,7 @@ impl<'a> CrossReference<'a> {
     /// to local targets; paths with extensions or schemes default to external.
     /// Use `set_target_is_local` for an ID that resembles a filename.
     #[must_use]
-    pub fn new(target: impl Into<Cow<'a, str>>, location: Location) -> Self {
+    pub(crate) fn new(target: impl Into<Cow<'a, str>>, location: Location) -> Self {
         let target = target.into();
         let target_is_local = Self::is_local_target(&target);
         Self {
@@ -412,11 +351,6 @@ impl<'a> CrossReference<'a> {
         &self.macro_attributes.options
     }
 
-    /// Edit the explicit text in place without parsing or registration.
-    pub fn text_mut(&mut self) -> &mut Content<'a> {
-        &mut self.text
-    }
-
     /// Replace the effective destination, keeping its local/external classification.
     /// Use `set_target_is_local` to change that classification explicitly.
     #[cfg(test)]
@@ -428,19 +362,22 @@ impl<'a> CrossReference<'a> {
     }
 
     /// Set destination classification without resolving or registering the target.
-    pub fn set_target_is_local(&mut self, local: bool) {
+    #[cfg(test)]
+    pub(crate) fn set_target_is_local(&mut self, local: bool) {
         self.target_is_local = local;
         self.resolve_natural_target = NaturalLookup::Disabled;
         self.source_syntax = XrefSourceSyntax::Literal;
     }
 
     /// Set the display style, keeping explicit text and declaration snapshots.
-    pub fn set_xrefstyle(&mut self, style: XrefStyle) {
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn set_xrefstyle(&mut self, style: XrefStyle) {
         self.xrefstyle = style;
     }
 
     /// Set the caption label policy without replaying declaration attributes.
-    pub fn set_caption_label(&mut self, label: XrefCaptionLabel<'a>) {
+    #[cfg(test)]
+    pub(crate) fn set_caption_label(&mut self, label: XrefCaptionLabel<'a>) {
         self.caption_label = label;
         self.caption_label_snapshot_id = None;
     }
@@ -463,7 +400,7 @@ impl<'a> CrossReference<'a> {
 
     /// Sets the cross-reference display text as inline nodes.
     #[must_use]
-    pub fn with_text(mut self, text: impl Into<Content<'a>>) -> Self {
+    pub(crate) fn with_text(mut self, text: impl Into<Content<'a>>) -> Self {
         self.text = text.into();
         self
     }
@@ -476,7 +413,8 @@ impl<'a> CrossReference<'a> {
     }
 
     /// Override the section signifier.
-    pub fn set_signifier(&mut self, signifier: XrefSignifier<'a>) {
+    #[cfg(test)]
+    pub(crate) fn set_signifier(&mut self, signifier: XrefSignifier<'a>) {
         self.signifier = signifier;
         self.section_signifiers = None;
     }
@@ -654,16 +592,9 @@ impl XrefStyle {
 }
 
 /// An `Autolink` represents an inline autolink in a document.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::edit::Autolink;
-/// fn edit(link: &mut Autolink<'_>) {
-///     link.bracketed = true;
-/// }
-/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Autolink<'a> {
+pub(crate) struct Autolink<'a> {
     pub(crate) url: Source<'a>,
     /// Whether the autolink was written with angle brackets (e.g., `<user@example.com>`).
     /// Email autolinks retain these brackets in their visible text.
@@ -683,7 +614,7 @@ impl Autolink<'_> {
 /// A `Stem` represents an inline mathematical expression.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Stem<'a> {
+pub(crate) struct Stem<'a> {
     pub(crate) content: Cow<'a, str>,
     pub(crate) notation: StemNotation,
     pub(crate) location: Location,
@@ -710,7 +641,7 @@ impl<'a> Stem<'a> {
 /// The kind of index term, encoding both visibility and structure.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub enum IndexTermKind<'a> {
+pub(crate) enum IndexTermKind<'a> {
     /// A single term that is visible in the document and included in the index.
     Flow(Content<'a>),
     /// Hidden from output, supports hierarchical entries.
@@ -730,7 +661,7 @@ pub enum IndexTermKind<'a> {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 #[non_exhaustive]
-pub enum IndexTermRelationship<'a> {
+pub(crate) enum IndexTermRelationship<'a> {
     /// Readers should use the target term instead of this entry.
     See {
         /// The replacement index term.
@@ -744,27 +675,9 @@ pub enum IndexTermRelationship<'a> {
 }
 
 /// An `IndexTerm` represents an index term in a document.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::{Content, IndexTerm, IndexTermKind}};
-/// let mut node = IndexTerm::new(IndexTermKind::Flow(Content::default()), Location::default());
-/// node.kind = IndexTermKind::Flow(Content::default());
-/// ```
-///
-/// ```compile_fail,E0624
-/// use acdc_parser::{Location, edit::{Content, IndexTerm, IndexTermKind}};
-/// let mut node = IndexTerm::new(IndexTermKind::Flow(Content::default()), Location::default());
-/// let _ = node.term();
-/// ```
-///
-/// ```compile_fail,E0624
-/// use acdc_parser::{Location, edit::{Content, IndexTerm, IndexTermKind}};
-/// let mut node = IndexTerm::new(IndexTermKind::Flow(Content::default()), Location::default());
-/// let _ = node.catalog_entry();
-/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct IndexTerm<'a> {
+pub(crate) struct IndexTerm<'a> {
     /// The kind and content of this index term.
     pub(crate) kind: IndexTermKind<'a>,
     /// The relationship from this entry to other index terms.
@@ -782,7 +695,7 @@ impl<'a> IndexTerm<'a> {
     /// Construct an occurrence from prepared labels, which also supply its initial
     /// catalog entry. No parsing or substitutions are applied.
     #[must_use]
-    pub fn new(kind: IndexTermKind<'a>, location: Location) -> Self {
+    pub(crate) fn new(kind: IndexTermKind<'a>, location: Location) -> Self {
         Self {
             kind,
             relationship: None,
@@ -807,7 +720,8 @@ impl<'a> IndexTerm<'a> {
     }
 
     /// Replace prepared visible or hierarchical content, retaining registered labels.
-    pub fn replace_kind(&mut self, kind: IndexTermKind<'a>) -> IndexTermKind<'a> {
+    #[cfg(test)]
+    pub(crate) fn replace_kind(&mut self, kind: IndexTermKind<'a>) -> IndexTermKind<'a> {
         if self.kind != kind {
             self.preserve_catalog();
         }
@@ -817,7 +731,8 @@ impl<'a> IndexTerm<'a> {
     }
 
     /// Replace the occurrence relationship, keeping its registration snapshot.
-    pub fn replace_relationship(
+    #[cfg(test)]
+    pub(crate) fn replace_relationship(
         &mut self,
         relationship: Option<IndexTermRelationship<'a>>,
     ) -> Option<IndexTermRelationship<'a>> {
@@ -829,12 +744,14 @@ impl<'a> IndexTerm<'a> {
         previous
     }
 
+    #[cfg(test)]
     fn preserve_catalog(&mut self) {
         if self.catalog.is_none() {
             self.catalog = Some(Box::new(self.clone()));
         }
     }
 
+    #[cfg(test)]
     fn discard_redundant_catalog(&mut self) {
         // Pending source substitutions can still make equal labels diverge.
         if self.catalog_substitutions.is_none()
@@ -934,7 +851,7 @@ impl<'a> IndexTerm<'a> {
 
     /// Returns whether this term is visible in the output.
     #[must_use]
-    pub fn is_visible(&self) -> bool {
+    pub(crate) fn is_visible(&self) -> bool {
         matches!(self.kind, IndexTermKind::Flow(_))
     }
 }

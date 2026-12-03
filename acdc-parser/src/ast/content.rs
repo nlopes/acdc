@@ -59,6 +59,14 @@ impl<'doc> From<&'doc Content<'doc>> for ContentRef<'doc> {
     }
 }
 
+/// Copy selected inline content without reparsing or registering it.
+#[cfg(test)]
+impl<'doc> From<ContentRef<'doc>> for Content<'doc> {
+    fn from(content: ContentRef<'doc>) -> Self {
+        Self::new(content.nodes.to_vec())
+    }
+}
+
 impl crate::ParseInlineResult {
     /// Read parsed inline content through the typed AST API without copying it.
     ///
@@ -137,13 +145,6 @@ impl crate::model::TitleSlot<'_> {
     /// The title content; `None` if no title was supplied.
     pub(crate) fn content(&self) -> Option<ContentRef<'_>> {
         self.as_content().map(ContentRef::from)
-    }
-}
-
-/// Copy selected inline content without reparsing or registering it.
-impl<'doc> From<ContentRef<'doc>> for Content<'doc> {
-    fn from(content: ContentRef<'doc>) -> Self {
-        Self::new(content.nodes.to_vec())
     }
 }
 

@@ -25,26 +25,27 @@ use super::{
 /// tokens; an omitted assignment has no attribute entry.
 ///
 /// ```
-/// use acdc_parser::{Location, ast::{AttributeValueRef, ParagraphRef}, edit::Paragraph};
+/// use acdc_parser::{Options, ast::{AttributeValueRef, BlockKind}, parse};
 ///
-/// let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-/// paragraph
-///     .metadata_mut()
-///     .set_attribute("width".into(), String::from("120").into())?;
-/// let attributes = ParagraphRef::from(&paragraph).attributes();
+/// let parsed = parse("[width=120]\nText.", &Options::default())?;
+/// let block = parsed.document().blocks().next().unwrap();
+/// let BlockKind::Paragraph(paragraph) = block.kind() else { panic!("expected paragraph") };
+/// let attributes = paragraph.attributes();
 /// assert_eq!(attributes.get("width"), Some(AttributeValueRef::Text("120")));
 /// assert!(!attributes.contains("title"));
-/// # Ok::<(), acdc_parser::edit::ReservedAttribute>(())
+/// # Ok::<(), acdc_parser::Error>(())
 /// ```
 ///
 /// Attribute reads cannot outlive their owner:
 ///
 /// ```compile_fail,E0597
-/// use acdc_parser::{Location, ast::ParagraphRef, edit::Paragraph};
+/// use acdc_parser::{Options, ast::BlockKind, parse};
 ///
 /// let attributes = {
-///     let paragraph = Paragraph::new(Vec::new(), Location::default());
-///     ParagraphRef::from(&paragraph).attributes()
+///     let parsed = parse("[width=120]\nText.", &Options::default()).unwrap();
+///     let BlockKind::Paragraph(paragraph) = parsed.document().blocks().next().unwrap().kind()
+///         else { panic!("expected paragraph") };
+///     paragraph.attributes()
 /// };
 /// println!("{}", attributes.is_empty());
 /// ```
@@ -66,6 +67,8 @@ enum Owner<'doc> {
         metadata: &'doc BlockMetadata<'doc>,
         title: &'doc crate::TitleSlot<'doc>,
     },
+    /// Block metadata without its block, such as a raw style invocation's.
+    Metadata(&'doc BlockMetadata<'doc>),
     Admonition(&'doc Admonition<'doc>),
     UnorderedList(&'doc UnorderedList<'doc>),
     OrderedList(&'doc OrderedList<'doc>),
@@ -251,6 +254,13 @@ impl<'doc> AttributesRef<'doc> {
         }
     }
 
+    /// Block metadata read without its block, which supplies no title.
+    pub(crate) fn block_metadata(metadata: &'doc BlockMetadata<'doc>) -> Self {
+        Self {
+            owner: Owner::Metadata(metadata),
+        }
+    }
+
     pub(super) fn admonition(owner: &'doc Admonition<'doc>) -> Self {
         Self {
             owner: Owner::Admonition(owner),
@@ -375,7 +385,7 @@ impl<'doc> AttributesRef<'doc> {
             Owner::CrossReference(_) => &[Id, Roles, Options, Field::XrefStyle],
             Owner::IndexTerm(_) => &[Id, Roles, Options, Field::Terms, Field::See, Field::SeeAlso],
             Owner::ThematicBreak(_) => &[Title, Id],
-            Owner::TableOfContents(_) => &[
+            Owner::TableOfContents(_) | Owner::Metadata(_) => &[
                 Id,
                 Roles,
                 Options,
@@ -501,7 +511,7 @@ impl<'doc> AttributesRef<'doc> {
             Owner::Extension(node) => Some(&node.metadata),
             Owner::Paragraph(node) => Some(&node.metadata),
             Owner::Section(node) => Some(&node.metadata),
-            Owner::Delimited { metadata, .. } => Some(metadata),
+            Owner::Delimited { metadata, .. } | Owner::Metadata(metadata) => Some(metadata),
             Owner::Admonition(node) => Some(&node.metadata),
             Owner::UnorderedList(node) => Some(&node.metadata),
             Owner::OrderedList(node) => Some(&node.metadata),
@@ -568,6 +578,7 @@ impl<'doc> AttributesRef<'doc> {
             | Owner::CrossReference(_)
             | Owner::IndexTerm(_)
             | Owner::TableOfContents(_)
+            | Owner::Metadata(_)
             | Owner::Formatted(_) => return None,
             Owner::InlineImage(node) => return node.tooltip.as_ref().map(ContentRef::from),
             Owner::Icon(node) => return node.tooltip.as_ref().map(ContentRef::from),
@@ -636,6 +647,7 @@ impl<'doc> AttributesRef<'doc> {
             Owner::Extension(_)
             | Owner::Paragraph(_)
             | Owner::Delimited { .. }
+            | Owner::Metadata(_)
             | Owner::Admonition(_)
             | Owner::UnorderedList(_)
             | Owner::OrderedList(_)
@@ -695,6 +707,7 @@ impl<'doc> AttributesRef<'doc> {
             | Owner::Paragraph(_)
             | Owner::Section(_)
             | Owner::Delimited { .. }
+            | Owner::Metadata(_)
             | Owner::Admonition(_)
             | Owner::UnorderedList(_)
             | Owner::OrderedList(_)

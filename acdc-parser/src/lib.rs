@@ -162,7 +162,6 @@ mod author_attributes;
 mod blocks;
 mod constants;
 mod document_attribute;
-pub mod edit;
 mod error;
 pub mod extensions;
 mod grammar;
@@ -192,7 +191,8 @@ pub use model::{
     TableStripes, UNNUMBERED_SECTION_STYLES, VERBATIM, VerticalAlignment, XrefCaptionLabel,
     XrefSignifier, XrefStyle, apply_attribute_substitutions,
 };
-// Owned tree types are public through `edit`; internal code uses them from the root.
+// The owned tree is crate-private. Callers read it through `ast` views and change it
+// with `extensions`; internal code names its types from the root.
 pub(crate) use model::{
     Admonition, Anchor, Audio, Author, Autolink, Block, BlockMetadata, Button, CalloutList,
     CalloutListItem, CalloutMarker, Caption, CharacterReference, ColumnFormat, Comment, Content,
@@ -202,9 +202,9 @@ pub(crate) use model::{
     IndexTermKind, IndexTermRelationship, InlineImage, InlineMetadata, InlineNode,
     InlinePassthrough, KeyboardShortcut, LineBreak, Link, ListItem, Listing, Literal, Mailto,
     MenuPath, Open, OrderedList, PageBreak, Paragraph, Passthrough, Plain, Quote, Raw,
-    ReferenceTarget, ReservedAttribute, Section, Sidebar, Source, StandaloneCurvedApostrophe, Stem,
-    StemBlock, Symbol, Table, TableCell, TableOfContents, TableRow, ThematicBreak, TitleSlot,
-    TocEntry, TokenAssignment, UnorderedList, UrlMacro, Verbatim, Verse, Video,
+    ReferenceTarget, Section, Sidebar, Source, StandaloneCurvedApostrophe, Stem, StemBlock, Symbol,
+    Table, TableCell, TableOfContents, TableRow, ThematicBreak, TitleSlot, TocEntry,
+    TokenAssignment, UnorderedList, UrlMacro, Verbatim, Verse, Video,
 };
 pub use options::{CompatibilityMode, Options, OptionsBuilder, SafeMode};
 pub use parsed::{ConditionalEvaluation, OwnedSource, ParseInlineResult, ParseResult};

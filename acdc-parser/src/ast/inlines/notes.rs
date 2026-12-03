@@ -1,4 +1,4 @@
-use crate::{Footnote, ast::ContentRef};
+use crate::ast::ContentRef;
 
 use super::FootnoteRef;
 
@@ -20,11 +20,5 @@ impl<'doc> FootnoteRef<'doc> {
     #[must_use]
     pub fn content(self) -> Option<ContentRef<'doc>> {
         self.node.content.as_ref().map(ContentRef::from)
-    }
-}
-
-impl<'doc> From<&'doc Footnote<'doc>> for FootnoteRef<'doc> {
-    fn from(owner: &'doc Footnote<'doc>) -> Self {
-        Self::new(owner)
     }
 }

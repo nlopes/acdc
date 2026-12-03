@@ -1,20 +1,6 @@
-use acdc_parser::{
-    Location,
-    edit::{Anchor, ElementId},
-};
-type Error = Box<dyn std::error::Error + Send + Sync>;
+use acdc_parser::Location;
 
-#[test]
-fn unknown_identity_ranges_are_absent_in_native_json() -> Result<(), Error> {
-    for value in [
-        serde_json::to_value(Anchor::new("anchor", Location::default()))?,
-        serde_json::to_value(ElementId::new("inline", Location::default()))?,
-    ] {
-        assert!(value.get("location").is_none(), "{value}");
-        assert!(value.get("id").is_some());
-    }
-    Ok(())
-}
+type Error = Box<dyn std::error::Error + Send + Sync>;
 
 #[test]
 fn parsed_ids_distinguish_authored_ranges_from_generated_values() -> Result<(), Error> {
@@ -70,19 +56,10 @@ fn parsed_ids_distinguish_authored_ranges_from_generated_values() -> Result<(), 
 }
 
 #[test]
-fn prepared_identity_reads_keep_absent_and_partial_ranges_distinct() {
-    use acdc_parser::ast::{AnchorRef, ElementIdRef, IdOrigin};
-    let anchor = Anchor::new("caller", Location::default());
-    let id = AnchorRef::from(&anchor).element_id();
-    assert_eq!(id.origin(), IdOrigin::Explicit);
-    assert!(id.location().is_none());
-    let owner = ElementId::new("inline", Location::default());
-    assert!(ElementIdRef::from(&owner).location().is_none());
+fn only_a_fully_unset_location_is_unknown() {
     let mut partial = Location::default();
     partial.end.line = 1;
     assert!(!partial.is_unknown());
-    let anchor = Anchor::new("partial", partial);
-    assert!(AnchorRef::from(&anchor).element_id().location().is_some());
     assert!(Location::default().is_unknown());
 }
 

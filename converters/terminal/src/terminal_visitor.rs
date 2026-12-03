@@ -1,11 +1,12 @@
 //! Visitor implementation for terminal output.
 
-use std::io::Write;
+use std::{io::Write, mem::replace};
 
 use acdc_converters_core::{
     Diagnostics, TraversalContext,
     substitutions::TextBoundaries,
     visitor::{BlockVisitor, DocumentVisitor},
+    xref::{CaptionPrefix, CaptionTail},
 };
 use acdc_parser::{
     CaptionKind, SectionKind,
@@ -140,26 +141,66 @@ impl<'a, 'd, W: Write> TerminalVisitor<'a, 'd, W> {
         traversal: &mut TraversalContext<'a>,
         nodes: impl DoubleEndedIterator<Item = InlineRef<'inline>> + ExactSizeIterator + Clone,
     ) -> Result<(), Error> {
+        let outer = self.inline_run_boundaries();
+        self.write_inlines_within(traversal, nodes, outer)
+    }
+
+    /// The boundaries a run of inlines renders inside. A formatting span's
+    /// text edges are not paragraph edges.
+    fn inline_run_boundaries(&self) -> TextBoundaries {
+        let boundaries = if self.in_inline_span {
+            TextBoundaries::NONE
+        } else {
+            self.text_boundaries
+        };
+        boundaries.with_ordinary_replacements(false)
+    }
+
+    fn write_inlines_within<'inline>(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        nodes: impl DoubleEndedIterator<Item = InlineRef<'inline>> + ExactSizeIterator + Clone,
+        outer: TextBoundaries,
+    ) -> Result<(), Error> {
         let previous_boundaries = self.text_boundaries;
         let siblings = nodes.clone();
         let result = (|| {
             for (index, node) in nodes.enumerate() {
-                let boundaries = if self.in_inline_span {
-                    TextBoundaries::NONE
-                } else {
-                    previous_boundaries
-                };
-                self.text_boundaries = boundaries
-                    .with_ordinary_replacements(false)
-                    .for_inline_refs(
-                        Some(node),
-                        siblings.clone().take(index).rev(),
-                        siblings.clone().skip(index + 1),
-                    );
+                self.text_boundaries = outer.for_inline_refs(
+                    Some(node),
+                    siblings.clone().take(index).rev(),
+                    siblings.clone().skip(index + 1),
+                );
                 self.write_inline(traversal, node)?;
             }
             Ok(())
         })();
+        self.text_boundaries = previous_boundaries;
+        result
+    }
+
+    /// Write a custom caption prefix as one run of inlines.
+    pub(crate) fn write_caption_prefix(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        prefix: CaptionPrefix<'_>,
+    ) -> Result<(), Error> {
+        let outer = self.inline_run_boundaries();
+        self.write_inlines_within(
+            traversal,
+            prefix.leading(),
+            prefix.leading_boundaries(outer),
+        )?;
+        let Some(tail) = prefix.tail() else {
+            return Ok(());
+        };
+        let previous_boundaries = replace(&mut self.text_boundaries, prefix.tail_boundaries(outer));
+        let result = match tail {
+            CaptionTail::Plain { text, .. } => self.write_plain_text(text),
+            CaptionTail::Raw { node, text } => {
+                crate::inlines::write_raw_text(&mut self.writer, node, text, self.text_boundaries)
+            }
+        };
         self.text_boundaries = previous_boundaries;
         result
     }

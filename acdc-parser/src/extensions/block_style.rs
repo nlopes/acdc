@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use crate::{
-    BlockMetadata, ElementAttributes, SourceLocation, Substitution, ast::DocumentAttributesRef,
+    BlockMetadata, ElementAttributes, SourceLocation, Substitution,
+    ast::{AttributesRef, DocumentAttributesRef},
 };
 
 use super::{BlockBuilder, TitleSource, registry::ProcessorFactory};
@@ -27,12 +28,20 @@ pub struct RawBlockInput<'a> {
     /// The entire invocation, starting at its first metadata line.
     pub location: &'a SourceLocation,
     pub title: Option<&'a TitleSource<'a>>,
-    pub metadata: &'a BlockMetadata<'a>,
+    pub(super) metadata: &'a BlockMetadata<'a>,
     pub document_attributes: DocumentAttributesRef<'a>,
     pub(super) warnings: &'a mut Vec<String>,
 }
 
-impl RawBlockInput<'_> {
+impl<'a> RawBlockInput<'a> {
+    /// Named values from the invocation's block attribute list: its style, ID,
+    /// roles, options, substitutions and named or bound positional arguments.
+    /// Read the block title from [`Self::title`].
+    #[must_use]
+    pub fn attributes(&self) -> AttributesRef<'a> {
+        AttributesRef::block_metadata(self.metadata)
+    }
+
     /// Report a nonfatal warning at the invocation's source location.
     /// The handler can still return any output supported by the style.
     pub fn warn(&mut self, message: impl Into<String>) {

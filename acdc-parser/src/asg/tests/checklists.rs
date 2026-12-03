@@ -1,9 +1,6 @@
 use serde_json::json;
 
-use crate::{
-    Document, ListItemCheckedStatus, Location, asg,
-    edit::{Block, ListItem, OrderedList},
-};
+use crate::{Block, Document, ListItem, ListItemCheckedStatus, Location, OrderedList, asg};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 

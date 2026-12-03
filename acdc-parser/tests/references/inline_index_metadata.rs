@@ -3,7 +3,6 @@ use acdc_parser::{
     ast::{
         AttributeValueRef, BlockKind, BlockRef, ContentRef, IndexTermRef, InlineKind, InlineRef,
     },
-    edit::InlineNode,
     parse, parse_inline,
 };
 
@@ -36,10 +35,6 @@ fn index_metadata_has_one_owner_and_consistent_reads(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [_, inline @ InlineNode::IndexTerm(owner)] = parsed_inlines.as_slice() else {
-        return Err("index term".into());
-    };
     let node = only_index_term(parsed.content())?;
     assert_eq!(node.id().ok_or("ID")?.as_str(), "entry");
     assert_eq!(
@@ -77,10 +72,13 @@ fn index_metadata_has_one_owner_and_consistent_reads(
         assert_eq!(attributes.get(name), Some(value));
         assert_eq!(attributes.iter().filter(|(key, _)| *key == name).count(), 1);
     }
-    let json = serde_json::to_value(owner)?;
-    assert_eq!(serde_json::to_value(inline)?, json);
+    let json = serde_json::to_value(parsed.content())?;
+    assert_eq!(
+        json.pointer("/1/name"),
+        Some(&serde_json::json!("indexterm"))
+    );
     let generic = json
-        .pointer("/metadata/attributes")
+        .pointer("/1/metadata/attributes")
         .and_then(serde_json::Value::as_object)
         .ok_or("generic attributes")?;
     assert_eq!(generic.keys().collect::<Vec<_>>(), ["custom", "title"]);

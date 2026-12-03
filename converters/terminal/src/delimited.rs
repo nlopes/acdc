@@ -5,9 +5,8 @@ use acdc_converters_core::{
     code::{SourceLineOptions, default_line_comment, source_language},
 };
 use acdc_parser::{
-    CaptionKind, FormatKind, Location,
+    CaptionKind, FormatKind,
     ast::{AttributesRef, BlockKind, BlockRef, ContentRef, InlineKind, InlineRef},
-    edit::InlineNode,
 };
 use crossterm::{
     QueueableCommand,
@@ -265,7 +264,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             let caption = converter
                 .caption_prefix(attributes, Some(CaptionKind::Example))
                 .unwrap_or_default();
-            let title_text = extract_heading_content(title, &converter.references);
+            let title_text = extract_heading_content(title, converter.references);
             format!("{caption}{title_text}")
         } else {
             String::new()
@@ -358,7 +357,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         blocks: impl Iterator<Item = BlockRef<'a>>,
     ) -> Result<(), Error> {
         let converter = self.converter;
-        let label = extract_heading_content(title, &converter.references);
+        let label = extract_heading_content(title, converter.references);
         let buffer = Vec::new();
         let inner = BufWriter::new(buffer);
         let mut visitor = TerminalVisitor::new(inner, converter, self.diagnostics.reborrow());
@@ -404,7 +403,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         let converter = self.converter;
 
         let label = if title.is_some() {
-            extract_heading_content(title, &converter.references)
+            extract_heading_content(title, converter.references)
         } else {
             String::new()
         };
@@ -614,11 +613,8 @@ fn source_with_callout_placeholders(
                     content = strip_callout_guard(&content, comment_prefix);
                 }
             }
-            let text = InlineNode::Verbatim(acdc_parser::edit::Verbatim::new(
-                &content,
-                Location::from(verbatim.location()),
-            ));
-            let _ = transform.write_inlines(&mut source, std::iter::once((&text).into()));
+            // Plain-text extraction copies verbatim text unchanged.
+            source.push_str(&content);
         } else if let InlineKind::Callout(callout) = node.kind() {
             let offset = source.len();
             source.push(callout_placeholder(callouts.len()));
@@ -775,54 +771,48 @@ fn apply_source_line_options(content: &str, options: &SourceLineOptions) -> Stri
     output
 }
 
-/// Extract plain text from inline nodes (for labels/titles).
 #[cfg(test)]
 mod tests {
+    use acdc_converters_core::{Diagnostics, WarningSource};
+    use acdc_parser::{Options, parse};
+
     use super::*;
     use crate::{TerminalVisitor, create_test_converter};
 
-    use acdc_converters_core::{Diagnostics, WarningSource};
-    use acdc_parser::{
-        Location,
-        edit::{
-            Block, Content, DelimitedComment, Example, Listing, Literal, Open, Paragraph,
-            Passthrough, Plain, Quote, Sidebar, StemBlock, Verse,
-        },
-    };
+    type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-    /// Create simple plain text inline nodes for testing
-    fn create_test_inlines(content: &str) -> Vec<InlineNode<'_>> {
-        vec![InlineNode::Plain(Plain::new(content, Location::default()))]
+    /// Render each top-level block of `source` with its own visitor. The
+    /// visitors share one converter, as the blocks of one document do.
+    fn render_blocks(source: &str) -> TestResult<Vec<String>> {
+        let parsed = parse(source, &Options::default())?;
+        let converter = create_test_converter();
+        let attribute_header =
+            acdc_converters_core::Converter::document_attributes(&converter).clone();
+        let warning_source = WarningSource::new("terminal");
+        let mut outputs = Vec::new();
+        for block in parsed.document().blocks() {
+            let mut warnings = Vec::new();
+            let mut diagnostics = Diagnostics::new(&warning_source, &mut warnings);
+            let mut traversal = TraversalContext::new(&attribute_header);
+            let mut visitor = TerminalVisitor::new(Vec::new(), &converter, diagnostics.reborrow());
+            visitor.render_delimited_block(&mut traversal, block)?;
+            outputs.push(String::from_utf8_lossy(&visitor.into_writer()).into_owned());
+        }
+        Ok(outputs)
     }
 
-    /// Create simple plain text title for testing
-    fn create_test_title(content: &str) -> Content<'_> {
-        Content::new(vec![InlineNode::Plain(Plain::new(
-            content,
-            Location::default(),
-        ))])
+    /// Render the only block of `source`.
+    fn render_block(source: &str) -> TestResult<String> {
+        let mut outputs = render_blocks(source)?.into_iter();
+        let (Some(output), None) = (outputs.next(), outputs.next()) else {
+            return Err(format!("expected one block in {source:?}").into());
+        };
+        Ok(output)
     }
 
     #[test]
-    fn test_listing_block_basic() -> Result<(), Error> {
-        let block = Block::DelimitedListing(Listing::new(
-            create_test_inlines("code content here"),
-            Location::default(),
-        ));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_listing_block_basic() -> TestResult {
+        let output_str = render_block("----\ncode content here\n----\n")?;
         assert!(
             output_str.contains("────"),
             "Should have horizontal separators"
@@ -836,25 +826,8 @@ mod tests {
     }
 
     #[test]
-    fn test_listing_block_with_title() -> Result<(), Error> {
-        let block = Block::DelimitedListing(
-            Listing::new(create_test_inlines("code here"), Location::default())
-                .with_title(create_test_title("My Code Listing")),
-        );
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_listing_block_with_title() -> TestResult {
+        let output_str = render_block(".My Code Listing\n----\ncode here\n----\n")?;
         assert!(
             output_str.contains("My Code Listing"),
             "Should contain title"
@@ -869,25 +842,8 @@ mod tests {
     }
 
     #[test]
-    fn test_literal_block_basic() -> Result<(), Error> {
-        let block = Block::DelimitedLiteral(Literal::new(
-            create_test_inlines("literal text"),
-            Location::default(),
-        ));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_literal_block_basic() -> TestResult {
+        let output_str = render_block("....\nliteral text\n....\n")?;
         assert!(
             output_str.contains("────"),
             "Should have horizontal separators"
@@ -901,25 +857,8 @@ mod tests {
     }
 
     #[test]
-    fn test_literal_block_with_title() -> Result<(), Error> {
-        let block = Block::DelimitedLiteral(
-            Literal::new(create_test_inlines("literal content"), Location::default())
-                .with_title(create_test_title("Literal Block Title")),
-        );
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_literal_block_with_title() -> TestResult {
+        let output_str = render_block(".Literal Block Title\n....\nliteral content\n....\n")?;
         assert!(
             output_str.contains("Literal Block Title"),
             "Should contain title"
@@ -937,27 +876,8 @@ mod tests {
     }
 
     #[test]
-    fn test_example_block_basic() -> Result<(), Error> {
-        let content = vec![Block::Paragraph(Paragraph::new(
-            create_test_inlines("example text"),
-            Location::default(),
-        ))];
-
-        let block = Block::DelimitedExample(Example::new(content, Location::default()));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_example_block_basic() -> TestResult {
+        let output_str = render_block("====\nexample text\n====\n")?;
         assert!(
             !output_str.contains("Example"),
             "Untitled examples should not have a label"
@@ -973,30 +893,8 @@ mod tests {
     }
 
     #[test]
-    fn test_example_block_with_title() -> Result<(), Error> {
-        let content = vec![Block::Paragraph(Paragraph::new(
-            create_test_inlines("example content"),
-            Location::default(),
-        ))];
-
-        let block = Block::DelimitedExample(
-            Example::new(content, Location::default())
-                .with_title(create_test_title("Custom Example Title")),
-        );
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_example_block_with_title() -> TestResult {
+        let output_str = render_block(".Custom Example Title\n====\nexample content\n====\n")?;
         assert!(output_str.contains("Example"), "Should have Example label");
         assert!(
             output_str.contains("Custom Example Title"),
@@ -1012,27 +910,8 @@ mod tests {
     }
 
     #[test]
-    fn test_quote_block_basic() -> Result<(), Error> {
-        let content = vec![Block::Paragraph(Paragraph::new(
-            create_test_inlines("This is a quote."),
-            Location::default(),
-        ))];
-
-        let block = Block::DelimitedQuote(Quote::new(content, Location::default()));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_quote_block_basic() -> TestResult {
+        let output_str = render_block("____\nThis is a quote.\n____\n")?;
         assert!(
             output_str.contains("This is a quote."),
             "Should contain content"
@@ -1043,29 +922,8 @@ mod tests {
     }
 
     #[test]
-    fn test_quote_block_with_title() -> Result<(), Error> {
-        let content = vec![Block::Paragraph(Paragraph::new(
-            create_test_inlines("Quote content here."),
-            Location::default(),
-        ))];
-
-        let block = Block::DelimitedQuote(
-            Quote::new(content, Location::default()).with_title(create_test_title("Quote Title")),
-        );
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_quote_block_with_title() -> TestResult {
+        let output_str = render_block(".Quote Title\n____\nQuote content here.\n____\n")?;
         assert!(output_str.contains("Quote Title"), "Should contain title");
         assert!(
             output_str.contains("Quote content here."),
@@ -1076,33 +934,8 @@ mod tests {
     }
 
     #[test]
-    fn test_quote_block_multiple_paragraphs() -> Result<(), Error> {
-        let content = vec![
-            Block::Paragraph(Paragraph::new(
-                create_test_inlines("First paragraph."),
-                Location::default(),
-            )),
-            Block::Paragraph(Paragraph::new(
-                create_test_inlines("Second paragraph."),
-                Location::default(),
-            )),
-        ];
-
-        let block = Block::DelimitedQuote(Quote::new(content, Location::default()));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_quote_block_multiple_paragraphs() -> TestResult {
+        let output_str = render_block("____\nFirst paragraph.\n\nSecond paragraph.\n____\n")?;
         assert!(
             output_str.contains("First paragraph."),
             "Should contain first paragraph"
@@ -1116,27 +949,8 @@ mod tests {
     }
 
     #[test]
-    fn test_sidebar_block_basic() -> Result<(), Error> {
-        let content = vec![Block::Paragraph(Paragraph::new(
-            create_test_inlines("Sidebar content."),
-            Location::default(),
-        ))];
-
-        let block = Block::DelimitedSidebar(Sidebar::new(content, Location::default()));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_sidebar_block_basic() -> TestResult {
+        let output_str = render_block("****\nSidebar content.\n****\n")?;
         assert!(output_str.contains("╭"), "Should have rounded top border");
         assert!(
             output_str.contains("╰"),
@@ -1151,30 +965,8 @@ mod tests {
     }
 
     #[test]
-    fn test_sidebar_block_with_title() -> Result<(), Error> {
-        let content = vec![Block::Paragraph(Paragraph::new(
-            create_test_inlines("Sidebar text here."),
-            Location::default(),
-        ))];
-
-        let block = Block::DelimitedSidebar(
-            Sidebar::new(content, Location::default())
-                .with_title(create_test_title("Sidebar Title")),
-        );
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_sidebar_block_with_title() -> TestResult {
+        let output_str = render_block(".Sidebar Title\n****\nSidebar text here.\n****\n")?;
         assert!(output_str.contains("╭"), "Should have rounded border");
         assert!(output_str.contains("Sidebar Title"), "Should contain title");
         assert!(
@@ -1186,33 +978,9 @@ mod tests {
     }
 
     #[test]
-    fn test_sidebar_block_multiple_paragraphs() -> Result<(), Error> {
-        let content = vec![
-            Block::Paragraph(Paragraph::new(
-                create_test_inlines("First sidebar paragraph."),
-                Location::default(),
-            )),
-            Block::Paragraph(Paragraph::new(
-                create_test_inlines("Second sidebar paragraph."),
-                Location::default(),
-            )),
-        ];
-
-        let block = Block::DelimitedSidebar(Sidebar::new(content, Location::default()));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_sidebar_block_multiple_paragraphs() -> TestResult {
+        let output_str =
+            render_block("****\nFirst sidebar paragraph.\n\nSecond sidebar paragraph.\n****\n")?;
         assert!(
             output_str.contains("First sidebar paragraph."),
             "Should contain first paragraph"
@@ -1226,27 +994,8 @@ mod tests {
     }
 
     #[test]
-    fn test_open_block_basic() -> Result<(), Error> {
-        let content = vec![Block::Paragraph(Paragraph::new(
-            create_test_inlines("Open block content."),
-            Location::default(),
-        ))];
-
-        let block = Block::DelimitedOpen(Open::new(content, Location::default()));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_open_block_basic() -> TestResult {
+        let output_str = render_block("--\nOpen block content.\n--\n")?;
         assert!(
             output_str.contains("Open block content."),
             "Should contain content"
@@ -1256,30 +1005,8 @@ mod tests {
     }
 
     #[test]
-    fn test_open_block_with_title() -> Result<(), Error> {
-        let content = vec![Block::Paragraph(Paragraph::new(
-            create_test_inlines("Content here."),
-            Location::default(),
-        ))];
-
-        let block = Block::DelimitedOpen(
-            Open::new(content, Location::default())
-                .with_title(create_test_title("Open Block Title")),
-        );
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_open_block_with_title() -> TestResult {
+        let output_str = render_block(".Open Block Title\n--\nContent here.\n--\n")?;
         assert!(
             output_str.contains("Open Block Title"),
             "Should contain title"
@@ -1293,25 +1020,8 @@ mod tests {
     }
 
     #[test]
-    fn test_verse_block_basic() -> Result<(), Error> {
-        let block = Block::DelimitedVerse(Verse::new(
-            create_test_inlines("Roses are red\nViolets are blue"),
-            Location::default(),
-        ));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_verse_block_basic() -> TestResult {
+        let output_str = render_block("[verse]\n____\nRoses are red\nViolets are blue\n____\n")?;
         assert!(
             output_str.contains("Roses are red"),
             "Should contain verse content"
@@ -1322,28 +1032,9 @@ mod tests {
     }
 
     #[test]
-    fn test_verse_block_with_title() -> Result<(), Error> {
-        let block = Block::DelimitedVerse(
-            Verse::new(
-                create_test_inlines("Poetry line 1\nPoetry line 2"),
-                Location::default(),
-            )
-            .with_title(create_test_title("Poem Title")),
-        );
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_verse_block_with_title() -> TestResult {
+        let output_str =
+            render_block(".Poem Title\n[verse]\n____\nPoetry line 1\nPoetry line 2\n____\n")?;
         assert!(output_str.contains("Poem Title"), "Should contain title");
         assert!(
             output_str.contains("Poetry line 1"),
@@ -1354,25 +1045,8 @@ mod tests {
     }
 
     #[test]
-    fn test_pass_block_basic() -> Result<(), Error> {
-        let block = Block::DelimitedPassthrough(Passthrough::new(
-            create_test_inlines("<raw>passthrough</raw>"),
-            Location::default(),
-        ));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_pass_block_basic() -> TestResult {
+        let output_str = render_block("++++\n<raw>passthrough</raw>\n++++\n")?;
         assert!(
             output_str.contains("<raw>passthrough</raw>"),
             "Should contain passthrough content as-is"
@@ -1382,28 +1056,8 @@ mod tests {
     }
 
     #[test]
-    fn test_stem_block_placeholder() -> Result<(), Error> {
-        use acdc_parser::StemNotation;
-
-        let block = Block::DelimitedStem(StemBlock::new(
-            "x = y^2",
-            StemNotation::Latexmath,
-            Location::default(),
-        ));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_stem_block_placeholder() -> TestResult {
+        let output_str = render_block("[latexmath]\n++++\nx = y^2\n++++\n")?;
         assert!(
             output_str.contains("latexmath"),
             "Should show notation type"
@@ -1415,25 +1069,8 @@ mod tests {
     }
 
     #[test]
-    fn test_comment_block_not_rendered() -> Result<(), Error> {
-        let block = Block::DelimitedComment(DelimitedComment::new(
-            create_test_inlines("This is a comment"),
-            Location::default(),
-        ));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_comment_block_not_rendered() -> TestResult {
+        let output_str = render_block("////\nThis is a comment\n////\n")?;
         assert!(
             !output_str.contains("This is a comment"),
             "Comment content should not be rendered"
@@ -1443,22 +1080,8 @@ mod tests {
     }
 
     #[test]
-    fn test_empty_listing_block() -> Result<(), Error> {
-        let block = Block::DelimitedListing(Listing::new(Vec::new(), Location::default()));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_empty_listing_block() -> TestResult {
+        let output_str = render_block("----\n----\n")?;
         assert!(
             output_str.contains("────"),
             "Should have horizontal separators even when empty"
@@ -1468,22 +1091,8 @@ mod tests {
     }
 
     #[test]
-    fn test_empty_quote_block() -> Result<(), Error> {
-        let block = Block::DelimitedQuote(Quote::new(Vec::new(), Location::default()));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_empty_quote_block() -> TestResult {
+        let output_str = render_block("____\n____\n")?;
         // Empty quote should produce empty or whitespace output
         assert!(
             output_str.is_empty() || output_str.trim().is_empty(),
@@ -1494,25 +1103,9 @@ mod tests {
     }
 
     #[test]
-    fn test_listing_with_special_characters() -> Result<(), Error> {
-        let block = Block::DelimitedListing(Listing::new(
-            create_test_inlines("<html>&amp; special chars \"quotes\" 'apostrophes'"),
-            Location::default(),
-        ));
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_listing_with_special_characters() -> TestResult {
+        let output_str =
+            render_block("----\n<html>&amp; special chars \"quotes\" 'apostrophes'\n----\n")?;
         assert!(
             output_str.contains("<html>&amp; special chars"),
             "Should preserve special characters"
@@ -1522,30 +1115,9 @@ mod tests {
     }
 
     #[test]
-    fn test_nested_example_with_listing() -> Result<(), Error> {
-        let content = vec![Block::Paragraph(Paragraph::new(
-            create_test_inlines("This example shows: code snippet"),
-            Location::default(),
-        ))];
-
-        let block = Block::DelimitedExample(
-            Example::new(content, Location::default())
-                .with_title(create_test_title("Nested Content")),
-        );
-
-        let buffer = Vec::new();
-        let converter = create_test_converter();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_delimited_block(&mut traversal, (&block).into())?;
-        let output = visitor.into_writer();
-
-        let output_str = String::from_utf8_lossy(&output);
+    fn test_nested_example_with_listing() -> TestResult {
+        let output_str =
+            render_block(".Nested Content\n====\nThis example shows: code snippet\n====\n")?;
         assert!(
             output_str.contains("Nested Content"),
             "Should contain title"
@@ -1559,87 +1131,27 @@ mod tests {
     }
 
     #[test]
-    fn test_example_block_numbering_sequence() -> Result<(), Error> {
-        let converter = create_test_converter();
-
-        let block1 = Block::DelimitedExample(
-            Example::new(
-                vec![Block::Paragraph(Paragraph::new(
-                    create_test_inlines("first example"),
-                    Location::default(),
-                ))],
-                Location::default(),
-            )
-            .with_title(create_test_title("First Example")),
-        );
-
-        let block2 = Block::DelimitedExample(
-            Example::new(
-                vec![Block::Paragraph(Paragraph::new(
-                    create_test_inlines("second example"),
-                    Location::default(),
-                ))],
-                Location::default(),
-            )
-            .with_title(create_test_title("Second Example")),
-        );
-
-        let block3 = Block::DelimitedExample(
-            Example::new(
-                vec![Block::Paragraph(Paragraph::new(
-                    create_test_inlines("third example"),
-                    Location::default(),
-                ))],
-                Location::default(),
-            )
-            .with_title(create_test_title("Third Example")),
-        );
-
-        let mut buffer1 = Vec::new();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor1 = TerminalVisitor::new(&mut buffer1, &converter, diagnostics.reborrow());
-        visitor1.render_delimited_block(&mut traversal, (&block1).into())?;
-
-        let mut buffer2 = Vec::new();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor2 = TerminalVisitor::new(&mut buffer2, &converter, diagnostics.reborrow());
-        visitor2.render_delimited_block(&mut traversal, (&block2).into())?;
-
-        let mut buffer3 = Vec::new();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor3 = TerminalVisitor::new(&mut buffer3, &converter, diagnostics.reborrow());
-        visitor3.render_delimited_block(&mut traversal, (&block3).into())?;
-
-        let output1 = String::from_utf8_lossy(&buffer1);
-        let output2 = String::from_utf8_lossy(&buffer2);
-        let output3 = String::from_utf8_lossy(&buffer3);
+    fn test_example_block_numbering_sequence() -> TestResult {
+        let rendered = render_blocks(concat!(
+            ".First Example\n====\nfirst example\n====\n\n",
+            ".Second Example\n====\nsecond example\n====\n\n",
+            ".Third Example\n====\nthird example\n====\n",
+        ))?;
+        let [first, second, third] = rendered.as_slice() else {
+            return Err(format!("expected three examples, got {rendered:?}").into());
+        };
 
         assert!(
-            output1.contains("Example 1."),
-            "First example should have number 1, got: {output1}"
+            first.contains("Example 1."),
+            "First example should have number 1, got: {first}"
         );
         assert!(
-            output2.contains("Example 2."),
-            "Second example should have number 2, got: {output2}"
+            second.contains("Example 2."),
+            "Second example should have number 2, got: {second}"
         );
         assert!(
-            output3.contains("Example 3."),
-            "Third example should have number 3, got: {output3}"
+            third.contains("Example 3."),
+            "Third example should have number 3, got: {third}"
         );
 
         Ok(())

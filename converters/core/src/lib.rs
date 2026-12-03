@@ -66,6 +66,8 @@ pub mod role;
 pub mod section;
 pub mod substitutions;
 pub mod table;
+#[cfg(test)]
+mod test_support;
 pub mod toc;
 pub mod video;
 pub mod visitor;

@@ -1,9 +1,9 @@
 use serde_json::json;
 
 use crate::{
-    Document, Location, Options, asg,
+    Block, Content, Document, Header, InlineNode, Location, Options, Paragraph, Section, Verbatim,
+    asg,
     ast::{ContentRef, ParagraphRef},
-    edit::{Block, Content, Header, InlineNode, Paragraph, Section, Verbatim},
     parse,
 };
 

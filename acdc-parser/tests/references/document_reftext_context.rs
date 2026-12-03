@@ -267,15 +267,18 @@ fn named_asg_keeps_context_separate_from_authored_text(
             .pointer("/blocks/1/inlines/2/document_reftext")
             .is_none()
     );
-    let occurrence = acdc_parser::edit::Content::new(vec![acdc_parser::edit::InlineNode::from(
-        parsed
-            .document()
-            .content_occurrences()
-            .flat_map(|field| field.content().inlines())
-            .find(|node| matches!(node.kind(), InlineKind::CrossReference(_)))
-            .ok_or("xref")?,
-    )]);
-    assert!(matches!(asg::export_inlines(ContentRef::from(&occurrence)),
+    let occurrence = parsed
+        .document()
+        .content_occurrences()
+        .map(acdc_parser::ast::ContentFieldRef::content)
+        .find(|content| {
+            content
+                .inlines()
+                .next()
+                .is_some_and(|node| matches!(node.kind(), InlineKind::CrossReference(_)))
+        })
+        .ok_or("xref")?;
+    assert!(matches!(asg::export_inlines(occurrence),
         Err(asg::Error::Unsupported { path, .. }) if path == "/0/document_reftext"));
     assert!(matches!(
         asg::export_document(parsed.document()),

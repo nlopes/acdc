@@ -1,9 +1,6 @@
 use serde_json::json;
 
-use crate::{
-    Document, Location, asg,
-    edit::{Block, Source, SourceUrl, Video},
-};
+use crate::{Block, Document, Location, Source, Video, asg, model::SourceUrl};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 

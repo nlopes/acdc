@@ -1,3 +1,4 @@
+#[cfg(test)]
 use super::Content;
 use std::{borrow::Cow, collections::HashMap, fmt::Display, sync::Arc};
 
@@ -10,8 +11,9 @@ use crate::{
     model::{DocumentAttributeStatus, SectionOccurrence, SectionReference},
 };
 
+#[cfg(test)]
+use super::metadata::guard::{DerivedFromMetadata, MetadataMut, SectionMetadataSync};
 use super::title::TitleSlot;
-use crate::edit::{DerivedFromMetadata, MetadataMut, SectionMetadataSync};
 
 /// A `SectionLevel` represents a section depth in a document.
 pub(crate) type SectionLevel = u8;
@@ -65,6 +67,7 @@ impl SectionNumbering {
         }
     }
 
+    #[cfg(test)]
     const fn disabled() -> Self {
         Self {
             enabled: false,
@@ -267,7 +270,7 @@ impl<'a> SectionIdSettings<'a> {
 /// A `Section` represents a section in a document.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Section<'a> {
+pub(crate) struct Section<'a> {
     pub(crate) heading_location: Location,
     pub(crate) occurrence: Option<SectionOccurrence>,
     pub(crate) metadata: BlockMetadata<'a>,
@@ -314,8 +317,9 @@ impl<'a> Section<'a> {
     }
 
     /// Create a new section with the given title, level, content, and location.
+    #[cfg(test)]
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         title: impl Into<Content<'a>>,
         level: SectionLevel,
         content: Vec<Block<'a>>,
@@ -352,7 +356,8 @@ impl<'a> Section<'a> {
     /// Title and role edits keep the assigned ID. Changing or removing the
     /// selected authored ID clears its local assignment; an assigned generated
     /// ID is kept. Document catalogs are not repaired.
-    pub fn metadata_mut(&mut self) -> MetadataMut<'_, 'a> {
+    #[cfg(test)]
+    pub(crate) fn metadata_mut(&mut self) -> MetadataMut<'_, 'a> {
         let previous_id = Self::explicit_id(&self.metadata).cloned();
         MetadataMut::new(
             &mut self.metadata,
@@ -369,17 +374,6 @@ impl<'a> Section<'a> {
     #[cfg(all(test, feature = "asg"))]
     pub(crate) fn set_title(&mut self, title: Option<Content<'a>>) {
         self.title = TitleSlot::from(title);
-    }
-
-    /// Child blocks in content order.
-    #[must_use]
-    pub fn blocks(&self) -> &[Block<'a>] {
-        &self.content
-    }
-
-    /// Edit child blocks in place. Document registrations are not rebuilt.
-    pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
-        &mut self.content
     }
 
     /// Return the explicit or parser-assigned section ID.

@@ -35,7 +35,7 @@ pub(crate) fn split_tokens(text: &str) -> impl Iterator<Item = &str> {
 /// split or interpret text. Read an owner's tokens through its typed AST view.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 #[serde(transparent)]
-pub struct TokenAssignment<'a>(Option<Vec<Cow<'a, str>>>);
+pub(crate) struct TokenAssignment<'a>(Option<Vec<Cow<'a, str>>>);
 
 impl<'a> TokenAssignment<'a> {
     /// Create a present assignment, including an explicitly empty one.
@@ -58,12 +58,12 @@ impl<'a> TokenAssignment<'a> {
     }
 
     /// Append one prepared token, making the assignment present.
-    pub fn push(&mut self, token: impl Into<Cow<'a, str>>) {
+    pub(crate) fn push(&mut self, token: impl Into<Cow<'a, str>>) {
         self.0.get_or_insert_with(Vec::new).push(token.into());
     }
 
     /// Clear the tokens while retaining an explicit empty assignment.
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.0.get_or_insert_with(Vec::new).clear();
     }
 

@@ -1,7 +1,7 @@
 use acdc_parser::{
-    CharacterReferenceKind, FormatKind, Location,
+    CharacterReferenceKind, CompatibilityMode, FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
-    edit::{CharacterReference, InlineNode},
+    parse_inline,
 };
 use serde_json::json;
 
@@ -27,6 +27,19 @@ fn is_macro(kind: InlineKind<'_>) -> bool {
     )
 }
 
+fn draft() -> Result<Options<'static>, Error> {
+    Ok(Options::builder()
+        .with_compatibility_mode(CompatibilityMode::Draft)
+        .build()?)
+}
+
+/// Reference kinds found at any depth, in content order.
+fn reference_kinds<'a>(nodes: impl Iterator<Item = InlineRef<'a>>) -> Vec<String> {
+    let mut found = Vec::new();
+    collect_reference_names(nodes, &mut found);
+    found
+}
+
 #[test]
 fn character_reference_keeps_identity_in_typed_reads_and_native_json() -> Result<(), Error> {
     for (kind, value) in [
@@ -38,26 +51,30 @@ fn character_reference_keeps_identity_in_typed_reads_and_native_json() -> Result
         (CharacterReferenceKind::Numeric(0x1f600), "&#128512;"),
         (CharacterReferenceKind::Numeric(0xd800), "&#55296;"),
     ] {
-        let reference =
-            CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?;
-        let node = InlineNode::CharacterReference(reference);
-        let InlineKind::CharacterReference(handle) = InlineRef::from(&node).kind() else {
+        let parsed = parse_inline(value, &Options::default())?;
+        let inlines: Vec<_> = parsed.content().inlines().collect();
+        let [node] = inlines.as_slice() else {
+            return Err(format!("one inline for {value}").into());
+        };
+        let InlineKind::CharacterReference(handle) = node.kind() else {
             return Err("wrong inline kind".into());
         };
         assert_eq!(handle.kind(), kind);
+        let native = serde_json::to_value(parsed.content())?;
+        assert_eq!(native.pointer("/0/name"), Some(&json!("charref")));
+        assert_eq!(native.pointer("/0/type"), Some(&json!("string")));
+        assert_eq!(native.pointer("/0/value"), Some(&json!(value)));
         assert_eq!(
-            serde_json::to_value(&node)?,
-            json!({
-                "name": "charref", "type": "string", "value": value,
-                "location": Location::default()
-            })
+            native.pointer("/0/location/1/col"),
+            Some(&json!(value.chars().count()))
         );
     }
     Ok(())
 }
 
 #[test]
-fn character_reference_names_follow_xml_name_syntax() {
+fn character_reference_names_follow_xml_name_syntax() -> Result<(), Error> {
+    let options = draft()?;
     for name in [
         "copy",
         "a",
@@ -68,9 +85,10 @@ fn character_reference_names_follow_xml_name_syntax() {
         "a\u{301}",
         "\u{10000}",
     ] {
-        assert!(
-            CharacterReference::new(CharacterReferenceKind::Named(name), Location::default())
-                .is_some(),
+        let parsed = parse_inline(&format!("pass:r[&{name};]"), &options)?;
+        assert_eq!(
+            reference_kinds(parsed.content().inlines()),
+            [CharacterReferenceKind::Named(name).to_string()],
             "{name}"
         );
     }
@@ -85,41 +103,38 @@ fn character_reference_names_follow_xml_name_syntax() {
         "\u{300}",
         "\u{f0000}",
     ] {
+        let parsed = parse_inline(&format!("pass:r[&{name};]"), &options)?;
+        let expected = format!("&{name};");
         assert!(
-            CharacterReference::new(CharacterReferenceKind::Named(name), Location::default())
-                .is_none(),
+            !reference_kinds(parsed.content().inlines()).contains(&expected),
             "{name:?}"
         );
     }
+    Ok(())
 }
 
 #[cfg(feature = "asg")]
 #[test]
 fn asg_character_references_are_checked_values() -> Result<(), Error> {
-    for (kind, expected) in [
-        (CharacterReferenceKind::Named("copy"), "&copy;"),
-        (CharacterReferenceKind::Named("unknown"), "&unknown;"),
-        (CharacterReferenceKind::Numeric(0x1f600), "&#128512;"),
-    ] {
-        let nodes = [InlineNode::CharacterReference(
-            CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?,
-        )];
-        assert_eq!(
-            acdc_parser::asg::export_inlines(acdc_parser::ast::ContentRef::from(
-                &acdc_parser::edit::Content::new(nodes.to_vec())
-            ))?,
-            json!([{
-                "name": "charref", "type": "string", "value": expected
-            }])
-        );
+    for value in ["&copy;", "&unknown;", "&#128512;"] {
+        let parsed = parse_inline(value, &Options::default())?;
+        let exported = acdc_parser::asg::export_inlines(parsed.content())?;
+        assert_eq!(exported.as_array().map(Vec::len), Some(1), "{value}");
+        assert_eq!(exported.pointer("/0/name"), Some(&json!("charref")));
+        assert_eq!(exported.pointer("/0/type"), Some(&json!("string")));
+        assert_eq!(exported.pointer("/0/value"), Some(&json!(value)));
     }
+    let options = draft()?;
     for value in [0, 1, 0xd800, 0xfffe, 0x0011_0000, u32::MAX] {
-        let nodes = [InlineNode::CharacterReference(
-            CharacterReference::new(CharacterReferenceKind::Numeric(value), Location::default())
-                .ok_or("invalid reference")?,
-        )];
+        let parsed = parse_inline(&format!("pass:r[&#{value};]"), &options)?;
+        let kinds: Vec<_> = parsed.content().inlines().map(InlineRef::kind).collect();
         assert!(
-            matches!(acdc_parser::asg::export_inlines(acdc_parser::ast::ContentRef::from(&acdc_parser::edit::Content::new(nodes.to_vec()))), Err(acdc_parser::asg::Error::Unsupported { path, .. }) if path == "/0")
+            matches!(kinds.as_slice(), [InlineKind::CharacterReference(reference)] if reference.kind() == CharacterReferenceKind::Numeric(value)),
+            "{value}"
+        );
+        assert!(
+            matches!(acdc_parser::asg::export_inlines(parsed.content()), Err(acdc_parser::asg::Error::Unsupported { path, .. }) if path == "/0"),
+            "{value}"
         );
     }
     Ok(())
@@ -161,8 +176,7 @@ fn parsed_character_references_have_authoritative_identity() -> Result<(), Error
 #[test]
 fn parsed_character_reference_escapes_consume_only_one_backslash() -> Result<(), Error> {
     let parsed = acdc_parser::parse_inline(r"\\&copy;", &acdc_parser::Options::default())?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let value = serde_json::to_value(parsed_inlines.as_slice())?;
+    let value = serde_json::to_value(parsed.content())?;
     assert!(
         value.as_array().is_some_and(|nodes| nodes
             .iter()
@@ -221,11 +235,10 @@ fn passthrough_character_references_respect_later_escaping() -> Result<(), Error
             ("pass:c[&copy;]", 0),
         ] {
             let parsed = acdc_parser::parse_inline(source, &options)?;
-            let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-            let count = parsed_inlines
-                .as_slice()
-                .iter()
-                .filter(|node| matches!(node, InlineNode::CharacterReference(_)))
+            let count = parsed
+                .content()
+                .inlines()
+                .filter(|node| matches!(node.kind(), InlineKind::CharacterReference(_)))
                 .count();
             assert_eq!(count, expected, "{source} ({mode:?})");
         }
@@ -397,15 +410,9 @@ fn resolved_reference_names_do_not_become_later_formatting() -> Result<(), Error
         "pass:c,r,m[link:page.html[Before &a__b__c; after]]",
     ] {
         let parsed = acdc_parser::parse_inline(source, &options)?;
-        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
         let mut found = Vec::new();
         collect_reference_names(parsed.content().inlines(), &mut found);
-        assert_eq!(
-            found,
-            ["&a__b__c;"],
-            "{source}: {:?}",
-            parsed_inlines.as_slice()
-        );
+        assert_eq!(found, ["&a__b__c;"], "{source}: {:?}", parsed.content());
     }
     Ok(())
 }

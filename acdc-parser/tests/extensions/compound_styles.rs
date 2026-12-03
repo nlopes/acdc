@@ -5,7 +5,7 @@ use std::sync::{
 
 use acdc_parser::{
     CompatibilityMode, Error, FormatKind, Options, SafeMode, WarningKind,
-    ast::{BlockKind, BlockRef, InlineKind, InlineRef},
+    ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind, InlineRef},
     extensions::{
         BlockBuilder, BlockContext, BlockMacro, BlockStyle, BlockStyleOutput, DocumentEditor,
         MAX_STYLE_NESTING, MacroExecutionContext, MacroInvocation, RawBlockContext, RawBlockInput,
@@ -237,11 +237,10 @@ fn only_requested_bodies_execute_children() -> TestResult {
         BlockStyle::compound("panel", [RawBlockContext::Listing], || {
             |input: RawBlockInput<'_>| {
                 let action = input
-                    .metadata
                     .attributes()
                     .get("action")
-                    .map(ToString::to_string);
-                Ok(match action.as_deref() {
+                    .and_then(AttributeValueRef::as_str);
+                Ok(match action {
                     Some("replace") => {
                         BlockStyleOutput::Block(BlockBuilder::paragraph("Replacement"))
                     }

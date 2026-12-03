@@ -14,7 +14,7 @@ use super::{AttributeValue, Block, BlockMetadata, DocumentAttributes, TableConte
 /// The caption a titled block takes.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub enum Caption<'a> {
+pub(crate) enum Caption<'a> {
     /// A type-specific caption and its document-wide ordinal.
     ///
     /// `kind` names the counter the ordinal came from. `number` is `Some` only for a block that
@@ -118,8 +118,8 @@ impl CaptionKind {
     /// The caption category a `[style]` names on a paragraph, or on a delimiter that carries
     /// no context of its own.
     ///
-    /// Parsed blocks already carry their caption in [`BlockMetadata::caption`]; this is for a
-    /// consumer classifying a block it built itself.
+    /// Parsed blocks already carry their resolved caption; this is for a consumer
+    /// classifying a block the parser left unnumbered, such as one an extension built.
     #[must_use]
     pub fn for_style(style: Option<&str>) -> Option<Self> {
         match style {

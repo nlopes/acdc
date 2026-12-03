@@ -433,6 +433,7 @@ impl SubstitutionSpec {
         })
     }
 
+    #[cfg(any(test, feature = "asg"))]
     pub(crate) fn contains(&self, substitution: &Substitution, defaults: &[Substitution]) -> bool {
         match self {
             Self::Source(entries) => entries

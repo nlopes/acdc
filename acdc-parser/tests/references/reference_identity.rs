@@ -1,71 +1,49 @@
-use acdc_parser::{
-    CompatibilityMode, Location, Options,
-    ast::{ReferenceTargetRef, TocEntryRef},
-    edit::{Content, ReferenceTarget, TocEntry},
-    parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, parse, parse_file};
 
 type Error = Box<dyn std::error::Error>;
 
 #[test]
-fn canonical_target_is_independent_of_lookup_keys_and_retains_source_lifetime() -> Result<(), Error>
-{
-    let target = String::from("canonical");
-    let reference = ReferenceTarget::new(&target, Location::default());
-    let map = std::collections::HashMap::from([("alias", reference.clone())]);
-    let read = acdc_parser::ast::ReferencesRef::from(&map);
-    let alias = read.get("alias").ok_or("alias")?;
-    assert_eq!(alias.target(), "canonical");
-    assert_eq!(alias.target().as_ptr(), target.as_ptr());
-    assert!(!read.contains("canonical"));
-    assert_eq!(
-        ReferenceTargetRef::from(&reference).target().as_ptr(),
-        target.as_ptr()
-    );
-    Ok(())
-}
-
-#[test]
-fn reference_titles_have_one_presence_boundary() {
-    let mut reference = ReferenceTarget::new("target", Location::default());
-    for prepared in [None, Some(Content::default())] {
-        let present = prepared.is_some();
-        reference.set_title(prepared.clone());
-        assert_eq!(
-            ReferenceTargetRef::from(&reference).title().is_some(),
-            present
-        );
-        if let Some(content) = ReferenceTargetRef::from(&reference).title() {
-            assert!(content.is_empty());
-        }
-        assert_eq!(reference.take_title(), prepared);
-        assert!(ReferenceTargetRef::from(&reference).title().is_none());
-    }
-}
-
-#[test]
 fn toc_matching_requires_target_present_title_and_heading_end() -> Result<(), Error> {
-    let parsed = parse("== Heading\n", &Options::default())?;
-    let entry = parsed.document().toc_entries().next().ok_or("entry")?;
-    let parsed_reference = parsed
-        .document()
-        .references()
-        .get(entry.id())
-        .ok_or("reference")?;
-    assert!(parsed_reference.matches_toc_entry(entry));
-    let mut another = ReferenceTarget::new("another", Location::default());
-    another.set_title(entry.title().map(Content::from));
-    assert!(!ReferenceTargetRef::from(&another).matches_toc_entry(entry));
-    let mut reference = ReferenceTarget::new(entry.id(), Location::default());
-    assert!(!ReferenceTargetRef::from(&reference).matches_toc_entry(entry));
-    // The same target and title still need the heading's end location.
-    reference.set_title(entry.title().map(Content::from));
-    assert!(!ReferenceTargetRef::from(&reference).matches_toc_entry(entry));
-    let mut absent = TocEntry::new("target", Content::default(), 1, Location::default());
-    absent.set_title(None);
-    let mut empty = ReferenceTarget::new("target", Location::default());
-    empty.set_title(Some(Content::default()));
-    assert!(!ReferenceTargetRef::from(&empty).matches_toc_entry(TocEntryRef::from(&absent)));
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let parsed = parse("== Heading\n\n[[para]]Text.\n", &options)?;
+        let entry = parsed.document().toc_entries().next().ok_or("entry")?;
+        let references = parsed.document().references();
+        let heading = references.get(entry.id()).ok_or("heading reference")?;
+        assert!(heading.matches_toc_entry(entry));
+        // Another target never matches, even when it has no title to compare.
+        let another = references.get("para").ok_or("paragraph reference")?;
+        assert!(another.title().is_none());
+        assert!(!another.matches_toc_entry(entry));
+
+        // A duplicate ID keeps the first target, which matches only the heading that
+        // declared it.
+        let parsed = parse("[#dup]\n== Same\n\n[#dup]\n== Same\n", &options)?;
+        let entries: Vec<_> = parsed.document().toc_entries().collect();
+        let [first, repeated] = entries.as_slice() else {
+            return Err("expected two headings".into());
+        };
+        assert_eq!((first.id(), repeated.id()), ("dup", "dup"));
+        let reference = parsed
+            .document()
+            .references()
+            .get("dup")
+            .ok_or("duplicate reference")?;
+        assert_eq!(reference.title(), first.title());
+        assert!(reference.matches_toc_entry(*first));
+        assert!(!reference.matches_toc_entry(*repeated));
+
+        // A target without a title does not match a heading with the same ID.
+        let parsed = parse("[[same]]Paragraph.\n\n[#same]\n== Heading\n", &options)?;
+        let entry = parsed.document().toc_entries().next().ok_or("entry")?;
+        let reference = parsed
+            .document()
+            .references()
+            .get(entry.id())
+            .ok_or("paragraph reference")?;
+        assert!(reference.title().is_none());
+        assert!(!reference.matches_toc_entry(entry));
+    }
     Ok(())
 }
 

@@ -55,9 +55,3 @@ impl<'doc> FormattedRef<'doc> {
             && self.node.role.is_none()
     }
 }
-
-impl<'doc> From<&'doc crate::Formatted<'doc>> for FormattedRef<'doc> {
-    fn from(owner: &'doc crate::Formatted<'doc>) -> Self {
-        Self::new(owner)
-    }
-}

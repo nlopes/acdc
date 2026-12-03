@@ -5,7 +5,7 @@ use std::{
     io::Write,
 };
 
-use acdc_converters_core::{InlineTextTransform, TraversalContext};
+use acdc_converters_core::TraversalContext;
 use acdc_parser::ast::{ContentRef, IndexTermRef, IndexTermRelationshipRef};
 
 use crate::{
@@ -126,9 +126,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         inlines: ContentRef<'_>,
     ) -> Result<IndexTermLabel, Error> {
-        let plain = InlineTextTransform::default()
-            .decode_char_refs(true)
-            .references(self.converter.references.as_ref().into())
+        let plain = crate::document::reference_text_transform(self.converter.references)
             .content_to_string(inlines);
         let mut output = Vec::new();
         {

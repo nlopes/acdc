@@ -27,8 +27,7 @@ fn set_references<'a, K: Into<Cow<'a, str>>>(
 mod footnotes {
     use super::set_footnotes;
     use crate::{
-        Document, Location, asg,
-        edit::{Block, Footnote, FootnoteDefinition, InlineNode, Paragraph, Plain},
+        Block, Document, Footnote, FootnoteDefinition, InlineNode, Location, Paragraph, Plain, asg,
     };
     use serde_json::json;
 
@@ -141,9 +140,8 @@ mod footnotes {
 mod icons {
     use super::set_footnotes;
     use crate::{
-        AttributeValue, Document, Location, Options, asg,
-        edit::{Block, Footnote, FootnoteDefinition, Icon, InlineNode, Paragraph, Source},
-        parse,
+        AttributeValue, Block, Document, Footnote, FootnoteDefinition, Icon, InlineNode, Location,
+        Options, Paragraph, Source, asg, parse,
     };
     use serde_json::Value;
 
@@ -187,12 +185,8 @@ mod icons {
 mod integration {
     use super::{set_footnotes, set_references};
     use crate::{
-        Document, Location, Options, asg,
-        edit::{
-            Anchor, Block, Content, Footnote, FootnoteDefinition, IndexTerm, IndexTermKind,
-            InlineNode, Paragraph, Plain,
-        },
-        parse,
+        Anchor, Block, Content, Document, Footnote, FootnoteDefinition, IndexTerm, IndexTermKind,
+        InlineNode, Location, Options, Paragraph, Plain, asg, parse,
     };
     use serde_json::{Value, json};
 
@@ -325,12 +319,8 @@ mod integration {
 mod reference_graph {
     use super::set_references;
     use crate::{
-        Document, Location, Options, asg,
-        edit::{
-            Anchor, Block, Content, DescriptionList, DescriptionListItem, InlineNode, Plain,
-            ReferenceTarget,
-        },
-        parse,
+        Anchor, Block, Content, DescriptionList, DescriptionListItem, Document, InlineNode,
+        Location, Options, Plain, ReferenceTarget, asg, parse,
     };
     use serde_json::{Value, json};
 
@@ -390,7 +380,7 @@ mod reference_graph {
 
     #[test]
     fn description_item_declarations_keep_separate_registered_labels() -> Result<(), Error> {
-        let mut term = crate::edit::DescriptionListTerm::new(Vec::new(), "::", Location::default());
+        let mut term = crate::DescriptionListTerm::new(Vec::new(), "::", Location::default());
         *term.anchors_mut() = vec![
             Anchor::new("first", Location::default()).with_reftext(Some(text("First"))),
             Anchor::new("second", Location::default()).with_reftext(Some(text("Second"))),

@@ -1,9 +1,8 @@
 use std::{error::Error, hint::black_box};
 
 use acdc_parser::{
-    FormatKind, FormattingForm, Location, Options, ParseResult,
-    ast::{BlockKind, BlockRef, DocumentRef, StructuralRef},
-    edit::{Block, Formatted, InlineNode, Paragraph},
+    Options, ParseResult,
+    ast::{BlockKind, DocumentRef, StructuralRef},
     parse,
 };
 use stats_alloc::{Region, Stats};
@@ -49,6 +48,48 @@ fn direct_field_reads_do_not_allocate() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn typed_content_reads_do_not_allocate() -> Result<(), Box<dyn Error>> {
+    let parsed = parse(".title\ncontent\n", &Options::default())?;
+    let block = parsed.document().blocks().next().ok_or("block")?;
+    let BlockKind::Paragraph(paragraph) = block.kind() else {
+        return Err("paragraph".into());
+    };
+    let content = paragraph.content();
+    let title = block.title().ok_or("title")?;
+    let region = Region::new(ALLOCATOR);
+    for _ in 0..32 {
+        black_box(content.inlines().count());
+        black_box(title.inlines().count());
+        black_box(content.is_empty());
+        black_box(title.is_empty());
+    }
+    let stats = region.change();
+    assert_eq!(stats.allocations, 0);
+    assert_eq!(stats.reallocations, 0);
+    assert_eq!(stats.deallocations, 0);
+    Ok(())
+}
+
+fn native_content_serialization_does_not_clone_the_tree() -> Result<(), Box<dyn Error>> {
+    let parsed = parse(&"λ *literal* ".repeat(500), &Options::default())?;
+    let block = parsed.document().blocks().next().ok_or("block")?;
+    let BlockKind::Paragraph(paragraph) = block.kind() else {
+        return Err("paragraph".into());
+    };
+    let read = paragraph.content();
+    assert!(read.inlines().count() >= 1_000);
+    let region = Region::new(ALLOCATOR);
+    let result = serde_json::to_writer(std::io::sink(), &read);
+    let stats = region.change();
+    result?;
+    assert_eq!(stats.allocations, 0);
+    assert_eq!(
+        Some(&serde_json::to_value(read)?),
+        serde_json::to_value(parsed.document())?.pointer("/blocks/0/inlines")
+    );
+    Ok(())
+}
+
 fn flat_document(width: usize) -> Result<ParseResult, acdc_parser::Error> {
     parse(&"Text.\n\n".repeat(width), &Options::default())
 }
@@ -76,49 +117,27 @@ fn traversal_storage_does_not_grow_with_sibling_count() -> Result<(), Box<dyn Er
     Ok(())
 }
 
-fn deep_inline_walk_and_skipping_do_not_recurse() -> Result<(), Box<dyn Error>> {
-    let result = std::thread::Builder::new()
-        .stack_size(128 * 1024)
-        .spawn(|| {
-            let mut content = Vec::new();
-            for _ in 0..4096 {
-                content = vec![InlineNode::Formatted(Formatted::new(
-                    FormatKind::Bold,
-                    FormattingForm::Constrained,
-                    content,
-                    Location::default(),
-                ))];
-            }
-            let block = Block::Paragraph(Paragraph::new(content, Location::default()));
-            let root = BlockRef::from(&block);
-            let region = Region::new(ALLOCATOR);
-            let mut skipped = root.content_occurrences();
-            assert!(skipped.next().is_some());
-            skipped.skip_descendants();
-            assert!(skipped.next().is_none());
-            drop(skipped);
-            let skipped_stats = region.change();
-            let region = Region::new(ALLOCATOR);
-            let count = root.content_occurrences().count();
-            let full_stats = region.change();
-            assert_eq!(count, 4097);
-            assert!(full_stats.bytes_allocated > skipped_stats.bytes_allocated);
-            if let Block::Paragraph(mut paragraph) = block {
-                let mut pending: Vec<_> = std::mem::take(paragraph.content_mut()).into_inlines();
-                while let Some(inline) = pending.pop() {
-                    if let InlineNode::Formatted(mut span) = inline {
-                        pending.extend(std::mem::take(span.content_mut()).into_inlines());
-                    }
-                }
-            }
-        })?
-        .join();
-    assert!(result.is_ok());
+fn skipping_nested_inline_fields_avoids_walk_storage() -> Result<(), Box<dyn Error>> {
+    // Distinct delimiters nest; repeating one would close the outer span early.
+    let parsed = parse("**__``##x##``__**", &Options::default())?;
+    let root = parsed.document().blocks().next().ok_or("paragraph")?;
+    let region = Region::new(ALLOCATOR);
+    let mut skipped = root.content_occurrences();
+    assert!(skipped.next().is_some());
+    skipped.skip_descendants();
+    assert!(skipped.next().is_none());
+    drop(skipped);
+    let skipped_stats = region.change();
+    let region = Region::new(ALLOCATOR);
+    let count = root.content_occurrences().count();
+    let full_stats = region.change();
+    assert_eq!(count, 5);
+    assert!(full_stats.bytes_allocated > skipped_stats.bytes_allocated);
     Ok(())
 }
 
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     trials! {
-        tests: [direct_field_reads_do_not_allocate, traversal_storage_does_not_grow_with_sibling_count, deep_inline_walk_and_skipping_do_not_recurse],
+        tests: [direct_field_reads_do_not_allocate, typed_content_reads_do_not_allocate, native_content_serialization_does_not_clone_the_tree, traversal_storage_does_not_grow_with_sibling_count, skipping_nested_inline_fields_avoids_walk_storage],
     }
 }

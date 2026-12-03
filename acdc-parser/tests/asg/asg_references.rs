@@ -2,9 +2,8 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, Location, Options, XrefSignifier, XrefStyle, asg,
-    ast::{BlockKind, BlockRef, ContentRef},
-    edit::{Content, CrossReference, InlineNode, Link, Source},
+    CompatibilityMode, Options, asg,
+    ast::{BlockKind, BlockRef},
     extensions::{
         BlockBuilder, BlockContext, DocumentEditor, Registry, TreeProcessor,
         TreeProcessorRegistration,
@@ -190,6 +189,10 @@ fn mailto_queries_keep_unrelated_headers_and_encode_values() -> Result<(), Error
             "mailto:a@example.org[Mail,Café,雪]",
             "mailto:a@example.org?subject=Caf%C3%A9&body=%E9%9B%AA",
         ),
+        (
+            "mailto:a@example.org[Mail,Subject,\"First\nsecond\rthird\r\nfourth\"]",
+            "mailto:a@example.org?subject=Subject&body=First%0D%0Asecond%0D%0Athird%0D%0Afourth",
+        ),
     ] {
         let parsed = parse_inline(source, &Options::default())?;
         let value = asg::export_inlines(parsed.content())?;
@@ -199,19 +202,6 @@ fn mailto_queries_keep_unrelated_headers_and_encode_values() -> Result<(), Error
             "{source}"
         );
     }
-    let mut mail =
-        acdc_parser::edit::Mailto::new(Source::name("a@example.org"), Location::default());
-    mail.replace_subject("Subject");
-    mail.replace_body("First\nsecond\rthird\r\nfourth");
-    let value = asg::export_inlines(ContentRef::from(&Content::new(vec![InlineNode::Mailto(
-        Box::new(mail),
-    )])))?;
-    assert_eq!(
-        value.pointer("/0/target"),
-        Some(&json!(
-            "mailto:a@example.org?subject=Subject&body=First%0D%0Asecond%0D%0Athird%0D%0Afourth"
-        ))
-    );
     Ok(())
 }
 
@@ -263,30 +253,15 @@ fn unsupported_reference_properties_fail_at_the_property() -> Result<(), Error> 
             "{source}"
         );
     }
-    let mut link = Link::new(Source::name("target"), Location::default());
-    link.set_attribute("custom/~".into(), AttributeValue::Bool(false))?;
+    let parsed = parse(
+        "= Guide\n:section-refsig!:\n\n== Heading\n\nSee <<_heading>>.",
+        &Options::default(),
+    )?;
     assert!(
-        matches!(asg::export_inlines(ContentRef::from(&Content::new(vec![InlineNode::Link(Box::new(link))]))), Err(asg::Error::Unsupported {path, ..})
-        if path == "/0/metadata/attributes/custom~1~0")
-    );
-    let mut xref = CrossReference::new("target", Location::default());
-    xref.set_signifier(XrefSignifier::Omitted);
-    assert!(
-        matches!(asg::export_inlines(ContentRef::from(&Content::new(vec![InlineNode::CrossReference(Box::new(xref))]))), Err(asg::Error::Unsupported {path, ..})
-        if path == "/0/signifier")
+        matches!(asg::export_document(parsed.document()), Err(asg::Error::Unsupported {path, ..})
+        if path == "/blocks/0/blocks/0/inlines/1/signifier")
     );
     Ok(())
-}
-
-#[test]
-fn target_classification_cannot_be_silently_changed() {
-    let mut xref = CrossReference::new("file.adoc", Location::default());
-    xref.set_target_is_local(true);
-    xref.set_xrefstyle(XrefStyle::Default);
-    assert!(
-        matches!(asg::export_inlines(ContentRef::from(&Content::new(vec![InlineNode::CrossReference(Box::new(xref))]))), Err(asg::Error::Unsupported {path, ..})
-        if path == "/0/target_is_local")
-    );
 }
 
 #[test]
@@ -300,18 +275,6 @@ fn customized_signifier_snapshots_are_not_mistaken_for_defaults() -> Result<(), 
         if path == "/blocks/0/blocks/0/inlines/1/signifier")
     );
     Ok(())
-}
-
-#[cfg(unix)]
-#[test]
-fn non_utf8_reference_targets_are_not_lossily_stringified() {
-    use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
-    let source = Source::Path(PathBuf::from(OsString::from_vec(vec![b'x', 0xff])));
-    let link = Link::new(source, Location::default());
-    assert!(
-        matches!(asg::export_inlines(ContentRef::from(&Content::new(vec![InlineNode::Link(Box::new(link))]))),
-        Err(asg::Error::Unsupported {path, ..}) if path == "/0/target")
-    );
 }
 
 #[test]

@@ -68,7 +68,7 @@ pub struct TablePresentation {
 impl TablePresentation {
     /// Resolve local table decoration and the document defaults in effect.
     #[must_use]
-    pub fn from_attributes<'value>(
+    pub(crate) fn from_attributes<'value>(
         metadata: &'value BlockMetadata<'_>,
         lookup: impl FnMut(&str) -> Option<&'value crate::DocumentAttributeValue<'value>>,
     ) -> Self {
@@ -242,7 +242,7 @@ pub enum ColumnStyle {
 /// Column format specification for table formatting
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct ColumnFormat {
+pub(crate) struct ColumnFormat {
     #[serde(default, skip_serializing_if = "is_default_halign")]
     pub(crate) halign: HorizontalAlignment,
     #[serde(default, skip_serializing_if = "is_default_valign")]
@@ -253,23 +253,24 @@ pub struct ColumnFormat {
     pub(crate) style: ColumnStyle,
 }
 
+#[cfg(all(test, feature = "asg"))]
 impl ColumnFormat {
     /// Create a new column format with default values.
     #[must_use]
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
     /// Set the column width.
     #[must_use]
-    pub fn with_width(mut self, width: ColumnWidth) -> Self {
+    pub(crate) fn with_width(mut self, width: ColumnWidth) -> Self {
         self.width = width;
         self
     }
 
     /// Set the column style.
     #[must_use]
-    pub fn with_style(mut self, style: ColumnStyle) -> Self {
+    pub(crate) fn with_style(mut self, style: ColumnStyle) -> Self {
         self.style = style;
         self
     }
@@ -347,6 +348,7 @@ impl<'a> TableContent<'a> {
         self
     }
 
+    #[cfg(test)]
     pub(super) fn refresh_presentation(&mut self, metadata: &BlockMetadata<'_>) {
         if let Some(presentation) = &mut self.presentation {
             presentation.value = presentation.defaults.with_local_attributes(metadata);
@@ -373,23 +375,30 @@ impl<'a> TableContent<'a> {
 /// ```
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct TableRow<'a> {
+pub(crate) struct TableRow<'a> {
     /// The cells in this row (one per table column).
     pub(crate) columns: Vec<TableCell<'a>>,
 }
 
+#[cfg(test)]
 impl<'a> TableRow<'a> {
     /// Create a new table row with the given cells.
     #[must_use]
-    pub fn new(cells: Vec<TableCell<'a>>) -> Self {
+    pub(crate) fn new(cells: Vec<TableCell<'a>>) -> Self {
         Self { columns: cells }
+    }
+
+    /// Edit cells in place. Span placeholders and neighboring positions are not
+    /// recalculated.
+    pub(crate) fn cells_mut(&mut self) -> &mut Vec<TableCell<'a>> {
+        &mut self.columns
     }
 }
 
 /// A cell within a table row.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct TableCell<'a> {
+pub(crate) struct TableCell<'a> {
     // Native occurrences own bodies; this marker preserves the catalog boundary.
     #[serde(
         rename = "footnote_scope",
@@ -473,47 +482,36 @@ impl<'a> TableCell<'a> {
     }
 }
 
-impl<'a> TableRow<'a> {
-    /// Edit cells in place. Span placeholders and neighboring positions are not
-    /// recalculated.
-    pub fn cells_mut(&mut self) -> &mut Vec<TableCell<'a>> {
-        &mut self.columns
-    }
-}
-
+#[cfg(test)]
 impl<'a> TableCell<'a> {
     /// Replace this cell's prepared footnote catalog without registering occurrences.
     /// `Some`, including an empty catalog, makes the cell an independent owner.
     /// `None` uses the containing owner. Style changes do not change this boundary.
-    #[cfg(test)]
     pub(crate) fn set_footnotes(&mut self, definitions: Option<Vec<FootnoteDefinition<'a>>>) {
         self.footnotes = definitions;
     }
 
     /// Construct an unspanned cell from prepared blocks, without a nested scope snapshot.
-    #[cfg(all(test, feature = "asg"))]
+    #[cfg(feature = "asg")]
     #[must_use]
     pub(crate) fn new(content: Vec<Block<'a>>) -> Self {
         Self::with_format(content, 1, 1, None, None, None)
     }
 
     /// Edit child blocks in place. The cell's initial assignments are not replayed.
-    pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
+    pub(crate) fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
         &mut self.content
     }
 
     /// Replace the retained column span without rebuilding the table grid.
-    pub fn set_colspan(&mut self, colspan: usize) {
+    #[cfg(feature = "asg")]
+    pub(crate) fn set_colspan(&mut self, colspan: usize) {
         self.colspan = colspan;
     }
 
     /// Replace the retained row span without rebuilding the table grid.
-    pub fn set_rowspan(&mut self, rowspan: usize) {
+    #[cfg(feature = "asg")]
+    pub(crate) fn set_rowspan(&mut self, rowspan: usize) {
         self.rowspan = rowspan;
-    }
-
-    /// Replace the retained style without reinterpreting already prepared content.
-    pub fn set_style(&mut self, style: Option<ColumnStyle>) {
-        self.style = style;
     }
 }

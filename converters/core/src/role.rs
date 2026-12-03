@@ -30,40 +30,46 @@ pub fn role_text(roles: TokensRef<'_>) -> Option<Cow<'_, str>> {
 
 #[cfg(test)]
 mod tests {
-    use acdc_parser::{FormatKind, FormattingForm, Location, ast::FormattedRef, edit::Formatted};
+    use acdc_parser::{Options, ast::BlockKind, parse};
 
     use super::*;
 
-    fn role_of(role: Option<&str>) -> Option<String> {
-        let mut span = Formatted::new(
-            FormatKind::Bold,
-            FormattingForm::Constrained,
-            Vec::new(),
-            Location::default(),
-        );
-        if let Some(role) = role {
-            span.replace_role(role);
-        }
-        role_text(FormattedRef::from(&span).roles()).map(Cow::into_owned)
+    type Error = Box<dyn std::error::Error>;
+
+    /// The role text of a paragraph with the given attribute list.
+    fn role_of(attributes: &str) -> Result<Option<String>, Error> {
+        let source = format!("{attributes}\nParagraph.\n");
+        let parsed = parse(&source, &Options::default())?;
+        let block = parsed
+            .document()
+            .blocks()
+            .next()
+            .ok_or("missing paragraph")?;
+        let BlockKind::Paragraph(paragraph) = block.kind() else {
+            return Err(format!("expected a paragraph: {source}").into());
+        };
+        Ok(role_text(paragraph.roles()).map(Cow::into_owned))
     }
 
     #[test]
-    fn absent_and_empty_roles_stay_distinct() {
-        assert_eq!(role_of(None), None);
-        assert_eq!(role_of(Some("")), Some(String::new()));
-        assert_eq!(role_of(Some(" \t")), Some(String::new()));
+    fn absent_and_empty_roles_stay_distinct() -> Result<(), Error> {
+        assert_eq!(role_of("")?, None);
+        assert_eq!(role_of("[role=\"\"]")?, Some(String::new()));
+        assert_eq!(role_of("[role=\" \t\"]")?, Some(String::new()));
+        Ok(())
     }
 
     #[test]
-    fn separator_runs_become_single_spaces() {
-        assert_eq!(role_of(Some("one")).as_deref(), Some("one"));
+    fn separator_runs_become_single_spaces() -> Result<(), Error> {
+        assert_eq!(role_of("[.one]")?.as_deref(), Some("one"));
         assert_eq!(
-            role_of(Some(" one  two\tthree ")).as_deref(),
+            role_of("[role=\" one  two\tthree \"]")?.as_deref(),
             Some("one two three")
         );
         assert_eq!(
-            role_of(Some("one\u{a0}two three")).as_deref(),
+            role_of("[role=\"one\u{a0}two three\"]")?.as_deref(),
             Some("one\u{a0}two three")
         );
+        Ok(())
     }
 }

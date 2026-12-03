@@ -1,5 +1,5 @@
 use crate::{
-    AttributeValue, Autolink, Link, Mailto,
+    AttributeValue,
     ast::{AttributesRef, ContentRef, ElementIdRef, LocationRef, SourceRef, TokensRef},
 };
 
@@ -83,9 +83,9 @@ impl<'doc> InlineRef<'doc> {
     }
 }
 
-/// Reads for a hyperlink view; a trailing `From` also reads `&$owner` as `$read`.
+/// Reads for a hyperlink view.
 macro_rules! hyperlink_reads {
-    ($owner:ident, $read:ident, $attributes:ident $(, $from:ident)?) => {
+    ($owner:ident, $read:ident, $attributes:ident) => {
         impl<'doc> $read<'doc> {
             /// Destination before converter resolution and mail query encoding.
             #[must_use]
@@ -139,14 +139,6 @@ macro_rules! hyperlink_reads {
             }
         }
 
-        $(
-            impl<'doc> $from<&'doc $owner<'doc>> for $read<'doc> {
-                fn from(owner: &'doc $owner<'doc>) -> Self {
-                    Self::new(owner)
-                }
-            }
-        )?
-
         impl<'doc> From<$read<'doc>> for HyperlinkRef<'doc> {
             fn from(link: $read<'doc>) -> Self {
                 Self::$owner(link)
@@ -155,9 +147,9 @@ macro_rules! hyperlink_reads {
     };
 }
 
-hyperlink_reads!(Link, LinkRef, link, From);
+hyperlink_reads!(Link, LinkRef, link);
 hyperlink_reads!(UrlMacro, UrlMacroRef, url);
-hyperlink_reads!(Mailto, MailtoRef, mailto, From);
+hyperlink_reads!(Mailto, MailtoRef, mailto);
 
 impl LinkRef<'_> {
     /// Whether automatic display text omits the URI scheme.
@@ -207,12 +199,6 @@ impl<'doc> AutolinkRef<'doc> {
     #[must_use]
     pub fn hides_uri_scheme(self) -> bool {
         self.node.hides_uri_scheme()
-    }
-}
-
-impl<'doc> From<&'doc Autolink<'doc>> for AutolinkRef<'doc> {
-    fn from(owner: &'doc Autolink<'doc>) -> Self {
-        Self::new(owner)
     }
 }
 

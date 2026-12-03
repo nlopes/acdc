@@ -31,7 +31,7 @@ pub enum ListItemCheckedStatus {
 /// with their full wrapper divs.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct ListItem<'a> {
+pub(crate) struct ListItem<'a> {
     pub(crate) level: ListLevel,
     pub(crate) marker: Cow<'a, str>,
     pub(crate) checked: Option<ListItemCheckedStatus>,
@@ -45,7 +45,7 @@ pub struct ListItem<'a> {
 /// A `DescriptionList` represents a description list in a document.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct DescriptionList<'a> {
+pub(crate) struct DescriptionList<'a> {
     pub(crate) title: TitleSlot<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) items: Vec<DescriptionListItem<'a>>,
@@ -65,7 +65,7 @@ pub struct DescriptionList<'a> {
 /// ```
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct DescriptionListItem<'a> {
+pub(crate) struct DescriptionListItem<'a> {
     pub(crate) terms: Vec<DescriptionListTerm<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) definition: Option<DescriptionListDefinition<'a>>,
@@ -75,7 +75,7 @@ pub struct DescriptionListItem<'a> {
 /// One authored term, with its own anchors, delimiter, and source location.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct DescriptionListTerm<'a> {
+pub(crate) struct DescriptionListTerm<'a> {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) anchors: Vec<Anchor<'a>>,
     pub(crate) content: Content<'a>,
@@ -90,7 +90,7 @@ pub struct DescriptionListTerm<'a> {
 /// An absent principal differs from authored text that expands to empty.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct DescriptionListDefinition<'a> {
+pub(crate) struct DescriptionListDefinition<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) principal: Option<Content<'a>>,
     pub(crate) blocks: Vec<Block<'a>>,
@@ -100,16 +100,9 @@ pub struct DescriptionListDefinition<'a> {
 /// A `UnorderedList` represents an unordered list in a document.
 ///
 /// Edit items in place with [`Self::items_mut`].
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::edit::UnorderedList;
-/// fn edit(list: &mut UnorderedList<'_>) {
-///     list.items.clear();
-/// }
-/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct UnorderedList<'a> {
+pub(crate) struct UnorderedList<'a> {
     pub(crate) title: TitleSlot<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) items: Vec<ListItem<'a>>,
@@ -120,7 +113,7 @@ pub struct UnorderedList<'a> {
 /// An `OrderedList` represents an ordered list in a document.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct OrderedList<'a> {
+pub(crate) struct OrderedList<'a> {
     pub(crate) title: TitleSlot<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) items: Vec<ListItem<'a>>,
@@ -133,7 +126,7 @@ pub struct OrderedList<'a> {
 /// Callout lists are used to annotate code blocks with numbered references.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct CalloutList<'a> {
+pub(crate) struct CalloutList<'a> {
     pub(crate) title: TitleSlot<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) items: Vec<CalloutListItem<'a>>,
@@ -153,7 +146,7 @@ pub struct CalloutList<'a> {
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct CalloutListItem<'a> {
+pub(crate) struct CalloutListItem<'a> {
     /// The callout reference (explicit or auto-numbered), numbered by item position.
     pub(crate) callout: CalloutMarker,
     /// Principal text - inline content that appears after the callout marker.
@@ -164,25 +157,13 @@ pub struct CalloutListItem<'a> {
     pub(crate) location: Location,
 }
 
-macro_rules! list_items_mut {
-    ($($owner:ident [$item:ident]),+ $(,)?) => {
-        $(
-            impl<'a> $owner<'a> {
-                /// Edit items in place. Items are not renumbered and registrations
-                /// are not rebuilt.
-                pub fn items_mut(&mut self) -> &mut Vec<$item<'a>> {
-                    &mut self.items
-                }
-            }
-        )+
-    };
-}
-
-list_items_mut! {
-    UnorderedList [ListItem],
-    OrderedList [ListItem],
-    CalloutList [CalloutListItem],
-    DescriptionList [DescriptionListItem],
+#[cfg(test)]
+impl<'a> DescriptionList<'a> {
+    /// Edit items in place. Items are not renumbered and registrations are not
+    /// rebuilt.
+    pub(crate) fn items_mut(&mut self) -> &mut Vec<DescriptionListItem<'a>> {
+        &mut self.items
+    }
 }
 
 #[cfg(all(test, feature = "asg"))]
@@ -238,22 +219,6 @@ impl<'a> CalloutList<'a> {
     }
 }
 
-impl<'a> ListItem<'a> {
-    /// Edit attached blocks in place. Blocks are not renested and
-    /// registrations are not rebuilt.
-    pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
-        &mut self.blocks
-    }
-}
-
-impl<'a> CalloutListItem<'a> {
-    /// Edit attached blocks in place. Blocks are not renested and
-    /// registrations are not rebuilt.
-    pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
-        &mut self.blocks
-    }
-}
-
 #[cfg(all(test, feature = "asg"))]
 impl<'a> ListItem<'a> {
     /// Construct a list item without deriving nesting or checklist state from its marker.
@@ -301,10 +266,10 @@ impl<'a> CalloutListItem<'a> {
     }
 }
 
+#[cfg(test)]
 impl<'a> DescriptionListItem<'a> {
     /// Construct a group without a definition, reparsing terms, or rebuilding
     /// registrations. Add the shared definition with [`Self::with_definition`].
-    #[cfg(test)]
     #[must_use]
     pub(crate) fn new(terms: Vec<DescriptionListTerm<'a>>, location: Location) -> Self {
         Self {
@@ -315,7 +280,7 @@ impl<'a> DescriptionListItem<'a> {
     }
 
     /// Set the shared definition.
-    #[cfg(all(test, feature = "asg"))]
+    #[cfg(feature = "asg")]
     #[must_use]
     pub(crate) fn with_definition(mut self, definition: DescriptionListDefinition<'a>) -> Self {
         self.definition = Some(definition);
@@ -323,13 +288,13 @@ impl<'a> DescriptionListItem<'a> {
     }
 
     /// Replace the shared definition; `None` leaves it absent.
-    pub fn set_definition(&mut self, definition: Option<DescriptionListDefinition<'a>>) {
+    pub(crate) fn set_definition(&mut self, definition: Option<DescriptionListDefinition<'a>>) {
         self.definition = definition;
     }
 
     /// Remove the shared definition without copying its content.
     #[must_use]
-    pub fn take_definition(&mut self) -> Option<DescriptionListDefinition<'a>> {
+    pub(crate) fn take_definition(&mut self) -> Option<DescriptionListDefinition<'a>> {
         self.definition.take()
     }
 }
@@ -348,7 +313,8 @@ impl<'a> DescriptionListDefinition<'a> {
 
     /// Edit attached blocks in place. Blocks are not renested and registrations
     /// are not rebuilt.
-    pub fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
+    #[cfg(test)]
+    pub(crate) fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
         &mut self.blocks
     }
 }

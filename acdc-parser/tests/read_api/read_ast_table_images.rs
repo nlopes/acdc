@@ -1,14 +1,13 @@
 use std::path::Path;
 
 use acdc_parser::{
-    ColumnStyle, ColumnWidth, CompatibilityMode, FormatKind, HorizontalAlignment, Location,
-    Options, SafeMode, TableFrame, TableGrid, TableStripes, VerticalAlignment,
+    ColumnStyle, ColumnWidth, CompatibilityMode, FormatKind, HorizontalAlignment, Options,
+    SafeMode, TableFrame, TableGrid, TableStripes, VerticalAlignment,
     ast::{
         AttributeValueRef, BlockKind, BlockRef, ColumnFormatRef, ContentRef, ElementIdRef,
         FormattedRef, ImageRef, InlineImageRef, InlineKind, InlineRef, SourceKind, SourceRef,
         TableCellRef, TableRef, TableRowRef,
     },
-    edit::{Block, ColumnFormat, Source, SourceUrl, Table, TableRow},
     parse, parse_file,
 };
 
@@ -248,33 +247,24 @@ fn local_declarations_remain_separate_from_source_order_presentation() -> Result
 }
 
 #[test]
-fn constructed_tables_preserve_presence_and_exact_scalar_values() -> Result<(), Error> {
-    let owner = Block::DelimitedTable(
-        Table::new(Vec::new(), Location::default())
-            .with_header(Some(TableRow::new(Vec::new())))
-            .with_columns(vec![
-                ColumnFormat::new().with_width(ColumnWidth::Percentage(75)),
-            ]),
-    );
-    let BlockKind::DelimitedTable(table) = BlockRef::from(&owner).kind() else {
-        return Err("constructed table".into());
+fn header_only_tables_preserve_presence_and_exact_scalar_values() -> Result<(), Error> {
+    let parsed = parse(
+        "[cols=\"75%\",options=header]\n|===\n|Head\n|===",
+        &Options::default(),
+    )?;
+    let Some(BlockKind::DelimitedTable(table)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("header-only table".into());
     };
     assert!(table.title().is_none());
-    assert_eq!(
-        table
-            .header()
-            .ok_or("missing empty header")?
-            .cells()
-            .count(),
-        0
-    );
+    assert_eq!(table.header().ok_or("missing header")?.cells().count(), 1);
     assert!(table.footer().is_none());
     assert_eq!(table.rows().count(), 0);
     assert_eq!(
         table.columns().next().ok_or("missing column")?.width(),
         ColumnWidth::Percentage(75)
     );
-    assert!(table.presentation().is_none());
     assert!(table.declared_frame().is_none());
 
     let parsed = parse(
@@ -298,27 +288,32 @@ fn constructed_tables_preserve_presence_and_exact_scalar_values() -> Result<(), 
 
 #[test]
 fn source_reads_preserve_url_spelling_and_target_kind() -> Result<(), Error> {
-    let spelling = "HTTPS://Example.COM:443/a%2fb?x=%2F";
-    let url = Source::Url(SourceUrl::new(spelling)?);
-    assert_eq!(SourceRef::from(&url).kind(), SourceKind::Url(spelling));
-    assert_eq!(SourceRef::from(&url).to_string(), spelling);
-    let name = Source::name("video-name");
-    assert_eq!(
-        SourceRef::from(&name).kind(),
-        SourceKind::Name("video-name")
-    );
-    let path = Source::Path("../image.png".into());
-    assert_eq!(
-        SourceRef::from(&path).kind(),
-        SourceKind::Path(Path::new("../image.png"))
-    );
-    #[cfg(unix)]
-    {
-        use std::{ffi::OsString, os::unix::ffi::OsStringExt};
-        let path = std::path::PathBuf::from(OsString::from_vec(vec![b'a', 0xff]));
-        let source = Source::Path(path.clone());
-        assert_eq!(SourceRef::from(&source).kind(), SourceKind::Path(&path));
-    }
+    let spelling = "https://Example.COM:443/a%2fb?x=%2F";
+    let parsed = parse(
+        &format!("image::{spelling}[]\n\nvideo::video-name[youtube]\n\nimage::../image.png[]\n"),
+        &Options::default(),
+    )?;
+    let sources = parsed
+        .document()
+        .blocks()
+        .map(|block| {
+            let kind = block.kind();
+            if let BlockKind::Image(image) = kind {
+                Ok(image.source())
+            } else if let BlockKind::Video(video) = kind {
+                Ok(video.source())
+            } else {
+                Err(format!("expected media: {kind:?}"))
+            }
+        })
+        .collect::<Result<Vec<SourceRef<'_>>, _>>()?;
+    let [url, name, path] = sources.as_slice() else {
+        return Err("three sources".into());
+    };
+    assert_eq!(url.kind(), SourceKind::Url(spelling));
+    assert_eq!(url.to_string(), spelling);
+    assert_eq!(name.kind(), SourceKind::Name("video-name"));
+    assert_eq!(path.kind(), SourceKind::Path(Path::new("../image.png")));
     Ok(())
 }
 

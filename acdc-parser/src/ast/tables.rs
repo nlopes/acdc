@@ -120,7 +120,7 @@ impl<'doc> TableRef<'doc> {
         self.table.columns.iter().map(ColumnFormatRef::from)
     }
 
-    /// Decoration resolved at this table's source position; absent on unresolved constructed tables.
+    /// Decoration resolved at this table's source position. Parsed tables always resolve one.
     #[must_use]
     pub fn presentation(self) -> Option<TablePresentation> {
         self.table.presentation()
@@ -172,7 +172,6 @@ pub struct TableCellRef<'doc> {
 
 impl<'doc> TableCellRef<'doc> {
     /// Whether this cell owns a footnote catalog, including an empty catalog.
-    /// Prepared style edits do not change this boundary.
     #[must_use]
     pub fn owns_footnotes(self) -> bool {
         self.cell.footnotes.is_some()
@@ -308,12 +307,5 @@ impl TablePresentation {
             |name| attributes.and_then(|attributes| attributes.get(name)),
             lookup,
         )
-    }
-}
-
-impl<'doc> From<TableRowRef<'doc>> for TableRow<'doc> {
-    /// Copy this row and its cells without copying sibling rows.
-    fn from(row: TableRowRef<'doc>) -> Self {
-        row.row.clone()
     }
 }

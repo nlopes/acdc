@@ -1,8 +1,8 @@
 use serde_json::json;
 
 use crate::{
-    AttributeValue, Document, Location, SubstitutionSpec, asg,
-    edit::{Anchor, Block, BlockMetadata, Caption, Content, Paragraph},
+    Anchor, AttributeValue, Block, BlockMetadata, Caption, Content, Document, Location, Paragraph,
+    SubstitutionSpec, asg,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;

@@ -1,7 +1,6 @@
 use acdc_parser::{
     Options, XrefCaptionLabel, XrefStyle,
-    ast::{BlockKind, BlockRef, InlineKind, InlineRef, ReferenceTargetRef},
-    edit::{CrossReference, InlineNode},
+    ast::{BlockKind, BlockRef, CrossReferenceRef, InlineKind, InlineRef, ReferenceTargetRef},
     parse, parse_inline,
 };
 
@@ -20,7 +19,6 @@ fn cross_reference_syntax_classifies_punctuation_before_catalog_lookup() -> Resu
         ("xref:guide.adoc#topic:one[]", "guide.adoc#topic:one", false),
     ] {
         let parsed = parse_inline(source, &Options::default())?;
-        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
         let [InlineKind::CrossReference(xref)] = &*parsed
             .content()
             .inlines()
@@ -29,7 +27,7 @@ fn cross_reference_syntax_classifies_punctuation_before_catalog_lookup() -> Resu
         else {
             return Err(format!(
                 "expected cross-reference for {source}: {:?}",
-                parsed_inlines.as_slice()
+                parsed.content()
             )
             .into());
         };
@@ -145,57 +143,21 @@ fn unused_block_metadata_does_not_register_references_or_footnotes() -> Result<(
     Ok(())
 }
 
-#[test]
-fn cross_reference_model_equality_ignores_parser_state() -> Result<(), Error> {
-    let parsed = parse_inline("<<id>>", &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [InlineNode::CrossReference(actual)] = parsed_inlines.as_slice() else {
-        return Err(format!(
-            "expected one cross-reference, got {:?}",
-            parsed_inlines.as_slice()
-        )
-        .into());
+/// The one cross-reference parsed from `<<id>>`.
+fn only_xref(content: acdc_parser::ast::ContentRef<'_>) -> Result<CrossReferenceRef<'_>, Error> {
+    let [InlineKind::CrossReference(xref)] =
+        &*content.inlines().map(InlineRef::kind).collect::<Vec<_>>()
+    else {
+        return Err(format!("expected one cross-reference, got {content:?}").into());
     };
-    let expected = CrossReference::new(
-        "id",
-        acdc_parser::Location::from(
-            acdc_parser::ast::CrossReferenceRef::from(actual.as_ref()).location(),
-        ),
-    );
-
-    assert_eq!(actual.as_ref(), &expected);
-    let mut differing_destination = expected.clone();
-    differing_destination.set_target_is_local(false);
-    assert_ne!(actual.as_ref(), &differing_destination);
-    let mut differing_style = expected.clone();
-    differing_style.set_xrefstyle(XrefStyle::Full);
-    assert_ne!(actual.as_ref(), &differing_style);
-    let mut differing_label = expected;
-    differing_label.set_caption_label(XrefCaptionLabel::NumberOnly);
-    assert_ne!(actual.as_ref(), &differing_label);
-    Ok(())
+    Ok(*xref)
 }
 
 #[test]
 fn cross_reference_model_debug_ignores_parser_state() -> Result<(), Error> {
     let parsed = parse_inline("<<id>>", &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [InlineNode::CrossReference(actual)] = parsed_inlines.as_slice() else {
-        return Err(format!(
-            "expected one cross-reference, got {:?}",
-            parsed_inlines.as_slice()
-        )
-        .into());
-    };
-    let expected = CrossReference::new(
-        "id",
-        acdc_parser::Location::from(
-            acdc_parser::ast::CrossReferenceRef::from(actual.as_ref()).location(),
-        ),
-    );
-    let actual_debug = format!("{actual:?}");
+    let actual_debug = format!("{:?}", only_xref(parsed.content())?);
 
-    assert_eq!(actual_debug, format!("{expected:?}"));
     for field in ["target", "text", "location", "xrefstyle", "caption_label"] {
         assert!(actual_debug.contains(field));
     }
@@ -208,24 +170,17 @@ fn cross_reference_model_debug_ignores_parser_state() -> Result<(), Error> {
 #[test]
 fn cross_reference_model_serialization_ignores_parser_state() -> Result<(), Error> {
     let parsed = parse_inline("<<id>>", &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [InlineNode::CrossReference(actual)] = parsed_inlines.as_slice() else {
-        return Err(format!(
-            "expected one cross-reference, got {:?}",
-            parsed_inlines.as_slice()
-        )
-        .into());
-    };
-    let expected = CrossReference::new(
-        "id",
-        acdc_parser::Location::from(
-            acdc_parser::ast::CrossReferenceRef::from(actual.as_ref()).location(),
-        ),
-    );
+    only_xref(parsed.content())?;
 
     assert_eq!(
-        serde_json::to_value(actual)?,
-        serde_json::to_value(expected)?
+        serde_json::to_value(parsed.content())?,
+        serde_json::json!([{
+            "name": "xref",
+            "type": "inline",
+            "target": "id",
+            "target_is_local": true,
+            "location": [{"line": 1, "col": 1}, {"line": 1, "col": 6}],
+        }])
     );
     Ok(())
 }

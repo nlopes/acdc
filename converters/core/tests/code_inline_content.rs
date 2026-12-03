@@ -3,85 +3,44 @@
 use std::error::Error;
 
 use acdc_converters_core::{InlineTextTransform, code::code_inline_content};
-use acdc_parser::{
-    CompatibilityMode, Options,
-    ast::InlineRef,
-    edit::{IndexTermKind, InlineNode},
-    parse_inline,
-};
+use acdc_parser::{CompatibilityMode, Options, ast::InlineRef, parse_inline};
 
-fn code_inline_children<'source>(node: &InlineNode<'source>) -> Option<Vec<InlineNode<'source>>> {
-    Some(match node.clone() {
-        InlineNode::Formatted(mut span) => std::mem::take(span.content_mut()).into_inlines(),
-        InlineNode::IndexTerm(mut term) if term.is_visible() => {
-            if let IndexTermKind::Flow(content) =
-                term.replace_kind(IndexTermKind::Flow(Vec::new().into()))
-            {
-                content.into_inlines()
-            } else {
-                return None;
-            }
-        }
-        InlineNode::Plain(_)
-        | InlineNode::Symbol(_)
-        | InlineNode::CharacterReference(_)
-        | InlineNode::Raw(_)
-        | InlineNode::Verbatim(_)
-        | InlineNode::StandaloneCurvedApostrophe(_)
-        | InlineNode::LineBreak(_)
-        | InlineNode::Anchor(_)
-        | InlineNode::Autolink(_)
-        | InlineNode::Button(_)
-        | InlineNode::CrossReference(_)
-        | InlineNode::Footnote(_)
-        | InlineNode::Icon(_)
-        | InlineNode::Image(_)
-        | InlineNode::IndexTerm(_)
-        | InlineNode::KeyboardShortcut(_)
-        | InlineNode::Link(_)
-        | InlineNode::Mailto(_)
-        | InlineNode::MenuPath(_)
-        | InlineNode::Passthrough(_)
-        | InlineNode::Stem(_)
-        | InlineNode::UrlMacro(_)
-        | InlineNode::Callout(_)
-        | _ => return None,
-    })
+/// Whether `child` lies inside `parent`'s source span.
+fn within(child: InlineRef<'_>, parent: InlineRef<'_>) -> bool {
+    let (child, parent) = (child.location(), parent.location());
+    parent.absolute_start() <= child.absolute_start()
+        && child.absolute_end() <= parent.absolute_end()
 }
 
 #[test]
 fn typed_code_content_preserves_selection_and_locations() -> Result<(), Box<dyn Error>> {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        for (input, expected) in [
-            ("*bold _nested_*", "bold nested"),
-            ("_italic_", "italic"),
-            ("`mono`", "mono"),
-            ("#marked#", "marked"),
-            ("~sub~", "sub"),
-            ("^sup^", "sup"),
-            ("\"`double`\"", "double"),
-            ("'`single`'", "single"),
-            ("indexterm2:[visible]", "visible"),
+        for (input, expected, children) in [
+            ("*bold _nested_*", "bold nested", 2),
+            ("_italic_", "italic", 1),
+            ("`mono`", "mono", 1),
+            ("#marked#", "marked", 1),
+            ("~sub~", "sub", 1),
+            ("^sup^", "sup", 1),
+            ("\"`double`\"", "double", 1),
+            ("'`single`'", "single", 1),
+            ("indexterm2:[visible]", "visible", 1),
         ] {
             let parsed = parse_inline(input, &options)?;
-            let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-            let [node] = parsed_inlines.as_slice() else {
+            let mut nodes = parsed.content().inlines();
+            let (Some(node), None) = (nodes.next(), nodes.next()) else {
                 return Err(format!("expected one node: {input}").into());
             };
-            let content = code_inline_content(node.into()).ok_or("missing typed content")?;
-            let original = code_inline_children(node).ok_or("missing owner content")?;
+            let content = code_inline_content(node).ok_or("missing typed content")?;
             let mut text = String::new();
             InlineTextTransform::default().write_inlines(&mut text, content.inlines())?;
             assert_eq!(text, expected, "{mode:?} {input}");
-            assert_eq!(content.inlines().count(), original.len());
-            for (child, original) in content.inlines().zip(&original) {
-                assert_eq!(child.location(), InlineRef::from(original).location());
-                assert_eq!(
-                    std::mem::discriminant(&child.kind()),
-                    std::mem::discriminant(&InlineRef::from(original).kind())
-                );
-            }
+            assert_eq!(content.inlines().count(), children, "{mode:?} {input}");
+            assert!(
+                content.inlines().all(|child| within(child, node)),
+                "{mode:?} {input}"
+            );
         }
         for input in [
             "plain",
@@ -100,14 +59,9 @@ fn typed_code_content_preserves_selection_and_locations() -> Result<(), Box<dyn 
             "pass:[raw]",
         ] {
             let parsed = parse_inline(input, &options)?;
-            let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-            assert!(!parsed_inlines.as_slice().is_empty(), "{mode:?} {input}");
-            for node in parsed_inlines.as_slice() {
-                assert!(
-                    code_inline_content(node.into()).is_none(),
-                    "{mode:?} {input}"
-                );
-                assert!(code_inline_children(node).is_none(), "{mode:?} {input}");
+            assert!(!parsed.content().is_empty(), "{mode:?} {input}");
+            for node in parsed.content().inlines() {
+                assert!(code_inline_content(node).is_none(), "{mode:?} {input}");
             }
         }
     }
@@ -116,26 +70,18 @@ fn typed_code_content_preserves_selection_and_locations() -> Result<(), Box<dyn 
 
 #[test]
 fn typed_code_content_keeps_present_empty_formatting() -> Result<(), Box<dyn Error>> {
-    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
-        let parsed = parse_inline(
-            "[.keep]*bold*",
-            &Options::builder().with_compatibility_mode(mode).build()?,
-        )?;
-        let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-        let [InlineNode::Formatted(span)] = parsed_inlines.as_slice() else {
-            return Err("expected bold text".into());
-        };
-        let mut span = span.clone();
-        std::mem::take(span.content_mut());
-        let node = InlineNode::Formatted(span);
-        let retained = node.clone();
-        let content = code_inline_content((&node).into()).ok_or("empty content is present")?;
-        assert_eq!(content.inlines().count(), 0);
-        assert_eq!(
-            code_inline_children(&node).map(|nodes| nodes.len()),
-            Some(0)
-        );
-        assert_eq!(node, retained);
-    }
+    // Asciidoctor mode keeps a formatting span whose text resolves to nothing.
+    let parsed = parse_inline(
+        "[.keep]*{empty}*",
+        &Options::builder()
+            .with_compatibility_mode(CompatibilityMode::Asciidoctor)
+            .build()?,
+    )?;
+    let mut nodes = parsed.content().inlines();
+    let (Some(node), None) = (nodes.next(), nodes.next()) else {
+        return Err("expected bold text".into());
+    };
+    let content = code_inline_content(node).ok_or("empty content is present")?;
+    assert_eq!(content.inlines().count(), 0);
     Ok(())
 }

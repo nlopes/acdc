@@ -44,14 +44,14 @@ fn decorated_passthroughs_preserve_raw_and_protected_meaning_by_mode() -> Result
     Ok(())
 }
 
-fn raw_nodes(parsed: &acdc_parser::ParseResult) -> Vec<acdc_parser::ast::RawRef<'_>> {
+fn raw_inlines(parsed: &acdc_parser::ParseResult) -> Vec<acdc_parser::ast::InlineRef<'_>> {
     fn visit<'doc>(
         content: acdc_parser::ast::ContentRef<'doc>,
-        result: &mut Vec<acdc_parser::ast::RawRef<'doc>>,
+        result: &mut Vec<acdc_parser::ast::InlineRef<'doc>>,
     ) {
         for node in content.inlines() {
-            if let acdc_parser::ast::InlineKind::Raw(raw) = node.kind() {
-                result.push(raw);
+            if matches!(node.kind(), acdc_parser::ast::InlineKind::Raw(_)) {
+                result.push(node);
             }
             for field in node.content_fields() {
                 visit(field.content(), result);
@@ -65,6 +65,19 @@ fn raw_nodes(parsed: &acdc_parser::ParseResult) -> Vec<acdc_parser::ast::RawRef<
         }
     }
     result
+}
+
+fn raw_nodes(parsed: &acdc_parser::ParseResult) -> Vec<acdc_parser::ast::RawRef<'_>> {
+    raw_inlines(parsed)
+        .into_iter()
+        .filter_map(|node| {
+            if let acdc_parser::ast::InlineKind::Raw(raw) = node.kind() {
+                Some(raw)
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 #[rstest::rstest]
@@ -139,10 +152,12 @@ fn passthrough_ids_map_to_the_authored_token_once(#[case] spelling: &str) -> Res
             .ok_or("end character")?
             .len_utf8();
         assert_eq!(source.get(start..end + end_width), Some(spelling));
-        let owned = acdc_parser::edit::InlineNode::Raw(acdc_parser::edit::Raw::from(*raw));
-        let node = acdc_parser::ast::InlineRef::from(&owned);
+        let inlines = raw_inlines(&parsed);
+        let [inline] = inlines.as_slice() else {
+            return Err("one raw inline".into());
+        };
         assert_eq!(
-            node.id().map(acdc_parser::ast::ElementIdRef::as_str),
+            inline.id().map(acdc_parser::ast::ElementIdRef::as_str),
             Some(id.as_str())
         );
         assert_eq!(
@@ -164,19 +179,14 @@ fn asg_reports_passthrough_identity_instead_of_dropping_it() -> Result<(), Error
     ] {
         for (prefix, field) in [("[#target]", "id"), ("[.red]", "roles")] {
             let source = format!("Before {prefix}++literal++.");
-            let parsed = parse(&source, &Options::default())?;
-            let raw = raw_nodes(&parsed).into_iter().next().ok_or("raw")?;
-            let node = acdc_parser::edit::InlineNode::Raw(acdc_parser::edit::Raw::from(raw));
-            let error = acdc_parser::asg::export_inlines_with_profile(
-                acdc_parser::ast::ContentRef::from(&acdc_parser::edit::Content::new(vec![node])),
-                profile,
-            )
-            .err()
-            .ok_or("metadata must not disappear")?;
+            let parsed = acdc_parser::parse_inline(&source, &Options::default())?;
+            let error = acdc_parser::asg::export_inlines_with_profile(parsed.content(), profile)
+                .err()
+                .ok_or("metadata must not disappear")?;
             let acdc_parser::asg::Error::Unsupported { path, .. } = error else {
                 return Err("unsupported metadata".into());
             };
-            assert_eq!(path, format!("/0/metadata/{field}"));
+            assert_eq!(path, format!("/1/metadata/{field}"));
         }
     }
     Ok(())

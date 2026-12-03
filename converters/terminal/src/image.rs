@@ -132,33 +132,24 @@ fn dimension(image: ImageRef<'_>, name: &str) -> Option<u32> {
 
 #[cfg(all(test, feature = "images"))]
 mod tests {
-    use std::borrow::Cow;
-
-    use acdc_parser::{
-        AttributeValue, ElementAttributes, Location,
-        edit::{BlockMetadata, Image, Source},
-    };
+    use acdc_parser::{Options, ast::BlockKind, parse};
 
     use super::*;
 
-    fn image(
-        attributes: &[(&'static str, &'static str)],
-    ) -> Result<Image<'static>, Box<dyn std::error::Error>> {
-        let mut values = ElementAttributes::default();
-        for (name, value) in attributes {
-            values.set(
-                Cow::Borrowed(*name),
-                AttributeValue::String(Cow::Borrowed(*value)),
-            );
-        }
-        Ok(Image::new(Source::name("image.png"), Location::default())
-            .with_metadata(BlockMetadata::new().with_attributes(values)?)?)
-    }
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
 
     #[test]
-    fn dimensions_are_positive_integers() -> Result<(), Box<dyn std::error::Error>> {
-        let image = image(&[("width", "20"), ("height", "50%"), ("align", "right")])?;
-        let image = (&image).into();
+    fn dimensions_are_positive_integers() -> TestResult {
+        let source = "image::image.png[width=20,height=50%,align=right]";
+        let parsed = parse(source, &Options::default())?;
+        let block = parsed
+            .document()
+            .blocks()
+            .next()
+            .ok_or("missing image block")?;
+        let BlockKind::Image(image) = block.kind() else {
+            return Err(format!("expected an image block in {source:?}").into());
+        };
 
         assert_eq!(dimension(image, "width"), Some(20));
         assert_eq!(dimension(image, "height"), None);

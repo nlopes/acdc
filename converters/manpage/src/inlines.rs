@@ -2,19 +2,19 @@
 //!
 //! Handles bold, italic, monospace, links, and other inline formatting.
 
-use std::{borrow::Cow, io::Write, rc::Rc};
+use std::{borrow::Cow, io::Write};
 
 use acdc_converters_core::{
     TraversalContext, decode_numeric_char_refs,
     link::{link_fallback, mailto_fallback, mailto_target},
     substitutions::{Replacements, TextBoundaries, apply_passthrough_replacements_iter},
-    xref::{XrefDisplay, local_reference_id, resolve_local_reference, with_caption_prefix},
+    xref::{CaptionPrefix, XrefDisplay, local_reference_id, resolve_local_reference},
 };
 use acdc_parser::{
     FormatKind, Substitution, SymbolKind,
     ast::{
         AttributeValueRef, AutolinkRef, ContentRef, CrossReferenceRef, IconRef, InlineKind,
-        InlineRef, LinkRef, MailtoRef, RawRef, ReferenceTargetRef, TokensRef, UrlMacroRef,
+        InlineRef, LinkRef, MailtoRef, RawRef, TextPartRef, TokensRef, UrlMacroRef,
     },
 };
 
@@ -359,7 +359,8 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         })
     }
 
-    fn render_plain_text(&mut self, text: &str) -> Result<(), Error> {
+    /// Render `text`, a plain inline's current text.
+    pub(crate) fn render_plain_text(&mut self, text: &str) -> Result<(), Error> {
         let content = if self.strip_next_leading_space {
             self.strip_next_leading_space = false;
             text.trim_start_matches(|character: char| character.is_ascii_whitespace())
@@ -377,13 +378,18 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         Ok(())
     }
 
-    fn render_raw_inline(&mut self, text: RawRef<'_>) -> Result<(), Error> {
-        self.render_with_role(text.roles(), RoleDefault::Plain, false, |visitor| {
+    /// Render `text`, a raw inline's current text, with the inline's roles.
+    pub(crate) fn render_raw_inline(
+        &mut self,
+        raw: RawRef<'_>,
+        text: TextPartRef<'_>,
+    ) -> Result<(), Error> {
+        self.render_with_role(raw.roles(), RoleDefault::Plain, false, |visitor| {
             visitor.render_raw_content(text)
         })
     }
 
-    fn render_raw_content(&mut self, text: RawRef<'_>) -> Result<(), Error> {
+    fn render_raw_content(&mut self, text: TextPartRef<'_>) -> Result<(), Error> {
         let mut replaced = apply_passthrough_replacements_iter(
             text.text(),
             text.substitutions(),
@@ -478,7 +484,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
                 }
             }
 
-            InlineKind::Raw(text) => self.render_raw_inline(text)?,
+            InlineKind::Raw(text) => self.render_raw_inline(text, text.text_part())?,
 
             InlineKind::Verbatim(text) => {
                 let content = apply_text_case(Cow::Borrowed(text.text()), self.text_case);
@@ -678,17 +684,15 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
             return self.write_content(traversal, xref.text());
         }
 
-        // Clone the handles so the borrowed reference text and the resolution
-        // guard both outlive the `&mut self` render calls.
-        let references = Rc::clone(&self.converter.references);
+        // Copy the catalog and clone the guard so the borrowed reference text
+        // and the resolution guard both outlive the `&mut self` render calls.
+        let references = self.converter.references;
         let guard = self.converter.xref_guard.clone();
         let target = local_reference_id(xref);
         // Manpages print reference text without a link. Asciidoctor uses a
         // matching local label even when the syntax selects another document.
         match resolve_local_reference(
-            references
-                .get(target.as_ref())
-                .map(ReferenceTargetRef::from),
+            references.and_then(|references| references.get(target.as_ref())),
             xref,
             &guard,
         ) {
@@ -725,10 +729,10 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
                 Ok(())
             }
             XrefDisplay::ShortCustomCaption(prefix, _scope) => {
-                with_caption_prefix(prefix, |prefix| self.write_content(traversal, prefix))
+                self.write_caption_prefix(traversal, CaptionPrefix::new(prefix))
             }
             XrefDisplay::FullCustomCaption(prefix, inlines, _scope) => {
-                with_caption_prefix(prefix, |prefix| self.write_content(traversal, prefix))?;
+                self.write_caption_prefix(traversal, CaptionPrefix::new(prefix))?;
                 write!(
                     self.writer_mut(),
                     "{}",

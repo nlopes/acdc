@@ -5891,7 +5891,7 @@
       "handling": "Known line/column endpoints and include chains are preserved. Unknown optional locations are omitted; partial or invalid locations fail. Byte offsets and remap history have no ASG field.",
       "tests": [
         {
-          "file": "tests/asg/asg.rs",
+          "file": "src/asg/tests/caller_inlines.rs",
           "name": "asg_preserves_endpoint_include_chains_and_unicode_columns"
         },
         {
@@ -5971,7 +5971,7 @@
           "name": "asg_preserves_literal_text_raw_text_and_resolved_typography"
         },
         {
-          "file": "tests/asg/asg.rs",
+          "file": "src/asg/tests/caller_inlines.rs",
           "name": "asg_does_not_run_pending_passthrough_operations"
         },
         {
@@ -6092,7 +6092,7 @@
           "name": "unsupported_reference_properties_fail_at_the_property"
         },
         {
-          "file": "tests/asg/asg_references.rs",
+          "file": "src/asg/tests/caller_references.rs",
           "name": "target_classification_cannot_be_silently_changed"
         }
       ]
@@ -6249,11 +6249,7 @@
           "name": "labels_hierarchy_relationships_and_controls_keep_their_own_fields"
         },
         {
-          "file": "tests/asg/asg_index_terms.rs",
-          "name": "prepared_display_edits_keep_catalog_labels_without_reparsing"
-        },
-        {
-          "file": "tests/asg/asg_index_terms.rs",
+          "file": "src/asg/tests/caller_inlines.rs",
           "name": "absent_and_empty_hierarchy_and_relationship_targets_remain_distinct"
         },
         {
@@ -6403,6 +6399,7 @@
           "tests": [
             "asg/asg_inline_metadata.rs::source_metadata_survives_checked_export_without_changing_native_values",
             "asg/asg_inline_metadata.rs::empty_span_roles_preserve_generic_highlights_without_inventing_controls",
+            "src/asg/tests/caller_inlines.rs::blank_span_roles_preserve_generic_highlights",
             "src/asg/tests/caller_inlines.rs::empty_span_ids_keep_their_presence",
             "asg/asg_inline_metadata.rs::nested_unsupported_values_still_report_their_own_path",
             "asg/asg_inline_metadata.rs::inline_metadata_schema_rejects_block_only_and_unknown_fields",
@@ -6650,8 +6647,7 @@
           "handling": "Strict export rejects index terms. The named profile retains visible/hidden labels, absent/empty hierarchy, typed relationships and common inline controls. A distinct catalog label/location snapshot remains separate from display labels; equal captures are implicit. Captured controls are history, not a second indexing value. Export never registers or reparses labels; pending substitution plans reject.",
           "tests": [
             "asg/asg_index_terms.rs::labels_hierarchy_relationships_and_controls_keep_their_own_fields",
-            "asg/asg_index_terms.rs::prepared_display_edits_keep_catalog_labels_without_reparsing",
-            "asg/asg_index_terms.rs::absent_and_empty_hierarchy_and_relationship_targets_remain_distinct",
+            "src/asg/tests/caller_inlines.rs::absent_and_empty_hierarchy_and_relationship_targets_remain_distinct",
             "asg/asg_index_terms.rs::selected_titles_and_cells_keep_index_owners_and_footnote_registration",
             "asg/asg_index_terms.rs::icon_label_children_keep_the_nested_owner_path",
             "asg/asg_index_terms.rs::index_schema_closes_labels_snapshots_and_relationship_variants"

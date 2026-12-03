@@ -1,8 +1,5 @@
 use acdc_parser::{
-    AdmonitionForm, AdmonitionVariant, CompatibilityMode, Location, Options, SafeMode,
-    ast::{BlockKind, BlockRef},
-    edit::{Admonition, Block},
-    parse, parse_file,
+    AdmonitionForm, CompatibilityMode, Options, SafeMode, ast::BlockKind, parse, parse_file,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -46,7 +43,7 @@ fn native_admonitions_retain_real_source_forms(
 }
 
 #[rstest::rstest]
-fn admonition_reads_and_prepared_copies_preserve_source_form(
+fn admonition_reads_preserve_source_form(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     for (source, expected) in [
@@ -75,29 +72,6 @@ fn admonition_reads_and_prepared_copies_preserve_source_form(
                 AdmonitionForm::Paragraph | AdmonitionForm::Indented
             )
         );
-        let copied = Block::from(block);
-        assert!(matches!(copied, Block::Admonition(_)));
-        assert_eq!(
-            Some(&serde_json::to_value(&copied)?),
-            serde_json::to_value(parsed.document())?.pointer("/blocks/0")
-        );
     }
-    Ok(())
-}
-
-#[test]
-fn constructed_admonitions_do_not_invent_source_delimiters() -> Result<(), Error> {
-    let owner = Block::Admonition(Admonition::new(
-        AdmonitionVariant::Note,
-        Vec::new(),
-        Location::default(),
-    ));
-    let BlockKind::Admonition(admonition) = BlockRef::from(&owner).kind() else {
-        return Err("constructed admonition".into());
-    };
-    assert_eq!(admonition.form(), AdmonitionForm::Unspecified);
-    let value = serde_json::to_value(&owner)?;
-    assert!(value.get("form").is_none());
-    assert!(value.get("delimiter").is_none());
     Ok(())
 }

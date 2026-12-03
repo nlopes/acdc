@@ -1,10 +1,6 @@
 use acdc_parser::{
-    CalloutMarkerKind, CompatibilityMode, FormatKind, Location, Options, SafeMode,
-    ast::{
-        AnchorRef, BlockKind, CalloutMarkerRef, ContentRef, DocumentRef, FootnoteRef, InlineKind,
-        LocationRef,
-    },
-    edit::Anchor,
+    CalloutMarkerKind, CompatibilityMode, FormatKind, Options, SafeMode,
+    ast::{AnchorRef, BlockKind, ContentRef, DocumentRef, FootnoteRef, InlineKind, LocationRef},
     parse, parse_file, parse_inline,
 };
 
@@ -159,23 +155,25 @@ fn bibliography_reads_separate_citation_from_display_content(
 
 #[test]
 fn ordinary_anchor_reads_preserve_absent_and_empty_labels() -> Result<(), Error> {
-    let owner = Anchor::new("entry", Location::default());
-    let read = AnchorRef::from(&owner);
-    assert!(read.reftext().is_none());
-    assert!(!read.is_bibliography());
-    assert!(read.bibliography_label().is_none());
-    let source = "é [[inline,Label]] here.";
+    let source = "é [[entry]] [[inline,Label]] here.";
     let parsed = parse(source, &Options::default())?;
-    let anchor = paragraph(parsed.document())?
+    let anchors = paragraph(parsed.document())?
         .inlines()
-        .find_map(|inline| {
+        .filter_map(|inline| {
             if let InlineKind::Anchor(anchor) = inline.kind() {
                 Some(anchor)
             } else {
                 None
             }
         })
-        .ok_or("inline anchor")?;
+        .collect::<Vec<AnchorRef<'_>>>();
+    let [read, anchor] = anchors.as_slice() else {
+        return Err("inline anchors".into());
+    };
+    assert_eq!(read.id(), "entry");
+    assert!(read.reftext().is_none());
+    assert!(!read.is_bibliography());
+    assert!(read.bibliography_label().is_none());
     assert_eq!(anchor.id(), "inline");
     assert_eq!(text(anchor.reftext().ok_or("label")?)?, "Label");
     assert!(!anchor.is_bibliography());
@@ -246,8 +244,6 @@ fn callout_leaves_keep_local_numbers_and_marker_locations() -> Result<(), Error>
             (CalloutMarkerKind::Auto, 1, Some("<.>"))
         ]
     );
-    let owner = acdc_parser::edit::CalloutMarker::explicit(9, Location::default());
-    assert_eq!(CalloutMarkerRef::from(&owner).number(), 9);
     assert_eq!(serde_json::to_value(parsed.document())?, before);
     Ok(())
 }

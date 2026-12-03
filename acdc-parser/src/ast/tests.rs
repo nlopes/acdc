@@ -21,6 +21,7 @@ mod section_edits;
 mod source_storage;
 mod table_edits;
 mod table_storage;
+mod text_part_prefixes;
 mod video;
 
 #[cfg(feature = "asg")]
@@ -50,5 +51,8 @@ mod section_asg_storage;
 mod asg_anchor_provenance;
 mod caption_read_back;
 mod cell_footnote_repair;
+mod deep_content_occurrences;
+mod index_catalog_occurrences;
 mod index_collection;
 mod reference_repair;
+mod traversal_depth;

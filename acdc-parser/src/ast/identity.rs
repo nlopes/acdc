@@ -18,8 +18,7 @@ impl<'doc> BlockRef<'doc> {
     /// The primary ID, including a parser-assigned section or discrete heading ID.
     ///
     /// Blocks with metadata select the dedicated ID or last retained anchor.
-    /// Reads do not generate an ID for a caller-built section or discrete
-    /// heading without an assigned one.
+    /// Reads never generate an ID themselves.
     ///
     /// ```
     /// use acdc_parser::{Options, parse, ast::IdOrigin};

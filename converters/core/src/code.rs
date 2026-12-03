@@ -1,6 +1,4 @@
 use acdc_parser::ast::{AttributeValueRef, AttributesRef};
-#[cfg(test)]
-use acdc_parser::{AttributeValue, edit::BlockMetadata};
 
 /// Shared syntax highlighting resources and source limits.
 #[cfg(feature = "highlighting")]
@@ -22,25 +20,6 @@ pub struct SourceLineOptions {
 }
 
 impl SourceLineOptions {
-    /// Resolve line numbers and highlighted lines from source block metadata.
-    ///
-    /// `highlight` values use visible line numbers when numbering is enabled
-    /// with a custom `start`; otherwise they use physical one-based lines.
-    #[must_use]
-    #[cfg(test)]
-    fn resolve(metadata: &BlockMetadata<'_>, source: &str) -> Self {
-        Self::resolve_values(
-            metadata.style() == Some("source"),
-            metadata.attributes().contains_key("linenums")
-                || (&metadata.options)
-                    .into_iter()
-                    .any(|option| *option == "linenums"),
-            string_attribute(metadata, "start"),
-            string_attribute(metadata, "highlight"),
-            source,
-        )
-    }
-
     /// Resolve source-line decoration from element attributes.
     ///
     /// `highlight` values use visible line numbers when numbering starts at a
@@ -90,14 +69,6 @@ impl SourceLineOptions {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.line_number_start.is_none() && self.highlighted_lines.is_empty()
-    }
-}
-
-#[cfg(test)]
-fn string_attribute<'a>(metadata: &'a BlockMetadata<'_>, name: &str) -> Option<&'a str> {
-    match metadata.attributes().get(name) {
-        Some(AttributeValue::String(value)) => Some(value),
-        _ => None,
     }
 }
 
@@ -176,26 +147,6 @@ fn update_highlighted_line(lines: &mut [bool], line: usize, exclude: bool) {
     }
 }
 
-/// Detect programming language from block metadata.
-///
-/// Returns the language if:
-/// - The block has `style="source"`
-/// - The metadata contains a `language` attribute
-///
-/// Any language string is returned, not just known ones. This ensures
-/// `[source,text]` and other arbitrary languages get proper `<code>` wrappers.
-#[must_use]
-#[cfg(test)]
-fn detect_language<'a, 'b: 'a>(metadata: &'a BlockMetadata<'b>) -> Option<&'a str> {
-    language_for_style(
-        metadata.style.as_deref().map(AttributeValueRef::Text),
-        metadata
-            .attributes()
-            .get("language")
-            .map(AttributeValueRef::from),
-    )
-}
-
 /// Read the language control on a source block.
 ///
 /// Empty, unknown, and quoted strings remain unchanged. Other styles and
@@ -244,64 +195,6 @@ pub fn default_line_comment(language: Option<&str>) -> Option<&'static str> {
 mod tests {
     mod source_language;
     mod source_line_options;
-
-    use std::borrow::Cow;
-
-    use acdc_parser::{AttributeValue, ElementAttributes, edit::BlockMetadata};
-
-    use super::SourceLineOptions;
-
-    fn metadata(
-        attributes: &[(&'static str, &'static str)],
-    ) -> Result<BlockMetadata<'static>, acdc_parser::edit::ReservedAttribute> {
-        let mut values = ElementAttributes::default();
-        for (name, value) in attributes {
-            values.set(
-                Cow::Borrowed(*name),
-                AttributeValue::String(Cow::Borrowed(*value)),
-            );
-        }
-        BlockMetadata::new()
-            .with_style("source")
-            .with_attributes(values)
-    }
-
-    #[test]
-    fn resolves_numbering_start_and_visible_highlight_numbers()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let metadata = metadata(&[("linenums", ""), ("start", "10"), ("highlight", "10;12")])?;
-
-        assert_eq!(
-            SourceLineOptions::resolve(&metadata, "ten\neleven\ntwelve"),
-            SourceLineOptions {
-                line_number_start: Some(10),
-                highlighted_lines: vec![1, 3],
-            }
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn resolves_ranges_exclusions_and_open_ends() -> Result<(), Box<dyn std::error::Error>> {
-        let metadata = metadata(&[("highlight", "1..,!2,4")])?;
-
-        assert_eq!(
-            SourceLineOptions::resolve(&metadata, "one\ntwo\nthree\nfour").highlighted_lines,
-            [1, 3, 4]
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn resolves_option_line_number_form() {
-        let options = BlockMetadata::new()
-            .with_style("source")
-            .with_options(vec!["linenums"]);
-        assert_eq!(
-            SourceLineOptions::resolve(&options, "source").line_number_start,
-            Some(1)
-        );
-    }
 
     #[test]
     fn source_line_count_ignores_trailing_empty_lines() {

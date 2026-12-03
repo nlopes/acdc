@@ -7,14 +7,14 @@ use acdc_converters_core::{
     Diagnostics, InlineTextTransform, TraversalContext, WarningSource, decode_numeric_char_refs,
     link::{autolink_fallback, link_fallback, mailto_fallback, mailto_target},
     substitutions::{Replacements, TextBoundaries, apply_passthrough_replacements_iter},
-    xref::{XrefDisplay, resolve_reference, with_caption_prefix},
+    xref::{CaptionPrefix, XrefDisplay, resolve_reference},
 };
 use acdc_parser::{
     FormatKind, Substitution,
     ast::{
         AttributeValueRef, ButtonRef, ContentRef, CrossReferenceRef, FormattedRef, IconRef,
         IndexTermRef, IndexTermRelationshipRef, InlineImageRef, InlineKind, InlineRef,
-        KeyboardShortcutRef, LinkRef, RawRef, ReferenceTargetRef,
+        KeyboardShortcutRef, LinkRef, RawRef, TextPartRef,
     },
 };
 
@@ -156,6 +156,24 @@ pub(crate) fn render_content_with_styles_to_owned<'a>(
     converter: &Converter<'a>,
     traversal: &mut TraversalContext<'a>,
 ) -> Result<String, Error> {
+    render_with_styles_to_owned(converter, |visitor| visitor.write_content(traversal, nodes))
+}
+
+/// Render a custom caption prefix to a string, keeping styles.
+fn render_caption_prefix_with_styles_to_owned<'a>(
+    prefix: CaptionPrefix<'_>,
+    converter: &Converter<'a>,
+    traversal: &mut TraversalContext<'a>,
+) -> Result<String, Error> {
+    render_with_styles_to_owned(converter, |visitor| {
+        visitor.write_caption_prefix(traversal, prefix)
+    })
+}
+
+fn render_with_styles_to_owned<'a>(
+    converter: &Converter<'a>,
+    render: impl FnOnce(&mut crate::TerminalVisitor<'a, '_, Vec<u8>>) -> Result<(), Error>,
+) -> Result<String, Error> {
     let source = WarningSource::new("terminal");
     let mut warnings = Vec::new();
     let mut visitor = crate::TerminalVisitor::new(
@@ -164,22 +182,24 @@ pub(crate) fn render_content_with_styles_to_owned<'a>(
         Diagnostics::new(&source, &mut warnings),
     );
     visitor.text_boundaries = TextBoundaries::NONE;
-    visitor.write_content(traversal, nodes)?;
+    render(&mut visitor)?;
     Ok(String::from_utf8(visitor.into_writer())?)
 }
 
-fn write_raw_text<W: Write + ?Sized>(
+/// Write `text`, a raw inline's current text, with the inline's roles.
+pub(crate) fn write_raw_text<W: Write + ?Sized>(
     w: &mut W,
     raw: RawRef<'_>,
+    text: TextPartRef<'_>,
     boundaries: TextBoundaries,
 ) -> Result<(), Error> {
     let replaced = apply_passthrough_replacements_iter(
-        raw.text(),
-        raw.substitutions(),
+        text.text(),
+        text.substitutions(),
         &Replacements::unicode(),
         boundaries,
     );
-    let text = if raw.substitutions().last() == Some(Substitution::SpecialChars) {
+    let text = if text.substitutions().last() == Some(Substitution::SpecialChars) {
         Cow::Borrowed(replaced.as_ref())
     } else {
         decode_numeric_char_refs(&replaced)
@@ -259,7 +279,7 @@ fn render_inline_node_to_writer<'a, W: Write + ?Sized>(
             acdc_converters_core::character_reference_text(reference.kind())
         )?,
         InlineKind::Raw(r) => {
-            write_raw_text(w, r, TextBoundaries::NONE)?;
+            write_raw_text(w, r, r.text_part(), TextBoundaries::NONE)?;
         }
         InlineKind::Verbatim(v) => write!(w, "{}", v.text())?,
         InlineKind::Formatted(span) => {
@@ -307,6 +327,12 @@ fn render_inline_node_to_writer<'a, W: Write + ?Sized>(
 }
 
 impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
+    /// Write `text`, a plain inline's current text.
+    pub(crate) fn write_plain_text(&mut self, text: &str) -> Result<(), Error> {
+        write!(self.writer_mut(), "{text}")?;
+        Ok(())
+    }
+
     /// Internal implementation for visiting inline nodes
     pub(crate) fn render_inline_node(
         &mut self,
@@ -315,9 +341,7 @@ impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         let converter = self.converter;
         match node.kind() {
-            InlineKind::Plain(p) => {
-                write!(self.writer_mut(), "{}", p.text())?;
-            }
+            InlineKind::Plain(p) => self.write_plain_text(p.text())?,
             InlineKind::CharacterReference(reference) => write!(
                 self.writer_mut(),
                 "{}",
@@ -356,7 +380,7 @@ impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
                 // Anchors are invisible in terminal output
             }
             InlineKind::Raw(r) => {
-                write_raw_text(&mut self.writer, r, self.text_boundaries)?;
+                write_raw_text(&mut self.writer, r, r.text_part(), self.text_boundaries)?;
             }
             InlineKind::Verbatim(v) => {
                 let w = self.writer_mut();
@@ -408,8 +432,7 @@ impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
         match resolve_reference(
             converter
                 .references
-                .get(xref.target())
-                .map(ReferenceTargetRef::from),
+                .and_then(|references| references.get(xref.target())),
             xref,
             &converter.xref_guard,
         ) {
@@ -429,14 +452,13 @@ impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
                     Ok(())
                 })
             }
-            XrefDisplay::ShortCustomCaption(prefix, _scope) => {
-                self.write_link_styled(converter, |visitor| {
-                    with_caption_prefix(prefix, |prefix| visitor.write_content(traversal, prefix))
-                })
-            }
+            XrefDisplay::ShortCustomCaption(prefix, _scope) => self
+                .write_link_styled(converter, |visitor| {
+                    visitor.write_caption_prefix(traversal, CaptionPrefix::new(prefix))
+                }),
             XrefDisplay::FullCustomCaption(prefix, inlines, _scope) => {
                 self.write_link_styled(converter, |visitor| {
-                    with_caption_prefix(prefix, |prefix| visitor.write_content(traversal, prefix))?;
+                    visitor.write_caption_prefix(traversal, CaptionPrefix::new(prefix))?;
                     write!(visitor.writer_mut(), ", “")?;
                     visitor.write_content(traversal, inlines)?;
                     write!(visitor.writer_mut(), "”")?;
@@ -913,8 +935,7 @@ fn render_cross_reference_to_writer<'a, W: Write + ?Sized>(
         match resolve_reference(
             converter
                 .references
-                .get(xref.target())
-                .map(ReferenceTargetRef::from),
+                .and_then(|references| references.get(xref.target())),
             xref,
             &converter.xref_guard,
         ) {
@@ -927,14 +948,18 @@ fn render_cross_reference_to_writer<'a, W: Write + ?Sized>(
                 render_inline_nodes_to_owned(inlines.inlines(), converter, traversal)?
             ),
             XrefDisplay::ShortCustomCaption(prefix, _scope) => {
-                with_caption_prefix(prefix, |prefix| {
-                    render_content_with_styles_to_owned(prefix, converter, traversal)
-                })?
+                render_caption_prefix_with_styles_to_owned(
+                    CaptionPrefix::new(prefix),
+                    converter,
+                    traversal,
+                )?
             }
             XrefDisplay::FullCustomCaption(prefix, inlines, _scope) => {
-                let prefix = with_caption_prefix(prefix, |prefix| {
-                    render_content_with_styles_to_owned(prefix, converter, traversal)
-                })?;
+                let prefix = render_caption_prefix_with_styles_to_owned(
+                    CaptionPrefix::new(prefix),
+                    converter,
+                    traversal,
+                )?;
                 format!(
                     "{prefix}, “{}”",
                     render_inline_nodes_to_owned(inlines.inlines(), converter, traversal)?
@@ -978,25 +1003,23 @@ fn unsupported_inline_macro(node: InlineRef<'_>) -> Error {
 
 #[cfg(test)]
 mod tests {
+    use acdc_parser::{Options, ast::BlockKind, parse};
+
     use super::*;
     use crate::{TerminalVisitor, create_test_converter};
 
-    use acdc_parser::{
-        FormattingForm, Location,
-        edit::{
-            Anchor, CrossReference, Formatted, InlineImage, InlineNode, KeyboardShortcut,
-            LineBreak, Link, Paragraph, Plain, Source, StandaloneCurvedApostrophe,
-        },
-    };
+    type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
-    /// Create simple plain text inline node for testing
-    fn create_plain_text(content: &str) -> InlineNode<'_> {
-        InlineNode::Plain(Plain::new(content, Location::default()))
-    }
-
-    /// Helper to render a paragraph with inline nodes and return the output
-    fn render_paragraph(inlines: Vec<InlineNode>) -> Result<String, Error> {
-        let paragraph = Paragraph::new(inlines, Location::default());
+    /// Render the paragraph that `source` parses to and return the output.
+    fn render_paragraph(source: &str) -> TestResult<String> {
+        let parsed = parse(source, &Options::default())?;
+        let mut blocks = parsed.document().blocks();
+        let (Some(block), None) = (blocks.next(), blocks.next()) else {
+            return Err(format!("expected one paragraph in {source:?}").into());
+        };
+        let BlockKind::Paragraph(paragraph) = block.kind() else {
+            return Err(format!("expected one paragraph in {source:?}").into());
+        };
 
         let buffer = Vec::new();
         let converter = create_test_converter();
@@ -1007,15 +1030,15 @@ mod tests {
             acdc_converters_core::Converter::document_attributes(&converter).clone();
         let mut traversal = TraversalContext::new(&attribute_header);
         let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.render_paragraph(&mut traversal, (&paragraph).into())?;
+        visitor.render_paragraph(&mut traversal, paragraph)?;
         let output = visitor.into_writer();
 
         Ok(String::from_utf8_lossy(&output).to_string())
     }
 
     #[test]
-    fn test_plain_text() -> Result<(), Error> {
-        let output = render_paragraph(vec![create_plain_text("Hello, world!")])?;
+    fn test_plain_text() -> TestResult {
+        let output = render_paragraph("Hello, world!")?;
         assert!(
             output.contains("Hello, world!"),
             "Should contain plain text"
@@ -1024,15 +1047,8 @@ mod tests {
     }
 
     #[test]
-    fn test_bold_text() -> Result<(), Error> {
-        let bold = InlineNode::Formatted(Formatted::new(
-            FormatKind::Bold,
-            FormattingForm::Constrained,
-            vec![create_plain_text("bold text")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![bold])?;
+    fn test_bold_text() -> TestResult {
+        let output = render_paragraph("*bold text*")?;
         // Bold text should contain ANSI bold escape codes
         assert!(
             output.contains("bold text"),
@@ -1043,15 +1059,8 @@ mod tests {
     }
 
     #[test]
-    fn test_italic_text() -> Result<(), Error> {
-        let italic = InlineNode::Formatted(Formatted::new(
-            FormatKind::Italic,
-            FormattingForm::Constrained,
-            vec![create_plain_text("italic text")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![italic])?;
+    fn test_italic_text() -> TestResult {
+        let output = render_paragraph("_italic text_")?;
         // Italic text should contain ANSI italic escape codes
         assert!(
             output.contains("italic text"),
@@ -1065,15 +1074,8 @@ mod tests {
     }
 
     #[test]
-    fn test_monospace_text() -> Result<(), Error> {
-        let monospace = InlineNode::Formatted(Formatted::new(
-            FormatKind::Monospace,
-            FormattingForm::Constrained,
-            vec![create_plain_text("monospace text")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![monospace])?;
+    fn test_monospace_text() -> TestResult {
+        let output = render_paragraph("`monospace text`")?;
         assert!(
             output.contains("monospace text"),
             "Should contain monospace text content"
@@ -1087,23 +1089,8 @@ mod tests {
     }
 
     #[test]
-    fn test_mixed_formatting() -> Result<(), Error> {
-        let output = render_paragraph(vec![
-            create_plain_text("Normal "),
-            InlineNode::Formatted(Formatted::new(
-                FormatKind::Bold,
-                FormattingForm::Constrained,
-                vec![create_plain_text("bold")],
-                Location::default(),
-            )),
-            create_plain_text(" and "),
-            InlineNode::Formatted(Formatted::new(
-                FormatKind::Italic,
-                FormattingForm::Constrained,
-                vec![create_plain_text("italic")],
-                Location::default(),
-            )),
-        ])?;
+    fn test_mixed_formatting() -> TestResult {
+        let output = render_paragraph("Normal *bold* and _italic_")?;
 
         assert!(output.contains("Normal"), "Should contain normal text");
         assert!(output.contains("bold"), "Should contain bold text");
@@ -1112,15 +1099,8 @@ mod tests {
     }
 
     #[test]
-    fn test_highlight_text() -> Result<(), Error> {
-        let highlight = InlineNode::Formatted(Formatted::new(
-            FormatKind::Highlight,
-            FormattingForm::Constrained,
-            vec![create_plain_text("highlighted")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![highlight])?;
+    fn test_highlight_text() -> TestResult {
+        let output = render_paragraph("#highlighted#")?;
         assert!(
             output.contains("highlighted"),
             "Should contain highlighted text"
@@ -1131,15 +1111,8 @@ mod tests {
     }
 
     #[test]
-    fn test_superscript_text() -> Result<(), Error> {
-        let superscript = InlineNode::Formatted(Formatted::new(
-            FormatKind::Superscript,
-            FormattingForm::Constrained,
-            vec![create_plain_text("2")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![create_plain_text("x"), superscript])?;
+    fn test_superscript_text() -> TestResult {
+        let output = render_paragraph("x^2^")?;
 
         assert!(output.contains('x'), "Should contain base text");
         assert!(
@@ -1150,15 +1123,8 @@ mod tests {
     }
 
     #[test]
-    fn test_subscript_text() -> Result<(), Error> {
-        let subscript = InlineNode::Formatted(Formatted::new(
-            FormatKind::Subscript,
-            FormattingForm::Constrained,
-            vec![create_plain_text("2")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![create_plain_text("a"), subscript])?;
+    fn test_subscript_text() -> TestResult {
+        let output = render_paragraph("a~2~")?;
 
         assert!(output.contains('a'), "Should contain base text");
         assert!(
@@ -1169,15 +1135,8 @@ mod tests {
     }
 
     #[test]
-    fn test_subscript_fallback_for_letters() -> Result<(), Error> {
-        let subscript = InlineNode::Formatted(Formatted::new(
-            FormatKind::Subscript,
-            FormattingForm::Constrained,
-            vec![create_plain_text("n")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![create_plain_text("a"), subscript])?;
+    fn test_subscript_fallback_for_letters() -> TestResult {
+        let output = render_paragraph("a~n~")?;
         assert!(
             output.contains("\x1b[2m"),
             "Letters should fall back to dim styling, got: {output:?}"
@@ -1190,15 +1149,8 @@ mod tests {
     }
 
     #[test]
-    fn test_superscript_fallback_for_letters() -> Result<(), Error> {
-        let superscript = InlineNode::Formatted(Formatted::new(
-            FormatKind::Superscript,
-            FormattingForm::Constrained,
-            vec![create_plain_text("abc")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![superscript])?;
+    fn test_superscript_fallback_for_letters() -> TestResult {
+        let output = render_paragraph("^abc^")?;
         assert!(
             output.contains("\x1b[2m"),
             "Letters should fall back to dim styling, got: {output:?}"
@@ -1211,15 +1163,8 @@ mod tests {
     }
 
     #[test]
-    fn test_curved_quotation_text() -> Result<(), Error> {
-        let quoted = InlineNode::Formatted(Formatted::new(
-            FormatKind::DoubleQuoted,
-            FormattingForm::Constrained,
-            vec![create_plain_text("quoted text")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![quoted])?;
+    fn test_curved_quotation_text() -> TestResult {
+        let output = render_paragraph("\"`quoted text`\"")?;
         assert!(
             output.contains("\u{201C}"),
             "Should contain opening curly quote"
@@ -1233,15 +1178,8 @@ mod tests {
     }
 
     #[test]
-    fn test_curved_apostrophe_text() -> Result<(), Error> {
-        let apostrophe = InlineNode::Formatted(Formatted::new(
-            FormatKind::SingleQuoted,
-            FormattingForm::Constrained,
-            vec![create_plain_text("text")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![apostrophe])?;
+    fn test_curved_apostrophe_text() -> TestResult {
+        let output = render_paragraph("'`text`'")?;
         assert!(
             output.contains("\u{2018}"),
             "Should contain opening curly apostrophe"
@@ -1254,12 +1192,8 @@ mod tests {
     }
 
     #[test]
-    fn test_standalone_curved_apostrophe() -> Result<(), Error> {
-        let apostrophe = InlineNode::StandaloneCurvedApostrophe(StandaloneCurvedApostrophe::new(
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![apostrophe])?;
+    fn test_standalone_curved_apostrophe() -> TestResult {
+        let output = render_paragraph("`'")?;
         assert!(
             output.contains("\u{2019}"),
             "Should contain curly apostrophe"
@@ -1268,13 +1202,8 @@ mod tests {
     }
 
     #[test]
-    fn test_link_macro() -> Result<(), Error> {
-        let link = InlineNode::Link(Box::new(Link::new(
-            Source::name("https://example.com"),
-            Location::default(),
-        )));
-
-        let output = render_paragraph(vec![link])?;
+    fn test_link_macro() -> TestResult {
+        let output = render_paragraph("link:https://example.com[]")?;
         assert!(
             output.contains("https://example.com"),
             "Should render link URL"
@@ -1283,13 +1212,8 @@ mod tests {
     }
 
     #[test]
-    fn test_image_macro_placeholder() -> Result<(), Error> {
-        let image = InlineNode::Image(Box::new(InlineImage::new(
-            Source::name("logo.png"),
-            Location::default(),
-        )));
-
-        let output = render_paragraph(vec![image])?;
+    fn test_image_macro_placeholder() -> TestResult {
+        let output = render_paragraph("image:logo.png[]")?;
         assert!(
             output.contains("[Image: logo]"),
             "Should render image placeholder"
@@ -1298,21 +1222,8 @@ mod tests {
     }
 
     #[test]
-    fn test_keyboard_macro() -> Result<(), Error> {
-        let kbd = InlineNode::KeyboardShortcut(KeyboardShortcut::new(
-            ["Ctrl", "C"]
-                .into_iter()
-                .map(|content| {
-                    acdc_parser::edit::Content::new(vec![InlineNode::Plain(Plain::new(
-                        content,
-                        Location::default(),
-                    ))])
-                })
-                .collect(),
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![kbd])?;
+    fn test_keyboard_macro() -> TestResult {
+        let output = render_paragraph(":experimental:\n\nkbd:[Ctrl+C]")?;
         assert!(
             output.contains("[Ctrl+C]"),
             "Should render keyboard shortcut"
@@ -1321,13 +1232,8 @@ mod tests {
     }
 
     #[test]
-    fn test_cross_reference_with_text() -> Result<(), Error> {
-        let xref = InlineNode::CrossReference(Box::new(
-            CrossReference::new("section-id", Location::default())
-                .with_text(vec![create_plain_text("See Section 1")]),
-        ));
-
-        let output = render_paragraph(vec![xref])?;
+    fn test_cross_reference_with_text() -> TestResult {
+        let output = render_paragraph("<<section-id,See Section 1>>")?;
         assert!(
             output.contains("See Section 1"),
             "Should render xref custom text"
@@ -1340,13 +1246,8 @@ mod tests {
     }
 
     #[test]
-    fn test_cross_reference_without_text() -> Result<(), Error> {
-        let xref = InlineNode::CrossReference(Box::new(CrossReference::new(
-            "section-id",
-            Location::default(),
-        )));
-
-        let output = render_paragraph(vec![xref])?;
+    fn test_cross_reference_without_text() -> TestResult {
+        let output = render_paragraph("<<section-id>>")?;
         assert!(
             output.contains("[section-id]"),
             "Should render xref with target in brackets"
@@ -1355,12 +1256,8 @@ mod tests {
     }
 
     #[test]
-    fn test_line_break() -> Result<(), Error> {
-        let output = render_paragraph(vec![
-            create_plain_text("First line"),
-            InlineNode::LineBreak(LineBreak::new(Location::default())),
-            create_plain_text("Second line"),
-        ])?;
+    fn test_line_break() -> TestResult {
+        let output = render_paragraph("First line +\nSecond line")?;
 
         // Line break should create a newline
         assert!(output.contains("First line"), "Should contain first line");
@@ -1371,12 +1268,8 @@ mod tests {
     }
 
     #[test]
-    fn test_inline_anchor_invisible() -> Result<(), Error> {
-        let output = render_paragraph(vec![
-            create_plain_text("Before"),
-            InlineNode::Anchor(Anchor::new("anchor-id", Location::default())),
-            create_plain_text("After"),
-        ])?;
+    fn test_inline_anchor_invisible() -> TestResult {
+        let output = render_paragraph("Before[[anchor-id]]After")?;
 
         // Anchor should be invisible
         assert!(
@@ -1392,19 +1285,8 @@ mod tests {
     }
 
     #[test]
-    fn test_highlight_text_with_underline_role() -> Result<(), Error> {
-        let highlight = InlineNode::Formatted({
-            let mut span = Formatted::new(
-                FormatKind::Highlight,
-                FormattingForm::Constrained,
-                vec![create_plain_text("underlined text")],
-                Location::default(),
-            );
-            span.replace_role("underline");
-            span
-        });
-
-        let output = render_paragraph(vec![highlight])?;
+    fn test_highlight_text_with_underline_role() -> TestResult {
+        let output = render_paragraph("[.underline]#underlined text#")?;
         assert!(
             output.contains("underlined text"),
             "Should contain the text"
@@ -1423,38 +1305,21 @@ mod tests {
     }
 
     #[test]
-    fn test_highlight_text_with_combined_styling_roles() -> Result<(), Error> {
-        for (role, code) in [
-            ("red underline", "\x1b[4m"),
-            ("line-through big", "\x1b[9m"),
+    fn test_highlight_text_with_combined_styling_roles() -> TestResult {
+        for (roles, code) in [
+            ("[.red.underline]", "\x1b[4m"),
+            ("[.line-through.big]", "\x1b[9m"),
         ] {
-            let highlight = InlineNode::Formatted({
-                let mut span = Formatted::new(
-                    FormatKind::Highlight,
-                    FormattingForm::Constrained,
-                    vec![create_plain_text("styled text")],
-                    Location::default(),
-                );
-                span.replace_role(role);
-                span
-            });
-            let output = render_paragraph(vec![highlight])?;
-            assert!(output.contains(code), "{role}: {output:?}");
-            assert!(!output.contains("\x1b[48;5;11m"), "{role}: {output:?}");
+            let output = render_paragraph(&format!("{roles}#styled text#"))?;
+            assert!(output.contains(code), "{roles}: {output:?}");
+            assert!(!output.contains("\x1b[48;5;11m"), "{roles}: {output:?}");
         }
         Ok(())
     }
 
     #[test]
-    fn test_superscript_renders_unicode() -> Result<(), Error> {
-        let superscript = InlineNode::Formatted(Formatted::new(
-            FormatKind::Superscript,
-            FormattingForm::Constrained,
-            vec![create_plain_text("2")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![create_plain_text("x"), superscript])?;
+    fn test_superscript_renders_unicode() -> TestResult {
+        let output = render_paragraph("x^2^")?;
         assert!(output.contains('x'), "Should contain base text");
         assert!(
             output.contains('\u{00B2}'),
@@ -1464,15 +1329,8 @@ mod tests {
     }
 
     #[test]
-    fn test_subscript_renders_unicode() -> Result<(), Error> {
-        let subscript = InlineNode::Formatted(Formatted::new(
-            FormatKind::Subscript,
-            FormattingForm::Constrained,
-            vec![create_plain_text("2")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![create_plain_text("H"), subscript])?;
+    fn test_subscript_renders_unicode() -> TestResult {
+        let output = render_paragraph("H~2~")?;
         assert!(output.contains('H'), "Should contain base text");
         assert!(
             output.contains('\u{2082}'),
@@ -1482,16 +1340,9 @@ mod tests {
     }
 
     #[test]
-    fn test_superscript_fallback_for_unsupported_chars() -> Result<(), Error> {
+    fn test_superscript_fallback_for_unsupported_chars() -> TestResult {
         // Characters without Unicode superscript equivalents should fall back
-        let superscript = InlineNode::Formatted(Formatted::new(
-            FormatKind::Superscript,
-            FormattingForm::Constrained,
-            vec![create_plain_text("@")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![superscript])?;
+        let output = render_paragraph("^@^")?;
         assert!(
             output.contains("\x1b[2m"),
             "Should fall back to dim styling for unsupported chars, got: {output:?}"
@@ -1504,15 +1355,8 @@ mod tests {
     }
 
     #[test]
-    fn test_subscript_fallback_for_unsupported_chars() -> Result<(), Error> {
-        let subscript = InlineNode::Formatted(Formatted::new(
-            FormatKind::Subscript,
-            FormattingForm::Constrained,
-            vec![create_plain_text("@")],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![subscript])?;
+    fn test_subscript_fallback_for_unsupported_chars() -> TestResult {
+        let output = render_paragraph("~@~")?;
         assert!(
             output.contains("\x1b[2m"),
             "Should fall back to dim styling for unsupported chars, got: {output:?}"
@@ -1525,21 +1369,9 @@ mod tests {
     }
 
     #[test]
-    fn test_nested_formatting() -> Result<(), Error> {
+    fn test_nested_formatting() -> TestResult {
         // Test bold text containing italic text
-        let nested = InlineNode::Formatted(Formatted::new(
-            FormatKind::Bold,
-            FormattingForm::Constrained,
-            vec![InlineNode::Formatted(Formatted::new(
-                FormatKind::Italic,
-                FormattingForm::Constrained,
-                vec![create_plain_text("bold italic")],
-                Location::default(),
-            ))],
-            Location::default(),
-        ));
-
-        let output = render_paragraph(vec![nested])?;
+        let output = render_paragraph("*_bold italic_*")?;
         assert!(
             output.contains("bold italic"),
             "Should contain nested formatted text"

@@ -57,30 +57,8 @@ impl FormatKind {
 
 /// An inline formatting span: bold, italic, monospace, highlight, subscript,
 /// superscript, or typographic quotes. [`FormatKind`] says which.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{FormatKind, FormattingForm, Location, edit::Formatted};
-/// let mut value = Formatted::new(
-///     FormatKind::Bold,
-///     FormattingForm::Constrained,
-///     Vec::new(),
-///     Location::default(),
-/// );
-/// value.content.clear();
-/// ```
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{FormatKind, FormattingForm, Location, edit::Formatted};
-/// let mut value = Formatted::new(
-///     FormatKind::Highlight,
-///     FormattingForm::Constrained,
-///     Vec::new(),
-///     Location::default(),
-/// );
-/// value.role = Some("");
-/// ```
 #[derive(Clone, Debug, PartialEq)]
-pub struct Formatted<'a> {
+pub(crate) struct Formatted<'a> {
     pub(crate) kind: FormatKind,
     pub(crate) role: Option<Cow<'a, str>>,
     // Span IDs are rare; boxing keeps every inline node smaller.
@@ -93,7 +71,7 @@ pub struct Formatted<'a> {
 impl<'a> Formatted<'a> {
     /// Construct a span from prepared inlines without parsing them.
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         kind: FormatKind,
         form: FormattingForm,
         content: impl Into<Content<'a>>,
@@ -118,13 +96,15 @@ impl<'a> Formatted<'a> {
     }
 
     /// Edit the content in place. Document registrations are not updated.
-    pub fn content_mut(&mut self) -> &mut Content<'a> {
+    #[cfg(test)]
+    pub(crate) fn content_mut(&mut self) -> &mut Content<'a> {
         &mut self.content
     }
 
     /// Set the retained role text, returning the previous value like
     /// [`Option::replace`]. An empty role stays present.
-    pub fn replace_role(&mut self, role: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn replace_role(&mut self, role: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.role.replace(role.into())
     }
 
@@ -133,37 +113,24 @@ impl<'a> Formatted<'a> {
     pub(crate) fn set_id(&mut self, id: Option<ElementId<'a>>) {
         self.id = id.map(Box::new);
     }
-
-    /// Replace the span's source location, retaining separate child and ID locations.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
-    }
 }
 
 /// A `StandaloneCurvedApostrophe` represents a standalone curved apostrophe character.
 #[derive(Clone, Debug, PartialEq)]
-pub struct StandaloneCurvedApostrophe {
+pub(crate) struct StandaloneCurvedApostrophe {
     pub(crate) location: Location,
-}
-
-impl StandaloneCurvedApostrophe {
-    /// Construct a standalone typographic apostrophe.
-    #[must_use]
-    pub fn new(location: Location) -> Self {
-        Self { location }
-    }
 }
 
 /// A `LineBreak` represents a line break (inline).
 #[derive(Clone, Debug, PartialEq)]
-pub struct LineBreak {
+pub(crate) struct LineBreak {
     pub(crate) location: Location,
 }
 
 impl LineBreak {
     /// Construct an explicit line break.
     #[must_use]
-    pub fn new(location: Location) -> Self {
+    pub(crate) fn new(location: Location) -> Self {
         Self { location }
     }
 }
@@ -186,14 +153,8 @@ impl Serialize for LineBreak {
 /// Converters apply the enclosing block's substitutions and normal prose
 /// whitespace rules. Use [`Raw`] for text whose passthrough defines its own
 /// substitutions, or [`Verbatim`] for literal and listing content.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::Plain};
-/// let mut plain = Plain::new("text", Location::default());
-/// plain.content = "changed";
-/// ```
 #[derive(Clone, Debug, PartialEq)]
-pub struct Plain<'a> {
+pub(crate) struct Plain<'a> {
     pub(crate) content: Cow<'a, str>,
     pub(crate) location: Location,
     /// Whether an escape prevented this text from being parsed as inline formatting.
@@ -205,7 +166,7 @@ pub struct Plain<'a> {
 impl<'a> Plain<'a> {
     /// Construct prepared ordinary text without parsing inline syntax.
     #[must_use]
-    pub fn new(content: impl Into<Cow<'a, str>>, location: Location) -> Self {
+    pub(crate) fn new(content: impl Into<Cow<'a, str>>, location: Location) -> Self {
         let content = content.into();
         Self {
             content,
@@ -216,7 +177,7 @@ impl<'a> Plain<'a> {
 
     /// Set whether quote substitution must keep this text literal.
     #[must_use]
-    pub fn with_escaped(mut self, escaped: bool) -> Self {
+    pub(crate) fn with_escaped(mut self, escaped: bool) -> Self {
         self.set_escaped(escaped);
         self
     }
@@ -224,12 +185,6 @@ impl<'a> Plain<'a> {
     /// Set whether quote substitution must keep this text literal.
     pub(crate) fn set_escaped(&mut self, escaped: bool) {
         self.escaped = escaped;
-    }
-
-    /// Replace prepared text, retaining its escape decision and source span.
-    pub fn replace_text(&mut self, content: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
-        let content = content.into();
-        std::mem::replace(&mut self.content, content)
     }
 }
 
@@ -253,14 +208,8 @@ impl Serialize for Plain<'_> {
 /// block. Unlike [`Verbatim`], it is not implicitly literal or code content. An
 /// empty substitution sequence preserves the passthrough content using the backend's raw
 /// output behavior.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::Raw};
-/// let mut value = Raw::new("text", Vec::new(), Location::default());
-/// value.content = "changed";
-/// ```
 #[derive(Clone, Debug, PartialEq)]
-pub struct Raw<'a> {
+pub(crate) struct Raw<'a> {
     /// Identity on an attributed passthrough; absent on ordinary raw text.
     pub(crate) metadata: Option<Box<crate::InlineMetadata<'a>>>,
     pub(crate) content: Cow<'a, str>,
@@ -275,10 +224,11 @@ pub struct Raw<'a> {
     pub(crate) subs: Vec<Substitution>,
 }
 
+#[cfg(all(test, feature = "asg"))]
 impl<'a> Raw<'a> {
     /// Construct prepared passthrough text with its remaining substitutions.
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         content: impl Into<Cow<'a, str>>,
         substitutions: Vec<Substitution>,
         location: Location,
@@ -291,12 +241,6 @@ impl<'a> Raw<'a> {
             subs: substitutions,
         }
     }
-
-    /// Replace prepared text, keeping its substitutions, identity and source span.
-    pub fn replace_text(&mut self, content: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
-        let content = content.into();
-        std::mem::replace(&mut self.content, content)
-    }
 }
 
 /// Text from a literal, listing, or source context.
@@ -306,7 +250,7 @@ impl<'a> Raw<'a> {
 /// unless a requested substitution transforms it. Parsed callout markers are
 /// represented by separate [`CalloutMarker`] nodes rather than remaining in this text.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Verbatim<'a> {
+pub(crate) struct Verbatim<'a> {
     pub(crate) content: Cow<'a, str>,
     pub(crate) location: Location,
 }
@@ -314,7 +258,7 @@ pub struct Verbatim<'a> {
 impl<'a> Verbatim<'a> {
     /// Construct prepared literal or code text without parsing inline syntax.
     #[must_use]
-    pub fn new(content: impl Into<Cow<'a, str>>, location: Location) -> Self {
+    pub(crate) fn new(content: impl Into<Cow<'a, str>>, location: Location) -> Self {
         let content = content.into();
         Self { content, location }
     }
@@ -363,14 +307,8 @@ pub enum CalloutMarkerKind {
 ///
 /// The `<1>` marker creates an explicit callout ref. Use `<.>` for automatic
 /// numbering throughout a sequence.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::CalloutMarker};
-/// let mut marker = CalloutMarker::explicit(1, Location::default());
-/// marker.number = 2;
-/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CalloutMarker {
+pub(crate) struct CalloutMarker {
     /// The kind of callout (explicit number vs auto-numbered).
     pub(crate) kind: CalloutMarkerKind,
     /// The assigned callout number.
@@ -382,7 +320,7 @@ pub struct CalloutMarker {
 impl CalloutMarker {
     /// Creates a new explicit callout reference with the given number.
     #[must_use]
-    pub fn explicit(number: usize, location: Location) -> Self {
+    pub(crate) fn explicit(number: usize, location: Location) -> Self {
         Self {
             kind: CalloutMarkerKind::Explicit,
             number,

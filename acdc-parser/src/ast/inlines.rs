@@ -100,18 +100,6 @@ node_ref!(
 node_ref!(IndexTermRef<'doc>, crate::IndexTerm<'doc>, "An index term.");
 
 /// An inline node with a semantic kind and source location.
-///
-/// Copy a selected node with `InlineNode::from(inline)`. Copies keep source
-/// locations and registration snapshots, and can still borrow source text:
-///
-/// ```compile_fail,E0597
-/// use acdc_parser::{Options, parse_inline, edit::InlineNode};
-/// let copied = {
-///     let parsed = parse_inline("Text", &Options::default()).unwrap();
-///     InlineNode::from(parsed.content().inlines().next().unwrap())
-/// };
-/// drop(copied);
-/// ```
 #[derive(Clone, Copy, Debug)]
 pub struct InlineRef<'doc> {
     node: &'doc InlineNode<'doc>,
@@ -164,6 +152,13 @@ impl<'doc> InlineRef<'doc> {
 impl<'doc> From<&'doc InlineNode<'doc>> for InlineRef<'doc> {
     fn from(inline: &'doc InlineNode<'doc>) -> Self {
         Self { node: inline }
+    }
+}
+
+#[cfg(test)]
+impl<'doc> From<InlineRef<'doc>> for InlineNode<'doc> {
+    fn from(read: InlineRef<'doc>) -> Self {
+        read.node.clone()
     }
 }
 
@@ -261,11 +256,5 @@ impl CalloutMarkerRef<'_> {
 impl<'doc> From<&'doc crate::CalloutMarker> for CalloutMarkerRef<'doc> {
     fn from(owner: &'doc crate::CalloutMarker) -> Self {
         Self::new(owner)
-    }
-}
-
-impl<'doc> From<InlineRef<'doc>> for InlineNode<'doc> {
-    fn from(read: InlineRef<'doc>) -> Self {
-        read.node.clone()
     }
 }

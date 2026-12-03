@@ -1,6 +1,6 @@
 use acdc_parser::{
     CompatibilityMode, ElementAttributes, Error, Options, SafeMode, Substitution, WarningKind,
-    ast::{BlockKind, BlockRef, InlineKind},
+    ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind},
     extensions::{
         BlockBuilder, BlockContext, BlockStyle, BlockStyleOutput, RawBlockContext, RawBlockInput,
         RegistrationError, Registry, TitleSource, TreeProcessorRegistration,
@@ -20,7 +20,11 @@ fn sketch() -> BlockStyle {
             assert_eq!(calls, 1);
             assert_eq!(block.context, RawBlockContext::Listing);
             assert_eq!(block.body, "  {label} *raw* <1>\n\nfootnote:[from body]\n");
-            assert_eq!(block.metadata.style, Some("sketch".into()));
+            let attributes = block.attributes();
+            assert_eq!(
+                attributes.get("style"),
+                Some(AttributeValueRef::Text("sketch"))
+            );
             assert_eq!(
                 block.title.map(TitleSource::raw_source),
                 Some("{label} *sketch*")
@@ -38,12 +42,7 @@ fn sketch() -> BlockStyle {
             assert!(block.substitutions().contains(&Substitution::Macros));
             for (name, expected) in [("target", "brand"), ("format", "svg"), ("theme", "light")] {
                 assert_eq!(
-                    block
-                        .metadata
-                        .attributes()
-                        .get(name)
-                        .map(ToString::to_string)
-                        .as_deref(),
+                    attributes.get(name).and_then(AttributeValueRef::as_str),
                     Some(expected)
                 );
             }

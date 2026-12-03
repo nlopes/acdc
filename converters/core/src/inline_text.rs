@@ -12,14 +12,13 @@ use std::{
 
 use acdc_parser::{
     FormatKind, Substitution,
-    ast::{ContentRef, CrossReferenceRef, InlineKind, InlineRef, ReferencesRef},
-    edit::InlineNode,
+    ast::{ContentRef, CrossReferenceRef, InlineKind, InlineRef, ReferencesRef, TextPartRef},
 };
 
 use crate::{
     decode_numeric_char_refs,
     substitutions::{Replacements, TextBoundaries, apply_passthrough_replacements_iter},
-    xref::reference_text_at,
+    xref::{CaptionPrefix, CaptionTail, reference_text_at},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,15 +112,6 @@ impl<'t, 'd> InlineTextTransform<'t, 'd> {
         }
     }
 
-    /// Write plain text extracted from `inlines` into `w`.
-    ///
-    /// # Errors
-    ///
-    /// Returns any error produced by the underlying writer.
-    pub fn write<W: Write + ?Sized>(self, w: &mut W, inlines: &[InlineNode<'_>]) -> fmt::Result {
-        self.write_inlines(w, inlines.iter().map(InlineRef::from))
-    }
-
     /// Write plain text from typed content using this extraction policy.
     ///
     /// # Errors
@@ -173,25 +163,7 @@ impl<'t, 'd> InlineTextTransform<'t, 'd> {
                     write!(w, "{}", reference.kind())
                 }
             }
-            InlineKind::Raw(text) => {
-                let content = if self.projection == TextProjection::Source {
-                    Cow::Borrowed(text.text())
-                } else {
-                    apply_passthrough_replacements_iter(
-                        text.text(),
-                        text.substitutions(),
-                        &Replacements::unicode(),
-                        self.text_boundaries,
-                    )
-                };
-                if self.decode_char_refs
-                    && text.substitutions().last() != Some(Substitution::SpecialChars)
-                {
-                    w.write_str(&decode_numeric_char_refs(&content))
-                } else {
-                    w.write_str(&content)
-                }
-            }
+            InlineKind::Raw(text) => self.write_raw_text(w, text.text_part()),
             InlineKind::Verbatim(text) => w.write_str(text.text()),
             InlineKind::Formatted(span) => match span.kind() {
                 FormatKind::DoubleQuoted => {
@@ -263,6 +235,62 @@ impl<'t, 'd> InlineTextTransform<'t, 'd> {
         }
     }
 
+    /// Write a raw inline's text, with its remaining substitutions.
+    fn write_raw_text<W: Write + ?Sized>(self, w: &mut W, text: TextPartRef<'_>) -> fmt::Result {
+        let content = if self.projection == TextProjection::Source {
+            Cow::Borrowed(text.text())
+        } else {
+            apply_passthrough_replacements_iter(
+                text.text(),
+                text.substitutions(),
+                &Replacements::unicode(),
+                self.text_boundaries,
+            )
+        };
+        if self.decode_char_refs && text.substitutions().last() != Some(Substitution::SpecialChars)
+        {
+            w.write_str(&decode_numeric_char_refs(&content))
+        } else {
+            w.write_str(&content)
+        }
+    }
+
+    /// Write plain text from a custom caption prefix using this extraction policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns any error produced by the underlying writer.
+    pub fn write_caption_prefix<W: Write + ?Sized>(
+        self,
+        w: &mut W,
+        prefix: CaptionPrefix<'_>,
+    ) -> fmt::Result {
+        let outer = self.text_boundaries;
+        Self {
+            text_boundaries: prefix.leading_boundaries(outer),
+            ..self
+        }
+        .write_inlines(w, prefix.leading())?;
+        let tail = Self {
+            text_boundaries: prefix.tail_boundaries(outer),
+            ..self
+        };
+        match prefix.tail() {
+            Some(CaptionTail::Plain { text, .. }) => w.write_str(text),
+            Some(CaptionTail::Raw { text, .. }) => tail.write_raw_text(w, text),
+            None => Ok(()),
+        }
+    }
+
+    /// Extract plain text from a custom caption prefix using this extraction policy.
+    #[must_use]
+    pub fn caption_prefix_to_string(self, prefix: CaptionPrefix<'_>) -> String {
+        let mut text = String::new();
+        // Writing into a `String` is infallible.
+        let _ = self.write_caption_prefix(&mut text, prefix);
+        text
+    }
+
     /// Write what a cross-reference reads as: its own text, else the target's
     /// reference text, else the `[id]` fallback asciidoctor uses.
     fn write_xref_text<W: Write + ?Sized>(
@@ -314,15 +342,6 @@ impl<'t, 'd> InlineTextTransform<'t, 'd> {
         let _ = self.write_content(&mut text, content);
         text
     }
-
-    /// Extract plain text from `inlines` as a `String`.
-    #[must_use]
-    pub fn to_string(self, inlines: &[InlineNode<'_>]) -> String {
-        let mut s = String::new();
-        // Writing into a `String` is infallible.
-        let _ = self.write(&mut s, inlines);
-        s
-    }
 }
 
 /// The stylized form of a reference target, which is what a reference to an
@@ -346,20 +365,42 @@ fn stylized_id(target: &str) -> Cow<'_, str> {
     }
 }
 
-/// Extract plain text from `inlines` as a `String`.
-#[must_use]
-#[cfg(test)]
-fn inlines_to_string(inlines: &[InlineNode<'_>]) -> String {
-    InlineTextTransform::default().to_string(inlines)
-}
-
 #[cfg(test)]
 mod tests {
     use acdc_parser::{
-        Location, Options,
-        edit::{Block, InlineNode, LineBreak, Plain},
+        Options, ParseResult,
+        ast::{BlockKind, ContentRef, DocumentRef, InlineRef},
+        extensions::InlineSpec,
         parse,
     };
+
+    use crate::test_support::generated_paragraph;
+
+    type Error = Box<dyn std::error::Error>;
+
+    /// The content of the document's only block, which must be a paragraph.
+    fn paragraph(parsed: &ParseResult) -> Result<ContentRef<'_>, Error> {
+        let mut blocks = parsed.document().blocks();
+        let (Some(block), None) = (blocks.next(), blocks.next()) else {
+            return Err("expected one paragraph".into());
+        };
+        let BlockKind::Paragraph(paragraph) = block.kind() else {
+            return Err("expected one paragraph".into());
+        };
+        Ok(paragraph.content())
+    }
+
+    /// The text of one inline, read on its own.
+    fn inline_to_string(transform: InlineTextTransform<'_, '_>, node: InlineRef<'_>) -> String {
+        let mut text = String::new();
+        // Writing into a `String` is infallible.
+        let _ = transform.write_inlines(&mut text, std::iter::once(node));
+        text
+    }
+
+    fn text(fragment: &str) -> InlineSpec {
+        InlineSpec::Text(fragment.to_owned())
+    }
 
     #[test]
     fn curved_quotes_remain_text_under_every_projection_policy()
@@ -386,28 +427,13 @@ mod tests {
                     source,
                     &Options::builder().with_compatibility_mode(mode).build()?,
                 )?;
-                let parsed_blocks: Vec<_> = parsed
-                    .document()
-                    .blocks()
-                    .map(acdc_parser::edit::Block::from)
-                    .collect();
-                let [Block::Paragraph(paragraph)] = parsed_blocks.as_slice() else {
-                    return Err("expected one paragraph".into());
-                };
-                let content = paragraph.content().inlines();
+                let content = paragraph(&parsed)?;
                 let transform = super::InlineTextTransform::default();
                 for policy in [transform, transform.rendered()] {
-                    assert_eq!(policy.to_string(content), expected, "{mode:?}: {source}");
                     assert_eq!(
-                        {
-                            let block = parsed.document().blocks().next().ok_or("paragraph")?;
-                            let acdc_parser::ast::BlockKind::Paragraph(paragraph) = block.kind()
-                            else {
-                                return Err("expected paragraph".into());
-                            };
-                            policy.content_to_string(paragraph.content())
-                        },
-                        expected
+                        policy.content_to_string(content),
+                        expected,
+                        "{mode:?}: {source}"
                     );
                 }
             }
@@ -476,24 +502,16 @@ mod tests {
             ("prefixindexterm2:[(C)]tail", "prefix©tail"),
         ] {
             let parsed = parse(source, &Options::default())?;
-            let parsed_blocks: Vec<_> = parsed
-                .document()
-                .blocks()
-                .map(acdc_parser::edit::Block::from)
-                .collect();
-            let [Block::Paragraph(paragraph)] = parsed_blocks.as_slice() else {
-                return Err("expected one paragraph".into());
-            };
-            let content = paragraph.content().inlines();
+            let content = paragraph(&parsed)?;
             let transform = super::InlineTextTransform::default().rendered();
-            assert_eq!(transform.to_string(content), expected, "{source}");
+            assert_eq!(transform.content_to_string(content), expected, "{source}");
             let mut fragments = String::new();
-            for (index, node) in content.iter().enumerate() {
-                fragments.push_str(
-                    &transform
-                        .text_boundaries(super::TextBoundaries::BOTH.for_inline(content, index))
-                        .to_string(std::slice::from_ref(node)),
-                );
+            for (index, node) in content.inlines().enumerate() {
+                fragments.push_str(&inline_to_string(
+                    transform
+                        .text_boundaries(super::TextBoundaries::BOTH.for_inline(content, index)),
+                    node,
+                ));
             }
             assert_eq!(fragments, expected, "{source}");
         }
@@ -514,22 +532,18 @@ mod tests {
                     for label in ["--", "--end", "begin--"] {
                         let input = format!("{prefix}{gap}indexterm2:[{label}]{gap}{suffix}");
                         let parsed = parse(&input, &Options::default())?;
-                        let parsed_blocks: Vec<_> = parsed
-                            .document()
-                            .blocks()
-                            .map(acdc_parser::edit::Block::from)
-                            .collect();
-                        let [Block::Paragraph(paragraph)] = parsed_blocks.as_slice() else {
-                            return Err("expected one paragraph".into());
-                        };
-                        let content = paragraph.content().inlines();
+                        let content = paragraph(&parsed)?;
                         let transform = super::InlineTextTransform::default();
-                        let source = transform.to_string(content);
+                        let source = transform.content_to_string(content);
                         let expected =
                             format!("{prefix}{label}{suffix}").replace("--", "—\u{200b}");
                         assert_eq!(source, expected, "{input}");
-                        assert_eq!(transform.rendered().to_string(content), expected, "{input}");
-                        assert_eq!(transform.to_string(content), source, "{input}");
+                        assert_eq!(
+                            transform.rendered().content_to_string(content),
+                            expected,
+                            "{input}"
+                        );
+                        assert_eq!(transform.content_to_string(content), source, "{input}");
                     }
                 }
             }
@@ -555,19 +569,11 @@ mod tests {
             ("wordindexterm2:[--]**bold**", "word--bold"),
         ] {
             let parsed = parse(input, &Options::default())?;
-            let parsed_blocks: Vec<_> = parsed
-                .document()
-                .blocks()
-                .map(acdc_parser::edit::Block::from)
-                .collect();
-            let [Block::Paragraph(paragraph)] = parsed_blocks.as_slice() else {
-                return Err("expected one paragraph".into());
-            };
-            let content = paragraph.content().inlines();
+            let content = paragraph(&parsed)?;
             assert_eq!(
                 super::InlineTextTransform::default()
                     .rendered()
-                    .to_string(content),
+                    .content_to_string(content),
                 expected,
                 "{input}"
             );
@@ -623,22 +629,14 @@ mod tests {
             ),
         ] {
             let parsed = parse(input, &Options::default())?;
-            let parsed_blocks: Vec<_> = parsed
-                .document()
-                .blocks()
-                .map(acdc_parser::edit::Block::from)
-                .collect();
-            let [Block::Paragraph(paragraph)] = parsed_blocks.as_slice() else {
-                return Err("expected one paragraph".into());
-            };
-            let content = paragraph.content().inlines();
-            let source = super::InlineTextTransform::default().to_string(content);
+            let content = paragraph(&parsed)?;
+            let source = super::InlineTextTransform::default().content_to_string(content);
             let rendered = super::InlineTextTransform::default()
                 .rendered()
-                .to_string(content);
+                .content_to_string(content);
             assert_eq!(rendered, expected, "{input}");
             assert_eq!(
-                super::InlineTextTransform::default().to_string(content),
+                super::InlineTextTransform::default().content_to_string(content),
                 source
             );
         }
@@ -646,7 +644,7 @@ mod tests {
     }
 
     #[test]
-    fn resolved_text_fragments_keep_literal_text_at_every_split() {
+    fn resolved_text_fragments_keep_literal_text_at_every_split() -> Result<(), Error> {
         for input in [
             "a -- b",
             "a--b",
@@ -664,36 +662,39 @@ mod tests {
             "-- -- -- -- -- -- -- -- -- -- --",
         ] {
             let expected = input;
-            for split in input.char_indices().map(|(index, _)| index).skip(1) {
-                let fragments = [plain(&input[..split]), plain(&input[split..])];
+            for (split, _) in input.char_indices().skip(1) {
+                let (before, after) = input.split_at(split);
+                let parsed = generated_paragraph([text(before), text(after)])?;
+                let content = paragraph(&parsed)?;
+                assert_eq!(content.inlines().len(), 2);
                 assert_eq!(
                     super::InlineTextTransform::default()
                         .rendered()
-                        .to_string(&fragments),
+                        .content_to_string(content),
                     expected,
                     "{input:?} at {split}"
                 );
             }
-            let characters = input.chars().map(|ch| ch.to_string()).collect::<Vec<_>>();
-            let fragments = characters
-                .iter()
-                .map(|text| plain(text))
-                .collect::<Vec<_>>();
+            let parsed = generated_paragraph(input.chars().map(|ch| InlineSpec::Text(ch.into())))?;
+            let content = paragraph(&parsed)?;
+            assert_eq!(content.inlines().len(), input.chars().count());
             assert_eq!(
                 super::InlineTextTransform::default()
                     .rendered()
-                    .to_string(&fragments),
+                    .content_to_string(content),
                 expected,
                 "{input:?} split by character"
             );
         }
+        Ok(())
     }
 
     #[test]
-    fn replacement_context_only_neighbors_cannot_consume_source() {
-        let nodes = [plain("word "), plain("--"), plain(" tail")];
+    fn replacement_context_only_neighbors_cannot_consume_source() -> Result<(), Error> {
+        let parsed = generated_paragraph([text("word "), text("--"), text(" tail")])?;
+        let content = paragraph(&parsed)?;
         let boundaries = super::TextBoundaries::BOTH
-            .for_inline(&nodes, 1)
+            .for_inline(content, 1)
             .with_neighbors(Some(' '), Some(' '));
         assert_eq!(
             super::Replacements::unicode().transform_verbatim("--", boundaries),
@@ -704,6 +705,7 @@ mod tests {
             super::Replacements::unicode().transform_verbatim("--", word_boundaries),
             "—\u{200b}"
         );
+        Ok(())
     }
 
     #[test]
@@ -724,19 +726,11 @@ mod tests {
             ("prefix-indexterm2:[pass:r[-]]tail", "prefix--tail"),
         ] {
             let parsed = parse(input, &Options::default())?;
-            let parsed_blocks: Vec<_> = parsed
-                .document()
-                .blocks()
-                .map(acdc_parser::edit::Block::from)
-                .collect();
-            let [Block::Paragraph(paragraph)] = parsed_blocks.as_slice() else {
-                return Err("expected one paragraph".into());
-            };
-            let content = paragraph.content().inlines();
+            let content = paragraph(&parsed)?;
             assert_eq!(
                 super::InlineTextTransform::default()
                     .rendered()
-                    .to_string(content),
+                    .content_to_string(content),
                 expected,
                 "{input}"
             );
@@ -745,14 +739,19 @@ mod tests {
     }
 
     #[test]
-    fn resolved_code_text_keeps_literal_tokens_and_escapes() {
-        let nodes = [plain(r"(C) \(R) \*literal\* \->")];
+    fn resolved_code_text_keeps_literal_tokens_and_escapes() -> Result<(), Error> {
+        let parsed = generated_paragraph([text(r"(C) \(R) \*literal\* \->")])?;
+        let content = paragraph(&parsed)?;
         let source = super::InlineTextTransform::default();
-        assert_eq!(source.to_string(&nodes), r"(C) \(R) \*literal\* \->");
         assert_eq!(
-            source.rendered().to_string(&nodes),
+            source.content_to_string(content),
             r"(C) \(R) \*literal\* \->"
         );
+        assert_eq!(
+            source.rendered().content_to_string(content),
+            r"(C) \(R) \*literal\* \->"
+        );
+        Ok(())
     }
 
     #[test]
@@ -762,22 +761,20 @@ mod tests {
             ":value: pass:r[(C) \\(R) \\*literal\\* \\->]\n\n{value}",
         ] {
             let parsed = parse(source, &Options::default())?;
-            let parsed_blocks: Vec<_> = parsed
-                .document()
-                .blocks()
-                .map(acdc_parser::edit::Block::from)
-                .collect();
-            let [Block::Paragraph(paragraph)] = parsed_blocks.as_slice() else {
-                return Err("expected one paragraph".into());
-            };
-            let content = paragraph.content().inlines();
+            let content = paragraph(&parsed)?;
             let transform = super::InlineTextTransform::default();
-            assert_eq!(transform.to_string(content), r"© (R) \*literal\* \->");
             assert_eq!(
-                transform.rendered().to_string(content),
+                transform.content_to_string(content),
                 r"© (R) \*literal\* \->"
             );
-            assert_eq!(transform.to_string(content), r"© (R) \*literal\* \->");
+            assert_eq!(
+                transform.rendered().content_to_string(content),
+                r"© (R) \*literal\* \->"
+            );
+            assert_eq!(
+                transform.content_to_string(content),
+                r"© (R) \*literal\* \->"
+            );
         }
         Ok(())
     }
@@ -793,23 +790,15 @@ mod tests {
         ] {
             let source = format!("pass:{profile}[-> => <- <=]");
             let parsed = parse(&source, &Options::default())?;
-            let parsed_blocks: Vec<_> = parsed
-                .document()
-                .blocks()
-                .map(acdc_parser::edit::Block::from)
-                .collect();
-            let [Block::Paragraph(paragraph)] = parsed_blocks.as_slice() else {
-                return Err("expected one paragraph".into());
-            };
-            let content = paragraph.content().inlines();
+            let content = paragraph(&parsed)?;
             let transform = super::InlineTextTransform::default();
-            assert_eq!(transform.to_string(content), expected);
+            assert_eq!(transform.content_to_string(content), expected);
             assert_eq!(
-                transform.rendered().to_string(content),
+                transform.rendered().content_to_string(content),
                 expected,
                 "{profile}",
             );
-            assert_eq!(transform.to_string(content), expected);
+            assert_eq!(transform.content_to_string(content), expected);
         }
         Ok(())
     }
@@ -834,20 +823,12 @@ mod tests {
         ] {
             let source = format!("α pass:r[{content}] ω");
             let parsed = parse(&source, &Options::default())?;
-            let parsed_blocks: Vec<_> = parsed
-                .document()
-                .blocks()
-                .map(acdc_parser::edit::Block::from)
-                .collect();
-            let [Block::Paragraph(paragraph)] = parsed_blocks.as_slice() else {
-                return Err("expected one paragraph".into());
-            };
-            let content = paragraph.content().inlines();
+            let content = paragraph(&parsed)?;
             let transform = super::InlineTextTransform::default();
-            assert_eq!(transform.to_string(content), format!("α {arrow} ω"));
-            let rendered = transform.rendered().to_string(content);
+            assert_eq!(transform.content_to_string(content), format!("α {arrow} ω"));
+            let rendered = transform.rendered().content_to_string(content);
             assert_eq!(rendered, format!("α {arrow} ω"));
-            assert_eq!(transform.to_string(content), format!("α {arrow} ω"));
+            assert_eq!(transform.content_to_string(content), format!("α {arrow} ω"));
         }
         Ok(())
     }
@@ -856,55 +837,38 @@ mod tests {
     fn deferred_typography_does_not_reapply_surrounding_replacements()
     -> Result<(), Box<dyn std::error::Error>> {
         let parsed = parse(r"pass:r[\(C)] (R) pass:[(TM)]", &Options::default())?;
-        let parsed_blocks: Vec<_> = parsed
-            .document()
-            .blocks()
-            .map(acdc_parser::edit::Block::from)
-            .collect();
-        let [Block::Paragraph(paragraph)] = parsed_blocks.as_slice() else {
-            return Err("expected one paragraph".into());
-        };
-        let content = paragraph.content().inlines();
+        let content = paragraph(&parsed)?;
         assert_eq!(
             super::InlineTextTransform::default()
                 .rendered()
-                .to_string(content),
+                .content_to_string(content),
             "(C) ® (TM)"
         );
         Ok(())
     }
 
-    use super::{InlineTextTransform, inlines_to_string};
+    use super::InlineTextTransform;
 
-    fn plain(content: &str) -> InlineNode<'_> {
-        InlineNode::Plain(Plain::new(content, Location::default()))
+    #[test]
+    fn inlines_to_string_collapses_line_break_to_space() -> Result<(), Error> {
+        let parsed = generated_paragraph([text("first"), InlineSpec::LineBreak, text("second")])?;
+        assert_eq!(
+            InlineTextTransform::default().content_to_string(paragraph(&parsed)?),
+            "first second"
+        );
+        Ok(())
     }
 
     #[test]
-    fn inlines_to_string_collapses_line_break_to_space() {
-        let inlines = vec![
-            plain("first"),
-            InlineNode::LineBreak(LineBreak::new(Location::default())),
-            plain("second"),
-        ];
-
-        assert_eq!(inlines_to_string(&inlines), "first second");
-    }
-
-    #[test]
-    fn transform_uses_requested_line_break() {
-        let inlines = vec![
-            plain("first"),
-            InlineNode::LineBreak(LineBreak::new(Location::default())),
-            plain("second"),
-        ];
-
+    fn transform_uses_requested_line_break() -> Result<(), Error> {
+        let parsed = generated_paragraph([text("first"), InlineSpec::LineBreak, text("second")])?;
         assert_eq!(
             InlineTextTransform::default()
                 .line_break("\n")
-                .to_string(&inlines),
+                .content_to_string(paragraph(&parsed)?),
             "first\nsecond"
         );
+        Ok(())
     }
 
     /// Parse a document whose body paragraph holds the cross-references under
@@ -920,45 +884,47 @@ mod tests {
         acdc_parser::parse(&input, &acdc_parser::Options::default())
     }
 
-    /// The inline nodes of the document's first body paragraph.
-    fn body_inlines(doc: acdc_parser::ast::DocumentRef<'_>) -> Vec<InlineNode<'_>> {
+    /// The content of the document's first body paragraph.
+    fn body_content(doc: DocumentRef<'_>) -> Result<ContentRef<'_>, Error> {
         doc.blocks()
             .find_map(|block| {
-                if let acdc_parser::edit::Block::Paragraph(mut paragraph) =
-                    acdc_parser::edit::Block::from(block)
-                {
-                    Some(std::mem::take(paragraph.content_mut()).into_inlines())
+                if let BlockKind::Paragraph(paragraph) = block.kind() {
+                    Some(paragraph.content())
                 } else {
                     None
                 }
             })
-            .unwrap_or_default()
+            .ok_or_else(|| "missing body paragraph".into())
+    }
+
+    fn inlines_to_string(content: ContentRef<'_>) -> String {
+        InlineTextTransform::default().content_to_string(content)
     }
 
     #[test]
-    fn a_cross_reference_without_a_catalog_reads_as_its_target() -> Result<(), acdc_parser::Error> {
+    fn a_cross_reference_without_a_catalog_reads_as_its_target() -> Result<(), Error> {
         // All an inter-document reference has is its target.
         let parsed = document("See <<titled>>.")?;
         let doc = parsed.document();
-        assert_eq!(inlines_to_string(&body_inlines(doc)), "See titled.");
+        assert_eq!(inlines_to_string(body_content(doc)?), "See titled.");
         Ok(())
     }
 
     #[test]
-    fn a_cross_reference_reads_as_its_target_reference_text() -> Result<(), acdc_parser::Error> {
+    fn a_cross_reference_reads_as_its_target_reference_text() -> Result<(), Error> {
         let parsed = document("See <<titled>>, <<labelled>>, <<untitled>>, and <<missing>>.")?;
         let doc = parsed.document();
         assert_eq!(
             InlineTextTransform::default()
                 .references(doc.references())
-                .to_string(&body_inlines(doc)),
+                .content_to_string(body_content(doc)?),
             "See A title, A label, [untitled], and [missing]."
         );
         Ok(())
     }
 
     #[test]
-    fn named_section_reftext_controls_cross_reference_text() -> Result<(), acdc_parser::Error> {
+    fn named_section_reftext_controls_cross_reference_text() -> Result<(), Error> {
         let parsed = acdc_parser::parse(
             "Named: <<Custom Label>>. Explicit: <<Custom Label,Chosen text>>. Title: <<Actual Title>>. ID: <<id>>.\n\n[#id,reftext=\"Custom Label\"]\n== Actual Title\n",
             &acdc_parser::Options::default(),
@@ -968,57 +934,57 @@ mod tests {
         assert_eq!(
             InlineTextTransform::default()
                 .references(doc.references())
-                .to_string(&body_inlines(doc)),
+                .content_to_string(body_content(doc)?),
             "Named: Custom Label. Explicit: Chosen text. Title: [Actual Title]. ID: Custom Label."
         );
         Ok(())
     }
 
     #[test]
-    fn a_cross_reference_inside_reference_text_reads_as_its_id() -> Result<(), acdc_parser::Error> {
+    fn a_cross_reference_inside_reference_text_reads_as_its_id() -> Result<(), Error> {
         let parsed = document("See <<recursive>>.")?;
         let doc = parsed.document();
         assert_eq!(
             InlineTextTransform::default()
                 .references(doc.references())
-                .to_string(&body_inlines(doc)),
+                .content_to_string(body_content(doc)?),
             "See See [recursive] again."
         );
         Ok(())
     }
 
     #[test]
-    fn a_link_reads_as_its_text_then_its_target() -> Result<(), acdc_parser::Error> {
+    fn a_link_reads_as_its_text_then_its_target() -> Result<(), Error> {
         let parsed = document("See https://example.com[the site] and https://bare.example[].")?;
         let doc = parsed.document();
         assert_eq!(
-            inlines_to_string(&body_inlines(doc)),
+            inlines_to_string(body_content(doc)?),
             "See the site and https://bare.example."
         );
         Ok(())
     }
 
     #[test]
-    fn a_menu_reads_as_its_target_then_its_items() -> Result<(), acdc_parser::Error> {
+    fn a_menu_reads_as_its_target_then_its_items() -> Result<(), Error> {
         let parsed = document("Choose menu:File[Open > Recent].")?;
         let doc = parsed.document();
         assert_eq!(
-            inlines_to_string(&body_inlines(doc)),
+            inlines_to_string(body_content(doc)?),
             "Choose File > Open > Recent."
         );
         Ok(())
     }
 
     #[test]
-    fn character_references_decode_only_when_asked() -> Result<(), acdc_parser::Error> {
+    fn character_references_decode_only_when_asked() -> Result<(), Error> {
         let parsed = document("It{apos}s here.")?;
         let doc = parsed.document();
-        let inlines = body_inlines(doc);
-        assert_eq!(inlines_to_string(&inlines), "It&#39;s here.");
+        let content = body_content(doc)?;
+        assert_eq!(inlines_to_string(content), "It&#39;s here.");
         assert_eq!(
             InlineTextTransform::default()
                 .decode_char_refs(true)
-                .to_string(&inlines),
+                .content_to_string(content),
             "It's here."
         );
         Ok(())
@@ -1037,13 +1003,11 @@ mod tests {
 #[cfg(test)]
 mod character_reference_tests {
     use super::InlineTextTransform;
-    use acdc_parser::{
-        CharacterReferenceKind, Location,
-        edit::{CharacterReference, InlineNode},
-    };
+    use acdc_parser::{CharacterReferenceKind, Options, ast::InlineKind, parse_inline};
 
     #[test]
-    fn character_references_keep_source_identity_and_decode_for_text() -> Result<(), &'static str> {
+    fn character_references_keep_source_identity_and_decode_for_text()
+    -> Result<(), Box<dyn std::error::Error>> {
         for (kind, spelling, text) in [
             (CharacterReferenceKind::Named("amp"), "&amp;", "&"),
             (
@@ -1064,14 +1028,24 @@ mod character_reference_tests {
                 "&#55296;",
             ),
         ] {
-            let nodes = [InlineNode::CharacterReference(
-                CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?,
-            )];
-            assert_eq!(InlineTextTransform::default().to_string(&nodes), spelling);
+            let parsed = parse_inline(spelling, &Options::default())?;
+            let content = parsed.content();
+            let mut inlines = content.inlines();
+            let (Some(inline), None) = (inlines.next(), inlines.next()) else {
+                return Err(format!("expected one inline: {spelling}").into());
+            };
+            let InlineKind::CharacterReference(reference) = inline.kind() else {
+                return Err(format!("expected a character reference: {spelling}").into());
+            };
+            assert_eq!(reference.kind(), kind);
+            assert_eq!(
+                InlineTextTransform::default().content_to_string(content),
+                spelling
+            );
             assert_eq!(
                 InlineTextTransform::default()
                     .decode_char_refs(true)
-                    .to_string(&nodes),
+                    .content_to_string(content),
                 text
             );
         }

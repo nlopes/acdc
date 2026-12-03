@@ -7,6 +7,13 @@ use super::{AttributesRef, ContentRef, ElementIdRef, TokensRef};
 node_ref!(ImageRef<'doc>, Image<'doc>, "A block image.");
 node_ref!(InlineImageRef<'doc>, InlineImage<'doc>, "An inline image.");
 
+#[cfg(test)]
+impl<'doc> From<&'doc Image<'doc>> for ImageRef<'doc> {
+    fn from(image: &'doc Image<'doc>) -> Self {
+        Self::new(image)
+    }
+}
+
 impl<'doc> ImageRef<'doc> {
     /// Read this element's attributes.
     #[must_use]
@@ -54,12 +61,6 @@ impl<'doc> ImageRef<'doc> {
     #[must_use]
     pub fn id(self) -> Option<ElementIdRef<'doc>> {
         self.attributes().id()
-    }
-}
-
-impl<'doc> From<&'doc Image<'doc>> for ImageRef<'doc> {
-    fn from(image: &'doc Image<'doc>) -> Self {
-        Self::new(image)
     }
 }
 

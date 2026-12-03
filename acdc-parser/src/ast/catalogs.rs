@@ -1,8 +1,6 @@
-use std::{
-    borrow::Cow,
-    collections::{HashMap, hash_map::RandomState},
-    iter::FusedIterator,
-};
+#[cfg(test)]
+use std::collections::hash_map::RandomState;
+use std::{borrow::Cow, collections::HashMap, iter::FusedIterator};
 
 use crate::{ReferenceTarget, SectionKind, TocEntry};
 
@@ -26,38 +24,16 @@ node_ref!(
 /// whose title and reference label are both absent.
 #[derive(Clone, Copy, Debug)]
 pub struct ReferencesRef<'doc> {
-    references: References<'doc>,
-}
-
-/// The two catalog shapes a read can borrow: the document's own catalog, or a
-/// caller's copy keyed by borrowed IDs.
-#[derive(Clone, Copy, Debug)]
-enum References<'doc> {
-    Document(&'doc HashMap<Cow<'doc, str>, ReferenceTarget<'doc>>),
-    Borrowed(&'doc HashMap<&'doc str, ReferenceTarget<'doc>>),
-}
-
-impl<'doc> From<&'doc HashMap<Cow<'doc, str>, ReferenceTarget<'doc>>> for ReferencesRef<'doc> {
-    fn from(references: &'doc HashMap<Cow<'doc, str>, ReferenceTarget<'doc>>) -> Self {
-        Self {
-            references: References::Document(references),
-        }
-    }
-}
-
-impl<'doc> From<&'doc HashMap<&'doc str, ReferenceTarget<'doc>>> for ReferencesRef<'doc> {
-    fn from(references: &'doc HashMap<&'doc str, ReferenceTarget<'doc>>) -> Self {
-        Self {
-            references: References::Borrowed(references),
-        }
-    }
+    references: &'doc HashMap<Cow<'doc, str>, ReferenceTarget<'doc>>,
 }
 
 impl<'doc> DocumentRef<'doc> {
     /// Registered cross-reference targets, including aliases and the document target.
     #[must_use]
     pub fn references(self) -> ReferencesRef<'doc> {
-        ReferencesRef::from(&self.node.references)
+        ReferencesRef {
+            references: &self.node.references,
+        }
     }
 
     /// Stored TOC entries in catalog order. This does not discover new headings
@@ -78,29 +54,19 @@ impl<'doc> ReferencesRef<'doc> {
     /// The registered target, or `None` if the ID is absent.
     #[must_use]
     pub fn get(self, id: &str) -> Option<ReferenceTargetRef<'doc>> {
-        match self.references {
-            References::Document(references) => references.get(id),
-            References::Borrowed(references) => references.get(id),
-        }
-        .map(ReferenceTargetRef::from)
+        self.references.get(id).map(ReferenceTargetRef::from)
     }
 
     /// Whether the ID is registered, even if it has no display content.
     #[must_use]
     pub fn contains(self, id: &str) -> bool {
-        match self.references {
-            References::Document(references) => references.contains_key(id),
-            References::Borrowed(references) => references.contains_key(id),
-        }
+        self.references.contains_key(id)
     }
 
     /// Number of registered IDs, including aliases and the document target.
     #[must_use]
     pub fn len(self) -> usize {
-        match self.references {
-            References::Document(references) => references.len(),
-            References::Borrowed(references) => references.len(),
-        }
+        self.references.len()
     }
 
     /// Whether no targets are registered.
@@ -117,54 +83,11 @@ impl<'doc> ReferencesRef<'doc> {
     + Send
     + Sync
     + 'doc {
-        ReferenceEntries {
-            document: match self.references {
-                References::Document(references) => Some(references.iter()),
-                References::Borrowed(_) => None,
-            },
-            borrowed: match self.references {
-                References::Document(_) => None,
-                References::Borrowed(references) => Some(references.iter()),
-            },
-        }
+        self.references
+            .iter()
+            .map(|(id, reference)| (&**id, ReferenceTargetRef::from(reference)))
     }
 }
-
-/// Entries of either catalog shape, in the map's unspecified order.
-struct ReferenceEntries<'doc> {
-    document: Option<std::collections::hash_map::Iter<'doc, Cow<'doc, str>, ReferenceTarget<'doc>>>,
-    borrowed: Option<std::collections::hash_map::Iter<'doc, &'doc str, ReferenceTarget<'doc>>>,
-}
-
-impl<'doc> Iterator for ReferenceEntries<'doc> {
-    type Item = (&'doc str, ReferenceTargetRef<'doc>);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        if let Some(entries) = &mut self.document {
-            return entries
-                .next()
-                .map(|(id, reference)| (&**id, ReferenceTargetRef::from(reference)));
-        }
-        self.borrowed
-            .as_mut()?
-            .next()
-            .map(|(id, reference)| (*id, ReferenceTargetRef::from(reference)))
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let len = self.len();
-        (len, Some(len))
-    }
-}
-
-impl ExactSizeIterator for ReferenceEntries<'_> {
-    fn len(&self) -> usize {
-        self.document.as_ref().map_or(0, ExactSizeIterator::len)
-            + self.borrowed.as_ref().map_or(0, ExactSizeIterator::len)
-    }
-}
-
-impl FusedIterator for ReferenceEntries<'_> {}
 
 impl<'doc> ReferenceTargetRef<'doc> {
     /// Whether this target is the document top or its explicit header ID.
@@ -196,7 +119,6 @@ impl<'doc> ReferenceTargetRef<'doc> {
     }
 
     /// Whether this record identifies the heading snapshot stored in a TOC entry.
-    /// Caller edits to the target, title or source span can invalidate this match.
     #[must_use]
     pub fn matches_toc_entry(self, entry: TocEntryRef<'_>) -> bool {
         self.target() == entry.id()
@@ -319,6 +241,7 @@ impl<'doc> From<&'doc TocEntry<'doc>> for TocEntryRef<'doc> {
 
 /// Copies the stored TOC entry, including its assigned number and source location.
 /// Source text remains borrowed. The copy does not discover or refresh headings.
+#[cfg(test)]
 impl<'doc> From<TocEntryRef<'doc>> for TocEntry<'doc> {
     fn from(entry: TocEntryRef<'doc>) -> Self {
         entry.node.clone()
@@ -327,14 +250,13 @@ impl<'doc> From<TocEntryRef<'doc>> for TocEntry<'doc> {
 
 /// Copies every registered ID and target, including aliases.
 /// Source text remains borrowed. The copy does not refresh the catalog.
+#[cfg(test)]
 impl<'doc> From<ReferencesRef<'doc>> for HashMap<&'doc str, ReferenceTarget<'doc>, RandomState> {
     fn from(references: ReferencesRef<'doc>) -> Self {
-        match references.references {
-            References::Document(references) => references
-                .iter()
-                .map(|(id, reference)| (&**id, reference.clone()))
-                .collect(),
-            References::Borrowed(references) => references.clone(),
-        }
+        references
+            .references
+            .iter()
+            .map(|(id, reference)| (&**id, reference.clone()))
+            .collect()
     }
 }

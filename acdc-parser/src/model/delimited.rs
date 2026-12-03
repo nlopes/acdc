@@ -14,9 +14,14 @@ use serde::{
     ser::{SerializeMap, Serializer},
 };
 
-use super::{Block, BlockMetadata, StemContent, StemNotation, TableContent, TitleSlot};
-use crate::edit::{DerivedFromMetadata, MetadataMut};
-use crate::{ColumnFormat, Location, TableRow};
+#[cfg(test)]
+use super::metadata::guard::{DelimitedBody, DerivedFromMetadata, MetadataMut};
+use super::{Block, BlockMetadata, StemContent, TableContent, TitleSlot};
+#[cfg(all(test, feature = "asg"))]
+use super::{ColumnFormat, StemNotation};
+use crate::Location;
+#[cfg(test)]
+use crate::TableRow;
 
 /// Fields shared by every delimited block, with a typed body.
 #[derive(Clone, Debug)]
@@ -81,22 +86,6 @@ impl<'a> Delimited<'a, ()> {
     }
 }
 
-/// Behavior that depends on a delimited block's body type.
-pub(crate) trait DelimitedBody {
-    /// React to replaced block metadata. Tables re-resolve local decoration.
-    fn metadata_changed(&mut self, _metadata: &BlockMetadata<'_>) {}
-}
-
-impl DelimitedBody for Vec<Block<'_>> {}
-impl DelimitedBody for Content<'_> {}
-impl DelimitedBody for StemContent<'_> {}
-
-impl DelimitedBody for TableContent<'_> {
-    fn metadata_changed(&mut self, metadata: &BlockMetadata<'_>) {
-        self.refresh_presentation(metadata);
-    }
-}
-
 impl<'a, B> Delimited<'a, B> {
     pub(crate) fn new(body: B, delimiter: &'a str, location: Location) -> Self {
         Self {
@@ -112,6 +101,7 @@ impl<'a, B> Delimited<'a, B> {
     }
 }
 
+#[cfg(test)]
 impl<'a, B: DelimitedBody> Delimited<'a, B> {
     fn metadata_mut(&mut self) -> MetadataMut<'_, 'a> {
         MetadataMut::new(
@@ -119,7 +109,9 @@ impl<'a, B: DelimitedBody> Delimited<'a, B> {
             DerivedFromMetadata::Body(&mut self.body),
         )
     }
+}
 
+impl<B> Delimited<'_, B> {
     /// Serialize the shared fields around a body written by `body`.
     fn serialize_with<S: Serializer>(
         &self,
@@ -144,7 +136,7 @@ impl<'a, B: DelimitedBody> Delimited<'a, B> {
     }
 }
 
-/// Implement the methods every delimited kind shares.
+/// Implement serialization and the requested methods of a delimited kind.
 ///
 /// The kinds are declared as ordinary structs so the ASG model audit, which
 /// reads declarations with `syn`, sees them. `$body` selects the `new` of a
@@ -153,14 +145,9 @@ macro_rules! delimited_kind {
     (
         $kind:ident, name = $name:literal, delimiter = $delimiter:literal
         $(, serialize = $key:literal)? $(, body = $body:ident)?;
-        $($groups:tt)+
+        $($groups:tt)*
     ) => {
-        impl<'a> $kind<'a> {
-            #[doc = concat!("The delimiter used when none is set: `", $delimiter, "`.")]
-            pub const DEFAULT_DELIMITER: &'static str = $delimiter;
-
-            delimited_kind!(@methods [$($body)?] $($groups)+);
-        }
+        delimited_kind!(@impl $kind [$($body)? $delimiter] $($groups)*);
 
         $(
             impl Serialize for $kind<'_> {
@@ -171,6 +158,12 @@ macro_rules! delimited_kind {
                 }
             }
         )?
+    };
+    (@impl $kind:ident $ctx:tt) => {};
+    (@impl $kind:ident $ctx:tt $($groups:tt)+) => {
+        impl<'a> $kind<'a> {
+            delimited_kind!(@methods $ctx $($groups)+);
+        }
     };
     // Each group is `#[attr]* visibility [method, ...]`; its methods take those
     // attributes and that visibility. `$ctx` selects the body-specific arms.
@@ -217,22 +210,6 @@ macro_rules! delimited_kind {
             self.0.metadata_mut()
         }
     };
-    (@ with_title $ctx:tt [$(#[$attr:meta])* $vis:vis]) => {
-        /// Set the title.
-        $(#[$attr])*
-        #[must_use]
-        $vis fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
-            self.set_title(Some(title.into()));
-            self
-        }
-    };
-    (@ set_title $ctx:tt [$(#[$attr:meta])* $vis:vis]) => {
-        /// Replace the title, including an explicitly empty value.
-        $(#[$attr])*
-        $vis fn set_title(&mut self, title: Option<Content<'a>>) {
-            self.0.title = TitleSlot::from(title);
-        }
-    };
     (@ set_delimiter $ctx:tt [$(#[$attr:meta])* $vis:vis]) => {
         /// Replace delimiter spelling without reparsing the body or relocating its spans.
         $(#[$attr])*
@@ -240,31 +217,31 @@ macro_rules! delimited_kind {
             self.0.delimiter = delimiter.into();
         }
     };
-    (@ new [compound] [$(#[$attr:meta])* $vis:vis]) => {
-        /// Create a block with the default delimiter.
+    (@ new [compound $delimiter:literal] [$(#[$attr:meta])* $vis:vis]) => {
+        #[doc = concat!("Create a block with the default delimiter, `", $delimiter, "`.")]
         $(#[$attr])*
         #[must_use]
         $vis fn new(blocks: Vec<Block<'a>>, location: Location) -> Self {
-            Self(Delimited::new(blocks, Self::DEFAULT_DELIMITER, location))
+            Self(Delimited::new(blocks, $delimiter, location))
         }
     };
-    (@ new [inline] [$(#[$attr:meta])* $vis:vis]) => {
-        /// Create a block with the default delimiter.
+    (@ new [inline $delimiter:literal] [$(#[$attr:meta])* $vis:vis]) => {
+        #[doc = concat!("Create a block with the default delimiter, `", $delimiter, "`.")]
         $(#[$attr])*
         #[must_use]
         $vis fn new(content: impl Into<Content<'a>>, location: Location) -> Self {
             let content = content.into();
-            Self(Delimited::new(content, Self::DEFAULT_DELIMITER, location))
+            Self(Delimited::new(content, $delimiter, location))
         }
     };
 }
 
 /// Define a delimited kind whose body is child blocks.
 macro_rules! compound_kind {
-    ($kind:ident, name = $name:literal, delimiter = $delimiter:literal; $($groups:tt)+) => {
+    ($kind:ident, name = $name:literal, delimiter = $delimiter:literal; $($groups:tt)*) => {
         delimited_kind! {
             $kind, name = $name, delimiter = $delimiter, serialize = "blocks", body = compound;
-            $($groups)+
+            $($groups)*
         }
     };
 }
@@ -273,119 +250,109 @@ macro_rules! compound_kind {
 macro_rules! inline_kind {
     (
         $kind:ident, name = $name:literal, delimiter = $delimiter:literal, serialize = $key:literal;
-        $($groups:tt)+
+        $($groups:tt)*
     ) => {
         delimited_kind! {
             $kind, name = $name, delimiter = $delimiter, serialize = $key, body = inline;
-            $($groups)+
+            $($groups)*
         }
     };
 }
 
 /// An example block (`====`) containing child blocks.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Example<'a>(pub(crate) Delimited<'a, Vec<Block<'a>>>);
+pub(crate) struct Example<'a>(pub(crate) Delimited<'a, Vec<Block<'a>>>);
 
 compound_kind! {
     Example, name = "example", delimiter = "====";
-    pub [new, with_metadata, with_title]
-    pub(crate) [metadata_mut, set_title]
 }
 
 /// An open block (`--`) containing child blocks.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Open<'a>(pub(crate) Delimited<'a, Vec<Block<'a>>>);
+pub(crate) struct Open<'a>(pub(crate) Delimited<'a, Vec<Block<'a>>>);
 
 compound_kind! {
     Open, name = "open", delimiter = "--";
-    pub [new, with_metadata, with_title]
-    pub(crate) [metadata_mut, set_title]
+    #[cfg(test)] pub(crate) [new]
 }
 
 /// A quote block (`____`) containing child blocks.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Quote<'a>(pub(crate) Delimited<'a, Vec<Block<'a>>>);
+pub(crate) struct Quote<'a>(pub(crate) Delimited<'a, Vec<Block<'a>>>);
 
 compound_kind! {
     Quote, name = "quote", delimiter = "____";
-    pub [new, with_metadata, with_title]
-    pub(crate) [metadata_mut, set_title]
-    #[cfg(all(test, feature = "asg"))] pub(crate) [set_delimiter]
+    #[cfg(all(test, feature = "asg"))] pub(crate) [new, set_delimiter]
 }
 
 /// A sidebar block (`****`) containing child blocks.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Sidebar<'a>(pub(crate) Delimited<'a, Vec<Block<'a>>>);
+pub(crate) struct Sidebar<'a>(pub(crate) Delimited<'a, Vec<Block<'a>>>);
 
 compound_kind! {
     Sidebar, name = "sidebar", delimiter = "****";
-    pub [new, with_metadata, with_title]
-    pub(crate) [metadata_mut, set_title]
 }
 
 /// A listing block (`----`), typically source code.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Listing<'a>(pub(crate) Delimited<'a, Content<'a>>);
+pub(crate) struct Listing<'a>(pub(crate) Delimited<'a, Content<'a>>);
 
 inline_kind! {
     Listing, name = "listing", delimiter = "----", serialize = "inlines";
-    pub [new, with_metadata, metadata, with_title]
-    pub(crate) [metadata_mut, set_title]
-    #[cfg(test)] pub(crate) [source_text, set_delimiter]
+    #[cfg(test)] pub(crate) [new, with_metadata, metadata_mut, source_text, set_delimiter]
 }
 
 /// A literal block (`....`) rendered with its whitespace preserved.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Literal<'a>(pub(crate) Delimited<'a, Content<'a>>);
+pub(crate) struct Literal<'a>(pub(crate) Delimited<'a, Content<'a>>);
 
 inline_kind! {
     Literal, name = "literal", delimiter = "....", serialize = "inlines";
-    pub [new, with_metadata, with_title]
-    pub(crate) [metadata_mut, set_title]
 }
 
 /// A passthrough block (`++++`) passed to the output without substitutions.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Passthrough<'a>(pub(crate) Delimited<'a, Content<'a>>);
+pub(crate) struct Passthrough<'a>(pub(crate) Delimited<'a, Content<'a>>);
 
 inline_kind! {
     Passthrough, name = "pass", delimiter = "++++", serialize = "inlines";
-    pub [new]
 }
 
 /// A verse block (`____` with the `verse` style) that preserves line breaks.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Verse<'a>(pub(crate) Delimited<'a, Content<'a>>);
+pub(crate) struct Verse<'a>(pub(crate) Delimited<'a, Content<'a>>);
 
 inline_kind! {
     Verse, name = "verse", delimiter = "____", serialize = "inlines";
-    pub [new, with_title]
-    pub(crate) [set_title]
 }
 
 // The retained comment body keeps its historical `blocks` key in serialized output.
 /// A delimited comment block (`////`), which is not rendered.
 #[derive(Clone, Debug, PartialEq)]
-pub struct DelimitedComment<'a>(pub(crate) Delimited<'a, Content<'a>>);
+pub(crate) struct DelimitedComment<'a>(pub(crate) Delimited<'a, Content<'a>>);
 
 inline_kind! {
     DelimitedComment, name = "comment", delimiter = "////", serialize = "blocks";
-    pub [new]
 }
 
 /// A STEM block containing a formula in LaTeX or `AsciiMath` notation.
 #[derive(Clone, Debug, PartialEq)]
-pub struct StemBlock<'a>(pub(crate) Delimited<'a, StemContent<'a>>);
+pub(crate) struct StemBlock<'a>(pub(crate) Delimited<'a, StemContent<'a>>);
 
 delimited_kind! {
     StemBlock, name = "stem", delimiter = "++++";
     #[cfg(all(test, feature = "asg"))] pub(crate) [set_delimiter]
 }
 
+#[cfg(all(test, feature = "asg"))]
 impl<'a> StemBlock<'a> {
     /// Create a STEM block with the default delimiter.
     #[must_use]
-    pub fn new(text: impl Into<Cow<'a, str>>, notation: StemNotation, location: Location) -> Self {
+    pub(crate) fn new(
+        text: impl Into<Cow<'a, str>>,
+        notation: StemNotation,
+        location: Location,
+    ) -> Self {
         let text = text.into();
         Self(Delimited::new(
             StemContent::new(text, notation),
@@ -406,19 +373,20 @@ impl Serialize for StemBlock<'_> {
 
 /// A table block (`|===`), with its rows and column formats.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Table<'a>(pub(crate) Delimited<'a, TableContent<'a>>);
+pub(crate) struct Table<'a>(pub(crate) Delimited<'a, TableContent<'a>>);
 
 delimited_kind! {
     Table, name = "table", delimiter = "|===", serialize = "content";
     #[cfg(test)] pub(crate) [with_metadata, metadata, metadata_mut]
 }
 
+#[cfg(test)]
 impl<'a> Table<'a> {
     /// Create a table with the default delimiter.
     ///
     /// `location` is used for both the block span and the delimited span.
     #[must_use]
-    pub fn new(rows: Vec<TableRow<'a>>, location: Location) -> Self {
+    pub(crate) fn new(rows: Vec<TableRow<'a>>, location: Location) -> Self {
         Self(Delimited::new(
             TableContent::new(rows, location.clone()),
             "|===",
@@ -427,46 +395,38 @@ impl<'a> Table<'a> {
     }
 
     /// Set the header row.
+    #[cfg(feature = "asg")]
     #[must_use]
-    pub fn with_header(mut self, header: Option<TableRow<'a>>) -> Self {
+    pub(crate) fn with_header(mut self, header: Option<TableRow<'a>>) -> Self {
         self.0.body.header = header;
         self
     }
 
     /// Set the footer row.
+    #[cfg(feature = "asg")]
     #[must_use]
-    pub fn with_footer(mut self, footer: Option<TableRow<'a>>) -> Self {
+    pub(crate) fn with_footer(mut self, footer: Option<TableRow<'a>>) -> Self {
         self.0.body.footer = footer;
         self
     }
 
     /// Set the column format specifications.
+    #[cfg(feature = "asg")]
     #[must_use]
-    pub fn with_columns(mut self, columns: Vec<ColumnFormat>) -> Self {
+    pub(crate) fn with_columns(mut self, columns: Vec<ColumnFormat>) -> Self {
         self.0.body.columns = columns;
         self
     }
 
     /// Replace the header, preserving a present empty row.
-    pub fn set_header(&mut self, header: Option<TableRow<'a>>) {
+    pub(crate) fn set_header(&mut self, header: Option<TableRow<'a>>) {
         self.0.body.header = header;
     }
 
     /// Remove the header without moving a body row into its place.
-    #[cfg(test)]
     #[must_use]
     pub(crate) fn take_header(&mut self) -> Option<TableRow<'a>> {
         self.0.body.header.take()
-    }
-
-    /// Replace the footer, preserving a present empty row.
-    pub fn set_footer(&mut self, footer: Option<TableRow<'a>>) {
-        self.0.body.footer = footer;
-    }
-
-    /// Edit body rows in place. Cell positions and spans are not recalculated.
-    pub fn rows_mut(&mut self) -> &mut Vec<TableRow<'a>> {
-        &mut self.0.body.rows
     }
 }
 

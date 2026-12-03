@@ -1,4 +1,4 @@
-use crate::{Stem, StemNotation};
+use crate::StemNotation;
 
 use super::StemRef;
 
@@ -13,11 +13,5 @@ impl<'doc> StemRef<'doc> {
     #[must_use]
     pub fn notation(self) -> StemNotation {
         self.node.notation
-    }
-}
-
-impl<'doc> From<&'doc Stem<'doc>> for StemRef<'doc> {
-    fn from(owner: &'doc Stem<'doc>) -> Self {
-        Self::new(owner)
     }
 }

@@ -23,16 +23,6 @@
 //! # Ok::<(), acdc_parser::Error>(())
 //! ```
 //!
-//! To read a constructed node:
-//!
-//! ```
-//! use acdc_parser::{Location, ast::ParagraphRef, edit::Paragraph};
-//!
-//! let paragraph = Paragraph::new(Vec::new(), Location::default());
-//! let node = ParagraphRef::from(&paragraph);
-//! assert!(node.content().is_empty());
-//! ```
-//!
 //! Kind matching covers every supported block and inline kind. Detailed reads
 //! currently cover headers and authors, document attributes, document/section
 //! children and titles, block bodies and metadata, lists and their items, tables,
@@ -40,7 +30,8 @@
 //! plain/raw/verbatim text, formatting spans, images, icons, hyperlinks,
 //! cross-references, index labels and relationships, footnotes, anchors, callouts,
 //! UI labels, inline formulas, and locations.
-//! The owner API remains available for other reads and for construction and editing.
+//! Documents are read-only: change one with a tree processor from
+//! [`crate::extensions`], or edit the source and parse it again.
 //!
 //! Bold, italic, monospace, highlight, subscript, superscript, and quoted text
 //! share one [`FormattedRef`] type. [`FormattedRef::kind`] says which formatting

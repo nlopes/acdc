@@ -30,48 +30,48 @@ mod tables;
 mod title;
 mod token_assignment;
 
-pub use admonition::{Admonition, AdmonitionForm, AdmonitionVariant};
-pub use anchor::{Anchor, ReferenceTarget, TocEntry, UNNUMBERED_SECTION_STYLES};
-pub(crate) use attributes::RawAttributes;
+pub(crate) use admonition::Admonition;
+pub use admonition::{AdmonitionForm, AdmonitionVariant};
+pub use anchor::UNNUMBERED_SECTION_STYLES;
+pub(crate) use anchor::{Anchor, ReferenceTarget, TocEntry};
 pub(crate) use attributes::{
     AttributeInlineFragment, AttributeInlineSource, AttributeTextFragment, DocumentAttributeStatus,
-    canonical_attribute_name, default_document_attribute_values,
+    RawAttributes, canonical_attribute_name, default_document_attribute_values,
 };
 pub use attributes::{
     AttributeValue, DocumentAttributeAssignment, DocumentAttributeValue, DocumentAttributes,
     ElementAttributes, MAX_SECTION_LEVELS, MAX_TOC_LEVELS,
 };
-pub use caption::{Caption, CaptionKind};
-pub use content::Content;
+pub(crate) use caption::Caption;
+pub use caption::CaptionKind;
+pub(crate) use content::Content;
 pub(crate) use delimited::{
-    Delimited, DelimitedBody, compound_block, inline_body_block, verbatim_block,
-};
-pub use delimited::{
-    DelimitedComment, Example, Listing, Literal, Open, Passthrough, Quote, Sidebar, StemBlock,
-    Table, Verse,
+    Delimited, DelimitedComment, Example, Listing, Literal, Open, Passthrough, Quote, Sidebar,
+    StemBlock, Table, Verse, compound_block, inline_body_block, verbatim_block,
 };
 pub use inlines::*;
-pub(crate) use lists::ListLevel;
-pub use lists::{
+pub use lists::ListItemCheckedStatus;
+pub(crate) use lists::{
     CalloutList, CalloutListItem, DescriptionList, DescriptionListDefinition, DescriptionListItem,
-    DescriptionListTerm, ListItem, ListItemCheckedStatus, OrderedList, UnorderedList,
+    DescriptionListTerm, ListItem, ListLevel, OrderedList, UnorderedList,
 };
 pub use location::*;
-pub use media::{Audio, Image, InlineImage, Source, SourceUrl, Video};
+#[cfg(test)]
+pub(crate) use media::SourceUrl;
+pub(crate) use media::{Audio, Image, InlineImage, Source, Video};
 pub(crate) use metadata::{
-    AttributePosition, BlockPrefixEvents, MacroAttributes, PositionalAttribute,
+    AttributePosition, BlockMetadata, BlockPrefixEvents, ElementId, InlineMetadata,
+    MacroAttributes, PositionalAttribute,
 };
-pub use metadata::{BlockMetadata, ElementId, InlineMetadata, ReservedAttribute};
 pub use section::*;
 pub use substitution::*;
-pub(crate) use tables::TableContent;
+pub(crate) use tables::{ColumnFormat, TableCell, TableContent, TableRow};
 pub use tables::{
-    ColumnFormat, ColumnStyle, ColumnWidth, HorizontalAlignment, TableCell, TableFrame, TableGrid,
-    TablePresentation, TableRow, TableStripes, VerticalAlignment,
+    ColumnStyle, ColumnWidth, HorizontalAlignment, TableFrame, TableGrid, TablePresentation,
+    TableStripes, VerticalAlignment,
 };
 pub(crate) use title::TitleSlot;
-pub use token_assignment::TokenAssignment;
-pub(crate) use token_assignment::{is_token_separator, split_tokens, sub_text};
+pub(crate) use token_assignment::{TokenAssignment, is_token_separator, split_tokens, sub_text};
 
 /// The owned tree behind a [`crate::ParseResult`].
 ///
@@ -126,7 +126,7 @@ impl Document<'_> {
 /// (such as ID and roles) that can be applied to the document title.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct Header<'a> {
+pub(crate) struct Header<'a> {
     #[serde(skip_serializing_if = "BlockMetadata::is_empty_for_serialization")]
     pub(crate) metadata: BlockMetadata<'a>,
     #[serde(skip_serializing_if = "TitleSlot::is_empty")]
@@ -141,7 +141,7 @@ pub struct Header<'a> {
 /// An `Author` represents the author of a document.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct Author<'a> {
+pub(crate) struct Author<'a> {
     #[serde(rename = "firstname")]
     pub(crate) first_name: Cow<'a, str>,
     #[serde(skip_serializing_if = "Option::is_none", rename = "middlename")]
@@ -255,10 +255,10 @@ impl<'a> Author<'a> {
     }
 }
 
-/// The syntactic form a [`Comment`] originated from.
+/// The syntactic form a retained comment ([`crate::ast::CommentRef`]) originated from.
 ///
-/// A `[comment]`-styled `--` block is represented as a
-/// [`DelimitedComment`] (distinguished from a `////` block
+/// A `[comment]`-styled `--` block reads as
+/// [`crate::ast::BlockKind::DelimitedComment`] (distinguished from a `////` block
 /// by its retained `comment` style), so it is not covered here.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -277,7 +277,7 @@ pub enum CommentKind {
 /// [`ast::CommentRef::kind`](crate::ast::CommentRef::kind) distinguishes them.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Comment<'a> {
+pub(crate) struct Comment<'a> {
     pub(crate) kind: CommentKind,
     pub(crate) content: Cow<'a, str>,
     pub(crate) location: Location,
@@ -296,7 +296,7 @@ pub struct Comment<'a> {
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(untagged)]
-pub enum Block<'a> {
+pub(crate) enum Block<'a> {
     // TODO(nlopes): we shouldn't have an admonition type here, instead it should be
     // picked up from the style attribute from the block metadata.
     //
@@ -363,7 +363,7 @@ impl<'a> Block<'a> {
 
     /// This block's metadata, for the blocks that carry any.
     #[must_use]
-    pub fn metadata(&self) -> Option<&BlockMetadata<'a>> {
+    pub(crate) fn metadata(&self) -> Option<&BlockMetadata<'a>> {
         match self {
             Block::Extension(e) => Some(&e.metadata),
             Block::Section(block) => Some(&block.metadata),
@@ -504,7 +504,7 @@ impl Block<'_> {
 /// An accepted document-attribute assignment in the document body.
 #[derive(Clone, PartialEq)]
 #[non_exhaustive]
-pub struct DocumentAttribute<'a> {
+pub(crate) struct DocumentAttribute<'a> {
     pub(crate) name: Cow<'a, str>,
     pub(crate) location: Location,
     assignment: DocumentAttributeAssignment<'a>,
@@ -577,7 +577,7 @@ impl Serialize for DocumentAttribute<'_> {
 /// sidebar.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct DiscreteHeading<'a> {
+pub(crate) struct DiscreteHeading<'a> {
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) title: TitleSlot<'a>,
     pub(crate) level: u8,
@@ -592,7 +592,7 @@ pub struct DiscreteHeading<'a> {
 /// A `ThematicBreak` represents a thematic break in a document.
 #[derive(Clone, Default, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct ThematicBreak<'a> {
+pub(crate) struct ThematicBreak<'a> {
     pub(crate) anchors: Vec<Anchor<'a>>,
     pub(crate) title: TitleSlot<'a>,
     pub(crate) location: Location,
@@ -621,7 +621,7 @@ impl Serialize for ThematicBreak<'_> {
 /// A `PageBreak` represents a page break in a document.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct PageBreak<'a> {
+pub(crate) struct PageBreak<'a> {
     pub(crate) title: TitleSlot<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) location: Location,
@@ -670,7 +670,7 @@ impl Serialize for Comment<'_> {
 /// A `TableOfContents` represents a table of contents block.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct TableOfContents<'a> {
+pub(crate) struct TableOfContents<'a> {
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) location: Location,
 }
@@ -694,7 +694,7 @@ impl Serialize for TableOfContents<'_> {
 /// A `Paragraph` represents a paragraph in a document.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
-pub struct Paragraph<'a> {
+pub(crate) struct Paragraph<'a> {
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) title: TitleSlot<'a>,
     pub(crate) content: Content<'a>,
@@ -714,7 +714,7 @@ impl PartialEq for Paragraph<'_> {
 impl<'a> Paragraph<'a> {
     /// Create a new paragraph with the given content and location.
     #[must_use]
-    pub fn new(content: impl Into<Content<'a>>, location: Location) -> Self {
+    pub(crate) fn new(content: impl Into<Content<'a>>, location: Location) -> Self {
         let content = content.into();
         Self {
             metadata: BlockMetadata::default(),
@@ -735,8 +735,9 @@ impl<'a> Paragraph<'a> {
     }
 
     /// Attach metadata without interpreting the content.
+    #[cfg(test)]
     #[must_use]
-    pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
+    pub(crate) fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
         self.metadata = metadata;
         self
     }
@@ -749,14 +750,9 @@ impl<'a> Paragraph<'a> {
         self
     }
 
-    /// The metadata, without the title or content.
-    #[must_use]
-    pub fn metadata(&self) -> &BlockMetadata<'a> {
-        &self.metadata
-    }
-
     /// Edit the metadata in place. Document registrations are not updated.
-    pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
+    #[cfg(test)]
+    pub(crate) fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
         &mut self.metadata
     }
 
@@ -766,16 +762,11 @@ impl<'a> Paragraph<'a> {
         self.title = TitleSlot::from(title);
     }
 
-    /// The paragraph body.
-    #[must_use]
-    pub fn content(&self) -> &Content<'a> {
-        &self.content
-    }
-
     /// Edit the body in place, retaining the original source snapshot.
     ///
     /// Footnote and reference registrations are not rebuilt.
-    pub fn content_mut(&mut self) -> &mut Content<'a> {
+    #[cfg(test)]
+    pub(crate) fn content_mut(&mut self) -> &mut Content<'a> {
         &mut self.content
     }
 
@@ -832,6 +823,7 @@ pub(crate) struct StemContent<'a> {
     pub(crate) notation: StemNotation,
 }
 
+#[cfg(all(test, feature = "asg"))]
 impl<'a> StemContent<'a> {
     /// Create a new stem content with the given content and notation.
     #[must_use]

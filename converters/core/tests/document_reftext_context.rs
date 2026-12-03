@@ -47,14 +47,9 @@ fn automatic_document_labels_and_plain_text_share_source_context() -> Result<(),
                 return Err(format!("unexpected {display:?}").into());
             };
             assert_eq!(transform.content_to_string(*content), expected);
-            assert_eq!(
-                transform.content_to_string(acdc_parser::ast::ContentRef::from(
-                    &acdc_parser::edit::Content::new(vec![acdc_parser::edit::InlineNode::from(
-                        node
-                    )])
-                )),
-                expected
-            );
+            let mut text = String::new();
+            transform.write_inlines(&mut text, std::iter::once(node))?;
+            assert_eq!(text, expected);
             assert!(guard.is_resolving());
             drop(display);
             assert!(!guard.is_resolving());

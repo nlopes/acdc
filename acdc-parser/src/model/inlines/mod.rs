@@ -12,11 +12,13 @@ mod macros;
 mod symbol;
 mod text;
 
-pub use character_reference::{CharacterReference, CharacterReferenceKind};
-pub use hyperlinks::{Link, Mailto, UrlMacro};
-pub use icon::Icon;
+pub(crate) use character_reference::CharacterReference;
+pub use character_reference::CharacterReferenceKind;
+pub(crate) use hyperlinks::{Link, Mailto, UrlMacro};
+pub(crate) use icon::Icon;
 pub use macros::*;
-pub use symbol::{Symbol, SymbolKind};
+pub(crate) use symbol::Symbol;
+pub use symbol::SymbolKind;
 pub use text::*;
 
 use crate::{Anchor, InlineImage, Location};
@@ -32,7 +34,7 @@ use crate::{Anchor, InlineImage, Location};
 /// `InlineNode::from(node)` to avoid naming the box.
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq)]
-pub enum InlineNode<'a> {
+pub(crate) enum InlineNode<'a> {
     /// Inline anchor: `[[id]]` or `anchor:id[]`.
     Anchor(Anchor<'a>),
     /// Auto-detected URL: `<\https://example.com>`.
@@ -85,7 +87,7 @@ pub enum InlineNode<'a> {
 impl InlineNode<'_> {
     /// Returns the source location of this inline node.
     #[must_use]
-    pub fn location(&self) -> &Location {
+    pub(crate) fn location(&self) -> &Location {
         match self {
             Self::Anchor(node) => &node.location,
             Self::Autolink(node) => &node.location,

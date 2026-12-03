@@ -177,7 +177,7 @@ self_cell::self_cell! {
 /// A conditional decision made while reading the source, before block parsing.
 ///
 /// The result uses attributes at the directive and all enclosing conditions.
-/// It describes this parse and does not change when a document is copied or edited.
+/// It describes this parse and does not change when an extension edits the document.
 #[derive(Clone, Debug)]
 pub struct ConditionalEvaluation {
     pub(crate) file: Option<Arc<PathBuf>>,

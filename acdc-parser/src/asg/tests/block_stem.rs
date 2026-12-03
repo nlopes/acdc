@@ -1,10 +1,6 @@
 use serde_json::json;
 
-use crate::{
-    Document, Location, Options, StemNotation, asg,
-    edit::{Block, StemBlock},
-    parse,
-};
+use crate::{Block, Document, Location, Options, StemBlock, StemNotation, asg, parse};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 

@@ -11,10 +11,7 @@
 
 use std::fmt::Write as _;
 
-use acdc_parser::{
-    ast::{AttributeValueRef, VideoRef},
-    edit::Video,
-};
+use acdc_parser::ast::{AttributeValueRef, VideoRef};
 
 /// Errors that can occur while generating a video URL.
 #[derive(Debug, thiserror::Error)]
@@ -31,7 +28,7 @@ pub enum UrlError {
 
 /// Trait to generate a `URL` for a video, either for embedding or direct linking.
 ///
-/// Implemented for `Video` and `VideoRef`. Provider controls and options select
+/// Implemented for `VideoRef`. Provider controls and options select
 /// `YouTube`, `Vimeo`, or a complete local target; commas form a playlist only
 /// for `YouTube`.
 ///
@@ -57,14 +54,6 @@ pub trait TryUrl {
     ///
     /// Returns an error if we could not build the `URL` string.
     fn try_url(&self, embed: bool) -> Result<String, Self::Error>;
-}
-
-impl TryUrl for Video<'_> {
-    type Error = UrlError;
-
-    fn try_url(&self, embed: bool) -> Result<String, Self::Error> {
-        VideoRef::from(self).try_url(embed)
-    }
 }
 
 impl TryUrl for VideoRef<'_> {
@@ -337,57 +326,37 @@ fn build_local_url(video: VideoRef<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use acdc_parser::{
-        AttributeValue, ElementAttributes, Location,
-        edit::{BlockMetadata, Source},
-    };
+    use acdc_parser::{Options, ast::BlockKind, parse};
 
-    fn create_video<'a>(
-        source: &'a str,
-        attributes: ElementAttributes<'a>,
-        options: Vec<&'a str>,
-    ) -> Result<Video<'a>, Box<dyn std::error::Error>> {
-        Ok(
-            Video::new(Source::name(source), Location::default()).with_metadata(
-                BlockMetadata::new()
-                    .with_attributes(attributes)?
-                    .with_options(options),
-            ),
-        )
+    type Error = Box<dyn std::error::Error>;
+
+    /// Build the URL for the video in `source`, a single `video::` block.
+    fn try_url(source: &str, embed: bool) -> Result<String, Error> {
+        let parsed = parse(source, &Options::default())?;
+        let block = parsed.document().blocks().next().ok_or("missing video")?;
+        let BlockKind::Video(video) = block.kind() else {
+            return Err(format!("expected a video: {source}").into());
+        };
+        Ok(video.try_url(embed)?)
     }
 
     #[test]
-    fn test_youtube_watch_url_basic() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "youtube".into());
-        let video = create_video("rPQoq7ThGAU", attrs, vec![])?;
-
-        let url = video.try_url(false)?;
+    fn test_youtube_watch_url_basic() -> Result<(), Error> {
+        let url = try_url("video::rPQoq7ThGAU[youtube]", false)?;
         assert_eq!(url, "https://www.youtube.com/watch?v=rPQoq7ThGAU");
         Ok(())
     }
 
     #[test]
-    fn test_youtube_watch_url_with_start() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "youtube".into());
-        attrs.insert_if_absent("start".into(), AttributeValue::String("60".into()));
-        let video = create_video("rPQoq7ThGAU", attrs, vec![])?;
-
-        let url = video.try_url(false)?;
+    fn test_youtube_watch_url_with_start() -> Result<(), Error> {
+        let url = try_url("video::rPQoq7ThGAU[youtube,start=60]", false)?;
         assert_eq!(url, "https://www.youtube.com/watch?v=rPQoq7ThGAU&t=60");
         Ok(())
     }
 
     #[test]
-    fn test_youtube_watch_url_with_start_and_end() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "youtube".into());
-        attrs.insert_if_absent("start".into(), AttributeValue::String("60".into()));
-        attrs.insert_if_absent("end".into(), AttributeValue::String("120".into()));
-        let video = create_video("rPQoq7ThGAU", attrs, vec![])?;
-
-        let url = video.try_url(false)?;
+    fn test_youtube_watch_url_with_start_and_end() -> Result<(), Error> {
+        let url = try_url("video::rPQoq7ThGAU[youtube,start=60,end=120]", false)?;
         assert_eq!(
             url,
             "https://www.youtube.com/watch?v=rPQoq7ThGAU&t=60&end=120"
@@ -396,30 +365,18 @@ mod tests {
     }
 
     #[test]
-    fn test_youtube_embed_url_basic() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "youtube".into());
-        let video = create_video("rPQoq7ThGAU", attrs, vec![])?;
-
-        let url = video.try_url(true)?;
+    fn test_youtube_embed_url_basic() -> Result<(), Error> {
+        let url = try_url("video::rPQoq7ThGAU[youtube]", true)?;
         assert_eq!(url, "https://www.youtube.com/embed/rPQoq7ThGAU?rel=0");
         Ok(())
     }
 
     #[test]
-    fn test_youtube_embed_url_with_all_params() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "youtube".into());
-        attrs.insert_if_absent("start".into(), AttributeValue::String("60".into()));
-        attrs.insert_if_absent("end".into(), AttributeValue::String("120".into()));
-        attrs.insert_if_absent("theme".into(), AttributeValue::String("light".into()));
-        let video = create_video(
-            "rPQoq7ThGAU",
-            attrs,
-            vec!["autoplay", "loop", "muted", "nocontrols", "modest"],
+    fn test_youtube_embed_url_with_all_params() -> Result<(), Error> {
+        let url = try_url(
+            "video::rPQoq7ThGAU[youtube,start=60,end=120,theme=light,options=\"autoplay,loop,muted,nocontrols,modest\"]",
+            true,
         )?;
-
-        let url = video.try_url(true)?;
         assert_eq!(
             url,
             "https://www.youtube.com/embed/rPQoq7ThGAU?rel=0&start=60&end=120&theme=light&autoplay=1&loop=1&playlist=rPQoq7ThGAU&mute=1&controls=0&modestbranding=1"
@@ -428,12 +385,8 @@ mod tests {
     }
 
     #[test]
-    fn test_youtube_embed_url_with_autoplay_only() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "youtube".into());
-        let video = create_video("rPQoq7ThGAU", attrs, vec!["autoplay"])?;
-
-        let url = video.try_url(true)?;
+    fn test_youtube_embed_url_with_autoplay_only() -> Result<(), Error> {
+        let url = try_url("video::rPQoq7ThGAU[youtube,options=autoplay]", true)?;
         assert_eq!(
             url,
             "https://www.youtube.com/embed/rPQoq7ThGAU?rel=0&autoplay=1"
@@ -442,12 +395,8 @@ mod tests {
     }
 
     #[test]
-    fn test_youtube_embed_url_with_loop_only() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "youtube".into());
-        let video = create_video("rPQoq7ThGAU", attrs, vec!["loop"])?;
-
-        let url = video.try_url(true)?;
+    fn test_youtube_embed_url_with_loop_only() -> Result<(), Error> {
+        let url = try_url("video::rPQoq7ThGAU[youtube,options=loop]", true)?;
         assert_eq!(
             url,
             "https://www.youtube.com/embed/rPQoq7ThGAU?rel=0&loop=1&playlist=rPQoq7ThGAU"
@@ -456,46 +405,32 @@ mod tests {
     }
 
     #[test]
-    fn test_vimeo_watch_url_basic() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "vimeo".into());
-        let video = create_video("67480300", attrs, vec![])?;
-
-        let url = video.try_url(false)?;
+    fn test_vimeo_watch_url_basic() -> Result<(), Error> {
+        let url = try_url("video::67480300[vimeo]", false)?;
         assert_eq!(url, "https://vimeo.com/67480300");
         Ok(())
     }
 
     #[test]
-    fn test_vimeo_watch_url_with_start() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "vimeo".into());
-        attrs.insert_if_absent("start".into(), AttributeValue::String("30".into()));
-        let video = create_video("67480300", attrs, vec![])?;
-
-        let url = video.try_url(false)?;
+    fn test_vimeo_watch_url_with_start() -> Result<(), Error> {
+        let url = try_url("video::67480300[vimeo,start=30]", false)?;
         assert_eq!(url, "https://vimeo.com/67480300#t=30");
         Ok(())
     }
 
     #[test]
-    fn test_vimeo_embed_url_basic() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "vimeo".into());
-        let video = create_video("67480300", attrs, vec![])?;
-
-        let url = video.try_url(true)?;
+    fn test_vimeo_embed_url_basic() -> Result<(), Error> {
+        let url = try_url("video::67480300[vimeo]", true)?;
         assert_eq!(url, "https://player.vimeo.com/video/67480300");
         Ok(())
     }
 
     #[test]
-    fn test_vimeo_embed_url_with_all_options() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "vimeo".into());
-        let video = create_video("67480300", attrs, vec!["autoplay", "loop", "muted"])?;
-
-        let url = video.try_url(true)?;
+    fn test_vimeo_embed_url_with_all_options() -> Result<(), Error> {
+        let url = try_url(
+            "video::67480300[vimeo,options=\"autoplay,loop,muted\"]",
+            true,
+        )?;
         assert_eq!(
             url,
             "https://player.vimeo.com/video/67480300?autoplay=1&loop=1&muted=1"
@@ -504,98 +439,69 @@ mod tests {
     }
 
     #[test]
-    fn test_vimeo_embed_url_with_autoplay_only() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "vimeo".into());
-        let video = create_video("67480300", attrs, vec!["autoplay"])?;
-
-        let url = video.try_url(true)?;
+    fn test_vimeo_embed_url_with_autoplay_only() -> Result<(), Error> {
+        let url = try_url("video::67480300[vimeo,options=autoplay]", true)?;
         assert_eq!(url, "https://player.vimeo.com/video/67480300?autoplay=1");
         Ok(())
     }
 
     #[test]
-    fn test_vimeo_embed_url_with_loop_only() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "vimeo".into());
-        let video = create_video("67480300", attrs, vec!["loop"])?;
-
-        let url = video.try_url(true)?;
+    fn test_vimeo_embed_url_with_loop_only() -> Result<(), Error> {
+        let url = try_url("video::67480300[vimeo,options=loop]", true)?;
         assert_eq!(url, "https://player.vimeo.com/video/67480300?loop=1");
         Ok(())
     }
 
     #[test]
-    fn test_local_video_url_basic() -> Result<(), Box<dyn std::error::Error>> {
-        let video = create_video("demo.mp4", ElementAttributes::default(), vec![])?;
-
-        let url = video.try_url(false)?;
+    fn test_local_video_url_basic() -> Result<(), Error> {
+        let url = try_url("video::demo.mp4[]", false)?;
         assert_eq!(url, "demo.mp4");
         Ok(())
     }
 
     #[test]
-    fn test_local_video_url_with_start() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("start".into(), AttributeValue::String("10".into()));
-        let video = create_video("demo.mp4", attrs, vec![])?;
-
-        let url = video.try_url(false)?;
+    fn test_local_video_url_with_start() -> Result<(), Error> {
+        let url = try_url("video::demo.mp4[start=10]", false)?;
         assert_eq!(url, "demo.mp4#t=10");
         Ok(())
     }
 
     #[test]
-    fn test_local_video_url_with_start_and_end() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("start".into(), AttributeValue::String("10".into()));
-        attrs.insert_if_absent("end".into(), AttributeValue::String("90".into()));
-        let video = create_video("demo.mp4", attrs, vec![])?;
-
-        let url = video.try_url(false)?;
+    fn test_local_video_url_with_start_and_end() -> Result<(), Error> {
+        let url = try_url("video::demo.mp4[start=10,end=90]", false)?;
         assert_eq!(url, "demo.mp4#t=10,90");
         Ok(())
     }
 
     #[test]
-    fn test_local_video_url_embed_returns_same_as_watch() -> Result<(), Box<dyn std::error::Error>>
-    {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("start".into(), AttributeValue::String("10".into()));
-        let video = create_video("demo.mp4", attrs, vec![])?;
-
-        let watch_url = video.try_url(false)?;
-        let embed_url = video.try_url(true)?;
+    fn test_local_video_url_embed_returns_same_as_watch() -> Result<(), Error> {
+        let watch_url = try_url("video::demo.mp4[start=10]", false)?;
+        let embed_url = try_url("video::demo.mp4[start=10]", true)?;
         assert_eq!(watch_url, embed_url);
         assert_eq!(watch_url, "demo.mp4#t=10");
         Ok(())
     }
 
     #[test]
-    fn test_empty_sources_returns_error() -> Result<(), Box<dyn std::error::Error>> {
-        let mut attrs = ElementAttributes::default();
-        attrs.insert_if_absent("poster".into(), "youtube".into());
-        let video = Video::new(Source::name(""), Location::default())
-            .with_metadata(BlockMetadata::new().with_attributes(attrs)?);
-
+    fn test_empty_sources_returns_error() -> Result<(), Error> {
+        let parsed = parse(":empty:\n\nvideo::{empty}[youtube]\n", &Options::default())?;
+        let block = parsed.document().blocks().next().ok_or("missing video")?;
+        let BlockKind::Video(video) = block.kind() else {
+            return Err("expected a video with an empty target".into());
+        };
         // Should return an error instead of panicking
-        let result = video.try_url(false);
-        assert!(result.is_err(), "Expected error for empty video target");
+        assert!(matches!(video.try_url(false), Err(UrlError::MissingSource)));
         Ok(())
     }
+
     #[test]
-    fn private_vimeo_hash_syntaxes_produce_the_same_links() -> Result<(), Box<dyn std::error::Error>>
-    {
-        let mut attributes = ElementAttributes::default();
-        attributes.insert_if_absent("poster".into(), "vimeo".into());
-        attributes.insert_if_absent("start".into(), "5".into());
-        let shorthand = create_video("12345/secret", attributes.clone(), vec![])?;
-        attributes.insert_if_absent("hash".into(), "secret".into());
-        let named = create_video("12345", attributes, vec![])?;
+    fn private_vimeo_hash_syntaxes_produce_the_same_links() -> Result<(), Error> {
+        let shorthand = "video::12345/secret[vimeo,start=5]";
+        let named = "video::12345[vimeo,start=5,hash=secret]";
         for embed in [false, true] {
-            assert_eq!(shorthand.try_url(embed)?, named.try_url(embed)?);
+            assert_eq!(try_url(shorthand, embed)?, try_url(named, embed)?);
         }
-        assert_eq!(named.try_url(false)?, "https://vimeo.com/12345/secret#t=5");
+        assert_eq!(try_url(named, false)?, "https://vimeo.com/12345/secret#t=5");
         Ok(())
     }
 }

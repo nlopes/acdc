@@ -1,10 +1,12 @@
-//! Parsed and copied catalog targets share content, spans, precedence, and guard behavior.
+//! Catalog targets keep content, spans, precedence, and guard behavior across resolutions.
 
-use acdc_converters_core::xref::{XrefDisplay, XrefGuard, resolve_reference};
+use acdc_converters_core::{
+    InlineTextTransform,
+    xref::{XrefDisplay, XrefGuard, resolve_reference},
+};
 use acdc_parser::{
-    CompatibilityMode, Location, Options, XrefCaptionLabel, XrefSignifier, XrefStyle,
-    ast::{ContentRef, CrossReferenceRef, InlineKind, ReferenceTargetRef},
-    edit::{Content, CrossReference},
+    CompatibilityMode, Options, ParseResult, XrefStyle,
+    ast::{ContentRef, CrossReferenceRef, InlineKind},
     parse,
 };
 
@@ -48,23 +50,31 @@ Body.
 == An appendix
 "#;
 
-fn resolve_xref<'doc, 'guard>(
-    reference: Option<&'doc acdc_parser::edit::ReferenceTarget<'doc>>,
-    xref: impl Into<CrossReferenceRef<'doc>>,
-    guard: &'guard XrefGuard,
-) -> XrefDisplay<'guard, ContentRef<'doc>> {
-    resolve_reference(reference.map(ReferenceTargetRef::from), xref, guard)
+/// Every cross-reference in the document's content, in source order.
+fn xrefs(parsed: &ParseResult) -> Vec<CrossReferenceRef<'_>> {
+    parsed
+        .document()
+        .content_occurrences()
+        .flat_map(|field| field.content().inlines())
+        .filter_map(|node| {
+            if let InlineKind::CrossReference(xref) = node.kind() {
+                Some(xref)
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
-fn assert_content(owner: ContentRef<'_>, typed: ContentRef<'_>) {
-    assert_eq!(typed, owner);
+fn assert_content(first: ContentRef<'_>, second: ContentRef<'_>) {
+    assert_eq!(second, first);
 }
 
 fn assert_display(
-    owner: XrefDisplay<'_, ContentRef<'_>>,
-    typed: XrefDisplay<'_, ContentRef<'_>>,
+    first: XrefDisplay<'_, ContentRef<'_>>,
+    second: XrefDisplay<'_, ContentRef<'_>>,
 ) -> Result<(), Error> {
-    match (owner, typed) {
+    match (first, second) {
         (XrefDisplay::Title(a, _), XrefDisplay::Title(b, _))
         | (XrefDisplay::Label(a, _), XrefDisplay::Label(b, _))
         | (XrefDisplay::ShortCustomCaption(a, _), XrefDisplay::ShortCustomCaption(b, _)) => {
@@ -93,122 +103,139 @@ fn assert_display(
 }
 
 #[test]
-fn typed_xrefs_keep_owner_results_and_guard_lifetimes() -> Result<(), Error> {
+fn xrefs_keep_repeatable_results_and_guard_lifetimes() -> Result<(), Error> {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         check_mode(mode)?;
     }
     Ok(())
 }
 
+const TARGETS: &[&str] = &[
+    "plain", "chapter", "section", "labelled", "untitled", "figure", "custom", "appendix",
+    "missing",
+];
+
+/// References to every target, local and from another document, then the
+/// local references without an ID.
+fn references_paragraph() -> String {
+    let mut paragraph = TARGETS.iter().fold(String::new(), |paragraph, target| {
+        format!("{paragraph}<<{target}>> xref:{target}.adoc[] ")
+    });
+    paragraph.push_str("<<other.adoc#part>> xref:other.adoc#part[] xref:#[]\n\n");
+    paragraph
+}
+
 fn check_mode(mode: CompatibilityMode) -> Result<(), Error> {
+    let paragraph = references_paragraph();
+    let source = [
+        ":xrefstyle!:",
+        ":xrefstyle: basic",
+        ":xrefstyle: short",
+        ":xrefstyle: full",
+    ]
+    .iter()
+    .fold(format!("{SOURCE}\n"), |source, setting| {
+        format!("{source}{setting}\n\n{paragraph}")
+    });
     let parsed = parse(
-        SOURCE,
+        &source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let copied_references = std::collections::HashMap::from(parsed.document().references());
-    let outer = CrossReference::new("labelled", Location::default());
-    let outer_reference = copied_references.get("labelled").ok_or("labelled")?;
-    for target in [
-        "plain",
-        "chapter",
-        "section",
-        "labelled",
-        "untitled",
-        "figure",
-        "custom",
-        "appendix",
-        "missing",
-        "other.adoc#part",
-        "",
-    ] {
-        for style in [
-            XrefStyle::Default,
-            XrefStyle::Basic,
-            XrefStyle::Short,
-            XrefStyle::Full,
-        ] {
-            for (local, nested) in [(true, false), (false, false), (true, true)] {
-                let owner_guard = XrefGuard::default();
-                let shared_owner_guard = owner_guard.clone();
-                let independent_guard = XrefGuard::default();
-                let owner_outer =
-                    nested.then(|| resolve_xref(Some(outer_reference), &outer, &owner_guard));
-                let typed_outer = nested.then(|| {
-                    resolve_reference(
-                        parsed.document().references().get("labelled"),
-                        &outer,
-                        &independent_guard,
-                    )
-                });
-                let mut xref = CrossReference::new(target, Location::default());
-                xref.set_xrefstyle(style);
-                xref.set_target_is_local(local);
-                let reference = copied_references.get(target);
-                let owner = resolve_xref(reference, &xref, &owner_guard);
-                let typed = resolve_reference(
-                    parsed.document().references().get(target),
-                    CrossReferenceRef::from(&xref),
-                    &independent_guard,
-                );
-                assert_eq!(
-                    shared_owner_guard.is_resolving(),
-                    independent_guard.is_resolving()
-                );
-                assert_display(owner, typed)?;
-                assert_eq!(owner_guard.is_resolving(), nested);
-                assert_eq!(independent_guard.is_resolving(), nested);
-                drop((owner_outer, typed_outer));
-                assert!(!shared_owner_guard.is_resolving());
-                assert!(!independent_guard.is_resolving());
-            }
+    let references = parsed.document().references();
+    let occurrences = xrefs(&parsed);
+    let per_style = TARGETS.len() * 2 + 3;
+    assert_eq!(occurrences.len(), per_style * 4);
+    let styles = occurrences.chunks(per_style).map(|chunk| {
+        chunk
+            .iter()
+            .map(|xref| xref.xrefstyle())
+            .collect::<Vec<_>>()
+    });
+    for (style, expected) in styles.zip([
+        XrefStyle::Default,
+        XrefStyle::Basic,
+        XrefStyle::Short,
+        XrefStyle::Full,
+    ]) {
+        assert!(style.iter().all(|style| *style == expected));
+    }
+    let outer = occurrences
+        .iter()
+        .copied()
+        .find(|xref| xref.target() == "labelled" && xref.target_is_local())
+        .ok_or("labelled")?;
+    for &xref in &occurrences {
+        for nested in [false, true] {
+            let guard = XrefGuard::default();
+            let shared_guard = guard.clone();
+            let independent_guard = XrefGuard::default();
+            let outer_display =
+                nested.then(|| resolve_reference(references.get("labelled"), outer, &guard));
+            let independent_outer = nested
+                .then(|| resolve_reference(references.get("labelled"), outer, &independent_guard));
+            let first = resolve_reference(references.get(xref.target()), xref, &guard);
+            let second = resolve_reference(references.get(xref.target()), xref, &independent_guard);
+            assert_eq!(
+                shared_guard.is_resolving(),
+                independent_guard.is_resolving()
+            );
+            assert_display(first, second)?;
+            assert_eq!(guard.is_resolving(), nested);
+            assert_eq!(independent_guard.is_resolving(), nested);
+            drop((outer_display, independent_outer));
+            assert!(!shared_guard.is_resolving());
+            assert!(!independent_guard.is_resolving());
         }
     }
     Ok(())
 }
 
 #[test]
-fn typed_xrefs_preserve_empty_titles_labels_and_temporary_overrides() -> Result<(), Error> {
-    let parsed = parse(SOURCE, &Options::default())?;
-    let parsed_references = std::collections::HashMap::from(parsed.document().references());
-    let original = parsed_references.get("figure").ok_or("figure")?;
-    for title in [
-        None,
-        Some(Content::new(Content::default().into_inlines())),
-        Some(Content::new(Content::default().into_inlines())),
-        original.clone().take_title(),
+fn xrefs_preserve_empty_titles_labels_and_reference_position_captions() -> Result<(), Error> {
+    for (title, label, form, text) in [
+        ("", "", "fallback", "[target]"),
+        ("", ",reftext=\"Label\"", "label", "Label"),
+        (".{empty}\n", "", "full", ""),
+        (".{empty}\n", ",reftext=\"Label\"", "label", "Label"),
+        (".A title\n", "", "full", "A title"),
+        (".A title\n", ",reftext=\"Label\"", "label", "Label"),
     ] {
-        for label in [None, Some(Content::default())] {
-            let mut reference = original.clone();
-            reference.set_title(title.clone());
-            reference.set_xreflabel(label.clone());
-            let mut independent = original.clone();
-            independent.set_title(title.clone());
-            independent.set_xreflabel(label);
-            let guard = XrefGuard::default();
-            let other_guard = XrefGuard::default();
-            let caption = String::from("Plate");
-            let signifier = String::from("Unit");
-            let mut xref = CrossReference::new("figure", Location::default());
-            xref.set_xrefstyle(XrefStyle::Full);
-            xref.set_caption_label(XrefCaptionLabel::AtReference(&caption));
-            xref.set_signifier(XrefSignifier::AtReference(&signifier));
-            let owner = resolve_xref(Some(&reference), &xref, &guard);
-            let typed = resolve_reference(
-                Some(ReferenceTargetRef::from(&independent)),
-                &xref,
-                &other_guard,
-            );
-            assert_display(owner, typed)?;
-            assert!(!guard.is_resolving());
-            assert!(!other_guard.is_resolving());
-        }
+        let source = format!(
+            "[#target{label}]\n{title}====\nBody.\n====\n\n\
+             :example-caption: Plate\n:xrefstyle: full\n\n<<target>>\n"
+        );
+        let parsed = parse(&source, &Options::default())?;
+        let occurrences = xrefs(&parsed);
+        let &[xref] = occurrences.as_slice() else {
+            return Err(format!("expected one cross-reference: {source}").into());
+        };
+        let guard = XrefGuard::default();
+        let display = resolve_reference(parsed.document().references().get("target"), xref, &guard);
+        let transform = InlineTextTransform::default();
+        let (actual_form, actual_text) = if let XrefDisplay::Fallback(fallback) = &display {
+            ("fallback", fallback.clone())
+        } else if let XrefDisplay::Label(content, _) = &display {
+            ("label", transform.content_to_string(*content))
+        } else if let XrefDisplay::FullCaption(prefix, content, _) = &display {
+            assert_eq!(prefix, "Plate 1", "{source}");
+            ("full", transform.content_to_string(*content))
+        } else {
+            return Err(format!("unexpected {display:?}: {source}").into());
+        };
+        assert_eq!(
+            (actual_form, actual_text.as_str()),
+            (form, text),
+            "{source}"
+        );
+        drop(display);
+        assert!(!guard.is_resolving());
     }
     Ok(())
 }
 
 #[test]
 fn typed_xref_label_borrows_the_catalog_text() -> Result<(), Error> {
-    let parsed = parse("[[target,A label]]Text.\n", &Options::default())?;
+    let parsed = parse("[[target,A label]]Text. <<target>>\n", &Options::default())?;
     let reference = parsed
         .document()
         .references()
@@ -222,9 +249,11 @@ fn typed_xref_label_borrows_the_catalog_text() -> Result<(), Error> {
         return Err("plain label".into());
     };
     let guard = XrefGuard::default();
-    let target = String::from("target");
-    let xref = CrossReference::new(&target, Location::default());
-    let display = resolve_reference(Some(reference), &xref, &guard);
+    let occurrences = xrefs(&parsed);
+    let &[xref] = occurrences.as_slice() else {
+        return Err("expected one cross-reference".into());
+    };
+    let display = resolve_reference(Some(reference), xref, &guard);
     let XrefDisplay::Label(content, scope) = display else {
         return Err("label result".into());
     };

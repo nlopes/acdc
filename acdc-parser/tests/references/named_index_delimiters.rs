@@ -1,18 +1,13 @@
 use acdc_parser::{
     Options,
-    ast::{IndexTermRef, InlineKind, InlineRef},
-    edit::InlineNode,
+    ast::{ContentRef, InlineKind, InlineRef},
     parse, parse_inline,
 };
 
 type Error = Box<dyn std::error::Error>;
 
-fn index_term<'a>(node: &'a InlineNode<'a>) -> Result<IndexTermRef<'a>, Error> {
-    if let InlineKind::IndexTerm(term) = InlineRef::from(node).kind() {
-        Ok(term)
-    } else {
-        Err(format!("expected index term: {node:?}").into())
-    }
+fn kinds(content: ContentRef<'_>) -> Vec<InlineKind<'_>> {
+    content.inlines().map(InlineRef::kind).collect()
 }
 
 #[test]
@@ -39,16 +34,12 @@ fn named_index_delimiters_preserve_registration_time_macro_text() -> Result<(), 
     let label = "Before https://example.org[Link] after";
     let source = format!("indexterm2:[{label}]");
     let parsed = parse_inline(&source, &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [term @ InlineNode::IndexTerm(_)] = parsed_inlines.as_slice() else {
+    let [InlineKind::IndexTerm(term)] = kinds(parsed.content())[..] else {
         return Err("expected index term".into());
     };
-    let content =
-        acdc_parser::edit::Content::from(index_term(term)?.catalog().term()).into_inlines();
-    let [InlineNode::Raw(catalog)] = content.as_slice() else {
+    let [InlineKind::Raw(catalog)] = kinds(term.catalog().term())[..] else {
         return Err("expected literal catalog text".into());
     };
-    let catalog = acdc_parser::ast::RawRef::from(catalog);
     assert_eq!(catalog.text(), label);
     assert_eq!(
         catalog.substitutions().collect::<Vec<_>>(),
@@ -97,34 +88,32 @@ fn named_index_delimiters_preserve_complete_children_and_source_spans(
     };
     let source = format!("α {outer}[{label}] ω");
     let parsed = parse_inline(&source, &Options::default())?;
-    let parsed_inlines = acdc_parser::edit::Content::from(parsed.content()).into_inlines();
-    let [_, term @ InlineNode::IndexTerm(_), InlineNode::Plain(tail)] = parsed_inlines.as_slice()
+    let [_, InlineKind::IndexTerm(term), InlineKind::Plain(tail)] = kinds(parsed.content())[..]
     else {
-        return Err(format!(
-            "expected complete index term: {:?}",
-            parsed_inlines.as_slice()
-        )
-        .into());
+        return Err(format!("expected complete index term: {:?}", parsed.content()).into());
     };
-    assert_eq!(acdc_parser::ast::PlainRef::from(tail).text(), " ω");
-    let term = index_term(term)?;
+    assert_eq!(tail.text(), " ω");
     assert_eq!(
         &source[term.location().absolute_start()..=term.location().absolute_end()],
         format!("{outer}[{label}]")
     );
-    let content = acdc_parser::edit::Content::from(term.term()).into_inlines();
-    let [InlineNode::Plain(_), node, InlineNode::Plain(after)] = content.as_slice() else {
-        return Err(format!("expected complete child macro: {:?}", content.as_slice()).into());
+    let content: Vec<_> = term.term().inlines().collect();
+    let [first, node, after] = content[..] else {
+        return Err(format!("expected complete child macro: {:?}", term.term()).into());
     };
-    assert_eq!(acdc_parser::ast::PlainRef::from(after).text(), " after");
+    assert!(matches!(first.kind(), InlineKind::Plain(_)));
+    let InlineKind::Plain(after) = after.kind() else {
+        return Err(format!("expected trailing text: {after:?}").into());
+    };
+    assert_eq!(after.text(), " after");
     let location = node.location();
     assert_eq!(
-        &source[location.absolute_start..=location.absolute_end],
+        &source[location.absolute_start()..=location.absolute_end()],
         child
     );
     assert_eq!(
-        location.start.column as usize,
-        source[..location.absolute_start].chars().count() + 1
+        usize::try_from(location.start().column())?,
+        source[..location.absolute_start()].chars().count() + 1
     );
     Ok(())
 }

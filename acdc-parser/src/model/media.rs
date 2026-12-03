@@ -11,42 +11,19 @@ use serde::{
 use crate::{Content, Error, SourceLocation};
 
 #[cfg(test)]
-use super::attributes::AttributeValue;
+use super::{attributes::AttributeValue, metadata::ReservedAttribute};
 use super::{
     attributes::ElementAttributes,
     location::{Location, Position},
-    metadata::{
-        BlockMetadata, InlineMetadata, InlineMetadataView, MacroAttributes, ReservedAttribute,
-    },
+    metadata::{BlockMetadata, InlineMetadata, InlineMetadataView, MacroAttributes},
     title::TitleSlot,
 };
 
 /// The source location for media content (images, audio, video).
 ///
-/// `Source` is an **enum**, not a struct with a `path` field. Use pattern matching
-/// to extract the underlying value:
-///
-/// # Accessing the Source
-///
-/// ```
-/// # use acdc_parser::edit::Source;
-/// # use std::path::PathBuf;
-/// fn get_path_string(source: &Source) -> String {
-///     match source {
-///         Source::Path(path) => path.display().to_string(),
-///         Source::Url(url) => url.to_string(),
-///         Source::Name(name) => name.to_string(),
-///     }
-/// }
-/// ```
-///
-/// Or use the `Display` implementation for simple string conversion:
-///
-/// ```
-/// # use acdc_parser::edit::Source;
-/// # let source = Source::name("example");
-/// let source_str = source.to_string();
-/// ```
+/// `Source` is an **enum**, not a struct with a `path` field. Match on its
+/// variants to extract the underlying value, or use its `Display`
+/// implementation for simple string conversion.
 ///
 /// # Variants
 ///
@@ -54,7 +31,7 @@ use super::{
 /// - `Url(SourceUrl)` - Remote URL, retaining its original spelling for display
 /// - `Name(Cow<str>)` - Simple identifier (e.g., icon names like `heart`, `github`)
 #[derive(Clone, Debug, PartialEq)]
-pub enum Source<'a> {
+pub(crate) enum Source<'a> {
     /// A filesystem path (relative or absolute).
     Path(std::path::PathBuf),
     /// A URL (http, https, ftp, etc.).
@@ -71,7 +48,7 @@ pub enum Source<'a> {
 ///
 /// See [issue #335](https://github.com/nlopes/acdc/issues/335).
 #[derive(Clone, Debug)]
-pub struct SourceUrl<'a> {
+pub(crate) struct SourceUrl<'a> {
     url: url::Url,
     original: Cow<'a, str>,
 }
@@ -82,7 +59,7 @@ impl<'a> SourceUrl<'a> {
     /// # Errors
     ///
     /// Returns an error if the input is not a valid URL.
-    pub fn new(original: impl Into<Cow<'a, str>>) -> Result<Self, url::ParseError> {
+    pub(crate) fn new(original: impl Into<Cow<'a, str>>) -> Result<Self, url::ParseError> {
         let original = original.into();
         let url = url::Url::parse(&original)?;
         Ok(Self { url, original })
@@ -118,7 +95,7 @@ impl Source<'_> {
     /// For paths, this returns the file name component. For URLs, it returns the last path
     /// segment. For names, it returns the name itself.
     #[must_use]
-    pub fn file_name(&self) -> Option<&str> {
+    pub(crate) fn file_name(&self) -> Option<&str> {
         match self {
             Source::Path(path) => path.file_name().and_then(|os_str| os_str.to_str()),
             Source::Url(url) => url
@@ -134,7 +111,7 @@ impl<'a> Source<'a> {
     /// A simple name, such as an icon name or a menu target, without
     /// classifying it as a path or URL.
     #[must_use]
-    pub fn name(name: impl Into<Cow<'a, str>>) -> Self {
+    pub(crate) fn name(name: impl Into<Cow<'a, str>>) -> Self {
         Self::Name(name.into())
     }
 
@@ -144,7 +121,7 @@ impl<'a> Source<'a> {
     /// # Errors
     /// Returns [`Error::Parse`] when `value` looks like a URL (starts with a
     /// recognized scheme) but fails URL parsing.
-    pub fn from_str_borrowed(value: &'a str) -> Result<Self, Error> {
+    pub(crate) fn from_str_borrowed(value: &'a str) -> Result<Self, Error> {
         // Try to parse as URL first
         if value.starts_with("http://")
             || value.starts_with("https://")
@@ -208,51 +185,42 @@ impl Serialize for Source<'_> {
 /// An `Audio` represents an audio block in a document.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Audio<'a> {
+pub(crate) struct Audio<'a> {
     pub(crate) title: TitleSlot<'a>,
     pub(crate) source: Source<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) location: Location,
 }
 
+#[cfg(test)]
 impl<'a> Audio<'a> {
     /// Create a new audio with the given source and location.
     #[must_use]
-    pub fn new(source: Source<'a>, location: Location) -> Self {
+    pub(crate) fn new(source: Source<'a>, location: Location) -> Self {
         Self {
             title: TitleSlot::default(),
             source,
             metadata: BlockMetadata::default(),
             location,
         }
-    }
-
-    /// The metadata, without the title or content.
-    #[must_use]
-    pub fn metadata(&self) -> &BlockMetadata<'a> {
-        &self.metadata
-    }
-
-    /// Edit the metadata in place. Document registrations are not updated.
-    pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
-        &mut self.metadata
     }
 }
 
 /// A `Video` represents a video block in a document.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Video<'a> {
+pub(crate) struct Video<'a> {
     pub(crate) title: TitleSlot<'a>,
     pub(crate) source: Source<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) location: Location,
 }
 
+#[cfg(all(test, feature = "asg"))]
 impl<'a> Video<'a> {
     /// Create a new video with the given source and location.
     #[must_use]
-    pub fn new(source: Source<'a>, location: Location) -> Self {
+    pub(crate) fn new(source: Source<'a>, location: Location) -> Self {
         Self {
             title: TitleSlot::default(),
             source,
@@ -260,37 +228,12 @@ impl<'a> Video<'a> {
             location,
         }
     }
-
-    /// Set the title.
-    #[must_use]
-    pub fn with_title(mut self, title: impl Into<Content<'a>>) -> Self {
-        self.set_title(Some(title.into()));
-        self
-    }
-
-    /// Attach metadata without interpreting the content.
-    #[must_use]
-    pub fn with_metadata(mut self, metadata: BlockMetadata<'a>) -> Self {
-        self.metadata = metadata;
-        self
-    }
-
-    /// The metadata, without the title or content.
-    #[must_use]
-    pub fn metadata(&self) -> &BlockMetadata<'a> {
-        &self.metadata
-    }
-
-    /// Edit the metadata in place. Document registrations are not updated.
-    pub fn metadata_mut(&mut self) -> &mut BlockMetadata<'a> {
-        &mut self.metadata
-    }
 }
 
 /// A block image with an optional caption title.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct Image<'a> {
+pub(crate) struct Image<'a> {
     /// Explicit alternative content. `None` selects the filename fallback.
     pub(crate) alt: Option<Content<'a>>,
     /// The block caption title, independent of alternative text.
@@ -300,10 +243,11 @@ pub struct Image<'a> {
     pub(crate) location: Location,
 }
 
+#[cfg(test)]
 impl<'a> Image<'a> {
     /// Create a new image with the given source and location.
     #[must_use]
-    pub fn new(source: Source<'a>, location: Location) -> Self {
+    pub(crate) fn new(source: Source<'a>, location: Location) -> Self {
         Self {
             title: TitleSlot::default(),
             alt: None,
@@ -311,18 +255,6 @@ impl<'a> Image<'a> {
             metadata: BlockMetadata::default(),
             location,
         }
-    }
-
-    /// Replace metadata without shadowing dedicated fields.
-    ///
-    /// # Errors
-    /// Rejects scalar attributes for dedicated metadata, title, or alt fields.
-    pub fn with_metadata(
-        mut self,
-        metadata: BlockMetadata<'a>,
-    ) -> Result<Self, crate::ReservedAttribute> {
-        self.set_metadata(metadata)?;
-        Ok(self)
     }
 
     /// Replace metadata without shadowing the alternative text or other dedicated
@@ -335,67 +267,31 @@ impl<'a> Image<'a> {
     /// # Errors
     /// Rejects an `alt` attribute and the names [`BlockMetadata::set_attribute`]
     /// rejects, leaving the image unchanged.
-    pub fn set_metadata(&mut self, metadata: BlockMetadata<'a>) -> Result<(), ReservedAttribute> {
+    pub(crate) fn set_metadata(
+        &mut self,
+        metadata: BlockMetadata<'a>,
+    ) -> Result<(), ReservedAttribute> {
         metadata.validate_attributes(&["alt"])?;
         self.metadata = metadata;
         Ok(())
     }
 
-    /// The metadata, without the title or content.
-    #[must_use]
-    pub fn metadata(&self) -> &BlockMetadata<'a> {
-        &self.metadata
-    }
-
     /// Remove metadata without changing the target or prepared content.
     #[must_use]
-    pub fn take_metadata(&mut self) -> BlockMetadata<'a> {
+    pub(crate) fn take_metadata(&mut self) -> BlockMetadata<'a> {
         std::mem::take(&mut self.metadata)
     }
-}
 
-impl<'a> Video<'a> {
     /// Replace prepared title content without rebuilding captions or registrations.
     pub(crate) fn set_title(&mut self, title: Option<Content<'a>>) {
         self.title = TitleSlot::from(title);
     }
-
-    /// Remove the title, leaving it absent.
-    #[must_use]
-    pub fn take_title(&mut self) -> Option<Content<'a>> {
-        std::mem::take(&mut self.title).into_content()
-    }
-}
-
-impl<'a> Image<'a> {
-    /// Replace prepared title content without rebuilding captions or registrations.
-    pub fn set_title(&mut self, title: Option<Content<'a>>) {
-        self.title = TitleSlot::from(title);
-    }
-
-    /// Remove the title, leaving it absent.
-    #[must_use]
-    pub fn take_title(&mut self) -> Option<Content<'a>> {
-        std::mem::take(&mut self.title).into_content()
-    }
 }
 
 /// An inline image with distinct alternative text and hover text.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, edit::{InlineImage, Source}};
-/// let mut node = InlineImage::new(Source::Name("target".into()), Location::default());
-/// node.alt = None;
-/// ```
-///
-/// ```compile_fail,E0599
-/// use acdc_parser::{Location, edit::{InlineImage, Source}};
-/// let mut node = InlineImage::new(Source::Name("target".into()), Location::default());
-/// node.options_mut().push("first");
-/// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct InlineImage<'a> {
+pub(crate) struct InlineImage<'a> {
     /// Explicit alternative text. `None` selects the converter's filename fallback.
     pub(crate) alt: Option<Content<'a>>,
     /// Hover text supplied by the inline macro's `title=` attribute.
@@ -408,8 +304,9 @@ pub struct InlineImage<'a> {
 
 impl<'a> InlineImage<'a> {
     /// Construct an image with no explicit alternative or hover text.
+    #[cfg(test)]
     #[must_use]
-    pub fn new(source: Source<'a>, location: Location) -> Self {
+    pub(crate) fn new(source: Source<'a>, location: Location) -> Self {
         Self {
             alt: None,
             tooltip: None,
@@ -474,27 +371,10 @@ impl<'a> InlineImage<'a> {
         self.alt = alt;
     }
 
-    /// Transfer alternative content, leaving it absent.
-    #[must_use]
-    pub fn take_alt(&mut self) -> Option<Content<'a>> {
-        self.alt.take()
-    }
-
     /// Set prepared hover content, retaining absent versus explicitly empty values.
     #[cfg(all(test, feature = "asg"))]
     pub(crate) fn set_tooltip(&mut self, tooltip: Option<Content<'a>>) {
         self.tooltip = tooltip;
-    }
-
-    /// Transfer hover content, leaving it absent.
-    #[must_use]
-    pub fn take_tooltip(&mut self) -> Option<Content<'a>> {
-        self.tooltip.take()
-    }
-
-    /// Replace the prepared target without resolving paths, fetching or registration.
-    pub fn replace_source(&mut self, source: Source<'a>) -> Source<'a> {
-        std::mem::replace(&mut self.source, source)
     }
 
     pub(super) fn has_metadata(&self) -> bool {

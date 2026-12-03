@@ -13,13 +13,13 @@ const SOURCE: &str =
     "= Doc\n:value: header\n\nBefore.\n\n:value: first\n\nAfter.\n\n:value!:\n\nUnset.\n";
 
 #[derive(Default)]
-struct ConstructedTrace<'doc> {
+struct Trace<'doc> {
     entries: Vec<(&'static str, Option<&'doc str>)>,
     fail_before: bool,
     fail_dispatch: bool,
 }
 
-impl<'doc> BlockVisitor<'doc> for ConstructedTrace<'doc> {
+impl<'doc> BlockVisitor<'doc> for Trace<'doc> {
     type Error = &'static str;
 
     fn before_block(
@@ -60,16 +60,11 @@ impl<'doc> BlockVisitor<'doc> for ConstructedTrace<'doc> {
 }
 
 #[test]
-fn constructed_callbacks_see_events_after_before_hooks() -> Result<(), Error> {
+fn callbacks_see_events_after_before_hooks() -> Result<(), Error> {
     let parsed = parse(SOURCE, &Options::default())?;
-    let parsed_blocks: Vec<_> = parsed
-        .document()
-        .blocks()
-        .map(acdc_parser::edit::Block::from)
-        .collect();
     let mut context = TraversalContext::new(parsed.document().attributes());
-    let mut trace = ConstructedTrace::default();
-    context.visit_blocks(&mut trace, &parsed_blocks)?;
+    let mut trace = Trace::default();
+    context.visit_blocks(&mut trace, parsed.document().blocks())?;
     assert_eq!(
         trace.entries,
         [
@@ -89,22 +84,17 @@ fn constructed_callbacks_see_events_after_before_hooks() -> Result<(), Error> {
 }
 
 #[test]
-fn constructed_callback_errors_stop_before_later_blocks() -> Result<(), Error> {
+fn callback_errors_stop_before_later_blocks() -> Result<(), Error> {
     let parsed = parse(SOURCE, &Options::default())?;
-    let parsed_blocks: Vec<_> = parsed
-        .document()
-        .blocks()
-        .map(acdc_parser::edit::Block::from)
-        .collect();
     for fail_before in [false, true] {
         let mut context = TraversalContext::new(parsed.document().attributes());
-        let mut trace = ConstructedTrace {
+        let mut trace = Trace {
             fail_before,
             fail_dispatch: true,
-            ..ConstructedTrace::default()
+            ..Trace::default()
         };
         assert_eq!(
-            context.visit_blocks(&mut trace, &parsed_blocks),
+            context.visit_blocks(&mut trace, parsed.document().blocks()),
             Err(if fail_before { "before" } else { "dispatch" })
         );
         assert_eq!(
@@ -116,83 +106,34 @@ fn constructed_callback_errors_stop_before_later_blocks() -> Result<(), Error> {
     Ok(())
 }
 
-#[derive(Default)]
-struct TypedTrace<'doc>(ConstructedTrace<'doc>);
-
-impl<'doc> BlockVisitor<'doc> for TypedTrace<'doc> {
-    type Error = &'static str;
-
-    fn before_block(
-        &mut self,
-        context: &mut TraversalContext<'doc>,
-        block: BlockRef<'doc>,
-    ) -> Result<(), Self::Error> {
-        self.0.entries.push((
-            "before",
-            context.get("value").and_then(|value| value.text()),
-        ));
-        if self.0.fail_before && matches!(block.kind(), BlockKind::DocumentAttribute(_)) {
-            return Err("before");
-        }
-        Ok(())
-    }
-
-    fn visit_block(
-        &mut self,
-        context: &mut TraversalContext<'doc>,
-        block: BlockRef<'doc>,
-    ) -> Result<(), Self::Error> {
-        let phase = if matches!(block.kind(), BlockKind::DocumentAttribute(_)) {
-            "event"
-        } else if matches!(block.kind(), BlockKind::Paragraph(_)) {
-            "paragraph"
-        } else {
-            "container"
-        };
-        self.0
-            .entries
-            .push((phase, context.get("value").and_then(|value| value.text())));
-        if self.0.fail_dispatch && phase == "event" {
-            Err("dispatch")
-        } else {
-            Ok(())
-        }
-    }
-}
-
 #[test]
-fn typed_and_constructed_inputs_share_hook_order_and_error_behavior() -> Result<(), Error> {
+fn collected_and_lazy_inputs_share_hook_order_and_error_behavior() -> Result<(), Error> {
     let parsed = parse(SOURCE, &Options::default())?;
-    let parsed_blocks: Vec<_> = parsed
-        .document()
-        .blocks()
-        .map(acdc_parser::edit::Block::from)
-        .collect();
+    let collected: Vec<_> = parsed.document().blocks().collect();
     for (fail_before, fail_dispatch) in [(false, false), (true, false), (false, true)] {
-        let mut owner = ConstructedTrace {
+        let mut eager = Trace {
             fail_before,
             fail_dispatch,
-            ..ConstructedTrace::default()
+            ..Trace::default()
         };
-        let mut typed = TypedTrace(ConstructedTrace {
+        let mut lazy = Trace {
             fail_before,
             fail_dispatch,
-            ..ConstructedTrace::default()
-        });
-        let mut owner_context = TraversalContext::new(parsed.document().attributes());
-        let mut typed_context = TraversalContext::new(parsed.document().attributes());
-        let expected = owner_context.visit_blocks(&mut owner, &parsed_blocks);
-        let actual = typed_context
-            .visit_blocks::<_, _>(&mut typed, parsed_blocks.iter().map(BlockRef::from));
+            ..Trace::default()
+        };
+        let mut eager_context = TraversalContext::new(parsed.document().attributes());
+        let mut lazy_context = TraversalContext::new(parsed.document().attributes());
+        let expected = eager_context.visit_blocks(&mut eager, collected.iter().copied());
+        let actual = lazy_context.visit_blocks::<_, _>(&mut lazy, parsed.document().blocks());
         assert_eq!(actual, expected);
-        assert_eq!(typed.0.entries, owner.entries);
+        assert_eq!(lazy.entries, eager.entries);
         assert!(std::ptr::eq(
-            typed_context
+            lazy_context
                 .attribute_assignment("value")
-                .ok_or("typed assignment")?,
-            owner_context
+                .ok_or("lazy assignment")?,
+            eager_context
                 .attribute_assignment("value")
-                .ok_or("owner assignment")?
+                .ok_or("eager assignment")?
         ));
     }
     Ok(())
@@ -205,12 +146,12 @@ fn typed_callbacks_control_recursion_and_support_trait_objects() -> Result<(), E
         &Options::default(),
     )?;
     let mut context = TraversalContext::new(parsed.document().attributes());
-    let mut trace = TypedTrace::default();
+    let mut trace = Trace::default();
     let visitor: &mut dyn BlockVisitor<'_, Error = &'static str> = &mut trace;
     let block = parsed.document().blocks().next().ok_or("section")?;
     context.visit_block::<_, _>(visitor, block)?;
     assert_eq!(
-        trace.0.entries,
+        trace.entries,
         [("before", Some("header")), ("container", Some("header"))]
     );
     let BlockKind::Section(section) = block.kind() else {
@@ -221,7 +162,7 @@ fn typed_callbacks_control_recursion_and_support_trait_objects() -> Result<(), E
         context.get("value").and_then(|value| value.text()),
         Some("nested")
     );
-    assert_eq!(trace.0.entries.len(), 6);
+    assert_eq!(trace.entries.len(), 6);
     Ok(())
 }
 
@@ -248,15 +189,15 @@ fn typed_cell_callback_errors_restore_the_parent_scope() -> Result<(), Error> {
         .and_then(|row| row.cells().next())
         .ok_or("cell")?;
     let mut context = TraversalContext::new(parsed.document().attributes());
-    let mut trace = TypedTrace(ConstructedTrace {
+    let mut trace = Trace {
         fail_dispatch: true,
-        ..ConstructedTrace::default()
-    });
+        ..Trace::default()
+    };
     let result = context.with_table_cell(cell, |context| {
         context.visit_blocks(&mut trace, cell.blocks())
     });
     assert_eq!(result, Err("dispatch"));
-    assert!(trace.0.entries.contains(&("event", Some("local"))));
+    assert!(trace.entries.contains(&("event", Some("local"))));
     assert!(context.get("value").is_none());
     assert!(!context.is_nested_document());
     Ok(())

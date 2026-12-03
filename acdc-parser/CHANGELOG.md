@@ -10,9 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking changes
 
 - Read parsed trees through `ParseResult::document()` and typed `ast::*Ref`
-  handles, not public fields. Match `BlockKind` and `InlineKind`. Read content
-  with `ContentRef::from(&content)`. Edit owned values with constructors and
-  checked setters. See "Migrating from 0.11" in the README.
+  handles, not public fields. Match `BlockKind` and `InlineKind`, and read
+  content through `ContentRef`. See "Migrating from 0.11" in the README.
 - Many public types, methods and enum variants are renamed. For example,
   `TableColumn` is now `TableCell`. The README migration table lists every
   rename.
@@ -23,64 +22,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `substitute_attributes()` is no longer public. Use
   `DocumentAttributesRef::substitute_attributes()` instead.
 - `strip_quotes` is removed. Attribute lists already remove their delimiters.
-- Role and option metadata uses `TokenAssignment`. Convert vectors with
-  `.into()`. `TokensRef::is_present()` tells absent from explicitly empty.
+- Read role and option tokens through `TokensRef`. `is_present()` tells absent
+  from explicitly empty.
 - `ElementIdRef::location()` returns `None` for generated section IDs.
 - Read an admonition's source form with `AdmonitionRef::form()`. `with_form` is
-  removed; library-built compound admonitions report
-  `AdmonitionForm::Unspecified`.
+  removed.
 - Image alt text, tooltips, UI labels, credits, custom captions and reference
-  labels are now parsed inline content. Use `InlineImage` for inline images and
-  `Image` for block images.
+  labels are now parsed inline content. Read inline images through
+  `InlineImageRef` and block images through `ImageRef`.
 - Typography replacements now produce symbol nodes. Character references
-  produce `InlineNode::CharacterReference`. Render them without applying the
+  produce `InlineKind::CharacterReference`. Render them without applying the
   replacements again.
-- `Video::source` replaces `sources`, in Rust and native JSON. Read the
-  provider from `poster`, not the `youtube` and `vimeo` booleans.
+- A video has one `source` instead of `sources`, read with `VideoRef::source()`
+  and written as `source` in native JSON. Read the provider from `poster`, not
+  the `youtube` and `vimeo` booleans.
 - `pass:c[...]` attribute text and raw inline text now stay unencoded. Apply
   their kept substitutions in the converter, through
   `DocumentAttributeValue::parts()` and `RawRef::text_part()`.
 - Native JSON changes shape. Content fields are inline arrays, and attribute
   presence and unsets are `true` and `false`. See the README's native JSON
   migration.
-- Owned tree types moved from the crate root to `acdc_parser::edit`. Shared
-  values, such as `Location` and the enums that `ast` reads, stay at the root.
-  `Block` and `InlineNode` have the same variants as `BlockKind` and
-  `InlineKind`, so each delimited kind is its own variant, such as
-  `Block::DelimitedListing`. Native JSON is unchanged.
-- The eight formatting span types are one `edit::Formatted` type. Branch on its
-  `FormatKind`. Read span roles as tokens with `FormattedRef::roles()`.
-- Owned inline content is one `edit::Content` type. It replaces `Title`,
-  `Subtitle`, `Attribution`, `CiteTitle` and `Vec<InlineNode>` fields. Optional
-  content is `Option<Content>`, so absent stays distinct from empty. The `Role`
-  and `AttributeName` aliases are removed.
-- Owned text is `Cow<str>`, so an owned node can hold text built after
-  parsing, such as `format!` output. Constructors and setters take
-  `impl Into<Cow<str>>`. Optional text has `replace_*` and `take_*` pairs,
-  such as `Mailto::replace_subject()` and `take_subject()`. Build a name
-  source with `Source::name()`, and change a block style with
-  `BlockMetadata::replace_style()`. The reference catalog uses `Cow<str>` keys.
-- Owned node fields are private, and the owned API covers what converters
-  need: constructors for the nodes they build, `with_*` builders for optional
-  parts, `From` copies of typed reads, such as `Block::from(block_ref)`, and
-  in-place access where they adjust a copy, such as `Section::blocks_mut()` or
-  `Paragraph::content_mut()`. Read an owned node through its typed view, such
-  as `ParagraphRef::from(&paragraph)`. Most field writes have no replacement:
-  change a parsed document with a tree processor instead.
-- `BlockMetadata` checks attribute names itself: `set_attribute()`,
-  `remove_attribute()` and `set_attributes()` reject a name that has a
-  dedicated field, such as `title` or `role`, so block `with_metadata()`
-  builders no longer fail. Paragraphs, sections, audio, video and tables of
-  contents have `metadata_mut()`; a section's returns a `MetadataMut` guard
-  that updates the section kind when dropped. `Image` keeps a checked
-  `set_metadata()`, because only images reserve `alt`.
+- The owned tree is no longer public: `Block`, `InlineNode`, `Paragraph` and
+  the other node types, with their constructors and setters. Read documents
+  through the `ast` views. `BlockKind` and `InlineKind` have one variant per
+  kind, such as `BlockKind::DelimitedListing`. Shared values, such as
+  `Location` and the enums that `ast` reads, stay at the crate root. Native
+  JSON is unchanged.
+- The eight formatting span types read as one `InlineKind::Formatted`. Branch
+  on its `FormatKind`, and read span roles as tokens with
+  `FormattedRef::roles()`.
+- Inline content reads as one `ContentRef` type. It replaces `Title`,
+  `Subtitle`, `Attribution`, `CiteTitle` and `Vec<InlineNode>` fields.
+  Optional content reads as `Option<ContentRef>`, so absent stays distinct from
+  empty. The `Role` and `AttributeName` aliases are removed.
 - `Author::from_parts()` is removed: authors come only from parsing. Read them
   with `AuthorRef`.
 - Documents are read-only. You can no longer build a `Document` or edit a
   parsed one, and `renumber_sections()` and `renumber_captions()` are removed.
   To change a document after parsing, register a tree processor: its
-  `DocumentEditor` checks each edit and repairs footnotes and references.
-  Otherwise, edit the source and parse it again. Read footnote definitions,
+  `DocumentEditor` checks each edit and repairs footnotes and references, and
+  `BlockBuilder` and `InlineSpec` build what it inserts. Otherwise, edit the
+  source and parse it again. Read footnote definitions,
   references and TOC entries with `DocumentRef::footnotes()`, `toc_entries()`,
   `references()` and `reference(id)`.
 

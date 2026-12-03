@@ -4,9 +4,8 @@ use std::hint::black_box;
 
 use acdc_parser::{
     Options,
-    ast::{AttributeValueRef, BlockKind, ContentRef, InlineKind},
-    edit::Content,
-    parse,
+    ast::{AttributeValueRef, BlockKind, InlineKind},
+    parse, parse_inline,
 };
 use stats_alloc::Region;
 
@@ -38,14 +37,15 @@ fn all_value_kinds_keep_their_semantics_without_allocating() -> Result<(), Error
         }
     }
     let (index, image) = (index.ok_or("index term")?, image.ok_or("image")?);
-    let empty = Content::default();
+    let empty = parse_inline("", &Options::default())?;
+    assert!(empty.content().is_empty());
     let values = [
         AttributeValueRef::Text(""),
         AttributeValueRef::Text("exact"),
         AttributeValueRef::Bool(false),
         AttributeValueRef::Bool(true),
         AttributeValueRef::None,
-        AttributeValueRef::Content(ContentRef::from(&empty)),
+        AttributeValueRef::Content(empty.content()),
         AttributeValueRef::Content(substituted.content()),
         index.attributes().get("terms").ok_or("terms")?,
         AttributeValueRef::Tokens(image.roles()),

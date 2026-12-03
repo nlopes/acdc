@@ -1,10 +1,10 @@
 use acdc_parser::{
-    AdmonitionVariant, CompatibilityMode, FormatKind, Location, Options, SafeMode, StemNotation,
+    AdmonitionVariant, CompatibilityMode, FormatKind, Options, SafeMode, StemNotation,
     ast::{
         AttributeValueRef, BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, StructuralRef,
         TocEntryRef,
     },
-    edit::{Admonition, Block, BlockMetadata, Caption, Content, Quote},
+    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
     parse, parse_file,
 };
 
@@ -276,7 +276,7 @@ fn reads_preserve_mode_policy_and_explicit_body_substitutions(
 #[test]
 fn admonitions_expose_kind_metadata_and_children() -> Result<(), Error> {
     let parsed = parse(
-        ".Careful\n[#warning,role=alert]\n[WARNING]\n====\nFirst.\n\nSecond.\n====\n\nNOTE: Inline note.\n",
+        ".Careful\n[#warning,role=alert]\n[WARNING]\n====\nFirst.\n\nSecond.\n====\n\nNOTE: Inline note.\n\n[TIP]\n====\n====\n",
         &Options::default(),
     )?;
     let mut blocks = parsed.document().blocks();
@@ -293,44 +293,55 @@ fn admonitions_expose_kind_metadata_and_children() -> Result<(), Error> {
     };
     assert_eq!(note.variant(), AdmonitionVariant::Note);
     assert_eq!(note.blocks().count(), 1);
-    let owned = Block::Admonition(Admonition::new(
-        AdmonitionVariant::Tip,
-        Vec::new(),
-        Location::default(),
-    ));
-    let BlockKind::Admonition(owned) = BlockRef::from(&owned).kind() else {
-        return Err("constructed admonition".into());
+    let BlockKind::Admonition(empty) = blocks.next().ok_or("tip")?.kind() else {
+        return Err("empty admonition".into());
     };
-    assert_eq!(owned.variant(), AdmonitionVariant::Tip);
-    assert!(owned.blocks().next().is_none());
+    assert_eq!(empty.variant(), AdmonitionVariant::Tip);
+    assert!(empty.blocks().next().is_none());
     Ok(())
 }
 
 #[test]
-fn constructed_blocks_keep_empty_content_and_optional_source() -> Result<(), Error> {
+fn empty_blocks_keep_empty_content_and_optional_source() -> Result<(), Error> {
     fn shared<T: Send + Sync>(value: T) -> T {
         value
     }
-    let mut metadata = BlockMetadata::new();
-    metadata.attribution = Some(Content::default());
-    metadata.caption = Some(Caption::CustomContent(Content::default()));
-    let owner =
-        Block::DelimitedQuote(Quote::new(Vec::new(), Location::default()).with_metadata(metadata));
-    let BlockKind::DelimitedQuote(quote) = BlockRef::from(&owner).kind() else {
-        return Err("constructed quote".into());
+    let parsed = parse(
+        "[quote,attribution='',caption='']\n____\n____\n",
+        &Options::default(),
+    )?;
+    let BlockKind::DelimitedQuote(quote) = parsed.document().blocks().next().ok_or("quote")?.kind()
+    else {
+        return Err("empty quote".into());
     };
     assert!(quote.attribution().ok_or("attribution")?.is_empty());
     assert!(quote.citetitle().is_none());
     assert!(quote.caption_content().ok_or("caption")?.is_empty());
     assert!(quote.blocks().next().is_none());
     assert_eq!(quote.delimiter(), "____");
-    assert!(quote.open_delimiter_location().is_none());
-    assert!(quote.close_delimiter_location().is_none());
-    assert!(quote.source_text().is_none());
     let children = shared(quote.blocks());
     std::thread::scope(|scope| {
         scope.spawn(move || assert_eq!(children.count(), 0));
     });
+    // Generated blocks have no authored delimiter lines.
+    let mut registry = Registry::builder();
+    registry.register_block_style(BlockStyle::raw(
+        "generate",
+        [RawBlockContext::Listing],
+        || |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::listing("generated"))),
+    ))?;
+    let parsed = registry
+        .build()
+        .parse("[generate]\n----\nbody\n----\n", &Options::default())?
+        .finish()?;
+    let BlockKind::DelimitedListing(listing) =
+        parsed.document().blocks().next().ok_or("listing")?.kind()
+    else {
+        return Err("generated listing".into());
+    };
+    assert!(listing.open_delimiter_location().is_none());
+    assert!(listing.close_delimiter_location().is_none());
+    assert_eq!(listing.source_text(), Some("generated"));
     Ok(())
 }
 
