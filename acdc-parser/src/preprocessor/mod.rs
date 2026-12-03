@@ -172,6 +172,12 @@ impl DirectiveContext<'_> {
 /// `try_pass_through` and `process_directive_line` must agree on what counts as a
 /// directive: if the fast path misses one the slow path would have rewritten, the
 /// directive is silently left as literal content.
+///
+/// Including `endif::` costs a little performance. A stray `endif::` with no open
+/// conditional forces the slow path, which then keeps it as content, the same
+/// output the fast path would give. And every line in the fast-path scan pays one
+/// more prefix check. The fast path has to stop at `endif::` once a stray `endif`
+/// is dropped with an error, as asciidoctor does.
 const DIRECTIVE_PREFIXES: [&str; 5] = ["include::", "ifdef::", "ifndef::", "ifeval::", "endif::"];
 
 // The separator after :name: is required and is outside the value, so
