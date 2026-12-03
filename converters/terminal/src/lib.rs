@@ -601,7 +601,7 @@ mod backend_tests {
 #[cfg(feature = "emulator")]
 fn preview_highlight_language(language: &str) -> &str {
     match language {
-        "console" | "terminal" | "shell" => "bash",
+        "shell" => "bash",
         other => other,
     }
 }

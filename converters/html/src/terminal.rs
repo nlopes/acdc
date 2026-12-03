@@ -1519,6 +1519,30 @@ mod tests {
     }
 
     #[test]
+    fn console_output_lines_are_not_highlighted_as_commands() -> TestResult {
+        let html = render(
+            "= Example\n:acdc-terminal:\n\n[,console]\n----\n$ acdc convert --backend html sdr-099.adoc\nGenerated html file: sdr-099.html\n$ acdc lint sdr-099.adoc\nno problems found\n----\n",
+            HtmlVariant::Standard,
+        )?;
+
+        // Prompt lines keep their shell colors.
+        assert!(
+            html.contains("<span style=\"color:#2aa198\"> acdc convert"),
+            "command not highlighted: {html}"
+        );
+        // Program output starts at the line start, outside any colored span.
+        for output in ["Generated html file", "no problems found"] {
+            let offset = html.find(output).ok_or("missing output line")?;
+            assert!(
+                html[..offset].ends_with('\n'),
+                "output line `{output}` is colored: {}",
+                &html[offset.saturating_sub(60)..offset]
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn terminal_preview_preserves_syntax_colors() -> TestResult {
         let html = render(
             "= Example\n:acdc-terminal:\n\n[source,bash]\n----\necho \"hello\"\n----\n",

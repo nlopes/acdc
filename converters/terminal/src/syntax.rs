@@ -16,6 +16,10 @@ pub(crate) fn highlight_text<W: Write + ?Sized>(
 ) -> Result<(), Error> {
     use acdc_converters_core::code::highlighting;
 
+    if matches!(language, "console" | "terminal") {
+        return highlight_session(writer, code, converter, diagnostics);
+    }
+
     let mut diagnostics = diagnostics;
     if highlighting::skip_highlighting(code, diagnostics.as_deref_mut()) {
         writer.write_all(code.as_bytes())?;
@@ -68,6 +72,42 @@ pub(crate) fn highlight_text<W: Write + ?Sized>(
     Ok(())
 }
 
+/// Highlight a console session: only prompt lines (`$ ` or `# `) and their
+/// backslash continuations are shell commands. Everything else is program
+/// output and stays in the default foreground.
+#[cfg(feature = "highlighting")]
+fn highlight_session<W: Write + ?Sized>(
+    writer: &mut W,
+    code: &str,
+    converter: &Converter<'_>,
+    diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
+) -> Result<(), Error> {
+    let mut diagnostics = diagnostics;
+    let mut groups: Vec<(bool, Vec<&str>)> = Vec::new();
+    let mut continues = false;
+    for line in code.split('\n') {
+        let is_command = continues || line.starts_with("$ ") || line.starts_with("# ");
+        continues = is_command && line.ends_with('\\');
+        match groups.last_mut() {
+            Some((kind, lines)) if *kind == is_command => lines.push(line),
+            Some(_) | None => groups.push((is_command, vec![line])),
+        }
+    }
+
+    for (index, (is_command, lines)) in groups.iter().enumerate() {
+        if index > 0 {
+            writer.write_all(b"\n")?;
+        }
+        let text = lines.join("\n");
+        if *is_command {
+            highlight_text(writer, &text, "bash", converter, diagnostics.as_deref_mut())?;
+        } else {
+            writer.write_all(text.as_bytes())?;
+        }
+    }
+    Ok(())
+}
+
 /// Fallback implementation when syntax highlighting is disabled.
 /// Outputs plain text without any highlighting.
 #[cfg(not(feature = "highlighting"))]
@@ -113,6 +153,28 @@ mod tests {
         }
         assert_eq!(warnings.len(), 1);
         assert!(warnings.iter().all(|warning| warning.advice().is_some()));
+        Ok(())
+    }
+
+    #[test]
+    fn console_sessions_highlight_only_commands() -> Result<(), Error> {
+        let converter = create_test_converter();
+        let mut output = Vec::new();
+        highlight_text(
+            &mut output,
+            "$ echo a \\\n  b\nplain output\n# id\n",
+            "console",
+            &converter,
+            None,
+        )?;
+        let output = String::from_utf8_lossy(&output);
+        let styled = output
+            .split('\n')
+            .map(|line| line.contains("\u{1b}["))
+            .collect::<Vec<_>>();
+        // Command, its continuation, plain output, command, trailing newline.
+        assert_eq!(styled, [true, true, false, true, false], "{output:?}");
+        assert!(output.contains("\nplain output\n"), "{output:?}");
         Ok(())
     }
 
