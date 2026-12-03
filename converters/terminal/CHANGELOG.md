@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   show the heading title instead of `[Heading Title]`.
 - Console previews no longer color program output as if it were a command.
 - With the `highlighting` feature, `console` and `terminal` blocks color only prompt lines, not program output.
+- With the `highlighting` feature, a `#` root prompt gets the `$` prompt color, not the comment color.
 
 ## [0.2.0] - 2026-11-28
 
