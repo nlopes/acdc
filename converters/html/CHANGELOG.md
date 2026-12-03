@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   headings, as in Asciidoctor.
 - A role joined to `big` or `small` by a no-break or other Unicode space no
   longer warns that the role is deprecated.
+- Console previews no longer color program output as if it were a command.
 
 ## [0.2.0] - 2026-11-28
 
