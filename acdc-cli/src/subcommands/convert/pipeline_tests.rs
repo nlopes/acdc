@@ -224,7 +224,13 @@ fn pipeline_cli_terminal_reader_files_and_pager_share_processing() -> TestResult
     assert_eq!(summary.warning_count, 1);
     assert!(std::fs::read_to_string(&pager_output)?.contains("pager:1"));
     assert_eq!(
-        run_terminal_through_pager(&converter, &options, &[input], pager(&pager_output))?,
+        run_terminal_through_pager(
+            converter.converter(),
+            &Selection::Shared(selection),
+            &options,
+            &[input],
+            pager(&pager_output),
+        )?,
         0
     );
     assert!(std::fs::read_to_string(pager_output)?.contains("file:1"));

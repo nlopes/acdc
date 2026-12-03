@@ -80,13 +80,10 @@ pub(super) fn builtins() -> Result<ConverterRegistry<Runner>, SelectionError> {
     })?;
     #[cfg(feature = "terminal")]
     backends.register(acdc_converters_terminal::REGISTRATION, |()| {
-        Runner::new(
-            AssetBase::WorkingDirectory,
-            |args, options, parser, extensions| {
-                super::run_terminal_with_pager(args, options, parser, extensions.for_input(None))
-                    .map_err(|e| error::display(&e))
-            },
-        )
+        Runner::new(AssetBase::Source, |args, options, parser, extensions| {
+            super::run_terminal_with_pager(args, options, parser, extensions)
+                .map_err(|e| error::display(&e))
+        })
     })?;
     #[cfg(feature = "pdf")]
     backends.register(acdc_converters_pdf::REGISTRATION, |()| {

@@ -13,10 +13,8 @@ use crate::error;
 #[derive(Clone, Copy)]
 pub(super) enum AssetBase {
     Output,
-    #[cfg(feature = "pdf")]
+    #[cfg(any(feature = "pdf", feature = "terminal"))]
     Source,
-    #[cfg(feature = "terminal")]
-    WorkingDirectory,
 }
 
 #[derive(Debug)]
@@ -303,23 +301,14 @@ impl DiagramArgs {
                 "--extension diagram requires at least one renderer executable (see acdc convert --help)"
             ));
         }
-        // The terminal backend displays files from the working directory, including in a pager.
-        #[cfg(feature = "terminal")]
-        if matches!(asset_base, AssetBase::WorkingDirectory) {
-            let cwd = Path::new(".");
-            return self
-                .register(args, catalog, cwd, cwd)
-                .map(Selection::Shared);
-        }
-
         let select = |source: &Path| {
             let linked = match args.out_file.as_deref() {
                 Some("-") => Path::new("."),
                 Some(file) => parent(Some(Path::new(file))),
                 None => source,
             };
-            // PDF reads ordinary image nodes relative to the source, even with -o.
-            #[cfg(feature = "pdf")]
+            // PDF and terminal read ordinary image nodes relative to the source, even with -o.
+            #[cfg(any(feature = "pdf", feature = "terminal"))]
             let linked = if matches!(asset_base, AssetBase::Source) {
                 source
             } else {
