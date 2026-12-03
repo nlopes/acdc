@@ -172,7 +172,13 @@ impl DirectiveContext<'_> {
 /// `try_pass_through` and `process_directive_line` must agree on what counts as a
 /// directive: if the fast path misses one the slow path would have rewritten, the
 /// directive is silently left as literal content.
-const DIRECTIVE_PREFIXES: [&str; 4] = ["include::", "ifdef::", "ifndef::", "ifeval::"];
+///
+/// Including `endif::` costs a little performance. A stray `endif::` with no open
+/// conditional forces the slow path, which then keeps it as content, the same
+/// output the fast path would give. And every line in the fast-path scan pays one
+/// more prefix check. The fast path has to stop at `endif::` once a stray `endif`
+/// is dropped with an error, as asciidoctor does.
+const DIRECTIVE_PREFIXES: [&str; 5] = ["include::", "ifdef::", "ifndef::", "ifeval::", "endif::"];
 
 // The separator after :name: is required and is outside the value, so
 // `:name:text \` is not an attribute entry. A lone backslash value must not
@@ -893,7 +899,7 @@ impl Preprocessor {
             if scanner.allows_attribute_entries() && has_attribute_continuation(line) {
                 return None;
             }
-            // Directive lines: include::, ifdef::, ifndef::, ifeval::
+            // Directive lines: include::, ifdef::, ifndef::, ifeval::, endif::
             if has_include_directive_shape(line)
                 || DIRECTIVE_PREFIXES[1..]
                     .iter()
@@ -1990,6 +1996,45 @@ include::target.adoc[] trailing";
 include::target.adoc[]
 include::target with spaces.adoc[]"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn escaped_endif_directives_are_unescaped() -> Result<(), Error> {
+        let input = "\\ifdef::flag[]
+\\endif::[]
+\\endif::flag[]
+\\ifndef::flag[]
+\\endif::flag[]
+\\ifeval::[1 == 1]
+\\endif::[]";
+
+        let result = Preprocessor::process(input, &Options::default(), Rc::default())?;
+
+        // Like Asciidoctor, an escaped `endif` loses its backslash and stays as
+        // text, the same as the escaped directives that open a conditional.
+        assert_eq!(
+            result.text,
+            "ifdef::flag[]
+endif::[]
+endif::flag[]
+ifndef::flag[]
+endif::flag[]
+ifeval::[1 == 1]
+endif::[]"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn lone_escaped_endif_leaves_the_fast_path() -> Result<(), Error> {
+        // No opening directive forces the slow path here, so the fast-path scan
+        // must notice the escaped `endif` itself.
+        let input = "Text\n\\endif::[]";
+
+        let result = Preprocessor::process(input, &Options::default(), Rc::default())?;
+
+        assert_eq!(result.text, "Text\nendif::[]");
         Ok(())
     }
 
