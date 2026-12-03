@@ -172,14 +172,7 @@ impl DirectiveContext<'_> {
 /// `try_pass_through` and `process_directive_line` must agree on what counts as a
 /// directive: if the fast path misses one the slow path would have rewritten, the
 /// directive is silently left as literal content.
-const DIRECTIVE_PREFIXES: [&str; 4] = ["include::", "ifdef::", "ifndef::", "ifeval::"];
-
-/// Line prefixes of the conditional directives that a leading backslash escapes.
-///
-/// Unlike `DIRECTIVE_PREFIXES`, this includes `endif::`. `try_pass_through` need
-/// not stop at a bare `endif::`: it only closes a conditional that an opening
-/// directive started, and that opening line already forces the slow path.
-const ESCAPABLE_CONDITIONAL_PREFIXES: [&str; 4] = ["ifdef::", "ifndef::", "ifeval::", "endif::"];
+const DIRECTIVE_PREFIXES: [&str; 5] = ["include::", "ifdef::", "ifndef::", "ifeval::", "endif::"];
 
 // The separator after :name: is required and is outside the value, so
 // `:name:text \` is not an attribute entry. A lone backslash value must not
@@ -221,7 +214,7 @@ fn is_escaped_directive(line: &str) -> bool {
         if rest.starts_with("include::") {
             has_include_directive_shape(rest)
         } else {
-            ESCAPABLE_CONDITIONAL_PREFIXES
+            DIRECTIVE_PREFIXES[1..]
                 .iter()
                 .any(|prefix| rest.starts_with(prefix))
         }
@@ -900,7 +893,7 @@ impl Preprocessor {
             if scanner.allows_attribute_entries() && has_attribute_continuation(line) {
                 return None;
             }
-            // Directive lines: include::, ifdef::, ifndef::, ifeval::
+            // Directive lines: include::, ifdef::, ifndef::, ifeval::, endif::
             if has_include_directive_shape(line)
                 || DIRECTIVE_PREFIXES[1..]
                     .iter()
