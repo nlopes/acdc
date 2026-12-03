@@ -152,8 +152,7 @@ Linked assets follow the `imagesdir` in effect at the block, relative to the con
 Set `:imagesoutdir: staging` to write diagrams under `staging` relative to the working directory, including with `-o`. Links still use `imagesdir`, and embedding reads the staged files.
 For stdout, relative links resolve from the working directory, including when reading stdin.
 For a PDF document, pass `--pdf2svg` with `--lualatex` so TikZ produces an embeddable SVG.
-Embedded HTML images and PDF image inputs resolve from the source directory (the working directory for stdin).
-The terminal backend resolves images from the working directory, including in a pager.
+Embedded HTML images, PDF image inputs, and terminal images, including in a pager, resolve from the source directory (the working directory for stdin).
 
 Files, stdin, batches, terminal output, and pager output use the same pipeline.
 The selected backend supplies attributes before preprocessing, and every document
