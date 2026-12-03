@@ -111,6 +111,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The parser depends on `serde_json` only with the `asg` feature.
 - The end of the document header depends on the compatibility mode.
   Asciidoctor mode ignores empty lines before the title, as Asciidoctor does.
   In Draft mode, the first empty line ends the header. This rule may change.

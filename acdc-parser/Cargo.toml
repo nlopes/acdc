@@ -22,7 +22,7 @@ exclude = [
 
 [features]
 default = []
-asg = ["dep:jsonschema"]
+asg = ["dep:jsonschema", "dep:serde_json"]
 network = ["dep:ureq"]
 
 [dependencies]
@@ -37,7 +37,7 @@ regex-syntax = { version = "0.8", default-features = false, features = ["unicode
 rustc-hash.workspace = true
 self_cell = "1"
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, optional = true }
 tracing.workspace = true
 thiserror.workspace = true
 url = "2.5"
@@ -48,6 +48,7 @@ ureq = { version = "3.1", optional = true }
 
 [dev-dependencies]
 jsonschema = { version = "0.61", default-features = false }
+serde_json.workspace = true
 sha2.workspace = true
 syn = { version = "3", features = ["full"] }
 criterion = { version = "0.8", features = ["html_reports"] }
