@@ -1,0 +1,12 @@
+[,asciidoc]
+----
+\ifdef::flag[]
+Shown only when flag is set.
+\endif::[]
+
+\ifndef::flag[]
+Shown only when flag is unset.
+\endif::flag[]
+
+Always shown.
+----
