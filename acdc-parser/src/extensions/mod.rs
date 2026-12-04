@@ -124,7 +124,9 @@
 //!
 //! Tree processors run after block macros. Register a macro's resolver with
 //! [`TreeProcessorRegistration::for_macro`] to receive its surviving requests in
-//! source order. Only that processor can replace or discard those placeholders.
+//! source order. Only that processor can replace or discard a placeholder itself.
+//! Removing or replacing a block that contains placeholders drops their requests
+//! along with the rest of its content; their owner never receives them.
 //! All tree processors can query the document and edit ordinary blocks.
 //!
 //! Builder bodies are literal; attribute lists use the parser's

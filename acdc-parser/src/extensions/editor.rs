@@ -156,6 +156,7 @@ impl<'doc> DocumentEditor<'doc> {
         self.replace_block(target, builder)
     }
     /// Remove a section and its subtree without selecting an empty-section policy.
+    /// Descendant handles and requests are removed.
     ///
     /// # Errors
     /// Rejects foreign/removed targets and targets that are not sections.
