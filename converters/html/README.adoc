@@ -196,6 +196,7 @@ background colors. This works in both standalone and embedded HTML.
 | `highlight-style: <light>,<dark>` | Follow the reader's color scheme with a light and a dark theme (acdc extension). See <<light-and-dark-themes>>.
 | `highlight-css: class` | Use a generated stylesheet for token colors.
 | `dark-mode` | Use `github-dark` as the default theme; otherwise the default is `github-light`.
+| `dark-mode: auto` | Use the `github-light,github-dark` pair as the default, so code follows the page. See <<follow-the-reader>>.
 |===
 
 Unknown languages render as plain text. An unknown theme produces a converter
@@ -251,10 +252,14 @@ Class output code blocks always have the `syntax-code` class, with one theme or
 a pair, so a page can style them through one selector. The generated CSS for a
 pair doesn't use that class itself.
 
-Only the code blocks switch. The built-in stylesheet stays light, so a reader
-who prefers dark sees dark code blocks on a light page. The pair suits a
-stylesheet or host page with its own dark mode. `:dark-mode:` pins the page
-dark, so a pair uses only its dark theme.
+On its own, a pair switches only the code blocks. The built-in stylesheet stays
+light, so a reader who prefers dark sees dark code blocks on a light page. Set
+`:dark-mode: auto` to switch the whole page too (see <<follow-the-reader>>), or
+use the pair with a stylesheet or host page that has its own dark mode.
+`:dark-mode:` pins the page dark, so a pair uses only its dark theme.
+
+Callout markers inside a pair's code blocks take the colors of the scheme in
+use, so they stay visible on both the light and the dark theme.
 
 If your page sets `color-scheme` itself, for example from a theme switch, let
 inline code blocks inherit it:
@@ -408,6 +413,45 @@ Set `:dark-mode:` to use the dark variant of the built-in stylesheet. This adds 
 acdc convert -a dark-mode document.adoc
 ....
 
+[[follow-the-reader]]
+===== Follow the reader's color scheme
+
+Set `:dark-mode: auto` and the page follows the reader's system setting. Readers
+who prefer light see the light page. Readers who prefer dark see the dark one:
+
+[source,asciidoc]
+....
+= My Document
+:dark-mode: auto
+....
+
+This is an acdc extension. Asciidoctor has no equivalent. Plain `:dark-mode:`
+still means always dark, and without the attribute the page is light.
+
+* The built-in stylesheet is the light stylesheet, followed by the dark
+  stylesheet's colors in a `@media screen and (prefers-color-scheme: dark)`
+  block. Only colors change, so the layout is the same in both schemes. Print
+  output stays light.
+* The page gets `<meta name="color-scheme" content="light dark">`, so the
+  browser's scroll bars and form controls follow too.
+* With `:source-highlighter: giallo` and no `highlight-style`, code uses the
+  `github-light,github-dark` pair (see <<light-and-dark-themes>>). Pick any
+  other pair the same way. An explicit single theme is kept as is: its code
+  blocks carry their own background, so they stay readable in both schemes.
+* Callout markers in code blocks and the fallback background for highlighted
+  lines take their colors from the code block's theme, not from the page.
+* Terminal previews follow too. Each colored cell gets its light and its dark
+  color through CSS `light-dark()`. Replays keep the recording's own colors,
+  which don't depend on the scheme, in a box that follows the page.
+* With `:linkcss:`, the page links `asciidoctor-auto-mode.css`
+  (`html5s-auto-mode.css` for the semantic backend), and that file holds the
+  dark block.
+
+A custom `:stylesheet:` replaces the built-in one, dark block included, so it
+needs its own `prefers-color-scheme` rules. Embedded output has no stylesheet;
+its host page sets the colors, and a terminal preview needs the host page to
+style `.terminal-view--auto`.
+
 ==== Terminal previews
 
 Two separate switches are involved:
@@ -541,7 +585,7 @@ server-side, to keep that input away from the emulator.
 | Sets a fixed terminal grid height for source-block previews and `[terminal]` blocks. When unset, acdc derives the height from the rendered terminal text plus a small padding row.
 
 | `:dark-mode:`
-| Uses dark terminal shell colors for both source-block previews and `[terminal]` blocks, matching the HTML converter's dark stylesheet mode.
+| Uses dark terminal shell colors for both source-block previews and `[terminal]` blocks, matching the HTML converter's dark stylesheet mode. With `:dark-mode: auto`, previews follow the reader's color scheme.
 
 | `[terminal,cols=N]`
 | Overrides the terminal grid width for one explicit terminal session block.

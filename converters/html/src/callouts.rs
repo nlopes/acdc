@@ -9,10 +9,20 @@ pub(crate) fn font_icons(attributes: &TraversalContext<'_>) -> bool {
 }
 
 pub(crate) fn marker_html(number: usize, font_icons: bool) -> String {
-    if font_icons {
-        format!("<i class=\"conum\" data-value=\"{number}\"></i><b>({number})</b>")
-    } else {
-        format!("<b class=\"conum\">({number})</b>")
+    styled_marker_html(number, font_icons, "")
+}
+
+/// A callout marker whose icon carries an inline `style`, when not empty.
+/// Text markers inherit their color, so they take no style.
+pub(crate) fn styled_marker_html(number: usize, font_icons: bool, style: &str) -> String {
+    match (font_icons, style) {
+        (true, "") => {
+            format!("<i class=\"conum\" data-value=\"{number}\"></i><b>({number})</b>")
+        }
+        (true, style) => format!(
+            "<i class=\"conum\" data-value=\"{number}\" style=\"{style}\"></i><b>({number})</b>"
+        ),
+        (false, _) => format!("<b class=\"conum\">({number})</b>"),
     }
 }
 

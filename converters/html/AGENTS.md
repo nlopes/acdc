@@ -39,7 +39,7 @@ The flow:
 render_head()
   ├── metadata (charset, viewport, generator, color-scheme)
   ├── header metadata (title, authors, description)
-  ├── render_stylesheet(dark_mode)
+  ├── render_stylesheet(scheme)
   │     ├── :!stylesheet: → early return (no CSS, no fonts)
   │     ├── webfonts: disabled → skip / custom → custom link / default → Google Fonts link
   │     ├── :linkcss: set → link_css() → <link> to external file
@@ -63,7 +63,7 @@ after_write() (post-conversion, file on disk)
 | Function | Purpose |
 |----------|---------|
 | `render_head()` | Orchestrates the full `<head>` output including CSS, fonts, MathJax, Font Awesome |
-| `render_stylesheet(dark_mode)` | Webfonts link + CSS embed/link + max-width constraint. Skipped when `:!stylesheet:` |
+| `render_stylesheet(scheme)` | Webfonts link + CSS embed/link + max-width constraint. Skipped when `:!stylesheet:` |
 | `link_css(writer, attributes, default_filename)` | Writes a `<link rel="stylesheet">` tag using `stylesdir` and `stylesheet` attributes |
 | `resolve_custom_css(attributes, source_dir)` | Reads a custom CSS file from disk (`:stylesheet:` + `:stylesdir:`). Returns `None` to fall back to built-in |
 | `maybe_emit_syntax_css()` | Emits syntax highlighting CSS in `<head>` for class-based mode. Embeds or links based on `:linkcss:` |
@@ -72,8 +72,8 @@ after_write() (post-conversion, file on disk)
 
 | Function | Purpose |
 |----------|---------|
-| `load_css(dark_mode, variant)` | Returns built-in CSS content via `include_str!`. Picks from 4 static files based on variant × dark-mode |
-| `default_stylesheet_name(is_dark)` | Returns the filename for the current variant/dark-mode combination (e.g. `asciidoctor-light-mode.css`) |
+| `load_css(scheme, variant)` | Returns built-in CSS: a static file for light or dark, or the composed `auto` stylesheet |
+| `default_stylesheet_name(variant, scheme)` | Returns the filename for the variant and color scheme (e.g. `asciidoctor-auto-mode.css`) |
 | `handle_copycss(doc, html_path)` | Post-conversion: writes built-in CSS to disk (or copies custom CSS) when `:linkcss:` + `:copycss:` |
 | `handle_copy_syntax_css(doc, html_path)` | Post-conversion: writes `acdc-highlight.css` when `:linkcss:` + class-based highlighting |
 | `resolve_highlight_settings(document_attributes, diagnostics)` | Resolves the giallo theme or light/dark pair and inline/class mode from `:highlight-style:` and `:highlight-css:` |
@@ -94,13 +94,15 @@ Key attributes and their defaults:
 | `stylesdir` | `.` | Directory for stylesheet references and file copies |
 | `copycss` | `""` (empty) | When key exists + `:linkcss:`, copy CSS to output dir. Non-empty value = source path override |
 | `webfonts` | `""` (empty) | Empty = default Google Fonts. Non-empty = custom families. `false` = disabled |
-| `dark-mode` | not set | When present, use dark variant of built-in CSS + color-scheme meta |
+| `dark-mode` | not set | `auto` follows the reader's color scheme (light CSS + dark colors in a media query, `light dark` meta). Any other value uses the dark CSS + `dark` meta |
 | `highlight-css` | not set | `class` = CSS class mode. Anything else = inline styles (default) |
 | `highlight-style` | auto | Giallo theme name, or `<light>,<dark>` pair. Falls back to light/dark default based on `:dark-mode:` |
 
 Set `source-highlighter` to `giallo` to enable highlighting. Body rendering,
 head styles and CSS file writes use the same theme and mode resolver.
-The default theme is `github-light`, or `github-dark` with `dark-mode`.
+The default theme is `github-light`, `github-dark` with `dark-mode`, or the
+`github-light,github-dark` pair with `dark-mode: auto`. An explicit single
+theme stays single under `auto`.
 Unknown themes emit a structured warning and use that default.
 
 A `<light>,<dark>` pair highlights with giallo's dual themes. Inline output
@@ -127,6 +129,8 @@ Four built-in stylesheets in `static/`:
 | `html5s-dark-mode.css` | Semantic | Dark |
 
 All four are compiled into the binary via `include_str!` in `load_css()`. The filename constants are in `lib.rs` (`STYLESHEET_LIGHT_MODE`, `STYLESHEET_DARK_MODE`, etc.).
+
+`dark-mode: auto` uses `asciidoctor-auto-mode.css` or `html5s-auto-mode.css`, built once at runtime by `color_scheme::auto_stylesheet()`: the light file, then every color declaration of the dark file inside `@media screen and (prefers-color-scheme:dark)`. Shorthands become their color longhand (`border` → `border-color`), so layout never changes; print and other non-screen rules are dropped. The `the_dark_block_overrides_every_light_color` test fails if a light color has no dark override, so edit the light and dark files together. `HTML5S_DARK_SUPPLEMENT` covers the one html5s selector the dark file lacks.
 
 The syntax highlighting stylesheet (`acdc-highlight.css`) is generated at runtime from giallo theme data — it has no static file.
 
