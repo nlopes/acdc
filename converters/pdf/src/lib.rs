@@ -63,6 +63,8 @@ pub use acdc_pdf_typst::{
 };
 pub use error::Error;
 
+use crate::anchors::SectionKey;
+
 /// Format used to load a PDF theme.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ThemeFormat {
@@ -488,7 +490,7 @@ impl Converter<'_> {
         &self,
         doc: DocumentRef<'_>,
         assets: &ImageMap,
-        preparation: &PdfPreparation,
+        preparation: &PdfPreparation<'_>,
         config: TypstSourceConfig<'_>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<String, Error> {
@@ -741,7 +743,7 @@ impl Converter<'_> {
     fn resolve_images(
         &self,
         doc: DocumentRef<'_>,
-        preparation: &PdfPreparation,
+        preparation: &PdfPreparation<'_>,
         source_file: Option<&Path>,
         spool_dir: &Path,
         diagnostics: &mut Diagnostics<'_>,
@@ -785,7 +787,7 @@ impl Converter<'_> {
 
     fn report_image_failures(
         &self,
-        preparation: &PdfPreparation,
+        preparation: &PdfPreparation<'_>,
         failures: Vec<ResolveFailure>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Error> {
@@ -1267,7 +1269,7 @@ fn metadata_attribute(attributes: DocumentAttributesRef<'_>, name: &str) -> Opti
     document_attribute_text(attributes.get(name)).map(str::to_owned)
 }
 
-fn collect_pdf_preparation(doc: DocumentRef<'_>) -> PdfPreparation {
+fn collect_pdf_preparation(doc: DocumentRef<'_>) -> PdfPreparation<'_> {
     let mut preparation = PdfPreparation::default();
     let Ok(()) = heading_index::visit_terms(doc, |_, _| {
         preparation.has_index_terms = true;
@@ -1290,7 +1292,7 @@ fn collect_pdf_preparation(doc: DocumentRef<'_>) -> PdfPreparation {
     clippy::struct_excessive_bools,
     reason = "Independent document features select emitted helpers"
 )]
-struct PdfPreparation {
+struct PdfPreparation<'doc> {
     image_urls: BTreeSet<String>,
     ordinary_image_locations: HashMap<String, Location>,
     image_icons: Vec<ImageIconReference>,
@@ -1299,7 +1301,7 @@ struct PdfPreparation {
     has_unbreakable_blocks: bool,
     has_autofit_blocks: bool,
     needs_admonition_label_helper: bool,
-    populated_index_sections: HashSet<String>,
+    populated_index_sections: HashSet<SectionKey<'doc>>,
 }
 
 struct ImageIconReference {
@@ -1313,7 +1315,7 @@ struct UnsupportedFontIcon {
     location: Location,
 }
 
-impl PdfPreparation {
+impl PdfPreparation<'_> {
     fn insert_image(&mut self, source: String, location: LocationRef<'_>) {
         self.image_urls.insert(source.clone());
         self.ordinary_image_locations
@@ -1345,12 +1347,12 @@ impl PdfPreparation {
     }
 }
 
-struct PreparationVisitor {
-    preparation: PdfPreparation,
+struct PreparationVisitor<'doc> {
+    preparation: PdfPreparation<'doc>,
 }
 
-impl PreparationVisitor {
-    fn collect_description_list<'doc>(
+impl<'doc> PreparationVisitor<'doc> {
+    fn collect_description_list(
         &mut self,
         traversal: &mut TraversalContext<'doc>,
         list: acdc_parser::ast::DescriptionListRef<'doc>,
@@ -1370,7 +1372,7 @@ impl PreparationVisitor {
     }
 }
 
-impl<'doc> BlockVisitor<'doc> for PreparationVisitor {
+impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
     type Error = std::convert::Infallible;
 
     fn before_block(
@@ -1480,7 +1482,7 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor {
                     if self.preparation.has_index_terms {
                         self.preparation
                             .populated_index_sections
-                            .insert(section.resolve_id().into_owned());
+                            .insert(SectionKey::of(section));
                     }
                 } else {
                     traversal.visit_blocks(self, section.blocks())?;
@@ -1568,7 +1570,7 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor {
 fn collect_admonition_preparation(
     admonition: AdmonitionRef<'_>,
     attributes: &TraversalContext<'_>,
-    preparation: &mut PdfPreparation,
+    preparation: &mut PdfPreparation<'_>,
 ) {
     preparation.has_unbreakable_blocks |= admonition.options().contains("unbreakable");
     preparation.needs_admonition_label_helper |= admonition.caption_content().is_some();
@@ -1627,7 +1629,7 @@ fn has_autofit_option<'a>(
 fn collect_metadata_preparation(
     metadata: AttributesRef<'_>,
     attributes: &TraversalContext<'_>,
-    preparation: &mut PdfPreparation,
+    preparation: &mut PdfPreparation<'_>,
 ) {
     for name in ["caption", "attribution", "citetitle"] {
         if let Some(AttributeValueRef::Content(content)) = metadata.get(name) {
@@ -1639,7 +1641,7 @@ fn collect_metadata_preparation(
 fn collect_optional_preparation(
     content: Option<ContentRef<'_>>,
     attributes: &TraversalContext<'_>,
-    preparation: &mut PdfPreparation,
+    preparation: &mut PdfPreparation<'_>,
 ) {
     if let Some(content) = content {
         collect_inline_preparation(content, attributes, preparation);
@@ -1649,7 +1651,7 @@ fn collect_optional_preparation(
 fn collect_inline_preparation(
     content: ContentRef<'_>,
     attributes: &TraversalContext<'_>,
-    preparation: &mut PdfPreparation,
+    preparation: &mut PdfPreparation<'_>,
 ) {
     for node in content.inlines() {
         // Prepare display attributes before macro bodies to retain warning order.
@@ -1747,7 +1749,7 @@ fn collect_inline_preparation(
 fn collect_index_term_preparation(
     term: IndexTermRef<'_>,
     attributes: &TraversalContext<'_>,
-    preparation: &mut PdfPreparation,
+    preparation: &mut PdfPreparation<'_>,
 ) {
     preparation.has_index_terms = true;
     collect_inline_preparation(term.term(), attributes, preparation);

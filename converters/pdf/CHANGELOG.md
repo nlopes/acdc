@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With `sectids` unset, references to sections without an explicit ID stay
+  unresolved, as in Asciidoctor PDF. TOC entries still link to their sections,
+  including sections whose body ends in an included file.
+- Cross-references to a section reach that section, not a section without an
+  ID that has the same title in an AsciiDoc table cell.
+- Cross-references to a discrete heading's generated ID now link to the
+  heading.
+- A cross-reference to an ID inside an index, or to an index with no entries,
+  no longer stops PDF conversion. It shows its text without a link. An earlier
+  definition outside the index keeps its link when the index repeats the ID.
+- Including the same index section twice with `sectids` unset omits each
+  empty occurrence from the PDF and its TOC.
 - A PDF that can't be fully written, for example on a full disk, now fails the
   conversion instead of reporting success.
 - Inline and link roles split only on spaces, tabs and line breaks. Words

@@ -129,6 +129,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unquoted `role=` values, where Asciidoctor preserves no-break spaces.
 - An escaped `endif` directive, such as `\endif::[]`, now stays as text
   without its backslash, as in Asciidoctor.
+- `SectionRef` handles can be compared and hashed by node identity, including
+  separate occurrences of the same included section. `TocEntryRef::records_heading`
+  matches a TOC entry to its section across source-file boundaries.
 - With `sectids` unset, sections and discrete headings without an explicit ID
   have no ID, as in Asciidoctor. References to them stay unresolved. Their TOC
   entries have an empty ID. Setting `sectids` again restores generated IDs.
