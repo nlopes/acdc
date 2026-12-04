@@ -1,4 +1,5 @@
 = Highlighting with a color scheme pair
+:dark-mode: auto
 :source-highlighter: giallo
 :highlight-style: github-light,github-dark
 :icons: font

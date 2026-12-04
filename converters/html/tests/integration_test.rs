@@ -2813,11 +2813,17 @@ puts "Version: {version}"
         Ok(())
     }
 
-    /// `highlight-style: <light>,<dark>` follows the reader's color scheme.
+    /// `highlight-style: <light>,<dark>` follows the reader's color scheme on a
+    /// `dark-mode: auto` page. Other pages use one theme of the pair.
     mod color_scheme_pairs {
         use super::*;
 
         const PAIR: &str = "github-light,github-dark";
+
+        /// A page that follows the reader, the only kind where a pair switches.
+        fn auto() -> [(&'static str, AttributeValue<'static>); 1] {
+            [("dark-mode", AttributeValue::String("auto".into()))]
+        }
         /// Class CSS media queries: the dark theme applies on screens only, so
         /// printed code stays light, as the page does.
         const LIGHT_MEDIA: &str = "@media print, (prefers-color-scheme: light) {";
@@ -2862,7 +2868,7 @@ puts "Version: {version}"
         fn inline_pairs_switch_colors_with_the_color_scheme(
             #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
         ) -> Result<(), Error> {
-            let (html, warnings) = convert(PAIR, "inline", &[], variant)?;
+            let (html, warnings) = convert(PAIR, "inline", &auto(), variant)?;
             assert!(warnings.is_empty(), "{warnings:?}");
             let pre = pre_attributes(&html)?;
             assert!(pre.contains("color-scheme: light dark;"), "{pre}");
@@ -2884,10 +2890,6 @@ puts "Version: {version}"
                 ),
                 "{html}"
             );
-            // The page itself keeps its light stylesheet. Its only extra CSS
-            // keeps printed code light.
-            assert!(!html.contains("<meta name=\"color-scheme\""), "{html}");
-            assert!(!html.contains("prefers-color-scheme"), "{html}");
             assert!(html.contains(PRINT_LIGHT), "{html}");
             Ok(())
         }
@@ -2899,7 +2901,7 @@ puts "Version: {version}"
             #[values("inline", "class")] mode: &str,
             #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
         ) -> Result<(), Error> {
-            let (html, warnings) = convert(PAIR, mode, &[], variant)?;
+            let (html, warnings) = convert(PAIR, mode, &auto(), variant)?;
             assert!(warnings.is_empty(), "{warnings:?}");
             if mode == "inline" {
                 assert!(html.contains(PRINT_LIGHT), "{html}");
@@ -2926,7 +2928,7 @@ puts "Version: {version}"
         fn class_pairs_scope_each_theme_to_its_color_scheme(
             #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
         ) -> Result<(), Error> {
-            let (html, warnings) = convert(PAIR, "class", &[], variant)?;
+            let (html, warnings) = convert(PAIR, "class", &auto(), variant)?;
             assert!(warnings.is_empty(), "{warnings:?}");
             let pre = pre_attributes(&html)?;
             assert!(pre.contains("syntax-l-code syntax-d-code"), "{pre}");
@@ -2967,7 +2969,7 @@ puts "Version: {version}"
             #[values("github-light", PAIR)] style: &str,
             #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
         ) -> Result<(), Error> {
-            let (html, warnings) = convert(style, "class", &[], variant)?;
+            let (html, warnings) = convert(style, "class", &auto(), variant)?;
             assert!(warnings.is_empty(), "{warnings:?}");
             let classes = pre_attributes(&html)?
                 .split_once("class=\"")
@@ -2987,7 +2989,7 @@ puts "Version: {version}"
         ) -> Result<(), Error> {
             // Neither theme sets a highlighted-line color.
             let (html, warnings) =
-                convert("light-plus,dark-plus", mode, &[], HtmlVariant::Standard)?;
+                convert("light-plus,dark-plus", mode, &auto(), HtmlVariant::Standard)?;
             assert!(warnings.is_empty(), "{warnings:?}");
             if mode == "inline" {
                 assert!(
@@ -3016,6 +3018,7 @@ puts "Version: {version}"
         fn linked_stylesheet_carries_both_color_schemes() -> Result<(), Error> {
             for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
                 let attributes = [
+                    ("dark-mode", AttributeValue::String("auto".into())),
                     ("highlight-css", AttributeValue::String("class".into())),
                     ("highlight-style", AttributeValue::String(PAIR.into())),
                 ];
@@ -3056,21 +3059,27 @@ puts "Version: {version}"
             Ok(())
         }
 
+        /// A light page uses the light theme and a dark page the dark one, so
+        /// neither switches with the reader. Under `auto`, a pair of one theme
+        /// has nothing to switch.
         #[rstest::rstest]
-        #[case::dark_mode_pins_the_dark_theme(PAIR, "github-dark", true)]
-        #[case::same_theme_twice("github-dark,github-dark", "github-dark", false)]
-        #[case::case_insensitive_same_theme("github-dark,GitHub-Dark", "github-dark", false)]
+        #[case::light_page_uses_the_light_theme(PAIR, "github-light", None)]
+        #[case::dark_mode_uses_the_dark_theme(PAIR, "github-dark", Some(""))]
+        #[case::same_theme_twice("github-dark,github-dark", "github-dark", Some("auto"))]
+        #[case::case_insensitive_same_theme("github-dark,GitHub-Dark", "github-dark", Some("auto"))]
         fn pairs_that_cannot_switch_render_one_theme(
             #[case] pair: &str,
             #[case] single: &str,
-            #[case] dark_mode: bool,
+            #[case] dark_mode: Option<&str>,
             #[values("inline", "class")] mode: &str,
             #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
         ) -> Result<(), Error> {
-            let extra = [("dark-mode", AttributeValue::Bool(true))];
-            let extra: &[_] = if dark_mode { &extra } else { &[] };
-            let (actual, warnings) = convert(pair, mode, extra, variant)?;
-            let (expected, _) = convert(single, mode, extra, variant)?;
+            let extra: Vec<_> = dark_mode
+                .map(|value| ("dark-mode", AttributeValue::String(value.into())))
+                .into_iter()
+                .collect();
+            let (actual, warnings) = convert(pair, mode, &extra, variant)?;
+            let (expected, _) = convert(single, mode, &extra, variant)?;
             assert!(warnings.is_empty(), "{warnings:?}");
             assert_eq!(actual, expected);
             Ok(())
@@ -3085,8 +3094,8 @@ puts "Version: {version}"
             #[case] pair: &str,
             #[values("inline", "class")] mode: &str,
         ) -> Result<(), Error> {
-            let (actual, warnings) = convert(pair, mode, &[], HtmlVariant::Standard)?;
-            let (expected, _) = convert(PAIR, mode, &[], HtmlVariant::Standard)?;
+            let (actual, warnings) = convert(pair, mode, &auto(), HtmlVariant::Standard)?;
+            let (expected, _) = convert(PAIR, mode, &auto(), HtmlVariant::Standard)?;
             assert!(warnings.is_empty(), "{warnings:?}");
             assert_eq!(actual, expected);
             Ok(())
@@ -3097,8 +3106,8 @@ puts "Version: {version}"
             #[values("inline", "class")] mode: &str,
             #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
         ) -> Result<(), Error> {
-            let (actual, warnings) = convert("missing-light,missing-dark", mode, &[], variant)?;
-            let (expected, _) = convert(PAIR, mode, &[], variant)?;
+            let (actual, warnings) = convert("missing-light,missing-dark", mode, &auto(), variant)?;
+            let (expected, _) = convert(PAIR, mode, &auto(), variant)?;
             assert_eq!(actual, expected);
             assert_eq!(warnings.len(), 2, "{warnings:?}");
             for (warning, (unknown, fallback)) in warnings.iter().zip([
@@ -3120,10 +3129,10 @@ puts "Version: {version}"
             let (actual, warnings) = convert(
                 "github-light,github-dark,solarized-dark",
                 mode,
-                &[],
+                &auto(),
                 HtmlVariant::Standard,
             )?;
-            let (expected, _) = convert(PAIR, mode, &[], HtmlVariant::Standard)?;
+            let (expected, _) = convert(PAIR, mode, &auto(), HtmlVariant::Standard)?;
             assert_eq!(actual, expected);
             let marker = if mode == "inline" {
                 "light-dark("
@@ -3473,6 +3482,7 @@ mod dark_mode_auto {
         #[case::auto_dark_theme(&[("dark-mode", "auto"), ("highlight-style", "dracula")], "#FFFFFF1A")]
         #[case::auto_light_theme(&[("dark-mode", "auto"), ("highlight-style", "light-plus")], "rgba(255,255,204,1.000)")]
         #[case::light_page_keeps_the_classic_fallback(&[("highlight-style", "dracula")], "rgba(255,255,204,1.000)")]
+        #[case::light_page_pair_keeps_the_classic_fallback(&[("highlight-style", "light-plus,dark-plus")], "rgba(255,255,204,1.000)")]
         fn highlighted_line_fallbacks_suit_the_theme(
             #[case] attributes: &[(&str, &str)],
             #[case] background: &str,
@@ -3488,7 +3498,6 @@ mod dark_mode_auto {
 
         /// Callout markers inside code contrast with the code block, not the page.
         #[rstest::rstest]
-        #[case::pair(&[("highlight-style", "github-light,github-dark")], "color:light-dark(#fff, #1a1a1a) !important;background-color:light-dark(rgba(0,0,0,.8), rgba(255,255,255,.7))")]
         #[case::auto_pair(&[("dark-mode", "auto")], "color:light-dark(#fff, #1a1a1a) !important;background-color:light-dark(rgba(0,0,0,.8), rgba(255,255,255,.7))")]
         #[case::auto_dark_theme(&[("dark-mode", "auto"), ("highlight-style", "dracula")], "color:#1a1a1a !important;background-color:rgba(255,255,255,.7)")]
         #[case::auto_light_theme(&[("dark-mode", "auto"), ("highlight-style", "github-light")], "color:#fff !important;background-color:rgba(0,0,0,.8)")]
@@ -3508,11 +3517,16 @@ mod dark_mode_auto {
         }
 
         #[test]
-        fn markers_outside_auto_and_pairs_keep_the_page_style() -> Result<(), Error> {
+        fn markers_outside_auto_keep_the_page_style() -> Result<(), Error> {
             for attributes in [
                 &[][..],
                 &[("highlight-style", "dracula")][..],
                 &[("dark-mode", "")][..],
+                &[("highlight-style", "github-light,github-dark")][..],
+                &[
+                    ("dark-mode", ""),
+                    ("highlight-style", "github-light,github-dark"),
+                ][..],
             ] {
                 let (html, _) = convert(CALLOUTS, attributes, HtmlVariant::Standard)?;
                 assert_eq!(conum_markers(&html), [" data-value=\"1\""], "{html}");
@@ -3521,7 +3535,6 @@ mod dark_mode_auto {
         }
 
         #[rstest::rstest]
-        #[case::pair(&[("highlight-style", "github-light,github-dark")])]
         #[case::auto(&[("dark-mode", "auto")])]
         fn class_callout_markers_contrast_with_the_code_block(
             #[case] attributes: &[(&str, &str)],

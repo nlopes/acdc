@@ -193,7 +193,7 @@ background colors. This works in both standalone and embedded HTML.
 | Attribute | Effect
 | `source-highlighter: giallo` | Enable highlighting.
 | `highlight-style: <theme>` | Choose a giallo theme, such as `github-light`, `github-dark`, or `solarized-dark`.
-| `highlight-style: <light>,<dark>` | Follow the reader's color scheme with a light and a dark theme (acdc extension). See <<light-and-dark-themes>>.
+| `highlight-style: <light>,<dark>` | Choose a light and a dark theme. Code follows the reader's color scheme with `dark-mode: auto` (acdc extension). See <<light-and-dark-themes>>.
 | `highlight-css: class` | Use a generated stylesheet for token colors.
 | `dark-mode` | Use `github-dark` as the default theme; otherwise the default is `github-light`.
 | `dark-mode: auto` | Use the `github-light,github-dark` pair as the default, so code follows the page. See <<follow-the-reader>>.
@@ -230,11 +230,12 @@ changing the theme or giallo version, because the color IDs can change.
 [[light-and-dark-themes]]
 ==== Light and dark themes
 
-Give `highlight-style` a light theme and a dark theme, separated by a comma,
-and code blocks follow the reader's color scheme:
+Give `highlight-style` a light theme and a dark theme, separated by a comma.
+On a `:dark-mode: auto` page, code blocks follow the reader's color scheme:
 
 [source,asciidoc]
 ....
+:dark-mode: auto
 :source-highlighter: giallo
 :highlight-style: github-light,github-dark
 ....
@@ -261,11 +262,10 @@ Class output code blocks always have the `syntax-code` class, with one theme or
 a pair, so a page can style them through one selector. The generated CSS for a
 pair doesn't use that class itself.
 
-On its own, a pair switches only the code blocks. The built-in stylesheet stays
-light, so a reader who prefers dark sees dark code blocks on a light page. Set
-`:dark-mode: auto` to switch the whole page too (see <<follow-the-reader>>), or
-use the pair with a stylesheet or host page that has its own dark mode.
-`:dark-mode:` pins the page dark, so a pair uses only its dark theme.
+A pair switches only on a `:dark-mode: auto` page (see <<follow-the-reader>>),
+so code always matches the page. A light page uses the pair's light theme, and a
+`:dark-mode:` page its dark theme. For embedded output, or a custom stylesheet
+with its own dark mode, set `:dark-mode: auto` too.
 
 Callout markers inside a pair's code blocks take the colors of the scheme in
 use, so they stay visible on both the light and the dark theme.

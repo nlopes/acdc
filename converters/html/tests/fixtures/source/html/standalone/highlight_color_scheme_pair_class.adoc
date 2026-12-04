@@ -1,5 +1,6 @@
 = Class stylesheet for a color scheme pair
 :!stylesheet:
+:dark-mode: auto
 :source-highlighter: giallo
 :highlight-style: github-light,github-dark
 :highlight-css: class

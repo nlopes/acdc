@@ -450,7 +450,8 @@ struct HighlightSettings {
 /// Resolve the syntax highlighting themes and mode from document attributes.
 ///
 /// - `:highlight-style:` overrides the theme (falls back to light/dark default).
-///   `<light>,<dark>` follows the reader's color scheme.
+///   `<light>,<dark>` follows the reader's color scheme with `:dark-mode: auto`;
+///   light and dark pages use one side.
 /// - `:highlight-css: class` switches to CSS-class mode (default is inline).
 /// - `:dark-mode: auto` defaults to the `github-light,github-dark` pair.
 #[cfg(feature = "highlighting")]
@@ -464,7 +465,7 @@ fn resolve_highlight_settings(
         .filter(|value| !value.is_empty());
     let scheme = ColorScheme::from_attributes(document_attributes);
     let themes = syntax::resolve_themes(requested, scheme, diagnostics);
-    let contrast = syntax::Contrast::for_page(&themes, scheme);
+    let contrast = syntax::Contrast::for_page(scheme);
 
     HighlightSettings {
         themes,
