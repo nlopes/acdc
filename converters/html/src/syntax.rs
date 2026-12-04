@@ -213,9 +213,13 @@ pub(crate) fn write_pre_open<W: Write + ?Sized>(
     nowrap_class: &str,
 ) -> Result<(), Error> {
     let compiled = compiled_themes(themes);
+    // Class-mode blocks always carry `syntax-code`, so pages can style them
+    // the same way for one theme or a pair.
     let theme_class = match (mode, compiled) {
         (HighlightMode::Class, Some(ThemeVariant::Single(_))) => " syntax-code",
-        (HighlightMode::Class, Some(ThemeVariant::Dual { .. })) => " syntax-l-code syntax-d-code",
+        (HighlightMode::Class, Some(ThemeVariant::Dual { .. })) => {
+            " syntax-code syntax-l-code syntax-d-code"
+        }
         (HighlightMode::Class, None) | (HighlightMode::Inline, _) => "",
     };
     write!(

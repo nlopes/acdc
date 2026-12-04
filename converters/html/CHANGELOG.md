@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Inline styles switch with CSS `light-dark()`. Class CSS, also in
   `acdc-highlight.css`, uses `prefers-color-scheme`. `:dark-mode:` uses only
   the dark theme.
+- Class output code blocks have the `syntax-code` class for a theme pair too.
 
 ### Changed
 
