@@ -1637,9 +1637,9 @@ mod tests {
             HtmlVariant::Standard,
         )?;
 
-        // Prompt lines keep their shell colors.
+        // Prompt lines keep their shell colors: github-light's command color.
         assert!(
-            html.contains("$</span> <span style=\"color:#268bd2\">acdc</span>"),
+            html.contains("$</span> <span style=\"color:#6f42c1\">acdc</span>"),
             "command not highlighted: {html}"
         );
         // Program output starts at the line start, outside any colored span.
