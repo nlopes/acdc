@@ -5,7 +5,7 @@ use std::{
 
 use crate::{ReferenceTarget, SectionKind, TocEntry};
 
-use super::{CaptionRef, ContentRef, DocumentRef};
+use super::{CaptionRef, ContentRef, DocumentRef, SectionRef};
 
 node_ref!(
     ReferenceTargetRef<'doc>,
@@ -185,6 +185,16 @@ impl<'doc> ReferenceTargetRef<'doc> {
 }
 
 impl<'doc> TocEntryRef<'doc> {
+    /// Whether this entry records the section's heading occurrence or source location.
+    /// Repeated inclusions can have identical source locations. Match those in document order.
+    #[must_use]
+    pub fn records_heading(self, section: SectionRef<'_>) -> bool {
+        self.node.records_heading(
+            section.node.occurrence.as_ref(),
+            &section.node.heading_location,
+        )
+    }
+
     /// The registered section ID.
     #[must_use]
     pub fn id(self) -> &'doc str {

@@ -42,7 +42,7 @@ use unicode_width::UnicodeWidthChar;
 
 use crate::{
     Converter, Error, PageNumberingPlan, PageSetup, TypstSourceConfig,
-    anchors::Anchors,
+    anchors::{self, Anchors, IndexIds, SectionKey},
     code_wrap_columns, encode_bibliography_reference_label, encode_footnote_label, encode_label,
     has_autofit_option,
     index::{CatalogEntry, CatalogRelationship, CatalogTerm, IndexCatalog, PageSequenceStyle},
@@ -264,8 +264,12 @@ pub(crate) struct PdfVisitor<'a, 'd, 'm> {
     document: DocumentRef<'a>,
     toc_written: bool,
     pub(crate) page_numbering: PageNumberingState,
-    populated_index_sections: HashSet<String>,
+    populated_index_sections: HashSet<SectionKey<'a>>,
+    index_ids: IndexIds,
     anonymous_footnote_references: HashSet<u32>,
+    /// Cross-reference targets, so a generated discrete heading ID gets a label
+    /// only when something links to it.
+    cross_reference_targets: HashSet<&'a str>,
     bibliography_backlinks_written: HashSet<String>,
     unsupported_metadata_warnings: HashSet<&'static str>,
     ordered_unstyled_scope_depth: usize,
@@ -405,6 +409,21 @@ impl ParagraphAlignment {
     }
 }
 
+/// Cross-reference links use the target as their label key.
+fn cross_reference_targets(document: DocumentRef<'_>) -> HashSet<&str> {
+    document
+        .content_occurrences()
+        .flat_map(|field| field.content().inlines())
+        .filter_map(|inline| {
+            if let InlineKind::CrossReference(xref) = inline.kind() {
+                Some(xref.target())
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
 fn anonymous_footnote_references(document: DocumentRef<'_>) -> HashSet<u32> {
     document
         .content_occurrences()
@@ -476,9 +495,15 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         } else {
             BookPageBreakState::Disabled
         };
+        let mut sections_without_id = Vec::new();
+        anchors::sections_without_id(document.blocks(), &mut sections_without_id);
         Self {
             writer: Writer::new(),
-            anchors: Anchors::new(document.toc_entries(), &converter.references),
+            anchors: Anchors::new(
+                document.toc_entries(),
+                &converter.references,
+                sections_without_id,
+            ),
             converter,
 
             assets,
@@ -508,7 +533,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             toc_written: false,
             page_numbering: PageNumberingState::new(config.page_numbering),
             anonymous_footnote_references: anonymous_footnote_references(document),
+            cross_reference_targets: cross_reference_targets(document),
             populated_index_sections: HashSet::new(),
+            index_ids: IndexIds::new(document),
             bibliography_backlinks_written: HashSet::new(),
             unsupported_metadata_warnings: HashSet::new(),
             ordered_unstyled_scope_depth: 0,
@@ -524,13 +551,36 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         }
     }
 
-    pub(crate) fn with_populated_index_sections(mut self, sections: HashSet<String>) -> Self {
+    pub(crate) fn with_populated_index_sections(
+        mut self,
+        sections: HashSet<SectionKey<'a>>,
+    ) -> Self {
         self.populated_index_sections = sections;
         self
     }
 
-    pub(crate) fn index_section_is_populated(&self, id: &str) -> bool {
-        self.populated_index_sections.contains(id)
+    pub(crate) fn index_section_is_populated(&self, section: SectionRef<'_>) -> bool {
+        self.populated_index_sections
+            .contains(&SectionKey::of(section))
+    }
+
+    /// Index content can be omitted. Another occurrence of the ID may still
+    /// produce a destination, even at identical coordinates in a repeated include.
+    fn index_may_hide_destination(&self, id: &str) -> bool {
+        self.index_ids.inside.contains(id)
+            || (self.index_ids.sections.contains(id)
+                && !self
+                    .populated_index_sections
+                    .contains(&SectionKey::Id(id.to_owned())))
+    }
+
+    /// The caller binds `body` to the link text. Query the finished document
+    /// so forward links and duplicate IDs use the destination actually emitted.
+    fn write_optional_index_link(&mut self, label: &str) {
+        let _ = write!(
+            self.writer,
+            "context {{ let dest = query(<{label}>); if dest.len() == 0 {{ body }} else {{ link(dest.first().location(), body) }} }}"
+        );
     }
 
     pub(crate) fn write_index_catalog(&mut self, traversal: &mut TraversalContext<'a>) {
@@ -636,10 +686,11 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         let has_parts = has_parts(document.toc_entries());
         let mut root = TocRoot::None;
         let mut hidden_article_abstract_level = None;
-        for ((entry, number), label) in document
+        for (((entry, number), label), section) in document
             .toc_entries()
             .zip(numbers)
             .zip(self.anchors.toc_labels.clone())
+            .zip(self.anchors.toc_sections.clone())
         {
             if let Some(abstract_level) = hidden_article_abstract_level {
                 if entry.level() > abstract_level {
@@ -652,7 +703,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 continue;
             }
             if entry.kind() == SectionKind::Index
-                && !self.populated_index_sections.contains(entry.id())
+                && !self.populated_index_sections.contains(&section)
             {
                 continue;
             }
@@ -1156,9 +1207,19 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     }
 
     pub(crate) fn write_anchor_target(&mut self, anchor: AnchorRef<'_>) {
-        if let Some(label) = self.anchors.claim(anchor.id()) {
+        self.write_generated_anchor(anchor.id());
+    }
+
+    /// Write a block label for an ID without an authored anchor.
+    pub(crate) fn write_generated_anchor(&mut self, id: &str) {
+        if let Some(label) = self.anchors.claim(id) {
             let _ = writeln!(self.writer, "#metadata(none) <{label}>");
         }
+    }
+
+    /// Whether a cross-reference links to this ID.
+    pub(crate) fn links_to(&self, id: &str) -> bool {
+        self.cross_reference_targets.contains(id)
     }
 
     pub(crate) fn write_inline_anchor(&mut self, id: &str) {
@@ -2449,6 +2510,11 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                             self.writer.write_string_literal(target);
                             self.writer.write_raw_markup(", body)");
                         }
+                        Some(CodeLinkTarget::Internal(target))
+                            if self.index_may_hide_destination(target) =>
+                        {
+                            self.write_optional_index_link(&encode_label(target));
+                        }
                         Some(CodeLinkTarget::Internal(target)) => {
                             let _ = write!(
                                 self.writer,
@@ -2460,7 +2526,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                             self.writer
                                 .write_raw_markup("link((page: 1, x: 0pt, y: 0pt), body)");
                         }
-                        None => self.writer.write_raw_markup("body"),
+                        None => {
+                            self.writer.write_raw_markup("body");
+                        }
                     }
                 }
                 if !span.prefix.is_empty() {
@@ -4438,7 +4506,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     /// defines, so a target that is absent from the reference catalog — or a
     /// reference nested inside another one's text — renders as `[id]` text
     /// alone. Every cataloged target gets a label from `write_block_anchor`,
-    /// `write_anchor_target` or the section heading.
+    /// `write_anchor_target` or the section heading, except targets inside an
+    /// index or an index without entries; references to those keep their text
+    /// without a link.
     fn write_cross_reference(
         &mut self,
         traversal: &mut TraversalContext<'a>,
@@ -4639,17 +4709,24 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         Ok(())
     }
 
-    /// Write `content` inside a Typst link to `target`'s label.
+    /// Write `content` inside a Typst link to `target`'s label, or `content`
+    /// alone when the target has no destination.
     fn write_labelled_link(
         &mut self,
         target: &str,
         content: impl FnOnce(&mut Self) -> Result<(), Error>,
     ) -> Result<(), Error> {
         let label = encode_label(target);
-        let _ = write!(
-            self.writer,
-            "#context link(query(<{label}>).first().location())["
-        );
+        if self.index_may_hide_destination(target) {
+            self.writer.write_raw_markup("#(body => ");
+            self.write_optional_index_link(&label);
+            self.writer.write_raw_markup(")[");
+        } else {
+            let _ = write!(
+                self.writer,
+                "#context link(query(<{label}>).first().location())["
+            );
+        }
         content(self)?;
         self.writer.write_raw_markup("]");
         Ok(())

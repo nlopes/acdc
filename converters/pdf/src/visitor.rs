@@ -255,7 +255,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         let is_index_section = section.kind() == SectionKind::Index;
         let id = section.resolve_id();
         let label = self.anchors.section(section, self.in_asciidoc_table_cell());
-        if is_index_section && !self.index_section_is_populated(&id) {
+        if is_index_section && !self.index_section_is_populated(section) {
             return Ok(());
         }
         let in_asciidoc_table_cell = self.in_asciidoc_table_cell();
@@ -659,7 +659,13 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         traversal: &mut TraversalContext<'a>,
         header: DiscreteHeadingRef<'_>,
     ) -> Result<(), Error> {
-        self.write_block_anchor(header.primary_anchor());
+        if let Some(anchor) = header.primary_anchor() {
+            self.write_anchor_target(anchor);
+        } else if let Some(id) = header.effective_id()
+            && self.links_to(&id)
+        {
+            self.write_generated_anchor(&id);
+        }
         let level = header.level().max(1);
         let _ = write!(self.writer, "#heading(level: {level}, outlined: false)[");
         self.write_title(traversal, header.title())?;

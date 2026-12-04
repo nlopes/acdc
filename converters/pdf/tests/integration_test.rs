@@ -3824,6 +3824,230 @@ fn duplicate_section_ids_keep_distinct_toc_links_and_first_reference() -> Result
     Ok(())
 }
 
+/// Sections without an ID (`sectids` unset) still get TOC links to their headings.
+#[test]
+fn toc_links_reach_sections_without_ids() -> Result<(), Error> {
+    let pdf = render_input(
+        "= No IDs\n:sectids!:\n:toc:\n\n== First\n\nFirst section content.\n\n<<<\n\n== Second\n\nSecond section content.\n",
+    )?;
+    assert_eq!(pdf.get_pages().len(), 3);
+    assert_eq!(internal_link_pages(&pdf, 1)?, [2, 3]);
+    Ok(())
+}
+
+#[test]
+fn toc_reaches_a_section_ending_in_an_included_file() -> Result<(), Error> {
+    let dir = tempfile::tempdir()?;
+    std::fs::write(dir.path().join("body.adoc"), "Text.\n")?;
+    let path = dir.path().join("doc.adoc");
+    std::fs::write(
+        &path,
+        "= Doc\n:sectids!:\n:toc:\n\n== Section\n\ninclude::body.adoc[]\n",
+    )?;
+    let parsed = parse_file(
+        &path,
+        &Options::builder()
+            .with_safe_mode(acdc_parser::SafeMode::Unsafe)
+            .build()?,
+    )?;
+    assert_eq!(internal_link_pages(&render_parsed(&parsed)?, 1)?, [2]);
+    Ok(())
+}
+
+#[test]
+fn repeated_includes_keep_only_the_populated_index() -> Result<(), Error> {
+    let dir = tempfile::tempdir()?;
+    std::fs::write(dir.path().join("index.adoc"), "[index]\n== Index\n")?;
+    let path = dir.path().join("doc.adoc");
+    std::fs::write(
+        &path,
+        "= Doc\n:sectids!:\n:toc:\n\ninclude::index.adoc[]\n\n== Text\n\nA ((Term)).\n\ninclude::index.adoc[]\n",
+    )?;
+    let parsed = parse_file(
+        &path,
+        &Options::builder()
+            .with_safe_mode(acdc_parser::SafeMode::Unsafe)
+            .build()?,
+    )?;
+    let pdf = render_parsed(&parsed)?;
+    assert_eq!(internal_link_pages(&pdf, 1)?, [2, 2]);
+    assert_eq!(
+        pdf.extract_text(&[2])?
+            .split_whitespace()
+            .filter(|word| *word == "Index")
+            .count(),
+        1
+    );
+    Ok(())
+}
+
+#[test]
+fn duplicate_inside_an_index_preserves_the_original_pdf_destination() -> Result<(), Error> {
+    let pdf = render_input(
+        "= Doc\n\nSee <<same>>.\n\n<<<\n\n[#same]\nOriginal.\n\n[index]\n== Index\n\n[#same]\nHidden duplicate.\n",
+    )?;
+    assert_eq!(internal_link_pages(&pdf, 1)?, [2]);
+    Ok(())
+}
+
+#[test]
+fn the_same_included_anchor_inside_and_outside_an_index_keeps_its_link() -> Result<(), Error> {
+    let dir = tempfile::tempdir()?;
+    std::fs::write(dir.path().join("target.adoc"), "[#same]\nOriginal.\n")?;
+    let path = dir.path().join("doc.adoc");
+    std::fs::write(
+        &path,
+        "= Doc\n\nSee <<same>>.\n\n<<<\n\ninclude::target.adoc[]\n\n[index]\n== Index\n\ninclude::target.adoc[]\n",
+    )?;
+    let parsed = parse_file(
+        &path,
+        &Options::builder()
+            .with_safe_mode(acdc_parser::SafeMode::Unsafe)
+            .build()?,
+    )?;
+    assert_eq!(internal_link_pages(&render_parsed(&parsed)?, 1)?, [2]);
+    Ok(())
+}
+
+/// A section without an ID doesn't take the destination of a later section
+/// whose generated ID matches its title.
+#[test]
+fn sections_without_ids_keep_later_generated_destinations() -> Result<(), Error> {
+    let pdf = render_input(
+        "= No IDs\n:sectids!:\n:toc:\n\n== Same\n\nSee <<_same>> and <<_same_2>>.\n\n<<<\n\n:sectids:\n\n== Same\n\n<<<\n\n[discrete]\n== Same\n",
+    )?;
+    assert_eq!(pdf.get_pages().len(), 4);
+    assert_eq!(internal_link_pages(&pdf, 1)?, [2, 3]);
+    assert_eq!(internal_link_pages(&pdf, 2)?, [3, 4]);
+    Ok(())
+}
+
+/// A cross-reference to a generated discrete heading ID links to the heading.
+#[test]
+fn cross_references_reach_generated_discrete_heading_ids() -> Result<(), Error> {
+    let pdf = render_input("= Discrete\n\nSee <<_target>>.\n\n<<<\n\n[discrete]\n== Target\n")?;
+    assert_eq!(pdf.get_pages().len(), 2);
+    assert_eq!(internal_link_pages(&pdf, 1)?, [2]);
+    Ok(())
+}
+
+// SC-611
+/// A generated index replaces its child blocks, so a discrete heading inside it
+/// has no destination. A reference to that heading still converts and stays
+/// readable, as in Asciidoctor PDF.
+#[test]
+fn references_to_discrete_headings_inside_an_index_still_convert() -> Result<(), Error> {
+    let parsed = parse(
+        "= Discrete in index\n\nSee <<_in_index>>.\n\nA ((term)) here.\n\n[index]\n== Index\n\n[discrete]\n=== In index\n",
+        &Options::default(),
+    )?;
+    let (pdf, _warnings) = render_document_with_warnings(parsed.document())?;
+    let text = pdf
+        .extract_text(&[1])?
+        .split_whitespace()
+        .collect::<String>();
+    assert!(
+        text.contains("See[_in_index].") || text.contains("SeeInindex."),
+        "{text}"
+    );
+    Ok(())
+}
+
+/// Anchors inside an index have no destination either, so references to them
+/// keep their text without a link.
+#[test]
+fn references_to_anchors_inside_an_index_keep_their_text() -> Result<(), Error> {
+    let pdf = render_input(
+        "= Anchors in index\n\nSee <<block>> and <<inline,the inline anchor>>.\n\nA ((term)) here.\n\n<<<\n\n[index]\n== Index\n\n[[block]]\nBlock anchor with [[inline]]an inline one.\n",
+    )?;
+    let text = pdf
+        .extract_text(&[1])?
+        .split_whitespace()
+        .collect::<String>();
+    assert!(text.contains("See[block]andtheinlineanchor."), "{text}");
+    assert_eq!(internal_link_pages(&pdf, 1)?, [] as [u32; 0]);
+    Ok(())
+}
+
+/// An index without entries isn't written, so a reference to it keeps its text
+/// without a link. Asciidoctor PDF also shows the title.
+#[test]
+fn references_to_an_index_without_entries_keep_their_text() -> Result<(), Error> {
+    let pdf = render_input("= Empty index\n\nSee <<_index>>.\n\n[index]\n== Index\n")?;
+    let text = pdf
+        .extract_text(&[1])?
+        .split_whitespace()
+        .collect::<String>();
+    assert!(text.contains("SeeIndex."), "{text}");
+    assert_eq!(internal_link_pages(&pdf, 1)?, [] as [u32; 0]);
+    Ok(())
+}
+
+/// Same title in an `AsciiDoc` table cell (no ID, `sectids` unset) and in the
+/// document (`_target`, `sectids` set again), on pages 2 and 3.
+const CELL_AND_DOCUMENT_SECTIONS_WITH_THE_SAME_TITLE: &str = "= Same title\n:toc:\n:sectids!:\n\n[cols=a]\n|===\n|\n== Target\n\nCell content.\n|===\n\n:sectids:\n\n<<<\n\n== Target\n\nSee <<_target>>.\n";
+
+// SC-612
+/// The TOC lists only the document section, so its link reaches that section
+/// and not the cell section with the same title.
+#[test]
+fn toc_links_skip_a_cell_section_with_the_same_title() -> Result<(), Error> {
+    let pdf = render_input(CELL_AND_DOCUMENT_SECTIONS_WITH_THE_SAME_TITLE)?;
+    assert_eq!(pdf.get_pages().len(), 3);
+    assert_eq!(internal_link_pages(&pdf, 1)?, [3]);
+    Ok(())
+}
+
+// SC-612
+/// The document section owns `_target`, so the cross-reference reaches it, as in
+/// Asciidoctor. Before `sectids` was honored, the cell section owned `_target`,
+/// so this isn't a regression.
+#[test]
+fn cross_references_skip_a_cell_section_with_the_same_title() -> Result<(), Error> {
+    let pdf = render_input(CELL_AND_DOCUMENT_SECTIONS_WITH_THE_SAME_TITLE)?;
+    assert_eq!(pdf.get_pages().len(), 3);
+    assert_eq!(internal_link_pages(&pdf, 3)?, [3]);
+    Ok(())
+}
+
+// SC-619
+/// Two indexes without IDs share the fallback ID `_index`; only the second
+/// follows the index terms. As in Asciidoctor PDF, the empty one has no heading
+/// and no TOC entry.
+#[test]
+fn id_less_indexes_with_the_same_title_omit_the_empty_one() -> Result<(), Error> {
+    let pdf = render_input(
+        "= Two indexes\n:sectids!:\n:toc:\n\n[index]\n== Index\n\n== Text\n\nA ((Term)) here.\n\n[index]\n== Index\n",
+    )?;
+    let words = |pages: &[u32]| -> Result<Vec<String>, Error> {
+        Ok(pdf
+            .extract_text(pages)?
+            .split_whitespace()
+            .filter(|word| *word != ".")
+            .map(str::to_owned)
+            .collect())
+    };
+    let toc = words(&[1])?;
+    assert_eq!(
+        toc.iter().filter(|word| *word == "Index").count(),
+        1,
+        "one index TOC entry: {toc:?}"
+    );
+    assert_eq!(
+        internal_link_pages(&pdf, 1)?.len(),
+        2,
+        "TOC links to Text and one Index"
+    );
+    let pages: Vec<u32> = pdf.get_pages().keys().copied().collect();
+    let text = words(&pages)?;
+    assert_eq!(
+        text.iter().filter(|word| *word == "Index").count(),
+        2,
+        "one TOC entry and one heading: {text:?}"
+    );
+    Ok(())
+}
+
 #[test]
 fn duplicate_section_id_keeps_an_earlier_block_destination() -> Result<(), Error> {
     let source = read_to_string("tests/fixtures/source/duplicate_anchor_ids.adoc")?;

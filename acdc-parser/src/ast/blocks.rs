@@ -9,7 +9,11 @@ pub use lists::{
     DescriptionListTermRef, ListItemRef,
 };
 
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    hash::{Hash, Hasher},
+    ptr,
+};
 
 use crate::{Block, DelimitedBlockType, Document, Paragraph, Section};
 
@@ -43,7 +47,11 @@ macro_rules! delimited_ref {
 }
 
 node_ref!(DocumentRef<'doc>, Document<'doc>, "A document.");
-node_ref!(SectionRef<'doc>, Section<'doc>, "A section.");
+node_ref!(
+    SectionRef<'doc>,
+    Section<'doc>,
+    "A section. Equality and hashing identify the same node in the live document."
+);
 node_ref!(ParagraphRef<'doc>, Paragraph<'doc>, "A paragraph.");
 node_ref!(
     TableOfContentsRef<'doc>,
@@ -248,6 +256,20 @@ impl<'doc> DocumentRef<'doc> {
             .header
             .as_ref()
             .and_then(|header| header.title.content())
+    }
+}
+
+impl PartialEq for SectionRef<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        ptr::eq(self.node, other.node)
+    }
+}
+
+impl Eq for SectionRef<'_> {}
+
+impl Hash for SectionRef<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        ptr::hash(self.node, state);
     }
 }
 
