@@ -7,12 +7,12 @@ use std::{
     rc::Rc,
 };
 
-#[cfg(feature = "highlighting")]
-use acdc_converters_core::substitutions::TextBoundaries;
 use acdc_converters_core::{
     BackendProfile, Converter as _, Diagnostics, Options, TraversalContext, WarningSource,
     section::contains_index_section, xref::XrefGuard,
 };
+#[cfg(feature = "highlighting")]
+use acdc_converters_core::{code::highlighting, substitutions::TextBoundaries};
 
 use acdc_parser::{
     AttributeValue, CaptionKind, DocumentAttributes, Options as ParserOptions, ReferenceTarget,
@@ -58,7 +58,7 @@ mod terminal;
 mod toc;
 mod video;
 
-pub(crate) use color_scheme::ColorScheme;
+pub(crate) use acdc_converters_core::ColorScheme;
 pub(crate) use csp::CspFeatures;
 pub use error::Error;
 use html_visitor::HtmlVisitor;
@@ -442,7 +442,7 @@ const fn default_stylesheet_name(variant: HtmlVariant, scheme: ColorScheme) -> &
 /// Resolved syntax highlighting settings for a document.
 #[cfg(feature = "highlighting")]
 struct HighlightSettings {
-    themes: syntax::Themes,
+    themes: highlighting::Themes,
     mode: syntax::HighlightMode,
     contrast: syntax::Contrast,
 }
@@ -464,7 +464,7 @@ fn resolve_highlight_settings(
         .and_then(|value| value.text())
         .filter(|value| !value.is_empty());
     let scheme = ColorScheme::from_attributes(document_attributes);
-    let themes = syntax::resolve_themes(requested, scheme, diagnostics);
+    let themes = highlighting::resolve_themes(requested, scheme, diagnostics);
     let contrast = syntax::Contrast::for_page(scheme);
 
     HighlightSettings {
@@ -769,7 +769,7 @@ impl<'a> Converter<'a> {
             themes, contrast, ..
         } = crate::resolve_highlight_settings(attributes, Some(&mut *diagnostics));
 
-        let Ok(css) = syntax::highlight_css(syntax::theme_refs(&themes), contrast) else {
+        let Ok(css) = syntax::highlight_css(highlighting::theme_refs(&themes), contrast) else {
             return;
         };
 
@@ -1071,7 +1071,7 @@ fn render_pre_code<'a, W: std::io::Write>(
                     converter.document_attributes().into(),
                     Some(&mut visitor.diagnostics),
                 );
-                let themes = syntax::theme_refs(&themes);
+                let themes = highlighting::theme_refs(&themes);
                 syntax::write_pre_open(&mut visitor.writer, themes, mode, nowrap_class)?;
                 if let Some(language) = language {
                     write!(

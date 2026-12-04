@@ -50,31 +50,14 @@ const REPLAY_NO_FRAMES_MESSAGE: &str =
 const REPLAY_NO_FRAMES_ADVICE: &str =
     "Ensure the recording writes visible terminal output, or remove the `replay` option.";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Theme {
-    Dark,
-    Light,
-    /// Follows the page's `color-scheme` (`:dark-mode: auto`). Static
-    /// previews color each cell with `light-dark()`; replays keep the
-    /// recording's colors in a box that follows the scheme.
-    Auto,
-}
-
-impl Theme {
-    fn from_document_attributes(attrs: &DocumentAttributes<'_>) -> Self {
-        match ColorScheme::from_attributes(DocumentAttributesRef::from(attrs)) {
-            ColorScheme::Light => Self::Light,
-            ColorScheme::Dark => Self::Dark,
-            ColorScheme::Auto => Self::Auto,
-        }
-    }
-
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Dark => "dark",
-            Self::Light => "light",
-            Self::Auto => "auto",
-        }
+/// The `terminal-view--{light,dark,auto}` class suffix for a color scheme.
+/// An auto static preview colors each cell with `light-dark()`; an auto
+/// replay keeps the recording's colors in a box that follows the scheme.
+const fn theme_class(scheme: ColorScheme) -> &'static str {
+    match scheme {
+        ColorScheme::Dark => "dark",
+        ColorScheme::Light => "light",
+        ColorScheme::Auto => "auto",
     }
 }
 
@@ -82,14 +65,14 @@ impl Theme {
 struct PreviewOptions {
     cols: usize,
     rows: Option<usize>,
-    theme: Theme,
+    theme: ColorScheme,
 }
 
 impl PreviewOptions {
     fn resolve(attrs: &DocumentAttributes<'_>, attributes: Option<AttributesRef<'_>>) -> Self {
         let document_cols = resolved_usize(attrs, "acdc-terminal-cols");
         let document_rows = resolved_usize(attrs, "acdc-terminal-rows");
-        let document_theme = Theme::from_document_attributes(attrs);
+        let document_theme = ColorScheme::from_attributes(DocumentAttributesRef::from(attrs));
 
         Self {
             cols: attributes
@@ -217,14 +200,14 @@ fn render_with_options<W: Write>(
             content,
             attributes,
             preview_options.cols,
-            preview_options.theme == Theme::Dark,
+            preview_options.theme == ColorScheme::Dark,
             diagnostics,
         )?,
     );
     let size = preview_options.size_for_output(&ansi);
     let grid = capture_ansi(&ansi, size)?;
 
-    if preview_options.theme == Theme::Auto {
+    if preview_options.theme == ColorScheme::Auto {
         // The light render reported any warnings; the dark one only recolors.
         let dark_ansi =
             normalize_terminal_newlines(&acdc_converters_terminal::render_listing_to_ansi(
@@ -334,7 +317,7 @@ fn render_replay_ansi<W: Write>(
             content,
             attributes,
             size.cols,
-            preview_options.theme == Theme::Dark,
+            preview_options.theme == ColorScheme::Dark,
             diagnostics,
         )?,
     );
@@ -606,7 +589,7 @@ fn positive_document_attr(
 fn render_blank_preview<W: Write>(
     writer: &mut W,
     size: TerminalSize,
-    theme: Theme,
+    theme: ColorScheme,
 ) -> Result<(), Error> {
     let grid = capture_ansi(&[], size)?;
     render_static(writer, &grid, theme)
@@ -806,10 +789,10 @@ fn render_static_pair<W: Write>(
                     .eq(dark.iter().map(|cell| &cell.text))
             });
     if !same_text {
-        return render_static(writer, light, Theme::Light);
+        return render_static(writer, light, ColorScheme::Light);
     }
     let mut dark_rows = dark.rows_iter();
-    render_screen(writer, light, Theme::Auto, |writer, light_row| {
+    render_screen(writer, light, ColorScheme::Auto, |writer, light_row| {
         render_row_pair(writer, light_row, dark_rows.next().unwrap_or_default())
     })
 }
@@ -880,7 +863,11 @@ fn flush_pair_span<W: Write>(writer: &mut W, text: &str, style: PairStyle) -> Re
     Ok(())
 }
 
-fn render_static<W: Write>(writer: &mut W, grid: &CellGrid, theme: Theme) -> Result<(), Error> {
+fn render_static<W: Write>(
+    writer: &mut W,
+    grid: &CellGrid,
+    theme: ColorScheme,
+) -> Result<(), Error> {
     // Colors come from the `.terminal-view--{light,dark}` stylesheet classes, so they
     // are overridable with plain CSS (no inline style to fight).
     render_screen(writer, grid, theme, render_row)
@@ -890,13 +877,13 @@ fn render_static<W: Write>(writer: &mut W, grid: &CellGrid, theme: Theme) -> Res
 fn render_screen<W: Write>(
     writer: &mut W,
     grid: &CellGrid,
-    theme: Theme,
+    theme: ColorScheme,
     mut write_row: impl FnMut(&mut W, &[Cell]) -> Result<(), Error>,
 ) -> Result<(), Error> {
     write!(
         writer,
         "<div class=\"terminal-view terminal-view--{}\" data-cols=\"{}\" data-rows=\"{}\">",
-        theme.as_str(),
+        theme_class(theme),
         grid.cols(),
         grid.rows()
     )?;
@@ -970,7 +957,7 @@ pub const REPLAY_PLAYER_SCRIPT_CSP_HASH: &str = env!("ACDC_REPLAY_PLAYER_CSP_HAS
 fn render_replay_player<W: Write>(
     mut writer: W,
     frames: &[replay::Frame],
-    theme: Theme,
+    theme: ColorScheme,
     recorded: Option<asciicast::ReplayTheme>,
     title: Option<&str>,
     playback_duration: Option<Duration>,
@@ -1038,7 +1025,7 @@ fn render_replay_player<W: Write>(
     writeln!(
         writer,
         "<div class=\"terminal-view terminal-view--replay terminal-view--{}\"{} data-cols=\"{}\" data-rows=\"{}\" data-frames=\"{}\" data-duration-ms=\"{}\"{}>",
-        theme.as_str(),
+        theme_class(theme),
         colour_style,
         cols,
         rows,

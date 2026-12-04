@@ -47,6 +47,7 @@ use acdc_parser::{
 mod backend;
 /// Source code syntax highlighting and callouts support.
 pub mod code;
+mod color_scheme;
 mod doctype;
 mod document_attributes;
 pub mod icon;
@@ -65,6 +66,7 @@ mod warning;
 pub mod xref;
 
 pub use backend::BackendProfile;
+pub use color_scheme::ColorScheme;
 pub use doctype::Doctype;
 pub use document_attributes::TraversalContext;
 pub use inline_text::InlineTextTransform;

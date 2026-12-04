@@ -444,9 +444,10 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
                 stylesdir.trim_end_matches('/'),
                 crate::HIGHLIGHT_STYLESHEET
             )?;
-        } else if let Ok(css) =
-            crate::syntax::highlight_css(crate::syntax::theme_refs(&themes), contrast)
-        {
+        } else if let Ok(css) = crate::syntax::highlight_css(
+            acdc_converters_core::code::highlighting::theme_refs(&themes),
+            contrast,
+        ) {
             writeln!(self.writer, "<style>\n{css}</style>")?;
         }
         Ok(())
@@ -580,7 +581,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             )?,
         }
 
-        if let Some(content) = scheme.meta_content() {
+        if let Some(content) = crate::color_scheme::meta_content(scheme) {
             writeln!(
                 self.writer,
                 r#"<meta name="color-scheme" content="{content}">"#

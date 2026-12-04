@@ -1,9 +1,11 @@
-//! Shared syntax highlighting resources, bounded source handling, and console
-//! session line classification.
+//! Shared syntax highlighting resources, theme resolution, bounded source
+//! handling, and console session line classification.
 
 use std::sync::OnceLock;
 
-use crate::Diagnostics;
+use giallo::{HighlightOptions, HighlightedCode, ThemeVariant};
+
+use crate::{ColorScheme, Diagnostics};
 
 /// Maximum bytes in a physical source line before the entire block is rendered
 /// as plain source. Newline separators do not count toward the limit.
@@ -41,19 +43,12 @@ pub fn skip_highlighting(source: &str, diagnostics: Option<&mut Diagnostics<'_>>
     }
 
     if let Some(diagnostics) = diagnostics {
-        let message = format!(
-            "source line exceeds the syntax highlighting limit of {MAX_LINE_BYTES} bytes; rendering this block as plain source"
+        diagnostics.warn_once_with_advice(
+            format!(
+                "source line exceeds the syntax highlighting limit of {MAX_LINE_BYTES} bytes; rendering this block as plain source"
+            ),
+            "Split long source lines, or disable syntax highlighting for plain output.",
         );
-        if !diagnostics
-            .warnings()
-            .iter()
-            .any(|warning| warning.source == *diagnostics.source() && warning.message == message)
-        {
-            diagnostics.warn_with_advice(
-                message,
-                "Split long source lines, or disable syntax highlighting for plain output.",
-            );
-        }
     }
     true
 }
@@ -167,6 +162,200 @@ fn without_trailing_callouts<'a>(
         input.trim_end_matches([' ', '\t'])
     } else {
         line
+    }
+}
+
+/// Highlight `code`, or `None` when the registry fails to load or highlight
+/// it, which warns once through `diagnostics`. Check [`skip_highlighting`]
+/// first: this function doesn't bound line length.
+///
+/// An unknown language highlights as plain text.
+#[must_use]
+pub fn highlight(
+    code: &str,
+    language: &str,
+    themes: ThemeVariant<&str>,
+    diagnostics: Option<&mut Diagnostics<'_>>,
+) -> Option<HighlightedCode<'static>> {
+    let options = HighlightOptions::new(language, themes).fallback_to_plain(true);
+    let result = registry()
+        .map_err(ToString::to_string)
+        .and_then(|registry| {
+            registry
+                .highlight(code, &options)
+                .map_err(|error| error.to_string())
+        });
+    match result {
+        Ok(highlighted) => Some(highlighted),
+        Err(error) => {
+            if let Some(diagnostics) = diagnostics {
+                diagnostics.warn_once_with_advice(
+                    format!("syntax highlighting failed: {error}; rendering plain source"),
+                    "Check the selected giallo language and theme, or disable source-highlighter for plain output.",
+                );
+            }
+            None
+        }
+    }
+}
+
+/// Default theme for light pages and terminals.
+pub const DEFAULT_THEME_LIGHT: &str = "github-light";
+/// Default theme for dark pages and terminals.
+pub const DEFAULT_THEME_DARK: &str = "github-dark";
+
+/// The giallo theme, or light and dark theme pair, that colors source blocks.
+pub type Themes = ThemeVariant<String>;
+
+/// Borrow resolved theme names for giallo's highlight options.
+#[must_use]
+pub fn theme_refs(themes: &Themes) -> ThemeVariant<&str> {
+    match themes {
+        ThemeVariant::Single(theme) => ThemeVariant::Single(theme),
+        ThemeVariant::Dual { light, dark } => ThemeVariant::Dual { light, dark },
+    }
+}
+
+/// Resolve `highlight-style` to one theme or a light and dark pair.
+///
+/// `<light>,<dark>` names a theme for each color scheme. Only a
+/// `dark-mode=auto` page follows the reader, so only there does a pair
+/// switch: light and dark schemes use one side of it.
+///
+/// Without `highlight-style`, light schemes use `github-light` and dark
+/// schemes `github-dark`. An auto scheme defaults to that pair, and uses it
+/// in place of an unknown theme; an explicit single theme stays, since its
+/// code block has its own background in both color schemes. Elsewhere an
+/// unknown theme falls back to the scheme's default. Unknown themes warn once.
+#[must_use]
+pub fn resolve_themes(
+    requested: Option<&str>,
+    scheme: ColorScheme,
+    diagnostics: Option<&mut Diagnostics<'_>>,
+) -> Themes {
+    match requested.and_then(|value| value.split_once(',')) {
+        Some((light, dark)) => resolve_pair(light, dark, scheme, diagnostics),
+        None => resolve_single(requested, scheme, diagnostics),
+    }
+}
+
+fn resolve_single(
+    requested: Option<&str>,
+    scheme: ColorScheme,
+    diagnostics: Option<&mut Diagnostics<'_>>,
+) -> Themes {
+    let fallback = match scheme {
+        ColorScheme::Light => DEFAULT_THEME_LIGHT,
+        ColorScheme::Dark => DEFAULT_THEME_DARK,
+        ColorScheme::Auto => {
+            return match requested {
+                None => default_pair(),
+                Some(requested) if is_known_theme(requested) => {
+                    ThemeVariant::Single(requested.to_owned())
+                }
+                Some(requested) => {
+                    warn_unknown_theme(
+                        diagnostics,
+                        requested,
+                        &format!("{DEFAULT_THEME_LIGHT},{DEFAULT_THEME_DARK}"),
+                    );
+                    default_pair()
+                }
+            };
+        }
+    };
+    let requested = requested.unwrap_or(fallback);
+    ThemeVariant::Single(resolve_theme_name(requested, fallback, diagnostics))
+}
+
+/// Resolve a `<light>,<dark>` pair for a color scheme.
+///
+/// A light scheme uses the light theme and a dark scheme the dark theme, so
+/// code matches the page. An auto scheme keeps both, unless they name one
+/// theme. An empty side uses that side's default.
+fn resolve_pair(
+    light: &str,
+    dark: &str,
+    scheme: ColorScheme,
+    diagnostics: Option<&mut Diagnostics<'_>>,
+) -> Themes {
+    let mut diagnostics = diagnostics;
+    let dark = match dark.split_once(',') {
+        Some((dark, ignored)) => {
+            if let Some(diagnostics) = diagnostics.as_deref_mut() {
+                diagnostics.warn_once_with_advice(
+                    format!(
+                        "highlight-style takes a light and a dark theme; ignoring '{}'",
+                        ignored.trim()
+                    ),
+                    "Set highlight-style to one theme, or to a light and a dark theme separated by a comma, such as github-light,github-dark.",
+                );
+            }
+            dark
+        }
+        None => dark,
+    };
+    let light = name_or_default(light, DEFAULT_THEME_LIGHT);
+    let dark = name_or_default(dark, DEFAULT_THEME_DARK);
+    match scheme {
+        ColorScheme::Light => {
+            ThemeVariant::Single(resolve_theme_name(light, DEFAULT_THEME_LIGHT, diagnostics))
+        }
+        ColorScheme::Dark => {
+            ThemeVariant::Single(resolve_theme_name(dark, DEFAULT_THEME_DARK, diagnostics))
+        }
+        ColorScheme::Auto => {
+            let light = resolve_theme_name(light, DEFAULT_THEME_LIGHT, diagnostics.as_deref_mut());
+            let dark = resolve_theme_name(dark, DEFAULT_THEME_DARK, diagnostics);
+            if light.eq_ignore_ascii_case(&dark) {
+                ThemeVariant::Single(light)
+            } else {
+                ThemeVariant::Dual { light, dark }
+            }
+        }
+    }
+}
+
+fn name_or_default<'a>(name: &'a str, default: &'a str) -> &'a str {
+    match name.trim() {
+        "" => default,
+        name => name,
+    }
+}
+
+fn default_pair() -> Themes {
+    ThemeVariant::Dual {
+        light: DEFAULT_THEME_LIGHT.to_owned(),
+        dark: DEFAULT_THEME_DARK.to_owned(),
+    }
+}
+
+/// Whether giallo has the theme. Without the registry, names pass through
+/// and fail later where the theme is used.
+fn is_known_theme(name: &str) -> bool {
+    registry().map_or(true, |registry| registry.contains_theme(name))
+}
+
+fn warn_unknown_theme(diagnostics: Option<&mut Diagnostics<'_>>, requested: &str, using: &str) {
+    if let Some(diagnostics) = diagnostics {
+        diagnostics.warn_once_with_advice(
+            format!("unknown highlighting theme '{requested}'; using '{using}'"),
+            "Set highlight-style to a built-in giallo theme, such as github-light, github-dark, or solarized-dark.",
+        );
+    }
+}
+
+/// Use the scheme's default when the requested giallo theme is unknown.
+fn resolve_theme_name(
+    requested: &str,
+    fallback: &str,
+    diagnostics: Option<&mut Diagnostics<'_>>,
+) -> String {
+    if is_known_theme(requested) {
+        requested.to_owned()
+    } else {
+        warn_unknown_theme(diagnostics, requested, fallback);
+        fallback.to_owned()
     }
 }
 
@@ -284,5 +473,86 @@ output";
             assert_eq!(warnings.len(), 2);
             assert!(warnings.iter().all(|warning| warning.advice().is_some()));
         }
+    }
+
+    fn single(theme: &str) -> Themes {
+        ThemeVariant::Single(theme.to_owned())
+    }
+
+    fn pair(light: &str, dark: &str) -> Themes {
+        ThemeVariant::Dual {
+            light: light.to_owned(),
+            dark: dark.to_owned(),
+        }
+    }
+
+    #[test]
+    fn themes_resolve_for_each_color_scheme() {
+        use ColorScheme::{Auto, Dark, Light};
+
+        let cases = [
+            (None, Light, single("github-light")),
+            (None, Dark, single("github-dark")),
+            (None, Auto, pair("github-light", "github-dark")),
+            (Some("solarized-dark"), Light, single("solarized-dark")),
+            (Some("solarized-dark"), Auto, single("solarized-dark")),
+            (Some("light-plus,dark-plus"), Light, single("light-plus")),
+            (Some("light-plus,dark-plus"), Dark, single("dark-plus")),
+            (
+                Some("light-plus,dark-plus"),
+                Auto,
+                pair("light-plus", "dark-plus"),
+            ),
+            (
+                Some(" , solarized-dark"),
+                Auto,
+                pair("github-light", "solarized-dark"),
+            ),
+            (Some("dark-plus,DARK-PLUS"), Auto, single("dark-plus")),
+        ];
+        for (requested, scheme, expected) in cases {
+            assert_eq!(
+                resolve_themes(requested, scheme, None),
+                expected,
+                "{requested:?} {scheme:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn unresolvable_styles_warn_once_and_use_the_defaults() {
+        let source = WarningSource::new("html");
+        let mut warnings = Vec::new();
+        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+        for _ in 0..2 {
+            assert_eq!(
+                resolve_themes(Some("missing"), ColorScheme::Dark, Some(&mut diagnostics)),
+                single("github-dark")
+            );
+            assert_eq!(
+                resolve_themes(Some("missing"), ColorScheme::Auto, Some(&mut diagnostics)),
+                pair("github-light", "github-dark")
+            );
+            assert_eq!(
+                resolve_themes(
+                    Some("light-plus,dark-plus,extra"),
+                    ColorScheme::Auto,
+                    Some(&mut diagnostics)
+                ),
+                pair("light-plus", "dark-plus")
+            );
+        }
+        let messages = warnings
+            .iter()
+            .map(|warning| warning.message.as_ref())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            messages,
+            [
+                "unknown highlighting theme 'missing'; using 'github-dark'",
+                "unknown highlighting theme 'missing'; using 'github-light,github-dark'",
+                "highlight-style takes a light and a dark theme; ignoring 'extra'",
+            ]
+        );
     }
 }
