@@ -2821,9 +2821,9 @@ puts "Version: {version}"
         const PAIR: &str = "github-light,github-dark";
 
         /// A page that follows the reader, the only kind where a pair switches.
-        fn auto() -> [(&'static str, AttributeValue<'static>); 1] {
-            [("dark-mode", AttributeValue::String("auto".into()))]
-        }
+        const AUTO: &[(&str, AttributeValue<'static>)] =
+            &[("dark-mode", AttributeValue::String(Cow::Borrowed("auto")))];
+
         /// Class CSS media queries: the dark theme applies on screens only, so
         /// printed code stays light, as the page does.
         const LIGHT_MEDIA: &str = "@media print, (prefers-color-scheme: light) {";
@@ -2868,7 +2868,7 @@ puts "Version: {version}"
         fn inline_pairs_switch_colors_with_the_color_scheme(
             #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
         ) -> Result<(), Error> {
-            let (html, warnings) = convert(PAIR, "inline", &auto(), variant)?;
+            let (html, warnings) = convert(PAIR, "inline", AUTO, variant)?;
             assert!(warnings.is_empty(), "{warnings:?}");
             let pre = pre_attributes(&html)?;
             assert!(pre.contains("color-scheme: light dark;"), "{pre}");
@@ -2901,7 +2901,7 @@ puts "Version: {version}"
             #[values("inline", "class")] mode: &str,
             #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
         ) -> Result<(), Error> {
-            let (html, warnings) = convert(PAIR, mode, &auto(), variant)?;
+            let (html, warnings) = convert(PAIR, mode, AUTO, variant)?;
             assert!(warnings.is_empty(), "{warnings:?}");
             if mode == "inline" {
                 assert!(html.contains(PRINT_LIGHT), "{html}");
@@ -2928,7 +2928,7 @@ puts "Version: {version}"
         fn class_pairs_scope_each_theme_to_its_color_scheme(
             #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
         ) -> Result<(), Error> {
-            let (html, warnings) = convert(PAIR, "class", &auto(), variant)?;
+            let (html, warnings) = convert(PAIR, "class", AUTO, variant)?;
             assert!(warnings.is_empty(), "{warnings:?}");
             let pre = pre_attributes(&html)?;
             assert!(pre.contains("syntax-l-code syntax-d-code"), "{pre}");
@@ -2969,7 +2969,7 @@ puts "Version: {version}"
             #[values("github-light", PAIR)] style: &str,
             #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
         ) -> Result<(), Error> {
-            let (html, warnings) = convert(style, "class", &auto(), variant)?;
+            let (html, warnings) = convert(style, "class", AUTO, variant)?;
             assert!(warnings.is_empty(), "{warnings:?}");
             let classes = pre_attributes(&html)?
                 .split_once("class=\"")
@@ -2989,7 +2989,7 @@ puts "Version: {version}"
         ) -> Result<(), Error> {
             // Neither theme sets a highlighted-line color.
             let (html, warnings) =
-                convert("light-plus,dark-plus", mode, &auto(), HtmlVariant::Standard)?;
+                convert("light-plus,dark-plus", mode, AUTO, HtmlVariant::Standard)?;
             assert!(warnings.is_empty(), "{warnings:?}");
             if mode == "inline" {
                 assert!(
@@ -3094,8 +3094,8 @@ puts "Version: {version}"
             #[case] pair: &str,
             #[values("inline", "class")] mode: &str,
         ) -> Result<(), Error> {
-            let (actual, warnings) = convert(pair, mode, &auto(), HtmlVariant::Standard)?;
-            let (expected, _) = convert(PAIR, mode, &auto(), HtmlVariant::Standard)?;
+            let (actual, warnings) = convert(pair, mode, AUTO, HtmlVariant::Standard)?;
+            let (expected, _) = convert(PAIR, mode, AUTO, HtmlVariant::Standard)?;
             assert!(warnings.is_empty(), "{warnings:?}");
             assert_eq!(actual, expected);
             Ok(())
@@ -3106,8 +3106,8 @@ puts "Version: {version}"
             #[values("inline", "class")] mode: &str,
             #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
         ) -> Result<(), Error> {
-            let (actual, warnings) = convert("missing-light,missing-dark", mode, &auto(), variant)?;
-            let (expected, _) = convert(PAIR, mode, &auto(), variant)?;
+            let (actual, warnings) = convert("missing-light,missing-dark", mode, AUTO, variant)?;
+            let (expected, _) = convert(PAIR, mode, AUTO, variant)?;
             assert_eq!(actual, expected);
             assert_eq!(warnings.len(), 2, "{warnings:?}");
             for (warning, (unknown, fallback)) in warnings.iter().zip([
@@ -3129,10 +3129,10 @@ puts "Version: {version}"
             let (actual, warnings) = convert(
                 "github-light,github-dark,solarized-dark",
                 mode,
-                &auto(),
+                AUTO,
                 HtmlVariant::Standard,
             )?;
-            let (expected, _) = convert(PAIR, mode, &auto(), HtmlVariant::Standard)?;
+            let (expected, _) = convert(PAIR, mode, AUTO, HtmlVariant::Standard)?;
             assert_eq!(actual, expected);
             let marker = if mode == "inline" {
                 "light-dark("

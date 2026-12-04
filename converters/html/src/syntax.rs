@@ -286,11 +286,11 @@ fn resolve_theme_name(
     }
 }
 
-/// Whether light text reads better than dark text on the color, by WCAG
-/// relative luminance.
+/// Whether light text reads better than dark text on the theme's
+/// background, by WCAG relative luminance.
 #[cfg(feature = "highlighting")]
-fn is_dark(color: giallo::Color) -> bool {
-    let hex = color.as_hex();
+fn is_dark(theme: &CompiledTheme) -> bool {
+    let hex = theme.default_style.background.as_hex();
     let channel = |range: std::ops::Range<usize>| {
         let value = hex
             .get(range)
@@ -307,16 +307,11 @@ fn is_dark(color: giallo::Color) -> bool {
     luminance < 0.179
 }
 
-#[cfg(feature = "highlighting")]
-fn is_dark_theme(theme: &CompiledTheme) -> bool {
-    is_dark(theme.default_style.background)
-}
-
 /// The highlighted-line background for a theme that doesn't define one.
 #[cfg(feature = "highlighting")]
 fn highlighted_line_fallback(theme: &CompiledTheme, contrast: Contrast) -> &'static str {
     match contrast {
-        Contrast::CodeBlock if is_dark_theme(theme) => HIGHLIGHTED_LINE_FALLBACK_DARK,
+        Contrast::CodeBlock if is_dark(theme) => HIGHLIGHTED_LINE_FALLBACK_DARK,
         Contrast::CodeBlock | Contrast::Page => HIGHLIGHTED_LINE_FALLBACK,
     }
 }
@@ -324,7 +319,7 @@ fn highlighted_line_fallback(theme: &CompiledTheme, contrast: Contrast) -> &'sta
 /// Callout marker colors that contrast with a theme's background.
 #[cfg(feature = "highlighting")]
 fn marker_colors(theme: &CompiledTheme) -> (&'static str, &'static str) {
-    if is_dark_theme(theme) {
+    if is_dark(theme) {
         MARKER_ON_DARK
     } else {
         MARKER_ON_LIGHT
@@ -334,20 +329,23 @@ fn marker_colors(theme: &CompiledTheme) -> (&'static str, &'static str) {
 /// Inline style for callout markers inside an inline-styled code block, when
 /// they contrast with the block rather than the page.
 #[cfg(feature = "highlighting")]
-fn marker_style(themes: ThemeVariant<&str>, mode: HighlightMode, contrast: Contrast) -> String {
+fn marker_style(
+    themes: ThemeVariant<&str>,
+    mode: HighlightMode,
+    contrast: Contrast,
+) -> Option<String> {
     if mode == HighlightMode::Class || contrast == Contrast::Page {
-        return String::new();
+        return None;
     }
-    let ((light_text, light_circle), (dark_text, dark_circle)) = match compiled_themes(themes) {
-        Some(ThemeVariant::Dual { light, dark }) => (marker_colors(light), marker_colors(dark)),
-        Some(ThemeVariant::Single(theme)) => (marker_colors(theme), marker_colors(theme)),
-        None => return String::new(),
+    let ((light_text, light_circle), (dark_text, dark_circle)) = match compiled_themes(themes)? {
+        ThemeVariant::Dual { light, dark } => (marker_colors(light), marker_colors(dark)),
+        ThemeVariant::Single(theme) => (marker_colors(theme), marker_colors(theme)),
     };
-    format!(
+    Some(format!(
         "color:{} !important;background-color:{}",
         light_dark(light_text, dark_text),
         light_dark(light_circle, dark_circle)
-    )
+    ))
 }
 
 /// CSS that colors callout markers inside a class-styled code block.
@@ -490,7 +488,7 @@ pub(crate) fn highlight_code<W: Write + ?Sized>(
         .into_iter()
         .map(|(offset, number)| HighlightedLink {
             range: offset..offset + 1,
-            html: crate::callouts::styled_marker_html(number, font_icons, &marker_style),
+            html: crate::callouts::marker_html(number, font_icons, marker_style.as_deref()),
             outside_spans: true,
         })
         .collect::<Vec<_>>();
@@ -834,8 +832,10 @@ fn build_inline_css(style: &Style, default: &Style) -> String {
 /// CSS can't switch font styles with the color scheme, so, as giallo does,
 /// the light theme's font style applies to both.
 #[cfg(feature = "highlighting")]
-fn build_dual_inline_css(light: (&Style, &Style), dark: (&Style, &Style)) -> String {
-    let ((light, light_default), (dark, dark_default)) = (light, dark);
+fn build_dual_inline_css(
+    (light, light_default): (&Style, &Style),
+    (dark, dark_default): (&Style, &Style),
+) -> String {
     let mut css = String::with_capacity(80);
 
     if light.foreground != light_default.foreground || dark.foreground != dark_default.foreground {
@@ -976,36 +976,38 @@ pub(crate) fn highlight_css(
     contrast: Contrast,
 ) -> Result<String, Error> {
     let registry = highlighting::registry().map_err(registry_error)?;
-    let generation_error = |error: giallo::Error| Error::Io(IoError::other(error.to_string()));
-    let (light, dark) = match themes {
-        ThemeVariant::Single(theme_name) => {
+    let compiled = registry
+        .highlight("", &giallo::HighlightOptions::new("plain", themes))
+        .map_err(|error| registry_error(&error))?
+        .theme;
+    let (light, light_theme, dark, dark_theme) = match (themes, compiled) {
+        (
+            ThemeVariant::Dual { light, dark },
+            ThemeVariant::Dual {
+                light: light_theme,
+                dark: dark_theme,
+            },
+        ) => (light, light_theme, dark, dark_theme),
+        // One theme. giallo compiles the themes it's asked for, so a mismatch
+        // can't happen, but would keep the light side.
+        (
+            ThemeVariant::Single(name) | ThemeVariant::Dual { light: name, .. },
+            ThemeVariant::Single(theme) | ThemeVariant::Dual { light: theme, .. },
+        ) => {
             let css = registry
-                .generate_css(theme_name, SYNTAX_CLASS_PREFIX)
-                .map_err(generation_error)?;
+                .generate_css(name, SYNTAX_CLASS_PREFIX)
+                .map_err(|error| registry_error(&error))?;
             let mut css = widen_code_rule(&css, SYNTAX_CLASS_PREFIX, "");
-            let compiled = registry
-                .highlight("", &giallo::HighlightOptions::new("plain", themes))
-                .map_err(generation_error)?;
-            if let ThemeVariant::Single(theme) = compiled.theme {
-                push_highlighted_line_fallback(&mut css, theme, SYNTAX_CLASS_PREFIX, contrast);
-                if contrast == Contrast::CodeBlock {
-                    push_marker_css(&mut css, theme, SYNTAX_CLASS_PREFIX);
-                }
+            push_highlighted_line_fallback(&mut css, theme, SYNTAX_CLASS_PREFIX, contrast);
+            if contrast == Contrast::CodeBlock {
+                push_marker_css(&mut css, theme, SYNTAX_CLASS_PREFIX);
             }
             return Ok(css);
         }
-        ThemeVariant::Dual { light, dark } => (light, dark),
     };
     let (light_css, dark_css) = registry
         .generate_dual_css(light, dark, SYNTAX_CLASS_PREFIX)
-        .map_err(generation_error)?;
-    let compiled = registry
-        .highlight("", &giallo::HighlightOptions::new("plain", themes))
-        .map_err(generation_error)?;
-    let (light_theme, dark_theme) = match compiled.theme {
-        ThemeVariant::Dual { light, dark } => (light, dark),
-        ThemeVariant::Single(theme) => (theme, theme),
-    };
+        .map_err(|error| registry_error(&error))?;
     let mut css = String::new();
     for (media, scheme, prefix, theme_css, theme) in [
         (

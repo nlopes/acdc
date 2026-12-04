@@ -8,18 +8,14 @@ pub(crate) fn font_icons(attributes: &TraversalContext<'_>) -> bool {
     attributes.get("icons").and_then(|value| value.text()) == Some("font")
 }
 
-pub(crate) fn marker_html(number: usize, font_icons: bool) -> String {
-    styled_marker_html(number, font_icons, "")
-}
-
-/// A callout marker whose icon carries an inline `style`, when not empty.
-/// Text markers inherit their color, so they take no style.
-pub(crate) fn styled_marker_html(number: usize, font_icons: bool, style: &str) -> String {
+/// A callout marker. Its icon carries `style` inline, when given; text
+/// markers inherit their color, so they take no style.
+pub(crate) fn marker_html(number: usize, font_icons: bool, style: Option<&str>) -> String {
     match (font_icons, style) {
-        (true, "") => {
+        (true, None) => {
             format!("<i class=\"conum\" data-value=\"{number}\"></i><b>({number})</b>")
         }
-        (true, style) => format!(
+        (true, Some(style)) => format!(
             "<i class=\"conum\" data-value=\"{number}\" style=\"{style}\"></i><b>({number})</b>"
         ),
         (false, _) => format!("<b class=\"conum\">({number})</b>"),

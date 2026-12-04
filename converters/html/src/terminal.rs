@@ -800,35 +800,18 @@ fn render_static_pair<W: Write>(
             .rows_iter()
             .zip(dark.rows_iter())
             .all(|(light, dark)| {
-                light.len() == dark.len()
-                    && light
-                        .iter()
-                        .zip(dark)
-                        .all(|(light, dark)| light.text == dark.text)
+                light
+                    .iter()
+                    .map(|cell| &cell.text)
+                    .eq(dark.iter().map(|cell| &cell.text))
             });
     if !same_text {
         return render_static(writer, light, Theme::Light);
     }
-    write!(
-        writer,
-        "<div class=\"terminal-view terminal-view--{}\" data-cols=\"{}\" data-rows=\"{}\">",
-        Theme::Auto.as_str(),
-        light.cols(),
-        light.rows()
-    )?;
-    writeln!(
-        writer,
-        "<pre class=\"terminal-view__screen\" aria-label=\"Terminal preview\">"
-    )?;
-    for (row_index, (light_row, dark_row)) in light.rows_iter().zip(dark.rows_iter()).enumerate() {
-        render_row_pair(writer, light_row, dark_row)?;
-        if row_index + 1 < light.rows() {
-            writeln!(writer)?;
-        }
-    }
-    writeln!(writer, "</pre>")?;
-    writeln!(writer, "</div>")?;
-    Ok(())
+    let mut dark_rows = dark.rows_iter();
+    render_screen(writer, light, Theme::Auto, |writer, light_row| {
+        render_row_pair(writer, light_row, dark_rows.next().unwrap_or_default())
+    })
 }
 
 /// Render a row whose cells pair a light and a dark style. Text and
@@ -871,10 +854,6 @@ fn flush_pair_span<W: Write>(writer: &mut W, text: &str, style: PairStyle) -> Re
     if text.is_empty() {
         return Ok(());
     }
-    if style == PairStyle::default() {
-        write!(writer, "{}", escape_html(text))?;
-        return Ok(());
-    }
     // A side without a color uses the box's text color or no background.
     let pair = |light: Option<Rgb>, dark: Option<Rgb>, unset: &str| match (light, dark) {
         (None, None) => None,
@@ -892,22 +871,28 @@ fn flush_pair_span<W: Write>(writer: &mut W, text: &str, style: PairStyle) -> Re
     if let Some(color) = pair(style.light.bg, style.dark_bg, "transparent") {
         push_decl(&mut css, "background-color", &color);
     }
-    let decorations = style_attr(SpanStyle {
-        fg: None,
-        bg: None,
-        decorations: style.light.decorations,
-    });
-    if !css.is_empty() && !decorations.is_empty() {
-        css.push(';');
+    push_decorations(&mut css, style.light.decorations);
+    if css.is_empty() {
+        write!(writer, "{}", escape_html(text))?;
+    } else {
+        write!(writer, "<span style=\"{css}\">{}</span>", escape_html(text))?;
     }
-    css.push_str(&decorations);
-    write!(writer, "<span style=\"{css}\">{}</span>", escape_html(text))?;
     Ok(())
 }
 
 fn render_static<W: Write>(writer: &mut W, grid: &CellGrid, theme: Theme) -> Result<(), Error> {
     // Colors come from the `.terminal-view--{light,dark}` stylesheet classes, so they
     // are overridable with plain CSS (no inline style to fight).
+    render_screen(writer, grid, theme, render_row)
+}
+
+/// The static preview box, with each of the grid's rows written by `write_row`.
+fn render_screen<W: Write>(
+    writer: &mut W,
+    grid: &CellGrid,
+    theme: Theme,
+    mut write_row: impl FnMut(&mut W, &[Cell]) -> Result<(), Error>,
+) -> Result<(), Error> {
     write!(
         writer,
         "<div class=\"terminal-view terminal-view--{}\" data-cols=\"{}\" data-rows=\"{}\">",
@@ -920,7 +905,7 @@ fn render_static<W: Write>(writer: &mut W, grid: &CellGrid, theme: Theme) -> Res
         "<pre class=\"terminal-view__screen\" aria-label=\"Terminal preview\">"
     )?;
     for (row_index, row) in grid.rows_iter().enumerate() {
-        render_row(writer, row)?;
+        write_row(writer, row)?;
         if row_index + 1 < grid.rows() {
             writeln!(writer)?;
         }
@@ -1420,26 +1405,30 @@ fn style_attr(style: SpanStyle) -> String {
     if let Some(bg) = style.bg {
         push_decl(&mut css, "background-color", &rgb_css(bg));
     }
-    if style.decorations.bold {
-        push_decl(&mut css, "font-weight", "700");
-    }
-    if style.decorations.italic {
-        push_decl(&mut css, "font-style", "italic");
-    }
-    if style.decorations.underline && style.decorations.strikethrough {
-        push_decl(&mut css, "text-decoration", "underline line-through");
-    } else if style.decorations.underline {
-        push_decl(&mut css, "text-decoration", "underline");
-    } else if style.decorations.strikethrough {
-        push_decl(&mut css, "text-decoration", "line-through");
-    }
-    if style.decorations.dim {
-        push_decl(&mut css, "opacity", "0.72");
-    }
-    if style.decorations.inverse {
-        push_decl(&mut css, "filter", "invert(1)");
-    }
+    push_decorations(&mut css, style.decorations);
     css
+}
+
+fn push_decorations(css: &mut String, decorations: CellDecorations) {
+    if decorations.bold {
+        push_decl(css, "font-weight", "700");
+    }
+    if decorations.italic {
+        push_decl(css, "font-style", "italic");
+    }
+    if decorations.underline && decorations.strikethrough {
+        push_decl(css, "text-decoration", "underline line-through");
+    } else if decorations.underline {
+        push_decl(css, "text-decoration", "underline");
+    } else if decorations.strikethrough {
+        push_decl(css, "text-decoration", "line-through");
+    }
+    if decorations.dim {
+        push_decl(css, "opacity", "0.72");
+    }
+    if decorations.inverse {
+        push_decl(css, "filter", "invert(1)");
+    }
 }
 
 fn push_decl(css: &mut String, property: &str, value: &str) {

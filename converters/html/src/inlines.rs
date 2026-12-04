@@ -638,8 +638,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         traversal: &TraversalContext<'_>,
         callout: CalloutMarkerRef<'_>,
     ) -> Result<(), Error> {
-        let html =
-            crate::callouts::marker_html(callout.number(), crate::callouts::font_icons(traversal));
+        let html = crate::callouts::marker_html(
+            callout.number(),
+            crate::callouts::font_icons(traversal),
+            None,
+        );
         self.writer_mut().write_all(html.as_bytes())?;
         Ok(())
     }

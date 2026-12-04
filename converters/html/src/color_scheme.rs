@@ -73,22 +73,17 @@ const HTML5S_DARK_SUPPLEMENT: &str = ".listing-block>pre:not(.highlight),.listin
 pub(crate) fn auto_stylesheet(variant: HtmlVariant) -> &'static str {
     static STANDARD: OnceLock<String> = OnceLock::new();
     static SEMANTIC: OnceLock<String> = OnceLock::new();
-    match variant {
-        HtmlVariant::Standard => STANDARD.get_or_init(|| {
-            compose(
-                crate::load_css(ColorScheme::Light, variant),
-                crate::load_css(ColorScheme::Dark, variant),
-                "",
-            )
-        }),
-        HtmlVariant::Semantic => SEMANTIC.get_or_init(|| {
-            compose(
-                crate::load_css(ColorScheme::Light, variant),
-                crate::load_css(ColorScheme::Dark, variant),
-                HTML5S_DARK_SUPPLEMENT,
-            )
-        }),
-    }
+    let (stylesheet, supplement) = match variant {
+        HtmlVariant::Standard => (&STANDARD, ""),
+        HtmlVariant::Semantic => (&SEMANTIC, HTML5S_DARK_SUPPLEMENT),
+    };
+    stylesheet.get_or_init(|| {
+        compose(
+            crate::load_css(ColorScheme::Light, variant),
+            crate::load_css(ColorScheme::Dark, variant),
+            supplement,
+        )
+    })
 }
 
 fn compose(light: &str, dark: &str, supplement: &str) -> String {
