@@ -1,0 +1,30 @@
+= Discrete Heading Title Cross References
+
+Generated title: <<Later Discrete>>.
+
+Custom text: <<Later Discrete,heading>>.
+
+Explicit title: <<Custom Discrete>>.
+
+Reftext: <<Short Ref>>.
+
+Title with reftext: <<Long Discrete Title>>.
+
+Shared title: <<Same Title>>.
+
+Missing title: <<Missing Title>>.
+
+[discrete]
+== Later Discrete
+
+[#custom]
+[discrete]
+== Custom Discrete
+
+[discrete,reftext=Short Ref]
+== Long Discrete Title
+
+[discrete]
+== Same Title
+
+== Same Title

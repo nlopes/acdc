@@ -8,6 +8,7 @@ mod bibliography_empty_labels;
 mod block_captions;
 mod caption_content;
 mod cross_reference_model_contract;
+mod discrete_heading_title_references;
 mod document_reftext;
 mod document_reftext_context;
 mod duplicate_ids;

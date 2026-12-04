@@ -801,6 +801,8 @@ pub struct DiscreteHeading<'a> {
     // Assigned by the reference catalog when the heading has no explicit ID.
     pub(crate) id: Option<&'a str>,
     pub(crate) id_settings: section::SectionIdSettings<'a>,
+    // Retained until the reference catalog registers the heading.
+    pub(crate) reference_text: Option<&'a str>,
     pub(crate) location: Location,
 }
 

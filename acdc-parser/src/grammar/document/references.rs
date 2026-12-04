@@ -232,6 +232,24 @@ fn metadata_natural_label<'a>(
     crate::grammar::reference_text::text(state, source)
 }
 
+/// Select the text that a reference by title matches for a heading.
+///
+/// As in Asciidoctor, this is the heading's reference text, else its title.
+/// The reference text of an anchor that ends the heading line replaces the
+/// metadata's.
+pub(super) fn heading_reference_text<'a>(
+    state: &ParserState<'a>,
+    metadata: &BlockMetadata<'a>,
+    anchor: Option<&Anchor<'a>>,
+    natural_title: &'a str,
+) -> &'a str {
+    anchor
+        .and_then(|anchor| crate::grammar::reference_text::text(state, anchor.reftext_source))
+        .or_else(|| metadata_natural_label(state, metadata))
+        .filter(|label| !label.trim().is_empty())
+        .unwrap_or(natural_title)
+}
+
 pub(super) struct ParsedSectionHeader<'a> {
     pub(super) heading_location: Location,
     pub(super) title: Title<'a>,
@@ -255,13 +273,12 @@ pub(super) fn register_section_header<'a>(
         natural: natural_title,
         anchor,
     } = heading;
-    // The anchor's reference text replaces the metadata's.
-    let reference_text = anchor
-        .as_ref()
-        .and_then(|anchor| crate::grammar::reference_text::text(state, anchor.reftext_source))
-        .or_else(|| metadata_natural_label(state, &block_metadata.metadata))
-        .filter(|label| !label.trim().is_empty())
-        .unwrap_or(natural_title);
+    let reference_text = heading_reference_text(
+        state,
+        &block_metadata.metadata,
+        anchor.as_ref(),
+        natural_title,
+    );
 
     let kind = SectionKind::from_style(block_metadata.metadata.style);
     state.toc_entries.push(TocEntry::for_section(
@@ -493,12 +510,31 @@ fn register_section_reference<'a>(
     }
 }
 
-/// Assign and register a generated ID for a discrete heading without an explicit ID.
+/// Register a discrete heading, assigning a generated ID when it has no explicit one.
+///
+/// References by title match the heading's reference text, else its title.
 fn register_discrete_heading_reference<'a>(
-    state: &ParserState<'a>,
+    state: &mut ParserState<'a>,
     heading: &mut DiscreteHeading<'a>,
     refs: &mut ReferenceCatalog<'a>,
 ) {
+    let reference_text = heading
+        .reference_text
+        .take()
+        .filter(|text| !text.trim().is_empty());
+    if let Some(anchor) = heading.metadata.heading_anchor() {
+        let label = metadata_xreflabel(&heading.metadata).or(anchor.xreflabel.as_ref());
+        insert_reference(
+            state,
+            refs,
+            anchor,
+            label,
+            reference_text,
+            heading.title.is_present().then(|| heading.title.clone()),
+            heading.metadata.caption.clone(),
+        );
+        return;
+    }
     heading.id = refs.heading_id(
         state,
         &heading.metadata,
@@ -509,9 +545,7 @@ fn register_discrete_heading_reference<'a>(
         return;
     };
     // Generated IDs avoid every registered ID, so this never replaces a target.
-    if let Some(text) =
-        metadata_natural_label(state, &heading.metadata).filter(|text| !text.trim().is_empty())
-    {
+    if let Some(text) = reference_text {
         refs.natural_targets.entry(text).or_insert(id);
     }
     let mut reference = ReferenceTarget::new(id, heading.location.clone());
@@ -534,6 +568,7 @@ impl<'a> ReferenceVisitor<'a> for ParsingReferences<'_, 'a> {
         Ok(())
     }
 
+    // Visit explicit IDs here too, so references by title can match the heading title.
     fn discrete_heading(&mut self, heading: &mut DiscreteHeading<'a>) -> Result<(), Self::Error> {
         register_discrete_heading_reference(self.state, heading, self.references);
         Ok(())

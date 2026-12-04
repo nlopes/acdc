@@ -21,9 +21,11 @@ pub(crate) trait ReferenceVisitor<'a> {
         Ok(())
     }
 
-    /// Visit a discrete heading without an explicit ID.
-    fn discrete_heading(&mut self, _heading: &mut DiscreteHeading<'a>) -> Result<(), Self::Error> {
-        Ok(())
+    /// Visit a discrete heading.
+    ///
+    /// By default, an explicit ID is visited as the heading's block anchor.
+    fn discrete_heading(&mut self, heading: &mut DiscreteHeading<'a>) -> Result<(), Self::Error> {
+        discrete_heading_anchor(self, heading).map(drop)
     }
 
     fn anchor(
@@ -55,6 +57,26 @@ pub(crate) fn metadata_xreflabel<'a, 'b>(
             .last()
             .and_then(|anchor| anchor.xreflabel.as_ref())
     })
+}
+
+/// Visit a discrete heading's explicit ID as its block anchor.
+///
+/// Returns whether the heading has an explicit ID.
+pub(crate) fn discrete_heading_anchor<'a, V: ReferenceVisitor<'a> + ?Sized>(
+    visitor: &mut V,
+    heading: &DiscreteHeading<'a>,
+) -> Result<bool, V::Error> {
+    let Some(anchor) = heading.metadata.heading_anchor() else {
+        return Ok(false);
+    };
+    visitor.anchor(
+        anchor,
+        metadata_xreflabel(&heading.metadata).or(anchor.xreflabel.as_ref()),
+        Some(&heading.metadata),
+        heading.title.is_present().then(|| heading.title.clone()),
+        heading.metadata.caption.clone(),
+    )?;
+    Ok(true)
 }
 
 pub(crate) fn header_title<'a>(header: &Header<'a>) -> Title<'a> {
@@ -105,6 +127,8 @@ pub(crate) fn blocks<'a, V: ReferenceVisitor<'a>>(
     for block in blocks {
         if let Block::Section(section) = block {
             visitor.section(section, record_toc)?;
+        } else if let Block::DiscreteHeading(heading) = block {
+            visitor.discrete_heading(heading)?;
         } else if let Some(anchor) = block.anchor() {
             let metadata = block.metadata();
             let label = metadata
@@ -117,8 +141,6 @@ pub(crate) fn blocks<'a, V: ReferenceVisitor<'a>>(
                 block.title().cloned(),
                 metadata.and_then(|metadata| metadata.caption.clone()),
             )?;
-        } else if let Block::DiscreteHeading(heading) = block {
-            visitor.discrete_heading(heading)?;
         }
         if let Some(title) = block.title() {
             inlines(visitor, title.as_inlines())?;

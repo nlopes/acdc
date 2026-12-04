@@ -114,6 +114,7 @@ impl<'a> DiscreteHeading<'a> {
             level,
             id: None,
             id_settings: SectionIdSettings::default(),
+            reference_text: None,
             location,
         }
     }
@@ -131,6 +132,7 @@ impl<'a> DiscreteHeading<'a> {
             level,
             id: None,
             id_settings,
+            reference_text: None,
             location,
         }
     }
