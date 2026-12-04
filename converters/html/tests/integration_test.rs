@@ -448,7 +448,8 @@ fn highlighted_callouts_preserve_plain_code_text_and_targets(
                         "{output}"
                     );
                 }
-                assert_eq!(output.matches("class=\"hll\"").count(), 3, "{output}");
+                // Class mode adds the theme class: `class="hll syntax-hl"`.
+                assert_eq!(output.matches("class=\"hll").count(), 3, "{output}");
             }
         }
     }
@@ -2248,7 +2249,7 @@ mod syntax_highlighting {
             assert!(html.contains(&format!("data-value=\"{number}\"")));
         }
         assert!(html.contains("class=\"linenotable\""));
-        assert!(html.contains("class=\"hll\""));
+        assert!(html.contains("class=\"hll"));
         Ok(())
     }
 
@@ -2649,6 +2650,37 @@ fn main() {
             html.contains(".syntax-"),
             "Head should contain .syntax- CSS rules:\n{html}"
         );
+        Ok(())
+    }
+
+    /// Class mode styles highlighted lines through the theme's `hl` class, so
+    /// the generated CSS controls their background.
+    #[rstest::rstest]
+    fn class_mode_highlighted_lines_use_the_theme_class(
+        #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+        #[values(
+            ("github-light", ".syntax-hl {\n  background-color: #F6F8FA;\n}"),
+            // light-plus sets no highlighted-line color.
+            ("light-plus", ".syntax-hl {\n  background-color: rgba(255,255,204,1.000);\n}")
+        )]
+        theme: (&str, &str),
+    ) -> Result<(), Error> {
+        let (theme, rule) = theme;
+        let (html, warnings) = convert_string_with_warnings(
+            ":source-highlighter: giallo\n\n[source,rust,highlight=2]\n----\nfn first() {}\nfn second() {}\n----\n",
+            &[
+                ("highlight-css", AttributeValue::String("class".into())),
+                ("highlight-style", AttributeValue::String(theme.into())),
+            ],
+            variant,
+        )?;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            html.contains("<span class=\"hll syntax-hl\" style=\"display:block\">"),
+            "{html}"
+        );
+        assert!(!html.contains("display:block;background-color"), "{html}");
+        assert_eq!(html.matches(rule).count(), 1, "{html}");
         Ok(())
     }
 

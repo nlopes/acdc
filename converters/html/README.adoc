@@ -222,8 +222,9 @@ acdc convert -a highlight-css=class -a linkcss document.adoc
 
 Embedded HTML needs its containing page to load that stylesheet. Class names
 include theme color IDs such as `syntax-10` and formatting classes such as
-`syntax-b`. Generate HTML and CSS together when changing the theme or giallo
-version, because the color IDs can change.
+`syntax-b`. Highlighted lines (`highlight=`) use `syntax-hl`, so their
+background comes from the stylesheet too. Generate HTML and CSS together when
+changing the theme or giallo version, because the color IDs can change.
 
 [[light-and-dark-themes]]
 ==== Light and dark themes

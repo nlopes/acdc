@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `acdc-highlight.css`, uses `prefers-color-scheme`. `:dark-mode:` uses only
   the dark theme.
 
+### Changed
+
+- With `:highlight-css: class`, highlighted lines (`highlight=`) use the
+  `syntax-hl` class. The generated CSS sets their background, not an inline
+  style. Regenerate the CSS with the HTML.
+
 ### Fixed
 
 - With `sectids` unset, headings without an explicit ID have no `id`
