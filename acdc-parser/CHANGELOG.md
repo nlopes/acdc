@@ -118,6 +118,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keyboard macros with deeply nested brackets no longer overflow the stack.
 - Source locations and warnings now point at the authored source, including
   includes, table cells and callout markers.
+- The warning for an anchor ID with whitespace, such as `[[not an anchor]]`,
+  now points at the ID inside delimited blocks and AsciiDoc table cells.
 - An escaped `endif` directive, such as `\endif::[]`, now stays as text
   without its backslash, as in Asciidoctor.
 

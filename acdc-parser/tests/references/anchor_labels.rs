@@ -139,3 +139,27 @@ fn nested_anchor_labels_support_natural_reference_targets(
     assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
     Ok(())
 }
+
+#[rstest::rstest]
+#[case::example("====\n[[not an anchor]]\nText.\n====", 2)]
+#[case::sidebar_in_section("== S\n\n****\nBefore.\n\n[[not an anchor]]\nText.\n****", 6)]
+#[case::open_in_example("====\n--\n[#not an anchor]\nText.\n--\n====", 3)]
+#[case::asciidoc_cell("[cols=\"1a\"]\n|===\n|Before.\n\n[[not an anchor]]\nText.\n|===", 5)]
+fn whitespace_anchor_warnings_point_at_the_id(
+    #[case] source: &str,
+    #[case] line: u32,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let parsed = parse(
+        source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let positions: Vec<_> = parsed
+        .warnings()
+        .iter()
+        .filter_map(|warning| warning.location.as_ref())
+        .map(|location| (location.location.start.line, location.location.start.column))
+        .collect();
+    assert_eq!(positions, [(line, 3)], "{:?}", parsed.warnings());
+    Ok(())
+}
