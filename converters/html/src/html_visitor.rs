@@ -419,7 +419,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         {
             return Ok(());
         }
-        let (theme_name, _) =
+        let (themes, _) =
             crate::resolve_highlight_settings(attributes, Some(&mut self.diagnostics));
         if attributes.contains("linkcss") {
             let stylesdir = attributes
@@ -432,7 +432,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
                 stylesdir.trim_end_matches('/'),
                 crate::HIGHLIGHT_STYLESHEET
             )?;
-        } else if let Ok(css) = crate::syntax::highlight_css(&theme_name) {
+        } else if let Ok(css) = crate::syntax::highlight_css(crate::syntax::theme_refs(&themes)) {
             writeln!(self.writer, "<style>\n{css}</style>")?;
         }
         Ok(())

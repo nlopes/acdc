@@ -1,0 +1,1 @@
+../../html/standalone/highlight_color_scheme_pair_class.adoc

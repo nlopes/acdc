@@ -412,30 +412,27 @@ fn load_css(dark_mode: bool, variant: HtmlVariant) -> &'static str {
     }
 }
 
-/// Resolve the syntax highlighting theme name and mode from document attributes.
+/// Resolve the syntax highlighting themes and mode from document attributes.
 ///
 /// - `:highlight-style:` overrides the theme (falls back to light/dark default).
+///   `<light>,<dark>` follows the reader's color scheme.
 /// - `:highlight-css: class` switches to CSS-class mode (default is inline).
 #[cfg(feature = "highlighting")]
 fn resolve_highlight_settings(
     document_attributes: acdc_parser::ast::DocumentAttributesRef<'_>,
     diagnostics: Option<&mut Diagnostics<'_>>,
-) -> (String, syntax::HighlightMode) {
-    let dark_mode = document_attributes.contains("dark-mode");
-
-    let fallback = if dark_mode {
-        syntax::DEFAULT_THEME_DARK
-    } else {
-        syntax::DEFAULT_THEME_LIGHT
-    };
+) -> (syntax::Themes, syntax::HighlightMode) {
     let requested = document_attributes
         .get("highlight-style")
         .and_then(|value| value.text())
-        .filter(|value| !value.is_empty())
-        .unwrap_or(fallback);
-    let theme_name = syntax::resolve_theme_name(requested, fallback, diagnostics);
+        .filter(|value| !value.is_empty());
+    let themes = syntax::resolve_themes(
+        requested,
+        document_attributes.contains("dark-mode"),
+        diagnostics,
+    );
 
-    (theme_name, highlight_mode(document_attributes))
+    (themes, highlight_mode(document_attributes))
 }
 
 #[cfg(feature = "highlighting")]
@@ -739,10 +736,9 @@ impl<'a> Converter<'a> {
             return;
         }
 
-        let (theme_name, _) =
-            crate::resolve_highlight_settings(attributes, Some(&mut *diagnostics));
+        let (themes, _) = crate::resolve_highlight_settings(attributes, Some(&mut *diagnostics));
 
-        let Ok(css) = syntax::highlight_css(&theme_name) else {
+        let Ok(css) = syntax::highlight_css(syntax::theme_refs(&themes)) else {
             return;
         };
 
@@ -1036,11 +1032,12 @@ fn render_pre_code<'a, W: std::io::Write>(
             if highlighting_enabled {
                 let lang = language.unwrap_or("text");
                 let converter = visitor.converter.clone();
-                let (theme_name, mode) = resolve_highlight_settings(
+                let (themes, mode) = resolve_highlight_settings(
                     converter.document_attributes().into(),
                     Some(&mut visitor.diagnostics),
                 );
-                syntax::write_pre_open(&mut visitor.writer, &theme_name, mode, nowrap_class)?;
+                let themes = syntax::theme_refs(&themes);
+                syntax::write_pre_open(&mut visitor.writer, themes, mode, nowrap_class)?;
                 if let Some(language) = language {
                     write!(
                         visitor.writer,
@@ -1058,7 +1055,7 @@ fn render_pre_code<'a, W: std::io::Write>(
                     subs,
                     syntax::HighlightOptions {
                         language: lang,
-                        theme_name: &theme_name,
+                        themes,
                         mode,
                         font_icons: callouts::font_icons(traversal),
                         text_context: None,
