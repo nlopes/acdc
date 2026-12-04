@@ -344,3 +344,43 @@ fn heading_line_anchor_reftext_replaces_discrete_heading_reftext() -> Result<(),
     }
     Ok(())
 }
+
+#[test]
+fn equivalent_quote_delimiters_match_the_first_formatted_heading() -> Result<(), Error> {
+    for mode in MODES {
+        let parsed = parse_in(
+            "<<Using **Tools**>> <<Using *Tools*>> <<Using Tools>> <<Using _Tools_>> <<Using ``Tools``>> <<Using ##Tools##>>\n\n[discrete#strong]\n== Using *Tools*\n\n[#later]\n== Using **Tools**\n\n[discrete#plain]\n== Using Tools\n\n[discrete#em]\n== Using __Tools__\n\n[discrete#code]\n== Using `Tools`\n\n[discrete#mark]\n== Using #Tools#\n",
+            mode,
+        )?;
+        assert_eq!(
+            xref_targets(&parsed),
+            ["strong", "strong", "plain", "em", "code", "mark"]
+        );
+        assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
+    }
+    Ok(())
+}
+
+#[test]
+fn equivalent_quote_delimiters_preserve_surrounding_markup_and_reftext() -> Result<(), Error> {
+    for mode in MODES {
+        let parsed = parse_in(
+            "<<Using **Tools** (C)>> <<Using Tools (C)>> <<Short __Label__>>\n\n[discrete#tools]\n== Using *Tools* (C)\n\n[[short,Short _Label_]]\n[discrete]\n== Long Heading\n",
+            mode,
+        )?;
+        assert_eq!(xref_targets(&parsed), ["tools", "Using Tools (C)", "short"]);
+        assert_eq!(unresolved(&parsed), ["Using Tools (C)"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn the_document_reftext_precedes_an_equivalent_discrete_title() -> Result<(), Error> {
+    let parsed = parse_in(
+        "[#doc]\n= Doc\n:reftext: Using *Tools*\n\nSee <<Using *Tools*>> and <<Using **Tools**>>.\n\n[discrete#other]\n== Using **Tools**\n",
+        CompatibilityMode::Asciidoctor,
+    )?;
+    assert_eq!(xref_targets(&parsed), ["doc", "doc"]);
+    assert_eq!(unresolved(&parsed), [] as [&str; 0]);
+    Ok(())
+}

@@ -1639,6 +1639,32 @@
       },
       "strict_export_group": "unsupported-owners"
     },
+    "src/model/inlines/macros.rs::NaturalLookup": {
+      "shape": {
+        "kind": "enum",
+        "fields": [],
+        "variants": {
+          "Disabled": [],
+          "Source": [],
+          "WithQuotes": []
+        }
+      },
+      "representation": {
+        "policy": "source-state"
+      },
+      "properties": {
+        "variant:Disabled": {
+          "policy": "source-state"
+        },
+        "variant:Source": {
+          "policy": "source-state"
+        },
+        "variant:WithQuotes": {
+          "policy": "source-state"
+        }
+      },
+      "strict_export_group": "references"
+    },
     "src/model/inlines/macros.rs::Passthrough": {
       "shape": {
         "kind": "struct",

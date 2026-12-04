@@ -414,7 +414,7 @@ pub struct CrossReference<'a> {
     pub(crate) macro_attributes: MacroAttributes<'a>,
     pub(crate) caption_label_snapshot_id: Option<NonZeroUsize>,
     pub(crate) document_reftext: Option<Arc<ContentAttribute<'a>>>,
-    pub(crate) resolve_natural_target: bool,
+    pub(crate) resolve_natural_target: NaturalLookup,
     pub(crate) source_syntax: XrefSourceSyntax,
 }
 
@@ -437,7 +437,7 @@ impl<'a> CrossReference<'a> {
             macro_attributes: MacroAttributes::default(),
             caption_label_snapshot_id: None,
             document_reftext: None,
-            resolve_natural_target: false,
+            resolve_natural_target: NaturalLookup::Disabled,
             source_syntax: XrefSourceSyntax::Literal,
         }
     }
@@ -563,7 +563,7 @@ impl<'a> CrossReference<'a> {
     /// Replace the effective destination, keeping its local/external classification.
     /// Use `set_target_is_local` to change that classification explicitly.
     pub fn replace_target(&mut self, target: &'a str) -> &'a str {
-        self.resolve_natural_target = false;
+        self.resolve_natural_target = NaturalLookup::Disabled;
         self.source_syntax = XrefSourceSyntax::Literal;
         std::mem::replace(&mut self.target, target)
     }
@@ -571,7 +571,7 @@ impl<'a> CrossReference<'a> {
     /// Set destination classification without resolving or registering the target.
     pub fn set_target_is_local(&mut self, local: bool) {
         self.target_is_local = local;
-        self.resolve_natural_target = false;
+        self.resolve_natural_target = NaturalLookup::Disabled;
         self.source_syntax = XrefSourceSyntax::Literal;
     }
 
@@ -675,6 +675,14 @@ impl PartialEq for CrossReference<'_> {
             && self.metadata == other.metadata
             && self.macro_attributes == other.macro_attributes
     }
+}
+
+/// Natural lookup follows the substitutions at the reference's source position.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NaturalLookup {
+    Disabled,
+    Source,
+    WithQuotes,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1371,22 +1379,22 @@ mod ownership_tests {
     #[test]
     fn explicit_xref_edits_discard_pending_parser_hints() {
         let mut node = CrossReference::new("target", Location::default());
-        node.resolve_natural_target = true;
+        node.resolve_natural_target = NaturalLookup::WithQuotes;
         node.source_syntax = XrefSourceSyntax::Macro;
         node.caption_label_snapshot_id = NonZeroUsize::new(1);
         let mut copied = CrossReference::from(CrossReferenceRef::from(&node));
-        assert!(copied.resolve_natural_target);
+        assert_eq!(copied.resolve_natural_target, NaturalLookup::WithQuotes);
         assert!(matches!(copied.source_syntax, XrefSourceSyntax::Macro));
         assert_eq!(copied.caption_label_snapshot_id, NonZeroUsize::new(1));
         copied.replace_target("new");
-        assert!(!copied.resolve_natural_target);
+        assert_eq!(copied.resolve_natural_target, NaturalLookup::Disabled);
         assert!(matches!(copied.source_syntax, XrefSourceSyntax::Literal));
         copied.set_caption_label(XrefCaptionLabel::NumberOnly);
         assert!(copied.caption_label_snapshot_id.is_none());
-        assert!(node.resolve_natural_target);
+        assert_eq!(node.resolve_natural_target, NaturalLookup::WithQuotes);
         assert_eq!(node.caption_label_snapshot_id, NonZeroUsize::new(1));
         node.set_target_is_local(false);
-        assert!(!node.resolve_natural_target);
+        assert_eq!(node.resolve_natural_target, NaturalLookup::Disabled);
         assert!(matches!(node.source_syntax, XrefSourceSyntax::Literal));
     }
 

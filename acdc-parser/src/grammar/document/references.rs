@@ -9,13 +9,14 @@ use crate::{
         document::sections::{HeadingTitle, warn_for_nested_special_section},
         helpers::{BlockParsingMetadata, is_valid_bibliography_id},
         location_walk::try_walk_document_inline_nodes_mut,
+        reference_text::NaturalTargets,
         reference_walk::{
             self, ReferenceVisitor, header_title as header_reference_title, metadata_xreflabel,
         },
     },
     model::{
-        Caption, SectionKind, SectionLevel, Substitution, displayed_reference_label, section,
-        substitution::SubstitutionPlan,
+        Caption, NaturalLookup, SectionKind, SectionLevel, Substitution, displayed_reference_label,
+        section, substitution::SubstitutionPlan,
     },
 };
 use std::{
@@ -41,9 +42,15 @@ fn insert_reference<'a>(
         return;
     }
     if !anchor.is_bibliography()
-        && let Some(label) = natural_label.filter(|label| !label.trim().is_empty())
+        && let Some(source) = natural_label.filter(|label| !label.trim().is_empty())
     {
-        refs.natural_targets.entry(label).or_insert(anchor.id);
+        let content = label
+            .filter(|label| !label.is_empty())
+            .map(ContentAttribute::as_inlines)
+            .or_else(|| title.as_ref().map(Title::as_inlines))
+            .unwrap_or_default();
+        refs.natural_targets
+            .register(state.input, source, content, anchor.id);
     }
     refs.entries.insert(
         anchor.id,
@@ -54,7 +61,7 @@ fn insert_reference<'a>(
 pub(super) struct ReferenceCatalog<'a> {
     pub(super) entries: HashMap<&'a str, ReferenceTarget<'a>>,
     pub(super) next_suffix: HashMap<(&'a str, Option<char>), usize>,
-    pub(super) natural_targets: HashMap<&'a str, &'a str>,
+    pub(super) natural_targets: NaturalTargets<'a>,
 }
 
 impl<'a> ReferenceCatalog<'a> {
@@ -116,7 +123,7 @@ pub(super) struct CrossReferenceUse<'a> {
     pub(super) target: &'a str,
     pub(super) location: Location,
     pub(super) automatic: bool,
-    pub(super) resolve_natural_target: bool,
+    pub(super) resolve_natural_target: NaturalLookup,
     pub(super) source_syntax: crate::model::XrefSourceSyntax,
 }
 
@@ -150,7 +157,7 @@ pub(super) fn finalize_inline_semantics<'a>(
     state: &ParserState<'a>,
     document: &mut Document<'a>,
     reference_ids: &HashSet<&'a str>,
-    natural_targets: &HashMap<&'a str, &'a str>,
+    natural_targets: &NaturalTargets<'a>,
 ) -> Result<(), crate::Error> {
     let document_targets = document
         .references
@@ -189,6 +196,7 @@ pub(super) fn finalize_inline_semantics<'a>(
             xref.target_is_local = true;
         } else {
             let target = resolve_xref_target(
+                state,
                 xref.target,
                 xref.resolve_natural_target,
                 reference_ids,
@@ -351,7 +359,7 @@ pub(super) fn register_document_references<'a>(
     state: &mut ParserState<'a>,
     document: &mut Document<'a>,
     xrefs: &[CrossReferenceUse<'a>],
-    natural_targets: &mut HashMap<&'a str, &'a str>,
+    natural_targets: &mut NaturalTargets<'a>,
 ) -> Result<(), crate::Error> {
     let needs_top = xrefs
         .iter()
@@ -406,12 +414,17 @@ pub(super) fn register_document_references<'a>(
             reference.document_label = Some(origin);
         }
         if has_attribute
-            && let Some(label) = document
+            && let Some(source) = document
                 .attributes
                 .text("reftext")
                 .filter(|label| !label.trim().is_empty())
         {
-            natural_targets.insert(state.intern_str(label), id);
+            natural_targets.register_document(
+                state.input,
+                state.intern_str(source),
+                label.as_ref(),
+                id,
+            );
         }
     }
     if !needs_top {
@@ -440,17 +453,20 @@ pub(super) fn register_document_references<'a>(
 /// Exact IDs are kept. Reference-text lookup applies only when enabled at the
 /// reference's source position. Missing aliases leave the target unchanged.
 pub(super) fn resolve_xref_target<'a>(
+    state: &ParserState<'a>,
     target: &'a str,
-    resolve_natural_target: bool,
+    resolve_natural_target: NaturalLookup,
     reference_ids: &HashSet<&'a str>,
-    natural_targets: &HashMap<&'a str, &'a str>,
+    natural_targets: &NaturalTargets<'a>,
 ) -> &'a str {
-    if !resolve_natural_target || target.contains('#') || reference_ids.contains(target) {
+    if resolve_natural_target == NaturalLookup::Disabled || reference_ids.contains(target) {
         return target;
     }
     let resembles_reference_text = target.contains(' ') || target.chars().any(char::is_uppercase);
     if resembles_reference_text {
-        natural_targets.get(target).copied().unwrap_or(target)
+        natural_targets
+            .resolve(state, target, resolve_natural_target)
+            .unwrap_or(target)
     } else {
         target
     }
@@ -490,7 +506,14 @@ fn register_section_reference<'a>(
     }
     if !refs.duplicate(state, id, &location) {
         if let Some(text) = reference_text.filter(|text| !text.is_empty()) {
-            refs.natural_targets.entry(text).or_insert(id);
+            refs.natural_targets.register(
+                state.input,
+                text,
+                xreflabel
+                    .filter(|label| !label.is_empty())
+                    .map_or_else(|| section.title.as_inlines(), ContentAttribute::as_inlines),
+                id,
+            );
         }
         refs.entries.insert(
             id,
@@ -546,7 +569,14 @@ fn register_discrete_heading_reference<'a>(
     };
     // Generated IDs avoid every registered ID, so this never replaces a target.
     if let Some(text) = reference_text {
-        refs.natural_targets.entry(text).or_insert(id);
+        refs.natural_targets.register(
+            state.input,
+            text,
+            metadata_xreflabel(&heading.metadata)
+                .filter(|label| !label.is_empty())
+                .map_or_else(|| heading.title.as_inlines(), ContentAttribute::as_inlines),
+            id,
+        );
     }
     let mut reference = ReferenceTarget::new(id, heading.location.clone());
     reference.xreflabel = displayed_reference_label(metadata_xreflabel(&heading.metadata));

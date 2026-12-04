@@ -1,6 +1,6 @@
 //! Reference-label interpretation and temporary inputs used by natural lookup.
 
-use std::{rc::Rc, sync::Arc};
+use std::{borrow::Cow, collections::HashMap, rc::Rc, sync::Arc};
 
 use super::{
     ParserState,
@@ -11,8 +11,139 @@ use super::{
 };
 use crate::{
     CompatibilityMode, ContentAttribute, Error, InlineNode, Raw, Substitution,
-    model::substitution::SubstitutionPlan,
+    model::{NaturalLookup, substitution::SubstitutionPlan},
 };
+
+/// Authored labels retain their exact lookup. Formatted labels also match the
+/// same inline structure written with different quote delimiters.
+#[derive(Default)]
+pub(super) struct NaturalTargets<'a> {
+    source: HashMap<&'a str, &'a str>,
+    quoted: HashMap<Vec<QuotePart<'a>>, &'a str>,
+}
+
+#[derive(Hash, Eq, PartialEq)]
+enum QuotePart<'a> {
+    Text(Cow<'a, str>),
+    Open(char, Option<&'a str>, Option<&'a str>),
+    Close,
+}
+
+/// Keep the boundaries and attributes of formatting spans. Preserve the spelling
+/// of other inline constructs so a macro or replacement beside a span can still
+/// match without applying the document's substitutions a second time.
+fn quote_parts<'a>(source: &'a str, nodes: &[InlineNode<'a>]) -> Option<Vec<QuotePart<'a>>> {
+    fn append<'a>(
+        source: &'a str,
+        nodes: &[InlineNode<'a>],
+        parts: &mut Vec<QuotePart<'a>>,
+    ) -> Option<()> {
+        for node in nodes {
+            #[expect(
+                clippy::wildcard_enum_match_arm,
+                reason = "Only paired quote delimiters are interchangeable"
+            )]
+            let (marker, role, id, children) = match node {
+                InlineNode::BoldText(span) => ('*', span.role, &span.id, &span.content),
+                InlineNode::ItalicText(span) => ('_', span.role, &span.id, &span.content),
+                InlineNode::MonospaceText(span) => ('`', span.role, &span.id, &span.content),
+                InlineNode::HighlightText(span) => ('#', span.role, &span.id, &span.content),
+                _ => {
+                    let text = if let InlineNode::PlainText(plain) = node {
+                        plain.content
+                    } else {
+                        let span = node.location();
+                        let end = super::utf8_utils::step_char(
+                            source,
+                            span.absolute_end,
+                            super::utf8_utils::RoundDirection::Forward,
+                        );
+                        source.get(span.absolute_start..end)?
+                    };
+                    if let Some(QuotePart::Text(previous)) = parts.last_mut() {
+                        previous.to_mut().push_str(text);
+                    } else {
+                        parts.push(QuotePart::Text(Cow::Borrowed(text)));
+                    }
+                    continue;
+                }
+            };
+            parts.push(QuotePart::Open(marker, role, id.as_ref().map(|id| id.id)));
+            append(source, children, parts)?;
+            parts.push(QuotePart::Close);
+        }
+        Some(())
+    }
+    if !nodes.iter().any(|node| {
+        matches!(
+            node,
+            InlineNode::BoldText(_)
+                | InlineNode::ItalicText(_)
+                | InlineNode::MonospaceText(_)
+                | InlineNode::HighlightText(_)
+        )
+    }) {
+        return None;
+    }
+    let mut parts = Vec::new();
+    append(source, nodes, &mut parts)?;
+    Some(parts)
+}
+
+impl<'a> NaturalTargets<'a> {
+    pub(super) fn register(
+        &mut self,
+        input: &'a str,
+        source: &'a str,
+        content: &[InlineNode<'a>],
+        id: &'a str,
+    ) {
+        self.source.entry(source).or_insert(id);
+        if let Some(parts) = quote_parts(input, content) {
+            self.quoted.entry(parts).or_insert(id);
+        }
+    }
+
+    /// The document's reftext is finalized after the body but precedes all body targets.
+    pub(super) fn register_document(
+        &mut self,
+        input: &'a str,
+        source: &'a str,
+        label: Option<&ContentAttribute<'a>>,
+        id: &'a str,
+    ) {
+        self.source.insert(source, id);
+        if let Some(parts) = label.and_then(|label| quote_parts(input, label.as_inlines())) {
+            self.quoted.insert(parts, id);
+        }
+    }
+
+    pub(super) fn resolve(
+        &self,
+        state: &ParserState<'a>,
+        text: &'a str,
+        lookup: NaturalLookup,
+    ) -> Option<&'a str> {
+        if lookup == NaturalLookup::WithQuotes
+            && !self.quoted.is_empty()
+            && text.contains(['*', '_', '`', '#'])
+        {
+            let nodes = super::passthrough_processing::parse_text_for_quotes_in(state.arena, text);
+            if let Some(parts) = quote_parts(text, &nodes)
+                // Hash delimiters disappear during quote substitution. A hash left
+                // in the text still separates an interdocument fragment.
+                && !parts.iter().any(|part| matches!(part, QuotePart::Text(value) if value.contains('#')))
+                && let Some(id) = self.quoted.get(&parts)
+            {
+                return Some(id);
+            }
+        }
+        if text.contains('#') {
+            return None;
+        }
+        self.source.get(text).copied()
+    }
+}
 
 #[derive(Debug)]
 pub(super) struct ReferenceTextContext<'a> {

@@ -711,7 +711,7 @@ fn map_inline_macro<'a>(
                 if restored != xref.target {
                     xref.target = state.intern_str(&restored);
                     xref.target_is_local = xref.source_syntax.target_is_local(xref.target);
-                    xref.resolve_natural_target = false;
+                    xref.resolve_natural_target = crate::model::NaturalLookup::Disabled;
                     if state.options.force_local_file_xrefs() {
                         super::inlines::force_local_file_xref(xref);
                     }
