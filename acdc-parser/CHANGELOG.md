@@ -142,6 +142,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An anchor that ends a heading, as in `== Title [[id]]`, now sets the
   heading's ID, as in Asciidoctor. This works with or without `sectids`, and
   for discrete headings. `[[id,text]]` also sets the reference text.
+- References by title, such as `<<Heading Title>>`, now resolve to discrete
+  headings, as in Asciidoctor. A discrete heading with reference text, from
+  `reftext` or `[[id,text]]`, matches that text, not its title. The first
+  matching section or heading wins.
 
 ## [0.11.0] - 2026-10-10
 

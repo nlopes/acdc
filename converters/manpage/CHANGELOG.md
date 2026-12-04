@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- References by title to discrete headings, such as `<<Heading Title>>`, now
+  show the heading title instead of `[Heading Title]`.
 - Inline and link roles split only on spaces, tabs and line breaks. Words
   joined by a no-break or other Unicode space no longer add italic, bold, size
   or `[deleted: ...]` styling.

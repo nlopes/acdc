@@ -44,9 +44,9 @@ use crate::{
             paragraph::{ParagraphParams, build_paragraph, paragraph_text_end},
             references::{
                 ParsedSectionHeader, ReferenceCatalog, collect_header_references,
-                collect_references, finalize_inline_semantics, normalize_bibliography_lists,
-                register_document_references, register_section_header, resolve_source_target,
-                resolve_xref_target,
+                collect_references, finalize_inline_semantics, heading_reference_text,
+                normalize_bibliography_lists, register_document_references,
+                register_section_header, resolve_source_target, resolve_xref_target,
             },
             revision::{IgnoredRevisionFields, RevisionInfo, process_revision_info},
             sections::{
@@ -1082,7 +1082,7 @@ peg::parser! {
         section_level:section_level(offset, None) whitespace()
         title_start:position!() title:section_title(offset, &block_metadata) title_end:position!() &(eol()*<1,2> / ![_])
         {
-            let HeadingTitle { title, anchor, .. } = title?;
+            let HeadingTitle { title, natural, anchor } = title?;
             tracing::debug!(title_start, title_end, "parsing discrete header block");
 
             let level = section_level.1;
@@ -1105,15 +1105,19 @@ peg::parser! {
 
             let id_settings =
                 section::SectionIdSettings::from_attributes(state.arena, &state.document_attributes);
+            let reference_text =
+                heading_reference_text(state, &block_metadata.metadata, anchor.as_ref(), natural);
             let mut metadata = block_metadata.metadata;
             attach_heading_anchor(&mut metadata, anchor);
-            Ok(Block::DiscreteHeading(DiscreteHeading::parsed(
+            let mut heading = DiscreteHeading::parsed(
                 metadata,
                 title,
                 level,
                 id_settings,
                 location,
-            )))
+            );
+            heading.reference_text = Some(reference_text);
+            Ok(Block::DiscreteHeading(heading))
         }
 
         rule document_attribute_block(offset: usize) -> Result<Block<'input>, Error>

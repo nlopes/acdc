@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Links are clickable in Rex, and in Ghostty and kitty when `TERM` is
   generic, such as `xterm-256color`.
 
+### Fixed
+
+- References by title to discrete headings, such as `<<Heading Title>>`, now
+  show the heading title instead of `[Heading Title]`.
+
 ## [0.2.0] - 2026-11-28
 
 ### Changed

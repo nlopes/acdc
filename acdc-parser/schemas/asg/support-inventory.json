@@ -4401,6 +4401,7 @@
           "level",
           "id",
           "id_settings",
+          "reference_text",
           "location"
         ],
         "variants": {}
@@ -4428,6 +4429,10 @@
         },
         "id_settings": {
           "policy": "derived-catalog"
+        },
+        "reference_text": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/discreteHeading"
         },
         "location": {
           "policy": "use-authored-endpoint-coordinates-omit-an-unavailable",

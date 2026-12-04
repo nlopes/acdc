@@ -1945,6 +1945,53 @@ fn natural_title_cross_references_resolve_to_section_ids() -> Result<(), Error> 
     Ok(())
 }
 
+/// Asciidoctor resolves a reference by title to a discrete heading, as it does for sections.
+#[test]
+fn natural_title_cross_references_resolve_to_discrete_heading_ids() -> Result<(), Error> {
+    let input = "Generated: <<Later Discrete>>.\n\nCustom: <<Later Discrete,heading>>.\n\nExplicit title: <<Custom Discrete>>.\n\nMissing: <<Missing Title>>.\n\n[discrete]\n== Later Discrete\n\n[#custom]\n[discrete]\n== Custom Discrete\n";
+    let mut state = ParserState::new_for_test(input);
+    let doc = document_parser::document(input, &mut state)??;
+    let xrefs = doc
+        .blocks
+        .iter()
+        .filter_map(|block| {
+            let Block::Paragraph(paragraph) = block else {
+                return None;
+            };
+            paragraph.content.iter().find_map(|inline| {
+                let InlineNode::Macro(InlineMacro::CrossReference(xref)) = inline else {
+                    return None;
+                };
+                Some(xref.target)
+            })
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        xrefs,
+        [
+            "_later_discrete",
+            "_later_discrete",
+            "custom",
+            "Missing Title",
+        ]
+    );
+    let warnings = state.warnings.borrow();
+    assert_eq!(
+        warnings
+            .iter()
+            .filter_map(|warning| {
+                let WarningKind::UnresolvedReference { target } = &warning.kind else {
+                    return None;
+                };
+                Some(target.as_str())
+            })
+            .collect::<Vec<_>>(),
+        ["Missing Title"]
+    );
+    Ok(())
+}
+
 #[test]
 fn named_section_reftext_populates_catalog_toc_and_warnings()
 -> Result<(), Box<dyn std::error::Error>> {

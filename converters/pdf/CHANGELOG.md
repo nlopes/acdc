@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- References by title, such as `<<Heading Title>>`, now link to discrete
+  headings.
 - With `sectids` unset, references to sections without an explicit ID stay
   unresolved, as in Asciidoctor PDF. TOC entries still link to their sections,
   including sections whose body ends in an included file.

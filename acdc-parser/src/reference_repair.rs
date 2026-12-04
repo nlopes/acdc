@@ -79,6 +79,9 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
     }
 
     fn discrete_heading(&mut self, heading: &mut DiscreteHeading<'a>) -> Result<(), Self::Error> {
+        if reference_walk::discrete_heading_anchor(self, heading)? {
+            return Ok(());
+        }
         if let Some(id) = heading.id {
             self.entries.entry(id).or_insert_with(|| {
                 let mut reference = ReferenceTarget::new(id, heading.location.clone());
