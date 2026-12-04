@@ -10,9 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Applications can register this converter by its backend names and variants.
-- Extensions can add text postprocessors. Target one variant with
-  `BackendTarget::variant("markdown", "commonmark")` or
-  `BackendTarget::variant("markdown", "gfm")`.
+- Extensions can add text postprocessors, for both variants or only
+  `commonmark` or `gfm`.
 - Extension-generated caption and title links keep their formatting and follow
   final captions and renamed targets.
 

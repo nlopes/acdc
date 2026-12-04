@@ -8,7 +8,6 @@
 
 use std::borrow::Cow;
 
-use super::Content;
 use serde::{
     Serialize,
     ser::{SerializeMap, Serializer},
@@ -16,7 +15,7 @@ use serde::{
 
 #[cfg(test)]
 use super::metadata::guard::{DelimitedBody, DerivedFromMetadata, MetadataMut};
-use super::{Block, BlockMetadata, StemContent, TableContent, TitleSlot};
+use super::{Block, BlockMetadata, Content, StemContent, TableContent, TitleSlot};
 #[cfg(all(test, feature = "asg"))]
 use super::{ColumnFormat, StemNotation};
 use crate::Location;

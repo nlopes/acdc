@@ -35,14 +35,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   prefers.
 - Applications can register this converter by its backend names and variants.
 - Extensions can add block renderers, docinfo fragments and text
-  postprocessors. Target both variants with `BackendTarget::family("html")`, or
-  one with `BackendTarget::variant()`. Block renderers can decorate paragraphs,
-  listings and literal blocks, and see body attribute changes in source order.
-  Docinfo fragments go at the end of the head, the start of the body and after
-  the footer, in full documents only. Only matching renderers add CSP script
-  hashes. Renderer failures return `Error::Extension`.
-- `convert_to_writer_with_extensions()` selects extensions alongside
-  HTML-specific `RenderOptions`.
+  postprocessors, for both variants or only `standard` or `semantic`. Block
+  renderers can decorate paragraphs, listings and literal blocks, and see body
+  attribute changes in source order. Docinfo fragments go at the end of the
+  head, the start of the body and after the footer, in full documents only.
+  Only matching renderers add CSP script hashes. A failing renderer stops the
+  conversion with an extension error.
+- Applications can activate extensions together with HTML-specific render
+  options.
 - Extension-generated caption and title links keep their formatting and follow
   final captions and renamed targets.
 

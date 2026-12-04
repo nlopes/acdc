@@ -4,8 +4,7 @@ use crate::{
     Block, Document, DocumentAttributes, Error, SourceLocation,
     extensions::{Invocation, MAX_STYLE_NESTING},
     grammar::{ParserState, helpers::PositionWithOffset},
-    model::Delimited,
-    model::{SectionKind, SectionLevel},
+    model::{Delimited, SectionKind, SectionLevel},
 };
 
 use super::{
