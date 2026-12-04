@@ -55,7 +55,7 @@ struct Host<'host, 'doc, 'diagnostics, W: Write> {
 
 impl<W: Write> RenderContext for Host<'_, '_, '_, W> {
     fn variant(&self) -> &str {
-        self.visitor.converter.variant.backend_profile().backend()
+        self.visitor.converter.variant.as_str()
     }
     fn document_attributes(&self) -> &TraversalContext<'_> {
         self.traversal

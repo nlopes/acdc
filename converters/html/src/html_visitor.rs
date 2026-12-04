@@ -3,7 +3,7 @@
 use std::{convert::Infallible, io::Write, path::Path, rc::Rc};
 
 use acdc_converters_core::{
-    Diagnostics, TraversalContext,
+    Converter as _, Diagnostics, TraversalContext,
     docinfo::{DocinfoContext, DocinfoPosition, DocinfoProcessor},
     document_attribute_text,
     substitutions::{TextBoundaries, effective_subs},
@@ -565,7 +565,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
     ) -> Result<(), Error> {
         for hook in &mut self.docinfo_processors {
             let context = DocinfoContext {
-                backend: self.converter.variant.backend_profile().backend(),
+                backend: self.converter.name(),
                 position,
                 document: doc,
                 attributes: traversal,

@@ -374,3 +374,52 @@ fn html_postprocessors_match_family_variant_and_existing_display_names_in_order(
     }
     Ok(())
 }
+
+struct SemanticOnly;
+
+impl BlockRenderProcessor for SemanticOnly {
+    fn accepts(
+        &mut self,
+        block: BlockRef<'_>,
+        context: &mut dyn RenderContext,
+    ) -> Result<bool, RenderError> {
+        Ok(matches!(block.kind(), BlockKind::Paragraph(_)) && context.variant() == "semantic")
+    }
+    fn render(&mut self, _: BlockRef<'_>, mut next: Next<'_, '_>) -> Result<(), RenderError> {
+        next.host().write(b"<p>semantic-markup</p>\n")
+    }
+}
+
+#[test]
+fn family_hooks_see_the_variant_and_converter_names_other_hooks_use() -> TestResult {
+    let (names, recorded) = mpsc::channel();
+    let docinfo = DocinfoHook::new("html", move || {
+        let names = names.clone();
+        move |ctx: DocinfoContext<'_>, _: &mut Diagnostics<'_>| {
+            if ctx.position == DocinfoPosition::Footer {
+                names.send(ctx.backend.to_owned())?;
+            }
+            Ok(None)
+        }
+    });
+    let selection = Extensions::default()
+        .with_renderer(BlockRenderer::new("html", || SemanticOnly))
+        .with_docinfo(docinfo);
+    for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
+        let converter = Converter::new_with_variant(
+            Options::builder().embedded(false).build(),
+            ParserOptions::builder(),
+            variant,
+        )?;
+        let name = converter.name();
+        let p = Pipeline::new(converter).with_extensions(selection.clone());
+        let html = render(&p, "= Title\n\nParagraph.")?;
+        assert_eq!(
+            html.contains("semantic-markup"),
+            variant == HtmlVariant::Semantic,
+            "{variant}: {html}"
+        );
+        assert_eq!(recorded.try_iter().collect::<Vec<_>>(), [name]);
+    }
+    Ok(())
+}

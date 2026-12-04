@@ -77,7 +77,8 @@ pub trait BlockRenderProcessor {
 
 /// Services available during selection. Output becomes available only on acceptance.
 pub trait RenderContext {
-    /// Selected backend variant.
+    /// Canonical variant of the active backend, spelled as in [`crate::BackendTarget`]
+    /// registrations, such as `standard` or `semantic`.
     fn variant(&self) -> &str;
     /// Attributes at the current block, including nested scopes.
     fn document_attributes(&self) -> &TraversalContext<'_>;

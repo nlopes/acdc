@@ -20,7 +20,7 @@ pub enum DocinfoPosition {
 /// Document and attributes at this insertion point. Footer hooks observe body assignments.
 #[derive(Clone, Copy)]
 pub struct DocinfoContext<'a> {
-    /// Actual backend variant.
+    /// Configured converter name, as [`crate::Converter::name`] reports it.
     pub backend: &'a str,
     /// Insertion point reached during host traversal.
     pub position: DocinfoPosition,
