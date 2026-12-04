@@ -442,12 +442,13 @@ fn highlighted_line_attributes(themes: ThemeVariant<&str>, mode: HighlightMode) 
             highlighted_line_background(light, HIGHLIGHTED_LINE_FALLBACK),
             highlighted_line_background(dark, HIGHLIGHTED_LINE_FALLBACK_DARK)
         ),
-        (Some(ThemeVariant::Single(theme)), HighlightMode::Class | HighlightMode::Inline) => {
-            format!(
-                "class=\"hll\" style=\"display:block;background-color:{}\"",
-                highlighted_line_background(theme, HIGHLIGHTED_LINE_FALLBACK)
-            )
+        (Some(ThemeVariant::Single(_)), HighlightMode::Class) => {
+            format!("class=\"hll {SYNTAX_CLASS_PREFIX}hl\" style=\"display:block\"")
         }
+        (Some(ThemeVariant::Single(theme)), HighlightMode::Inline) => format!(
+            "class=\"hll\" style=\"display:block;background-color:{}\"",
+            highlighted_line_background(theme, HIGHLIGHTED_LINE_FALLBACK)
+        ),
         (None, HighlightMode::Class | HighlightMode::Inline) => format!(
             "class=\"hll\" style=\"display:block;background-color:{HIGHLIGHTED_LINE_FALLBACK}\""
         ),
@@ -785,7 +786,19 @@ pub(crate) fn highlight_css(themes: ThemeVariant<&str>) -> Result<String, Error>
             let css = registry
                 .generate_css(theme_name, SYNTAX_CLASS_PREFIX)
                 .map_err(generation_error)?;
-            return Ok(widen_code_rule(&css, SYNTAX_CLASS_PREFIX, ""));
+            let mut css = widen_code_rule(&css, SYNTAX_CLASS_PREFIX, "");
+            let compiled = registry
+                .highlight("", &giallo::HighlightOptions::new("plain", themes))
+                .map_err(generation_error)?;
+            if let ThemeVariant::Single(theme) = compiled.theme {
+                push_highlighted_line_fallback(
+                    &mut css,
+                    theme,
+                    SYNTAX_CLASS_PREFIX,
+                    HIGHLIGHTED_LINE_FALLBACK,
+                );
+            }
+            return Ok(css);
         }
         ThemeVariant::Dual { light, dark } => (light, dark),
     };
@@ -822,12 +835,23 @@ pub(crate) fn highlight_css(themes: ThemeVariant<&str>) -> Result<String, Error>
             prefix,
             &format!("\n  color-scheme: {scheme};"),
         ));
-        if theme.highlight_background_color.is_none() {
-            let _ = writeln!(css, ".{prefix}hl {{\n  background-color: {fallback};\n}}");
-        }
+        push_highlighted_line_fallback(&mut css, theme, prefix, fallback);
         css.push_str("}\n");
     }
     Ok(css)
+}
+
+/// Give highlighted lines a background when the theme doesn't define one.
+#[cfg(feature = "highlighting")]
+fn push_highlighted_line_fallback(
+    css: &mut String,
+    theme: &CompiledTheme,
+    prefix: &str,
+    fallback: &str,
+) {
+    if theme.highlight_background_color.is_none() {
+        let _ = writeln!(css, ".{prefix}hl {{\n  background-color: {fallback};\n}}");
+    }
 }
 
 /// Match or exceed the built-in listing background selectors so the theme
@@ -1559,7 +1583,7 @@ mod tests {
             "{html}"
         );
         let highlighted = html
-            .split("<span class=\"hll\"")
+            .split("<span class=\"hll")
             .skip(1)
             .filter_map(|line| line.split_once('>'))
             .filter_map(|(_, line)| line.split_once("\n</span>"))
