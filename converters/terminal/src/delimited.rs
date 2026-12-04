@@ -539,12 +539,19 @@ pub(crate) fn render_preformatted_inlines<'inline>(
     // Explicit quote formatting takes precedence over syntax colors. Sending
     // its terminal escapes through the highlighter would display or corrupt them.
     if let Some(language) = language.filter(|_| !formatted) {
-        crate::syntax::highlight_text(&mut output, &source, language, converter, diagnostics)?;
+        crate::syntax::highlight_text(
+            &mut output,
+            &source,
+            language,
+            &callouts,
+            converter,
+            diagnostics,
+        )?;
     } else {
         output.extend_from_slice(source.as_bytes());
     }
     let mut output = String::from_utf8(output).unwrap_or_default();
-    for (placeholder, number) in callouts {
+    for (index, (_, number)) in callouts.into_iter().enumerate() {
         let marker = format!(
             "{}{}<{number}>{}{}",
             SetForegroundColor(Color::Yellow),
@@ -552,7 +559,7 @@ pub(crate) fn render_preformatted_inlines<'inline>(
             SetAttribute(Attribute::NormalIntensity),
             SetForegroundColor(Color::Reset),
         );
-        output = output.replace(&placeholder, &marker);
+        output = output.replace(callout_placeholder(index), &marker);
     }
     let options = line_options(&source);
     Ok(apply_source_line_options(&output, &options))
@@ -565,10 +572,15 @@ pub(crate) fn code_text_transform() -> InlineTextTransform<'static, 'static> {
         .decode_char_refs(true)
 }
 
+fn callout_placeholder(index: usize) -> char {
+    let offset = u32::try_from(index).unwrap_or(0xFFFD).min(0xFFFD);
+    char::from_u32(0xF0000 + offset).unwrap_or('\u{F0000}')
+}
+
 fn source_with_callout_placeholders(
     nodes: &[InlineRef<'_>],
     language: Option<&str>,
-) -> (String, Vec<(String, usize)>, bool) {
+) -> (String, Vec<(usize, usize)>, bool) {
     let mut source = String::new();
     let mut callouts = Vec::new();
     let mut formatted = false;
@@ -605,12 +617,9 @@ fn source_with_callout_placeholders(
             ));
             let _ = transform.write_inlines(&mut source, std::iter::once((&text).into()));
         } else if let InlineKind::Callout(callout) = node.kind() {
-            let offset = u32::try_from(callouts.len()).unwrap_or(0xFFFD).min(0xFFFD);
-            let placeholder = char::from_u32(0xF0000 + offset)
-                .unwrap_or('\u{F0000}')
-                .to_string();
-            source.push_str(&placeholder);
-            callouts.push((placeholder, callout.number()));
+            let offset = source.len();
+            source.push(callout_placeholder(callouts.len()));
+            callouts.push((offset, callout.number()));
         } else if let Some(text) = formatted_code_text(node) {
             source.push_str(&text);
             formatted = true;

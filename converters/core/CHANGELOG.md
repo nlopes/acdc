@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Console commands continue after an odd number of trailing backslashes, even
+  when the line ends with callouts. An escaped backslash leaves the next
+  output line plain.
 - Output that can't be fully written, for example on a full disk or to a
   closed pipe, now fails the conversion. It used to report success, leaving
   the output truncated.
