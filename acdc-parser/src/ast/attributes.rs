@@ -16,8 +16,9 @@ use super::{
 /// Reads cover titles, image alt, inline tooltips, IDs, styles, role/option tokens,
 /// attribution, citation, authored captions, named reftext, substitution settings,
 /// and scalar controls. Generated caption labels and anchor labels are separate.
-/// Restricted owners expose only the fields they retain. Section IDs include
-/// parser-assigned values; other ID reads select the retained primary identity.
+/// Restricted owners expose only the fields they retain. Section and discrete
+/// heading IDs include parser-assigned values; other ID reads select the
+/// retained primary identity.
 ///
 /// Dedicated fields supply their values even when the scalar map contains a
 /// conflicting entry. An absent field stays absent; it does not reveal a stale
@@ -683,6 +684,15 @@ impl<'doc> AttributesRef<'doc> {
                         )
                     })
                 }),
+            Owner::DiscreteHeading(node) => node
+                .metadata
+                .id_anchor()
+                .map(ElementIdRef::from)
+                .or_else(|| {
+                    // The parser assigns only generated IDs to discrete headings.
+                    node.id
+                        .map(|id| ElementIdRef::without_location(id, IdOrigin::Generated))
+                }),
             Owner::Header(node) => node.metadata.heading_anchor().map(ElementIdRef::from),
             Owner::ThematicBreak(node) => node.primary_anchor().map(ElementIdRef::from),
             Owner::Paragraph(_)
@@ -696,7 +706,6 @@ impl<'doc> AttributesRef<'doc> {
             | Owner::Audio(_)
             | Owner::Video(_)
             | Owner::TableOfContents(_)
-            | Owner::DiscreteHeading(_)
             | Owner::PageBreak(_) => self
                 .metadata()
                 .and_then(BlockMetadata::id_anchor)

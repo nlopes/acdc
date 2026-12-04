@@ -101,6 +101,9 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
                 ];
             }
             let mut header = original.clone();
+            // A parsed heading keeps its assigned ID across title edits; model a
+            // constructed heading, which has none.
+            header.id = None;
             header.title = title.clone();
             header.metadata = section.metadata.clone();
             let before = serde_json::to_value((&section, &header))?;

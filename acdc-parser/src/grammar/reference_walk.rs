@@ -1,7 +1,7 @@
 use crate::{
     Anchor, Block, BlockMetadata, Caption, ColumnStyle, ContentAttribute, CrossReference,
-    DelimitedBlockType, Header, InlineMacro, InlineMetadata, InlineNode, Location, Plain, Section,
-    Title,
+    DelimitedBlockType, DiscreteHeading, Header, InlineMacro, InlineMetadata, InlineNode, Location,
+    Plain, Section, Title,
 };
 
 use super::marked_text::MarkedText;
@@ -18,6 +18,11 @@ pub(crate) trait ReferenceVisitor<'a> {
         _section: &mut Section<'a>,
         _record_toc: bool,
     ) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    /// Visit a discrete heading without an explicit ID.
+    fn discrete_heading(&mut self, _heading: &mut DiscreteHeading<'a>) -> Result<(), Self::Error> {
         Ok(())
     }
 
@@ -112,6 +117,8 @@ pub(crate) fn blocks<'a, V: ReferenceVisitor<'a>>(
                 block.title().cloned(),
                 metadata.and_then(|metadata| metadata.caption.clone()),
             )?;
+        } else if let Block::DiscreteHeading(heading) = block {
+            visitor.discrete_heading(heading)?;
         }
         if let Some(title) = block.title() {
             inlines(visitor, title.as_inlines())?;

@@ -4399,6 +4399,8 @@
           "metadata",
           "title",
           "level",
+          "id",
+          "id_settings",
           "location"
         ],
         "variants": {}
@@ -4419,6 +4421,13 @@
         "level": {
           "policy": "direct-property",
           "upstream": "#/$defs/abstractHeading/properties/level"
+        },
+        "id": {
+          "policy": "direct-property",
+          "upstream": "#/$defs/abstractBlock/properties/id"
+        },
+        "id_settings": {
+          "policy": "derived-catalog"
         },
         "location": {
           "policy": "use-authored-endpoint-coordinates-omit-an-unavailable",
@@ -4868,6 +4877,7 @@
       "shape": {
         "kind": "struct",
         "fields": [
+          "sectids",
           "prefix",
           "separator"
         ],
@@ -4877,6 +4887,9 @@
         "policy": "derived-catalog"
       },
       "properties": {
+        "sectids": {
+          "policy": "derived-catalog"
+        },
         "prefix": {
           "policy": "derived-catalog"
         },

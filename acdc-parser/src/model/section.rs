@@ -160,8 +160,11 @@ impl SectionKind {
     }
 }
 
+/// The heading ID settings in effect where a section or discrete heading was parsed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SectionIdSettings<'a> {
+    /// Whether headings without an explicit ID get a generated one (`sectids`).
+    pub(crate) sectids: bool,
     prefix: &'a str,
     pub(crate) separator: Option<char>,
 }
@@ -169,6 +172,7 @@ pub(crate) struct SectionIdSettings<'a> {
 impl Default for SectionIdSettings<'_> {
     fn default() -> Self {
         Self {
+            sectids: true,
             prefix: "_",
             separator: Some('_'),
         }
@@ -188,7 +192,15 @@ impl<'a> SectionIdSettings<'a> {
         let separator = attributes.get("idseparator").map_or(Some('_'), |value| {
             value.as_str().unwrap_or("").chars().next()
         });
-        Self { prefix, separator }
+        Self {
+            sectids: attributes.contains_key("sectids"),
+            prefix,
+            separator,
+        }
+    }
+
+    fn has_default_format(self) -> bool {
+        self.prefix == "_" && self.separator == Some('_')
     }
 
     pub(crate) fn generate(
@@ -197,10 +209,19 @@ impl<'a> SectionIdSettings<'a> {
         metadata: &BlockMetadata<'a>,
         title: &[InlineNode<'a>],
     ) -> &'a str {
-        if self == Self::default() {
+        if self.has_default_format() {
             return Section::generate_id(arena, metadata, title).as_arena_str(arena);
         }
         arena.alloc_str(&self.title_id(title))
+    }
+
+    /// Derive an ID from the title in this format, without collision checks.
+    pub(crate) fn derive(self, metadata: &BlockMetadata<'a>, title: &[InlineNode<'a>]) -> String {
+        if self.has_default_format() {
+            Section::generate_id_string(metadata, title)
+        } else {
+            self.title_id(title)
+        }
     }
 
     fn title_id(self, title: &[InlineNode<'a>]) -> String {
@@ -416,17 +437,30 @@ impl<'a> Section<'a> {
     ///
     /// Parsed sections avoid collisions with preceding targets when generating IDs.
     /// Caller-created sections use the title-derived ID without collision checks.
+    /// A section parsed while `sectids` was unset has no ID unless it has an
+    /// explicit one; this still derives one from its title.
     #[must_use]
     pub fn id(&self) -> Cow<'a, str> {
         Self::explicit_id(&self.metadata).or(self.id).map_or_else(
             || {
-                Cow::Owned(Self::generate_id_string(
-                    &self.metadata,
-                    self.title.as_inlines(),
-                ))
+                Cow::Owned(
+                    self.id_settings
+                        .derive(&self.metadata, self.title.as_inlines()),
+                )
             },
             Cow::Borrowed,
         )
+    }
+
+    /// Return the section ID, or `None` when the section has none.
+    ///
+    /// A section has no ID when it was parsed while `sectids` was unset and has
+    /// no explicit ID.
+    pub(crate) fn effective_id(&self) -> Option<Cow<'a, str>> {
+        (Self::explicit_id(&self.metadata).is_some()
+            || self.id.is_some()
+            || self.id_settings.sectids)
+            .then(|| self.id())
     }
 
     /// Include or exclude this section from automatic numbering.
@@ -546,6 +580,9 @@ impl NumberingState {
 }
 
 /// Reassign numbers after AST mutation, matching existing TOC entries by section ID.
+///
+/// Entries with the empty ID, such as those of sections without an ID, are
+/// matched by section occurrence or heading location instead.
 pub(crate) fn renumber_sections<'a>(
     blocks: &mut [Block<'a>],
     toc_entries: &mut [TocEntry<'a>],
@@ -555,22 +592,42 @@ pub(crate) fn renumber_sections<'a>(
     let mut state = NumberingState::default();
     let mut toc_numbers: HashMap<String, VecDeque<Option<SectionNumber>>> =
         HashMap::with_capacity(toc_entries.len());
+    // Occurrence and heading location of each section recorded with the empty ID.
+    let mut unnamed_numbers: Vec<(Option<SectionOccurrence>, Location, Option<SectionNumber>)> =
+        Vec::new();
     let mut record_number =
         |section: &Section<'a>, numbers: SectionNumbers, name, record_toc: bool| {
             update_section_reference(section, name, &numbers, references);
-            if record_toc {
-                toc_numbers
-                    .entry(section.id().into_owned())
+            if !record_toc {
+                return;
+            }
+            match section.effective_id() {
+                Some(id) if !id.is_empty() => toc_numbers
+                    .entry(id.into_owned())
                     .or_default()
-                    .push_back(numbers.shown);
+                    .push_back(numbers.shown),
+                Some(_) | None => unnamed_numbers.push((
+                    section.occurrence.clone(),
+                    section.heading_location.clone(),
+                    numbers.shown,
+                )),
             }
         };
     renumber_blocks(blocks, &mut state, is_book, false, true, &mut record_number);
     for entry in toc_entries {
-        let number = toc_numbers
-            .get_mut(entry.id)
-            .and_then(VecDeque::pop_front)
-            .unwrap_or_default();
+        let number = if entry.id.is_empty() {
+            unnamed_numbers
+                .iter()
+                .position(|(occurrence, heading, _)| {
+                    entry.records_heading(occurrence.as_ref(), heading)
+                })
+                .and_then(|index| unnamed_numbers.remove(index).2)
+        } else {
+            toc_numbers
+                .get_mut(entry.id)
+                .and_then(VecDeque::pop_front)
+                .unwrap_or_default()
+        };
         entry.set_number(number);
     }
     let aliases: Vec<_> = references
@@ -624,7 +681,8 @@ fn update_section_reference(
     numbers: &SectionNumbers,
     references: &mut HashMap<&str, ReferenceTarget<'_>>,
 ) {
-    if let Some(reference) = references.get_mut(section.id().as_ref())
+    if let Some(id) = section.effective_id()
+        && let Some(reference) = references.get_mut(id.as_ref())
         && match (&section.occurrence, &reference.occurrence) {
             (Some(section), Some(reference)) => section == reference,
             (None, None) => {
@@ -1038,6 +1096,7 @@ impl<'a> SafeId<'a> {
 impl<'a> Section<'a> {
     fn id_from_title(title: &[InlineNode<'a>]) -> String {
         SectionIdSettings {
+            sectids: true,
             prefix: "",
             separator: Some('_'),
         }

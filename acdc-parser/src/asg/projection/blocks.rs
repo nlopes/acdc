@@ -252,6 +252,22 @@ impl<'a, 'doc> Export<'a, 'doc> {
         let mut result = node("heading", "block");
         result.insert("level".into(), value.level.into());
         self.block_metadata(&mut result, &value.metadata, Some(&value.title), path)?;
+        if metadata::anchor(&value.metadata).is_none()
+            && let Some(id) = value.id
+        {
+            result.insert("id".into(), id.into());
+            self.insert_target(
+                id.into(),
+                Target {
+                    owner: Some(path.into()),
+                    title: Some(&value.title),
+                    label: metadata::label(&value.metadata),
+                    section: None,
+                    caption: None,
+                },
+                path,
+            )?;
+        }
         Ok(result)
     }
 

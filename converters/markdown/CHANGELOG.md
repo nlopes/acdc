@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With `sectids` unset, headings without an explicit ID have no anchor, and
+  their TOC links point to `#`. References to them stay unresolved.
+- References to a discrete heading's generated ID now resolve. Discrete
+  heading anchors use `idprefix` and `idseparator`, and duplicates get number
+  suffixes.
 - Inline roles split only on spaces, tabs and line breaks. Words joined by a
   no-break or other Unicode space, such as `red` and `underline`, stay one
   class and no longer add underline, strikethrough, highlight or size markup.

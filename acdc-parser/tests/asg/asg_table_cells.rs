@@ -209,6 +209,33 @@ fn nested_sections_and_tables_keep_native_block_owners() -> Result<(), Error> {
     Ok(())
 }
 
+// SC-613
+/// With `sectids` unset, a section in an `AsciiDoc` table cell is exported but has
+/// no TOC entry; the document TOC holds only the outer section.
+#[test]
+fn unset_sectids_export_the_document_toc_after_a_cell_section() -> Result<(), Error> {
+    for options in [
+        Options::builder()
+            .with_compatibility_mode(CompatibilityMode::Asciidoctor)
+            .build()?,
+        Options::builder()
+            .with_compatibility_mode(CompatibilityMode::Draft)
+            .build()?,
+    ] {
+        let parsed = parse(
+            "= Cell heading\n:sectids!:\n\n[cols=a]\n|===\n|\n== In cell\n|===\n\n== Outer\n",
+            &options,
+        )?;
+        let value = asg::export_document_with_profile(parsed.document(), asg::Profile::Acdc)?;
+        assert_eq!(
+            value.pointer("/blocks/0/rows/0/cells/0/blocks/0/name"),
+            Some(&json!("section"))
+        );
+        assert_eq!(value.pointer("/blocks/1/name"), Some(&json!("section")));
+    }
+    Ok(())
+}
+
 #[test]
 fn nested_errors_and_initial_assignment_schema_remain_precise() -> Result<(), Error> {
     let parsed = parse("[cols=a]\n|===\n|icon:heart[]\n|===", &Options::default())?;

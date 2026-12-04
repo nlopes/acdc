@@ -3,7 +3,10 @@ mod lists;
 mod spans;
 mod tables;
 
-use std::collections::BTreeMap;
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, VecDeque},
+};
 
 use serde_json::{Map, Value};
 
@@ -214,6 +217,9 @@ struct Target<'a, 'doc> {
 struct Export<'a, 'doc> {
     profile: Profile,
     targets: BTreeMap<String, Target<'a, 'doc>>,
+    // Sections without an ID, in export order. Each empty-ID TOC entry is
+    // matched to the section whose heading it records.
+    sections_without_id: VecDeque<&'a Section<'doc>>,
 }
 
 fn project_header(header: &Header<'_>, profile: Profile) -> Result<Value, Error> {
@@ -315,6 +321,7 @@ pub(super) fn document(value: &Document<'_>, profile: Profile) -> Result<Value, 
     let mut export = Export {
         profile,
         targets: BTreeMap::new(),
+        sections_without_id: VecDeque::new(),
     };
     if let (Some(header), Some(title)) = (&value.header, &header_target_title) {
         export.target(
@@ -538,7 +545,11 @@ impl<'a, 'doc> Export<'a, 'doc> {
         }
         let mut result = node("section", "block");
         metadata::apply_heading(self.profile, &mut result, &section.metadata, at)?;
-        result.insert("id".into(), Value::String(section.id().into_owned()));
+        if let Some(id) = section.effective_id() {
+            result.insert("id".into(), Value::String(id.into_owned()));
+        } else {
+            self.sections_without_id.push_back(section);
+        }
         result.insert(
             "title".into(),
             inlines(
@@ -571,7 +582,8 @@ impl<'a, 'doc> Export<'a, 'doc> {
         path: &str,
     ) -> Result<(), Error> {
         let id = section
-            .map(|section| section.id().into_owned())
+            .and_then(Section::effective_id)
+            .map(Cow::into_owned)
             .or_else(|| primary.map(|anchor| anchor.id.to_string()));
         if let Some(id) = id {
             let target = Target {
@@ -693,12 +705,23 @@ impl<'a, 'doc> Export<'a, 'doc> {
     }
 
     fn check_toc(&self, value: &Document<'_>) -> Result<(), Error> {
+        let mut sections_without_id = self.sections_without_id.clone();
         for (index, entry) in value.toc_entries.iter().enumerate() {
             let at = pointer("/toc_entries", &index.to_string());
             let target = self
                 .targets
                 .get(entry.id)
                 .and_then(|target| target.section)
+                .or_else(|| {
+                    if !entry.id.is_empty() {
+                        return None;
+                    }
+                    let index = sections_without_id.iter().position(|section| {
+                        entry
+                            .records_heading(section.occurrence.as_ref(), &section.heading_location)
+                    })?;
+                    sections_without_id.remove(index)
+                })
                 .ok_or_else(|| {
                     unsupported(
                         &at,

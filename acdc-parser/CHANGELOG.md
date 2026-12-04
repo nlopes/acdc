@@ -65,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `lines=` and `depth=`.
 - Body entries for header-only attributes, such as `doctype` and `toc`, add a
   `WarningKind::HeaderOnlyAttribute` warning. Asciidoctor doesn't warn.
+- `SectionRef::effective_id()` and `DiscreteHeadingRef::effective_id()` return
+  a heading's ID, or `None` when it has none.
 
 ### Changed
 
@@ -127,6 +129,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unquoted `role=` values, where Asciidoctor preserves no-break spaces.
 - An escaped `endif` directive, such as `\endif::[]`, now stays as text
   without its backslash, as in Asciidoctor.
+- With `sectids` unset, sections and discrete headings without an explicit ID
+  have no ID, as in Asciidoctor. References to them stay unresolved. Their TOC
+  entries have an empty ID. Setting `sectids` again restores generated IDs.
+- Discrete headings now register their generated IDs, so references to them
+  resolve. Duplicates get number suffixes, as in Asciidoctor. `BlockRef::id()`
+  returns these IDs with `IdOrigin::Generated`, as for sections.
+- Discrete heading IDs now use `idprefix` and `idseparator`.
 
 ## [0.11.0] - 2026-10-10
 

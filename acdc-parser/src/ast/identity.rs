@@ -15,11 +15,11 @@ impl<'doc> BlockRef<'doc> {
         self.attributes().and_then(AttributesRef::title)
     }
 
-    /// The primary ID, including a parser-assigned section ID.
+    /// The primary ID, including a parser-assigned section or discrete heading ID.
     ///
     /// Blocks with metadata select the dedicated ID or last retained anchor.
-    /// Reads do not generate an ID for a caller-built section without an
-    /// assigned one.
+    /// Reads do not generate an ID for a caller-built section or discrete
+    /// heading without an assigned one.
     ///
     /// ```
     /// use acdc_parser::{Options, parse, ast::IdOrigin};

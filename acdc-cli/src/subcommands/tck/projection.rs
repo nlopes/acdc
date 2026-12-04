@@ -163,11 +163,13 @@ fn reference_targets(value: &Value, targets: &mut HashSet<String>) {
 fn omit_generated_ids(value: &mut Value, generated: &HashSet<&str>, required: &HashSet<String>) {
     match value {
         Value::Object(node) => {
-            if node.get("name").and_then(Value::as_str) == Some("section")
-                && node
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .is_some_and(|id| generated.contains(id) && !required.contains(id))
+            if matches!(
+                node.get("name").and_then(Value::as_str),
+                Some("section" | "heading")
+            ) && node
+                .get("id")
+                .and_then(Value::as_str)
+                .is_some_and(|id| generated.contains(id) && !required.contains(id))
             {
                 node.remove("id");
             }

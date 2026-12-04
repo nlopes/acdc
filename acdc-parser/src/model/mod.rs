@@ -798,6 +798,9 @@ pub struct DiscreteHeading<'a> {
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) title: Title<'a>,
     pub(crate) level: u8,
+    // Assigned by the reference catalog when the heading has no explicit ID.
+    pub(crate) id: Option<&'a str>,
+    pub(crate) id_settings: section::SectionIdSettings<'a>,
     pub(crate) location: Location,
 }
 

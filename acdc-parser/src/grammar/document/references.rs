@@ -1,7 +1,7 @@
 //! Reference registration and document finalization.
 
 use crate::{
-    Anchor, Block, BlockMetadata, ContentAttribute, DelimitedBlockType, Document,
+    Anchor, Block, BlockMetadata, ContentAttribute, DelimitedBlockType, DiscreteHeading, Document,
     DocumentAttributes, Header, InlineMacro, InlineNode, Location, ReferenceTarget, Section, Title,
     TocEntry, Warning, WarningKind,
     grammar::{
@@ -75,19 +75,28 @@ impl<'a> ReferenceCatalog<'a> {
         true
     }
 
-    fn section_id(&mut self, state: &ParserState<'a>, section: &Section<'a>) -> &'a str {
-        if let Some(id) = Section::explicit_id(&section.metadata) {
-            return id;
+    /// Select a heading's explicit ID, or generate one that avoids registered IDs.
+    ///
+    /// Returns `None` when `sectids` was unset at the heading and it has no
+    /// explicit ID. Such a heading has no ID, as in Asciidoctor.
+    fn heading_id(
+        &mut self,
+        state: &ParserState<'a>,
+        metadata: &BlockMetadata<'a>,
+        title: &[InlineNode<'a>],
+        settings: section::SectionIdSettings<'a>,
+    ) -> Option<&'a str> {
+        if let Some(id) = Section::explicit_id(metadata) {
+            return Some(id);
         }
-        let base = section.id_settings.generate(
-            state.arena,
-            &section.metadata,
-            section.title.as_inlines(),
-        );
+        if !settings.sectids {
+            return None;
+        }
+        let base = settings.generate(state.arena, metadata, title);
         if !self.entries.contains_key(base) {
-            return base;
+            return Some(base);
         }
-        let separator = section.id_settings.separator;
+        let separator = settings.separator;
         let next = self.next_suffix.entry((base, separator)).or_insert(2);
         loop {
             let candidate = if let Some(separator) = separator {
@@ -97,7 +106,7 @@ impl<'a> ReferenceCatalog<'a> {
             };
             *next += 1;
             if !self.entries.contains_key(candidate.as_str()) {
-                return state.intern_str(&candidate);
+                return Some(state.intern_str(&candidate));
             }
         }
     }
@@ -424,10 +433,17 @@ fn register_section_reference<'a>(
     section: &mut Section<'a>,
     refs: &mut ReferenceCatalog<'a>,
 ) {
-    let id = refs.section_id(state, section);
+    let reference_text = section.reference_text.take();
+    let Some(id) = refs.heading_id(
+        state,
+        &section.metadata,
+        section.title.as_inlines(),
+        section.id_settings,
+    ) else {
+        return;
+    };
     section.id = Some(id);
     section.id_generated = Section::explicit_id(&section.metadata).is_none();
-    let reference_text = section.reference_text.take();
     let xreflabel = metadata_xreflabel(&section.metadata);
     let mut location = section.location.clone();
     if let Some(last) = section.title.as_inlines().last() {
@@ -456,6 +472,33 @@ fn register_section_reference<'a>(
     }
 }
 
+/// Assign and register a generated ID for a discrete heading without an explicit ID.
+fn register_discrete_heading_reference<'a>(
+    state: &ParserState<'a>,
+    heading: &mut DiscreteHeading<'a>,
+    refs: &mut ReferenceCatalog<'a>,
+) {
+    heading.id = refs.heading_id(
+        state,
+        &heading.metadata,
+        heading.title.as_inlines(),
+        heading.id_settings,
+    );
+    let Some(id) = heading.id else {
+        return;
+    };
+    // Generated IDs avoid every registered ID, so this never replaces a target.
+    if let Some(text) =
+        metadata_natural_label(state, &heading.metadata).filter(|text| !text.trim().is_empty())
+    {
+        refs.natural_targets.entry(text).or_insert(id);
+    }
+    let mut reference = ReferenceTarget::new(id, heading.location.clone());
+    reference.xreflabel = displayed_reference_label(metadata_xreflabel(&heading.metadata));
+    reference.title = Some(ContentAttribute::new(heading.title.clone().into_inlines()));
+    refs.entries.insert(id, reference);
+}
+
 struct ParsingReferences<'s, 'a> {
     state: &'s mut ParserState<'a>,
     references: &'s mut ReferenceCatalog<'a>,
@@ -467,6 +510,11 @@ impl<'a> ReferenceVisitor<'a> for ParsingReferences<'_, 'a> {
 
     fn section(&mut self, section: &mut Section<'a>, _record_toc: bool) -> Result<(), Self::Error> {
         register_section_reference(self.state, section, self.references);
+        Ok(())
+    }
+
+    fn discrete_heading(&mut self, heading: &mut DiscreteHeading<'a>) -> Result<(), Self::Error> {
+        register_discrete_heading_reference(self.state, heading, self.references);
         Ok(())
     }
 
