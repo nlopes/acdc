@@ -130,7 +130,7 @@ fn span_node(
         result.insert("id".into(), id.id.into());
     }
     if let Some(role) = role {
-        let roles: Vec<_> = role.split_whitespace().collect();
+        let roles: Vec<_> = crate::model::split_tokens(role).collect();
         result.insert("metadata".into(), serde_json::json!({"roles": roles}));
     }
     result.insert(

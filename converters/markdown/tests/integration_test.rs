@@ -377,6 +377,25 @@ fn empty_quoted_attributes_remain_empty_after_markdown_parsing() -> Result<(), E
     Ok(())
 }
 
+#[test]
+fn roles_split_only_on_spaces_tabs_and_line_breaks() -> Result<(), Error> {
+    let input = "[red\u{a0}underline]#R01# [big\u{2003}note]#R02# [line-through\u{a0}x]#R03# \
+                 [red\tunderline]#R04#\n";
+    for variant in [MarkdownVariant::GitHubFlavored, MarkdownVariant::CommonMark] {
+        let (output, _) = convert_str_with_variant(input, variant)?;
+        for expected in [
+            "<span class=\"red\u{a0}underline\">R01</span>",
+            "<span class=\"big\u{2003}note\">R02</span>",
+            "<span class=\"line-through\u{a0}x\">R03</span>",
+            "<u class=\"red\tunderline\">R04</u>",
+        ] {
+            assert!(output.contains(expected), "missing {expected:?}: {output}");
+        }
+        assert!(!output.contains("~~"), "{output}");
+    }
+    Ok(())
+}
+
 // Source snapshots cannot prove that a Markdown renderer preserves literal escapes.
 #[test]
 fn escaped_macro_labels_remain_literal_after_markdown_parsing() -> Result<(), Error> {

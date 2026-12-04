@@ -1801,6 +1801,28 @@ fn deprecated_role_warning_is_returned_in_conversion_result() -> Result<(), Erro
 }
 
 #[test]
+fn deprecated_role_warning_ignores_roles_joined_by_other_unicode_spaces() -> Result<(), Error> {
+    let (html, warnings) = convert_string_with_warnings(
+        "[big\u{a0}note]#joined# [small big]#split#\n",
+        &[],
+        HtmlVariant::Standard,
+    )?;
+
+    assert!(html.contains("class=\"big\u{a0}note\""), "{html}");
+    let deprecated = warnings
+        .iter()
+        .filter(|warning| warning.message.contains("deprecated role"))
+        .map(|warning| warning.message.as_ref())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        deprecated,
+        ["deprecated role `small`", "deprecated role `big`"],
+        "{warnings:?}"
+    );
+    Ok(())
+}
+
+#[test]
 fn id_only_highlight_renders_as_a_plain_target_span() -> Result<(), Error> {
     let html = convert_string("[#mark-id]#marked text#\n", &[])?;
 

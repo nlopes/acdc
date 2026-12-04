@@ -116,7 +116,7 @@ impl<'doc> From<&'doc ElementId<'doc>> for ElementIdRef<'doc> {
 /// Role or option tokens in retained semantic order.
 ///
 /// Tokens preserve order, duplicates, and spelling. Span role text is split on
-/// whitespace; entries already stored as tokens are read as-is. Equality compares
+/// spaces, tabs, and line breaks; entries already stored as tokens are read as-is. Equality compares
 /// assignment presence as well as token values.
 #[derive(Clone, Copy, Debug)]
 pub struct TokensRef<'doc> {
@@ -159,7 +159,7 @@ impl<'doc> TokensRef<'doc> {
             Tokens::List(tokens) => (tokens, ""),
             Tokens::Text(text) => (&[][..], text),
         };
-        list.iter().copied().chain(text.split_whitespace())
+        list.iter().copied().chain(crate::model::split_tokens(text))
     }
 
     /// Whether this collection contains no tokens.
@@ -168,7 +168,7 @@ impl<'doc> TokensRef<'doc> {
         match self.source {
             Tokens::Absent => true,
             Tokens::List(tokens) => tokens.is_empty(),
-            Tokens::Text(text) => text.split_whitespace().next().is_none(),
+            Tokens::Text(text) => crate::model::split_tokens(text).next().is_none(),
         }
     }
 

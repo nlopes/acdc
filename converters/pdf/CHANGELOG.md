@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A PDF that can't be fully written, for example on a full disk, now fails the
   conversion instead of reporting success.
+- Inline and link roles split only on spaces, tabs and line breaks. Words
+  joined by a no-break or other Unicode space no longer add underline,
+  strikethrough, size or color styling.
 
 ## [0.2.0] - 2026-11-28
 

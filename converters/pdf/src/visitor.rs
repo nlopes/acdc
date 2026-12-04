@@ -707,7 +707,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
             self.write_quoted_span(
                 traversal,
                 bold.id(),
-                bold.role(),
+                bold.roles().iter(),
                 "#strong[",
                 bold.content().inlines(),
                 "]",
@@ -716,7 +716,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
             self.write_quoted_span(
                 traversal,
                 italic.id(),
-                italic.role(),
+                italic.roles().iter(),
                 "#emph[",
                 italic.content().inlines(),
                 "]",
@@ -724,7 +724,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         } else if let InlineKind::Monospace(mono) = node.kind() {
             let state = self.write_inline_span_start(
                 mono.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                mono.role(),
+                mono.roles().iter(),
             );
             self.write_inline_verbatim_nodes(traversal, mono.content())?;
             self.write_inline_span_end(state);
@@ -737,7 +737,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
             self.write_quoted_span(
                 traversal,
                 highlight.id(),
-                highlight.role(),
+                highlight.roles().iter(),
                 prefix,
                 highlight.content().inlines(),
                 suffix,
@@ -746,7 +746,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
             self.write_quoted_span(
                 traversal,
                 sub.id(),
-                sub.role(),
+                sub.roles().iter(),
                 "#sub[",
                 sub.content().inlines(),
                 "]",
@@ -755,7 +755,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
             self.write_quoted_span(
                 traversal,
                 sup.id(),
-                sup.role(),
+                sup.roles().iter(),
                 "#super[",
                 sup.content().inlines(),
                 "]",
@@ -763,7 +763,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         } else if let InlineKind::DoubleQuotedSpan(quoted) = node.kind() {
             let state = self.write_inline_span_start(
                 quoted.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                quoted.role(),
+                quoted.roles().iter(),
             );
             self.write_text_expr("\u{201C}");
             self.write_inline_refs(traversal, quoted.content().inlines())?;
@@ -772,7 +772,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         } else if let InlineKind::SingleQuotedSpan(quoted) = node.kind() {
             let state = self.write_inline_span_start(
                 quoted.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                quoted.role(),
+                quoted.roles().iter(),
             );
             self.write_text_expr("\u{2018}");
             self.write_inline_refs(traversal, quoted.content().inlines())?;

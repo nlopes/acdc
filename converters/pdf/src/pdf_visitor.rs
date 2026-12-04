@@ -1168,10 +1168,10 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         }
     }
 
-    pub(crate) fn write_inline_span_start(
+    pub(crate) fn write_inline_span_start<'role>(
         &mut self,
         id: Option<&str>,
-        role: Option<&str>,
+        roles: impl IntoIterator<Item = &'role str>,
     ) -> InlineSpanState {
         if let Some(id) = id {
             self.write_inline_anchor(id);
@@ -1179,7 +1179,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
 
         let mut wrappers = 0;
         let mut pre_wrap = false;
-        for role in role.into_iter().flat_map(str::split_whitespace) {
+        for role in roles {
             let prefix = match role {
                 "line-through" => Some("#strike["),
                 "underline" => Some("#underline["),
@@ -1228,8 +1228,8 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     }
 
     pub(crate) fn write_raw(&mut self, raw: RawRef<'_>) {
-        let roles = raw.roles().iter().collect::<Vec<_>>().join(" ");
-        let span = self.write_inline_span_start(raw.id().map(ElementIdRef::as_str), Some(&roles));
+        let span =
+            self.write_inline_span_start(raw.id().map(ElementIdRef::as_str), raw.roles().iter());
         let mut text = raw.text().to_string();
         let mut applied_special_chars = false;
         for substitution in raw.substitutions() {
@@ -1272,16 +1272,16 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         self.write_inline_span_end(span);
     }
 
-    pub(crate) fn write_quoted_span<'inline>(
+    pub(crate) fn write_quoted_span<'inline, 'role>(
         &mut self,
         traversal: &mut TraversalContext<'a>,
         id: Option<ElementIdRef<'_>>,
-        role: Option<&str>,
+        roles: impl IntoIterator<Item = &'role str>,
         prefix: &str,
         nodes: impl DoubleEndedIterator<Item = InlineRef<'inline>> + ExactSizeIterator + Clone,
         suffix: &str,
     ) -> Result<(), Error> {
-        let state = self.write_inline_span_start(id.map(ElementIdRef::as_str), role);
+        let state = self.write_inline_span_start(id.map(ElementIdRef::as_str), roles);
         self.writer.write_raw_markup(prefix);
         self.write_inline_refs(traversal, nodes)?;
         self.writer.write_raw_markup(suffix);
@@ -2251,22 +2251,22 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     }
 
     fn code_formatting(&mut self, node: InlineRef<'_>) -> Option<CodeSpan> {
-        let (id, role, prefix, suffix) = match node.kind() {
+        let (id, roles, prefix, suffix) = match node.kind() {
             InlineKind::Bold(text) => (
                 text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.role(),
+                text.roles(),
                 "#strong[",
                 "]",
             ),
             InlineKind::Italic(text) => (
                 text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.role(),
+                text.roles(),
                 "#emph[",
                 "]",
             ),
             InlineKind::Monospace(text) => (
                 text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.role(),
+                text.roles(),
                 "",
                 "",
             ),
@@ -2278,32 +2278,32 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 };
                 (
                     text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                    text.role(),
+                    text.roles(),
                     prefix,
                     suffix,
                 )
             }
             InlineKind::Superscript(text) => (
                 text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.role(),
+                text.roles(),
                 "#super[",
                 "]",
             ),
             InlineKind::Subscript(text) => (
                 text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.role(),
+                text.roles(),
                 "#sub[",
                 "]",
             ),
             InlineKind::DoubleQuotedSpan(text) => (
                 text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.role(),
+                text.roles(),
                 "",
                 "",
             ),
             InlineKind::SingleQuotedSpan(text) => (
                 text.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                text.role(),
+                text.roles(),
                 "",
                 "",
             ),
@@ -2335,7 +2335,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         // Reuse prose role handling, but attach the ID once when the code span
         // is split across lines or around nested links and footnotes.
         let output = replace(&mut self.writer, Writer::new());
-        let state = self.write_inline_span_start(None, role);
+        let state = self.write_inline_span_start(None, roles.iter());
         self.writer.write_raw_markup(prefix);
         let prefix = replace(&mut self.writer, Writer::new()).into_string();
         self.writer.write_raw_markup(suffix);
@@ -4541,7 +4541,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                     visitor.write_quoted_span(
                         traversal,
                         None,
-                        None,
+                        [],
                         "#emph[",
                         inlines.inlines(),
                         "]",
@@ -4682,18 +4682,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                         .is_some_and(|reference| reference.location() == location)
                 })
             });
-        let mut role = String::new();
-        if let Some(AttributeValueRef::Tokens(roles)) =
-            metadata.and_then(|metadata| metadata.get("role"))
-        {
-            for (index, token) in roles.iter().enumerate() {
-                if index > 0 {
-                    role.push(' ');
-                }
-                role.push_str(token);
-            }
-        }
-        let state = self.write_inline_span_start(id, (!role.is_empty()).then_some(role.as_str()));
+        let state = self.write_inline_span_start(id, attribute_tokens(metadata, "role"));
         if let Some(text) = text {
             let mut nodes = text.inlines();
             if let Some(node) = nodes.next()
