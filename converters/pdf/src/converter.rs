@@ -91,13 +91,16 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         let file = std::fs::File::create(output_path)?;
         let source = self.warning_source();
         let mut warnings = Vec::new();
+        let mut writer = BufWriter::new(file);
         self.write_to(
             doc,
-            BufWriter::new(file),
+            &mut writer,
             source_file,
             Some(output_path),
             &mut Diagnostics::new(&source, &mut warnings),
         )?;
+        // Dropping the writer would discard a failed final write.
+        writer.flush()?;
         if let Some(start) = start {
             let elapsed = start.elapsed();
             println!("  Time to convert document: {}", elapsed.format_human());

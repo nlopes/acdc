@@ -2977,3 +2977,72 @@ fn include_leveloffset_entries_render_public_text_in_literal_contexts() -> Resul
     }
     Ok(())
 }
+
+/// Backends whose output goes through the converters' shared file and stdout
+/// writers: each one's `convert` arguments, and whether it can write to stdout.
+/// HTML is embedded so its output stays shorter than the write buffer.
+#[cfg(target_os = "linux")]
+fn output_write_backends() -> &'static [(&'static [&'static str], bool)] {
+    &[
+        #[cfg(feature = "html")]
+        (&["--backend", "html", "--embedded"], true),
+        #[cfg(feature = "markdown")]
+        (&["--backend", "markdown"], true),
+        #[cfg(feature = "manpage")]
+        (&["--backend", "manpage"], true),
+        #[cfg(feature = "terminal")]
+        (&["--backend", "terminal"], true),
+        #[cfg(feature = "pdf")]
+        (&["--backend", "pdf"], false),
+    ]
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn convert_reports_output_that_cannot_be_written() -> Result<(), Box<dyn Error>> {
+    // Short enough to stay in the output buffer until the final flush.
+    let document = "= cmd(1)\n\n== NAME\n\ncmd - does things\n\n== SYNOPSIS\n\n*cmd*\n";
+    for &(backend_args, writes_stdout) in output_write_backends() {
+        let args = |output: &'static str| {
+            [&["convert", "--stdin"], backend_args, &["-o", output]].concat()
+        };
+        let backend = backend_args.join(" ");
+        // `/dev/full` accepts the open and fails every write with ENOSPC.
+        let output = run_acdc(&args("/dev/full"), Some(document))?;
+        let stderr = unwrapped(&output_text(&output.stderr));
+        assert!(!output.status.success(), "{backend}: {stderr}");
+        assert!(
+            stderr.contains("No space left on device"),
+            "{backend}: {stderr}"
+        );
+        assert!(
+            !output_text(&output.stdout).contains("Generated"),
+            "{backend}: {}",
+            output_text(&output.stdout)
+        );
+
+        if !writes_stdout {
+            continue;
+        }
+        let mut child = Command::new(env!("CARGO_BIN_EXE_acdc"))
+            .args(args("-"))
+            .env_remove("ACDC_LOG")
+            .stdin(Stdio::piped())
+            .stdout(std::fs::OpenOptions::new().write(true).open("/dev/full")?)
+            .stderr(Stdio::piped())
+            .spawn()?;
+        child
+            .stdin
+            .take()
+            .ok_or("acdc stdin was not piped")?
+            .write_all(document.as_bytes())?;
+        let output = child.wait_with_output()?;
+        let stderr = unwrapped(&output_text(&output.stderr));
+        assert!(!output.status.success(), "{backend} stdout: {stderr}");
+        assert!(
+            stderr.contains("No space left on device"),
+            "{backend} stdout: {stderr}"
+        );
+    }
+    Ok(())
+}
