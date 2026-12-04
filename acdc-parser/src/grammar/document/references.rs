@@ -6,7 +6,7 @@ use crate::{
     TocEntry, Warning, WarningKind,
     grammar::{
         ParserState,
-        document::sections::warn_for_nested_special_section,
+        document::sections::{HeadingTitle, warn_for_nested_special_section},
         helpers::{BlockParsingMetadata, is_valid_bibliography_id},
         location_walk::try_walk_document_inline_nodes_mut,
         reference_walk::{
@@ -235,6 +235,8 @@ fn metadata_natural_label<'a>(
 pub(super) struct ParsedSectionHeader<'a> {
     pub(super) heading_location: Location,
     pub(super) title: Title<'a>,
+    /// The anchor that ended the heading line, if it gives the section its ID.
+    pub(super) anchor: Option<Anchor<'a>>,
     pub(super) numbering: section::SectionNumbering,
     pub(super) reference_text: &'a str,
     pub(super) id_settings: section::SectionIdSettings<'a>,
@@ -243,13 +245,21 @@ pub(super) struct ParsedSectionHeader<'a> {
 pub(super) fn register_section_header<'a>(
     state: &mut ParserState<'a>,
     block_metadata: &BlockParsingMetadata<'a>,
-    title: Title<'a>,
-    natural_title: &'a str,
+    heading: HeadingTitle<'a>,
     level: SectionLevel,
     location: Location,
     direct_parent_section_kind: Option<SectionKind>,
 ) -> ParsedSectionHeader<'a> {
-    let reference_text = metadata_natural_label(state, &block_metadata.metadata)
+    let HeadingTitle {
+        title,
+        natural: natural_title,
+        anchor,
+    } = heading;
+    // The anchor's reference text replaces the metadata's.
+    let reference_text = anchor
+        .as_ref()
+        .and_then(|anchor| crate::grammar::reference_text::text(state, anchor.reftext_source))
+        .or_else(|| metadata_natural_label(state, &block_metadata.metadata))
         .filter(|label| !label.trim().is_empty())
         .unwrap_or(natural_title);
 
@@ -270,6 +280,7 @@ pub(super) fn register_section_header<'a>(
     ParsedSectionHeader {
         heading_location: location,
         title,
+        anchor,
         numbering,
         reference_text,
         id_settings,
@@ -445,8 +456,18 @@ fn register_section_reference<'a>(
     section.id = Some(id);
     section.id_generated = Section::explicit_id(&section.metadata).is_none();
     let xreflabel = metadata_xreflabel(&section.metadata);
+    // The target spans the section start through its title, or through the
+    // whole heading line when an anchor at its end gave the ID.
     let mut location = section.location.clone();
-    if let Some(last) = section.title.as_inlines().last() {
+    let heading = &section.heading_location;
+    if section
+        .metadata
+        .heading_anchor()
+        .is_some_and(|anchor| anchor.location.absolute_start > heading.absolute_start)
+    {
+        location.end.clone_from(&heading.end);
+        location.absolute_end = heading.absolute_end;
+    } else if let Some(last) = section.title.as_inlines().last() {
         location.absolute_end = last.location().absolute_end;
         location.end = last.location().end.clone();
     }

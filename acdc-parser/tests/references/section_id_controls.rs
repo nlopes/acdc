@@ -5,7 +5,7 @@ use acdc_parser::{
     Title,
     ast::{
         BlockKind, BlockRef, ContentRef, DiscreteHeadingRef, DocumentRef, ElementIdRef, IdOrigin,
-        InlineKind, StructuralRef, TocEntryRef,
+        InlineKind, ReferenceTargetRef, StructuralRef, TocEntryRef,
     },
     parse, parse_file,
 };
@@ -584,5 +584,159 @@ fn block_ids_include_generated_discrete_heading_ids() -> Result<(), Error> {
     let built = DiscreteHeadingRef::from(&built);
     assert!(built.id().is_none());
     assert_eq!(built.resolve_id(), "_built");
+    Ok(())
+}
+
+/// Headings whose title ends with `<space>[[id]]`, with `sectids` set and unset.
+const TRAILING_ANCHORS: &str = concat!(
+    "See <<myid>>, <<Ref Text>> and <<disc>>.\n",
+    "\n",
+    "== Target [[myid]]\n",
+    "\n",
+    "== With label [[withref,  Ref Text]]\n",
+    "\n",
+    "[reftext=Attr]\n",
+    "== Override [[ovr,Over *ride*]]\n",
+    "\n",
+    "[reftext=Kept]\n",
+    "== Keep [[keep]]   \n",
+    "\n",
+    "[#explicit]\n",
+    "== Explicit [[ignored]]\n",
+    "\n",
+    "== No space[[nospace]]\n",
+    "\n",
+    "== Escaped \\[[escaped]]\n",
+    "\n",
+    "== Middle [[middle]] text\n",
+    "\n",
+    "[discrete]\n",
+    "== Discrete [[disc]]\n",
+);
+
+// SC-614
+/// An anchor at the end of a heading line gives the heading its ID, as in
+/// Asciidoctor, whether `sectids` is set or not. Its label replaces `reftext`.
+/// The anchor must follow a space and must not be escaped. A heading with an explicit ID keeps the anchor in its title.
+#[test]
+fn trailing_anchors_give_headings_their_ids() -> Result<(), Error> {
+    for mode in MODES {
+        for (sectids, unnamed) in [(":sectids:", false), (":sectids!:", true)] {
+            let source = format!("= Doc\n{sectids}\n\n{TRAILING_ANCHORS}");
+            let parsed = parse(
+                &source,
+                &Options::builder().with_compatibility_mode(mode).build()?,
+            )?;
+            let document = parsed.document();
+            let generated = |id: &'static str| if unnamed { "" } else { id };
+            assert_eq!(
+                document
+                    .toc_entries()
+                    .map(TocEntryRef::id)
+                    .collect::<Vec<_>>(),
+                [
+                    "myid",
+                    "withref",
+                    "ovr",
+                    "keep",
+                    "explicit",
+                    generated("_no_space"),
+                    generated("_escaped_escaped"),
+                    generated("_middle_text"),
+                ],
+                "{mode:?} {sectids}"
+            );
+            let titles: Vec<_> = toc_titles_and_numbers(document)
+                .into_iter()
+                .map(|(title, _)| title)
+                .collect();
+            assert_eq!(
+                titles,
+                [
+                    "Target",
+                    "With label",
+                    "Override",
+                    "Keep",
+                    "Explicit ",
+                    "No space",
+                    "Escaped [[escaped]]",
+                    "Middle  text",
+                ],
+                "{mode:?} {sectids}"
+            );
+            let label = |id| {
+                document
+                    .references()
+                    .get(id)
+                    .and_then(ReferenceTargetRef::xreflabel)
+                    .map(plain_text)
+            };
+            assert_eq!(label("withref").as_deref(), Some("Ref Text"));
+            assert_eq!(label("ovr").as_deref(), Some("Over "), "{mode:?}");
+            assert_eq!(label("keep").as_deref(), Some("Kept"), "{mode:?}");
+            assert_eq!(label("myid"), None, "{mode:?}");
+
+            let mut heading_ids = Vec::new();
+            for node in document.descendants() {
+                if let StructuralRef::Block(block) = node
+                    && matches!(block.kind(), BlockKind::DiscreteHeading(_))
+                {
+                    heading_ids.push(block.id().map(|id| (id.as_str(), id.origin())));
+                }
+            }
+            assert_eq!(heading_ids, [Some(("disc", IdOrigin::Explicit))]);
+
+            let targets: Vec<_> = document
+                .blocks()
+                .find_map(|block| {
+                    if let BlockKind::Paragraph(paragraph) = block.kind() {
+                        Some(paragraph)
+                    } else {
+                        None
+                    }
+                })
+                .ok_or("missing paragraph")?
+                .content()
+                .inlines()
+                .filter_map(|inline| {
+                    if let InlineKind::CrossReference(xref) = inline.kind() {
+                        Some(xref.target())
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            assert_eq!(targets, ["myid", "withref", "disc"], "{mode:?} {sectids}");
+            assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
+        }
+    }
+    Ok(())
+}
+
+// SC-614
+/// Setext headings take a trailing anchor as their ID too, as in Asciidoctor.
+#[test]
+fn trailing_anchors_name_setext_headings() -> Result<(), Error> {
+    let parsed = parse(
+        "= Doc\n:sectids!:\n\nSee <<setext>>.\n\nSetext title [[setext]]\n-----------------------\n",
+        &Options::default(),
+    )?;
+    let document = parsed.document();
+    let Some(BlockKind::Section(section)) = document.blocks().nth(1).map(BlockRef::kind) else {
+        return Err("expected section".into());
+    };
+    assert_eq!(section.effective_id().as_deref(), Some("setext"));
+    assert_eq!(
+        section.title().map(plain_text).as_deref(),
+        Some("Setext title")
+    );
+    assert_eq!(
+        document
+            .toc_entries()
+            .map(TocEntryRef::id)
+            .collect::<Vec<_>>(),
+        ["setext"]
+    );
+    assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
     Ok(())
 }

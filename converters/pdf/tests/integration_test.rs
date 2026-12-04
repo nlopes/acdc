@@ -3983,6 +3983,25 @@ fn references_to_an_index_without_entries_keep_their_text() -> Result<(), Error>
     Ok(())
 }
 
+/// With `sectids` unset, an anchor at the end of a heading gives it its ID.
+/// The TOC on page 1 and a cross-reference on page 2 both reach the heading,
+/// as in Asciidoctor PDF.
+#[test]
+fn references_reach_a_heading_named_by_its_trailing_anchor() -> Result<(), Error> {
+    let pdf = render_input(
+        "= Trailing anchor\n:toc:\n:sectids!:\n\nSee <<myid>>.\n\n== Target [[myid]]\n\nBody.\n",
+    )?;
+    assert_eq!(pdf.get_pages().len(), 2);
+    let text = pdf
+        .extract_text(&[2])?
+        .split_whitespace()
+        .collect::<String>();
+    assert!(text.contains("SeeTarget.Target"), "{text}");
+    assert_eq!(internal_link_pages(&pdf, 1)?, [2]);
+    assert_eq!(internal_link_pages(&pdf, 2)?, [2]);
+    Ok(())
+}
+
 /// Same title in an `AsciiDoc` table cell (no ID, `sectids` unset) and in the
 /// document (`_target`, `sectids` set again), on pages 2 and 3.
 const CELL_AND_DOCUMENT_SECTIONS_WITH_THE_SAME_TITLE: &str = "= Same title\n:toc:\n:sectids!:\n\n[cols=a]\n|===\n|\n== Target\n\nCell content.\n|===\n\n:sectids:\n\n<<<\n\n== Target\n\nSee <<_target>>.\n";
