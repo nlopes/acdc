@@ -44,9 +44,10 @@ pub struct InlineConversionContext<'a> {
 impl<'a> InlineConversionContext<'a> {
     /// Look up a conversion override, then the value in effect at the call's
     /// source position, then the backend default. Explicit unsets hide defaults.
+    /// Only application-supplied attributes override; backend defaults never do.
     #[must_use]
     pub fn attribute(&self, name: &str) -> Option<&'a crate::DocumentAttributeValue<'a>> {
-        if let Some(assignment) = self.attributes.assignment(name) {
+        if let Some(assignment) = self.attributes.caller_assignment(name) {
             return assignment.value();
         }
         if let Some(assignment) = self.source_attributes.assignment(name) {

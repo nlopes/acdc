@@ -234,3 +234,74 @@ fn included_macro_warnings_identify_the_file_and_column() -> Result<(), Box<dyn 
     );
     Ok(())
 }
+
+struct Settings;
+impl InlineMacroProcessor for Settings {
+    fn process(
+        &mut self,
+        call: &InlineInvocation<'_>,
+        ctx: &mut InlineConversionContext<'_>,
+    ) -> Result<InlineMacroOutput, String> {
+        let read = |name| {
+            ctx.attribute(name)
+                .and_then(|value| value.as_str())
+                .unwrap_or("-")
+        };
+        Ok(InlineMacroOutput::Text(format!(
+            "[{} | {} | flavor={} doctype={} garnish={}]",
+            call.target,
+            call.body,
+            read("flavor"),
+            read("doctype"),
+            read("garnish")
+        )))
+    }
+}
+
+#[test]
+fn inline_macros_read_document_values_before_backend_defaults()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut builder = Registry::builder();
+    builder.register_inline_macro("flav", InlineMatcher::Full, || Settings)?;
+    let registry = builder.build();
+    let source = ":doctype: book\n:flavor: from-doc\n\nflav:{flavor}[{doctype}]";
+    let render = |parser_options| -> Result<String, Box<dyn std::error::Error>> {
+        let converter = Converter::new_with_variant(
+            Options::builder().embedded(true).build(),
+            parser_options,
+            HtmlVariant::Standard,
+        )?;
+        let pipeline = Pipeline::new(converter).with_extensions(registry.clone());
+        let parsed = registry
+            .parse(source, &ParserOptions::default())?
+            .finish()?;
+        let mut output = Vec::new();
+        pipeline.write_to(
+            parsed.document(),
+            &mut output,
+            None,
+            None,
+            &mut Diagnostics::new(&pipeline.converter().warning_source(), &mut Vec::new()),
+        )?;
+        Ok(String::from_utf8(output)?)
+    };
+
+    // Backend defaults never hide the value in effect at the invocation.
+    let html = render(
+        ParserOptions::builder()
+            .with_default_attribute("flavor", "backend-default")
+            .with_default_attribute("garnish", "backend-default"),
+    )?;
+    assert!(
+        html.contains("[from-doc | book | flavor=from-doc doctype=book garnish=backend-default]"),
+        "{html}"
+    );
+
+    // An explicit conversion attribute still overrides the document.
+    let html = render(ParserOptions::builder().with_attribute("flavor", "caller"))?;
+    assert!(
+        html.contains("[caller | book | flavor=caller doctype=book garnish=-]"),
+        "{html}"
+    );
+    Ok(())
+}

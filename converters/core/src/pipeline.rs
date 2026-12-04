@@ -30,9 +30,10 @@
 //!
 //! Selected inline macros run after tree edits, at document preparation for the
 //! selected backend. A factory runs on its first surviving invocation. Copied
-//! title and catalog labels share that invocation's output. Attribute substitution
-//! uses conversion overrides and the source-position attributes. Processor failures
-//! precede backend output. Returning typed text leaves escaping to the backend.
+//! title and catalog labels share that invocation's output. Attribute lookups and
+//! substitution use application overrides, then the source-position attributes,
+//! then backend defaults. Processor failures precede backend output. Returning
+//! typed text leaves escaping to the backend.
 //!
 //! Each conversion resolves a fresh display overlay and uses fresh backend counters
 //! and traversal state. Shared parsed storage is never mutated. Custom backends
