@@ -33,6 +33,7 @@
 
 use std::{
     borrow::Cow,
+    io::{BufWriter, Write},
     path::{Path, PathBuf},
     time::Instant,
 };
@@ -615,7 +616,7 @@ pub trait Converter<'a>: Sized {
     /// # Errors
     ///
     /// Returns an error if conversion or writing fails.
-    fn write_to<W: std::io::Write>(
+    fn write_to<W: Write>(
         &self,
         doc: DocumentRef<'_>,
         writer: W,
@@ -659,13 +660,10 @@ pub trait Converter<'a>: Sized {
         let source = self.warning_source();
         let mut warnings = Vec::new();
         let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        self.write_to(
-            doc,
-            std::io::BufWriter::new(stdout.lock()),
-            source_file,
-            None,
-            &mut diagnostics,
-        )?;
+        let mut writer = BufWriter::new(stdout.lock());
+        self.write_to(doc, &mut writer, source_file, None, &mut diagnostics)?;
+        // Dropping the writer would discard a failed final write.
+        writer.flush()?;
         Ok(ConversionResult::stdout(warnings))
     }
 
@@ -702,13 +700,16 @@ pub trait Converter<'a>: Sized {
         let source = self.warning_source();
         let mut warnings = Vec::new();
         let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+        let mut writer = BufWriter::new(file);
         self.write_to(
             doc,
-            std::io::BufWriter::new(file),
+            &mut writer,
             source_file,
             Some(output_path),
             &mut diagnostics,
         )?;
+        // Dropping the writer would discard a failed final write.
+        writer.flush()?;
 
         if let Some(start) = start {
             let elapsed = start.elapsed();
@@ -810,5 +811,86 @@ mod tests {
         let stdout = ConversionResult::stdout(Vec::new());
         assert_eq!(stdout.output_path(), None);
         assert_eq!(stdout.outdir(), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    mod output_errors {
+        use super::*;
+
+        #[derive(Debug, thiserror::Error)]
+        enum TestError {
+            #[error(transparent)]
+            Io(#[from] std::io::Error),
+            #[error(transparent)]
+            Parser(#[from] Error),
+        }
+
+        /// Writes a short line and leaves flushing to the caller, like the
+        /// html, markdown and manpage converters.
+        struct ShortOutput {
+            options: Options,
+            parser_options: ParserOptions<'static>,
+        }
+
+        impl Converter<'static> for ShortOutput {
+            type Error = TestError;
+
+            fn new(
+                options: Options,
+                parser_options: ParserOptionsBuilder<'static>,
+            ) -> Result<Self, Self::Error> {
+                Ok(Self {
+                    options,
+                    parser_options: parser_options.build()?,
+                })
+            }
+
+            fn options(&self) -> &Options {
+                &self.options
+            }
+
+            fn parser_options(&self) -> &ParserOptions<'static> {
+                &self.parser_options
+            }
+
+            fn derive_output_path(
+                &self,
+                _input: &Path,
+                _doc: DocumentRef<'_>,
+            ) -> Result<Option<PathBuf>, Self::Error> {
+                Ok(None)
+            }
+
+            fn write_to<W: Write>(
+                &self,
+                _doc: DocumentRef<'_>,
+                mut writer: W,
+                _source_file: Option<&Path>,
+                _output_path: Option<&Path>,
+                _diagnostics: &mut Diagnostics<'_>,
+            ) -> Result<(), Self::Error> {
+                writer.write_all(b"short output\n")?;
+                Ok(())
+            }
+
+            fn name(&self) -> &'static str {
+                "short"
+            }
+        }
+
+        #[test]
+        fn convert_to_file_reports_a_failed_final_write() -> Result<(), TestError> {
+            let converter = ShortOutput::new(Options::default(), ParserOptions::builder())?;
+            let parsed = acdc_parser::parse("text", &ParserOptions::default())?;
+
+            // `/dev/full` accepts the open and fails every write with ENOSPC.
+            let result = converter.convert_to_file(parsed.document(), None, Path::new("/dev/full"));
+
+            assert!(
+                matches!(result, Err(TestError::Io(ref error)) if error.raw_os_error() == Some(28)),
+                "{result:?}"
+            );
+            Ok(())
+        }
     }
 }

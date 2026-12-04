@@ -32,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With a pager, terminal output starts once every input is converted, and a
   failed input's error shows after you quit the pager.
 
+### Fixed
+
+- `acdc convert` now fails with an error when it can't write all of its
+  output, for example on a full disk or to a closed pipe. It used to print
+  "Generated ... file" and exit successfully, leaving the output truncated.
+
 ## [0.4.2] - 2026-11-29
 
 ### Changed
