@@ -198,4 +198,21 @@ impl<'a> Diagnostics<'a> {
         self.warnings
             .push(Warning::new(self.source.clone(), message).with_advice(advice));
     }
+
+    /// Record a warning with advice, unless this handle's source already
+    /// recorded the same message.
+    pub fn warn_once_with_advice(
+        &mut self,
+        message: impl Into<Cow<'static, str>>,
+        advice: impl Into<Cow<'static, str>>,
+    ) {
+        let message = message.into();
+        if !self
+            .warnings
+            .iter()
+            .any(|warning| warning.source == *self.source && warning.message == message)
+        {
+            self.warn_with_advice(message, advice);
+        }
+    }
 }

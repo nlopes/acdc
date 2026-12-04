@@ -8,43 +8,14 @@
 
 use std::{fmt::Write as _, sync::OnceLock};
 
-use acdc_parser::ast::DocumentAttributesRef;
+use crate::{ColorScheme, HtmlVariant};
 
-use crate::HtmlVariant;
-
-/// Which colors the page uses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ColorScheme {
-    /// The light stylesheet (no `dark-mode`).
-    Light,
-    /// The dark stylesheet (`:dark-mode:`, with any value but `auto`).
-    Dark,
-    /// Light or dark, following the reader's preference (`:dark-mode: auto`).
-    Auto,
-}
-
-impl ColorScheme {
-    pub(crate) fn from_attributes(attributes: DocumentAttributesRef<'_>) -> Self {
-        let Some(value) = attributes.get("dark-mode") else {
-            return Self::Light;
-        };
-        if value
-            .text()
-            .is_some_and(|text| text.trim().eq_ignore_ascii_case("auto"))
-        {
-            Self::Auto
-        } else {
-            Self::Dark
-        }
-    }
-
-    /// The `<meta name="color-scheme">` content, when the page declares one.
-    pub(crate) const fn meta_content(self) -> Option<&'static str> {
-        match self {
-            Self::Light => None,
-            Self::Dark => Some("dark"),
-            Self::Auto => Some("light dark"),
-        }
+/// The `<meta name="color-scheme">` content, when the page declares one.
+pub(crate) const fn meta_content(scheme: ColorScheme) -> Option<&'static str> {
+    match scheme {
+        ColorScheme::Light => None,
+        ColorScheme::Dark => Some("dark"),
+        ColorScheme::Auto => Some("light dark"),
     }
 }
 

@@ -39,13 +39,6 @@ use std::{
 #[cfg(feature = "highlighting")]
 use crate::{ColorScheme, Error};
 
-/// Default light theme.
-#[cfg(feature = "highlighting")]
-pub(crate) const DEFAULT_THEME_LIGHT: &str = "github-light";
-/// Default dark theme.
-#[cfg(feature = "highlighting")]
-pub(crate) const DEFAULT_THEME_DARK: &str = "github-dark";
-
 #[cfg(feature = "highlighting")]
 const SYNTAX_CLASS_PREFIX: &str = "syntax-";
 /// Class prefixes giallo gives the light and dark themes of a pair.
@@ -92,19 +85,6 @@ impl Contrast {
     }
 }
 
-/// The giallo theme, or light and dark theme pair, that colors source blocks.
-#[cfg(feature = "highlighting")]
-pub(crate) type Themes = ThemeVariant<String>;
-
-/// Borrow resolved theme names for giallo's highlight options.
-#[cfg(feature = "highlighting")]
-pub(crate) fn theme_refs(themes: &Themes) -> ThemeVariant<&str> {
-    match themes {
-        ThemeVariant::Single(theme) => ThemeVariant::Single(theme),
-        ThemeVariant::Dual { light, dark } => ThemeVariant::Dual { light, dark },
-    }
-}
-
 /// How syntax-highlighted spans are styled in the HTML output.
 #[cfg(feature = "highlighting")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -126,164 +106,6 @@ pub(crate) struct HighlightOptions<'a> {
     pub(crate) contrast: Contrast,
     pub(crate) font_icons: bool,
     pub(crate) text_context: Option<&'a [InlineRef<'a>]>,
-}
-
-#[cfg(feature = "highlighting")]
-fn warn_once(diagnostics: Option<&mut Diagnostics<'_>>, message: String, advice: &str) {
-    if let Some(diagnostics) = diagnostics
-        && !diagnostics
-            .warnings()
-            .iter()
-            .any(|warning| warning.source == *diagnostics.source() && warning.message == message)
-    {
-        diagnostics.warn_with_advice(message, advice.to_owned());
-    }
-}
-
-/// Resolve `highlight-style` to one theme or a light and dark pair.
-///
-/// `<light>,<dark>` names a theme for each color scheme. Only a
-/// `dark-mode=auto` page follows the reader, so only there does a pair
-/// switch. See [`resolve_pair`].
-///
-/// A `dark-mode=auto` page defaults to the `github-light,github-dark` pair,
-/// and uses that pair in place of an unknown theme. An explicit single theme
-/// stays: its code block has its own background in both color schemes.
-#[cfg(feature = "highlighting")]
-pub(crate) fn resolve_themes(
-    requested: Option<&str>,
-    scheme: ColorScheme,
-    diagnostics: Option<&mut Diagnostics<'_>>,
-) -> Themes {
-    match requested.and_then(|value| value.split_once(',')) {
-        Some((light, dark)) => resolve_pair(light, dark, scheme, diagnostics),
-        None => resolve_single(requested, scheme, diagnostics),
-    }
-}
-
-#[cfg(feature = "highlighting")]
-fn resolve_single(
-    requested: Option<&str>,
-    scheme: ColorScheme,
-    diagnostics: Option<&mut Diagnostics<'_>>,
-) -> Themes {
-    let fallback = match scheme {
-        ColorScheme::Light => DEFAULT_THEME_LIGHT,
-        ColorScheme::Dark => DEFAULT_THEME_DARK,
-        ColorScheme::Auto => {
-            return match requested {
-                None => default_pair(),
-                Some(requested) if is_known_theme(requested) => {
-                    ThemeVariant::Single(requested.to_owned())
-                }
-                Some(requested) => {
-                    warn_unknown_theme(
-                        diagnostics,
-                        requested,
-                        &format!("{DEFAULT_THEME_LIGHT},{DEFAULT_THEME_DARK}"),
-                    );
-                    default_pair()
-                }
-            };
-        }
-    };
-    let requested = requested.unwrap_or(fallback);
-    ThemeVariant::Single(resolve_theme_name(requested, fallback, diagnostics))
-}
-
-/// Resolve a `<light>,<dark>` pair for the page's color scheme.
-///
-/// A light page uses the light theme and a `dark-mode` page the dark theme,
-/// so code matches the page. A `dark-mode=auto` page keeps both, unless they
-/// name one theme. An empty side uses that side's default.
-#[cfg(feature = "highlighting")]
-fn resolve_pair(
-    light: &str,
-    dark: &str,
-    scheme: ColorScheme,
-    diagnostics: Option<&mut Diagnostics<'_>>,
-) -> Themes {
-    let mut diagnostics = diagnostics;
-    let dark = match dark.split_once(',') {
-        Some((dark, ignored)) => {
-            warn_once(
-                diagnostics.as_deref_mut(),
-                format!(
-                    "highlight-style takes a light and a dark theme; ignoring '{}'",
-                    ignored.trim()
-                ),
-                "Set highlight-style to one theme, or to a light and a dark theme separated by a comma, such as github-light,github-dark.",
-            );
-            dark
-        }
-        None => dark,
-    };
-    let light = name_or_default(light, DEFAULT_THEME_LIGHT);
-    let dark = name_or_default(dark, DEFAULT_THEME_DARK);
-    match scheme {
-        ColorScheme::Light => {
-            ThemeVariant::Single(resolve_theme_name(light, DEFAULT_THEME_LIGHT, diagnostics))
-        }
-        ColorScheme::Dark => {
-            ThemeVariant::Single(resolve_theme_name(dark, DEFAULT_THEME_DARK, diagnostics))
-        }
-        ColorScheme::Auto => {
-            let light = resolve_theme_name(light, DEFAULT_THEME_LIGHT, diagnostics.as_deref_mut());
-            let dark = resolve_theme_name(dark, DEFAULT_THEME_DARK, diagnostics);
-            if light.eq_ignore_ascii_case(&dark) {
-                ThemeVariant::Single(light)
-            } else {
-                ThemeVariant::Dual { light, dark }
-            }
-        }
-    }
-}
-
-#[cfg(feature = "highlighting")]
-fn name_or_default<'a>(name: &'a str, default: &'a str) -> &'a str {
-    match name.trim() {
-        "" => default,
-        name => name,
-    }
-}
-
-#[cfg(feature = "highlighting")]
-fn default_pair() -> Themes {
-    ThemeVariant::Dual {
-        light: DEFAULT_THEME_LIGHT.to_owned(),
-        dark: DEFAULT_THEME_DARK.to_owned(),
-    }
-}
-
-/// Whether giallo has the theme. Without the registry, names pass through
-/// and fail later where the theme is used.
-#[cfg(feature = "highlighting")]
-fn is_known_theme(name: &str) -> bool {
-    highlighting::registry().map_or(true, |registry| registry.contains_theme(name))
-}
-
-#[cfg(feature = "highlighting")]
-fn warn_unknown_theme(diagnostics: Option<&mut Diagnostics<'_>>, requested: &str, using: &str) {
-    warn_once(
-        diagnostics,
-        format!("unknown highlighting theme '{requested}'; using '{using}'"),
-        "Set highlight-style to a built-in giallo theme, such as github-light, github-dark, or solarized-dark.",
-    );
-}
-
-/// Use the page default when the requested giallo theme is unknown.
-#[cfg(feature = "highlighting")]
-fn resolve_theme_name(
-    requested: &str,
-    fallback: &str,
-    diagnostics: Option<&mut Diagnostics<'_>>,
-) -> String {
-    if is_known_theme(requested) {
-        requested.to_owned()
-    } else {
-        warn_unknown_theme(diagnostics, requested, fallback);
-        fallback.to_owned()
-    }
 }
 
 /// Whether light text reads better than dark text on the theme's
@@ -679,27 +501,13 @@ fn highlight_tokens<W: Write + ?Sized>(
     mode: HighlightMode,
     diagnostics: Option<&mut Diagnostics<'_>>,
 ) -> Result<(), Error> {
-    let options = giallo::HighlightOptions::new(language, themes).fallback_to_plain(true);
-    let result = highlighting::registry()
-        .map_err(registry_error)
-        .and_then(|registry| {
-            registry
-                .highlight(code, &options)
-                .map_err(|error| registry_error(&error))
-        });
-    match result {
-        Ok(tokens) => match mode {
-            HighlightMode::Inline => render_inline(writer, &tokens),
-            HighlightMode::Class => render_classed(writer, &tokens, code),
-        },
-        Err(error) => {
-            warn_once(
-                diagnostics,
-                format!("syntax highlighting failed: {error}; rendering plain source"),
-                "Check the selected giallo language and theme, or disable source-highlighter for plain output.",
-            );
-            Ok(writer.write_all(html_escape(code).as_bytes())?)
-        }
+    let Some(tokens) = highlighting::highlight(code, language, themes, diagnostics) else {
+        writer.write_all(html_escape(code).as_bytes())?;
+        return Ok(());
+    };
+    match mode {
+        HighlightMode::Inline => render_inline(writer, &tokens),
+        HighlightMode::Class => render_classed(writer, &tokens, code),
     }
 }
 
@@ -1047,7 +855,7 @@ const INLINE_PAIR_PRINT_CSS: &str =
 
 /// The head CSS inline output needs: a pair's print rule, or nothing.
 #[cfg(feature = "highlighting")]
-pub(crate) fn inline_head_css(themes: &Themes) -> Option<&'static str> {
+pub(crate) fn inline_head_css(themes: &highlighting::Themes) -> Option<&'static str> {
     match themes {
         ThemeVariant::Dual { .. } => Some(INLINE_PAIR_PRINT_CSS),
         ThemeVariant::Single(_) => None,
@@ -1198,6 +1006,7 @@ pub(crate) fn extract_text_and_callouts<'inline>(
 #[cfg(all(test, feature = "highlighting"))]
 mod tests {
     use super::*;
+    use acdc_converters_core::code::highlighting::DEFAULT_THEME_LIGHT;
     use acdc_parser::{
         CalloutMarker, CompatibilityMode, InlineNode, LineBreak, Location, Options, Plain, Raw,
         Substitution, Verbatim,
