@@ -340,6 +340,9 @@ fn highlight_source<W: Write + ?Sized>(
         writer.write_all(html_escape(code).as_bytes())?;
         return Ok(());
     }
+    if highlighting::is_session_language(language) {
+        return highlight_session(writer, code, theme_name, mode, diagnostics);
+    }
     let options = giallo::HighlightOptions::new(language, giallo::ThemeVariant::Single(theme_name))
         .fallback_to_plain(true);
     let result = highlighting::registry()
@@ -363,6 +366,56 @@ fn highlight_source<W: Write + ?Sized>(
             Ok(writer.write_all(html_escape(code).as_bytes())?)
         }
     }
+}
+
+/// Highlight a console session: only prompt lines (`$ ` or `# `) and their
+/// backslash continuations are shell commands. Commands are highlighted
+/// without their prompt, so the grammar sees the command word first. Prompts
+/// and program output keep the code block's default foreground.
+#[cfg(feature = "highlighting")]
+fn highlight_session<W: Write + ?Sized>(
+    writer: &mut W,
+    code: &str,
+    theme_name: &str,
+    mode: HighlightMode,
+    diagnostics: Option<&mut Diagnostics<'_>>,
+) -> Result<(), Error> {
+    let mut diagnostics = diagnostics;
+    for (index, block) in highlighting::session_blocks(code).iter().enumerate() {
+        if index > 0 {
+            writer.write_all(b"\n")?;
+        }
+        match block {
+            highlighting::SessionBlock::Commands(lines) => {
+                let commands = lines
+                    .iter()
+                    .map(|line| line.command)
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                let mut highlighted = Vec::new();
+                highlight_source(
+                    &mut highlighted,
+                    &commands,
+                    "bash",
+                    theme_name,
+                    mode,
+                    diagnostics.as_deref_mut(),
+                )?;
+                let highlighted = String::from_utf8_lossy(&highlighted);
+                // Highlighting keeps line separators, one highlighted line per command line.
+                for (index, (line, html)) in lines.iter().zip(highlighted.split('\n')).enumerate() {
+                    if index > 0 {
+                        writer.write_all(b"\n")?;
+                    }
+                    write!(writer, "{}{html}", html_escape(line.prompt))?;
+                }
+            }
+            highlighting::SessionBlock::Output(text) => {
+                writer.write_all(html_escape(text).as_bytes())?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Render highlighted tokens as inline-style HTML spans.
@@ -1032,6 +1085,216 @@ mod tests {
     fn test_highlight_css_unknown_theme_errors() {
         let result = highlight_css("nonexistent-theme");
         assert!(result.is_err());
+    }
+
+    /// Highlight `code` as `language` through the path a source block takes.
+    fn highlight_block(code: &str, language: &str, mode: HighlightMode) -> Result<String, Error> {
+        let inlines = create_verbatim_inlines(code);
+        let mut buffer = Vec::new();
+        highlight_code(
+            &mut buffer,
+            &inlines.iter().map(InlineRef::from).collect::<Vec<_>>(),
+            None,
+            HighlightOptions {
+                language,
+                theme_name: DEFAULT_THEME_LIGHT,
+                mode,
+                font_icons: true,
+                text_context: None,
+            },
+            &[],
+            None,
+        )?;
+        Ok(String::from_utf8_lossy(&buffer).into_owned())
+    }
+
+    fn unexpected_lines(html: &str) -> Error {
+        Error::Io(IoError::other(format!("unexpected line count in: {html}")))
+    }
+
+    fn assert_plain_output(line: &str, text: &str, html: &str) {
+        assert!(line.contains(text), "output text lost in: {html}");
+        assert!(
+            !line.contains("style=") && !line.contains("class=\"syntax-"),
+            "output line must stay unhighlighted, got: {html}"
+        );
+    }
+
+    /// giallo's `console` grammar hands the text after the prompt to the bash
+    /// grammar as a capture, and bash only starts a command at the start of a
+    /// line or after a separator. So the command word stays plain, while output
+    /// lines take the theme's `meta.output` color.
+    #[rstest::rstest]
+    fn console_blocks_highlight_commands_and_leave_output_plain(
+        #[values("console", "terminal")] language: &str,
+        #[values(HighlightMode::Inline, HighlightMode::Class)] mode: HighlightMode,
+    ) -> Result<(), Error> {
+        let html = highlight_block(
+            "$ cargo build --release\n   Compiling acdc v0.1.0\n# apt install foo",
+            language,
+            mode,
+        )?;
+        let lines = html.split('\n').collect::<Vec<_>>();
+        let [user, output, root] = lines.as_slice() else {
+            return Err(unexpected_lines(&html));
+        };
+
+        for (line, command) in [(user, "cargo build --release"), (root, "apt install foo")] {
+            let shell = highlight_block(command, "bash", mode)?;
+            assert!(
+                line.contains(&shell),
+                "`{command}` must be highlighted as a shell command ({shell}), got: {html}"
+            );
+        }
+        assert_plain_output(output, "   Compiling acdc v0.1.0", &html);
+        Ok(())
+    }
+
+    #[rstest::rstest]
+    fn console_continuation_lines_stay_part_of_the_command(
+        #[values(HighlightMode::Inline, HighlightMode::Class)] mode: HighlightMode,
+    ) -> Result<(), Error> {
+        let html = highlight_block("$ cargo build \\\n    --release\nFinished", "console", mode)?;
+        let shell = highlight_block("cargo build \\\n    --release", "bash", mode)?;
+        let lines = html.split('\n').collect::<Vec<_>>();
+        let shell_lines = shell.split('\n').collect::<Vec<_>>();
+        let ([first, second, output], [shell_first, shell_second]) =
+            (lines.as_slice(), shell_lines.as_slice())
+        else {
+            return Err(unexpected_lines(&html));
+        };
+
+        assert!(
+            first.contains(shell_first),
+            "first command line, got: {html}"
+        );
+        assert!(
+            second.contains(shell_second),
+            "continuation line, got: {html}"
+        );
+        assert_plain_output(output, "Finished", &html);
+        Ok(())
+    }
+
+    /// The text of rendered HTML: tags removed and escapes decoded.
+    fn rendered_text(html: &str) -> String {
+        let mut in_tag = false;
+        html.chars()
+            .filter(|character| match character {
+                '<' => {
+                    in_tag = true;
+                    false
+                }
+                '>' => {
+                    in_tag = false;
+                    false
+                }
+                _ => !in_tag,
+            })
+            .collect::<String>()
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&amp;", "&")
+    }
+
+    #[rstest::rstest]
+    #[case::empty("")]
+    #[case::newline("\n")]
+    #[case::blank_prompt("$ ")]
+    #[case::trailing_continuation("$ a \\\n")]
+    #[case::blank_lines("out\n\n$ a\n\nout\n")]
+    #[case::escapes("# echo \"<&>\" \\\n  && cat <file>\n<&> \"output\"\n")]
+    #[case::unicode("α\n$ echo β\nγ")]
+    fn console_highlighting_preserves_source_text(
+        #[case] source: &str,
+        #[values(HighlightMode::Inline, HighlightMode::Class)] mode: HighlightMode,
+    ) -> Result<(), Error> {
+        let html = highlight_block(source, "console", mode)?;
+        assert_eq!(rendered_text(&html), source, "{html}");
+        Ok(())
+    }
+
+    #[rstest::rstest]
+    fn console_callouts_render_on_commands_and_output(
+        #[values(HighlightMode::Inline, HighlightMode::Class)] mode: HighlightMode,
+    ) -> Result<(), Error> {
+        let inlines = [
+            InlineNode::VerbatimText(Verbatim::new("$ echo hi ", Location::default())),
+            create_callout_ref(1),
+            InlineNode::VerbatimText(Verbatim::new("\nhi ", Location::default())),
+            create_callout_ref(2),
+        ];
+        let mut buffer = Vec::new();
+        highlight_code(
+            &mut buffer,
+            &inlines.iter().map(InlineRef::from).collect::<Vec<_>>(),
+            None,
+            HighlightOptions {
+                language: "console",
+                theme_name: DEFAULT_THEME_LIGHT,
+                mode,
+                font_icons: true,
+                text_context: None,
+            },
+            &[],
+            None,
+        )?;
+        let html = String::from_utf8(buffer)?;
+        let (command, output) = html
+            .split_once('\n')
+            .ok_or_else(|| unexpected_lines(&html))?;
+
+        // The prompt stays plain, and the command is highlighted.
+        let styled = match mode {
+            HighlightMode::Inline => "<span style=",
+            HighlightMode::Class => "<span class=\"syntax-",
+        };
+        assert!(command.starts_with(&format!("$ {styled}")), "{html}");
+        assert!(
+            command.contains("<i class=\"conum\" data-value=\"1\"></i><b>(1)</b>"),
+            "{html}"
+        );
+        assert_eq!(
+            output, "hi <i class=\"conum\" data-value=\"2\"></i><b>(2)</b>",
+            "{html}"
+        );
+        Ok(())
+    }
+
+    #[rstest::rstest]
+    fn console_sessions_keep_highlighted_lines_and_line_numbers(
+        #[values(HighlightMode::Inline, HighlightMode::Class)] mode: HighlightMode,
+    ) -> Result<(), Error> {
+        let source = "$ ls \\\n  -l\ntotal 0\n# id";
+        let options = SourceLineOptions {
+            line_number_start: Some(1),
+            highlighted_lines: vec![2, 3],
+        };
+        let html = decorate_source_lines(
+            &close_spans_at_line_boundaries(&highlight_block(source, "console", mode)?),
+            source,
+            &options,
+            DEFAULT_THEME_LIGHT,
+        );
+
+        assert!(
+            html.contains("<pre class=\"lineno\">1\n2\n3\n4</pre>"),
+            "{html}"
+        );
+        let highlighted = html
+            .split("<span class=\"hll\"")
+            .skip(1)
+            .filter_map(|line| line.split_once('>'))
+            .filter_map(|(_, line)| line.split_once("\n</span>"))
+            .map(|(line, _)| rendered_text(line))
+            .collect::<Vec<_>>();
+        assert_eq!(highlighted, ["  -l", "total 0"], "{html}");
+        assert!(
+            html.contains(">total 0\n</span>"),
+            "output stays plain: {html}"
+        );
+        Ok(())
     }
 
     #[test]

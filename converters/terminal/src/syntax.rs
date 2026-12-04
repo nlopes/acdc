@@ -1,6 +1,8 @@
 use std::io::Write;
 
 #[cfg(feature = "highlighting")]
+use acdc_converters_core::code::highlighting::{self, CommandLine, SessionBlock};
+#[cfg(feature = "highlighting")]
 use crossterm::style::{Color, ResetColor, SetForegroundColor};
 
 use crate::{Converter, Error};
@@ -17,9 +19,7 @@ pub(crate) fn highlight_text<W: Write + ?Sized>(
     converter: &Converter<'_>,
     diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
 ) -> Result<(), Error> {
-    use acdc_converters_core::code::highlighting;
-
-    if matches!(language, "console" | "terminal") {
+    if highlighting::is_session_language(language) {
         return highlight_session(writer, code, converter, diagnostics);
     }
 
@@ -86,25 +86,15 @@ fn highlight_session<W: Write + ?Sized>(
     diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
 ) -> Result<(), Error> {
     let mut diagnostics = diagnostics;
-    let mut groups: Vec<(bool, Vec<&str>)> = Vec::new();
-    let mut continues = false;
-    for line in code.split('\n') {
-        let is_command = continues || line.starts_with("$ ") || line.starts_with("# ");
-        continues = is_command && line.ends_with('\\');
-        match groups.last_mut() {
-            Some((kind, lines)) if *kind == is_command => lines.push(line),
-            Some(_) | None => groups.push((is_command, vec![line])),
-        }
-    }
-
-    for (index, (is_command, lines)) in groups.iter().enumerate() {
+    for (index, block) in highlighting::session_blocks(code).iter().enumerate() {
         if index > 0 {
             writer.write_all(b"\n")?;
         }
-        if *is_command {
-            highlight_commands(writer, lines, converter, diagnostics.as_deref_mut())?;
-        } else {
-            writer.write_all(lines.join("\n").as_bytes())?;
+        match block {
+            SessionBlock::Commands(lines) => {
+                highlight_commands(writer, lines, converter, diagnostics.as_deref_mut())?;
+            }
+            SessionBlock::Output(text) => writer.write_all(text.as_bytes())?,
         }
     }
     Ok(())
@@ -125,44 +115,32 @@ const PROMPT_COLOR: Color = Color::Rgb {
 #[cfg(feature = "highlighting")]
 fn highlight_commands<W: Write + ?Sized>(
     writer: &mut W,
-    lines: &[&str],
+    lines: &[CommandLine<'_>],
     converter: &Converter<'_>,
     diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
 ) -> Result<(), Error> {
-    let (prompts, commands): (Vec<&str>, Vec<&str>) = lines
+    let commands = lines
         .iter()
-        .map(|line| {
-            let split = if line.starts_with("$ ") || line.starts_with("# ") {
-                2
-            } else {
-                0
-            };
-            line.split_at(split)
-        })
-        .unzip();
+        .map(|line| line.command)
+        .collect::<Vec<_>>()
+        .join("\n");
     let mut highlighted = Vec::new();
-    highlight_text(
-        &mut highlighted,
-        &commands.join("\n"),
-        "bash",
-        converter,
-        diagnostics,
-    )?;
+    highlight_text(&mut highlighted, &commands, "bash", converter, diagnostics)?;
     let highlighted = String::from_utf8_lossy(&highlighted);
-    for (index, (prompt, line)) in prompts.iter().zip(highlighted.split('\n')).enumerate() {
+    for (index, (line, command)) in lines.iter().zip(highlighted.split('\n')).enumerate() {
         if index > 0 {
             writer.write_all(b"\n")?;
         }
-        if !prompt.is_empty() {
+        if !line.prompt.is_empty() {
             write!(
                 writer,
                 "{}{}{} ",
                 SetForegroundColor(PROMPT_COLOR),
-                prompt.trim_end(),
+                line.prompt.trim_end(),
                 ResetColor
             )?;
         }
-        writer.write_all(line.as_bytes())?;
+        writer.write_all(command.as_bytes())?;
     }
     Ok(())
 }
