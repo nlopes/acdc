@@ -16,18 +16,29 @@ pub(crate) fn highlight_text<W: Write + ?Sized>(
     writer: &mut W,
     code: &str,
     language: &str,
+    callouts: &[(usize, usize)],
     converter: &Converter<'_>,
     diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
 ) -> Result<(), Error> {
-    if highlighting::is_session_language(language) {
-        return highlight_session(writer, code, converter, diagnostics);
-    }
-
     let mut diagnostics = diagnostics;
     if highlighting::skip_highlighting(code, diagnostics.as_deref_mut()) {
         writer.write_all(code.as_bytes())?;
         return Ok(());
     }
+    if highlighting::is_session_language(language) {
+        return highlight_session(writer, code, callouts, converter, diagnostics);
+    }
+    highlight_tokens(writer, code, language, converter, diagnostics)
+}
+
+#[cfg(feature = "highlighting")]
+fn highlight_tokens<W: Write + ?Sized>(
+    writer: &mut W,
+    code: &str,
+    language: &str,
+    converter: &Converter<'_>,
+    diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
+) -> Result<(), Error> {
     let theme_name = converter.appearance.theme.highlight_theme();
     let theme_variant = giallo::ThemeVariant::Single(theme_name);
     let options = giallo::HighlightOptions::new(language, theme_variant).fallback_to_plain(true);
@@ -82,11 +93,15 @@ pub(crate) fn highlight_text<W: Write + ?Sized>(
 fn highlight_session<W: Write + ?Sized>(
     writer: &mut W,
     code: &str,
+    callouts: &[(usize, usize)],
     converter: &Converter<'_>,
     diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
 ) -> Result<(), Error> {
     let mut diagnostics = diagnostics;
-    for (index, block) in highlighting::session_blocks(code).iter().enumerate() {
+    for (index, block) in highlighting::session_blocks(code, callouts)
+        .iter()
+        .enumerate()
+    {
         if index > 0 {
             writer.write_all(b"\n")?;
         }
@@ -125,7 +140,7 @@ fn highlight_commands<W: Write + ?Sized>(
         .collect::<Vec<_>>()
         .join("\n");
     let mut highlighted = Vec::new();
-    highlight_text(&mut highlighted, &commands, "bash", converter, diagnostics)?;
+    highlight_tokens(&mut highlighted, &commands, "bash", converter, diagnostics)?;
     let highlighted = String::from_utf8_lossy(&highlighted);
     for (index, (line, command)) in lines.iter().zip(highlighted.split('\n')).enumerate() {
         if index > 0 {
@@ -141,6 +156,7 @@ fn highlight_commands<W: Write + ?Sized>(
             )?;
         }
         writer.write_all(command.as_bytes())?;
+        writer.write_all(line.callout_suffix.as_bytes())?;
     }
     Ok(())
 }
@@ -152,6 +168,7 @@ pub(crate) fn highlight_text<W: Write + ?Sized>(
     writer: &mut W,
     code: &str,
     _language: &str,
+    _callouts: &[(usize, usize)],
     _converter: &Converter<'_>,
     _diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
 ) -> Result<(), Error> {
@@ -183,6 +200,7 @@ mod tests {
                 &mut output,
                 &code,
                 "javascript",
+                &[],
                 &converter,
                 Some(&mut Diagnostics::new(&source, &mut warnings)),
             )?;
@@ -194,6 +212,31 @@ mod tests {
     }
 
     #[test]
+    fn console_long_output_skips_highlighting_for_the_whole_block() -> Result<(), Error> {
+        use acdc_converters_core::{Diagnostics, WarningSource};
+
+        let converter = create_test_converter();
+        let source = WarningSource::new("terminal");
+        let mut warnings = Vec::new();
+        let code = format!(
+            "$ echo hi\n{}\n# id",
+            "x".repeat(highlighting::MAX_LINE_BYTES + 1)
+        );
+        let mut output = Vec::new();
+        highlight_text(
+            &mut output,
+            &code,
+            "console",
+            &[],
+            &converter,
+            Some(&mut Diagnostics::new(&source, &mut warnings)),
+        )?;
+        assert_eq!(output, code.as_bytes());
+        assert_eq!(warnings.len(), 1);
+        Ok(())
+    }
+
+    #[test]
     fn console_sessions_highlight_only_commands() -> Result<(), Error> {
         let converter = create_test_converter();
         let mut output = Vec::new();
@@ -201,6 +244,7 @@ mod tests {
             &mut output,
             "$ echo a \\\n  b\nplain output\n# id\n",
             "console",
+            &[],
             &converter,
             None,
         )?;
@@ -232,7 +276,7 @@ mod tests {
             let mut converter = create_test_converter();
             converter.appearance = crate::Appearance::for_dark_mode(dark_mode);
             let mut output = Vec::new();
-            highlight_text(&mut output, "$ id\n# id", "console", &converter, None)?;
+            highlight_text(&mut output, "$ id\n# id", "console", &[], &converter, None)?;
             let output = String::from_utf8_lossy(&output);
             let (user, root) = output.split_once('\n').unwrap_or((&output, ""));
             // The prompt color is the command color in both Solarized themes.
@@ -260,7 +304,7 @@ mod tests {
             " \n  \n",
         ] {
             let mut output = Vec::new();
-            highlight_text(&mut output, source, "plain", &converter, None)?;
+            highlight_text(&mut output, source, "plain", &[], &converter, None)?;
             // The plain grammar has no ANSI styles, so compare every byte.
             assert_eq!(output, source.as_bytes());
         }
@@ -273,7 +317,7 @@ mod tests {
         let converter = create_test_converter();
 
         let mut buffer = Vec::new();
-        highlight_text(&mut buffer, code, "rust", &converter, None)?;
+        highlight_text(&mut buffer, code, "rust", &[], &converter, None)?;
 
         // Just verify it doesn't crash and produces output
         assert!(!buffer.is_empty(), "Should produce highlighted output");
@@ -287,7 +331,7 @@ mod tests {
         let converter = create_test_converter();
 
         let mut buffer = Vec::new();
-        highlight_text(&mut buffer, code, "unknown_lang_xyz", &converter, None)?;
+        highlight_text(&mut buffer, code, "unknown_lang_xyz", &[], &converter, None)?;
 
         // Should fall back to plain text and not crash
         assert!(
@@ -304,7 +348,7 @@ mod tests {
         let converter = create_test_converter();
 
         let mut buffer = Vec::new();
-        highlight_text(&mut buffer, code, "python", &converter, None)?;
+        highlight_text(&mut buffer, code, "python", &[], &converter, None)?;
 
         assert!(!buffer.is_empty(), "Should produce highlighted output");
 
@@ -317,7 +361,7 @@ mod tests {
         let converter = create_test_converter();
 
         let mut buffer = Vec::new();
-        highlight_text(&mut buffer, code, "javascript", &converter, None)?;
+        highlight_text(&mut buffer, code, "javascript", &[], &converter, None)?;
 
         assert!(!buffer.is_empty(), "Should produce highlighted output");
 

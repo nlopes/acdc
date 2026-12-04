@@ -1544,6 +1544,22 @@ mod tests {
     }
 
     #[test]
+    fn console_preview_keeps_callouts_on_continued_commands() -> TestResult {
+        let input = "= Example\n:acdc-terminal:\n\n[source,console]\n----\n$ echo é \\ <1> <2>\n  && printf two\nplain output\n----\n";
+        let annotated = render(input, HtmlVariant::Standard)?;
+        let plain = render(&input.replace(" <1> <2>", ""), HtmlVariant::Standard)?;
+        let continuation = plain
+            .lines()
+            .find(|line| line.contains("printf"))
+            .ok_or("missing continuation")?;
+        assert!(continuation.contains("<span"), "{continuation}");
+        assert!(annotated.lines().any(|line| line == continuation));
+        assert!(annotated.contains("&lt;1&gt;"));
+        assert!(annotated.contains("&lt;2&gt;"));
+        Ok(())
+    }
+
+    #[test]
     fn terminal_preview_preserves_syntax_colors() -> TestResult {
         let html = render(
             "= Example\n:acdc-terminal:\n\n[source,bash]\n----\necho \"hello\"\n----\n",

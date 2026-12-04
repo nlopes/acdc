@@ -82,18 +82,22 @@ pub enum SessionBlock<'a> {
 pub struct CommandLine<'a> {
     /// `$ ` or `# `, or empty on a continuation line.
     pub prompt: &'a str,
-    /// The line after the prompt.
+    /// Shell input after the prompt, including any continuation backslash.
     pub command: &'a str,
+    /// Callouts and their spacing after a continuation backslash.
+    pub callout_suffix: &'a str,
 }
 
 /// Split a console session into runs of command lines and program output.
 ///
 /// A line starting with `$ ` or `# ` is a command, and so is each line that
-/// follows a command line ending with a backslash. Every other line is output.
-/// Lines are separated by LF; joining the blocks with LF, and each command
-/// line's prompt with its command, gives back `code`.
+/// follows an unescaped trailing backslash. Every other line is output.
+///
+/// `callouts` holds (byte offset, callout number) pairs in source order. Each
+/// offset points to a single placeholder character in `code`. Keep trailing
+/// callouts for rendering, but leave them out of continued shell input.
 #[must_use]
-pub fn session_blocks(code: &str) -> Vec<SessionBlock<'_>> {
+pub fn session_blocks<'a>(code: &'a str, mut callouts: &[(usize, usize)]) -> Vec<SessionBlock<'a>> {
     let mut blocks = Vec::new();
     let mut continues = false;
     let mut line_start = 0;
@@ -105,11 +109,25 @@ pub fn session_blocks(code: &str) -> Vec<SessionBlock<'_>> {
             .into_iter()
             .find(|prompt| line.starts_with(prompt))
             .filter(|_| !continues);
-        let is_command = continues || prompt.is_some();
-        continues = is_command && line.ends_with('\\');
-        if is_command {
+        let (line_callouts, rest) =
+            callouts.split_at(callouts.partition_point(|&(offset, _)| offset < line_end));
+        callouts = rest;
+        if continues || prompt.is_some() {
             let (prompt, command) = line.split_at(prompt.map_or(0, str::len));
-            let line = CommandLine { prompt, command };
+            let input =
+                without_trailing_callouts(command, line_start + prompt.len(), line_callouts);
+            let backslashes = input.len() - input.trim_end_matches('\\').len();
+            continues = !backslashes.is_multiple_of(2);
+            let (command, callout_suffix) = if continues {
+                command.split_at(input.len())
+            } else {
+                (command, "")
+            };
+            let line = CommandLine {
+                prompt,
+                command,
+                callout_suffix,
+            };
             if let Some(SessionBlock::Commands(lines)) = blocks.last_mut() {
                 lines.push(line);
             } else {
@@ -126,19 +144,49 @@ pub fn session_blocks(code: &str) -> Vec<SessionBlock<'_>> {
     blocks
 }
 
+/// Remove only a suffix of parsed markers and the horizontal space around them.
+fn without_trailing_callouts<'a>(
+    line: &'a str,
+    start: usize,
+    callouts: &[(usize, usize)],
+) -> &'a str {
+    let mut input = line;
+    for &(offset, _) in callouts.iter().rev() {
+        let Some((before, marker)) = offset
+            .checked_sub(start)
+            .and_then(|i| input.split_at_checked(i))
+        else {
+            break;
+        };
+        if !marker.chars().skip(1).all(|c| matches!(c, ' ' | '\t')) {
+            break;
+        }
+        input = before;
+    }
+    if input.len() < line.len() {
+        input.trim_end_matches([' ', '\t'])
+    } else {
+        line
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::WarningSource;
 
     fn command<'a>(prompt: &'a str, command: &'a str) -> CommandLine<'a> {
-        CommandLine { prompt, command }
+        CommandLine {
+            prompt,
+            command,
+            callout_suffix: "",
+        }
     }
 
     #[test]
     fn session_blocks_split_commands_from_output() {
         assert_eq!(
-            session_blocks("$ echo a \\\n  b\nplain output\nmore\n# id\n$ ls\n"),
+            session_blocks("$ echo a \\\n  b\nplain output\nmore\n# id\n$ ls\n", &[]),
             [
                 SessionBlock::Commands(vec![command("$ ", "echo a \\"), command("", "  b")]),
                 SessionBlock::Output("plain output\nmore"),
@@ -151,10 +199,28 @@ mod tests {
     #[test]
     fn session_continuation_lines_have_no_prompt() {
         assert_eq!(
-            session_blocks("$ echo \\\n$ x\n$\n#comment"),
+            session_blocks("$ echo \\\n$ x\n$\n#comment", &[]),
             [
                 SessionBlock::Commands(vec![command("$ ", "echo \\"), command("", "$ x")]),
                 SessionBlock::Output("$\n#comment"),
+            ]
+        );
+    }
+
+    #[test]
+    fn session_literal_backslashes_do_not_continue_commands() {
+        let source = r"$ echo file\\
+file\
+# echo one \\\
+two\\
+output";
+        assert_eq!(
+            session_blocks(source, &[]),
+            [
+                SessionBlock::Commands(vec![command("$ ", r"echo file\\")]),
+                SessionBlock::Output(r"file\"),
+                SessionBlock::Commands(vec![command("# ", r"echo one \\\"), command("", r"two\\")]),
+                SessionBlock::Output("output"),
             ]
         );
     }
@@ -169,12 +235,14 @@ mod tests {
             "out\n\n$ a\n\nout\n",
             "α\n# β \\\nγ",
         ] {
-            let rebuilt = session_blocks(code)
+            let rebuilt = session_blocks(code, &[])
                 .iter()
                 .map(|block| match block {
                     SessionBlock::Commands(lines) => lines
                         .iter()
-                        .map(|line| format!("{}{}", line.prompt, line.command))
+                        .map(|line| {
+                            format!("{}{}{}", line.prompt, line.command, line.callout_suffix)
+                        })
                         .collect::<Vec<_>>()
                         .join("\n"),
                     SessionBlock::Output(text) => (*text).to_owned(),

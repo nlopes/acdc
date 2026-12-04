@@ -28,10 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Console previews no longer color program output as if it were a command.
 - In console previews, a `#` root prompt gets the `$` prompt color, not the comment color.
 - With `source-highlighter=giallo`, `console` and `terminal` blocks color only commands
-  after `$ ` or `# ` prompts, and their continuation lines. Prompts and program output
-  use the default text color. Asciidoctor with Rouge gives prompts and output the `gp`
-  and `go` classes. Rouge also accepts prompts such as `user@host:~$`, and treats
-  continuation lines as output.
+  after `$ ` or `# ` prompts, and their continuation lines. A trailing callout
+  preserves a continuation, and a literal backslash ends the command. Prompts
+  and program output use the default text color. Asciidoctor with Rouge gives
+  prompts and output the `gp` and `go` classes. Rouge also accepts prompts
+  such as `user@host:~$` and treats continuation lines as output.
 
 ## [0.2.0] - 2026-11-28
 

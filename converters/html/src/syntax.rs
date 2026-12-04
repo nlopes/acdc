@@ -171,13 +171,22 @@ pub(crate) fn highlight_code<W: Write + ?Sized>(
     let options = attributes
         .map_or_default(|attributes| SourceLineOptions::from_attributes(attributes, &code));
     if options.is_empty() && links.is_empty() && callouts.is_empty() {
-        return highlight_source(writer, &code, language, theme_name, mode, diagnostics);
+        return highlight_source(
+            writer,
+            &code,
+            &callouts,
+            language,
+            theme_name,
+            mode,
+            diagnostics,
+        );
     }
 
     let mut highlighted = Vec::new();
     highlight_source(
         &mut highlighted,
         &code,
+        &callouts,
         language,
         theme_name,
         mode,
@@ -330,6 +339,7 @@ fn source_highlight_colour(theme_name: &str) -> String {
 fn highlight_source<W: Write + ?Sized>(
     writer: &mut W,
     code: &str,
+    callouts: &[(usize, usize)],
     language: &str,
     theme_name: &str,
     mode: HighlightMode,
@@ -341,8 +351,20 @@ fn highlight_source<W: Write + ?Sized>(
         return Ok(());
     }
     if highlighting::is_session_language(language) {
-        return highlight_session(writer, code, theme_name, mode, diagnostics);
+        return highlight_session(writer, code, callouts, theme_name, mode, diagnostics);
     }
+    highlight_tokens(writer, code, language, theme_name, mode, diagnostics)
+}
+
+#[cfg(feature = "highlighting")]
+fn highlight_tokens<W: Write + ?Sized>(
+    writer: &mut W,
+    code: &str,
+    language: &str,
+    theme_name: &str,
+    mode: HighlightMode,
+    diagnostics: Option<&mut Diagnostics<'_>>,
+) -> Result<(), Error> {
     let options = giallo::HighlightOptions::new(language, giallo::ThemeVariant::Single(theme_name))
         .fallback_to_plain(true);
     let result = highlighting::registry()
@@ -376,12 +398,16 @@ fn highlight_source<W: Write + ?Sized>(
 fn highlight_session<W: Write + ?Sized>(
     writer: &mut W,
     code: &str,
+    callouts: &[(usize, usize)],
     theme_name: &str,
     mode: HighlightMode,
     diagnostics: Option<&mut Diagnostics<'_>>,
 ) -> Result<(), Error> {
     let mut diagnostics = diagnostics;
-    for (index, block) in highlighting::session_blocks(code).iter().enumerate() {
+    for (index, block) in highlighting::session_blocks(code, callouts)
+        .iter()
+        .enumerate()
+    {
         if index > 0 {
             writer.write_all(b"\n")?;
         }
@@ -393,7 +419,7 @@ fn highlight_session<W: Write + ?Sized>(
                     .collect::<Vec<_>>()
                     .join("\n");
                 let mut highlighted = Vec::new();
-                highlight_source(
+                highlight_tokens(
                     &mut highlighted,
                     &commands,
                     "bash",
@@ -407,7 +433,12 @@ fn highlight_session<W: Write + ?Sized>(
                     if index > 0 {
                         writer.write_all(b"\n")?;
                     }
-                    write!(writer, "{}{html}", html_escape(line.prompt))?;
+                    write!(
+                        writer,
+                        "{}{html}{}",
+                        line.prompt,
+                        html_escape(line.callout_suffix)
+                    )?;
                 }
             }
             highlighting::SessionBlock::Output(text) => {
@@ -1220,9 +1251,9 @@ mod tests {
         #[values(HighlightMode::Inline, HighlightMode::Class)] mode: HighlightMode,
     ) -> Result<(), Error> {
         let inlines = [
-            InlineNode::VerbatimText(Verbatim::new("$ echo hi ", Location::default())),
+            InlineNode::VerbatimText(Verbatim::new("$ echo hi \\ ", Location::default())),
             create_callout_ref(1),
-            InlineNode::VerbatimText(Verbatim::new("\nhi ", Location::default())),
+            InlineNode::VerbatimText(Verbatim::new("\n  && printf two\nhi ", Location::default())),
             create_callout_ref(2),
         ];
         let mut buffer = Vec::new();
@@ -1241,9 +1272,12 @@ mod tests {
             None,
         )?;
         let html = String::from_utf8(buffer)?;
-        let (command, output) = html
-            .split_once('\n')
-            .ok_or_else(|| unexpected_lines(&html))?;
+        let lines = html.lines().collect::<Vec<_>>();
+        let [command, continuation, output] = lines.as_slice() else {
+            return Err(unexpected_lines(&html));
+        };
+        let shell = highlight_block("echo hi \\\n  && printf two", "bash", mode)?;
+        assert_eq!(Some(*continuation), shell.lines().nth(1));
 
         // The prompt stays plain, and the command is highlighted.
         let styled = match mode {
@@ -1256,7 +1290,7 @@ mod tests {
             "{html}"
         );
         assert_eq!(
-            output, "hi <i class=\"conum\" data-value=\"2\"></i><b>(2)</b>",
+            *output, "hi <i class=\"conum\" data-value=\"2\"></i><b>(2)</b>",
             "{html}"
         );
         Ok(())
