@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `sectanchors` adds an empty `<a class="anchor">` self-link to each section
+  heading, as in Asciidoctor. `sectanchors=after` puts it after the title.
+  `html5s` always puts it first, with `aria-hidden`.
+
 ### Fixed
 
 - A role joined to `big` or `small` by a no-break or other Unicode space no
