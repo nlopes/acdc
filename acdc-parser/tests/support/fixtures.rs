@@ -77,6 +77,15 @@ pub(crate) struct Observation {
     diagnostics: String,
 }
 
+/// A registry whose only processor leaves the source unchanged.
+fn streaming_registry() -> Result<acdc_parser::extensions::Registry, Error> {
+    let mut builder = acdc_parser::extensions::Registry::builder();
+    builder.register_preprocessor("parity", || {
+        |_: &str, _: &acdc_parser::extensions::SourceProcessorContext<'_>| Ok(Vec::new())
+    })?;
+    Ok(builder.build())
+}
+
 pub(crate) fn fixture_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/tests")
 }
@@ -203,36 +212,78 @@ impl Case {
         format!("{}::{}", self.name, expectation.variant.name())
     }
 
-    pub(crate) fn observe(&self, mode: CompatibilityMode) -> Result<Observation, Error> {
-        let options = Options::builder()
+    fn options(mode: CompatibilityMode) -> Result<Options<'static>, Error> {
+        Ok(Options::builder()
             .with_compatibility_mode(mode)
             .with_safe_mode(SafeMode::Unsafe)
-            .build()?;
-        let parsed = if self
-            .source
+            .build()?)
+    }
+
+    /// Whether the fixture exercises registered extensions instead of ordinary parsing.
+    pub(crate) fn uses_extensions(&self) -> bool {
+        self.source
             .parent()
             .is_some_and(|parent| parent.ends_with("extensions"))
-        {
+    }
+
+    pub(crate) fn observe(&self, mode: CompatibilityMode) -> Result<Observation, Error> {
+        let options = Self::options(mode)?;
+        let parsed = if self.uses_extensions() {
             extensions::registry()
                 .parse_file(&self.source, &options)
                 .and_then(acdc_parser::extensions::ExtensionParseResult::finish)
         } else {
             parse_file(&self.source, &options)
         };
+        Ok(self.observation(parsed)?.0)
+    }
+
+    /// Compare the ordinary parse with the extension source path.
+    ///
+    /// A registry holding only a source preprocessor moves parsing onto that
+    /// path without registering anything that could change the document, so
+    /// the tree, diagnostics, and preprocessed source must match exactly.
+    pub(crate) fn verify_streamed_parity(&self, mode: CompatibilityMode) -> Result<(), Error> {
+        let options = Self::options(mode)?;
+        let ordinary = self.observation(parse_file(&self.source, &options))?;
+        let streamed = self.observation(
+            streaming_registry()?
+                .parse_file(&self.source, &options)
+                .and_then(acdc_parser::extensions::ExtensionParseResult::finish),
+        )?;
+        pretty_assertions::assert_eq!(
+            ordinary,
+            streamed,
+            "{} ({mode:?}) streamed parity",
+            self.name
+        );
+        Ok(())
+    }
+
+    fn observation(
+        &self,
+        parsed: Result<acdc_parser::ParseResult, acdc_parser::Error>,
+    ) -> Result<(Observation, Option<String>), Error> {
         match parsed {
-            Ok(parsed) => Ok(Observation {
-                kind: OutcomeKind::Json,
-                output: serde_json::to_string_pretty(&parsed.document())?,
-                diagnostics: serde_json::to_string_pretty(&json!({
-                    "warnings": parsed.warnings().iter().map(|warning| self.warning(warning)).collect::<Vec<_>>(),
-                    "recovery": parsed.source_recovery().map(|warning| self.warning(warning)),
-                }))?,
-            }),
-            Err(error) => Ok(Observation {
-                kind: OutcomeKind::Error,
-                output: self.stable_text(&error.to_string()),
-                diagnostics: serde_json::to_string_pretty(&Value::Null)?,
-            }),
+            Ok(parsed) => Ok((
+                Observation {
+                    kind: OutcomeKind::Json,
+                    output: serde_json::to_string_pretty(&parsed.document())?,
+                    diagnostics: serde_json::to_string_pretty(&json!({
+                        "warnings": parsed.warnings().iter().map(|warning| self.warning(warning)).collect::<Vec<_>>(),
+                        "recovery": parsed.source_recovery().map(|warning| self.warning(warning)),
+                    }))?,
+                },
+                Some(parsed.preprocessed_source().to_owned()),
+            )),
+            Err(error) => Ok((
+                Observation {
+                    kind: OutcomeKind::Error,
+                    output: self.stable_text(&error.to_string()),
+                    diagnostics: serde_json::to_string_pretty(&Value::Null)?,
+                },
+                None,
+            )),
         }
     }
 

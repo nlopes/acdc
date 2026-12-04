@@ -4,19 +4,18 @@ use acdc_parser::{
     Error,
     extensions::{
         BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DisplayIntent,
-        DocumentEditor, MacroExecutionContext, MacroInvocation, Registry, TreeProcessor,
-        TreeProcessorRegistration,
+        DocumentEditor, MacroExecutionContext, MacroInvocation, RegistrationError, RegistryBuilder,
+        TreeProcessor, TreeProcessorRegistration,
     },
 };
 
-pub(super) fn registry() -> Result<Registry, acdc_parser::extensions::RegistrationError> {
-    let mut builder = Registry::builder();
+pub(super) fn register(builder: &mut RegistryBuilder) -> Result<(), RegistrationError> {
     builder.register(BlockMacro::new("fixture-display", || Defer))?;
     builder.register_tree_processor(TreeProcessorRegistration::for_macro(
         "fixture-display",
         || Display,
     ))?;
-    Ok(builder.build())
+    Ok(())
 }
 
 struct Defer;
