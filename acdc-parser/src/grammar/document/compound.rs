@@ -137,15 +137,19 @@ fn finish_compound<'a>(
         ));
     };
     *block.location_mut() = state.create_block_location(params.start, params.end, params.offset);
-    let crate::model::compound_block!(delimited) = block else {
+    if let crate::model::compound_block!(delimited) = block {
+        delimited.close_delimiter_location = close_location;
+        delimited.source_text = Some(source);
+        delimited.body = body;
+    } else if let Block::Admonition(admonition) = block {
+        // A styled example or open block keeps only its body and location.
+        admonition.blocks = body;
+    } else {
         return Err(Error::Parse(
             Box::new(state.create_error_source_location(block.location().clone())),
             "compound builder returned no child content slot".into(),
         ));
-    };
-    delimited.close_delimiter_location = close_location;
-    delimited.source_text = Some(source);
-    delimited.body = body;
+    }
     Ok(())
 }
 

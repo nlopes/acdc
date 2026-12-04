@@ -6,12 +6,55 @@ use std::sync::{
 };
 
 use acdc_parser::{
-    CompatibilityMode, Options, WarningKind,
+    CompatibilityMode, Options, ParseResult, WarningKind,
     ast::{BlockKind, BlockRef},
-    extensions::{BlockBuilder, BlockMacro, MacroExecutionContext, MacroInvocation, Registry},
+    extensions::{
+        BlockBuilder, BlockMacro, MacroExecutionContext, MacroInvocation, Registry,
+        SourceProcessorContext,
+    },
 };
 
 use super::TestResult;
+
+/// A skipped conditional keeps the reader from passing the source through, so
+/// the parse goes through the streaming source reader.
+const STREAMED_TAIL: &str = "\n\nifdef::not-set[]\nHidden.\nendif::[]\n";
+
+/// A registry that forces the streaming reader without changing the document.
+fn streaming_registry() -> Result<Registry, Box<dyn std::error::Error>> {
+    let mut builder = Registry::builder();
+    builder.register_preprocessor("noop", || {
+        |_: &str, _: &SourceProcessorContext<'_>| Ok(Vec::new())
+    })?;
+    Ok(builder.build())
+}
+
+/// Parse `source` both ways in `mode`, require identical results, and return
+/// the ordinary result for further checks.
+fn assert_streamed_parity(
+    source: &str,
+    mode: CompatibilityMode,
+) -> Result<ParseResult, Box<dyn std::error::Error>> {
+    let options = Options::builder().with_compatibility_mode(mode).build()?;
+    let ordinary = acdc_parser::parse(source, &options)?;
+    let streamed = streaming_registry()?.parse(source, &options)?.finish()?;
+    pretty_assertions::assert_eq!(
+        serde_json::to_value(streamed.document())?,
+        serde_json::to_value(ordinary.document())?,
+        "{mode:?}: {source:?}"
+    );
+    pretty_assertions::assert_eq!(
+        streamed.warnings(),
+        ordinary.warnings(),
+        "{mode:?}: {source:?}"
+    );
+    pretty_assertions::assert_eq!(
+        streamed.preprocessed_source(),
+        ordinary.preprocessed_source(),
+        "{mode:?}: {source:?}"
+    );
+    Ok(ordinary)
+}
 
 fn greet_registry(calls: &Arc<AtomicUsize>) -> Result<Registry, Box<dyn std::error::Error>> {
     let calls = Arc::clone(calls);
@@ -233,5 +276,19 @@ fn table_in_streamed_list_attachment(
         serde_json::to_value(extended.document())?,
         serde_json::to_value(ordinary.document())?
     );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::example_admonition("[TIP]\n======\nA tip.\n======")]
+#[case::open_admonition("[WARNING]\n--\nbody\n--")]
+#[case::attached_open_admonition("* item\n+\n[WARNING]\n--\nbody\n--\n\nAfter.")]
+#[case::attached_example_admonition("* First\n* Second\n+\n[NOTE]\n====\nNoted.\n====\n\nAfter.")]
+fn streamed_delimited_admonitions_keep_their_body(
+    #[case] body: &str,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> TestResult {
+    let ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    assert!(ordinary.warnings().is_empty(), "{:?}", ordinary.warnings());
     Ok(())
 }
