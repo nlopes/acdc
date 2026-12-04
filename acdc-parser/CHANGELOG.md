@@ -139,6 +139,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   resolve. Duplicates get number suffixes, as in Asciidoctor. `BlockRef::id()`
   returns these IDs with `IdOrigin::Generated`, as for sections.
 - Discrete heading IDs now use `idprefix` and `idseparator`.
+- An anchor that ends a heading, as in `== Title [[id]]`, now sets the
+  heading's ID, as in Asciidoctor. This works with or without `sectids`, and
+  for discrete headings. `[[id,text]]` also sets the reference text.
 
 ## [0.11.0] - 2026-10-10
 

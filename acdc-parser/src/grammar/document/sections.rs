@@ -1,8 +1,14 @@
-//! Section levels and nesting checks.
+//! Section levels, nesting checks and heading anchors.
+
+use std::ops::Range;
 
 use crate::{
-    DocumentAttributes, Location, Warning, WarningKind,
-    grammar::ParserState,
+    Anchor, BlockMetadata, DocumentAttributes, Error, Location, Title, Warning, WarningKind,
+    document_attribute::is_name_word_char,
+    grammar::{
+        ParserState, helpers::BlockParsingMetadata, inline_processing::process_inlines,
+        reference_text,
+    },
     model::{LeveloffsetRange, SectionKind, SectionLevel},
 };
 
@@ -68,4 +74,248 @@ pub(super) fn warn_for_nested_special_section(
     };
     let location = state.create_error_source_location(heading_location);
     state.add_warning(Warning::new(kind, Some(location)));
+}
+
+/// An anchor that ends a heading line, as in `== Title [[id]]`.
+#[derive(Debug, PartialEq)]
+struct TrailingAnchor<'a> {
+    /// The title before the anchor and the space in front of it.
+    title_len: usize,
+    /// The `[[...]]` span, relative to the title start.
+    span: Range<usize>,
+    id: &'a str,
+    /// The reference text and its start, relative to the title start.
+    reftext: Option<(usize, &'a str)>,
+}
+
+/// Find the anchor that ends a heading line, as Asciidoctor's
+/// `InlineSectionAnchorRx` does: a space, `[[`, an ID that starts with a
+/// letter, `_` or `:`, optional `,` and reference text, then `]]` at the end of
+/// the line. Trailing whitespace is ignored. An escaped anchor, `\[[id]]`,
+/// doesn't count.
+fn trailing_anchor(title: &str) -> Option<TrailingAnchor<'_>> {
+    let line = title.trim_end_matches(|character: char| character.is_ascii_whitespace());
+    if !line.ends_with("]]") {
+        return None;
+    }
+    // The leftmost match wins, as with the regular expression.
+    for (space, _) in line.match_indices(' ') {
+        let open = space + 1;
+        let (escaped, open) = match line[open..].strip_prefix('\\') {
+            Some(_) => (true, open + 1),
+            None => (false, open),
+        };
+        let Some(rest) = line[open..].strip_prefix("[[") else {
+            continue;
+        };
+        let id_start = open + 2;
+        let mut characters = rest.char_indices();
+        let Some((_, first)) = characters.next() else {
+            continue;
+        };
+        if !(first.is_alphabetic() || matches!(first, '_' | ':')) {
+            continue;
+        }
+        let id_len = characters
+            .find(|&(_, character)| {
+                !(is_name_word_char(character) || matches!(character, '-' | ':' | '.'))
+            })
+            .map_or(rest.len(), |(index, _)| index);
+        let id_end = id_start + id_len;
+        let after_id = &line[id_end..];
+        let reftext = if after_id == "]]" {
+            None
+        } else if let Some(label) = after_id
+            .strip_prefix(',')
+            .and_then(|label| label.strip_suffix("]]"))
+            .filter(|label| !label.is_empty())
+        {
+            // Leading spaces are dropped, but the label keeps one character.
+            let trimmed = label.trim_start_matches(' ');
+            let text = if trimmed.is_empty() {
+                &label[label.len() - 1..]
+            } else {
+                trimmed
+            };
+            Some((line.len() - 2 - text.len(), text))
+        } else {
+            continue;
+        };
+        if escaped {
+            return None;
+        }
+        return Some(TrailingAnchor {
+            title_len: space,
+            span: open..line.len(),
+            id: &line[id_start..id_end],
+            reftext,
+        });
+    }
+    None
+}
+
+/// A heading's parsed title and the anchor that ended its line.
+pub(super) struct HeadingTitle<'a> {
+    pub(super) title: Title<'a>,
+    /// The title text that natural cross-references match.
+    pub(super) natural: &'a str,
+    /// The anchor that gives the heading its ID; see [`split_heading_anchor`].
+    pub(super) anchor: Option<Anchor<'a>>,
+}
+
+/// Parse a heading title that starts at `start`, relative to `offset`.
+pub(super) fn parse_heading_title<'a>(
+    state: &mut ParserState<'a>,
+    block_metadata: &BlockParsingMetadata<'a>,
+    raw: &'a str,
+    start: usize,
+    offset: usize,
+) -> Result<HeadingTitle<'a>, Error> {
+    let (text, anchor) =
+        split_heading_anchor(state, &block_metadata.metadata, raw, start + offset)?;
+    let (content, natural) = process_inlines(
+        state,
+        block_metadata,
+        start,
+        start + text.len(),
+        offset,
+        text,
+    )?;
+    Ok(HeadingTitle {
+        title: Title::new(content),
+        natural,
+        anchor,
+    })
+}
+
+/// Split the anchor that ends a heading line from the title, as Asciidoctor
+/// does. The anchor gives the heading its ID, and its reference text, unless
+/// the heading's metadata already sets an ID.
+///
+/// `start` is the absolute position of the title. Returns the title to parse
+/// and the anchor.
+fn split_heading_anchor<'a>(
+    state: &ParserState<'a>,
+    metadata: &BlockMetadata<'a>,
+    title: &'a str,
+    start: usize,
+) -> Result<(&'a str, Option<Anchor<'a>>), Error> {
+    let Some(found) = (metadata.heading_anchor().is_none())
+        .then(|| trailing_anchor(title))
+        .flatten()
+    else {
+        return Ok((title, None));
+    };
+    // Unlike a block anchor, the label doesn't expand attribute references.
+    let reftext_source = found
+        .reftext
+        .map(|(at, text)| reference_text::capture_inline(state, text, start + at, false));
+    let xreflabel = reftext_source
+        .map(|id| reference_text::resolve(state, id))
+        .transpose()?;
+    let anchor = Anchor {
+        id: found.id,
+        xreflabel,
+        location: state.create_location(start + found.span.start, start + found.span.end),
+        reftext_source,
+        bibliography: false,
+        bibliography_label: None,
+    };
+    Ok((&title[..found.title_len], Some(anchor)))
+}
+
+/// Give a heading the anchor that ended its title. Its reference text
+/// replaces a `reftext` attribute, as in Asciidoctor.
+pub(super) fn attach_heading_anchor<'a>(
+    metadata: &mut BlockMetadata<'a>,
+    anchor: Option<Anchor<'a>>,
+) {
+    let Some(mut anchor) = anchor else {
+        return;
+    };
+    if anchor.reftext_source.is_some()
+        && (metadata.reftext_source.is_some() || metadata.reftext.is_some())
+    {
+        metadata.reftext_source = anchor.reftext_source.take();
+        metadata.reftext = anchor.xreflabel.take();
+    }
+    metadata.anchors.push(anchor);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TrailingAnchor, trailing_anchor};
+
+    fn anchor<'a>(
+        title_len: usize,
+        span: std::ops::Range<usize>,
+        id: &'a str,
+        reftext: Option<(usize, &'a str)>,
+    ) -> TrailingAnchor<'a> {
+        TrailingAnchor {
+            title_len,
+            span,
+            id,
+            reftext,
+        }
+    }
+
+    #[test]
+    fn trailing_anchors_follow_asciidoctor() {
+        assert_eq!(
+            trailing_anchor("Target [[myid]]"),
+            Some(anchor(6, 7..15, "myid", None))
+        );
+        assert_eq!(
+            trailing_anchor("Ref [[id,Custom Text]]"),
+            Some(anchor(3, 4..22, "id", Some((9, "Custom Text"))))
+        );
+        assert_eq!(
+            trailing_anchor("Ref [[id,   Spaced ]]"),
+            Some(anchor(3, 4..21, "id", Some((12, "Spaced "))))
+        );
+        assert_eq!(
+            trailing_anchor("Ref [[id,  ]]"),
+            Some(anchor(3, 4..13, "id", Some((10, " "))))
+        );
+        assert_eq!(
+            trailing_anchor("Trail [[t]] \t "),
+            Some(anchor(5, 6..11, "t", None))
+        );
+        assert_eq!(
+            trailing_anchor("Multi [[first]] [[multi]]"),
+            Some(anchor(15, 16..25, "multi", None))
+        );
+        assert_eq!(
+            trailing_anchor("A [[x, foo]] [[y]]"),
+            Some(anchor(1, 2..18, "x", Some((7, "foo]] [[y"))))
+        );
+        assert_eq!(
+            trailing_anchor("Names [[_:a-b.c\u{e9}1]]"),
+            Some(anchor(5, 6..20, "_:a-b.c\u{e9}1", None))
+        );
+        assert_eq!(
+            trailing_anchor("\u{e9}t\u{e9} [[\u{e9}t\u{e9}]]"),
+            Some(anchor(5, 6..15, "\u{e9}t\u{e9}", None))
+        );
+    }
+
+    #[test]
+    fn other_trailing_brackets_are_not_heading_anchors() {
+        for title in [
+            "No space[[id]]",
+            "Escaped \\[[id]]",
+            "Middle [[id]] text",
+            "Tabbed\t[[id]]",
+            "Bad [[1abc]]",
+            "Bad [[my id]]",
+            "Empty [[id,]]",
+            "Attribute [[{id}]]",
+            "Symmetric [[id]] ==",
+            "[[lead]] Leading",
+            " [[]]",
+        ] {
+            assert_eq!(trailing_anchor(title), None, "{title}");
+        }
+    }
 }

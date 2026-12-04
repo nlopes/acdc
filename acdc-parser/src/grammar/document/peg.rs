@@ -49,7 +49,10 @@ use crate::{
                 resolve_xref_target,
             },
             revision::{IgnoredRevisionFields, RevisionInfo, process_revision_info},
-            sections::{apply_leveloffset, expected_child_level},
+            sections::{
+                HeadingTitle, apply_leveloffset, attach_heading_anchor, expected_child_level,
+                parse_heading_title,
+            },
             table::{
                 PreparedTableCellParagraph, TableClosing, TableParseParams, parse_table_block_impl,
             },
@@ -1079,7 +1082,7 @@ peg::parser! {
         section_level:section_level(offset, None) whitespace()
         title_start:position!() title:section_title(offset, &block_metadata) title_end:position!() &(eol()*<1,2> / ![_])
         {
-            let (title, _) = title?;
+            let HeadingTitle { title, anchor, .. } = title?;
             tracing::debug!(title_start, title_end, "parsing discrete header block");
 
             let level = section_level.1;
@@ -1102,8 +1105,10 @@ peg::parser! {
 
             let id_settings =
                 section::SectionIdSettings::from_attributes(state.arena, &state.document_attributes);
+            let mut metadata = block_metadata.metadata;
+            attach_heading_anchor(&mut metadata, anchor);
             Ok(Block::DiscreteHeading(DiscreteHeading::parsed(
-                block_metadata.metadata,
+                metadata,
                 title,
                 level,
                 id_settings,
@@ -1136,13 +1141,11 @@ peg::parser! {
         whitespace()
         title_start:position!()
         section_header:(title:section_title(offset, &block_metadata) title_end:position!() &(eol()*<1,2> / ![_]) {
-            let (title, natural_title) = title?;
             let location = state.create_block_location(section_level_start, title_end, offset);
             Ok::<ParsedSectionHeader<'input>, Error>(register_section_header(
                 state,
                 &block_metadata,
-                title,
-                natural_title,
+                title?,
                 section_level.1,
                 location,
                 direct_parent_section_kind,
@@ -1154,7 +1157,7 @@ peg::parser! {
             is_book_doctype(&state.document_attributes),
         )), Some(SectionKind::from_style(block_metadata.metadata.style)))?
         {
-            let ParsedSectionHeader { title, numbering, reference_text, id_settings, heading_location } = section_header?;
+            let ParsedSectionHeader { title, anchor, numbering, reference_text, id_settings, heading_location } = section_header?;
             tracing::debug!(offset, "parsing section block");
 
             if let Some(parent_level) = parent_section_level {
@@ -1189,8 +1192,10 @@ peg::parser! {
             // special-section rules to the complete section tree.
             let kind = SectionKind::from_style(block_metadata.metadata.style);
 
+            let mut metadata = block_metadata.metadata;
+            attach_heading_anchor(&mut metadata, anchor);
             let mut section = Section::parsed(
-                block_metadata.metadata,
+                metadata,
                 title,
                 level,
                 content.unwrap_or(Ok(Vec::new()))?,
@@ -1271,15 +1276,12 @@ peg::parser! {
         title_start:position!() title:setext_title_text() title_end:position!() eol()
         setext_level:setext_section_level(title.trim().chars().count(), parent_section_level)
         section_header:({
-            let (processed_title, natural_title) =
-                process_inlines(state, &block_metadata, title_start, title_end, offset, title)?;
-            let title = Title::new(processed_title);
+            let title = parse_heading_title(state, &block_metadata, title, title_start, offset)?;
             let location = state.create_block_location(title_start, title_end, offset);
             Ok::<ParsedSectionHeader<'input>, Error>(register_section_header(
                 state,
                 &block_metadata,
                 title,
-                natural_title,
                 setext_level,
                 location,
                 direct_parent_section_kind,
@@ -1291,14 +1293,16 @@ peg::parser! {
             is_book_doctype(&state.document_attributes),
         )), Some(SectionKind::from_style(block_metadata.metadata.style)))?
         {
-            let ParsedSectionHeader { title, numbering, reference_text, id_settings, heading_location } = section_header?;
+            let ParsedSectionHeader { title, anchor, numbering, reference_text, id_settings, heading_location } = section_header?;
             let location = state.create_block_location(span_start, span_end, offset);
 
             // Classify the section by its style (see the ATX section rule).
             let kind = SectionKind::from_style(block_metadata.metadata.style);
 
+            let mut metadata = block_metadata.metadata;
+            attach_heading_anchor(&mut metadata, anchor);
             let mut section = Section::parsed(
-                block_metadata.metadata,
+                metadata,
                 title,
                 setext_level,
                 content.unwrap_or(Ok(Vec::new()))?,
@@ -1513,19 +1517,12 @@ peg::parser! {
             Ok(())
         }
 
-        rule section_title(offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<(Title<'input>, &'input str), Error>
+        // An anchor that ends the line becomes the heading's ID.
+        rule section_title(offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<HeadingTitle<'input>, Error>
         = title:$([^'\n']*)
         {
             tracing::debug!(title_start = span_start, title_end = span_end, "Found section title");
-            let (content, natural_title) = process_inlines(
-                state,
-                block_metadata,
-                span_start,
-                span_end,
-                offset,
-                title,
-            )?;
-            Ok((Title::new(content), natural_title))
+            parse_heading_title(state, block_metadata, title, span_start, offset)
         }
 
         rule section_content(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>) -> Result<Vec<Block<'input>>, Error>

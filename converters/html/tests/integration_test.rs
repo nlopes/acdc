@@ -2185,6 +2185,37 @@ fn sectanchors_with_sectids_unset_link_only_headings_with_ids(
     Ok(())
 }
 
+// SC-614
+/// With `sectids` unset, the TOC link of a heading that ends with an anchor
+/// (`== Target [[myid]]`) still reaches an ID in the heading. Asciidoctor links
+/// it to `#myid`.
+#[rstest::rstest]
+fn unset_sectids_keep_toc_links_to_headings_with_a_trailing_anchor(
+    #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+) -> Result<(), Error> {
+    let html = convert_string_with_variant(
+        "= Doc\n:toc:\n:sectids!:\n\n== Target [[myid]]\n\nBody.\n",
+        &[],
+        variant,
+    )?;
+    let fragment = html
+        .split("<a href=\"#")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .ok_or_else(|| format!("missing TOC link:\n{html}"))?;
+    let heading = html
+        .split("<h2")
+        .skip(1)
+        .filter_map(|heading| heading.split("</h2>").next())
+        .find(|heading| heading.contains("Target"))
+        .ok_or_else(|| format!("missing heading:\n{html}"))?;
+    assert!(
+        !fragment.is_empty() && heading.contains(&format!("id=\"{fragment}\"")),
+        "the TOC link `#{fragment}` must reach the heading `<h2{heading}</h2>`"
+    );
+    Ok(())
+}
+
 #[cfg(feature = "highlighting")]
 mod syntax_highlighting {
     use super::*;
