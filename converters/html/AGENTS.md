@@ -96,7 +96,7 @@ Key attributes and their defaults:
 | `webfonts` | `""` (empty) | Empty = default Google Fonts. Non-empty = custom families. `false` = disabled |
 | `dark-mode` | not set | `auto` follows the reader's color scheme (light CSS + dark colors in a media query, `light dark` meta). Any other value uses the dark CSS + `dark` meta |
 | `highlight-css` | not set | `class` = CSS class mode. Anything else = inline styles (default) |
-| `highlight-style` | auto | Giallo theme name, or `<light>,<dark>` pair. Falls back to light/dark default based on `:dark-mode:` |
+| `highlight-style` | auto | Giallo theme name, or `<light>,<dark>` pair. Falls back to light/dark default based on `:dark-mode:`. A pair switches only under `dark-mode: auto` |
 
 Set `source-highlighter` to `giallo` to enable highlighting. Body rendering,
 head styles and CSS file writes use the same theme and mode resolver.
@@ -109,8 +109,10 @@ A `<light>,<dark>` pair highlights with giallo's dual themes. Inline output
 uses `light-dark()` with `color-scheme: light dark` on the `<pre>`. Class
 output uses giallo's `syntax-l-*`/`syntax-d-*` classes, and the generated CSS
 scopes each theme to its `prefers-color-scheme` media query, since giallo
-gives no dark class where a token uses the dark theme's defaults. `dark-mode`
-collapses a pair to its dark theme.
+gives no dark class where a token uses the dark theme's defaults. Only
+`dark-mode: auto` keeps both themes: a light page collapses a pair to its light
+theme and `dark-mode` to its dark theme. So `Contrast` depends on the page's
+color scheme alone.
 
 Print stays light, as the page's own dark block is screen-only. Class CSS
 puts the light theme in `print, (prefers-color-scheme: light)` and the dark

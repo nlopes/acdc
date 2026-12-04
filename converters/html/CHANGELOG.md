@@ -13,11 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   heading, as in Asciidoctor. `sectanchors=after` puts it after the title.
   `html5s` always puts it first, with `aria-hidden`.
 - `highlight-style` takes a light and a dark theme, such as
-  `github-light,github-dark`. Code blocks then follow the reader's color
-  scheme, including highlighted lines. Asciidoctor has no equivalent.
+  `github-light,github-dark`. With `:dark-mode: auto`, code blocks follow the
+  reader's color scheme, including highlighted lines. Asciidoctor has no
+  equivalent.
 - Inline styles switch with CSS `light-dark()`. Class CSS, also in
-  `acdc-highlight.css`, uses `prefers-color-scheme`. `:dark-mode:` uses only
-  the dark theme.
+  `acdc-highlight.css`, uses `prefers-color-scheme`.
+- Light pages use only the pair's light theme, and `:dark-mode:` pages only
+  its dark theme.
 - Class output code blocks have the `syntax-code` class for a theme pair too.
 - `:dark-mode: auto` makes standalone pages follow the reader's color scheme.
   Asciidoctor has no equivalent. Plain `:dark-mode:` still means always dark.
@@ -27,8 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is set. Terminal previews follow the scheme too.
 - With `auto` and `:linkcss:`, the page links `asciidoctor-auto-mode.css`, or
   `html5s-auto-mode.css` for the semantic backend.
-- With `auto` or a theme pair, callout markers in code match the code block.
-  So does the highlighted-line fallback for themes without one.
+- With `auto`, callout markers in code match the code block. So does the
+  highlighted-line fallback for themes without one.
 - Printed pages keep light code and terminal previews, whatever the reader
   prefers.
 

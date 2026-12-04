@@ -8,9 +8,10 @@
 //!
 //! Set `:highlight-css: class` to use CSS classes. Inline styles are the default.
 //!
-//! `:highlight-style: <light>,<dark>` highlights with both themes. Inline
-//! styles switch colors with CSS `light-dark()`; class CSS scopes each theme
-//! to its `prefers-color-scheme` media query.
+//! `:highlight-style: <light>,<dark>` highlights with both themes on a
+//! `dark-mode=auto` page. Inline styles switch colors with CSS `light-dark()`;
+//! class CSS scopes each theme to its `prefers-color-scheme` media query.
+//! Light and dark pages use one theme of the pair.
 //!
 //! # Callout Handling
 //!
@@ -73,22 +74,20 @@ const MARKER_ON_DARK: (&str, &str) = ("#1a1a1a", "rgba(255,255,255,.7)");
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Contrast {
     /// The page: markers keep the page stylesheet's colors, and themes without
-    /// a highlighted-line color use the pale yellow fallback. Pages with one
-    /// light or dark theme keep this.
+    /// a highlighted-line color use the pale yellow fallback. Light and dark
+    /// pages keep this.
     Page,
-    /// The code block's own background, which may differ from the page's: a
-    /// theme pair, or any theme in a `dark-mode=auto` page.
+    /// The code block's own background, which may differ from the page's: any
+    /// theme or pair in a `dark-mode=auto` page.
     CodeBlock,
 }
 
 #[cfg(feature = "highlighting")]
 impl Contrast {
-    pub(crate) fn for_page(themes: &Themes, scheme: ColorScheme) -> Self {
-        match (themes, scheme) {
-            (ThemeVariant::Dual { .. }, _) | (ThemeVariant::Single(_), ColorScheme::Auto) => {
-                Self::CodeBlock
-            }
-            (ThemeVariant::Single(_), ColorScheme::Light | ColorScheme::Dark) => Self::Page,
+    pub(crate) fn for_page(scheme: ColorScheme) -> Self {
+        match scheme {
+            ColorScheme::Auto => Self::CodeBlock,
+            ColorScheme::Light | ColorScheme::Dark => Self::Page,
         }
     }
 }
@@ -143,9 +142,9 @@ fn warn_once(diagnostics: Option<&mut Diagnostics<'_>>, message: String, advice:
 
 /// Resolve `highlight-style` to one theme or a light and dark pair.
 ///
-/// `<light>,<dark>` follows the reader's color scheme. An empty side uses
-/// that side's default. `dark-mode` pins the page dark, so a pair uses only
-/// its dark theme, and a pair of one theme is that theme alone.
+/// `<light>,<dark>` names a theme for each color scheme. Only a
+/// `dark-mode=auto` page follows the reader, so only there does a pair
+/// switch. See [`resolve_pair`].
 ///
 /// A `dark-mode=auto` page defaults to the `github-light,github-dark` pair,
 /// and uses that pair in place of an unknown theme. An explicit single theme
@@ -156,15 +155,24 @@ pub(crate) fn resolve_themes(
     scheme: ColorScheme,
     diagnostics: Option<&mut Diagnostics<'_>>,
 ) -> Themes {
+    match requested.and_then(|value| value.split_once(',')) {
+        Some((light, dark)) => resolve_pair(light, dark, scheme, diagnostics),
+        None => resolve_single(requested, scheme, diagnostics),
+    }
+}
+
+#[cfg(feature = "highlighting")]
+fn resolve_single(
+    requested: Option<&str>,
+    scheme: ColorScheme,
+    diagnostics: Option<&mut Diagnostics<'_>>,
+) -> Themes {
     let fallback = match scheme {
         ColorScheme::Light => DEFAULT_THEME_LIGHT,
         ColorScheme::Dark => DEFAULT_THEME_DARK,
         ColorScheme::Auto => {
             return match requested {
                 None => default_pair(),
-                Some(requested) if requested.contains(',') => {
-                    resolve_themes(Some(requested), ColorScheme::Light, diagnostics)
-                }
                 Some(requested) if is_known_theme(requested) => {
                     ThemeVariant::Single(requested.to_owned())
                 }
@@ -179,10 +187,22 @@ pub(crate) fn resolve_themes(
             };
         }
     };
-    let Some((light, dark)) = requested.and_then(|value| value.split_once(',')) else {
-        let requested = requested.unwrap_or(fallback);
-        return ThemeVariant::Single(resolve_theme_name(requested, fallback, diagnostics));
-    };
+    let requested = requested.unwrap_or(fallback);
+    ThemeVariant::Single(resolve_theme_name(requested, fallback, diagnostics))
+}
+
+/// Resolve a `<light>,<dark>` pair for the page's color scheme.
+///
+/// A light page uses the light theme and a `dark-mode` page the dark theme,
+/// so code matches the page. A `dark-mode=auto` page keeps both, unless they
+/// name one theme. An empty side uses that side's default.
+#[cfg(feature = "highlighting")]
+fn resolve_pair(
+    light: &str,
+    dark: &str,
+    scheme: ColorScheme,
+    diagnostics: Option<&mut Diagnostics<'_>>,
+) -> Themes {
     let mut diagnostics = diagnostics;
     let dark = match dark.split_once(',') {
         Some((dark, ignored)) => {
@@ -200,15 +220,22 @@ pub(crate) fn resolve_themes(
     };
     let light = name_or_default(light, DEFAULT_THEME_LIGHT);
     let dark = name_or_default(dark, DEFAULT_THEME_DARK);
-    if scheme == ColorScheme::Dark {
-        return ThemeVariant::Single(resolve_theme_name(dark, DEFAULT_THEME_DARK, diagnostics));
-    }
-    let light = resolve_theme_name(light, DEFAULT_THEME_LIGHT, diagnostics.as_deref_mut());
-    let dark = resolve_theme_name(dark, DEFAULT_THEME_DARK, diagnostics);
-    if light.eq_ignore_ascii_case(&dark) {
-        ThemeVariant::Single(light)
-    } else {
-        ThemeVariant::Dual { light, dark }
+    match scheme {
+        ColorScheme::Light => {
+            ThemeVariant::Single(resolve_theme_name(light, DEFAULT_THEME_LIGHT, diagnostics))
+        }
+        ColorScheme::Dark => {
+            ThemeVariant::Single(resolve_theme_name(dark, DEFAULT_THEME_DARK, diagnostics))
+        }
+        ColorScheme::Auto => {
+            let light = resolve_theme_name(light, DEFAULT_THEME_LIGHT, diagnostics.as_deref_mut());
+            let dark = resolve_theme_name(dark, DEFAULT_THEME_DARK, diagnostics);
+            if light.eq_ignore_ascii_case(&dark) {
+                ThemeVariant::Single(light)
+            } else {
+                ThemeVariant::Dual { light, dark }
+            }
+        }
     }
 }
 
