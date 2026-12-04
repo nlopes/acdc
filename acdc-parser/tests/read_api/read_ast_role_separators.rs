@@ -53,7 +53,7 @@ fn block_roles_split_only_on_role_separators() -> Result<(), Error> {
 
 #[test]
 fn span_roles_split_only_on_role_separators() -> Result<(), Error> {
-    let parsed = parse(&format!("[{ROLE}]#text#"), &Options::default())?;
+    let parsed = parse(&format!("[\u{a0}{ROLE}\u{a0}]#text#"), &Options::default())?;
     let paragraph = first_paragraph(parsed.document().blocks())?;
     let span = first_inline(paragraph.content(), |inline| {
         if let InlineKind::Highlight(span) = inline {
@@ -78,5 +78,28 @@ fn inline_macro_roles_split_only_on_role_separators() -> Result<(), Error> {
         }
     })?;
     assert_eq!(tokens(icon.roles()), EXPECTED);
+    Ok(())
+}
+
+#[test]
+fn passthrough_roles_split_only_on_role_separators() -> Result<(), Error> {
+    let parsed = parse(&format!("[{ROLE}]++text++"), &Options::default())?;
+    let paragraph = first_paragraph(parsed.document().blocks())?;
+    let raw = first_inline(paragraph.content(), |inline| {
+        if let InlineKind::Raw(raw) = inline {
+            Some(raw)
+        } else {
+            None
+        }
+    })?;
+    assert_eq!(tokens(raw.roles()), EXPECTED);
+    Ok(())
+}
+
+#[test]
+fn unquoted_block_role_trims_trailing_no_break_space() -> Result<(), Error> {
+    let parsed = parse("[role=blue\u{a0}]\nText.", &Options::default())?;
+    let paragraph = first_paragraph(parsed.document().blocks())?;
+    assert_eq!(tokens(paragraph.roles()), ["blue"]);
     Ok(())
 }

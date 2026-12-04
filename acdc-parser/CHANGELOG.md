@@ -121,7 +121,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The warning for an anchor ID with whitespace, such as `[[not an anchor]]`,
   now points at the ID inside delimited blocks and AsciiDoc table cells.
 - Roles split only on spaces, tabs and line breaks, as in Asciidoctor. Other
-  Unicode spaces, such as a no-break space, stay inside the role.
+  Unicode spaces, such as a no-break space, stay inside the role. This also
+  applies to passthroughs such as `[red underline]++text++`. acdc trims
+  surrounding whitespace on bare inline roles and trailing whitespace on
+  unquoted `role=` values, where Asciidoctor preserves no-break spaces.
 - An escaped `endif` directive, such as `\endif::[]`, now stays as text
   without its backslash, as in Asciidoctor.
 

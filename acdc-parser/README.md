@@ -1768,6 +1768,11 @@ acdc uses the [AsciiDoc Language draft specification](https://gitlab.eclipse.org
 and [Asciidoctor](https://asciidoctor.org) as references. Some behavior deliberately
 differs. These choices do not imply complete draft-specification conformance.
 
+* **Role whitespace**. Bare inline role lists such as `[red underline]` split on
+  spaces, tabs, and line breaks. A no-break space (U+00A0) between letters
+  stays in the role name. acdc trims Unicode whitespace around bare inline
+  role lists and at the end of unquoted `role=` values. Asciidoctor preserves
+  no-break spaces in those positions.
 * **Nested inline markup**: Formatting, links, footnotes, and index labels retain
   a nested AST. acdc keeps complete labels where Asciidoctor's substitution order
   can truncate them or produce crossed markup. Formatting boundaries use source
