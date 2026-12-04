@@ -390,3 +390,20 @@ fn streamed_manpage_reads_its_name_section() -> TestResult {
     }
     Ok(())
 }
+
+#[rstest::rstest]
+#[case::cell_multibyte(
+    "[cols=\"a\"]\n|===\n| Unicode βx pass:r[-&gt; &lt;-] and pass:r[\\-&gt;].\n|==="
+)]
+#[case::cell_ascii(
+    "[cols=\"a\"]\n|===\n| Unicode x pass:r[-&gt; &lt;-] and pass:r[\\-&gt;].\n|==="
+)]
+#[case::paragraph_multibyte("Unicode βx pass:r[-&gt; &lt;-] and pass:r[\\-&gt;].")]
+#[case::second_paragraph_multibyte("First.\n\nα🚀 Sam'pass:[s]; pass:r[left--]right.")]
+fn streamed_replacement_symbols_keep_their_locations(
+    #[case] body: &str,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> TestResult {
+    let _ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    Ok(())
+}

@@ -9,11 +9,7 @@ use std::{mem::take, ops::Range};
 
 use crate::{
     IndexTermKind, InlineNode, Location, Plain, Raw, Substitution, Symbol, SymbolKind,
-    grammar::{
-        ParserState,
-        state::InlineRules,
-        utf8_utils::{RoundDirection, step_char},
-    },
+    grammar::{ParserState, state::InlineRules, utf8_utils::RoundDirection},
     model::substitution::SubstitutionPlan,
 };
 
@@ -116,8 +112,8 @@ fn resolve_plain_with_context<'a>(
         let edges = Edges {
             start: paragraph && start == Some(0) && !late_boundary(state, 0),
             end: paragraph
-                && start.is_some_and(|start| start + text.content.len() == state.input.len())
-                && !late_boundary(state, state.input.len()),
+                && start.is_some_and(|start| start + text.content.len() == state.source_len())
+                && !late_boundary(state, state.source_len()),
         };
         let edits = replacements(&text.content, edges, words, |range, kind| {
             arrow_allowed(
@@ -469,8 +465,8 @@ fn is_word(character: char) -> bool {
 }
 
 fn source_start(text: &str, location: &Location, state: &ParserState<'_>) -> Option<usize> {
-    let end = step_char(state.input, location.absolute_end, RoundDirection::Forward);
-    let original = state.input.get(location.absolute_start..end)?;
+    let end = state.source_step(location.absolute_end, RoundDirection::Forward);
+    let original = state.source_slice(location.absolute_start..end)?;
     let prefix = original.strip_suffix(text)?;
     prefix
         .bytes()
