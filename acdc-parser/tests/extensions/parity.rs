@@ -449,3 +449,25 @@ fn streamed_reader_warnings_precede_grammar_warnings(#[case] source: &str) -> Te
     assert_eq!(ordinary.warnings().len(), 2, "{:?}", ordinary.warnings());
     Ok(())
 }
+
+#[rstest::rstest]
+#[case::section("== S\n\nBefore.\n\n[[not an anchor]]\nText.", 5)]
+#[case::styled_paragraph("== S\n\n[quote[x], Ada]\nQuoted.\n\n[[not an anchor]]\nText.", 6)]
+#[case::shorthand("== S\n\nBefore.\n\n[#not an anchor]\nText.", 5)]
+fn streamed_block_anchor_warnings_keep_their_location(
+    #[case] body: &str,
+    #[case] line: u32,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> TestResult {
+    let ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    let [warning] = ordinary.warnings() else {
+        return Err(format!("expected one warning: {:?}", ordinary.warnings()).into());
+    };
+    let location = &warning
+        .location
+        .as_ref()
+        .ok_or("unplaced warning")?
+        .location;
+    assert_eq!((location.start.line, location.start.column), (line, 3));
+    Ok(())
+}
