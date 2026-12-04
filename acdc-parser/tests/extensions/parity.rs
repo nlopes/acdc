@@ -306,6 +306,87 @@ fn streamed_cell_list_items_drop_the_cell_line_break(
     #[case] body: &str,
     #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
 ) -> TestResult {
-    assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    let _ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::attribute_before_title(":a: 1\n\n= Title\n\nBody.")]
+#[case::metadata_before_title(
+    ":a: 1\n\n[[top]]\n\n:b: 2\n// comment\n\n[.role]\n\n= Title\n\nPara."
+)]
+#[case::comment_block_before_title(":a: 1\n\n////\nskip\n\n////\n\n= Title\n\nPara.")]
+#[case::untitled_first_block_entry(":x: 0\n\n[quote]\n:x: 1\n____\nQ\n____")]
+#[case::untitled_spaced_entries(":x: 0\n\n[[id]]\n\n:x: 1\n.Title\n:y: 2\n\nPara.")]
+#[case::titled_first_block_entry("= Title\n:x: 0\n\n[quote]\n:x: 1\n____\nQ\n____")]
+#[case::manpage_name_section(
+    "= cmd(1)\n:doctype: manpage\n\n== NAME\n\ncmd - does things\n\n== SYNOPSIS\n\nUsage."
+)]
+#[case::manpage_name_metadata(
+    "= cmd(1)\n:doctype: manpage\n\n[[name]]\n// note\n:manname-title: Name\n\n== NAME\n\ncmd - does\nthings\n\n== SYNOPSIS\n\nUsage."
+)]
+#[case::manpage_setext_name(
+    "= cmd(1)\n:doctype: manpage\n\nNAME\n----\n\ncmd - does things\n\nSYNOPSIS\n--------\n\nUsage."
+)]
+fn streamed_header_matches_ordinary(
+    #[case] body: &str,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> TestResult {
+    let _ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    Ok(())
+}
+
+/// Asciidoctor reads entries among an untitled document's first block metadata
+/// into the header; a title or Draft mode leaves them as body events.
+#[rstest::rstest]
+#[case::asciidoctor_untitled(CompatibilityMode::Asciidoctor, "", "1", 0)]
+#[case::asciidoctor_titled(CompatibilityMode::Asciidoctor, "= Title\n", "0", 1)]
+#[case::draft_untitled(CompatibilityMode::Draft, "", "0", 1)]
+fn streamed_first_block_entries_follow_the_header_policy(
+    #[case] mode: CompatibilityMode,
+    #[case] title: &str,
+    #[case] header_value: &str,
+    #[case] body_events: usize,
+) -> TestResult {
+    let source = format!("{title}:x: 0\n\n[quote]\n:x: 1\n____\nQ\n____{STREAMED_TAIL}");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let document = serde_json::to_value(parsed.document())?;
+    assert_eq!(
+        document
+            .pointer("/attributes/x")
+            .and_then(serde_json::Value::as_str),
+        Some(header_value)
+    );
+    let events = parsed
+        .document()
+        .blocks()
+        .filter(|block| matches!(block.kind(), BlockKind::DocumentAttribute(_)))
+        .count();
+    assert_eq!(events, body_events);
+    Ok(())
+}
+
+#[test]
+fn streamed_manpage_reads_its_name_section() -> TestResult {
+    let source = format!(
+        "= cmd(1)\n:doctype: manpage\n\n== NAME\n\ncmd - does things\n\n== SYNOPSIS\n\nUsage.{STREAMED_TAIL}"
+    );
+    for mode in [CompatibilityMode::Draft, CompatibilityMode::Asciidoctor] {
+        let parsed = assert_streamed_parity(&source, mode)?;
+        let document = serde_json::to_value(parsed.document())?;
+        for (name, value) in [
+            ("manname", "cmd"),
+            ("manpurpose", "does things"),
+            ("manname-title", "NAME"),
+        ] {
+            assert_eq!(
+                document
+                    .pointer(&format!("/attributes/{name}"))
+                    .and_then(serde_json::Value::as_str),
+                Some(value),
+                "{mode:?} {name}"
+            );
+        }
+    }
     Ok(())
 }

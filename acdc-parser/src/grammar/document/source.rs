@@ -689,10 +689,200 @@ impl<'a> SourceInput<'a> {
         Ok(offset.min(self.index.len()))
     }
 
+    /// Buffer the document header and everything its grammar looks ahead at.
     pub(super) fn prepare_header(&mut self, state: &mut ParserState<'a>) -> Result<&'a str, Error> {
-        self.prepare_header_from(0, state)
+        let end = self.document_header_end(state)?;
+        self.header_window(0, end, state)
     }
 
+    /// Find where the document header grammar stops looking.
+    ///
+    /// Before the title, Asciidoctor mode reads past empty lines between
+    /// attribute entries, comments and block metadata, and an untitled
+    /// document reads the entries among its first block's metadata. Draft mode
+    /// ends the header at the first empty line once it has started. After the
+    /// title, the first empty line ends the header, and a titled document also
+    /// buffers the section after it, where a manpage finds its NAME section.
+    fn document_header_end(&mut self, state: &mut ParserState<'a>) -> Result<usize, Error> {
+        let asciidoctor = state.options.compatibility_mode == crate::CompatibilityMode::Asciidoctor;
+        let mut offset = 0;
+        let mut started = false;
+        loop {
+            let Some(line) = self.line(offset, state)? else {
+                return Ok(offset);
+            };
+            let kind = Self::kind(line, state);
+            if let Some(end) = self.document_title_end(offset, line, kind, state)? {
+                offset = end;
+                break;
+            }
+            offset = self.header_line_end(offset, line, kind, state)?;
+            match kind {
+                SourceLine::Blank if started && !asciidoctor => return Ok(offset),
+                SourceLine::Attribute | SourceLine::Metadata => started = true,
+                SourceLine::Blank
+                | SourceLine::Comment
+                | SourceLine::Delimited { comment: true, .. } => {}
+                SourceLine::Heading
+                | SourceLine::Delimited { .. }
+                | SourceLine::List { .. }
+                | SourceLine::Macro
+                | SourceLine::Markdown
+                | SourceLine::Quoted
+                | SourceLine::Continuation
+                | SourceLine::Text => return Ok(offset),
+            }
+        }
+        while let Some(line) = self.line(offset, state)? {
+            let kind = Self::kind(line, state);
+            offset = self.header_line_end(offset, line, kind, state)?;
+            if matches!(kind, SourceLine::Blank) {
+                break;
+            }
+        }
+        self.name_section_end(offset, state)
+    }
+
+    /// The end of a document title that starts at `offset`, if `line` starts one.
+    fn document_title_end(
+        &mut self,
+        offset: usize,
+        line: &'a str,
+        kind: SourceLine<'a>,
+        state: &mut ParserState<'a>,
+    ) -> Result<Option<usize>, Error> {
+        let end = offset + line.len();
+        if document_parser::source_document_title(line, state).is_ok() {
+            return Ok(Some(end));
+        }
+        if matches!(kind, SourceLine::Text)
+            && crate::grammar::setext::is_title(line.trim_end_matches('\n'))
+            && let Some(next) = self.line(end, state)?
+            && document_parser::source_document_underline(next, state, line.trim().chars().count())
+                .is_ok()
+        {
+            return Ok(Some(end + next.len()));
+        }
+        Ok(None)
+    }
+
+    /// The end of one header line, including an attribute's wrapped lines or a
+    /// whole comment block.
+    fn header_line_end(
+        &mut self,
+        offset: usize,
+        line: &'a str,
+        kind: SourceLine<'a>,
+        state: &mut ParserState<'a>,
+    ) -> Result<usize, Error> {
+        match kind {
+            SourceLine::Attribute => self.attribute_end(offset, line, state),
+            SourceLine::Delimited {
+                delimiter,
+                table,
+                comment: true,
+                kind: _,
+            } => {
+                let mut end = offset + line.len();
+                while let Some(next) = self.line(end, state)? {
+                    end += next.len();
+                    if document_parser::source_block_close(next, state, delimiter, table).is_ok() {
+                        break;
+                    }
+                }
+                Ok(end)
+            }
+            SourceLine::Blank
+            | SourceLine::Metadata
+            | SourceLine::Comment
+            | SourceLine::Heading
+            | SourceLine::Delimited { .. }
+            | SourceLine::List { .. }
+            | SourceLine::Macro
+            | SourceLine::Markdown
+            | SourceLine::Quoted
+            | SourceLine::Continuation
+            | SourceLine::Text => Ok(offset + line.len()),
+        }
+    }
+
+    /// Extend a titled header through a following section title and its first
+    /// paragraph, where a manpage reads its NAME section. Lines are only
+    /// classified here; the grammar decides whether they form that section.
+    /// Nothing executes between the header and those lines, so reading them
+    /// early does not change how the reader evaluates them.
+    fn name_section_end(
+        &mut self,
+        mut offset: usize,
+        state: &mut ParserState<'a>,
+    ) -> Result<usize, Error> {
+        loop {
+            let Some(line) = self.line(offset, state)? else {
+                return Ok(offset);
+            };
+            let kind = Self::kind(line, state);
+            match kind {
+                SourceLine::Blank
+                | SourceLine::Metadata
+                | SourceLine::Comment
+                | SourceLine::Attribute
+                | SourceLine::Delimited { comment: true, .. } => {
+                    offset = self.header_line_end(offset, line, kind, state)?;
+                }
+                SourceLine::Heading => {
+                    offset += line.len();
+                    break;
+                }
+                SourceLine::Text => {
+                    let end = offset + line.len();
+                    if crate::grammar::setext::is_title(line.trim_end_matches('\n'))
+                        && let Some(next) = self.line(end, state)?
+                        && document_parser::source_setext_underline(
+                            next,
+                            state,
+                            line.trim().chars().count(),
+                        )
+                        .is_ok()
+                    {
+                        offset = end + next.len();
+                        break;
+                    }
+                    return Ok(offset);
+                }
+                SourceLine::Delimited { .. }
+                | SourceLine::List { .. }
+                | SourceLine::Macro
+                | SourceLine::Markdown
+                | SourceLine::Quoted
+                | SourceLine::Continuation => return Ok(offset),
+            }
+        }
+        let mut paragraph = false;
+        while let Some(line) = self.line(offset, state)? {
+            match Self::kind(line, state) {
+                SourceLine::Blank if paragraph => break,
+                // A block macro that opens the paragraph runs before the
+                // reader advances past it.
+                SourceLine::Macro if !paragraph => break,
+                SourceLine::Blank => {}
+                SourceLine::Attribute
+                | SourceLine::Metadata
+                | SourceLine::Comment
+                | SourceLine::Heading
+                | SourceLine::Delimited { .. }
+                | SourceLine::List { .. }
+                | SourceLine::Macro
+                | SourceLine::Markdown
+                | SourceLine::Quoted
+                | SourceLine::Continuation
+                | SourceLine::Text => paragraph = true,
+            }
+            offset += line.len();
+        }
+        Ok(offset)
+    }
+
+    /// Buffer a nested `AsciiDoc` cell header, which ends at its first empty line.
     pub(super) fn prepare_header_from(
         &mut self,
         start: usize,
@@ -703,24 +893,8 @@ impl<'a> SourceInput<'a> {
         let mut header_started = false;
         while let Some(line) = self.line(offset, state)? {
             let kind = Self::kind(line, state);
-            offset = if matches!(kind, SourceLine::Attribute) {
-                self.attribute_end(offset, line, state)?
-            } else {
-                offset + line.len()
-            };
-            if let SourceLine::Delimited {
-                delimiter,
-                table,
-                comment: true,
-                kind: _,
-            } = kind
-            {
-                while let Some(next) = self.line(offset, state)? {
-                    offset += next.len();
-                    if document_parser::source_block_close(next, state, delimiter, table).is_ok() {
-                        break;
-                    }
-                }
+            offset = self.header_line_end(offset, line, kind, state)?;
+            if matches!(kind, SourceLine::Delimited { comment: true, .. }) {
                 continue;
             }
             if !title
@@ -757,6 +931,15 @@ impl<'a> SourceInput<'a> {
                 break;
             }
         }
+        self.header_window(start, offset, state)
+    }
+
+    fn header_window(
+        &mut self,
+        start: usize,
+        offset: usize,
+        state: &mut ParserState<'a>,
+    ) -> Result<&'a str, Error> {
         let view = self
             .index
             .window(start..offset.min(self.available_end()), state.arena)
