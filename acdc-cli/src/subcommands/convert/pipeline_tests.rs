@@ -374,3 +374,15 @@ fn cli_backend_spellings_and_variant_errors_follow_the_registry() -> TestResult 
     }
     Ok(())
 }
+
+#[test]
+fn extension_flag_is_shown_once_a_package_is_built_in() -> TestResult {
+    use clap::CommandFactory as _;
+
+    let packages = built_in_catalog()?.names().len() + CONFIGURED_EXTENSIONS.len();
+    let help = TestArgs::command().render_long_help().to_string();
+    assert_eq!(help.contains("--extension"), packages > 0, "{help}");
+    let parsed = args(["--extension".into(), "wrap".into(), "doc.adoc".into()])?;
+    assert_eq!(parsed.extensions, ["wrap"]);
+    Ok(())
+}

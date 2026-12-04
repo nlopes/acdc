@@ -67,7 +67,13 @@ pub(crate) struct Args {
     files: Vec<PathBuf>,
 
     /// Enable a compiled extension for each document (repeatable)
-    #[arg(long = "extension", value_name = "NAME", action = ArgAction::Append)]
+    // Hidden until this build accepts an extension package name.
+    #[arg(
+        long = "extension",
+        value_name = "NAME",
+        action = ArgAction::Append,
+        hide = extension_flag_hidden()
+    )]
     extensions: Vec<String>,
 
     /// Backend output format
@@ -296,8 +302,36 @@ impl Args {
     }
 }
 
+/// An extension package compiled into this build: the name `--extension` takes and
+/// the function that loads its registrations.
+type BuiltInExtension = (&'static str, fn() -> MietteResult<Extensions>);
+
+/// Packages `run` registers in the extension catalog.
+const BUILT_IN_EXTENSIONS: &[BuiltInExtension] = &[
+    // One `#[cfg(feature = "...")]` entry per package.
+];
+
+/// `--extension` names handled outside the catalog, for packages configured per
+/// input from their own options.
+const CONFIGURED_EXTENSIONS: &[&str] = &[];
+
+/// Keep `--extension` out of `--help` until the build accepts a package name.
+const fn extension_flag_hidden() -> bool {
+    BUILT_IN_EXTENSIONS.is_empty() && CONFIGURED_EXTENSIONS.is_empty()
+}
+
+fn built_in_catalog() -> MietteResult<ExtensionCatalog> {
+    let mut catalog = ExtensionCatalog::default();
+    for (name, load) in BUILT_IN_EXTENSIONS {
+        catalog
+            .register(*name, load()?)
+            .map_err(|error| error::display(&error))?;
+    }
+    Ok(catalog)
+}
+
 pub(crate) fn run(args: &Args) -> MietteResult<()> {
-    run_with_extensions(args, &ExtensionCatalog::default())
+    run_with_extensions(args, &built_in_catalog()?)
 }
 
 fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResult<()> {

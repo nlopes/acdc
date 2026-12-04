@@ -26,10 +26,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `network` feature also enables remote images in terminal output.
 - Terminal output has clickable links in Rex, and in Ghostty and kitty when
   `TERM` is generic, such as `xterm-256color`.
-- `--extension NAME` activates a named extension package and can repeat.
-  Unavailable names fail before any input is read.
-- Text postprocessors run for each input, including documents that share a
-  pager.
 
 ### Changed
 
