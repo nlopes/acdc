@@ -671,22 +671,46 @@ impl<'a> SourceInput<'a> {
                 break;
             }
             first = false;
-            if (verbatim
-                && matches!(
+            let boundary = if verbatim {
+                matches!(
                     Self::kind(next, state),
                     SourceLine::Blank | SourceLine::Continuation
-                ))
-                || (!verbatim
-                    && (next == "\n"
-                        || document_parser::source_paragraph_boundary(
-                            next, state, next_start, parent,
-                        )
-                        .is_ok()))
-            {
+                )
+            } else {
+                let probe = self.body_line_probe(next_start, next, state)?;
+                document_parser::source_paragraph_boundary(probe, state, next_start, parent).is_ok()
+            };
+            if boundary {
                 break;
             }
         }
         Ok(offset.min(self.index.len()))
+    }
+
+    /// The text of `line` as an ordinary body sees it. A compound body or table
+    /// cell ends before its last line break, so a line that needs a following
+    /// line break, such as an attribute line, stays text there.
+    fn body_line_probe(
+        &mut self,
+        offset: usize,
+        line: &'a str,
+        state: &mut ParserState<'a>,
+    ) -> Result<&'a str, Error> {
+        if !line.ends_with('\n') {
+            return Ok(line);
+        }
+        let end = offset + line.len();
+        let content_end = match self.line(end, state)? {
+            Some(next) if closes_enclosing_compound(next, end, self.boundary(), state) => end - 1,
+            Some(_) => end,
+            None => self
+                .cells
+                .last()
+                .and_then(|cell| cell.content_end)
+                .filter(|content_end| (offset..end).contains(content_end))
+                .unwrap_or(end),
+        };
+        Ok(line.get(..content_end - offset).unwrap_or(line))
     }
 
     /// Buffer the document header and everything its grammar looks ahead at.

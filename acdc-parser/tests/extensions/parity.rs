@@ -407,3 +407,17 @@ fn streamed_replacement_symbols_keep_their_locations(
     let _ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
     Ok(())
 }
+
+#[rstest::rstest]
+#[case::styled_open("[quote]\n--\nEnd of quote.\n[pass]\n--\n\nAfter.")]
+#[case::example("====\nText.\n[pass]\n====")]
+#[case::anchor("****\nText.\n[[id]]\n****")]
+#[case::cell("[cols=\"1a\"]\n|===\n|Text.\n[pass]\n|===")]
+#[case::cell_before_next("[cols=\"2*1a\"]\n|===\n|Text.\n[pass]\n|Next\n|===")]
+fn streamed_last_body_line_keeps_attribute_text(
+    #[case] body: &str,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> TestResult {
+    let _ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    Ok(())
+}
