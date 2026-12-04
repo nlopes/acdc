@@ -3816,12 +3816,12 @@ peg::parser! {
         //
         // This uses negative lookahead and emits a warning if it detects whitespace. It
         // does not consume the input.
-        rule warn_anchor_id_with_whitespace() -> ()
+        rule warn_anchor_id_with_whitespace(offset: usize) -> ()
         = &(
             id:$([^'\'' | ',' | ']' | '.' | '#']+)
             {?
                 if id.chars().any(char::is_whitespace) {
-                    let location = state.create_location(span_start, span_end);
+                    let location = state.create_location(span_start + offset, span_end + offset);
                     state.add_generic_warning_at(
                         format!("anchor id '{id}' contains whitespace which is not allowed, treating as literal text"),
                         location,
@@ -3840,10 +3840,10 @@ peg::parser! {
             //
             // Whitespace is excluded per AsciiDoc documentation at
             // https://docs.asciidoctor.org/asciidoc/latest/attributes/id/#valid-id-characters
-            double_open_square_bracket() warn_anchor_id_with_whitespace()? id:$([^'\'' | ',' | ']' | '[' | ' ' | '\t' | '\n' | '\r']+) comma() reftext:block_anchor_reftext(offset) {
+            double_open_square_bracket() warn_anchor_id_with_whitespace(offset)? id:$([^'\'' | ',' | ']' | '[' | ' ' | '\t' | '\n' | '\r']+) comma() reftext:block_anchor_reftext(offset) {
                 (id, Some(reftext))
             } /
-            double_open_square_bracket() warn_anchor_id_with_whitespace()? id:$([^'\'' | ',' | ']' | '[' | ' ' | '\t' | '\n' | '\r']+) double_close_square_bracket() {
+            double_open_square_bracket() warn_anchor_id_with_whitespace(offset)? id:$([^'\'' | ',' | ']' | '[' | ' ' | '\t' | '\n' | '\r']+) double_close_square_bracket() {
                 (id, None)
             } /
             // Single-bracket [#id] shorthand - exclude '.', '%' as they start role/option
@@ -3857,7 +3857,7 @@ peg::parser! {
             //
             // Whitespace is excluded per AsciiDoc documentation at
             // https://docs.asciidoctor.org/asciidoc/latest/attributes/id/#valid-id-characters
-            open_square_bracket() "#" warn_anchor_id_with_whitespace()? id:$([^'\'' | ',' | ']' | '.' | '%' | ' ' | '\t' | '\n' | '\r']+) close_square_bracket() {
+            open_square_bracket() "#" warn_anchor_id_with_whitespace(offset)? id:$([^'\'' | ',' | ']' | '.' | '%' | ' ' | '\t' | '\n' | '\r']+) close_square_bracket() {
                 (id, None)
             }
         )
@@ -3899,7 +3899,7 @@ peg::parser! {
         rule inline_anchor(offset: usize) -> InlineNode<'input>
         = double_open_square_bracket()
         // Whitespace is excluded - IDs must not contain spaces
-        warn_anchor_id_with_whitespace()?
+        warn_anchor_id_with_whitespace(offset)?
         id:$([^'\'' | ',' | ']' | '[' | ' ' | '\t' | '\n' | '\r']+)
         reftext:(
             comma() start:position!() reftext:$([^']']+) {
