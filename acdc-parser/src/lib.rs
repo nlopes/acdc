@@ -675,11 +675,14 @@ fn parse_ordered_source(
         owner,
         warnings_handle,
         move |owner, source_files, conditionals| {
+            // Ordinary parsing preprocesses the whole source before the
+            // grammar runs, so the reader's diagnostics come first.
+            let reader_warnings: Rc<RefCell<WarningCollection>> = Rc::default();
             let reader = preprocessor::SourceReader::from_normalized(
                 &owner.source,
                 file_path.as_deref(),
                 options,
-                Rc::clone(&warnings_for_state),
+                Rc::clone(&reader_warnings),
                 &owner.arena,
             )?;
             let mut state = grammar::ParserState::new(
@@ -704,6 +707,8 @@ fn parse_ordered_source(
                 *source_files = parsed::SourceFiles::new(file_path, &state.source_ranges);
                 finish_parsed_document(document, &mut state, owner.preprocessed_source())
             });
+            let reader_warnings = std::mem::take(&mut *reader_warnings.borrow_mut());
+            state.warnings.borrow_mut().prepend(reader_warnings);
             state.emit_warnings();
             result
         },

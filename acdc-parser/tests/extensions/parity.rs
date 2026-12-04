@@ -35,9 +35,20 @@ fn assert_streamed_parity(
     source: &str,
     mode: CompatibilityMode,
 ) -> Result<ParseResult, Box<dyn std::error::Error>> {
-    let options = Options::builder().with_compatibility_mode(mode).build()?;
-    let ordinary = acdc_parser::parse(source, &options)?;
-    let streamed = streaming_registry()?.parse(source, &options)?.finish()?;
+    assert_streamed_parity_with(
+        source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )
+}
+
+/// [`assert_streamed_parity`] with caller-selected options.
+fn assert_streamed_parity_with(
+    source: &str,
+    options: &Options<'_>,
+) -> Result<ParseResult, Box<dyn std::error::Error>> {
+    let mode = options.compatibility_mode;
+    let ordinary = acdc_parser::parse(source, options)?;
+    let streamed = streaming_registry()?.parse(source, options)?.finish()?;
     pretty_assertions::assert_eq!(
         serde_json::to_value(streamed.document())?,
         serde_json::to_value(ordinary.document())?,
@@ -419,5 +430,22 @@ fn streamed_last_body_line_keeps_attribute_text(
     #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
 ) -> TestResult {
     let _ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::body_entry(
+    "= Title\n\n:compat-mode: x\n\ninclude::https://example.invalid/blocked.adoc[]\n"
+)]
+#[case::cell_entry(
+    "= Title\n\n[cols=\"a\"]\n|===\n|:compat-mode: x\n\nCell.\n|===\n\ninclude::https://example.invalid/blocked.adoc[]\n"
+)]
+fn streamed_reader_warnings_precede_grammar_warnings(#[case] source: &str) -> TestResult {
+    let options = Options::builder()
+        .with_compatibility_mode(CompatibilityMode::Draft)
+        .with_safe_mode(acdc_parser::SafeMode::Unsafe)
+        .build()?;
+    let ordinary = assert_streamed_parity_with(source, &options)?;
+    assert_eq!(ordinary.warnings().len(), 2, "{:?}", ordinary.warnings());
     Ok(())
 }
