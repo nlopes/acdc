@@ -1,4 +1,5 @@
-//! Shared syntax highlighting resources and bounded source handling.
+//! Shared syntax highlighting resources, bounded source handling, and console
+//! session line classification.
 
 use std::sync::OnceLock;
 
@@ -57,10 +58,132 @@ pub fn skip_highlighting(source: &str, diagnostics: Option<&mut Diagnostics<'_>>
     true
 }
 
+/// Prompts that start a command line in a console session.
+const SESSION_PROMPTS: [&str; 2] = ["$ ", "# "];
+
+/// Whether `language` is a console session, where only prompt lines are shell
+/// commands and every other line is program output.
+#[must_use]
+pub fn is_session_language(language: &str) -> bool {
+    matches!(language, "console" | "terminal")
+}
+
+/// A run of consecutive lines of one kind in a console session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SessionBlock<'a> {
+    /// Prompt lines and their backslash continuations.
+    Commands(Vec<CommandLine<'a>>),
+    /// Program output: the source text of the lines, with their separators.
+    Output(&'a str),
+}
+
+/// A console session line that belongs to a shell command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CommandLine<'a> {
+    /// `$ ` or `# `, or empty on a continuation line.
+    pub prompt: &'a str,
+    /// The line after the prompt.
+    pub command: &'a str,
+}
+
+/// Split a console session into runs of command lines and program output.
+///
+/// A line starting with `$ ` or `# ` is a command, and so is each line that
+/// follows a command line ending with a backslash. Every other line is output.
+/// Lines are separated by LF; joining the blocks with LF, and each command
+/// line's prompt with its command, gives back `code`.
+#[must_use]
+pub fn session_blocks(code: &str) -> Vec<SessionBlock<'_>> {
+    let mut blocks = Vec::new();
+    let mut continues = false;
+    let mut line_start = 0;
+    let mut output_start = 0;
+    for line in code.split('\n') {
+        let line_end = line_start + line.len();
+        // A continuation line is command text, even when it starts like a prompt.
+        let prompt = SESSION_PROMPTS
+            .into_iter()
+            .find(|prompt| line.starts_with(prompt))
+            .filter(|_| !continues);
+        let is_command = continues || prompt.is_some();
+        continues = is_command && line.ends_with('\\');
+        if is_command {
+            let (prompt, command) = line.split_at(prompt.map_or(0, str::len));
+            let line = CommandLine { prompt, command };
+            if let Some(SessionBlock::Commands(lines)) = blocks.last_mut() {
+                lines.push(line);
+            } else {
+                blocks.push(SessionBlock::Commands(vec![line]));
+            }
+        } else if let Some(SessionBlock::Output(text)) = blocks.last_mut() {
+            *text = code.get(output_start..line_end).unwrap_or(*text);
+        } else {
+            output_start = line_start;
+            blocks.push(SessionBlock::Output(line));
+        }
+        line_start = line_end + 1;
+    }
+    blocks
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::WarningSource;
+
+    fn command<'a>(prompt: &'a str, command: &'a str) -> CommandLine<'a> {
+        CommandLine { prompt, command }
+    }
+
+    #[test]
+    fn session_blocks_split_commands_from_output() {
+        assert_eq!(
+            session_blocks("$ echo a \\\n  b\nplain output\nmore\n# id\n$ ls\n"),
+            [
+                SessionBlock::Commands(vec![command("$ ", "echo a \\"), command("", "  b")]),
+                SessionBlock::Output("plain output\nmore"),
+                SessionBlock::Commands(vec![command("# ", "id"), command("$ ", "ls")]),
+                SessionBlock::Output(""),
+            ]
+        );
+    }
+
+    #[test]
+    fn session_continuation_lines_have_no_prompt() {
+        assert_eq!(
+            session_blocks("$ echo \\\n$ x\n$\n#comment"),
+            [
+                SessionBlock::Commands(vec![command("$ ", "echo \\"), command("", "$ x")]),
+                SessionBlock::Output("$\n#comment"),
+            ]
+        );
+    }
+
+    #[test]
+    fn session_blocks_rebuild_the_source() {
+        for code in [
+            "",
+            "\n",
+            "$ ",
+            "$ a \\\n",
+            "out\n\n$ a\n\nout\n",
+            "α\n# β \\\nγ",
+        ] {
+            let rebuilt = session_blocks(code)
+                .iter()
+                .map(|block| match block {
+                    SessionBlock::Commands(lines) => lines
+                        .iter()
+                        .map(|line| format!("{}{}", line.prompt, line.command))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    SessionBlock::Output(text) => (*text).to_owned(),
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            assert_eq!(rebuilt, code);
+        }
+    }
 
     #[test]
     fn line_limit_counts_bytes_and_preserves_physical_line_boundaries() {

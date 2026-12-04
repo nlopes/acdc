@@ -1,0 +1,24 @@
+= Console session highlighting
+:source-highlighter: giallo
+
+.Prompts, continuations and output
+[source,console]
+----
+$ cargo build --release \
+    --locked
+   Compiling acdc v0.1.0 (<path> & "more")
+    Finished `release` profile [optimized] target(s)
+# apt install foo <1>
+Reading package lists... Done <2>
+----
+<1> A root prompt.
+<2> Program output.
+
+.Terminal alias with line numbers and highlighted lines
+[source,terminal,linenums,highlight=2..3]
+----
+$ echo "hi" | tr a-z A-Z
+HI
+$ id -u
+0
+----
