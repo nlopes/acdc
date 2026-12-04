@@ -247,6 +247,10 @@ output gives each token a light and a dark class, `syntax-l-*` and
 media query, and with `:linkcss:`, `acdc-highlight.css` holds both. Highlighted
 lines (`highlight=`) follow the color scheme in both outputs.
 
+Class output code blocks always have the `syntax-code` class, with one theme or
+a pair, so a page can style them through one selector. The generated CSS for a
+pair doesn't use that class itself.
+
 Only the code blocks switch. The built-in stylesheet stays light, so a reader
 who prefers dark sees dark code blocks on a light page. The pair suits a
 stylesheet or host page with its own dark mode. `:dark-mode:` pins the page

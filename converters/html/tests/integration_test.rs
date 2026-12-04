@@ -2922,6 +2922,27 @@ puts "Version: {version}"
             Ok(())
         }
 
+        /// Pages can style class-mode code blocks through `syntax-code`,
+        /// whether one theme or a pair is set.
+        #[rstest::rstest]
+        fn class_code_blocks_carry_syntax_code_for_one_theme_or_a_pair(
+            #[values("github-light", PAIR)] style: &str,
+            #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+        ) -> Result<(), Error> {
+            let (html, warnings) = convert(style, "class", &[], variant)?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            let classes = pre_attributes(&html)?
+                .split_once("class=\"")
+                .and_then(|(_, rest)| rest.split_once('"'))
+                .map(|(classes, _)| classes)
+                .ok_or("missing code block classes")?;
+            assert!(
+                classes.split(' ').any(|class| class == "syntax-code"),
+                "{classes}"
+            );
+            Ok(())
+        }
+
         #[rstest::rstest]
         fn highlighted_lines_have_a_background_in_both_schemes(
             #[values("inline", "class")] mode: &str,
