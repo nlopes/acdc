@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a file show the alternative text.
 - Links are clickable in Rex, and in Ghostty and kitty when `TERM` is
   generic, such as `xterm-256color`.
+- `highlight-style` chooses the code theme, as in HTML. A light and dark pair,
+  such as `github-light,github-dark`, uses the side for the terminal's background.
+
+### Changed
+
+- Code uses `github-light` or `github-dark` by default, as in HTML, instead of
+  the Solarized themes. `$` and `#` prompts take the theme's command color.
 
 ### Fixed
 

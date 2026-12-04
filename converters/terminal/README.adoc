@@ -108,6 +108,13 @@ fn main() {
 
 The highlighted code will display with appropriate colors for your terminal. If a language isn't recognized or no language is specified, the code block renders as plain text.
 
+Code uses `github-dark` on a dark terminal and `github-light` on a light one.
+acdc reads the background from `COLORFGBG`, and assumes dark without it. Set
+`highlight-style` to choose another giallo theme, such as `solarized-dark`.
+A light and dark pair, such as `github-light,github-dark`, uses the side for
+the terminal's background. `dark-mode` doesn't change it: that attribute
+describes HTML pages, and the terminal's own background decides what reads well.
+
 Source blocks honor `linenums`, `start`, and `highlight`. Callout comment guards
 are removed and the visible callout marker is emphasized. Source substitutions,
 Unicode text, and long lines are preserved. PHP `%mixed` highlighting falls back

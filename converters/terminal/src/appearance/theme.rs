@@ -30,13 +30,13 @@ impl Theme {
         Self::Dark
     }
 
-    /// Get the appropriate syntax highlighting theme name (giallo theme)
+    /// The color scheme that picks syntax highlighting themes.
     #[cfg(feature = "highlighting")]
     #[must_use]
-    pub(crate) const fn highlight_theme(self) -> &'static str {
+    pub(crate) const fn color_scheme(self) -> acdc_converters_core::ColorScheme {
         match self {
-            Self::Dark => "solarized-dark",
-            Self::Light => "solarized-light",
+            Self::Dark => acdc_converters_core::ColorScheme::Dark,
+            Self::Light => acdc_converters_core::ColorScheme::Light,
         }
     }
 }
@@ -166,13 +166,6 @@ mod tests {
         // Just test that detection runs without panicking
         // Actual value depends on COLORFGBG environment variable
         let _theme = Theme::detect();
-    }
-
-    #[cfg(feature = "highlighting")]
-    #[test]
-    fn test_highlight_theme_names() {
-        assert_eq!(Theme::Dark.highlight_theme(), "solarized-dark");
-        assert_eq!(Theme::Light.highlight_theme(), "solarized-light");
     }
 
     #[test]

@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `:highlight-css: class`, highlighted lines (`highlight=`) use the
   `syntax-hl` class. The generated CSS sets their background, not an inline
   style. Regenerate the CSS with the HTML.
+- Source blocks in terminal previews use `highlight-style`, and default to
+  `github-light` or `github-dark`, like the page's code.
 
 ### Fixed
 
