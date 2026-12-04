@@ -937,7 +937,9 @@ fn strip_line_wrapper(line: &str) -> &str {
 /// For a pair, giallo's light (`syntax-l-*`) and dark (`syntax-d-*`) rules
 /// each sit in their `prefers-color-scheme` media query. Scoping both sides
 /// keeps light-only colors and font styles out of dark mode, since giallo
-/// gives a token no dark class where it uses the dark theme's defaults.
+/// gives a token no dark class where it uses the dark theme's defaults. The
+/// dark side applies on screens only and print uses the light side, as the
+/// page's own dark colors do.
 ///
 /// When the code block sets the contrast, callout markers get colors that
 /// suit each theme's background.
@@ -978,11 +980,23 @@ pub(crate) fn highlight_css(
         ThemeVariant::Single(theme) => (theme, theme),
     };
     let mut css = String::new();
-    for (scheme, prefix, theme_css, theme) in [
-        ("light", LIGHT_CLASS_PREFIX, light_css, light_theme),
-        ("dark", DARK_CLASS_PREFIX, dark_css, dark_theme),
+    for (media, scheme, prefix, theme_css, theme) in [
+        (
+            "print, (prefers-color-scheme: light)",
+            "light",
+            LIGHT_CLASS_PREFIX,
+            light_css,
+            light_theme,
+        ),
+        (
+            "screen and (prefers-color-scheme: dark)",
+            "dark",
+            DARK_CLASS_PREFIX,
+            dark_css,
+            dark_theme,
+        ),
     ] {
-        let _ = writeln!(css, "@media (prefers-color-scheme: {scheme}) {{");
+        let _ = writeln!(css, "@media {media} {{");
         css.push_str(&widen_code_rule(
             &theme_css,
             prefix,
@@ -993,6 +1007,22 @@ pub(crate) fn highlight_css(
         css.push_str("}\n");
     }
     Ok(css)
+}
+
+/// Print rule for inline pairs. Their `light-dark()` colors follow the code
+/// block's `color-scheme`, which the block sets inline to `light dark`, so
+/// printed code would otherwise follow a dark preference.
+#[cfg(feature = "highlighting")]
+const INLINE_PAIR_PRINT_CSS: &str =
+    "@media print {\n  pre.highlight {\n    color-scheme: light !important;\n  }\n}\n";
+
+/// The head CSS inline output needs: a pair's print rule, or nothing.
+#[cfg(feature = "highlighting")]
+pub(crate) fn inline_head_css(themes: &Themes) -> Option<&'static str> {
+    match themes {
+        ThemeVariant::Dual { .. } => Some(INLINE_PAIR_PRINT_CSS),
+        ThemeVariant::Single(_) => None,
+    }
 }
 
 /// Give highlighted lines a background when the theme doesn't define one.

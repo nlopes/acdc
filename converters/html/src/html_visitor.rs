@@ -418,9 +418,16 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
     #[cfg(feature = "highlighting")]
     fn maybe_emit_syntax_css(&mut self) -> Result<(), Error> {
         let attributes = DocumentAttributesRef::from(self.converter.document_attributes());
-        if !attributes.contains("source-highlighter")
-            || crate::highlight_mode(attributes) != crate::syntax::HighlightMode::Class
-        {
+        if !attributes.contains("source-highlighter") {
+            return Ok(());
+        }
+        if crate::highlight_mode(attributes) != crate::syntax::HighlightMode::Class {
+            // Inline colors live in the body; a pair still needs its print
+            // rule. The body reports any theme warnings.
+            let themes = crate::resolve_highlight_settings(attributes, None).themes;
+            if let Some(css) = crate::syntax::inline_head_css(&themes) {
+                writeln!(self.writer, "<style>\n{css}</style>")?;
+            }
             return Ok(());
         }
         let crate::HighlightSettings {

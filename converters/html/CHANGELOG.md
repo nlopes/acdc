@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `html5s-auto-mode.css` for the semantic backend.
 - With `auto` or a theme pair, callout markers in code match the code block.
   So does the highlighted-line fallback for themes without one.
+- Printed pages keep light code and terminal previews, whatever the reader
+  prefers.
 
 ### Changed
 
