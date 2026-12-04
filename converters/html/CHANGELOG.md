@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sectanchors` adds an empty `<a class="anchor">` self-link to each section
   heading, as in Asciidoctor. `sectanchors=after` puts it after the title.
   `html5s` always puts it first, with `aria-hidden`.
+- `highlight-style` takes a light and a dark theme, such as
+  `github-light,github-dark`. Code blocks then follow the reader's color
+  scheme, including highlighted lines. Asciidoctor has no equivalent.
+- Inline styles switch with CSS `light-dark()`. Class CSS, also in
+  `acdc-highlight.css`, uses `prefers-color-scheme`. `:dark-mode:` uses only
+  the dark theme.
 
 ### Fixed
 

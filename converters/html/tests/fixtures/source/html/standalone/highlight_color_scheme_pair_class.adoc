@@ -1,0 +1,10 @@
+= Class stylesheet for a color scheme pair
+:!stylesheet:
+:source-highlighter: giallo
+:highlight-style: github-light,github-dark
+:highlight-css: class
+
+[source,rust,highlight=1]
+----
+fn main() {}
+----

@@ -1,0 +1,26 @@
+= Highlighting with a color scheme pair
+:source-highlighter: giallo
+:highlight-style: github-light,github-dark
+:icons: font
+
+[source,rust]
+----
+/// Greets the reader.
+fn main() {
+    let greeting = "hello";
+    println!("{greeting}, {}", 42);
+}
+----
+
+[source,rust,linenums,highlight=2]
+----
+fn first() {}
+fn second() {} // <1>
+fn third() {}
+----
+<1> The highlighted line.
+
+[source]
+----
+No language, so no token colors.
+----

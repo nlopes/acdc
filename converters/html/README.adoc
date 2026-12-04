@@ -193,6 +193,7 @@ background colors. This works in both standalone and embedded HTML.
 | Attribute | Effect
 | `source-highlighter: giallo` | Enable highlighting.
 | `highlight-style: <theme>` | Choose a giallo theme, such as `github-light`, `github-dark`, or `solarized-dark`.
+| `highlight-style: <light>,<dark>` | Follow the reader's color scheme with a light and a dark theme (acdc extension). See <<light-and-dark-themes>>.
 | `highlight-css: class` | Use a generated stylesheet for token colors.
 | `dark-mode` | Use `github-dark` as the default theme; otherwise the default is `github-light`.
 |===
@@ -223,6 +224,53 @@ Embedded HTML needs its containing page to load that stylesheet. Class names
 include theme color IDs such as `syntax-10` and formatting classes such as
 `syntax-b`. Generate HTML and CSS together when changing the theme or giallo
 version, because the color IDs can change.
+
+[[light-and-dark-themes]]
+==== Light and dark themes
+
+Give `highlight-style` a light theme and a dark theme, separated by a comma,
+and code blocks follow the reader's color scheme:
+
+[source,asciidoc]
+....
+:source-highlighter: giallo
+:highlight-style: github-light,github-dark
+....
+
+This is an acdc extension. Asciidoctor's highlighters take one style.
+
+Inline output colors each token with CSS `light-dark()` and sets
+`color-scheme: light dark` on the code block, so it needs no stylesheet. Class
+output gives each token a light and a dark class, `syntax-l-*` and
+`syntax-d-*`. The generated CSS puts each theme in its `prefers-color-scheme`
+media query, and with `:linkcss:`, `acdc-highlight.css` holds both. Highlighted
+lines (`highlight=`) follow the color scheme in both outputs.
+
+Only the code blocks switch. The built-in stylesheet stays light, so a reader
+who prefers dark sees dark code blocks on a light page. The pair suits a
+stylesheet or host page with its own dark mode. `:dark-mode:` pins the page
+dark, so a pair uses only its dark theme.
+
+If your page sets `color-scheme` itself, for example from a theme switch, let
+inline code blocks inherit it:
+
+[source,css]
+....
+pre.highlight { color-scheme: inherit !important; }
+....
+
+Class output follows the reader's system preference only.
+
+* Inline `light-dark()` needs Chrome or Edge 123, Firefox 120, or Safari 17.5.
+  Older browsers show the code without token colors. Class output works in any
+  browser that supports `prefers-color-scheme`.
+* CSS can't switch font styles with the color scheme, so inline output uses the
+  light theme's bold, italic and underline in both schemes, as giallo does.
+  Pairs from one family, such as `catppuccin-latte,catppuccin-mocha`, share font
+  styles. Class output uses each theme's own font styles.
+* A pair of one theme renders that theme alone. An empty side uses
+  `github-light` or `github-dark`. An unknown theme warns and uses that side's
+  default. Entries after the second warn and are ignored.
 
 ==== Source formatting and callouts
 

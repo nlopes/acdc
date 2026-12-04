@@ -2780,6 +2780,274 @@ puts "Version: {version}"
         );
         Ok(())
     }
+
+    /// `highlight-style: <light>,<dark>` follows the reader's color scheme.
+    mod color_scheme_pairs {
+        use super::*;
+
+        const PAIR: &str = "github-light,github-dark";
+        const DECORATED_BLOCK: &str = ":source-highlighter: giallo\n\n[source,rust,linenums,highlight=2]\n----\nfn first() {}\nlet text = \"two\"; // note\n----\n";
+
+        fn convert(
+            style: &str,
+            mode: &str,
+            extra: &[(&str, AttributeValue<'_>)],
+            variant: HtmlVariant,
+        ) -> Result<(String, Vec<acdc_converters_core::Warning>), Error> {
+            let mut attributes = vec![
+                ("highlight-style", AttributeValue::String(style.into())),
+                ("highlight-css", AttributeValue::String(mode.into())),
+            ];
+            attributes.extend(extra.iter().cloned());
+            convert_string_with_warnings(DECORATED_BLOCK, &attributes, variant)
+        }
+
+        fn pre_attributes(html: &str) -> Result<&str, Error> {
+            html.split_once("<pre ")
+                .and_then(|(_, rest)| rest.split_once('>'))
+                .map(|(attributes, _)| attributes)
+                .ok_or_else(|| "missing code block".into())
+        }
+
+        /// Split class CSS into its light and dark media blocks.
+        fn scheme_blocks(css: &str) -> Result<(&str, &str), Error> {
+            let (before, dark) = css
+                .split_once("@media (prefers-color-scheme: dark) {")
+                .ok_or("missing dark media block")?;
+            let (_, light) = before
+                .split_once("@media (prefers-color-scheme: light) {")
+                .ok_or("missing light media block")?;
+            Ok((light, dark))
+        }
+
+        #[rstest::rstest]
+        fn inline_pairs_switch_colors_with_the_color_scheme(
+            #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+        ) -> Result<(), Error> {
+            let (html, warnings) = convert(PAIR, "inline", &[], variant)?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            let pre = pre_attributes(&html)?;
+            assert!(pre.contains("color-scheme: light dark;"), "{pre}");
+            assert!(
+                pre.contains("color: light-dark(#24292E, #E1E4E8);"),
+                "{pre}"
+            );
+            assert!(
+                pre.contains("background-color: light-dark(#FFFFFF, #24292E);"),
+                "{pre}"
+            );
+            assert!(
+                html.contains("style=\"color: light-dark(#D73A49, #F97583);\""),
+                "{html}"
+            );
+            assert!(
+                html.contains(
+                    "<span class=\"hll\" style=\"display:block;background-color:light-dark(#F6F8FA, #2B3036)\">"
+                ),
+                "{html}"
+            );
+            // The page itself keeps its light stylesheet and needs no extra CSS.
+            assert!(!html.contains("<meta name=\"color-scheme\""), "{html}");
+            assert!(!html.contains("prefers-color-scheme"), "{html}");
+            Ok(())
+        }
+
+        #[rstest::rstest]
+        fn class_pairs_scope_each_theme_to_its_color_scheme(
+            #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+        ) -> Result<(), Error> {
+            let (html, warnings) = convert(PAIR, "class", &[], variant)?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            let pre = pre_attributes(&html)?;
+            assert!(pre.contains("syntax-l-code syntax-d-code"), "{pre}");
+            assert!(!pre.contains("style="), "{pre}");
+            assert!(
+                html.contains(
+                    "<span class=\"hll syntax-l-hl syntax-d-hl\" style=\"display:block\">"
+                ),
+                "{html}"
+            );
+            assert!(!html.contains("background-color:#F6F8FA"), "{html}");
+            let (light, dark) = scheme_blocks(&html)?;
+            for (block, scheme, own, other, foreground) in [
+                (light, "light", "syntax-l-", "syntax-d-", "#24292E"),
+                (dark, "dark", "syntax-d-", "syntax-l-", "#E1E4E8"),
+            ] {
+                assert!(block.contains(&format!(".{own}code")), "{block}");
+                assert!(block.contains(&format!(".{own}hl {{")), "{block}");
+                assert!(
+                    block.contains(&format!(".listingblock > .content > pre.{own}code")),
+                    "{block}"
+                );
+                assert!(block.contains(&format!("color: {foreground};")), "{block}");
+                assert!(
+                    block.contains(&format!("color-scheme: {scheme};")),
+                    "{block}"
+                );
+                let block = block.split("</style>").next().unwrap_or(block);
+                assert!(!block.contains(other), "{block}");
+            }
+            Ok(())
+        }
+
+        #[rstest::rstest]
+        fn highlighted_lines_have_a_background_in_both_schemes(
+            #[values("inline", "class")] mode: &str,
+        ) -> Result<(), Error> {
+            // Neither theme sets a highlighted-line color.
+            let (html, warnings) =
+                convert("light-plus,dark-plus", mode, &[], HtmlVariant::Standard)?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            if mode == "inline" {
+                assert!(
+                    html.contains(
+                        "background-color:light-dark(rgba(255,255,204,1.000), #FFFFFF1A)"
+                    ),
+                    "{html}"
+                );
+            } else {
+                let (light, dark) = scheme_blocks(&html)?;
+                assert!(
+                    light.contains(
+                        ".syntax-l-hl {\n  background-color: rgba(255,255,204,1.000);\n}"
+                    ),
+                    "{light}"
+                );
+                assert!(
+                    dark.contains(".syntax-d-hl {\n  background-color: #FFFFFF1A;\n}"),
+                    "{dark}"
+                );
+            }
+            Ok(())
+        }
+
+        #[test]
+        fn linked_stylesheet_carries_both_color_schemes() -> Result<(), Error> {
+            for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
+                let attributes = [
+                    ("highlight-css", AttributeValue::String("class".into())),
+                    ("highlight-style", AttributeValue::String(PAIR.into())),
+                ];
+                let canonical = convert_string_with_variant(SOURCE_BLOCK, &attributes, variant)?;
+                let temp = tempfile::tempdir()?;
+                let path = temp.path().join("document.html");
+                let parser_options = ParserOptions::builder()
+                    .with_attributes(attributes)
+                    .with_attribute("linkcss", true)
+                    .build()?;
+                let parsed = parse(SOURCE_BLOCK, &parser_options)?;
+                let doc = parsed.document();
+                let converter = Converter::new_with_variant(
+                    ConverterOptions::default(),
+                    ParserOptions::builder().with_attributes(
+                        acdc_parser::DocumentAttributes::from(doc.attributes()).into_inputs(),
+                    ),
+                    variant,
+                )?;
+                let mut linked = Vec::new();
+                let mut warnings = Vec::new();
+                let source = WarningSource::new("html");
+                let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+                converter.write_to(doc, &mut linked, None, Some(&path), &mut diagnostics)?;
+                let linked = String::from_utf8(linked)?;
+                assert!(linked.contains("href=\"./acdc-highlight.css\""), "{linked}");
+                assert!(!linked.contains("prefers-color-scheme"), "{linked}");
+                let written = read_to_string(temp.path().join("acdc-highlight.css"))?;
+                let (light, dark) = scheme_blocks(&written)?;
+                assert!(light.contains(".syntax-l-code"), "{written}");
+                assert!(dark.contains(".syntax-d-code"), "{written}");
+                assert!(
+                    canonical.contains(&written),
+                    "linked CSS differs from embedded CSS"
+                );
+                assert!(warnings.is_empty(), "{warnings:?}");
+            }
+            Ok(())
+        }
+
+        #[rstest::rstest]
+        #[case::dark_mode_pins_the_dark_theme(PAIR, "github-dark", true)]
+        #[case::same_theme_twice("github-dark,github-dark", "github-dark", false)]
+        #[case::case_insensitive_same_theme("github-dark,GitHub-Dark", "github-dark", false)]
+        fn pairs_that_cannot_switch_render_one_theme(
+            #[case] pair: &str,
+            #[case] single: &str,
+            #[case] dark_mode: bool,
+            #[values("inline", "class")] mode: &str,
+            #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+        ) -> Result<(), Error> {
+            let extra = [("dark-mode", AttributeValue::Bool(true))];
+            let extra: &[_] = if dark_mode { &extra } else { &[] };
+            let (actual, warnings) = convert(pair, mode, extra, variant)?;
+            let (expected, _) = convert(single, mode, extra, variant)?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            assert_eq!(actual, expected);
+            Ok(())
+        }
+
+        #[rstest::rstest]
+        #[case::spaces(" github-light , github-dark ")]
+        #[case::empty_sides_use_defaults(",")]
+        #[case::empty_light_side(",github-dark")]
+        #[case::empty_dark_side("github-light,")]
+        fn pairs_trim_names_and_default_empty_sides(
+            #[case] pair: &str,
+            #[values("inline", "class")] mode: &str,
+        ) -> Result<(), Error> {
+            let (actual, warnings) = convert(pair, mode, &[], HtmlVariant::Standard)?;
+            let (expected, _) = convert(PAIR, mode, &[], HtmlVariant::Standard)?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            assert_eq!(actual, expected);
+            Ok(())
+        }
+
+        #[rstest::rstest]
+        fn unknown_pair_themes_warn_and_use_that_sides_default(
+            #[values("inline", "class")] mode: &str,
+            #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+        ) -> Result<(), Error> {
+            let (actual, warnings) = convert("missing-light,missing-dark", mode, &[], variant)?;
+            let (expected, _) = convert(PAIR, mode, &[], variant)?;
+            assert_eq!(actual, expected);
+            assert_eq!(warnings.len(), 2, "{warnings:?}");
+            for (warning, (unknown, fallback)) in warnings.iter().zip([
+                ("missing-light", "github-light"),
+                ("missing-dark", "github-dark"),
+            ]) {
+                assert_eq!(warning.source.converter, "html");
+                assert!(warning.message.contains(unknown), "{warning:?}");
+                assert!(warning.message.contains(fallback), "{warning:?}");
+                assert!(warning.advice().is_some(), "{warning:?}");
+            }
+            Ok(())
+        }
+
+        #[rstest::rstest]
+        fn extra_pair_entries_warn_and_are_ignored(
+            #[values("inline", "class")] mode: &str,
+        ) -> Result<(), Error> {
+            let (actual, warnings) = convert(
+                "github-light,github-dark,solarized-dark",
+                mode,
+                &[],
+                HtmlVariant::Standard,
+            )?;
+            let (expected, _) = convert(PAIR, mode, &[], HtmlVariant::Standard)?;
+            assert_eq!(actual, expected);
+            let marker = if mode == "inline" {
+                "light-dark("
+            } else {
+                "syntax-d-code"
+            };
+            assert!(actual.contains(marker), "{actual}");
+            assert_eq!(warnings.len(), 1, "{warnings:?}");
+            let warning = warnings.first().ok_or("missing extra-entry warning")?;
+            assert!(warning.message.contains("solarized-dark"), "{warning:?}");
+            assert!(!warning.message.contains("github-dark"), "{warning:?}");
+            assert!(warning.advice().is_some(), "{warning:?}");
+            Ok(())
+        }
+    }
 }
 
 mod stylesheet_modes {

@@ -76,7 +76,7 @@ after_write() (post-conversion, file on disk)
 | `default_stylesheet_name(is_dark)` | Returns the filename for the current variant/dark-mode combination (e.g. `asciidoctor-light-mode.css`) |
 | `handle_copycss(doc, html_path)` | Post-conversion: writes built-in CSS to disk (or copies custom CSS) when `:linkcss:` + `:copycss:` |
 | `handle_copy_syntax_css(doc, html_path)` | Post-conversion: writes `acdc-highlight.css` when `:linkcss:` + class-based highlighting |
-| `resolve_highlight_settings(document_attributes, diagnostics)` | Resolves the giallo theme and inline/class mode from `:highlight-style:` and `:highlight-css:` |
+| `resolve_highlight_settings(document_attributes, diagnostics)` | Resolves the giallo theme or light/dark pair and inline/class mode from `:highlight-style:` and `:highlight-css:` |
 | `document_attributes_defaults()` | Sets default values for `copycss`, `stylesdir`, `stylesheet`, `webfonts` |
 
 ## Attribute flow
@@ -96,12 +96,19 @@ Key attributes and their defaults:
 | `webfonts` | `""` (empty) | Empty = default Google Fonts. Non-empty = custom families. `false` = disabled |
 | `dark-mode` | not set | When present, use dark variant of built-in CSS + color-scheme meta |
 | `highlight-css` | not set | `class` = CSS class mode. Anything else = inline styles (default) |
-| `highlight-style` | auto | Giallo theme name. Falls back to light/dark default based on `:dark-mode:` |
+| `highlight-style` | auto | Giallo theme name, or `<light>,<dark>` pair. Falls back to light/dark default based on `:dark-mode:` |
 
 Set `source-highlighter` to `giallo` to enable highlighting. Body rendering,
 head styles and CSS file writes use the same theme and mode resolver.
 The default theme is `github-light`, or `github-dark` with `dark-mode`.
 Unknown themes emit a structured warning and use that default.
+
+A `<light>,<dark>` pair highlights with giallo's dual themes. Inline output
+uses `light-dark()` with `color-scheme: light dark` on the `<pre>`. Class
+output uses giallo's `syntax-l-*`/`syntax-d-*` classes, and the generated CSS
+scopes each theme to its `prefers-color-scheme` media query, since giallo
+gives no dark class where a token uses the dark theme's defaults. `dark-mode`
+collapses a pair to its dark theme. Single themes render as before.
 
 Class mode generates `acdc-highlight.css`. Standalone output embeds the CSS
 or links and writes it when `linkcss` is set. Embedded output needs the

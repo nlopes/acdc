@@ -8,6 +8,10 @@
 //!
 //! Set `:highlight-css: class` to use CSS classes. Inline styles are the default.
 //!
+//! `:highlight-style: <light>,<dark>` highlights with both themes. Inline
+//! styles switch colors with CSS `light-dark()`; class CSS scopes each theme
+//! to its `prefers-color-scheme` media query.
+//!
 //! # Callout Handling
 //!
 //! Code blocks may contain callout references (e.g., `<1>`, `<2>`) that need
@@ -23,6 +27,8 @@ use acdc_converters_core::{
 };
 #[cfg(feature = "highlighting")]
 use acdc_parser::ast::{AttributesRef, InlineKind, InlineRef};
+#[cfg(feature = "highlighting")]
+use giallo::{CompiledTheme, Style, ThemeVariant};
 #[cfg(feature = "highlighting")]
 use std::{
     fmt::Write as _,
@@ -41,6 +47,31 @@ pub(crate) const DEFAULT_THEME_DARK: &str = "github-dark";
 
 #[cfg(feature = "highlighting")]
 const SYNTAX_CLASS_PREFIX: &str = "syntax-";
+/// Class prefixes giallo gives the light and dark themes of a pair.
+#[cfg(feature = "highlighting")]
+const LIGHT_CLASS_PREFIX: &str = "syntax-l-";
+#[cfg(feature = "highlighting")]
+const DARK_CLASS_PREFIX: &str = "syntax-d-";
+
+/// Highlighted-line background for themes that don't define one.
+#[cfg(feature = "highlighting")]
+const HIGHLIGHTED_LINE_FALLBACK: &str = "rgba(255,255,204,1.000)";
+/// Highlighted-line background for the dark theme of a pair that doesn't define one.
+#[cfg(feature = "highlighting")]
+const HIGHLIGHTED_LINE_FALLBACK_DARK: &str = "#FFFFFF1A";
+
+/// The giallo theme, or light and dark theme pair, that colors source blocks.
+#[cfg(feature = "highlighting")]
+pub(crate) type Themes = ThemeVariant<String>;
+
+/// Borrow resolved theme names for giallo's highlight options.
+#[cfg(feature = "highlighting")]
+pub(crate) fn theme_refs(themes: &Themes) -> ThemeVariant<&str> {
+    match themes {
+        ThemeVariant::Single(theme) => ThemeVariant::Single(theme),
+        ThemeVariant::Dual { light, dark } => ThemeVariant::Dual { light, dark },
+    }
+}
 
 /// How syntax-highlighted spans are styled in the HTML output.
 #[cfg(feature = "highlighting")]
@@ -58,7 +89,7 @@ pub(crate) enum HighlightMode {
 #[derive(Clone, Copy)]
 pub(crate) struct HighlightOptions<'a> {
     pub(crate) language: &'a str,
-    pub(crate) theme_name: &'a str,
+    pub(crate) themes: ThemeVariant<&'a str>,
     pub(crate) mode: HighlightMode,
     pub(crate) font_icons: bool,
     pub(crate) text_context: Option<&'a [InlineRef<'a>]>,
@@ -76,9 +107,66 @@ fn warn_once(diagnostics: Option<&mut Diagnostics<'_>>, message: String, advice:
     }
 }
 
+/// Resolve `highlight-style` to one theme or a light and dark pair.
+///
+/// `<light>,<dark>` follows the reader's color scheme. An empty side uses
+/// that side's default. `dark-mode` pins the page dark, so a pair uses only
+/// its dark theme, and a pair of one theme is that theme alone.
+#[cfg(feature = "highlighting")]
+pub(crate) fn resolve_themes(
+    requested: Option<&str>,
+    dark_mode: bool,
+    diagnostics: Option<&mut Diagnostics<'_>>,
+) -> Themes {
+    let fallback = if dark_mode {
+        DEFAULT_THEME_DARK
+    } else {
+        DEFAULT_THEME_LIGHT
+    };
+    let Some((light, dark)) = requested.and_then(|value| value.split_once(',')) else {
+        let requested = requested.unwrap_or(fallback);
+        return ThemeVariant::Single(resolve_theme_name(requested, fallback, diagnostics));
+    };
+    let mut diagnostics = diagnostics;
+    let dark = match dark.split_once(',') {
+        Some((dark, ignored)) => {
+            warn_once(
+                diagnostics.as_deref_mut(),
+                format!(
+                    "highlight-style takes a light and a dark theme; ignoring '{}'",
+                    ignored.trim()
+                ),
+                "Set highlight-style to one theme, or to a light and a dark theme separated by a comma, such as github-light,github-dark.",
+            );
+            dark
+        }
+        None => dark,
+    };
+    let light = name_or_default(light, DEFAULT_THEME_LIGHT);
+    let dark = name_or_default(dark, DEFAULT_THEME_DARK);
+    if dark_mode {
+        return ThemeVariant::Single(resolve_theme_name(dark, DEFAULT_THEME_DARK, diagnostics));
+    }
+    let light = resolve_theme_name(light, DEFAULT_THEME_LIGHT, diagnostics.as_deref_mut());
+    let dark = resolve_theme_name(dark, DEFAULT_THEME_DARK, diagnostics);
+    if light.eq_ignore_ascii_case(&dark) {
+        ThemeVariant::Single(light)
+    } else {
+        ThemeVariant::Dual { light, dark }
+    }
+}
+
+#[cfg(feature = "highlighting")]
+fn name_or_default<'a>(name: &'a str, default: &'a str) -> &'a str {
+    match name.trim() {
+        "" => default,
+        name => name,
+    }
+}
+
 /// Use the page default when the requested giallo theme is unknown.
 #[cfg(feature = "highlighting")]
-pub(crate) fn resolve_theme_name(
+fn resolve_theme_name(
     requested: &str,
     fallback: &str,
     diagnostics: Option<&mut Diagnostics<'_>>,
@@ -101,41 +189,63 @@ fn registry_error(error: &giallo::Error) -> Error {
     Error::Io(IoError::other(error.to_string()))
 }
 
+/// The compiled themes behind resolved theme names, or `None` when giallo
+/// can't load them.
+#[cfg(feature = "highlighting")]
+fn compiled_themes(themes: ThemeVariant<&str>) -> Option<ThemeVariant<&'static CompiledTheme>> {
+    let options = giallo::HighlightOptions::new("plain", themes);
+    highlighting::registry()
+        .ok()
+        .and_then(|registry| registry.highlight("", &options).ok())
+        .map(|highlighted| highlighted.theme)
+}
+
 /// Apply the theme's base colors to the enclosing code block.
 /// Token styles are relative to these colors in both output modes.
+///
+/// A pair's inline colors use `light-dark()`, which follows the block's
+/// `color-scheme`: the reader's preference unless the page overrides it.
 #[cfg(feature = "highlighting")]
 pub(crate) fn write_pre_open<W: Write + ?Sized>(
     writer: &mut W,
-    theme_name: &str,
+    themes: ThemeVariant<&str>,
     mode: HighlightMode,
     nowrap_class: &str,
 ) -> Result<(), Error> {
-    let options = giallo::HighlightOptions::new("plain", giallo::ThemeVariant::Single(theme_name));
-    let highlighted = highlighting::registry()
-        .ok()
-        .and_then(|registry| registry.highlight("", &options).ok());
-    let theme_class = if mode == HighlightMode::Class && highlighted.is_some() {
-        " syntax-code"
-    } else {
-        ""
+    let compiled = compiled_themes(themes);
+    let theme_class = match (mode, compiled) {
+        (HighlightMode::Class, Some(ThemeVariant::Single(_))) => " syntax-code",
+        (HighlightMode::Class, Some(ThemeVariant::Dual { .. })) => " syntax-l-code syntax-d-code",
+        (HighlightMode::Class, None) | (HighlightMode::Inline, _) => "",
     };
     write!(
         writer,
         "<pre class=\"highlight{nowrap_class}{theme_class}\""
     )?;
-    if mode == HighlightMode::Inline
-        && let Some(highlighted) = highlighted
-    {
-        let style = match highlighted.theme {
-            giallo::ThemeVariant::Single(theme) => theme.default_style,
-            giallo::ThemeVariant::Dual { light, .. } => light.default_style,
-        };
-        write!(
-            writer,
-            " style=\"color: {};background-color: {};\"",
-            style.foreground.as_hex(),
-            style.background.as_hex()
-        )?;
+    if mode == HighlightMode::Inline {
+        match compiled {
+            Some(ThemeVariant::Single(theme)) => {
+                let style = theme.default_style;
+                write!(
+                    writer,
+                    " style=\"color: {};background-color: {};\"",
+                    style.foreground.as_hex(),
+                    style.background.as_hex()
+                )?;
+            }
+            Some(ThemeVariant::Dual { light, dark }) => {
+                let (light, dark) = (light.default_style, dark.default_style);
+                write!(
+                    writer,
+                    " style=\"color-scheme: light dark;color: light-dark({}, {});background-color: light-dark({}, {});\"",
+                    light.foreground.as_hex(),
+                    dark.foreground.as_hex(),
+                    light.background.as_hex(),
+                    dark.background.as_hex()
+                )?;
+            }
+            None => {}
+        }
     }
     write!(writer, ">")?;
     Ok(())
@@ -156,7 +266,7 @@ pub(crate) fn highlight_code<W: Write + ?Sized>(
 ) -> Result<(), Error> {
     let HighlightOptions {
         language,
-        theme_name,
+        themes,
         mode,
         font_icons,
         text_context,
@@ -176,7 +286,7 @@ pub(crate) fn highlight_code<W: Write + ?Sized>(
             &code,
             &callouts,
             language,
-            theme_name,
+            themes,
             mode,
             diagnostics,
         );
@@ -188,7 +298,7 @@ pub(crate) fn highlight_code<W: Write + ?Sized>(
         &code,
         &callouts,
         language,
-        theme_name,
+        themes,
         mode,
         diagnostics,
     )?;
@@ -212,7 +322,7 @@ pub(crate) fn highlight_code<W: Write + ?Sized>(
         return Ok(());
     }
     let highlighted = close_spans_at_line_boundaries(&linked);
-    let decorated = decorate_source_lines(&highlighted, &code, &options, theme_name);
+    let decorated = decorate_source_lines(&highlighted, &code, &options, themes, mode);
     writer.write_all(decorated.as_bytes())?;
     Ok(())
 }
@@ -279,13 +389,14 @@ fn decorate_source_lines(
     html: &str,
     source: &str,
     options: &SourceLineOptions,
-    theme_name: &str,
+    themes: ThemeVariant<&str>,
+    mode: HighlightMode,
 ) -> String {
     if options.is_empty() {
         return html.to_owned();
     }
 
-    let highlight_colour = source_highlight_colour(theme_name);
+    let line_attributes = highlighted_line_attributes(themes, mode);
     let mut decorated = String::with_capacity(html.len() + options.highlighted_lines.len() * 96);
     for (index, line) in html.split_inclusive('\n').enumerate() {
         if options
@@ -293,10 +404,7 @@ fn decorate_source_lines(
             .binary_search(&(index + 1))
             .is_ok()
         {
-            let _ = write!(
-                decorated,
-                "<span class=\"hll\" style=\"display:block;background-color:{highlight_colour}\">{line}</span>"
-            );
+            let _ = write!(decorated, "<span {line_attributes}>{line}</span>");
         } else {
             decorated.push_str(line);
         }
@@ -318,20 +426,39 @@ fn decorate_source_lines(
     )
 }
 
+/// Attributes of the block wrapping each `highlight=` line.
+///
+/// A single theme keeps its inline background in both modes. A pair's
+/// background follows the color scheme: `light-dark()` inline, or giallo's
+/// `hl` classes, which the class CSS scopes to each scheme.
 #[cfg(feature = "highlighting")]
-fn source_highlight_colour(theme_name: &str) -> String {
-    let options = giallo::HighlightOptions::new("plain", giallo::ThemeVariant::Single(theme_name));
-    let color = highlighting::registry()
-        .ok()
-        .and_then(|registry| registry.highlight("", &options).ok())
-        .and_then(|highlighted| match highlighted.theme {
-            giallo::ThemeVariant::Single(theme) => theme.highlight_background_color,
-            giallo::ThemeVariant::Dual { light, .. } => light.highlight_background_color,
-        });
-    color.map_or_else(
-        || "rgba(255,255,204,1.000)".to_owned(),
-        |color| color.as_hex(),
-    )
+fn highlighted_line_attributes(themes: ThemeVariant<&str>, mode: HighlightMode) -> String {
+    match (compiled_themes(themes), mode) {
+        (Some(ThemeVariant::Dual { .. }), HighlightMode::Class) => format!(
+            "class=\"hll {LIGHT_CLASS_PREFIX}hl {DARK_CLASS_PREFIX}hl\" style=\"display:block\""
+        ),
+        (Some(ThemeVariant::Dual { light, dark }), HighlightMode::Inline) => format!(
+            "class=\"hll\" style=\"display:block;background-color:light-dark({}, {})\"",
+            highlighted_line_background(light, HIGHLIGHTED_LINE_FALLBACK),
+            highlighted_line_background(dark, HIGHLIGHTED_LINE_FALLBACK_DARK)
+        ),
+        (Some(ThemeVariant::Single(theme)), HighlightMode::Class | HighlightMode::Inline) => {
+            format!(
+                "class=\"hll\" style=\"display:block;background-color:{}\"",
+                highlighted_line_background(theme, HIGHLIGHTED_LINE_FALLBACK)
+            )
+        }
+        (None, HighlightMode::Class | HighlightMode::Inline) => format!(
+            "class=\"hll\" style=\"display:block;background-color:{HIGHLIGHTED_LINE_FALLBACK}\""
+        ),
+    }
+}
+
+#[cfg(feature = "highlighting")]
+fn highlighted_line_background(theme: &CompiledTheme, fallback: &str) -> String {
+    theme
+        .highlight_background_color
+        .map_or_else(|| fallback.to_owned(), |color| color.as_hex())
 }
 
 /// Highlight prepared source text without changing acdc's fragment positions.
@@ -341,7 +468,7 @@ fn highlight_source<W: Write + ?Sized>(
     code: &str,
     callouts: &[(usize, usize)],
     language: &str,
-    theme_name: &str,
+    themes: ThemeVariant<&str>,
     mode: HighlightMode,
     diagnostics: Option<&mut Diagnostics<'_>>,
 ) -> Result<(), Error> {
@@ -351,9 +478,9 @@ fn highlight_source<W: Write + ?Sized>(
         return Ok(());
     }
     if highlighting::is_session_language(language) {
-        return highlight_session(writer, code, callouts, theme_name, mode, diagnostics);
+        return highlight_session(writer, code, callouts, themes, mode, diagnostics);
     }
-    highlight_tokens(writer, code, language, theme_name, mode, diagnostics)
+    highlight_tokens(writer, code, language, themes, mode, diagnostics)
 }
 
 #[cfg(feature = "highlighting")]
@@ -361,12 +488,11 @@ fn highlight_tokens<W: Write + ?Sized>(
     writer: &mut W,
     code: &str,
     language: &str,
-    theme_name: &str,
+    themes: ThemeVariant<&str>,
     mode: HighlightMode,
     diagnostics: Option<&mut Diagnostics<'_>>,
 ) -> Result<(), Error> {
-    let options = giallo::HighlightOptions::new(language, giallo::ThemeVariant::Single(theme_name))
-        .fallback_to_plain(true);
+    let options = giallo::HighlightOptions::new(language, themes).fallback_to_plain(true);
     let result = highlighting::registry()
         .map_err(registry_error)
         .and_then(|registry| {
@@ -399,7 +525,7 @@ fn highlight_session<W: Write + ?Sized>(
     writer: &mut W,
     code: &str,
     callouts: &[(usize, usize)],
-    theme_name: &str,
+    themes: ThemeVariant<&str>,
     mode: HighlightMode,
     diagnostics: Option<&mut Diagnostics<'_>>,
 ) -> Result<(), Error> {
@@ -423,7 +549,7 @@ fn highlight_session<W: Write + ?Sized>(
                     &mut highlighted,
                     &commands,
                     "bash",
-                    theme_name,
+                    themes,
                     mode,
                     diagnostics.as_deref_mut(),
                 )?;
@@ -458,11 +584,6 @@ fn render_inline<W: Write + ?Sized>(
     writer: &mut W,
     highlighted: &giallo::HighlightedCode<'_>,
 ) -> Result<(), Error> {
-    let default_style = match &highlighted.theme {
-        giallo::ThemeVariant::Single(theme) => &theme.default_style,
-        giallo::ThemeVariant::Dual { light, .. } => &light.default_style,
-    };
-
     for (line_idx, line_tokens) in highlighted.tokens.iter().enumerate() {
         if line_idx > 0 {
             writer.write_all(b"\n")?;
@@ -470,20 +591,11 @@ fn render_inline<W: Write + ?Sized>(
 
         for token in line_tokens {
             let escaped = html_escape(&token.text);
-            let style = match &token.style {
-                giallo::ThemeVariant::Single(s) => *s,
-                giallo::ThemeVariant::Dual { light, .. } => *light,
-            };
-
-            if style == *default_style {
+            let css = token_inline_css(&token.style, &highlighted.theme);
+            if css.is_empty() {
                 write!(writer, "<span>{escaped}</span>")?;
             } else {
-                let css = build_inline_css(&style, default_style);
-                if css.is_empty() {
-                    write!(writer, "<span>{escaped}</span>")?;
-                } else {
-                    write!(writer, "<span style=\"{css}\">{escaped}</span>")?;
-                }
+                write!(writer, "<span style=\"{css}\">{escaped}</span>")?;
             }
         }
     }
@@ -491,9 +603,29 @@ fn render_inline<W: Write + ?Sized>(
     Ok(())
 }
 
+/// Inline CSS for one token: what differs from the theme defaults.
+#[cfg(feature = "highlighting")]
+fn token_inline_css(style: &ThemeVariant<Style>, theme: &ThemeVariant<&CompiledTheme>) -> String {
+    match (style, theme) {
+        (
+            ThemeVariant::Dual { light, dark },
+            ThemeVariant::Dual {
+                light: lt,
+                dark: dt,
+            },
+        ) => build_dual_inline_css((light, &lt.default_style), (dark, &dt.default_style)),
+        // giallo pairs token styles with the requested themes; a mismatch
+        // can't happen, but would keep the light side.
+        (
+            ThemeVariant::Single(style) | ThemeVariant::Dual { light: style, .. },
+            ThemeVariant::Single(theme) | ThemeVariant::Dual { light: theme, .. },
+        ) => build_inline_css(style, &theme.default_style),
+    }
+}
+
 /// Build a CSS style string from differences between a token style and the default.
 #[cfg(feature = "highlighting")]
-fn build_inline_css(style: &giallo::Style, default: &giallo::Style) -> String {
+fn build_inline_css(style: &Style, default: &Style) -> String {
     let mut css = String::with_capacity(40);
 
     if style.foreground != default.foreground {
@@ -502,6 +634,61 @@ fn build_inline_css(style: &giallo::Style, default: &giallo::Style) -> String {
     if style.background != default.background {
         let _ = write!(css, "background-color: {};", style.background.as_hex());
     }
+    push_font_style_css(&mut css, style, default);
+    css
+}
+
+/// Build `light-dark()` CSS for a token highlighted with a theme pair.
+///
+/// Each side is `(token style, theme default)`. A background that matches
+/// its theme default stays transparent so highlighted lines show through.
+/// CSS can't switch font styles with the color scheme, so, as giallo does,
+/// the light theme's font style applies to both.
+#[cfg(feature = "highlighting")]
+fn build_dual_inline_css(light: (&Style, &Style), dark: (&Style, &Style)) -> String {
+    let ((light, light_default), (dark, dark_default)) = (light, dark);
+    let mut css = String::with_capacity(80);
+
+    if light.foreground != light_default.foreground || dark.foreground != dark_default.foreground {
+        let _ = write!(
+            css,
+            "color: {};",
+            light_dark(&light.foreground.as_hex(), &dark.foreground.as_hex())
+        );
+    }
+    if light.background != light_default.background || dark.background != dark_default.background {
+        let background = |style: &Style, default: &Style| {
+            if style.background == default.background {
+                "transparent".to_owned()
+            } else {
+                style.background.as_hex()
+            }
+        };
+        let _ = write!(
+            css,
+            "background-color: {};",
+            light_dark(
+                &background(light, light_default),
+                &background(dark, dark_default)
+            )
+        );
+    }
+    push_font_style_css(&mut css, light, light_default);
+    css
+}
+
+/// A CSS `light-dark()` value, or the color itself when both sides agree.
+#[cfg(feature = "highlighting")]
+fn light_dark(light: &str, dark: &str) -> String {
+    if light == dark {
+        light.to_owned()
+    } else {
+        format!("light-dark({light}, {dark})")
+    }
+}
+
+#[cfg(feature = "highlighting")]
+fn push_font_style_css(css: &mut String, style: &Style, default: &Style) {
     if style.font_style != default.font_style {
         if style.font_style.contains(giallo::FontStyle::BOLD) {
             css.push_str("font-weight: bold;");
@@ -519,8 +706,6 @@ fn build_inline_css(style: &giallo::Style, default: &giallo::Style) -> String {
             css.push_str("text-decoration: line-through;");
         }
     }
-
-    css
 }
 
 /// Render giallo's class-based token spans inside acdc's code block.
@@ -586,19 +771,75 @@ fn strip_line_wrapper(line: &str) -> &str {
 ///
 /// Returns the CSS rules that map `.syntax-*` classes to the colors of
 /// the given theme. Embed this in a `<style>` block in the `<head>`.
+///
+/// For a pair, giallo's light (`syntax-l-*`) and dark (`syntax-d-*`) rules
+/// each sit in their `prefers-color-scheme` media query. Scoping both sides
+/// keeps light-only colors and font styles out of dark mode, since giallo
+/// gives a token no dark class where it uses the dark theme's defaults.
 #[cfg(feature = "highlighting")]
-pub(crate) fn highlight_css(theme_name: &str) -> Result<String, Error> {
+pub(crate) fn highlight_css(themes: ThemeVariant<&str>) -> Result<String, Error> {
     let registry = highlighting::registry().map_err(registry_error)?;
-    let css = registry
-        .generate_css(theme_name, SYNTAX_CLASS_PREFIX)
-        .map_err(|e| Error::Io(IoError::other(e.to_string())))?;
-    // Match or exceed the built-in listing background selectors so the theme
-    // wins when its stylesheet is embedded or linked after the main stylesheet.
-    Ok(css.replacen(
-        ".syntax-code {",
-        ".syntax-code,\npre.highlight.syntax-code,\n.listingblock > .content > pre.syntax-code {",
+    let generation_error = |error: giallo::Error| Error::Io(IoError::other(error.to_string()));
+    let (light, dark) = match themes {
+        ThemeVariant::Single(theme_name) => {
+            let css = registry
+                .generate_css(theme_name, SYNTAX_CLASS_PREFIX)
+                .map_err(generation_error)?;
+            return Ok(widen_code_rule(&css, SYNTAX_CLASS_PREFIX, ""));
+        }
+        ThemeVariant::Dual { light, dark } => (light, dark),
+    };
+    let (light_css, dark_css) = registry
+        .generate_dual_css(light, dark, SYNTAX_CLASS_PREFIX)
+        .map_err(generation_error)?;
+    let compiled = registry
+        .highlight("", &giallo::HighlightOptions::new("plain", themes))
+        .map_err(generation_error)?;
+    let (light_theme, dark_theme) = match compiled.theme {
+        ThemeVariant::Dual { light, dark } => (light, dark),
+        ThemeVariant::Single(theme) => (theme, theme),
+    };
+    let mut css = String::new();
+    for (scheme, prefix, theme_css, theme, fallback) in [
+        (
+            "light",
+            LIGHT_CLASS_PREFIX,
+            light_css,
+            light_theme,
+            HIGHLIGHTED_LINE_FALLBACK,
+        ),
+        (
+            "dark",
+            DARK_CLASS_PREFIX,
+            dark_css,
+            dark_theme,
+            HIGHLIGHTED_LINE_FALLBACK_DARK,
+        ),
+    ] {
+        let _ = writeln!(css, "@media (prefers-color-scheme: {scheme}) {{");
+        css.push_str(&widen_code_rule(
+            &theme_css,
+            prefix,
+            &format!("\n  color-scheme: {scheme};"),
+        ));
+        if theme.highlight_background_color.is_none() {
+            let _ = writeln!(css, ".{prefix}hl {{\n  background-color: {fallback};\n}}");
+        }
+        css.push_str("}\n");
+    }
+    Ok(css)
+}
+
+/// Match or exceed the built-in listing background selectors so the theme
+/// wins when its stylesheet is embedded or linked after the main stylesheet.
+#[cfg(feature = "highlighting")]
+fn widen_code_rule(css: &str, prefix: &str, declarations: &str) -> String {
+    let code = format!("{prefix}code");
+    css.replacen(
+        &format!(".{code} {{"),
+        &format!(".{code},\npre.highlight.{code},\n.listingblock > .content > pre.{code} {{{declarations}"),
         1,
-    ))
+    )
 }
 
 /// HTML-escape special characters.
@@ -747,7 +988,7 @@ mod tests {
             None,
             HighlightOptions {
                 language: "plain",
-                theme_name: DEFAULT_THEME_LIGHT,
+                themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
                 mode,
                 font_icons: true,
                 text_context: None,
@@ -793,7 +1034,7 @@ mod tests {
                 None,
                 HighlightOptions {
                     language: "rust",
-                    theme_name: "missing-theme",
+                    themes: ThemeVariant::Single("missing-theme"),
                     mode,
                     font_icons: true,
                     text_context: None,
@@ -932,7 +1173,7 @@ mod tests {
             None,
             HighlightOptions {
                 language: "rust",
-                theme_name: DEFAULT_THEME_LIGHT,
+                themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
                 mode: HighlightMode::Inline,
                 font_icons: true,
                 text_context: None,
@@ -971,7 +1212,7 @@ mod tests {
             None,
             HighlightOptions {
                 language: "rust",
-                theme_name: DEFAULT_THEME_LIGHT,
+                themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
                 mode: HighlightMode::Inline,
                 font_icons: true,
                 text_context: None,
@@ -1002,7 +1243,7 @@ mod tests {
             None,
             HighlightOptions {
                 language: "unknown_lang_xyz",
-                theme_name: DEFAULT_THEME_LIGHT,
+                themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
                 mode: HighlightMode::Inline,
                 font_icons: true,
                 text_context: None,
@@ -1035,7 +1276,7 @@ mod tests {
             None,
             HighlightOptions {
                 language: "rust",
-                theme_name: DEFAULT_THEME_LIGHT,
+                themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
                 mode: HighlightMode::Class,
                 font_icons: true,
                 text_context: None,
@@ -1073,7 +1314,7 @@ mod tests {
             None,
             HighlightOptions {
                 language: "rust",
-                theme_name: DEFAULT_THEME_LIGHT,
+                themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
                 mode: HighlightMode::Class,
                 font_icons: true,
                 text_context: None,
@@ -1096,7 +1337,7 @@ mod tests {
 
     #[test]
     fn test_highlight_css_generates_stylesheet() -> Result<(), Error> {
-        let css = highlight_css(DEFAULT_THEME_LIGHT)?;
+        let css = highlight_css(ThemeVariant::Single(DEFAULT_THEME_LIGHT))?;
         assert!(
             css.contains(".syntax-"),
             "CSS should contain .syntax- prefixed rules, got: {css}"
@@ -1107,14 +1348,14 @@ mod tests {
 
     #[test]
     fn test_highlight_css_custom_theme() -> Result<(), Error> {
-        let css = highlight_css("catppuccin-frappe")?;
+        let css = highlight_css(ThemeVariant::Single("catppuccin-frappe"))?;
         assert!(css.contains(".syntax-"));
         Ok(())
     }
 
     #[test]
     fn test_highlight_css_unknown_theme_errors() {
-        let result = highlight_css("nonexistent-theme");
+        let result = highlight_css(ThemeVariant::Single("nonexistent-theme"));
         assert!(result.is_err());
     }
 
@@ -1128,7 +1369,7 @@ mod tests {
             None,
             HighlightOptions {
                 language,
-                theme_name: DEFAULT_THEME_LIGHT,
+                themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
                 mode,
                 font_icons: true,
                 text_context: None,
@@ -1263,7 +1504,7 @@ mod tests {
             None,
             HighlightOptions {
                 language: "console",
-                theme_name: DEFAULT_THEME_LIGHT,
+                themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
                 mode,
                 font_icons: true,
                 text_context: None,
@@ -1309,7 +1550,8 @@ mod tests {
             &close_spans_at_line_boundaries(&highlight_block(source, "console", mode)?),
             source,
             &options,
-            DEFAULT_THEME_LIGHT,
+            ThemeVariant::Single(DEFAULT_THEME_LIGHT),
+            mode,
         );
 
         assert!(
@@ -1341,12 +1583,49 @@ mod tests {
             "<span>one</span>\n<span>two</span>\n<span>three</span>",
             "one\ntwo\nthree",
             &options,
-            DEFAULT_THEME_LIGHT,
+            ThemeVariant::Single(DEFAULT_THEME_LIGHT),
+            HighlightMode::Inline,
         );
 
         assert!(html.contains("<pre class=\"lineno\">10\n11\n12</pre>"));
         assert!(html.contains("class=\"hll\""));
         assert!(html.contains("><span>two</span>\n</span>"));
+    }
+
+    #[test]
+    fn pair_backgrounds_stay_transparent_where_a_theme_uses_its_default()
+    -> Result<(), giallo::Error> {
+        let style = |foreground: &str, background: &str, font_style: giallo::FontStyle| {
+            Ok::<_, giallo::Error>(Style {
+                foreground: giallo::Color::from_hex(foreground)?,
+                background: giallo::Color::from_hex(background)?,
+                font_style,
+            })
+        };
+        let plain = giallo::FontStyle::default();
+        let light_default = style("#000000", "#FFFFFF", plain)?;
+        let dark_default = style("#FFFFFF", "#000000", plain)?;
+        let light = style("#111111", "#FFFFFF", giallo::FontStyle::ITALIC)?;
+        let dark = style("#EEEEEE", "#330000", plain)?;
+
+        assert_eq!(
+            build_dual_inline_css((&light, &light_default), (&dark, &dark_default)),
+            "color: light-dark(#111111, #EEEEEE);background-color: light-dark(transparent, #330000);font-style: italic;"
+        );
+        assert_eq!(
+            build_dual_inline_css(
+                (&light_default, &light_default),
+                (&dark_default, &dark_default)
+            ),
+            ""
+        );
+        let shared = style("#6A737D", "#FFFFFF", plain)?;
+        let shared_dark = style("#6A737D", "#000000", plain)?;
+        assert_eq!(
+            build_dual_inline_css((&shared, &light_default), (&shared_dark, &dark_default)),
+            "color: #6A737D;"
+        );
+        Ok(())
     }
 
     #[test]
