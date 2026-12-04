@@ -248,6 +248,15 @@ output gives each token a light and a dark class, `syntax-l-*` and
 media query, and with `:linkcss:`, `acdc-highlight.css` holds both. Highlighted
 lines (`highlight=`) follow the color scheme in both outputs.
 
+The dark theme applies on screens only, so printed code uses the light theme
+whatever the reader prefers. For inline output, standalone pages add this rule
+to their `<head>`; embedded output needs the host page to add it:
+
+[source,css]
+....
+@media print { pre.highlight { color-scheme: light !important; } }
+....
+
 Class output code blocks always have the `syntax-code` class, with one theme or
 a pair, so a page can style them through one selector. The generated CSS for a
 pair doesn't use that class itself.
@@ -431,7 +440,7 @@ still means always dark, and without the attribute the page is light.
 * The built-in stylesheet is the light stylesheet, followed by the dark
   stylesheet's colors in a `@media screen and (prefers-color-scheme: dark)`
   block. Only colors change, so the layout is the same in both schemes. Print
-  output stays light.
+  output stays light, code and terminal previews included.
 * The page gets `<meta name="color-scheme" content="light dark">`, so the
   browser's scroll bars and form controls follow too.
 * With `:source-highlighter: giallo` and no `highlight-style`, code uses the

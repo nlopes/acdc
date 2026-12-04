@@ -2818,6 +2818,12 @@ puts "Version: {version}"
         use super::*;
 
         const PAIR: &str = "github-light,github-dark";
+        /// Class CSS media queries: the dark theme applies on screens only, so
+        /// printed code stays light, as the page does.
+        const LIGHT_MEDIA: &str = "@media print, (prefers-color-scheme: light) {";
+        const DARK_MEDIA: &str = "@media screen and (prefers-color-scheme: dark) {";
+        /// Inline `light-dark()` follows the code block's `color-scheme`.
+        const PRINT_LIGHT: &str = "<style>\n@media print {\n  pre.highlight {\n    color-scheme: light !important;\n  }\n}\n</style>";
         const DECORATED_BLOCK: &str = ":source-highlighter: giallo\n\n[source,rust,linenums,highlight=2]\n----\nfn first() {}\nlet text = \"two\"; // note\n----\n";
 
         fn convert(
@@ -2844,10 +2850,10 @@ puts "Version: {version}"
         /// Split class CSS into its light and dark media blocks.
         fn scheme_blocks(css: &str) -> Result<(&str, &str), Error> {
             let (before, dark) = css
-                .split_once("@media (prefers-color-scheme: dark) {")
+                .split_once(DARK_MEDIA)
                 .ok_or("missing dark media block")?;
             let (_, light) = before
-                .split_once("@media (prefers-color-scheme: light) {")
+                .split_once(LIGHT_MEDIA)
                 .ok_or("missing light media block")?;
             Ok((light, dark))
         }
@@ -2878,9 +2884,41 @@ puts "Version: {version}"
                 ),
                 "{html}"
             );
-            // The page itself keeps its light stylesheet and needs no extra CSS.
+            // The page itself keeps its light stylesheet. Its only extra CSS
+            // keeps printed code light.
             assert!(!html.contains("<meta name=\"color-scheme\""), "{html}");
             assert!(!html.contains("prefers-color-scheme"), "{html}");
+            assert!(html.contains(PRINT_LIGHT), "{html}");
+            Ok(())
+        }
+
+        /// Printed code stays light whatever the reader prefers, as the page
+        /// does: the dark theme applies on screens only.
+        #[rstest::rstest]
+        fn pairs_print_with_the_light_theme(
+            #[values("inline", "class")] mode: &str,
+            #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+        ) -> Result<(), Error> {
+            let (html, warnings) = convert(PAIR, mode, &[], variant)?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            if mode == "inline" {
+                assert!(html.contains(PRINT_LIGHT), "{html}");
+            } else {
+                assert!(html.contains(LIGHT_MEDIA), "{html}");
+                assert!(html.contains(DARK_MEDIA), "{html}");
+                assert!(!html.contains("@media (prefers-color-scheme"), "{html}");
+            }
+            Ok(())
+        }
+
+        /// Single themes don't switch, so they need no print rule.
+        #[rstest::rstest]
+        fn single_themes_add_no_print_rule(
+            #[values("inline", "class")] mode: &str,
+        ) -> Result<(), Error> {
+            let (html, warnings) = convert("github-dark", mode, &[], HtmlVariant::Standard)?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            assert!(!html.contains("color-scheme: light !important"), "{html}");
             Ok(())
         }
 
@@ -3269,6 +3307,26 @@ mod dark_mode_auto {
         Ok(())
     }
 
+    /// Printing an `auto` page stays light whatever the reader prefers,
+    /// including colors that follow `color-scheme`, such as terminal previews.
+    #[rstest::rstest]
+    fn printing_stays_light(
+        #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+    ) -> Result<(), Error> {
+        let (html, warnings) = convert("= Title\n\nHello.\n", &[("dark-mode", "auto")], variant)?;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let (before_dark, _) = first_style(&html)?
+            .split_once(DARK_BLOCK)
+            .ok_or("missing dark block")?;
+        assert!(
+            before_dark.contains(
+                ":root{color-scheme:light dark}\n@media print{:root{color-scheme:light}}\n"
+            ),
+            "{before_dark}"
+        );
+        Ok(())
+    }
+
     #[test]
     fn dark_mode_without_auto_stays_dark() -> Result<(), Error> {
         for value in ["", "dark", "true"] {
@@ -3474,7 +3532,7 @@ mod dark_mode_auto {
             assert!(warnings.is_empty(), "{warnings:?}");
             assert_eq!(conum_markers(&html), [" data-value=\"1\""], "{html}");
             let (_, dark) = html
-                .split_once("@media (prefers-color-scheme: dark) {")
+                .split_once("@media screen and (prefers-color-scheme: dark) {")
                 .ok_or("missing dark code block CSS")?;
             assert!(
                 dark.contains("pre.syntax-d-code .conum[data-value] {\n  color: #1a1a1a !important;\n  background-color: rgba(255,255,255,.7);\n}"),

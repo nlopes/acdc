@@ -56,8 +56,10 @@ pub(crate) const DARK_COLORS_MEDIA: &str = "@media screen and (prefers-color-sch
 ///
 /// Terminal previews in `auto` pages color their cells with `light-dark()`,
 /// so their box follows the same `color-scheme`. The plain colors come first
-/// for browsers without `light-dark()`.
+/// for browsers without `light-dark()`. Print keeps the light scheme, as the
+/// screen-only dark block does.
 const AUTO_RULES: &str = ":root{color-scheme:light dark}
+@media print{:root{color-scheme:light}}
 .terminal-view--auto{background-color:#f6f8fa;color:#1f2328;background-color:light-dark(#f6f8fa,#0d1117);color:light-dark(#1f2328,#e6edf3)}
 ";
 

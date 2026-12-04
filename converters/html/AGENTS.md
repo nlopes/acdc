@@ -110,7 +110,13 @@ uses `light-dark()` with `color-scheme: light dark` on the `<pre>`. Class
 output uses giallo's `syntax-l-*`/`syntax-d-*` classes, and the generated CSS
 scopes each theme to its `prefers-color-scheme` media query, since giallo
 gives no dark class where a token uses the dark theme's defaults. `dark-mode`
-collapses a pair to its dark theme. Single themes render as before.
+collapses a pair to its dark theme.
+
+Print stays light, as the page's own dark block is screen-only. Class CSS
+puts the light theme in `print, (prefers-color-scheme: light)` and the dark
+theme in `screen and (prefers-color-scheme: dark)`. Inline pairs set
+`color-scheme` on the `<pre>`, so `maybe_emit_syntax_css()` adds a head
+`<style>` with `@media print { pre.highlight { color-scheme: light !important; } }`.
 
 Class mode generates `acdc-highlight.css`. Standalone output embeds the CSS
 or links and writes it when `linkcss` is set. Embedded output needs the

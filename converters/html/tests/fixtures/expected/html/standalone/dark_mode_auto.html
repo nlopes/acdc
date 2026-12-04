@@ -442,6 +442,7 @@ body.book #toc,body.book #preamble,body.book h1.sect0,body.book .sect1>h2{page-b
 @media amzn-kf8{#header,#content,:is(#footnotes,.footnotes),#footer{padding:0}}
 /*! acdc dark-mode=auto: the colors of the acdc dark mode stylesheet for readers who prefer dark */
 :root{color-scheme:light dark}
+@media print{:root{color-scheme:light}}
 .terminal-view--auto{background-color:#f6f8fa;color:#1f2328;background-color:light-dark(#f6f8fa,#0d1117);color:light-dark(#1f2328,#e6edf3)}
 @media screen and (prefers-color-scheme:dark){
 :root{color-scheme:dark}
@@ -583,6 +584,13 @@ b.conum *{color:inherit!important}
 }
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.2.0/css/all.min.css">
+<style>
+@media print {
+  pre.highlight {
+    color-scheme: light !important;
+  }
+}
+</style>
 </head>
 <body class="article">
 <div id="header">
