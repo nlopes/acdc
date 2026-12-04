@@ -1,0 +1,25 @@
+= Reader color scheme
+:dark-mode: auto
+:toc:
+:icons: font
+:source-highlighter: giallo
+
+== Code
+
+TIP: The page and its code follow the reader's color scheme.
+
+[source,rust,highlight=1]
+----
+fn main() {} // <1>
+----
+<1> Entry point.
+
+|===
+|Scheme |Colors
+
+|light
+|The light stylesheet
+
+|dark
+|The dark stylesheet's colors
+|===

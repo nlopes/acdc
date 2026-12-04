@@ -32,7 +32,7 @@ use acdc_parser::{
     ast::{AttributeValueRef, AttributesRef, ContentRef, DocumentAttributesRef},
 };
 
-use crate::{Error, image_helpers::attribute_scalar};
+use crate::{ColorScheme, Error, image_helpers::attribute_scalar};
 
 const DEFAULT_COLS: usize = 80;
 const AUTO_ROW_PADDING: usize = 1;
@@ -54,17 +54,18 @@ const REPLAY_NO_FRAMES_ADVICE: &str =
 enum Theme {
     Dark,
     Light,
+    /// Follows the page's `color-scheme` (`:dark-mode: auto`). Static
+    /// previews color each cell with `light-dark()`; replays keep the
+    /// recording's colors in a box that follows the scheme.
+    Auto,
 }
 
 impl Theme {
     fn from_document_attributes(attrs: &DocumentAttributes<'_>) -> Self {
-        if DocumentAttributesRef::from(attrs)
-            .get("dark-mode")
-            .is_some()
-        {
-            Self::Dark
-        } else {
-            Self::Light
+        match ColorScheme::from_attributes(DocumentAttributesRef::from(attrs)) {
+            ColorScheme::Light => Self::Light,
+            ColorScheme::Dark => Self::Dark,
+            ColorScheme::Auto => Self::Auto,
         }
     }
 
@@ -72,6 +73,7 @@ impl Theme {
         match self {
             Self::Dark => "dark",
             Self::Light => "light",
+            Self::Auto => "auto",
         }
     }
 }
@@ -210,7 +212,7 @@ fn render_with_options<W: Write>(
 ) -> Result<(), Error> {
     let ansi = normalize_terminal_newlines(
         &acdc_converters_terminal::render_listing_to_ansi_with_diagnostics(
-            options,
+            options.clone(),
             attrs.clone(),
             content,
             attributes,
@@ -222,6 +224,20 @@ fn render_with_options<W: Write>(
     let size = preview_options.size_for_output(&ansi);
     let grid = capture_ansi(&ansi, size)?;
 
+    if preview_options.theme == Theme::Auto {
+        // The light render reported any warnings; the dark one only recolors.
+        let dark_ansi =
+            normalize_terminal_newlines(&acdc_converters_terminal::render_listing_to_ansi(
+                options,
+                attrs.clone(),
+                content,
+                attributes,
+                preview_options.cols,
+                true,
+            )?);
+        let dark = capture_ansi(&dark_ansi, size)?;
+        return render_static_pair(&mut writer, &grid, &dark);
+    }
     render_static(&mut writer, &grid, preview_options.theme)?;
     Ok(())
 }
@@ -768,6 +784,125 @@ fn normalize_terminal_newlines(ansi: &[u8]) -> Vec<u8> {
         previous = Some(*byte);
     }
     normalized
+}
+
+/// A static preview whose cells carry their light and dark colors, for
+/// `auto` pages. The two renders differ only in colors; if their text or
+/// size ever differs, the preview stays light.
+fn render_static_pair<W: Write>(
+    writer: &mut W,
+    light: &CellGrid,
+    dark: &CellGrid,
+) -> Result<(), Error> {
+    let same_text = light.cols() == dark.cols()
+        && light.rows() == dark.rows()
+        && light
+            .rows_iter()
+            .zip(dark.rows_iter())
+            .all(|(light, dark)| {
+                light.len() == dark.len()
+                    && light
+                        .iter()
+                        .zip(dark)
+                        .all(|(light, dark)| light.text == dark.text)
+            });
+    if !same_text {
+        return render_static(writer, light, Theme::Light);
+    }
+    write!(
+        writer,
+        "<div class=\"terminal-view terminal-view--{}\" data-cols=\"{}\" data-rows=\"{}\">",
+        Theme::Auto.as_str(),
+        light.cols(),
+        light.rows()
+    )?;
+    writeln!(
+        writer,
+        "<pre class=\"terminal-view__screen\" aria-label=\"Terminal preview\">"
+    )?;
+    for (row_index, (light_row, dark_row)) in light.rows_iter().zip(dark.rows_iter()).enumerate() {
+        render_row_pair(writer, light_row, dark_row)?;
+        if row_index + 1 < light.rows() {
+            writeln!(writer)?;
+        }
+    }
+    writeln!(writer, "</pre>")?;
+    writeln!(writer, "</div>")?;
+    Ok(())
+}
+
+/// Render a row whose cells pair a light and a dark style. Text and
+/// decorations come from the light render.
+fn render_row_pair<W: Write>(writer: &mut W, light: &[Cell], dark: &[Cell]) -> Result<(), Error> {
+    let mut current = PairStyle::default();
+    let mut buffer = String::new();
+    for (light_cell, dark_cell) in light.iter().zip(dark) {
+        let style = PairStyle {
+            light: SpanStyle {
+                fg: light_cell.fg,
+                bg: light_cell.bg,
+                decorations: light_cell.decorations,
+            },
+            dark_fg: dark_cell.fg,
+            dark_bg: dark_cell.bg,
+        };
+        if style != current {
+            flush_pair_span(writer, &buffer, current)?;
+            buffer.clear();
+            current = style;
+        }
+        buffer.push_str(if light_cell.text.is_empty() {
+            " "
+        } else {
+            light_cell.text.as_str()
+        });
+    }
+    flush_pair_span(writer, buffer.trim_end(), current)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct PairStyle {
+    light: SpanStyle,
+    dark_fg: Option<Rgb>,
+    dark_bg: Option<Rgb>,
+}
+
+fn flush_pair_span<W: Write>(writer: &mut W, text: &str, style: PairStyle) -> Result<(), Error> {
+    if text.is_empty() {
+        return Ok(());
+    }
+    if style == PairStyle::default() {
+        write!(writer, "{}", escape_html(text))?;
+        return Ok(());
+    }
+    // A side without a color uses the box's text color or no background.
+    let pair = |light: Option<Rgb>, dark: Option<Rgb>, unset: &str| match (light, dark) {
+        (None, None) => None,
+        (Some(light), Some(dark)) if light == dark => Some(rgb_css(light)),
+        (light, dark) => Some(format!(
+            "light-dark({}, {})",
+            light.map_or_else(|| unset.to_owned(), rgb_css),
+            dark.map_or_else(|| unset.to_owned(), rgb_css)
+        )),
+    };
+    let mut css = String::new();
+    if let Some(color) = pair(style.light.fg, style.dark_fg, "currentColor") {
+        push_decl(&mut css, "color", &color);
+    }
+    if let Some(color) = pair(style.light.bg, style.dark_bg, "transparent") {
+        push_decl(&mut css, "background-color", &color);
+    }
+    let decorations = style_attr(SpanStyle {
+        fg: None,
+        bg: None,
+        decorations: style.light.decorations,
+    });
+    if !css.is_empty() && !decorations.is_empty() {
+        css.push(';');
+    }
+    css.push_str(&decorations);
+    write!(writer, "<span style=\"{css}\">{}</span>", escape_html(text))?;
+    Ok(())
 }
 
 fn render_static<W: Write>(writer: &mut W, grid: &CellGrid, theme: Theme) -> Result<(), Error> {
@@ -1556,6 +1691,53 @@ mod tests {
         assert!(annotated.lines().any(|line| line == continuation));
         assert!(annotated.contains("&lt;1&gt;"));
         assert!(annotated.contains("&lt;2&gt;"));
+        Ok(())
+    }
+
+    #[test]
+    fn auto_previews_follow_the_color_scheme() -> TestResult {
+        let html = render(
+            "= Example\n:acdc-terminal:\n:dark-mode: auto\n\n[source,bash]\n----\necho \"auto\" # comment\n----\n",
+            HtmlVariant::Standard,
+        )?;
+
+        assert!(html.contains("<div class=\"terminal-view terminal-view--auto\""));
+        assert!(html.contains(".terminal-view--auto{"), "{html}");
+        // Each colored cell carries its light and its dark color.
+        assert!(html.contains("<span style=\"color:light-dark(#"), "{html}");
+        Ok(())
+    }
+
+    /// Replays play the recording's own colors, which don't depend on the
+    /// page's scheme, so only their box follows the reader.
+    #[test]
+    fn auto_replays_keep_their_colors_in_a_box_that_follows() -> TestResult {
+        let document = |scheme: &str| {
+            format!(
+                "= Example\n{scheme}\n\n[terminal%replay,cols=30,rows=4]\n----\n\x1b[31mred\x1b[0m\nplain\n----\n"
+            )
+        };
+        let replay = |html: &str| -> Result<String, Box<dyn std::error::Error>> {
+            let (_, player) = html
+                .split_once("terminal-view--replay ")
+                .ok_or("missing replay")?;
+            let (_, player) = player.split_once('>').ok_or("unterminated replay")?;
+            let (player, _) = player
+                .split_once("window.__acdcReplayInit")
+                .ok_or("missing player script")?;
+            Ok(player.to_owned())
+        };
+        let light = render(&document(""), HtmlVariant::Standard)?;
+        let dark = render(&document(":dark-mode:"), HtmlVariant::Standard)?;
+        let auto = render(&document(":dark-mode: auto"), HtmlVariant::Standard)?;
+
+        assert!(
+            auto.contains("<div class=\"terminal-view terminal-view--replay terminal-view--auto\""),
+            "{auto}"
+        );
+        assert!(auto.contains("<span style=\"color:#"), "{auto}");
+        assert_eq!(replay(&auto)?, replay(&light)?);
+        assert_eq!(replay(&auto)?, replay(&dark)?);
         Ok(())
     }
 

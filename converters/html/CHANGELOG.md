@@ -19,6 +19,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `acdc-highlight.css`, uses `prefers-color-scheme`. `:dark-mode:` uses only
   the dark theme.
 - Class output code blocks have the `syntax-code` class for a theme pair too.
+- `:dark-mode: auto` makes standalone pages follow the reader's color scheme.
+  Asciidoctor has no equivalent. Plain `:dark-mode:` still means always dark.
+- With `auto`, the built-in stylesheet adds the dark colors for readers who
+  prefer dark. Layout and print output don't change.
+- With `auto`, code uses `github-light,github-dark` unless `highlight-style`
+  is set. Terminal previews follow the scheme too.
+- With `auto` and `:linkcss:`, the page links `asciidoctor-auto-mode.css`, or
+  `html5s-auto-mode.css` for the semantic backend.
+- With `auto` or a theme pair, callout markers in code match the code block.
+  So does the highlighted-line fallback for themes without one.
 
 ### Changed
 

@@ -3203,6 +3203,307 @@ mod stylesheet_modes {
     }
 }
 
+/// `:dark-mode: auto` makes the whole page follow the reader's color scheme.
+mod dark_mode_auto {
+    use super::*;
+
+    const DARK_BLOCK: &str = "@media screen and (prefers-color-scheme:dark){";
+
+    fn convert(
+        input: &str,
+        extra: &[(&str, &str)],
+        variant: HtmlVariant,
+    ) -> Result<(String, Vec<acdc_converters_core::Warning>), Error> {
+        let attributes = extra
+            .iter()
+            .map(|(name, value)| (*name, AttributeValue::String((*value).into())))
+            .collect::<Vec<_>>();
+        convert_string_with_warnings(input, &attributes, variant)
+    }
+
+    /// The first `<style>` element's text.
+    fn first_style(html: &str) -> Result<&str, Error> {
+        html.split_once("<style>\n")
+            .and_then(|(_, rest)| rest.split_once("</style>"))
+            .map(|(css, _)| css)
+            .ok_or_else(|| "missing <style>".into())
+    }
+
+    #[rstest::rstest]
+    fn the_page_follows_the_reader_color_scheme(
+        #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+        #[values("auto", "Auto", " auto ")] value: &str,
+    ) -> Result<(), Error> {
+        let (html, warnings) = convert("= Title\n\nHello.\n", &[("dark-mode", value)], variant)?;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            html.contains("<meta name=\"color-scheme\" content=\"light dark\">"),
+            "{html}"
+        );
+        let body = html
+            .split_once("<body class=\"")
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(classes, _)| classes)
+            .ok_or("missing body classes")?;
+        assert!(!body.split(' ').any(|class| class == "dark"), "{body}");
+
+        // Light readers get today's stylesheet; the dark colors follow it in a
+        // screen-only block, so printing stays light.
+        let (light_page, _) = convert("= Title\n\nHello.\n", &[], variant)?;
+        let light_css = first_style(&light_page)?;
+        let light_css = light_css
+            .split_once("\n.stemblock .content")
+            .map_or(light_css, |(css, _)| css);
+        let auto_css = first_style(&html)?;
+        assert!(auto_css.starts_with(light_css), "{auto_css}");
+        let (_, dark) = auto_css
+            .split_once(DARK_BLOCK)
+            .ok_or("missing dark block")?;
+        assert!(
+            dark.contains("body{background-color:#1a1a1a;color:#d4d4d4}"),
+            "{dark}"
+        );
+        assert!(dark.contains(":root{color-scheme:dark}"), "{dark}");
+        assert!(!dark.contains("font-family"), "only colors switch: {dark}");
+        assert!(!dark.contains("@media print"), "{dark}");
+        Ok(())
+    }
+
+    #[test]
+    fn dark_mode_without_auto_stays_dark() -> Result<(), Error> {
+        for value in ["", "dark", "true"] {
+            let (html, _) = convert(
+                "= Title\n\nHello.\n",
+                &[("dark-mode", value)],
+                HtmlVariant::Standard,
+            )?;
+            assert!(
+                html.contains("<meta name=\"color-scheme\" content=\"dark\">"),
+                "{value}"
+            );
+            assert!(!html.contains("prefers-color-scheme"), "{value}");
+        }
+        Ok(())
+    }
+
+    #[rstest::rstest]
+    fn the_linked_stylesheet_carries_the_dark_block(
+        #[values(
+            (HtmlVariant::Standard, "asciidoctor-auto-mode.css"),
+            (HtmlVariant::Semantic, "html5s-auto-mode.css")
+        )]
+        variant: (HtmlVariant, &str),
+    ) -> Result<(), Error> {
+        let (variant, filename) = variant;
+        let (embedded, _) = convert("= Title\n\nHello.\n", &[("dark-mode", "auto")], variant)?;
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("document.html");
+        let parser_options = ParserOptions::builder()
+            .with_attribute("dark-mode", "auto")
+            .with_attribute("linkcss", true)
+            .with_attribute("copycss", "")
+            .build()?;
+        let parsed = parse("= Title\n\nHello.\n", &parser_options)?;
+        let doc = parsed.document();
+        let converter = Converter::new_with_variant(
+            ConverterOptions::default(),
+            ParserOptions::builder().with_attributes(
+                acdc_parser::DocumentAttributes::from(doc.attributes()).into_inputs(),
+            ),
+            variant,
+        )?;
+        let mut linked = Vec::new();
+        let mut warnings = Vec::new();
+        let source = WarningSource::new("html");
+        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+        converter.write_to(doc, &mut linked, None, Some(&path), &mut diagnostics)?;
+        let linked = String::from_utf8(linked)?;
+        assert!(
+            linked.contains(&format!("href=\"./{filename}\"")),
+            "{linked}"
+        );
+        let written = read_to_string(temp.path().join(filename))?;
+        assert!(written.contains(DARK_BLOCK), "{written}");
+        assert!(first_style(&embedded)?.contains(&written));
+        assert!(warnings.is_empty(), "{warnings:?}");
+        Ok(())
+    }
+
+    /// Code blocks in `auto` pages, and theme pairs anywhere.
+    #[cfg(feature = "highlighting")]
+    mod code {
+        use super::*;
+
+        const SOURCE: &str =
+            ":source-highlighter: giallo\n\n[source,rust,highlight=1]\n----\nfn main() {}\n----\n";
+        const CALLOUTS: &str = ":source-highlighter: giallo\n:icons: font\n\n[source,rust]\n----\nfn main() {} // <1>\n----\n<1> Entry point.\n";
+
+        /// The attributes of the callout markers inside the first code block.
+        fn conum_markers(html: &str) -> Vec<&str> {
+            let code = html
+                .split_once("<pre")
+                .and_then(|(_, rest)| rest.split_once("</pre>"))
+                .map_or("", |(code, _)| code);
+            code.split("<i class=\"conum\"")
+                .skip(1)
+                .filter_map(|rest| rest.split_once('>').map(|(attributes, _)| attributes))
+                .collect()
+        }
+
+        #[rstest::rstest]
+        fn code_follows_with_the_default_pair(
+            #[values("inline", "class")] mode: &str,
+        ) -> Result<(), Error> {
+            let (html, warnings) = convert(
+                SOURCE,
+                &[("dark-mode", "auto"), ("highlight-css", mode)],
+                HtmlVariant::Standard,
+            )?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            let marker = if mode == "inline" {
+                "color: light-dark(#24292E, #E1E4E8);"
+            } else {
+                "syntax-code syntax-l-code syntax-d-code"
+            };
+            assert!(html.contains(marker), "{html}");
+            Ok(())
+        }
+
+        #[test]
+        fn an_explicit_single_theme_stays_put() -> Result<(), Error> {
+            let (html, warnings) = convert(
+                SOURCE,
+                &[("dark-mode", "auto"), ("highlight-style", "monokai")],
+                HtmlVariant::Standard,
+            )?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            let code = html
+                .split_once("<pre")
+                .and_then(|(_, rest)| rest.split_once("</pre>"))
+                .map(|(code, _)| code)
+                .ok_or("missing code block")?;
+            assert!(code.contains("background-color: #272822;"), "{code}");
+            assert!(!code.contains("light-dark("), "{code}");
+            Ok(())
+        }
+
+        #[test]
+        fn an_unknown_theme_warns_and_uses_the_default_pair() -> Result<(), Error> {
+            let (html, warnings) = convert(
+                SOURCE,
+                &[("dark-mode", "auto"), ("highlight-style", "missing-theme")],
+                HtmlVariant::Standard,
+            )?;
+            let [warning] = warnings.as_slice() else {
+                return Err(format!("expected one warning, got {warnings:?}").into());
+            };
+            assert!(
+                warning.message.contains(
+                    "unknown highlighting theme 'missing-theme'; using 'github-light,github-dark'"
+                ),
+                "{warning:?}"
+            );
+            assert!(
+                html.contains("color: light-dark(#24292E, #E1E4E8);"),
+                "{html}"
+            );
+            Ok(())
+        }
+
+        /// Highlighted lines contrast with the code block, not the page.
+        #[rstest::rstest]
+        #[case::auto_dark_theme(&[("dark-mode", "auto"), ("highlight-style", "dracula")], "#FFFFFF1A")]
+        #[case::auto_light_theme(&[("dark-mode", "auto"), ("highlight-style", "light-plus")], "rgba(255,255,204,1.000)")]
+        #[case::light_page_keeps_the_classic_fallback(&[("highlight-style", "dracula")], "rgba(255,255,204,1.000)")]
+        fn highlighted_line_fallbacks_suit_the_theme(
+            #[case] attributes: &[(&str, &str)],
+            #[case] background: &str,
+        ) -> Result<(), Error> {
+            let (html, warnings) = convert(SOURCE, attributes, HtmlVariant::Standard)?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            assert!(
+                html.contains(&format!("display:block;background-color:{background}\"")),
+                "{html}"
+            );
+            Ok(())
+        }
+
+        /// Callout markers inside code contrast with the code block, not the page.
+        #[rstest::rstest]
+        #[case::pair(&[("highlight-style", "github-light,github-dark")], "color:light-dark(#fff, #1a1a1a) !important;background-color:light-dark(rgba(0,0,0,.8), rgba(255,255,255,.7))")]
+        #[case::auto_pair(&[("dark-mode", "auto")], "color:light-dark(#fff, #1a1a1a) !important;background-color:light-dark(rgba(0,0,0,.8), rgba(255,255,255,.7))")]
+        #[case::auto_dark_theme(&[("dark-mode", "auto"), ("highlight-style", "dracula")], "color:#1a1a1a !important;background-color:rgba(255,255,255,.7)")]
+        #[case::auto_light_theme(&[("dark-mode", "auto"), ("highlight-style", "github-light")], "color:#fff !important;background-color:rgba(0,0,0,.8)")]
+        fn inline_callout_markers_contrast_with_the_code_block(
+            #[case] attributes: &[(&str, &str)],
+            #[case] style: &str,
+            #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+        ) -> Result<(), Error> {
+            let (html, warnings) = convert(CALLOUTS, attributes, variant)?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            assert_eq!(
+                conum_markers(&html),
+                [format!(" data-value=\"1\" style=\"{style}\"").as_str()],
+                "{html}"
+            );
+            Ok(())
+        }
+
+        #[test]
+        fn markers_outside_auto_and_pairs_keep_the_page_style() -> Result<(), Error> {
+            for attributes in [
+                &[][..],
+                &[("highlight-style", "dracula")][..],
+                &[("dark-mode", "")][..],
+            ] {
+                let (html, _) = convert(CALLOUTS, attributes, HtmlVariant::Standard)?;
+                assert_eq!(conum_markers(&html), [" data-value=\"1\""], "{html}");
+            }
+            Ok(())
+        }
+
+        #[rstest::rstest]
+        #[case::pair(&[("highlight-style", "github-light,github-dark")])]
+        #[case::auto(&[("dark-mode", "auto")])]
+        fn class_callout_markers_contrast_with_the_code_block(
+            #[case] attributes: &[(&str, &str)],
+        ) -> Result<(), Error> {
+            let mut attributes = attributes.to_vec();
+            attributes.push(("highlight-css", "class"));
+            let (html, warnings) = convert(CALLOUTS, &attributes, HtmlVariant::Standard)?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            assert_eq!(conum_markers(&html), [" data-value=\"1\""], "{html}");
+            let (_, dark) = html
+                .split_once("@media (prefers-color-scheme: dark) {")
+                .ok_or("missing dark code block CSS")?;
+            assert!(
+                dark.contains("pre.syntax-d-code .conum[data-value] {\n  color: #1a1a1a !important;\n  background-color: rgba(255,255,255,.7);\n}"),
+                "{dark}"
+            );
+            Ok(())
+        }
+
+        #[test]
+        fn class_markers_follow_a_single_theme_in_auto() -> Result<(), Error> {
+            let (html, warnings) = convert(
+                CALLOUTS,
+                &[
+                    ("dark-mode", "auto"),
+                    ("highlight-style", "dracula"),
+                    ("highlight-css", "class"),
+                ],
+                HtmlVariant::Standard,
+            )?;
+            assert!(warnings.is_empty(), "{warnings:?}");
+            assert!(
+                html.contains("pre.syntax-code .conum[data-value] {\n  color: #1a1a1a !important;\n  background-color: rgba(255,255,255,.7);\n}"),
+                "{html}"
+            );
+            Ok(())
+        }
+    }
+}
+
 mod webfonts {
     use super::*;
 

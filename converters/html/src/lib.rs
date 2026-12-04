@@ -32,6 +32,7 @@ use acdc_parser::{
 mod admonition;
 mod audio;
 mod callouts;
+mod color_scheme;
 mod constants;
 mod csp;
 mod delimited;
@@ -57,6 +58,7 @@ mod terminal;
 mod toc;
 mod video;
 
+pub(crate) use color_scheme::ColorScheme;
 pub(crate) use csp::CspFeatures;
 pub use error::Error;
 use html_visitor::HtmlVisitor;
@@ -386,8 +388,10 @@ const HIGHLIGHT_STYLESHEET: &str = "acdc-highlight.css";
 // NOTE: If you change the values below, you need to also change them in `load_css`
 const STYLESHEET_LIGHT_MODE: &str = "asciidoctor-light-mode.css";
 const STYLESHEET_DARK_MODE: &str = "asciidoctor-dark-mode.css";
+const STYLESHEET_AUTO_MODE: &str = "asciidoctor-auto-mode.css";
 const STYLESHEET_HTML5S_LIGHT_MODE: &str = "html5s-light-mode.css";
 const STYLESHEET_HTML5S_DARK_MODE: &str = "html5s-dark-mode.css";
+const STYLESHEET_HTML5S_AUTO_MODE: &str = "html5s-auto-mode.css";
 const WEBFONTS_DEFAULT: &str = "";
 
 /// Stylesheet I/O failures all advise the same fix; centralize the wording.
@@ -403,13 +407,44 @@ fn index_generation_enabled<'doc>(attributes: impl Into<DocumentAttributesRef<'d
     attributes.into().get("acdc-index").is_some()
 }
 
-fn load_css(dark_mode: bool, variant: HtmlVariant) -> &'static str {
-    match (variant, dark_mode) {
-        (HtmlVariant::Semantic, true) => include_str!("../static/html5s-dark-mode.css"),
-        (HtmlVariant::Semantic, false) => include_str!("../static/html5s-light-mode.css"),
-        (HtmlVariant::Standard, true) => include_str!("../static/asciidoctor-dark-mode.css"),
-        (HtmlVariant::Standard, false) => include_str!("../static/asciidoctor-light-mode.css"),
+fn load_css(scheme: ColorScheme, variant: HtmlVariant) -> &'static str {
+    match (variant, scheme) {
+        (HtmlVariant::Semantic, ColorScheme::Dark) => {
+            include_str!("../static/html5s-dark-mode.css")
+        }
+        (HtmlVariant::Semantic, ColorScheme::Light) => {
+            include_str!("../static/html5s-light-mode.css")
+        }
+        (HtmlVariant::Standard, ColorScheme::Dark) => {
+            include_str!("../static/asciidoctor-dark-mode.css")
+        }
+        (HtmlVariant::Standard, ColorScheme::Light) => {
+            include_str!("../static/asciidoctor-light-mode.css")
+        }
+        (HtmlVariant::Semantic | HtmlVariant::Standard, ColorScheme::Auto) => {
+            color_scheme::auto_stylesheet(variant)
+        }
     }
+}
+
+/// The file name of the built-in stylesheet for a variant and color scheme.
+const fn default_stylesheet_name(variant: HtmlVariant, scheme: ColorScheme) -> &'static str {
+    match (variant, scheme) {
+        (HtmlVariant::Semantic, ColorScheme::Dark) => STYLESHEET_HTML5S_DARK_MODE,
+        (HtmlVariant::Semantic, ColorScheme::Light) => STYLESHEET_HTML5S_LIGHT_MODE,
+        (HtmlVariant::Semantic, ColorScheme::Auto) => STYLESHEET_HTML5S_AUTO_MODE,
+        (HtmlVariant::Standard, ColorScheme::Dark) => STYLESHEET_DARK_MODE,
+        (HtmlVariant::Standard, ColorScheme::Light) => STYLESHEET_LIGHT_MODE,
+        (HtmlVariant::Standard, ColorScheme::Auto) => STYLESHEET_AUTO_MODE,
+    }
+}
+
+/// Resolved syntax highlighting settings for a document.
+#[cfg(feature = "highlighting")]
+struct HighlightSettings {
+    themes: syntax::Themes,
+    mode: syntax::HighlightMode,
+    contrast: syntax::Contrast,
 }
 
 /// Resolve the syntax highlighting themes and mode from document attributes.
@@ -417,22 +452,25 @@ fn load_css(dark_mode: bool, variant: HtmlVariant) -> &'static str {
 /// - `:highlight-style:` overrides the theme (falls back to light/dark default).
 ///   `<light>,<dark>` follows the reader's color scheme.
 /// - `:highlight-css: class` switches to CSS-class mode (default is inline).
+/// - `:dark-mode: auto` defaults to the `github-light,github-dark` pair.
 #[cfg(feature = "highlighting")]
 fn resolve_highlight_settings(
     document_attributes: acdc_parser::ast::DocumentAttributesRef<'_>,
     diagnostics: Option<&mut Diagnostics<'_>>,
-) -> (syntax::Themes, syntax::HighlightMode) {
+) -> HighlightSettings {
     let requested = document_attributes
         .get("highlight-style")
         .and_then(|value| value.text())
         .filter(|value| !value.is_empty());
-    let themes = syntax::resolve_themes(
-        requested,
-        document_attributes.contains("dark-mode"),
-        diagnostics,
-    );
+    let scheme = ColorScheme::from_attributes(document_attributes);
+    let themes = syntax::resolve_themes(requested, scheme, diagnostics);
+    let contrast = syntax::Contrast::for_page(&themes, scheme);
 
-    (themes, highlight_mode(document_attributes))
+    HighlightSettings {
+        themes,
+        mode: highlight_mode(document_attributes),
+        contrast,
+    }
 }
 
 #[cfg(feature = "highlighting")]
@@ -595,16 +633,6 @@ impl<'a> Converter<'a> {
         })
     }
 
-    /// Return the appropriate default stylesheet filename for this converter's variant.
-    fn default_stylesheet_name(&self, is_dark: bool) -> &'static str {
-        match (self.variant, is_dark) {
-            (HtmlVariant::Semantic, true) => STYLESHEET_HTML5S_DARK_MODE,
-            (HtmlVariant::Semantic, false) => STYLESHEET_HTML5S_LIGHT_MODE,
-            (HtmlVariant::Standard, true) => STYLESHEET_DARK_MODE,
-            (HtmlVariant::Standard, false) => STYLESHEET_LIGHT_MODE,
-        }
-    }
-
     /// Handle copying CSS if linkcss and copycss are set.
     ///
     /// When the default (built-in) stylesheet is active, the CSS content is written
@@ -636,8 +664,8 @@ impl<'a> Converter<'a> {
             return;
         }
 
-        let is_dark = attributes.get("dark-mode").is_some();
-        let default_filename = self.default_stylesheet_name(is_dark);
+        let scheme = ColorScheme::from_attributes(attributes);
+        let default_filename = default_stylesheet_name(self.variant, scheme);
 
         // Determine whether the default (built-in) stylesheet is in use
         let using_default = attributes
@@ -663,7 +691,7 @@ impl<'a> Converter<'a> {
 
         if using_default && copycss_source.is_none() {
             // Write built-in CSS content to disk (no source file exists)
-            let css_content = load_css(is_dark, self.variant);
+            let css_content = load_css(scheme, self.variant);
             if let Err(e) = std::fs::write(&dest_path, css_content) {
                 diagnostics.warn_with_advice(
                     format!(
@@ -736,9 +764,11 @@ impl<'a> Converter<'a> {
             return;
         }
 
-        let (themes, _) = crate::resolve_highlight_settings(attributes, Some(&mut *diagnostics));
+        let HighlightSettings {
+            themes, contrast, ..
+        } = crate::resolve_highlight_settings(attributes, Some(&mut *diagnostics));
 
-        let Ok(css) = syntax::highlight_css(syntax::theme_refs(&themes)) else {
+        let Ok(css) = syntax::highlight_css(syntax::theme_refs(&themes), contrast) else {
             return;
         };
 
@@ -1032,7 +1062,11 @@ fn render_pre_code<'a, W: std::io::Write>(
             if highlighting_enabled {
                 let lang = language.unwrap_or("text");
                 let converter = visitor.converter.clone();
-                let (themes, mode) = resolve_highlight_settings(
+                let HighlightSettings {
+                    themes,
+                    mode,
+                    contrast,
+                } = resolve_highlight_settings(
                     converter.document_attributes().into(),
                     Some(&mut visitor.diagnostics),
                 );
@@ -1057,6 +1091,7 @@ fn render_pre_code<'a, W: std::io::Write>(
                         language: lang,
                         themes,
                         mode,
+                        contrast,
                         font_icons: callouts::font_icons(traversal),
                         text_context: None,
                     },

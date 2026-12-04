@@ -17,7 +17,9 @@ use acdc_parser::{
     },
 };
 
-use crate::{Converter, Error, HtmlVariant, RenderOptions, STYLESDIR_DEFAULT, docinfo::DocInfo};
+use crate::{
+    ColorScheme, Converter, Error, HtmlVariant, RenderOptions, STYLESDIR_DEFAULT, docinfo::DocInfo,
+};
 
 fn displayed_attribute_text(attributes: DocumentAttributesRef<'_>, name: &str) -> Option<String> {
     attributes
@@ -402,9 +404,11 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         self.text_boundaries
     }
 
-    /// Check if dark mode is enabled via the `:dark-mode:` document attribute.
-    fn is_dark_mode(&self) -> bool {
-        DocumentAttributesRef::from(self.converter.document_attributes()).contains("dark-mode")
+    /// The page color scheme, from the `:dark-mode:` document attribute.
+    fn color_scheme(&self) -> ColorScheme {
+        ColorScheme::from_attributes(DocumentAttributesRef::from(
+            self.converter.document_attributes(),
+        ))
     }
 
     /// Emit syntax highlighting CSS in `<head>` when class-based mode is active.
@@ -419,8 +423,9 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         {
             return Ok(());
         }
-        let (themes, _) =
-            crate::resolve_highlight_settings(attributes, Some(&mut self.diagnostics));
+        let crate::HighlightSettings {
+            themes, contrast, ..
+        } = crate::resolve_highlight_settings(attributes, Some(&mut self.diagnostics));
         if attributes.contains("linkcss") {
             let stylesdir = attributes
                 .get("stylesdir")
@@ -432,7 +437,9 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
                 stylesdir.trim_end_matches('/'),
                 crate::HIGHLIGHT_STYLESHEET
             )?;
-        } else if let Ok(css) = crate::syntax::highlight_css(crate::syntax::theme_refs(&themes)) {
+        } else if let Ok(css) =
+            crate::syntax::highlight_css(crate::syntax::theme_refs(&themes), contrast)
+        {
             writeln!(self.writer, "<style>\n{css}</style>")?;
         }
         Ok(())
@@ -441,7 +448,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
     /// Render webfonts link, stylesheet (embedded or linked), and max-width constraint.
     ///
     /// Skipped entirely when `:!stylesheet:` is set (no-stylesheet mode).
-    fn render_stylesheet(&mut self, dark_mode: bool) -> Result<(), Error> {
+    fn render_stylesheet(&mut self, scheme: ColorScheme) -> Result<(), Error> {
         let attributes = DocumentAttributesRef::from(self.converter.document_attributes());
         let stylesheet_disabled =
             !attributes.contains("stylesheet") && attributes.is_explicit("stylesheet");
@@ -472,12 +479,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         // Handle stylesheet rendering based on linkcss attribute
         let linkcss = attributes.contains("linkcss");
         let variant = self.converter.variant();
-        let default_filename = match (variant, dark_mode) {
-            (HtmlVariant::Semantic, true) => crate::STYLESHEET_HTML5S_DARK_MODE,
-            (HtmlVariant::Semantic, false) => crate::STYLESHEET_HTML5S_LIGHT_MODE,
-            (HtmlVariant::Standard, true) => crate::STYLESHEET_DARK_MODE,
-            (HtmlVariant::Standard, false) => crate::STYLESHEET_LIGHT_MODE,
-        };
+        let default_filename = crate::default_stylesheet_name(variant, scheme);
 
         if linkcss {
             link_css(&mut self.writer, attributes, default_filename)?;
@@ -489,7 +491,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             );
             let css = custom_css
                 .as_deref()
-                .unwrap_or_else(|| crate::load_css(dark_mode, variant));
+                .unwrap_or_else(|| crate::load_css(scheme, variant));
             writeln!(
                 self.writer,
                 "<style>\n{css}\n.stemblock .content {{\n  text-align: center;\n}}\n</style>"
@@ -549,7 +551,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         stem: bool,
         font_icons: bool,
     ) -> Result<(), Error> {
-        let dark_mode = self.is_dark_mode();
+        let scheme = self.color_scheme();
         let numbering = mathjax_numbering_script(document.attributes());
 
         writeln!(
@@ -571,8 +573,11 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             )?,
         }
 
-        if dark_mode {
-            writeln!(self.writer, r#"<meta name="color-scheme" content="dark">"#)?;
+        if let Some(content) = scheme.meta_content() {
+            writeln!(
+                self.writer,
+                r#"<meta name="color-scheme" content="{content}">"#
+            )?;
         }
 
         // Content Security Policy (opt-in via `:csp:`). A `<meta>` CSP governs
@@ -593,7 +598,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         }
 
         // Render stylesheet and webfonts (skipped when :!stylesheet: is set)
-        self.render_stylesheet(dark_mode)?;
+        self.render_stylesheet(scheme)?;
 
         // Add MathJax if stem is enabled
         if stem {
@@ -841,7 +846,7 @@ impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVi
             .unwrap_or_else(|| self.converter.options.doctype().to_string());
         let mut body_classes = vec![doctype_str];
 
-        if self.is_dark_mode() {
+        if self.color_scheme() == ColorScheme::Dark {
             body_classes.push("dark".to_string());
         }
 
