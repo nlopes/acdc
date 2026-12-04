@@ -121,7 +121,11 @@ struct CellRead<'a> {
     separator: char,
     delimiter: &'a str,
     start: usize,
+    /// Where reading resumes after the cell: the start of its boundary.
     end: Option<usize>,
+    /// Where the cell's own content stops. Ordinary cells trim their text, so
+    /// trailing whitespace before the boundary stays outside the cell.
+    content_end: Option<usize>,
 }
 
 pub(super) struct SourceInput<'a> {
@@ -197,6 +201,7 @@ impl<'a> SourceInput<'a> {
                 };
             if let Some(end) = boundary {
                 cell.end = Some(offset + end);
+                cell.content_end = Some(self.index.trim_end(cell.start..offset + end));
                 return Ok((end > 0).then(|| &line[..end]));
             }
         }
@@ -817,6 +822,9 @@ impl<'a> SourceInput<'a> {
             || !self.boundaries.is_empty()
         {
             let mut limit = end;
+            if let Some(content_end) = self.cells.last().and_then(|cell| cell.content_end) {
+                limit = limit.min(content_end.max(start));
+            }
             if let Some(delimiter) = self.boundaries.last() {
                 let mut offset = start;
                 for line in view
@@ -870,6 +878,7 @@ impl<'a> SourceInput<'a> {
             delimiter,
             start,
             end: None,
+            content_end: None,
         });
     }
     pub(super) fn end_cell(&mut self) {

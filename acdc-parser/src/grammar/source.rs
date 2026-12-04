@@ -204,6 +204,22 @@ impl<'a> SourceIndex<'a> {
         Some(chunk.start + prefix.rfind('\n').map_or(0, |offset| offset + 1))
     }
 
+    /// The end of `range` without trailing whitespace, as [`str::trim_end`] would leave it.
+    pub(super) fn trim_end(&self, range: Range<usize>) -> usize {
+        let mut end = range.end.min(self.len());
+        while end > range.start {
+            let start = self.snap(end - 1, RoundDirection::Backward);
+            match self
+                .get(start..end)
+                .and_then(|text| text.chars().next_back())
+            {
+                Some(character) if character.is_whitespace() => end = start,
+                Some(_) | None => break,
+            }
+        }
+        end.max(range.start)
+    }
+
     fn get(&self, range: Range<usize>) -> Option<&'a str> {
         if range.start > range.end || range.end > self.len() {
             return None;

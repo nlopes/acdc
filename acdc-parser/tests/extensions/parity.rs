@@ -292,3 +292,20 @@ fn streamed_delimited_admonitions_keep_their_body(
     assert!(ordinary.warnings().is_empty(), "{:?}", ordinary.warnings());
     Ok(())
 }
+
+#[rstest::rstest]
+#[case::unordered("[cols=\"1a\"]\n|===\n|* one\n* two\n|===")]
+#[case::ordered("[cols=\"1a\"]\n|===\n|. one\n. two\n|Next\n|===")]
+#[case::description("[cols=\"1a\"]\n|===\n|term:: definition\n|===")]
+#[case::bibliography("[cols=\"1a\"]\n|===\na|[bibliography]\n* [[[ref]]] Padded in a cell.\n|===")]
+#[case::inline_boundary("[cols=\"2*1a\"]\n|===\n|* one\n* two |Next\n|===")]
+#[case::trailing_blank("[cols=\"1a\"]\n|===\n|* one\n* two\n\n|===")]
+#[case::literal_paragraph("[cols=\"1a\"]\n|===\n| literal line\n|===")]
+#[case::inside_example("====\n[cols=\"1a\"]\n|===\n|* one\n* two\n|===\n====")]
+fn streamed_cell_list_items_drop_the_cell_line_break(
+    #[case] body: &str,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> TestResult {
+    assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    Ok(())
+}
