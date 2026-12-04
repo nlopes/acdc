@@ -214,6 +214,8 @@ impl<'options, C: Converter<'options>> Pipeline<C> {
     }
 
     /// Resolve display content and write one conversion with structured diagnostics.
+    /// The writer is flushed before this returns, so a buffered writer's final
+    /// write error is reported instead of being lost when it's dropped.
     ///
     /// # Errors
     /// Returns display, conversion, or output errors.
@@ -233,12 +235,13 @@ impl<'options, C: Converter<'options>> Pipeline<C> {
         let prepared = self.prepare(document, diagnostics)?;
         self.converter.write_to_with_extensions(
             prepared.document(),
-            writer,
+            &mut writer,
             source_file,
             output_path,
             &self.extensions,
             diagnostics,
-        )
+        )?;
+        Ok(writer.flush()?)
     }
 
     /// Resolve displays and use the backend's configured output destination.

@@ -438,3 +438,101 @@ fn pipeline_renderer_factories_wait_for_matching_backend_sessions() -> TestResul
     drop((first, second));
     Ok(())
 }
+
+/// Writes one short line through the render-extension path and leaves flushing
+/// to the pipeline, like the HTML converter.
+struct ShortRenderer {
+    options: Options,
+    parser_options: ParserOptions<'static>,
+}
+
+impl Converter<'static> for ShortRenderer {
+    type Error = Error;
+
+    fn new(options: Options, parser_options: OptionsBuilder<'static>) -> Result<Self, Error> {
+        Ok(Self {
+            parser_options: parser_options.build()?,
+            options,
+        })
+    }
+    fn options(&self) -> &Options {
+        &self.options
+    }
+    fn parser_options(&self) -> &ParserOptions<'static> {
+        &self.parser_options
+    }
+    fn derive_output_path(&self, _: &Path, _: DocumentRef<'_>) -> Result<Option<PathBuf>, Error> {
+        Ok(None)
+    }
+    fn name(&self) -> &'static str {
+        "short"
+    }
+    fn uses_render_extensions(&self, _: &Extensions) -> bool {
+        true
+    }
+    fn write_to<W: Write>(
+        &self,
+        _: DocumentRef<'_>,
+        mut writer: W,
+        _: Option<&Path>,
+        _: Option<&Path>,
+        _: &mut Diagnostics<'_>,
+    ) -> Result<(), Error> {
+        writer.write_all(b"short output\n")?;
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn pipeline_render_extension_file_output_reports_a_failed_final_write() -> TestResult {
+    let pipeline = Pipeline::new(ShortRenderer::new(
+        Options::default(),
+        ParserOptions::builder(),
+    )?);
+    let parsed = pipeline.parse("Paragraph.")?;
+
+    // `/dev/full` accepts the open and fails every write with ENOSPC.
+    let result = pipeline.convert_to_file(parsed.document(), None, Path::new("/dev/full"));
+
+    assert!(
+        matches!(result, Err(Error::Io(ref error)) if error.raw_os_error() == Some(28)),
+        "{result:?}"
+    );
+    Ok(())
+}
+
+/// Accepts every write and fails to flush, like a full disk behind a buffer.
+struct FailsOnFlush;
+
+impl Write for FailsOnFlush {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Err(io::ErrorKind::StorageFull.into())
+    }
+}
+
+#[test]
+fn pipeline_write_to_reports_a_failed_flush_without_postprocessors() -> TestResult {
+    let pipeline = pipeline(None)?;
+    let parsed = pipeline.parse("Paragraph.")?;
+    let source = pipeline.converter().warning_source();
+    let mut warnings = Vec::new();
+
+    // The stdout path hands its buffered writer over by value.
+    let result = pipeline.write_to(
+        parsed.document(),
+        FailsOnFlush,
+        None,
+        None,
+        &mut Diagnostics::new(&source, &mut warnings),
+    );
+
+    assert!(
+        matches!(result, Err(Error::Io(ref error)) if error.kind() == io::ErrorKind::StorageFull),
+        "{result:?}"
+    );
+    Ok(())
+}
