@@ -1283,7 +1283,7 @@ impl<W: Write> HtmlVisitor<'_, '_, W> {
 mod title_media_tests {
     use super::*;
     use acdc_converters_core::{
-        Converter as _, Options as ConverterOptions, WarningSource, visitor::DocumentVisitor,
+        Options as ConverterOptions, WarningSource, visitor::DocumentVisitor,
     };
     use acdc_parser::{CompatibilityMode, Options as ParserOptions, parse, parse_inline};
 
