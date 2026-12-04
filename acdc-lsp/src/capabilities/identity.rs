@@ -26,14 +26,18 @@ pub(crate) fn occurrences(doc: DocumentRef<'_>) -> impl Iterator<Item = IdOccurr
             }
         })
         .flat_map(|block| {
-            let generated = if let BlockKind::Section(section) = block.kind() {
-                section
-                    .id()
-                    .filter(|id| id.origin() == IdOrigin::Generated)
-                    .map(|id| (id, Some(heading_location(section))))
-            } else {
-                None
-            };
+            // Sections and discrete headings carry parser-generated IDs.
+            let generated = block
+                .id()
+                .filter(|id| id.origin() == IdOrigin::Generated)
+                .map(|id| {
+                    let location = if let BlockKind::Section(section) = block.kind() {
+                        heading_location(section)
+                    } else {
+                        block.location().into()
+                    };
+                    (id, Some(location))
+                });
             generated
                 .into_iter()
                 .chain(block.anchors().map(|anchor| (anchor.element_id(), None)))

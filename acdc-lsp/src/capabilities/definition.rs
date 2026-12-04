@@ -388,6 +388,47 @@ Content.
         Ok(())
     }
 
+    // SC-615
+    /// A discrete heading before a section with the same title owns `_same`.
+    /// Go-to-definition reaches whichever heading the parser registered for it.
+    #[test]
+    fn xref_definition_reaches_the_heading_registered_for_a_generated_id()
+    -> Result<(), Box<dyn StdError>> {
+        let workspace = Workspace::new();
+        let uri = "file:///project/source.adoc".parse::<Uri>()?;
+        let content = "= Document\n\nSee <<_same>>.\n\n[discrete]\n== Same\n\n== Same\n";
+        workspace.update_document(uri.clone(), content.to_string(), 1);
+        let doc = workspace.get_document(&uri).ok_or("document not found")?;
+        let registered = {
+            let ast_guard = doc.ast().ok_or("document should have an AST")?;
+            let reference = ast_guard
+                .document()
+                .references()
+                .get("_same")
+                .ok_or("_same should be registered")?;
+            let location = Location::from(reference.location());
+            location.start.line..=location.end.line
+        };
+
+        let (target_uri, location) = find_definition_at_position(
+            &doc,
+            &uri,
+            &workspace,
+            Position {
+                line: 2,
+                character: 7,
+            },
+        )
+        .ok_or("_same has no definition")?;
+        assert_eq!(target_uri, uri);
+        assert!(
+            registered.contains(&location.start.line),
+            "_same resolved to line {}, registered on lines {registered:?}",
+            location.start.line
+        );
+        Ok(())
+    }
+
     #[test]
     fn passthroughs_are_restored_before_natural_xref_definition() -> Result<(), Box<dyn StdError>> {
         let workspace = Workspace::new();

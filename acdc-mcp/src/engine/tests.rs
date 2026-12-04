@@ -529,6 +529,32 @@ fn metadata_and_references_are_navigable() {
     );
 }
 
+// SC-615
+/// A discrete heading before a section with the same title owns `_same`, and the
+/// section owns `_same_2`. Selecting by either ID reads the block that owns it.
+#[test]
+fn selection_by_generated_id_reaches_the_discrete_heading_that_owns_it() {
+    let root = TempDir::new().unwrap();
+    write(
+        root.path(),
+        "same.adoc",
+        "= Document\n\nSee <<_same>>.\n\n[discrete]\n== Same\n\n== Same\n",
+    );
+    let engine = engine(root.path());
+    let selection = |response: &str| {
+        records(response)
+            .into_iter()
+            .find(|item| item["kind"] == "selection")
+            .unwrap()
+    };
+    let heading = selection(&engine.read(&read("same.adoc", "#_same"), false).unwrap());
+    assert_eq!(heading["id"], "_same", "{heading}");
+    assert_eq!(heading["source"]["line"], 5, "{heading}");
+    let section = selection(&engine.read(&read("same.adoc", "#_same_2"), true).unwrap());
+    assert_eq!(section["id"], "_same_2", "{section}");
+    assert_eq!(section["source"]["line"], 8, "{section}");
+}
+
 #[test]
 fn requests_observe_edits_and_cursors_reject_changed_includes() {
     let root = TempDir::new().unwrap();

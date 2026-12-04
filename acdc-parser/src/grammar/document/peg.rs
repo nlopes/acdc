@@ -1100,12 +1100,15 @@ peg::parser! {
                 ));
             }
 
-            Ok(Block::DiscreteHeading(DiscreteHeading {
-                metadata: block_metadata.metadata,
+            let id_settings =
+                section::SectionIdSettings::from_attributes(state.arena, &state.document_attributes);
+            Ok(Block::DiscreteHeading(DiscreteHeading::parsed(
+                block_metadata.metadata,
                 title,
                 level,
+                id_settings,
                 location,
-            }))
+            )))
         }
 
         rule document_attribute_block(offset: usize) -> Result<Block<'input>, Error>

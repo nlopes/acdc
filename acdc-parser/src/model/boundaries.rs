@@ -1,8 +1,10 @@
 //! Construction and detached edits for structural boundary blocks.
 
+use std::borrow::Cow;
+
 use super::{
     Anchor, BlockMetadata, Comment, CommentKind, DiscreteHeading, DocumentAttribute, Location,
-    PageBreak, TableOfContents, ThematicBreak, Title,
+    PageBreak, Section, TableOfContents, ThematicBreak, Title, section::SectionIdSettings,
 };
 
 macro_rules! metadata_edits {
@@ -110,8 +112,47 @@ impl<'a> DiscreteHeading<'a> {
             metadata: BlockMetadata::default(),
             title,
             level,
+            id: None,
+            id_settings: SectionIdSettings::default(),
             location,
         }
+    }
+
+    pub(crate) fn parsed(
+        metadata: BlockMetadata<'a>,
+        title: Title<'a>,
+        level: u8,
+        id_settings: SectionIdSettings<'a>,
+        location: Location,
+    ) -> Self {
+        Self {
+            metadata,
+            title,
+            level,
+            id: None,
+            id_settings,
+            location,
+        }
+    }
+
+    /// Return the heading ID, or `None` when the heading has none.
+    ///
+    /// The ID is the explicit ID, the parser-assigned ID, or a title-derived
+    /// fallback without collision checks. A heading parsed while `sectids` was
+    /// unset has no ID unless it has an explicit one.
+    pub(crate) fn effective_id(&self) -> Option<Cow<'a, str>> {
+        if let Some(id) = Section::explicit_id(&self.metadata).or(self.id) {
+            return Some(Cow::Borrowed(id));
+        }
+        self.id_settings
+            .sectids
+            .then(|| Cow::Owned(self.derived_id()))
+    }
+
+    /// Derive the heading ID from its title, without collision checks.
+    pub(crate) fn derived_id(&self) -> String {
+        self.id_settings
+            .derive(&self.metadata, self.title.as_inlines())
     }
 
     /// Replace the heading level without changing document structure or catalogs.

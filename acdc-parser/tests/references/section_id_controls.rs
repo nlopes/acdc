@@ -1,6 +1,12 @@
+use std::borrow::Cow;
+
 use acdc_parser::{
-    CompatibilityMode, Options, SafeMode,
-    ast::{BlockKind, InlineKind, TocEntryRef},
+    CompatibilityMode, DiscreteHeading, Document, InlineNode, Location, Options, Plain, SafeMode,
+    Title,
+    ast::{
+        BlockKind, BlockRef, ContentRef, DiscreteHeadingRef, DocumentRef, ElementIdRef, IdOrigin,
+        InlineKind, StructuralRef, TocEntryRef,
+    },
     parse, parse_file,
 };
 
@@ -195,5 +201,388 @@ fn custom_id_settings_apply_to_setext_headings() -> Result<(), Error> {
             .collect::<Vec<_>>(),
         ["SET_same-words", "SET_same-words-2"]
     );
+    Ok(())
+}
+
+const SECTIDS_UNSET: &str = concat!(
+    "= Doc\n",
+    ":sectids!:\n",
+    ":toc:\n",
+    "\n",
+    "== Plain section\n",
+    "\n",
+    "See <<_plain_section>>, <<explicit>> and <<_later_section>>.\n",
+    "\n",
+    "[[explicit]]\n",
+    "== Explicit id\n",
+    "\n",
+    "[discrete]\n",
+    "== Discrete heading\n",
+    "\n",
+    "=== Nested plain\n",
+    "\n",
+    ":sectids:\n",
+    "\n",
+    "== Later section\n",
+    "\n",
+    "[discrete]\n",
+    "== Later discrete\n",
+);
+
+/// With `sectids` unset, headings without an explicit ID get none and register no reference.
+/// Setting `sectids` again restores generated IDs for the headings that follow, as in Asciidoctor.
+#[test]
+fn unset_sectids_leave_headings_without_generated_ids() -> Result<(), Error> {
+    for mode in MODES {
+        let parsed = parse(
+            SECTIDS_UNSET,
+            &Options::builder().with_compatibility_mode(mode).build()?,
+        )?;
+        let document = parsed.document();
+        assert_eq!(
+            document
+                .toc_entries()
+                .map(TocEntryRef::id)
+                .collect::<Vec<_>>(),
+            ["", "explicit", "", "_later_section"],
+            "{mode:?}"
+        );
+        let section_ids: Vec<_> = document
+            .blocks()
+            .filter_map(|block| {
+                if let BlockKind::Section(section) = block.kind() {
+                    Some(section.id().map(ElementIdRef::as_str))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(
+            section_ids,
+            [None, Some("explicit"), Some("_later_section")],
+            "{mode:?}"
+        );
+        let references = document.references();
+        for id in ["explicit", "_later_section", "_later_discrete"] {
+            assert!(
+                references.contains(id),
+                "{mode:?}: {id} should be registered"
+            );
+        }
+        for id in ["_plain_section", "_discrete_heading", "_nested_plain"] {
+            assert!(
+                !references.contains(id),
+                "{mode:?}: {id} must not be registered with sectids unset"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Headings without an ID take no part in collision suffixes; discrete headings
+/// with generated IDs do. The prefix and separator in effect at each heading
+/// apply to discrete headings too. All of this matches Asciidoctor.
+#[test]
+fn unset_sectids_skip_collision_suffixes_and_keep_id_settings() -> Result<(), Error> {
+    for mode in MODES {
+        let parsed = parse(
+            concat!(
+                "= Doc\n",
+                "\n",
+                "== Same\n",
+                "\n",
+                ":sectids!:\n",
+                "\n",
+                "== Same\n",
+                "\n",
+                "[discrete]\n",
+                "== Same\n",
+                "\n",
+                ":sectids:\n",
+                "\n",
+                "== Same\n",
+                "\n",
+                "[discrete]\n",
+                "== Same\n",
+                "\n",
+                ":idprefix: pre-\n",
+                ":idseparator: -\n",
+                "\n",
+                "[discrete]\n",
+                "== Other words\n",
+            ),
+            &Options::builder().with_compatibility_mode(mode).build()?,
+        )?;
+        let document = parsed.document();
+        assert_eq!(
+            document
+                .toc_entries()
+                .map(TocEntryRef::id)
+                .collect::<Vec<_>>(),
+            ["_same", "", "_same_2"],
+            "{mode:?}"
+        );
+        let mut discrete_ids = Vec::new();
+        for node in document.descendants() {
+            if let StructuralRef::Block(block) = node
+                && let BlockKind::DiscreteHeading(heading) = block.kind()
+            {
+                discrete_ids.push(heading.effective_id().map(Cow::into_owned));
+            }
+        }
+        assert_eq!(
+            discrete_ids,
+            [
+                None,
+                Some("_same_3".to_owned()),
+                Some("pre-other-words".to_owned())
+            ],
+            "{mode:?}"
+        );
+        for id in ["_same", "_same_2", "_same_3", "pre-other-words"] {
+            assert!(document.references().contains(id), "{mode:?}: {id}");
+        }
+        assert!(!document.references().contains("_same_4"), "{mode:?}");
+    }
+    Ok(())
+}
+
+/// A natural-title reference to a heading without an ID stays unresolved, as in
+/// Asciidoctor. An explicit ID keeps its natural title.
+#[test]
+fn unset_sectids_leave_natural_titles_unresolved() -> Result<(), Error> {
+    for mode in MODES {
+        let parsed = parse(
+            "= Doc\n:sectids!:\n\n== Plain section\n\nSee <<Plain section>> and <<Named section>>.\n\n[#named]\n== Named section\n",
+            &Options::builder().with_compatibility_mode(mode).build()?,
+        )?;
+        let document = parsed.document();
+        let Some(BlockKind::Section(section)) = document.blocks().next().map(BlockRef::kind) else {
+            return Err("expected section".into());
+        };
+        assert_eq!(section.effective_id(), None, "{mode:?}");
+        assert_eq!(section.resolve_id(), "_plain_section", "{mode:?}");
+        let paragraph = section
+            .blocks()
+            .find_map(|block| {
+                if let BlockKind::Paragraph(paragraph) = block.kind() {
+                    Some(paragraph)
+                } else {
+                    None
+                }
+            })
+            .ok_or("missing paragraph")?;
+        let targets: Vec<_> = paragraph
+            .content()
+            .inlines()
+            .filter_map(|inline| {
+                if let InlineKind::CrossReference(xref) = inline.kind() {
+                    Some(xref.target())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(targets, ["Plain section", "named"], "{mode:?}");
+        assert_eq!(parsed.warnings().len(), 1, "{mode:?}");
+    }
+    Ok(())
+}
+
+fn plain_text(content: ContentRef<'_>) -> String {
+    content
+        .inlines()
+        .filter_map(|inline| {
+            if let InlineKind::Plain(plain) = inline.kind() {
+                Some(plain.text())
+            } else if let InlineKind::Raw(raw) = inline.kind() {
+                Some(raw.text())
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+fn toc_titles_and_numbers(document: DocumentRef<'_>) -> Vec<(String, Option<String>)> {
+    document
+        .toc_entries()
+        .map(|entry| {
+            (
+                entry.title().map(plain_text).unwrap_or_default(),
+                entry.number().map(str::to_owned),
+            )
+        })
+        .collect()
+}
+
+// SC-616
+/// Rebuilding an unchanged document keeps the section category and number of a
+/// named section that follows a section without an ID in an `AsciiDoc` table cell.
+#[test]
+fn rebuild_keeps_named_section_numbers_after_an_id_less_cell_section() -> Result<(), Error> {
+    for mode in MODES {
+        let parsed = parse(
+            concat!(
+                "= Doc\n",
+                ":sectnums:\n",
+                ":sectids!:\n",
+                "\n",
+                "[cols=a]\n",
+                "|===\n",
+                "|\n",
+                "== In cell\n",
+                "|===\n",
+                "\n",
+                "See <<named>>.\n",
+                "\n",
+                "[#named]\n",
+                "== Named\n",
+            ),
+            &Options::builder().with_compatibility_mode(mode).build()?,
+        )?;
+        let parsed_named = parsed
+            .document()
+            .references()
+            .get("named")
+            .ok_or("named target after parsing")?;
+        let expected = (
+            parsed_named.section_category(),
+            parsed_named.section_number(),
+        );
+        assert_eq!(expected, (Some("section"), Some("1")), "{mode:?}");
+
+        let mut document = Document::from(parsed.document());
+        document.rebuild_references_and_toc()?;
+        let rebuilt = DocumentRef::from(&document);
+        let named = rebuilt
+            .references()
+            .get("named")
+            .ok_or("named target after rebuilding")?;
+        assert_eq!(
+            (named.section_category(), named.section_number()),
+            expected,
+            "{mode:?}: rebuilding an unchanged document must keep the named section's number"
+        );
+    }
+    Ok(())
+}
+
+// SC-617
+/// Rebuilding an unchanged document keeps the custom `reftext` of a section
+/// without an ID in its TOC entry.
+#[test]
+fn rebuild_keeps_custom_toc_reftext_of_an_id_less_section() -> Result<(), Error> {
+    for mode in MODES {
+        let parsed = parse(
+            "= Doc\n:sectids!:\n\n[reftext=Custom]\n== Target\n",
+            &Options::builder().with_compatibility_mode(mode).build()?,
+        )?;
+        let labels = |document: DocumentRef<'_>| -> Vec<Option<String>> {
+            document
+                .toc_entries()
+                .map(|entry| entry.xreflabel().map(plain_text))
+                .collect()
+        };
+        let parsed_labels = labels(parsed.document());
+        assert_eq!(parsed_labels, [Some("Custom".to_owned())], "{mode:?}");
+
+        let mut document = Document::from(parsed.document());
+        document.rebuild_references_and_toc()?;
+        assert_eq!(
+            labels(DocumentRef::from(&document)),
+            parsed_labels,
+            "{mode:?}: rebuilding an unchanged document must keep the TOC reftext"
+        );
+    }
+    Ok(())
+}
+
+// SC-618
+/// Renumbering after reordering sections without IDs keeps each TOC entry's
+/// number with its own section. Renumbering doesn't reorder TOC entries.
+#[test]
+fn renumbering_reordered_id_less_sections_keeps_toc_numbers_with_their_sections()
+-> Result<(), Error> {
+    for mode in MODES {
+        let parsed = parse(
+            "= Doc\n:sectnums:\n:sectids!:\n\n== A\n\n== B\n",
+            &Options::builder().with_compatibility_mode(mode).build()?,
+        )?;
+        assert_eq!(
+            toc_titles_and_numbers(parsed.document()),
+            [
+                ("A".to_owned(), Some("1".to_owned())),
+                ("B".to_owned(), Some("2".to_owned())),
+            ],
+            "{mode:?}"
+        );
+
+        let mut document = Document::from(parsed.document());
+        let mut blocks: Vec<_> = document.take_blocks().collect();
+        blocks.reverse();
+        document.set_blocks(blocks);
+        document.renumber_sections();
+        assert_eq!(
+            toc_titles_and_numbers(DocumentRef::from(&document)),
+            [
+                ("A".to_owned(), Some("2".to_owned())),
+                ("B".to_owned(), Some("1".to_owned())),
+            ],
+            "{mode:?}: each TOC entry must take its own section's new number"
+        );
+    }
+    Ok(())
+}
+
+// SC-615
+/// `BlockRef::id()` reads the ID the parser generated for a discrete heading, as
+/// for a section. A caller-built heading has no assigned ID; its resolved ID
+/// still derives from the title.
+#[test]
+fn block_ids_include_generated_discrete_heading_ids() -> Result<(), Error> {
+    for mode in MODES {
+        let parsed = parse(
+            "= Doc\n\n[discrete]\n== Same\n\n== Same\n\n:sectids!:\n\n[discrete]\n== Plain\n",
+            &Options::builder().with_compatibility_mode(mode).build()?,
+        )?;
+        let ids: Vec<_> = parsed
+            .document()
+            .descendants()
+            .filter_map(|node| {
+                if let StructuralRef::Block(block) = node
+                    && matches!(
+                        block.kind(),
+                        BlockKind::Section(_) | BlockKind::DiscreteHeading(_)
+                    )
+                {
+                    Some(block.id().map(|id| (id.as_str(), id.origin())))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                Some(("_same", IdOrigin::Generated)),
+                Some(("_same_2", IdOrigin::Generated)),
+                None,
+            ],
+            "{mode:?}"
+        );
+    }
+
+    let built = DiscreteHeading::new(
+        Title::new(vec![InlineNode::PlainText(Plain::new(
+            "Built",
+            Location::default(),
+        ))]),
+        1,
+        Location::default(),
+    );
+    let built = DiscreteHeadingRef::from(&built);
+    assert!(built.id().is_none());
+    assert_eq!(built.resolve_id(), "_built");
     Ok(())
 }

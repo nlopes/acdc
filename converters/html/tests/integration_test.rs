@@ -2111,6 +2111,80 @@ fn preface_subsections_are_not_numbered() -> Result<(), Error> {
     Ok(())
 }
 
+/// Same document as the parser's `unset_sectids_leave_headings_without_generated_ids`.
+const SECTIDS_UNSET: &str = "= Doc\n:sectids!:\n:toc:\n\n== Plain section\n\nSee <<_plain_section>>, <<explicit>> and <<_later_section>>.\n\n[[explicit]]\n== Explicit id\n\n[discrete]\n== Discrete heading\n\n=== Nested plain\n\n:sectids:\n\n== Later section\n\n[discrete]\n== Later discrete\n";
+
+#[rstest::rstest]
+fn unset_sectids_leave_headings_without_ids(
+    #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+) -> Result<(), Error> {
+    let html = convert_string_with_variant(SECTIDS_UNSET, &[], variant)?;
+
+    for id in ["_plain_section", "_discrete_heading", "_nested_plain"] {
+        assert!(
+            !html.contains(&format!("id=\"{id}\"")),
+            "{id} must not be generated with sectids unset:\n{html}"
+        );
+    }
+    for id in ["explicit", "_later_section", "_later_discrete"] {
+        assert!(
+            html.contains(&format!("id=\"{id}\"")),
+            "{id} should be kept:\n{html}"
+        );
+    }
+    // Nothing links to `_nested_plain`, so any link to it would come from the TOC.
+    assert!(
+        !html.contains("href=\"#_nested_plain\""),
+        "the TOC must not link to an ID that doesn't exist:\n{html}"
+    );
+    // Asciidoctor renders a reference to the would-be ID as unresolved.
+    assert!(
+        html.contains("<a href=\"#_plain_section\">[_plain_section]</a>"),
+        "a reference to a generated ID must stay unresolved:\n{html}"
+    );
+    assert!(
+        html.contains("<a href=\"#explicit\">Explicit id</a>")
+            && html.contains("<a href=\"#_later_section\">Later section</a>"),
+        "references to existing IDs should resolve:\n{html}"
+    );
+
+    if variant == HtmlVariant::Standard {
+        for expected in [
+            "<h2>Plain section</h2>",
+            "<h2 class=\"discrete\">Discrete heading</h2>",
+            "<h3>Nested plain</h3>",
+            "<h2 id=\"_later_discrete\" class=\"discrete\">Later discrete</h2>",
+            "<a href=\"#\">Plain section</a>",
+            "<a href=\"#\">Nested plain</a>",
+        ] {
+            assert!(html.contains(expected), "missing `{expected}`:\n{html}");
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn sectanchors_with_sectids_unset_link_only_headings_with_ids(
+    #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+) -> Result<(), Error> {
+    let html = convert_string_with_variant(
+        "= Doc\n:sectids!:\n:sectanchors: after\n\n== No ID\n\nBody.\n\n[id=\"a&b\"]\n== Named\n\nBody.\n",
+        &[],
+        variant,
+    )?;
+    assert!(html.contains("<h2>No ID</h2>"), "{html}");
+    let named = match variant {
+        HtmlVariant::Standard => {
+            r##"<h2 id="a&amp;b">Named<a class="anchor" href="#a&amp;b"></a></h2>"##
+        }
+        HtmlVariant::Semantic => {
+            r##"<h2 id="a&amp;b"><a class="anchor" href="#a&amp;b" aria-hidden="true"></a>Named</h2>"##
+        }
+    };
+    assert!(html.contains(named), "{html}");
+    Ok(())
+}
+
 #[cfg(feature = "highlighting")]
 mod syntax_highlighting {
     use super::*;

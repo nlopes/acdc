@@ -2,8 +2,8 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, ContentAttribute, CrossReference, InlineMacro, InlineNode,
-    Link, Location, Options, Source, XrefSignifier, XrefStyle, asg,
+    AttributeValue, CompatibilityMode, ContentAttribute, CrossReference, Document, InlineMacro,
+    InlineNode, Link, Location, Options, Source, XrefSignifier, XrefStyle, asg,
     ast::{BlockKind, BlockRef, ContentRef},
     parse, parse_inline,
 };
@@ -319,5 +319,23 @@ fn email_bracket_expansion_preserves_error_indices() -> Result<(), Error> {
         matches!(asg::export_inlines(parsed.content()), Err(asg::Error::Unsupported {path, ..})
         if path == "/4")
     );
+    Ok(())
+}
+
+// SC-617
+/// Rebuilding an unchanged document keeps the TOC entry of a section without an
+/// ID in step with its `reftext`, so checked export still succeeds.
+#[test]
+fn rebuilt_id_less_sections_keep_custom_reftext_for_export() -> Result<(), Error> {
+    let parsed = parse(
+        "= Doc\n:sectids!:\n\n[reftext=Custom]\n== Target\n",
+        &Options::default(),
+    )?;
+    asg::export_document_with_profile(parsed.document(), asg::Profile::Acdc)
+        .map_err(|error| format!("before rebuilding: {error}"))?;
+    let mut document = Document::from(parsed.document());
+    document.rebuild_references_and_toc()?;
+    asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)
+        .map_err(|error| format!("after rebuilding: {error}"))?;
     Ok(())
 }

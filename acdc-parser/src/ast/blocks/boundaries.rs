@@ -120,20 +120,28 @@ impl<'doc> From<VideoRef<'doc>> for crate::Video<'doc> {
 }
 
 impl<'doc> DiscreteHeadingRef<'doc> {
-    /// Resolve the heading ID from the explicit ID, last anchor, or title.
+    /// Resolve the heading ID from the explicit ID, last anchor, parser-assigned
+    /// ID, or title.
     ///
-    /// Title-derived fallbacks are not assigned or checked for collisions.
+    /// Title-derived fallbacks are not assigned or checked for collisions. A
+    /// heading parsed while `sectids` was unset has no ID unless it has an
+    /// explicit one; this still derives one from its title. Use
+    /// [`Self::effective_id`] to tell whether the heading has an ID.
     #[must_use]
     pub fn resolve_id(self) -> Cow<'doc, str> {
-        crate::Section::explicit_id(&self.node.metadata).map_or_else(
-            || {
-                Cow::Owned(crate::Section::generate_id_string(
-                    &self.node.metadata,
-                    self.node.title.as_inlines(),
-                ))
-            },
-            Cow::Borrowed,
-        )
+        self.node
+            .effective_id()
+            .unwrap_or_else(|| Cow::Owned(self.node.derived_id()))
+    }
+
+    /// Return the heading ID, or `None` when the heading has none.
+    ///
+    /// This is [`Self::resolve_id`], except for a heading parsed while `sectids`
+    /// was unset and without an explicit ID: it has no ID and no reference
+    /// target. An empty generated ID is still an ID.
+    #[must_use]
+    pub fn effective_id(self) -> Option<Cow<'doc, str>> {
+        self.node.effective_id()
     }
 
     /// The heading's parsed level; discrete headings do not create sections.

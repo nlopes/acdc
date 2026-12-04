@@ -1,0 +1,24 @@
+= Section IDs Unset
+:sectids!:
+:toc:
+
+== Plain section
+
+See <<_plain_section>>, <<Plain section>>, <<explicit>>, <<Explicit id>>, <<_later_section>> and <<_later_discrete>>.
+
+[[explicit]]
+== Explicit id
+
+[discrete]
+== Discrete heading
+
+=== Nested plain
+
+:sectids:
+
+== Later section
+
+[discrete]
+== Later discrete
+
+== Later section

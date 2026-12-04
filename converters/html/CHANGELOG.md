@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With `sectids` unset, headings without an explicit ID have no `id`
+  attribute, and their TOC links point to `#`, as in Asciidoctor. References
+  to them stay unresolved.
+- References to a discrete heading's generated ID now resolve. Discrete
+  heading IDs use `idprefix` and `idseparator`, and duplicates get number
+  suffixes, as in Asciidoctor.
 - A role joined to `big` or `small` by a no-break or other Unicode space no
   longer warns that the role is deprecated.
 

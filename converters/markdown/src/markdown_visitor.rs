@@ -1549,7 +1549,10 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         let previous_section_title = self.current_section_title.replace(section_title);
 
         let result = (|| {
-            self.write_block_anchor(&section.resolve_id())?;
+            // A heading without an ID (`sectids` unset) gets no anchor.
+            if let Some(id) = section.effective_id() {
+                self.write_block_anchor(&id)?;
+            }
 
             let effective_level = effective_section_level(section.level(), section.kind());
             let level = effective_level + 1; // AsciiDoc levels are 0-indexed, Markdown uses 1-6
@@ -1908,7 +1911,10 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         header: DiscreteHeadingRef<'_>,
     ) -> Result<(), Error> {
-        self.write_block_anchor(&header.resolve_id())?;
+        // A heading without an ID (`sectids` unset) gets no anchor.
+        if let Some(id) = header.effective_id() {
+            self.write_block_anchor(&id)?;
+        }
 
         // Discrete headers are just headings without section structure
         let level = (header.level() + 1).min(6);

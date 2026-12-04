@@ -259,6 +259,23 @@ impl<'a> TocEntry<'a> {
         self.number = number;
     }
 
+    /// Whether this entry records the heading of a section with this
+    /// occurrence and heading location.
+    ///
+    /// Entries match by section occurrence when both have one, otherwise by
+    /// heading location. Sections without an ID all have TOC entries with the
+    /// empty ID, so their entries can't be matched by ID.
+    pub(crate) fn records_heading(
+        &self,
+        occurrence: Option<&SectionOccurrence>,
+        heading_location: &Location,
+    ) -> bool {
+        match (&self.occurrence, occurrence) {
+            (Some(entry), Some(section)) => entry == section,
+            _ => self.location == *heading_location,
+        }
+    }
+
     /// Return the assigned number without presentation punctuation or a signifier.
     ///
     /// Examples are `1`, `1.2`, `IV`, and `A.1`.

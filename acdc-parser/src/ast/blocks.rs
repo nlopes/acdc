@@ -286,10 +286,41 @@ impl<'doc> SectionRef<'doc> {
     /// Return the explicit or assigned ID, or derive one from the title.
     ///
     /// Caller-built sections use a fallback without collision checks. This does
-    /// not assign an ID.
+    /// not assign an ID. A section parsed while `sectids` was unset has no ID
+    /// unless it has an explicit one; this still derives one from its title.
+    /// Use [`Self::effective_id`] to tell whether the section has an ID.
     #[must_use]
     pub fn resolve_id(self) -> Cow<'doc, str> {
         self.node.id()
+    }
+
+    /// Return the section ID, or `None` when the section has none.
+    ///
+    /// This is [`Self::resolve_id`], except for a section parsed while `sectids`
+    /// was unset and without an explicit ID: it has no ID, no reference target,
+    /// and a TOC entry with an empty ID. An empty generated ID is still an ID.
+    ///
+    /// ```
+    /// use acdc_parser::{Options, ast::BlockKind, parse};
+    ///
+    /// let parsed = parse(
+    ///     "= Doc\n:sectids!:\n\n== Plain\n\n[#named]\n== Named\n",
+    ///     &Options::default(),
+    /// )?;
+    /// let ids: Vec<_> = parsed
+    ///     .document()
+    ///     .blocks()
+    ///     .filter_map(|block| match block.kind() {
+    ///         BlockKind::Section(section) => Some(section.effective_id()),
+    ///         _ => None,
+    ///     })
+    ///     .collect();
+    /// assert_eq!(ids, [None, Some("named".into())]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn effective_id(self) -> Option<Cow<'doc, str>> {
+        self.node.effective_id()
     }
 
     /// Read direct blocks and subsections in document order.
