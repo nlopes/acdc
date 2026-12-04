@@ -196,7 +196,7 @@ peg::parser! {
             let mut references = ReferenceCatalog {
                 entries: HashMap::with_capacity(state.toc_entries.len() + usize::from(header_has_anchor)),
                 next_suffix: HashMap::new(),
-                natural_targets: HashMap::new(),
+                natural_targets: crate::grammar::reference_text::NaturalTargets::default(),
             };
             let mut xrefs = Vec::new();
             if let Some(header) = &header {
@@ -238,6 +238,7 @@ peg::parser! {
             for xref in xrefs {
                 let source_target = resolve_source_target(state, xref.target, xref.source_syntax);
                 let target = source_target.unwrap_or_else(|| resolve_xref_target(
+                    state,
                     xref.target,
                     xref.resolve_natural_target,
                     &reference_ids,

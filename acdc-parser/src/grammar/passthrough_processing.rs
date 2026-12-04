@@ -1594,7 +1594,10 @@ pub fn parse_inline_formatting(content: &str) -> ParseInlineResult {
 /// Arena-parameterized variant for internal callers that already have an
 /// arena threaded through `ParserState`. Avoids the per-call `Bump`
 /// allocation that the public entry point does.
-fn parse_text_for_quotes_in<'a>(arena: &'a Bump, content: &'a str) -> Vec<InlineNode<'a>> {
+pub(super) fn parse_text_for_quotes_in<'a>(
+    arena: &'a Bump,
+    content: &'a str,
+) -> Vec<InlineNode<'a>> {
     if content.is_empty() {
         return Vec::new();
     }

@@ -1388,8 +1388,12 @@ peg::parser! {
             tracing::debug!("Found cross-reference shorthand");
             let location = state.create_block_location(span_start, span_end, state.inline_ctx.offset);
             let mut xref = crate::CrossReference::new(target_str, location).with_text(text);
-            xref.resolve_natural_target = !state.options.compatibility_mode.legacy_controls_enabled(&state.document_attributes);
-            if xref.resolve_natural_target {
+            if !state.options.compatibility_mode.legacy_controls_enabled(&state.document_attributes) {
+                xref.resolve_natural_target = if state.inline_ctx.substitutions.precedes(&crate::Substitution::Quotes, &crate::Substitution::Macros) {
+                    crate::model::NaturalLookup::WithQuotes
+                } else {
+                    crate::model::NaturalLookup::Source
+                };
                 xref.source_syntax = crate::model::XrefSourceSyntax::Shorthand;
             }
             if state.options.force_local_file_xrefs() {
