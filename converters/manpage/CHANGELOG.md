@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Inline and link roles split only on spaces, tabs and line breaks. Words
+  joined by a no-break or other Unicode space no longer add italic, bold, size
+  or `[deleted: ...]` styling.
+
 ## [0.2.0] - 2026-11-28
 
 ### Breaking changes

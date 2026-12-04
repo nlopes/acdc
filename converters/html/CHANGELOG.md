@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A role joined to `big` or `small` by a no-break or other Unicode space no
+  longer warns that the role is deprecated.
+
 ## [0.2.0] - 2026-11-28
 
 ### Breaking changes

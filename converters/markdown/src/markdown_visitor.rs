@@ -37,7 +37,7 @@ use acdc_parser::{
         ImageRef, IndexTermRef, IndexTermRelationshipRef, InlineImageRef, InlineKind, InlineRef,
         KeyboardShortcutRef, LinkRef, ListItemRef, OrderedListRef, PageBreakRef, ParagraphRef,
         ReferenceTargetRef, SectionRef, SourceRef, TableCellRef, TableOfContentsRef, TableRef,
-        TableRowRef, ThematicBreakRef, TocEntryRef, UnorderedListRef, VideoRef,
+        TableRowRef, ThematicBreakRef, TocEntryRef, TokensRef, UnorderedListRef, VideoRef,
     },
 };
 
@@ -808,17 +808,23 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         Ok(())
     }
 
-    fn write_role_start(&mut self, role: Option<&str>) -> Result<Option<RoleClose>, Error> {
-        let Some(role) = role.filter(|role| !role.trim().is_empty()) else {
+    /// Open a span's role wrapper. `roles` decides the markup; the retained
+    /// `role` text becomes the class, as in the HTML converter.
+    fn write_role_start(
+        &mut self,
+        role: Option<&str>,
+        roles: TokensRef<'_>,
+    ) -> Result<Option<RoleClose>, Error> {
+        let Some(role) = role.filter(|_| !roles.is_empty()) else {
             return Ok(None);
         };
-        let only_line_through = role.split_whitespace().eq(["line-through"]);
+        let only_line_through = roles.iter().eq(["line-through"]);
         if only_line_through && self.variant() == MarkdownVariant::GitHubFlavored {
             write!(self.writer, "~~")?;
             return Ok(Some(RoleClose::MarkdownStrike));
         }
 
-        let contains = |name| role.split_whitespace().any(|candidate| candidate == name);
+        let contains = |name| roles.contains(name);
         let tag = if contains("line-through") {
             "s"
         } else if contains("underline") {
@@ -2289,17 +2295,17 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         if let InlineKind::Bold(text) = node.kind() {
             self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role())?;
+            let role = self.write_role_start(text.role(), text.roles())?;
             self.write_emphasis(traversal, text.content(), "**", "strong")?;
             self.write_role_end(role)?;
         } else if let InlineKind::Italic(text) = node.kind() {
             self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role())?;
+            let role = self.write_role_start(text.role(), text.roles())?;
             self.write_emphasis(traversal, text.content(), "*", "em")?;
             self.write_role_end(role)?;
         } else if let InlineKind::Monospace(text) = node.kind() {
             self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role())?;
+            let role = self.write_role_start(text.role(), text.roles())?;
             let content = InlineTextTransform::default()
                 .line_break("\n")
                 .decode_char_refs(true)
@@ -2308,7 +2314,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             self.write_role_end(role)?;
         } else if let InlineKind::Highlight(text) = node.kind() {
             self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role())?;
+            let role = self.write_role_start(text.role(), text.roles())?;
             if role.is_none() {
                 write!(self.writer, "<mark>")?;
             }
@@ -2319,28 +2325,28 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             self.write_role_end(role)?;
         } else if let InlineKind::Subscript(text) = node.kind() {
             self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role())?;
+            let role = self.write_role_start(text.role(), text.roles())?;
             write!(self.writer, "<sub>")?;
             self.write_content(traversal, text.content())?;
             write!(self.writer, "</sub>")?;
             self.write_role_end(role)?;
         } else if let InlineKind::Superscript(text) = node.kind() {
             self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role())?;
+            let role = self.write_role_start(text.role(), text.roles())?;
             write!(self.writer, "<sup>")?;
             self.write_content(traversal, text.content())?;
             write!(self.writer, "</sup>")?;
             self.write_role_end(role)?;
         } else if let InlineKind::DoubleQuotedSpan(text) = node.kind() {
             self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role())?;
+            let role = self.write_role_start(text.role(), text.roles())?;
             write!(self.writer, "“")?;
             self.write_content(traversal, text.content())?;
             write!(self.writer, "”")?;
             self.write_role_end(role)?;
         } else if let InlineKind::SingleQuotedSpan(text) = node.kind() {
             self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role())?;
+            let role = self.write_role_start(text.role(), text.roles())?;
             write!(self.writer, "‘")?;
             self.write_content(traversal, text.content())?;
             write!(self.writer, "’")?;
@@ -2411,7 +2417,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             InlineKind::Raw(text) => {
                 self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
                 let roles = text.roles().iter().collect::<Vec<_>>().join(" ");
-                let role = self.write_role_start(Some(&roles))?;
+                let role = self.write_role_start(Some(&roles), text.roles())?;
                 self.write_passthrough(text.text(), || text.substitutions())?;
                 self.write_role_end(role)?;
             }

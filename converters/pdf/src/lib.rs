@@ -2139,6 +2139,26 @@ mod tests {
     }
 
     #[test]
+    fn roles_split_only_on_spaces_tabs_and_line_breaks() -> Result<(), Box<dyn StdError>> {
+        let input = "[red\u{a0}underline]#R01# [red underline]#R02#\n";
+        let parsed = parse(input, &ParserOptions::default())?;
+        let converter = Converter::new(Options::default(), ParserOptions::builder())?;
+        let source = WarningSource::new("pdf");
+        let mut warnings = Vec::new();
+        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+        let typst = converter.convert_to_typst_source(parsed.document(), &mut diagnostics)?;
+
+        assert_eq!(typst.matches("#underline[").count(), 1, "{typst}");
+        let red = "#text(fill: rgb(\"#bf0000\"))[";
+        assert_eq!(typst.matches(red).count(), 1, "{typst}");
+        let joined = typst.find("R01").ok_or("missing R01")?;
+        let split = typst.find("R02").ok_or("missing R02")?;
+        let underline = typst.find("#underline[").ok_or("missing underline")?;
+        assert!(joined < underline && underline < split, "{typst}");
+        Ok(())
+    }
+
+    #[test]
     fn page_break_always_option_controls_blank_pages() -> Result<(), Box<dyn StdError>> {
         let default_breaks = "= Default page breaks\n\nFirst page.\n\n<<<\n\n<<<\n\nSecond page.\n";
         let forced_break =

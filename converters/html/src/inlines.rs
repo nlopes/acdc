@@ -699,16 +699,15 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         options: &RenderOptions,
     ) -> Result<(), Error> {
         // Warn about deprecated built-in roles.
-        if let Some(role) = span.role() {
-            for r in role
-                .split_whitespace()
-                .filter(|r| matches!(*r, "big" | "small"))
-            {
-                self.diagnostics.warn_with_advice(
-                    format!("deprecated role `{r}`"),
-                    "Replace the deprecated built-in role with explicit passthrough markup or CSS.",
-                );
-            }
+        for r in span
+            .roles()
+            .iter()
+            .filter(|r| matches!(*r, "big" | "small"))
+        {
+            self.diagnostics.warn_with_advice(
+                format!("deprecated role `{r}`"),
+                "Replace the deprecated built-in role with explicit passthrough markup or CSS.",
+            );
         }
 
         let is_semantic = self.converter.variant() == HtmlVariant::Semantic;

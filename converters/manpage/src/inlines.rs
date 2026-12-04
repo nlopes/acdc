@@ -46,14 +46,14 @@ fn font_affixes(font: &'static str, current: &mut &'static str) -> (&'static str
 }
 
 fn role_affixes(
-    role: Option<&str>,
+    roles: TokensRef<'_>,
     default: RoleDefault,
     font: &mut &'static str,
 ) -> (String, String) {
     let mut prefix = String::new();
     let mut closings = Vec::new();
 
-    for role in role.into_iter().flat_map(str::split_whitespace) {
+    for role in roles.iter() {
         let (opening, closing) = match role {
             "underline" | "subtitle" => font_affixes("\\fI", font),
             "line-through" => ("[deleted: ", "]"),
@@ -67,7 +67,7 @@ fn role_affixes(
         closings.push(closing);
     }
 
-    if prefix.is_empty() && role.is_none() && matches!(default, RoleDefault::Highlight) {
+    if prefix.is_empty() && !roles.is_present() && matches!(default, RoleDefault::Highlight) {
         let (opening, closing) = font_affixes("\\fB", font);
         prefix.push_str(opening);
         closings.push(closing);
@@ -77,29 +77,13 @@ fn role_affixes(
     (prefix, suffix)
 }
 
-fn role_from_tokens(roles: TokensRef<'_>) -> Option<String> {
-    if roles.is_empty() {
-        return None;
-    }
-    let mut role = String::new();
-    for (index, token) in roles.iter().enumerate() {
-        if index > 0 {
-            role.push(' ');
-        }
-        role.push_str(token);
-    }
-    Some(role)
-}
-
-fn has_degraded_role(role: Option<&str>) -> bool {
-    role.into_iter()
-        .flat_map(str::split_whitespace)
-        .any(|role| {
-            !matches!(
-                role,
-                "underline" | "subtitle" | "big" | "small" | "highlight"
-            )
-        })
+fn has_degraded_role(roles: TokensRef<'_>) -> bool {
+    roles.iter().any(|role| {
+        !matches!(
+            role,
+            "underline" | "subtitle" | "big" | "small" | "highlight"
+        )
+    })
 }
 
 /// Apply the casing the surrounding context asks for, keeping inline markup.
@@ -281,12 +265,12 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
 
     fn render_with_role(
         &mut self,
-        role: Option<&str>,
+        roles: TokensRef<'_>,
         default: RoleDefault,
         split: bool,
         content: impl FnOnce(&mut Self) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        if has_degraded_role(role) && !self.converter.inline_role_warning.replace(true) {
+        if has_degraded_role(roles) && !self.converter.inline_role_warning.replace(true) {
             self.diagnostics.warn_with_advice(
                 "some inline roles have no exact portable roff styling; rendering textual or plain fallbacks",
                 "Use an HTML-capable backend when exact role styling is required.",
@@ -294,7 +278,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         }
         let previous = self.current_font;
         let mut font = previous;
-        let (prefix, suffix) = role_affixes(role, default, &mut font);
+        let (prefix, suffix) = role_affixes(roles, default, &mut font);
         let result = self.render_affixed(&prefix, &suffix, split, |visitor| {
             visitor.current_font = font;
             content(visitor)
@@ -374,10 +358,10 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         text: ContentRef<'_>,
         fallback: &str,
-        role: Option<&str>,
+        roles: TokensRef<'_>,
     ) -> Result<(), Error> {
         let split = text.inlines().any(contains_link);
-        self.render_with_role(role, RoleDefault::Plain, split, |visitor| {
+        self.render_with_role(roles, RoleDefault::Plain, split, |visitor| {
             if text.is_empty() {
                 write!(
                     visitor.writer_mut(),
@@ -410,8 +394,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
     }
 
     fn render_raw_inline(&mut self, text: RawRef<'_>) -> Result<(), Error> {
-        let roles = role_from_tokens(text.roles());
-        self.render_with_role(roles.as_deref(), RoleDefault::Plain, false, |visitor| {
+        self.render_with_role(text.roles(), RoleDefault::Plain, false, |visitor| {
             visitor.render_raw_content(text)
         })
     }
@@ -466,7 +449,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
             };
             let split =
                 self.link_label.is_some() && highlight.content().inlines().any(contains_link);
-            self.render_with_role(highlight.role(), default, split, |visitor| {
+            self.render_with_role(highlight.roles(), default, split, |visitor| {
                 visitor.write_content(traversal, highlight.content())
             })?;
         } else if let InlineKind::Subscript(sub) = node.kind() {
@@ -604,9 +587,9 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         url: UrlMacroRef<'_>,
     ) -> Result<(), Error> {
         let target = url.target().to_string();
-        let role = role_from_tokens(url.roles());
+        let roles = url.roles();
         self.with_link_label(escape_roff_macro_argument(&target), false, |visitor| {
-            let styled = !role_affixes(role.as_deref(), RoleDefault::Plain, &mut "\\fR")
+            let styled = !role_affixes(roles, RoleDefault::Plain, &mut "\\fR")
                 .0
                 .is_empty();
             if !url.text().is_empty() || url.hides_uri_scheme() || styled {
@@ -614,7 +597,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
                     traversal,
                     url.text(),
                     link_fallback(&target, url.hides_uri_scheme()),
-                    role.as_deref(),
+                    roles,
                 )?;
             }
             Ok(())
@@ -646,9 +629,9 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         link: LinkRef<'_>,
     ) -> Result<(), Error> {
         let target = link.target().to_string();
-        let role = role_from_tokens(link.roles());
+        let roles = link.roles();
         self.with_link_label(escape_roff_macro_argument(&target), false, |visitor| {
-            let styled = !role_affixes(role.as_deref(), RoleDefault::Plain, &mut "\\fR")
+            let styled = !role_affixes(roles, RoleDefault::Plain, &mut "\\fR")
                 .0
                 .is_empty();
             if !link.text().is_empty() || link.hides_uri_scheme() || styled {
@@ -656,7 +639,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
                     traversal,
                     link.text(),
                     link_fallback(&target, link.hides_uri_scheme()),
-                    role.as_deref(),
+                    roles,
                 )?;
             }
             Ok(())
@@ -671,9 +654,9 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         let target = mailto.target().to_string();
         let destination = mailto_target(mailto);
         let email = escape_roff_macro_argument(mailto_fallback(&destination)).replace('@', "\\(at");
-        let role = role_from_tokens(mailto.roles());
+        let roles = mailto.roles();
         self.with_link_label(email, true, |visitor| {
-            let styled = !role_affixes(role.as_deref(), RoleDefault::Plain, &mut "\\fR")
+            let styled = !role_affixes(roles, RoleDefault::Plain, &mut "\\fR")
                 .0
                 .is_empty();
             if !mailto.text().is_empty() || styled || destination != target {
@@ -681,7 +664,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
                     traversal,
                     mailto.text(),
                     mailto_fallback(&target),
-                    role.as_deref(),
+                    roles,
                 )?;
             }
             Ok(())

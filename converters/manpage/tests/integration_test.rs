@@ -392,6 +392,34 @@ table-warnings
 }
 
 #[test]
+fn roles_split_only_on_spaces_tabs_and_line_breaks() -> Result<(), Error> {
+    let source = "[red\u{a0}underline]#R01# \
+                  https://example.org[R02,role=\"red\u{a0}underline\"] \
+                  [red underline]#R03#\n";
+    let parsed = parse(source, &ParserOptions::default())?;
+    let converter = Converter::new(
+        ConverterOptions::builder().embedded(true).build(),
+        ParserOptions::builder(),
+    )?;
+    let mut output = Vec::new();
+    let mut warnings = Vec::new();
+    let warning_source = WarningSource::new("manpage");
+    converter.write_to(
+        parsed.document(),
+        &mut output,
+        None,
+        None,
+        &mut Diagnostics::new(&warning_source, &mut warnings),
+    )?;
+    let output = String::from_utf8(output)?;
+
+    assert!(!output.contains(r"\fIR01"), "{output}");
+    assert!(!output.contains(r"\fIR02"), "{output}");
+    assert!(output.contains(r"\fIR03"), "{output}");
+    Ok(())
+}
+
+#[test]
 fn inline_role_fallback_warning_is_deduplicated() -> Result<(), Error> {
     let source_path = Path::new("tests/fixtures/source/sections_inline_roles.adoc");
     let parsed = parse_file(source_path, &ParserOptions::default())?;
