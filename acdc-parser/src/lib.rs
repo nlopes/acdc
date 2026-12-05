@@ -160,6 +160,7 @@ mod blocks;
 mod constants;
 mod document_attribute;
 mod error;
+pub mod extensions;
 mod grammar;
 mod model;
 mod options;
