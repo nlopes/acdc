@@ -28,11 +28,13 @@ mod cursor;
 mod include;
 #[cfg(test)]
 mod include_budget_tests;
+mod source;
 mod tag;
 
 use comment::CommentScanner;
 pub(crate) use include::uri_scheme;
 use include::{Include, IncludeResult, LocationContext};
+pub(crate) use source::SourceReader;
 
 /// Allows Secure-mode fallback processing when include loading is disabled.
 #[derive(Clone, Copy, Debug, Default)]

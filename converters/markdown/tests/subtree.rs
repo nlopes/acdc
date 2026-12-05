@@ -176,6 +176,22 @@ Delta.footnote:[Fourth.]
 ";
 
 #[test]
+fn block_range_resolves_extension_display_labels() -> Result<(), Error> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/source/extension_displays.adoc");
+    let parsed = acdc_converters_dev::fixtures::parse_fixture(&path)?;
+    let document = parsed.document();
+    for variant in VARIANTS {
+        let part = assert_slice(document, Subtree::Blocks(1..2), variant, &[])?;
+        assert!(
+            part.contains("Dot **Early**") && part.contains("](#renamed)"),
+            "{part}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn footnotes_keep_their_labels_and_only_referenced_ones_are_defined() -> Result<(), Error> {
     let parsed = parse(FOOTNOTES, &ParserOptions::default())?;
     let document = parsed.document();

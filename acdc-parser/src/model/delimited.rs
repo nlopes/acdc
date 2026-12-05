@@ -85,7 +85,6 @@ impl<'a> Delimited<'a, ()> {
     }
 }
 
-#[cfg(test)]
 impl<'a, B> Delimited<'a, B> {
     pub(crate) fn new(body: B, delimiter: &'a str, location: Location) -> Self {
         Self {

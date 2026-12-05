@@ -329,10 +329,12 @@ mod tests {
         Converter as _,
         substitutions::{Replacements, apply_passthrough_replacements_iter},
     };
-    use acdc_parser::Substitution;
+    use acdc_parser::{Substitution, extensions::InlineSpec};
 
     use super::*;
-    use crate::test_support::{TestError, first_content, first_inlines, parse};
+    use crate::test_support::{
+        TestError, first_content, first_inlines, generated_paragraph, parse,
+    };
 
     fn texts<'a>(inlines: &[SourceInline<'a>]) -> Vec<Option<&'a str>> {
         inlines.iter().map(|inline| inline.text()).collect()
@@ -373,14 +375,24 @@ mod tests {
             })?;
         }
 
+        let generated = generated_paragraph([
+            InlineSpec::Text(String::new()),
+            InlineSpec::Text("text".into()),
+            InlineSpec::Text(String::new()),
+        ])?;
         let unguarded = parse("[source]\n----\ntext <1>\n----\n")?;
-        let content = first_content(&unguarded)?;
-        for font_icons in [false, true] {
-            with_source_inlines(content, None, font_icons, None, |inlines| {
-                assert_eq!(texts(inlines), [Some("text "), None]);
-                assert!(inlines.iter().all(|inline| inline.parsed().is_some()));
-                assert!(callouts::strip_guards(inlines, None, font_icons).is_none());
-            });
+        for (parsed, expected) in [
+            (&generated, vec![Some(""), Some("text"), Some("")]),
+            (&unguarded, vec![Some("text "), None]),
+        ] {
+            let content = first_content(parsed)?;
+            for font_icons in [false, true] {
+                with_source_inlines(content, None, font_icons, None, |inlines| {
+                    assert_eq!(texts(inlines), expected);
+                    assert!(inlines.iter().all(|inline| inline.parsed().is_some()));
+                    assert!(callouts::strip_guards(inlines, None, font_icons).is_none());
+                });
+            }
         }
         Ok(())
     }
@@ -473,6 +485,12 @@ mod tests {
             parse("[source,subs=\"+macros\"]\n----\npass:[--] <1>\n--pass:[]--\n----\n")?,
             parse("[subs=\"+quotes\"]\n----\nx--*y*--z\n----\n")?,
             parse("a-- +\n--b [[anchor]]-- c\n")?,
+            generated_paragraph([
+                InlineSpec::Text("--".into()),
+                InlineSpec::LineBreak,
+                InlineSpec::Text("a ".into()),
+                InlineSpec::Text("-- b".into()),
+            ])?,
         ];
         let probes = ["--", "-- ", " --", "x--y", "'", "it's", "...", "->", "(C)"];
         for document in &documents {

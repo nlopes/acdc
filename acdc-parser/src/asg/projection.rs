@@ -78,6 +78,7 @@ fn is_visible_label_text(inline: &InlineNode<'_>) -> bool {
         | InlineNode::Passthrough(_)
         | InlineNode::Stem(_)
         | InlineNode::UrlMacro(_)
+        | InlineNode::Extension(_)
         | InlineNode::CharacterReference(_)
         | InlineNode::Symbol(_)
         | InlineNode::Verbatim(_)
@@ -156,6 +157,9 @@ fn inline_value(
     settings: InlineContext,
 ) -> Result<Value, Error> {
     let mut result = match value {
+        InlineNode::Extension(_) => {
+            return Err(unsupported(path, "inline macro requires conversion"));
+        }
         InlineNode::Plain(text) => literal(settings.text_name(), &text.content),
         InlineNode::Verbatim(_) => {
             return Err(unsupported(
@@ -487,6 +491,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
 
     fn block(&mut self, value: &'a Block<'doc>, at: &str) -> Result<Option<Value>, Error> {
         let projected = match value {
+            Block::Extension(_) => return Err(super::unsupported(at, "pending extension block")),
             Block::Paragraph(paragraph) => self.paragraph(paragraph, at, false)?,
             Block::Section(section) => self.section(section, at)?,
             Block::UnorderedList(list) => {

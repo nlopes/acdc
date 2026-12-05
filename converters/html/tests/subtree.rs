@@ -137,6 +137,28 @@ Delta.footnote:[Fourth.]
 ";
 
 #[test]
+fn nested_section_resolves_extension_display_labels() -> Result<(), Error> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("extension_display_subtree.adoc");
+    std::fs::write(
+        &path,
+        "= Doc\n\n== Parent\n\n=== Child\n\n.Dot *Early*\n[#edited]\n----\noriginal\n----\n\nfixture-display::edited[]\n",
+    )?;
+    let parsed = acdc_converters_dev::fixtures::parse_fixture(&path)?;
+    let document = parsed.document();
+    let part = assert_slice(
+        document,
+        Subtree::Section(section(document, "_child")?),
+        &[],
+    )?;
+    assert!(
+        part.contains("href=\"#renamed\">Dot <strong>Early</strong></a>"),
+        "{part}"
+    );
+    Ok(())
+}
+
+#[test]
 fn footnotes_keep_their_numbers_and_only_linked_ones_are_defined() -> Result<(), Error> {
     let parsed = parse(FOOTNOTES, &ParserOptions::default())?;
     let document = parsed.document();

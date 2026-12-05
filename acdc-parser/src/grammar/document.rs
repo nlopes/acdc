@@ -3,11 +3,15 @@
 mod author;
 mod block_macros;
 mod callouts;
+mod compound;
+mod construction;
 mod coordinator;
 mod delimited;
 mod doctype;
 mod finish;
+mod generated;
 mod header;
+mod input;
 pub(super) mod lists;
 mod manpage;
 mod metadata;
@@ -17,11 +21,17 @@ mod quotes;
 mod references;
 mod revision;
 mod sections;
+mod source;
 mod table;
 mod verbatim;
 
 pub(crate) use coordinator::document;
+pub(crate) use generated::{
+    Context as GeneratedContext, prepare as prepare_generated,
+    replace_source as replace_generated_source,
+};
 pub(crate) use peg::document_parser;
+pub(crate) use source::{Assignments as SourceAssignments, SourceHandler, document_from_source};
 
 type RecognitionError = ::peg::error::ParseError<::peg::str::LineCol>;
 

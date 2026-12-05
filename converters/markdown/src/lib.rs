@@ -270,11 +270,13 @@ impl<'a> Converter<'a> {
         writer: W,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Error> {
-        let subtree = LocatedSubtree::find(doc, subtree)?;
-        let converter = self.for_document(doc);
-        let mut traversal = TraversalContext::new(doc.attributes());
-        let mut visitor = MarkdownVisitor::new(writer, &converter, diagnostics.reborrow());
-        visitor.visit_subtree(&mut traversal, &subtree)
+        LocatedSubtree::find(doc, subtree)?.with_prepared_displays(|subtree| {
+            let doc = subtree.document();
+            let converter = self.for_document(doc);
+            let mut traversal = TraversalContext::new(doc.attributes());
+            let mut visitor = MarkdownVisitor::new(writer, &converter, diagnostics.reborrow());
+            visitor.visit_subtree(&mut traversal, subtree)
+        })
     }
 
     /// Convert one part of a document to a Markdown string.
@@ -481,6 +483,8 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         _output_path: Option<&Path>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Self::Error> {
+        let prepared = acdc_converters_core::display::prepare(doc)?;
+        let doc = prepared.document();
         // This converter borrows from `doc`; its lifetime is independent of `self`.
         let converter = self.for_document(doc);
         let mut traversal = TraversalContext::new(doc.attributes());

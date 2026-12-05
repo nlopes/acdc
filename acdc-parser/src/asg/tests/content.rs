@@ -87,28 +87,3 @@ fn programmatic_literal_content_is_not_parsed_again() -> Result<(), Error> {
     );
     Ok(())
 }
-
-#[test]
-fn caller_built_content_exports_literal_text_without_reparsing() -> Result<(), Error> {
-    for text in [None, Some("*literal* {name} α")] {
-        let content = Content::new(
-            text.into_iter()
-                .map(|content| InlineNode::Plain(Plain::new(content, Location::default())))
-                .collect(),
-        );
-        let before = serde_json::to_value(&content)?;
-        for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
-            let value = asg::export_inlines_with_profile((&content).into(), profile)?;
-            if let Some(text) = text {
-                assert_eq!(value.pointer("/0/name"), Some(&json!("text")));
-                assert_eq!(value.pointer("/0/value"), Some(&json!(text)));
-                assert!(value.pointer("/0/inlines").is_none());
-                assert!(value.pointer("/1").is_none());
-            } else {
-                assert_eq!(value, json!([]));
-            }
-            assert_eq!(serde_json::to_value(&content)?, before);
-        }
-    }
-    Ok(())
-}

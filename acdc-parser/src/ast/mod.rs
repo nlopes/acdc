@@ -30,7 +30,8 @@
 //! plain/raw/verbatim text, formatting spans, images, icons, hyperlinks,
 //! cross-references, index labels and relationships, footnotes, anchors, callouts,
 //! UI labels, inline formulas, and locations.
-//! Documents are read-only: to change one, edit the source and parse it again.
+//! Documents are read-only: change one with a tree processor from
+//! [`crate::extensions`], or edit the source and parse it again.
 //!
 //! Bold, italic, monospace, highlight, subscript, superscript, and quoted text
 //! share one [`FormattedRef`] type. [`FormattedRef::kind`] says which formatting

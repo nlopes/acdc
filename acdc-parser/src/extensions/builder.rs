@@ -1,6 +1,31 @@
-use super::InlineSpec;
+use std::sync::Arc;
 
-use crate::CaptionKind;
+use super::{ExtensionBlock, InlineSpec};
+use bumpalo::Bump;
+
+use crate::{
+    Anchor, Block, BlockMetadata, Caption, CaptionKind, CompatibilityMode, DocumentAttributes,
+    Error, Image, InlineNode, ListItem, Location, Paragraph, Plain, Source, TitleSlot,
+    UnorderedList, Verbatim, grammar::ParserState, model::Delimited,
+};
+
+#[derive(Clone, Debug)]
+pub(crate) struct SourceContext<'a> {
+    pub(crate) attributes: DocumentAttributes<'a>,
+    pub(crate) mode: CompatibilityMode,
+}
+
+impl<'a> SourceContext<'a> {
+    pub(crate) fn capture(state: &crate::grammar::ParserState<'a>) -> Option<Arc<Self>> {
+        if !state.options.extensions.as_ref()?.has_tree_processors() {
+            return None;
+        }
+        Some(Arc::new(Self {
+            attributes: state.document_attributes.as_ref().clone(),
+            mode: state.options.compatibility_mode,
+        }))
+    }
+}
 
 /// Ordinary content whose strings are allocated by the document host.
 ///
@@ -8,7 +33,6 @@ use crate::CaptionKind;
 /// Attribute lists use ordinary metadata interpretation and source-position
 /// substitutions. Construction never invokes block grammar or callbacks.
 #[derive(Clone, Debug)]
-#[expect(dead_code, reason = "builder lowering is not implemented yet")]
 pub struct BlockBuilder {
     pub(crate) content: BuilderBody,
     pub(super) id: Option<String>,
@@ -16,10 +40,10 @@ pub struct BlockBuilder {
     pub(crate) defaults: Option<String>,
     pub(crate) unsets: Vec<String>,
     caption: Option<CaptionKind>,
+    pub(crate) source_body: bool,
 }
 
 #[derive(Clone, Debug)]
-#[expect(dead_code, reason = "builder lowering is not implemented yet")]
 pub(crate) enum BuilderBody {
     Paragraph(String),
     UnorderedList(Vec<InlineSpec>),
@@ -30,6 +54,33 @@ pub(crate) enum BuilderBody {
 }
 
 impl BlockBuilder {
+    pub(crate) fn is_image(&self) -> bool {
+        matches!(self.content, BuilderBody::Image(_))
+    }
+    pub(crate) fn is_verbatim(&self) -> bool {
+        matches!(
+            self.content,
+            BuilderBody::Literal(_) | BuilderBody::Listing(_)
+        )
+    }
+    pub(crate) fn is_listing(&self) -> bool {
+        matches!(self.content, BuilderBody::Listing(_))
+    }
+    pub(super) fn caption_kind(&self, style: Option<&str>) -> Option<CaptionKind> {
+        if self.caption.is_some() {
+            return self.caption;
+        }
+        match &self.content {
+            BuilderBody::Paragraph(_) | BuilderBody::ParagraphInlines(_) => {
+                CaptionKind::for_style(style)
+            }
+            BuilderBody::Image(_) => Some(CaptionKind::Figure),
+            BuilderBody::Listing(_) => CaptionKind::for_verbatim(style, Some(CaptionKind::Listing)),
+            BuilderBody::Literal(_) => CaptionKind::for_verbatim(style, None),
+            BuilderBody::UnorderedList(_) => None,
+        }
+    }
+
     fn new(content: BuilderBody) -> Self {
         Self {
             content,
@@ -38,6 +89,7 @@ impl BlockBuilder {
             defaults: None,
             unsets: Vec::new(),
             caption: None,
+            source_body: false,
         }
     }
 
@@ -79,6 +131,18 @@ impl BlockBuilder {
         Self::new(BuilderBody::ParagraphInlines(
             content.into_iter().map(Into::into).collect(),
         ))
+    }
+
+    pub(super) fn has_displays(&self) -> bool {
+        match &self.content {
+            BuilderBody::ParagraphInlines(content) | BuilderBody::UnorderedList(content) => {
+                content.iter().any(InlineSpec::has_displays)
+            }
+            BuilderBody::Paragraph(_)
+            | BuilderBody::Image(_)
+            | BuilderBody::Literal(_)
+            | BuilderBody::Listing(_) => false,
+        }
     }
 
     /// Build an ordinary image without interpreting its target as markup.
@@ -134,5 +198,169 @@ impl BlockBuilder {
     pub fn with_id(mut self, id: impl Into<String>) -> Self {
         self.id = Some(id.into());
         self
+    }
+
+    pub(super) fn build_at_invocation<'a>(
+        self,
+        extension: &mut ExtensionBlock<'a>,
+        state: &ParserState<'a>,
+    ) -> Result<Block<'a>, Error> {
+        if self.id.as_deref() == Some("") {
+            return Err(Error::Extension(
+                Box::new(extension.invocation.location().clone()),
+                "output ID must not be empty".into(),
+            ));
+        }
+        let prepared = state.prepare_block_output(&self, extension)?;
+        let mut metadata = prepared.metadata;
+        for warning in prepared.warnings {
+            state.add_warning(warning);
+        }
+        if let Some(kind) = self.caption_kind(metadata.style.as_deref()) {
+            metadata.caption = Some(Caption::resolve(
+                &metadata,
+                extension
+                    .invocation
+                    .document_attributes(&state.document_attributes),
+                kind,
+            ));
+        }
+        let location = &extension.location;
+        let mut block = self.build(
+            state.arena,
+            location.clone(),
+            metadata,
+            prepared.title,
+            |inline| {
+                inline.build(state.arena, location, |_, _| {
+                    Err(Error::Extension(
+                        Box::new(extension.invocation.location().clone()),
+                        "captured displays require a tree processor".into(),
+                    ))
+                })
+            },
+        )?;
+        if let Block::Image(image) = &mut block {
+            image.alt = prepared.alt;
+        }
+        Ok(block)
+    }
+
+    pub(super) fn build<'a>(
+        self,
+        arena: &'a Bump,
+        location: Location,
+        mut metadata: BlockMetadata<'a>,
+        title: TitleSlot<'a>,
+        mut inline: impl FnMut(InlineSpec) -> Result<Vec<InlineNode<'a>>, crate::Error>,
+    ) -> Result<Block<'a>, crate::Error> {
+        if let Some(id) = self.id {
+            metadata.id = Some(Anchor::new(&*arena.alloc_str(&id), location.clone()));
+        }
+        let plain = |text: &str| {
+            vec![InlineNode::Plain(Plain {
+                content: std::borrow::Cow::Borrowed(arena.alloc_str(text)),
+                location: location.clone(),
+                escaped: true,
+            })]
+        };
+        Ok(match self.content {
+            BuilderBody::Paragraph(text) => {
+                let mut block = Paragraph::new(plain(&text), location);
+                block.metadata = metadata;
+                block.title = title;
+                Block::Paragraph(block)
+            }
+            BuilderBody::UnorderedList(items) => build_list(
+                items
+                    .into_iter()
+                    .map(&mut inline)
+                    .collect::<Result<Vec<_>, _>>()?,
+                location,
+                metadata,
+                title,
+            ),
+            BuilderBody::ParagraphInlines(content) => {
+                let mut block = Paragraph::new(
+                    content
+                        .into_iter()
+                        .map(&mut inline)
+                        .collect::<Result<Vec<_>, _>>()?
+                        .into_iter()
+                        .flatten()
+                        .collect::<crate::Content<'_>>(),
+                    location,
+                );
+                block.metadata = metadata;
+                block.title = title;
+                Block::Paragraph(block)
+            }
+            BuilderBody::Image(target) => Block::Image(Image {
+                source: Source::from_str_borrowed(arena.alloc_str(&target))?,
+                alt: None,
+                title,
+                metadata,
+                location,
+            }),
+            BuilderBody::Literal(text) => {
+                build_verbatim(arena, &text, false, location, metadata, title)
+            }
+            BuilderBody::Listing(text) => {
+                build_verbatim(arena, &text, true, location, metadata, title)
+            }
+        })
+    }
+}
+
+fn build_list<'a>(
+    items: Vec<Vec<InlineNode<'a>>>,
+    location: Location,
+    metadata: BlockMetadata<'a>,
+    title: TitleSlot<'a>,
+) -> Block<'a> {
+    Block::UnorderedList(UnorderedList {
+        title,
+        metadata,
+        marker: "*".into(),
+        items: items
+            .into_iter()
+            .map(|principal| ListItem {
+                level: 1,
+                marker: "*".into(),
+                checked: None,
+                principal: principal.into(),
+                blocks: Vec::new(),
+                location: location.clone(),
+            })
+            .collect(),
+        location,
+    })
+}
+
+fn build_verbatim<'a>(
+    arena: &'a Bump,
+    text: &str,
+    listing: bool,
+    location: Location,
+    metadata: BlockMetadata<'a>,
+    title: TitleSlot<'a>,
+) -> Block<'a> {
+    let text = arena.alloc_str(text);
+    let nodes = vec![InlineNode::Verbatim(Verbatim::new(
+        &*text,
+        location.clone(),
+    ))];
+    let mut block = Delimited::new(
+        crate::Content::new(nodes),
+        if listing { "----" } else { "...." },
+        location,
+    );
+    block.metadata = metadata;
+    block.title = title;
+    block.source_text = Some(text);
+    if listing {
+        Block::DelimitedListing(crate::Listing(block))
+    } else {
+        Block::DelimitedLiteral(crate::Literal(block))
     }
 }

@@ -130,13 +130,21 @@ fn strip_line_guard<'text>(text: &'text str, prefix: Option<&str>) -> &'text str
 
 #[cfg(test)]
 mod tests {
-    use acdc_parser::ParseResult;
+    use acdc_parser::{AttributeValue, ElementAttributes, ParseResult};
 
     use super::*;
-    use crate::test_support::{TestError, first_attributes, first_content, parse};
+    use crate::test_support::{
+        TestError, defaulted_listing, first_attributes, first_content, parse,
+    };
 
     fn listing(attributes: &str) -> Result<ParseResult, TestError> {
         parse(&format!("[{attributes}]\n----\ncode\n----\n"))
+    }
+
+    fn line_comment(value: AttributeValue<'static>) -> Result<ParseResult, TestError> {
+        let mut defaults = ElementAttributes::default();
+        defaults.insert_if_absent("line-comment".into(), value);
+        defaulted_listing(defaults, Some("source"))
     }
 
     #[test]
@@ -149,6 +157,16 @@ mod tests {
             .collect::<Vec<_>>();
         for (block, prefix, expected) in [
             (listing("source")?, None, "value "),
+            (
+                line_comment(AttributeValue::None)?,
+                Some(AttributeValueRef::None),
+                "value ",
+            ),
+            (
+                line_comment(AttributeValue::Bool(false))?,
+                Some(AttributeValueRef::Bool(false)),
+                "value ",
+            ),
             (
                 listing("source,line-comment=#")?,
                 Some(AttributeValueRef::Text("#")),

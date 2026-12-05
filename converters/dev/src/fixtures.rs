@@ -7,7 +7,9 @@ use std::{
 };
 
 use acdc_converters_core::Warning;
-use acdc_parser::{Options, ParseResult, SafeMode, parse_file};
+use acdc_parser::{Options, ParseResult, SafeMode, extensions::Registry, parse_file};
+
+mod display;
 
 /// Output and structured diagnostics produced by a fixture adapter.
 pub struct FixtureOutput {
@@ -25,7 +27,55 @@ pub fn parse_fixture(path: &Path) -> Result<ParseResult, Box<dyn Error>> {
     let options = Options::builder()
         .with_safe_mode(SafeMode::Unsafe)
         .build()?;
-    Ok(parse_file(without_verbatim_disk(path), &options)?)
+    parse_fixture_with_options(path, &options)
+}
+
+/// Parse a fixture with caller-supplied backend defaults and generic fixture processors.
+///
+/// # Errors
+/// Returns an error when parsing or a fixture's extension request fails.
+pub fn parse_fixture_with_options(
+    path: &Path,
+    options: &Options,
+) -> Result<ParseResult, Box<dyn Error>> {
+    let path = without_verbatim_disk(path);
+    // Keep ordinary fixtures on the ordinary parser path. Only the display
+    // fixture family opts into this public extension consumer.
+    if is_display_fixture(&path) {
+        let mut builder = Registry::builder();
+        display::register(&mut builder)?;
+        Ok(builder.build().parse_file(path, options)?.finish()?)
+    } else {
+        Ok(parse_file(path, options)?)
+    }
+}
+
+/// Parse a fixture like [`parse_fixture_with_options`] through the source-order reader.
+///
+/// # Errors
+/// Returns an error when registration, parsing, or a fixture's extension
+/// request fails.
+pub fn parse_fixture_streamed(
+    path: &Path,
+    options: &Options,
+) -> Result<ParseResult, Box<dyn Error>> {
+    let mut builder = Registry::builder();
+    let path = without_verbatim_disk(path);
+    if is_display_fixture(&path) {
+        display::register(&mut builder)?;
+    }
+    builder.always_read_in_source_order();
+    Ok(builder.build().parse_file(path, options)?.finish()?)
+}
+
+fn is_display_fixture(path: &Path) -> bool {
+    path.file_stem()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            name.strip_prefix("commonmark_")
+                .unwrap_or(name)
+                .starts_with("extension_display")
+        })
 }
 
 /// rstest's `#[files]` canonicalizes fixture paths, which on Windows yields a

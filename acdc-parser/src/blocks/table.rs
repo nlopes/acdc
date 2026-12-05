@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use crate::{ColumnStyle, HorizontalAlignment, VerticalAlignment, model::TableContent};
 
 pub(crate) const MAX_TABLE_COLUMNS: usize = 100;
@@ -52,6 +54,25 @@ fn split_escaped(line: &str, separator: char) -> Vec<CellPart> {
     });
 
     parts
+}
+
+/// Decode escapes through the table lexer before interpreting raw cell syntax.
+pub(crate) fn decode_cell_escapes(source: &str, separator: char) -> Cow<'_, str> {
+    if !source.match_indices('\\').any(|(index, _)| {
+        source
+            .get(index + 1..)
+            .is_some_and(|tail| tail.starts_with(separator))
+    }) {
+        return Cow::Borrowed(source);
+    }
+    let mut decoded = String::with_capacity(source.len());
+    for (index, part) in split_escaped(source, separator).into_iter().enumerate() {
+        if index > 0 {
+            decoded.push(separator);
+        }
+        decoded.push_str(&part.content);
+    }
+    Cow::Owned(decoded)
 }
 
 /// Split a single line into cell parts for line-per-row formats (DSV, TSV, or a
@@ -628,6 +649,32 @@ fn extract_trailing_spec(content: &str, allow_at_start: bool) -> (&str, Option<C
     }
 }
 
+/// The next cell boundary, using the same escaping and specifier rules as
+/// complete table layout. Offsets refer to the original, still-escaped source.
+pub(crate) fn next_cell_boundary(
+    text: &str,
+    separator: char,
+    allow_at_start: bool,
+) -> Option<(usize, usize, CellSpecifier)> {
+    let parts = split_escaped(text, separator);
+    let first = parts.first()?;
+    let next = parts.get(1)?;
+    let (kept, spec) = extract_trailing_spec(&first.content, allow_at_start);
+    let marker = next.start.checked_sub(separator.len_utf8())?;
+    let end = marker.checked_sub(first.content.len() - kept.len())?;
+    Some((end, next.start, spec.unwrap_or_default()))
+}
+
+pub(crate) fn inferred_columns(source: &str, separator: &str) -> usize {
+    first_line_column_count(source, separator)
+}
+
+pub(crate) fn implicit_header(lines: &[&str], separator: &str) -> bool {
+    lines.first().is_some_and(|line| !line.trim().is_empty())
+        && lines.get(1).is_some_and(|line| line.trim().is_empty())
+        && detect_header_after_first_row(lines, 1, separator)
+}
+
 /// Scan the table body into a flat stream of cells.
 ///
 /// The whole body is split on the separator (respecting `\|` escapes), so
@@ -766,10 +813,11 @@ fn validate_row_widths(rows: &[Vec<ParsedCell>]) -> Result<(), TableLimitViolati
     Ok(())
 }
 
-/// Column placement for table rows, aware of spans and duplication.
+/// Column placement shared by complete and cooperative table construction.
 pub(crate) struct CellPlacement {
     columns: usize,
     column: usize,
+    generated: usize,
     active: Vec<(usize, usize, usize)>,
     new_spans: Vec<(usize, usize, usize)>,
     filled: bool,
@@ -781,11 +829,15 @@ impl CellPlacement {
         Self {
             columns: columns.max(1),
             column: 0,
+            generated: 0,
             active: Vec::new(),
             new_spans: Vec::new(),
             filled: false,
             rows: 0,
         }
+    }
+    pub(crate) fn generated(&self) -> usize {
+        self.generated
     }
     pub(crate) fn at_row_end(&mut self) -> bool {
         // Each pass skips at least one column, so `columns` passes always
@@ -818,6 +870,7 @@ impl CellPlacement {
                 .push((self.column, spec.rowspan - 1, occupied));
         }
         self.column += occupied;
+        self.generated += count;
         self.filled = self.column >= self.columns;
     }
     pub(crate) fn finish_row(
@@ -841,6 +894,7 @@ impl CellPlacement {
         });
         self.active.append(&mut self.new_spans);
         self.column = 0;
+        self.generated = 0;
         self.filled = false;
         Ok(())
     }
