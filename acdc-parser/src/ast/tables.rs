@@ -1,6 +1,7 @@
 use crate::{
-    ColumnFormat, ColumnStyle, ColumnWidth, DelimitedBlock, DocumentAttributeAssignment,
-    HorizontalAlignment, Table, TableCell, TablePresentation, TableRow, VerticalAlignment,
+    ColumnFormat, ColumnStyle, ColumnWidth, DocumentAttributeAssignment, HorizontalAlignment,
+    TableCell, TablePresentation, TableRow, VerticalAlignment,
+    model::{Delimited, TableContent},
 };
 
 use super::{
@@ -11,8 +12,8 @@ use super::{
 /// A table block, including its title and local declarations.
 #[derive(Clone, Copy, Debug)]
 pub struct TableRef<'doc> {
-    pub(super) block: &'doc DelimitedBlock<'doc>,
-    pub(super) table: &'doc Table<'doc>,
+    pub(super) block: &'doc Delimited<'doc, TableContent<'doc>>,
+    pub(super) table: &'doc TableContent<'doc>,
 }
 
 impl<'doc> TableRef<'doc> {
@@ -40,8 +41,11 @@ impl<'doc> TableRef<'doc> {
         self.attributes().style()
     }
 
-    pub(super) fn new(block: &'doc DelimitedBlock<'doc>, table: &'doc Table<'doc>) -> Self {
-        Self { block, table }
+    pub(super) fn new(block: &'doc Delimited<'doc, TableContent<'doc>>) -> Self {
+        Self {
+            block,
+            table: &block.body,
+        }
     }
 
     /// The table's caption title, including an explicitly empty title.
@@ -71,7 +75,7 @@ impl<'doc> TableRef<'doc> {
     /// The retained table delimiter, such as `|===` or `!===`.
     #[must_use]
     pub fn delimiter(self) -> &'doc str {
-        self.block.delimiter
+        &self.block.delimiter
     }
 
     /// The opening delimiter's source span, if retained.
@@ -116,7 +120,7 @@ impl<'doc> TableRef<'doc> {
         self.table.columns.iter().map(ColumnFormatRef::from)
     }
 
-    /// Decoration resolved at this table's source position; absent on unresolved constructed tables.
+    /// Decoration resolved at this table's source position. Parsed tables always resolve one.
     #[must_use]
     pub fn presentation(self) -> Option<TablePresentation> {
         self.table.presentation()
@@ -163,12 +167,11 @@ impl<'doc> From<&'doc TableRow<'doc>> for TableRowRef<'doc> {
 /// A table cell and its parsed formatting.
 #[derive(Clone, Copy, Debug)]
 pub struct TableCellRef<'doc> {
-    pub(super) cell: &'doc TableCell<'doc>,
+    pub(crate) cell: &'doc TableCell<'doc>,
 }
 
 impl<'doc> TableCellRef<'doc> {
     /// Whether this cell owns a footnote catalog, including an empty catalog.
-    /// Prepared style edits do not change this boundary.
     #[must_use]
     pub fn owns_footnotes(self) -> bool {
         self.cell.footnotes.is_some()
@@ -304,33 +307,5 @@ impl TablePresentation {
             |name| attributes.and_then(|attributes| attributes.get(name)),
             lookup,
         )
-    }
-}
-
-impl<'doc> From<TableRef<'doc>> for Table<'doc> {
-    /// Copy the table body and retained scope/presentation, excluding enclosing block attributes.
-    fn from(table: TableRef<'doc>) -> Self {
-        table.table.clone()
-    }
-}
-
-impl<'doc> From<TableRowRef<'doc>> for TableRow<'doc> {
-    /// Copy this row and its cells without copying sibling rows.
-    fn from(row: TableRowRef<'doc>) -> Self {
-        row.row.clone()
-    }
-}
-
-impl<'doc> From<TableCellRef<'doc>> for TableCell<'doc> {
-    /// Copy this cell's prepared content, formatting and initial scope snapshot.
-    fn from(cell: TableCellRef<'doc>) -> Self {
-        cell.cell.clone()
-    }
-}
-
-impl From<ColumnFormatRef<'_>> for ColumnFormat {
-    /// Copy a column format without copying any cell content.
-    fn from(format: ColumnFormatRef<'_>) -> Self {
-        format.format.clone()
     }
 }

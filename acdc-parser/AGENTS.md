@@ -67,9 +67,9 @@ Trace module mapping (use with a focused nextest test):
 Related public API and regression tests live in `tests/<suite>/`, with each
 suite registered automatically through its `main.rs`. Select a suite with
 `--test attributes`, `--test blocks`, `--test inlines`, `--test substitutions`,
-`--test references`, `--test preprocessor`, `--test read_api`, `--test editing`,
-or `--test asg`. Original filenames remain module names, so a stable nextest
-filter such as `-E 'test(/^typography_arrows::/)'` selects a regression family.
+`--test references`, `--test preprocessor`, `--test read_api`, or `--test asg`.
+Original filenames remain module names, so a stable nextest filter such as
+`-E 'test(/^typography_arrows::/)'` selects a regression family.
 
 Put allocation-sensitive tests in `tests/allocations/` (`--test allocations`).
 `stats_alloc` counts process-wide, so that suite uses a custom harness that runs

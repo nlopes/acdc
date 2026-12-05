@@ -104,7 +104,7 @@ impl<'doc> HeaderRef<'doc> {
         self.node
             .subtitle
             .as_ref()
-            .map(|title| ContentRef::new(title.as_inlines()))
+            .map(|title| ContentRef::new(title.inlines()))
     }
 
     /// Authors in header order, after parser normalization and overrides.
@@ -149,56 +149,41 @@ impl<'doc> From<&'doc crate::Header<'doc>> for HeaderRef<'doc> {
     }
 }
 
-/// Copy one header without copying the rest of its document or reparsing content.
-/// Source text can still borrow from the original owner.
-impl<'doc> From<HeaderRef<'doc>> for crate::Header<'doc> {
-    fn from(header: HeaderRef<'doc>) -> Self {
-        header.node.clone()
-    }
-}
-
 impl<'doc> AuthorRef<'doc> {
     /// The first name.
     #[must_use]
     pub fn first_name(self) -> &'doc str {
-        self.author.first_name
+        &self.author.first_name
     }
 
     /// The middle name, when present.
     #[must_use]
     pub fn middle_name(self) -> Option<&'doc str> {
-        self.author.middle_name
+        self.author.middle_name.as_deref()
     }
 
     /// The last name; empty for a single-name author.
     #[must_use]
     pub fn last_name(self) -> &'doc str {
-        self.author.last_name
+        &self.author.last_name
     }
 
     /// The stored initials, without recomputing them from the names.
     #[must_use]
     pub fn initials(self) -> &'doc str {
-        self.author.initials
+        &self.author.initials
     }
 
     /// The email address, when present.
     #[must_use]
     pub fn email(self) -> Option<&'doc str> {
-        self.author.email
+        self.author.email.as_deref()
     }
 }
 
 impl<'doc> From<&'doc Author<'doc>> for AuthorRef<'doc> {
     fn from(author: &'doc Author<'doc>) -> Self {
         Self { author }
-    }
-}
-
-/// Copy prepared author values without normalization or allocation.
-impl<'doc> From<AuthorRef<'doc>> for Author<'doc> {
-    fn from(author: AuthorRef<'doc>) -> Self {
-        author.author.clone()
     }
 }
 
@@ -315,17 +300,11 @@ impl<'doc> DocumentAttributeRef<'doc> {
     }
 }
 
-impl<'doc> From<&'doc crate::DocumentAttribute<'doc>> for DocumentAttributeRef<'doc> {
-    fn from(attribute: &'doc crate::DocumentAttribute<'doc>) -> Self {
-        Self::new(attribute)
-    }
-}
-
 impl<'doc> FootnoteDefinitionRef<'doc> {
     /// The named footnote key; `None` for an anonymous note.
     #[must_use]
     pub fn id(self) -> Option<&'doc str> {
-        self.node.id
+        self.node.id.as_deref()
     }
 
     /// The assigned number referenced by footnote occurrences.
@@ -337,7 +316,7 @@ impl<'doc> FootnoteDefinitionRef<'doc> {
     /// The registered body, with the defining occurrence's source locations.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {
-        ContentRef::new(&self.node.content)
+        ContentRef::new(self.node.content.inlines())
     }
 }
 
@@ -352,11 +331,5 @@ impl<'doc> From<DocumentAttributesRef<'doc>> for DocumentAttributes<'doc> {
 impl<'doc> From<&'doc FootnoteDefinition<'doc>> for FootnoteDefinitionRef<'doc> {
     fn from(owner: &'doc FootnoteDefinition<'doc>) -> Self {
         Self::new(owner)
-    }
-}
-
-impl<'doc> From<FootnoteDefinitionRef<'doc>> for FootnoteDefinition<'doc> {
-    fn from(read: FootnoteDefinitionRef<'doc>) -> Self {
-        read.node.clone()
     }
 }

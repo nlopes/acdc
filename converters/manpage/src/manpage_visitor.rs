@@ -7,6 +7,7 @@ use acdc_converters_core::{
     output::CaptureOutput,
     substitutions::TextBoundaries,
     visitor::{BlockVisitor, DocumentVisitor},
+    xref::{CaptionPrefix, CaptionTail},
 };
 use acdc_parser::ast::{
     AttributeValueRef, AttributesRef, BlockKind, BlockRef, CaptionRef, ContentRef, DocumentRef,
@@ -123,28 +124,42 @@ impl<'a, 'd, W: Write> ManpageVisitor<'a, 'd, W> {
         traversal: &mut TraversalContext<'a>,
         nodes: impl DoubleEndedIterator<Item = InlineRef<'inline>> + ExactSizeIterator + Clone,
     ) -> Result<(), Error> {
+        let outer = self.inline_run_boundaries();
+        self.write_inlines_within(traversal, nodes, outer)?;
+        Ok(())
+    }
+
+    /// The boundaries a run of inlines renders inside. A formatting span's
+    /// text edges are not paragraph edges.
+    fn inline_run_boundaries(&self) -> TextBoundaries {
+        let boundaries = if self.in_inline_span {
+            TextBoundaries::NONE
+        } else {
+            self.text_boundaries
+        };
+        boundaries.with_ordinary_replacements(false)
+    }
+
+    /// Write a run of inlines inside `outer`. Returns whether the run ends
+    /// after a hard line break, whose following text drops its leading space.
+    fn write_inlines_within<'inline>(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        nodes: impl DoubleEndedIterator<Item = InlineRef<'inline>> + ExactSizeIterator + Clone,
+        outer: TextBoundaries,
+    ) -> Result<bool, Error> {
         let previous_boundaries = self.text_boundaries;
         let context_nodes = nodes.clone();
         let result = (|| {
             let mut after_hard_break = false;
             for (i, node) in nodes.enumerate() {
-                let boundaries = if self.in_inline_span {
-                    TextBoundaries::NONE
-                } else {
-                    previous_boundaries
-                };
-                self.text_boundaries = boundaries
-                    .with_ordinary_replacements(false)
-                    .for_inline_refs(
-                        Some(node),
-                        context_nodes.clone().take(i).rev(),
-                        context_nodes.clone().skip(i + 1),
-                    );
-                if after_hard_break
-                    && !matches!(self.text_escape_mode, EscapeMode::Preserve)
-                    && matches!(node.kind(), InlineKind::Plain(_) | InlineKind::Raw(_))
-                {
-                    self.strip_next_leading_space = true;
+                self.text_boundaries = outer.for_inline_refs(
+                    Some(node),
+                    context_nodes.clone().take(i).rev(),
+                    context_nodes.clone().skip(i + 1),
+                );
+                if matches!(node.kind(), InlineKind::Plain(_) | InlineKind::Raw(_)) {
+                    self.strip_after_hard_break(after_hard_break);
                 }
                 let invisible = matches!(node.kind(), InlineKind::Anchor(_))
                     || matches!(node.kind(), InlineKind::IndexTerm(term) if !term.is_visible());
@@ -153,8 +168,40 @@ impl<'a, 'd, W: Write> ManpageVisitor<'a, 'd, W> {
 
                 self.write_inline(traversal, node)?;
             }
-            Ok(())
+            Ok(after_hard_break)
         })();
+        self.text_boundaries = previous_boundaries;
+        result
+    }
+
+    /// Drop the leading space of text that follows a hard line break.
+    fn strip_after_hard_break(&mut self, after_hard_break: bool) {
+        if after_hard_break && !matches!(self.text_escape_mode, EscapeMode::Preserve) {
+            self.strip_next_leading_space = true;
+        }
+    }
+
+    /// Write a custom caption prefix as one run of inlines.
+    pub(crate) fn write_caption_prefix(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        prefix: CaptionPrefix<'_>,
+    ) -> Result<(), Error> {
+        let outer = self.inline_run_boundaries();
+        let after_hard_break = self.write_inlines_within(
+            traversal,
+            prefix.leading(),
+            prefix.leading_boundaries(outer),
+        )?;
+        let Some(tail) = prefix.tail() else {
+            return Ok(());
+        };
+        let previous_boundaries = replace(&mut self.text_boundaries, prefix.tail_boundaries(outer));
+        self.strip_after_hard_break(after_hard_break);
+        let result = match tail {
+            CaptionTail::Plain { text, .. } => self.render_plain_text(text),
+            CaptionTail::Raw { node, text } => self.render_raw_inline(node, text),
+        };
         self.text_boundaries = previous_boundaries;
         result
     }
@@ -327,16 +374,16 @@ impl<'a, W: Write> BlockVisitor<'a> for ManpageVisitor<'a, '_, W> {
             BlockKind::TableOfContents(_)
             | BlockKind::DocumentAttribute(_)
             | BlockKind::Comment(_) => Ok(()),
-            BlockKind::Example(_)
-            | BlockKind::Open(_)
-            | BlockKind::Sidebar(_)
-            | BlockKind::Quote(_)
-            | BlockKind::Verse(_)
-            | BlockKind::Listing(_)
-            | BlockKind::Literal(_)
-            | BlockKind::Passthrough(_)
-            | BlockKind::Table(_)
-            | BlockKind::Stem(_)
+            BlockKind::DelimitedExample(_)
+            | BlockKind::DelimitedOpen(_)
+            | BlockKind::DelimitedSidebar(_)
+            | BlockKind::DelimitedQuote(_)
+            | BlockKind::DelimitedVerse(_)
+            | BlockKind::DelimitedListing(_)
+            | BlockKind::DelimitedLiteral(_)
+            | BlockKind::DelimitedPassthrough(_)
+            | BlockKind::DelimitedTable(_)
+            | BlockKind::DelimitedStem(_)
             | BlockKind::DelimitedComment(_) => self.render_delimited_block(traversal, block),
             _ => {
                 self.visit_unhandled_block(traversal, block);

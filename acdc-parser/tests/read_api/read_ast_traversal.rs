@@ -1,9 +1,8 @@
 use std::ops::ControlFlow;
 
 use acdc_parser::{
-    Block, CompatibilityMode, DelimitedBlock, DelimitedBlockType, Document, Location, Options,
-    Paragraph, SafeMode, Table, TableRow,
-    ast::{BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, StructuralRef},
+    CompatibilityMode, Options, SafeMode,
+    ast::{BlockKind, ContentRef, InlineKind, StructuralRef},
     parse, parse_file,
 };
 
@@ -70,13 +69,13 @@ fn label(node: StructuralRef<'_>) -> String {
             text(paragraph.content())
         } else if matches!(block.kind(), BlockKind::Section(_)) {
             "section".into()
-        } else if matches!(block.kind(), BlockKind::Example(_)) {
+        } else if matches!(block.kind(), BlockKind::DelimitedExample(_)) {
             "example".into()
-        } else if matches!(block.kind(), BlockKind::Open(_)) {
+        } else if matches!(block.kind(), BlockKind::DelimitedOpen(_)) {
             "open".into()
-        } else if matches!(block.kind(), BlockKind::Sidebar(_)) {
+        } else if matches!(block.kind(), BlockKind::DelimitedSidebar(_)) {
             "sidebar".into()
-        } else if matches!(block.kind(), BlockKind::Quote(_)) {
+        } else if matches!(block.kind(), BlockKind::DelimitedQuote(_)) {
             "quote".into()
         } else if matches!(block.kind(), BlockKind::Admonition(_)) {
             "admonition".into()
@@ -88,9 +87,9 @@ fn label(node: StructuralRef<'_>) -> String {
             "dlist".into()
         } else if matches!(block.kind(), BlockKind::CalloutList(_)) {
             "colist".into()
-        } else if matches!(block.kind(), BlockKind::Listing(_)) {
+        } else if matches!(block.kind(), BlockKind::DelimitedListing(_)) {
             "listing".into()
-        } else if matches!(block.kind(), BlockKind::Table(_)) {
+        } else if matches!(block.kind(), BlockKind::DelimitedTable(_)) {
             "table".into()
         } else {
             "other block".into()
@@ -241,24 +240,9 @@ fn structural_leaves_have_no_children(
 }
 
 #[test]
-fn empty_structures_still_keep_rows_and_early_breaks_can_resume() -> Result<(), Error> {
-    let document = Document::default();
-    assert!(DocumentRef::from(&document).descendants().next().is_none());
-    let table = Table::new(vec![TableRow::new(Vec::new())], Location::default())
-        .with_header(Some(TableRow::new(Vec::new())))
-        .with_footer(Some(TableRow::new(Vec::new())));
-    let owner = DelimitedBlock::new(
-        DelimitedBlockType::DelimitedTable(table),
-        "|===",
-        Location::default(),
-    );
-    assert_eq!(
-        BlockRef::from(&owner)
-            .descendants()
-            .map(label)
-            .collect::<Vec<_>>(),
-        ["row", "row", "row"]
-    );
+fn empty_documents_have_no_descendants_and_early_breaks_can_resume() -> Result<(), Error> {
+    let empty = parse("", &Options::default())?;
+    assert!(empty.document().descendants().next().is_none());
 
     let parsed = parse("====\nNested.\n====\n\nAfter.", &Options::default())?;
     let mut nodes = parsed.document().descendants();
@@ -324,44 +308,5 @@ fn included_and_cell_blocks_keep_original_source_locations(
     assert_eq!(text(included.content()), "é Included.");
     assert_eq!(text(cell.content()), "é Cell.");
     assert_eq!(serde_json::to_value(parsed.document())?, before);
-    Ok(())
-}
-
-#[test]
-fn deep_traversal_uses_a_heap_stack_and_can_cross_threads() -> Result<(), Error> {
-    fn shared<T: Send + Sync>(value: T) -> T {
-        value
-    }
-    let mut tree = Block::Paragraph(Paragraph::new(Vec::new(), Location::default()));
-    for _ in 0..2048 {
-        tree = Block::DelimitedBlock(DelimitedBlock::new(
-            DelimitedBlockType::DelimitedOpen(vec![
-                tree,
-                Block::Paragraph(Paragraph::new(Vec::new(), Location::default())),
-            ]),
-            "--",
-            Location::default(),
-        ));
-    }
-    let result: Result<usize, Error> = std::thread::scope(|scope| {
-        let nodes = shared(BlockRef::from(&tree).descendants());
-        std::thread::Builder::new()
-            .stack_size(64 * 1024)
-            .spawn_scoped(scope, move || nodes.count())?
-            .join()
-            .map_err(|_| "traversal thread panicked".into())
-    });
-    // Drop the constructed tree iteratively too, so the test measures traversal stack use.
-    while let Block::DelimitedBlock(block) = tree {
-        let DelimitedBlockType::DelimitedOpen(mut blocks) = block.into_body() else {
-            return Err("open block".into());
-        };
-        if blocks.is_empty() {
-            return Err("nested block".into());
-        }
-        tree = blocks.remove(0);
-    }
-    let count: usize = result?;
-    assert_eq!(count, 4096);
     Ok(())
 }

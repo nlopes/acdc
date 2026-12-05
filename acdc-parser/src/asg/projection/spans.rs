@@ -1,6 +1,6 @@
-use crate::{ElementId, FormattingForm, InlineNode};
+use crate::{FormatKind, Formatted, FormattingForm, InlineNode};
 
-use super::{Error, InlineContext, Node, Profile, node, pointer, project_inlines, unsupported};
+use super::{Error, InlineContext, Node, node, pointer, project_inlines, unsupported};
 
 pub(super) fn project(
     value: &InlineNode<'_>,
@@ -8,92 +8,46 @@ pub(super) fn project(
     settings: InlineContext,
 ) -> Result<Node, Error> {
     match value {
-        InlineNode::BoldText(span) => span_node(
-            "strong",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        ),
-        InlineNode::ItalicText(span) => span_node(
-            "emphasis",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        ),
-        InlineNode::MonospaceText(span) => span_node(
-            "code",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        ),
-        InlineNode::HighlightText(span) => span_node(
-            "mark",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        ),
-        InlineNode::SubscriptText(span) => span_node(
-            "subscript",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        ),
-        InlineNode::SuperscriptText(span) => span_node(
-            "superscript",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        ),
-        InlineNode::DoubleQuotedSpan(span) => span_node(
-            "quotation",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        )
-        .map(|result| quotation(result, ["“", "”"])),
-        InlineNode::SingleQuotedSpan(span) => span_node(
-            "quotation",
-            &span.form,
-            span.role,
-            span.id.as_ref(),
-            &span.content,
-            path,
-            settings,
-        )
-        .map(|result| quotation(result, ["‘", "’"])),
-        InlineNode::PlainText(_)
-        | InlineNode::VerbatimText(_)
+        InlineNode::Formatted(span) => {
+            let (name, quotes) = match span.kind {
+                FormatKind::Bold => ("strong", None),
+                FormatKind::Italic => ("emphasis", None),
+                FormatKind::Monospace => ("code", None),
+                FormatKind::Highlight => ("mark", None),
+                FormatKind::Subscript => ("subscript", None),
+                FormatKind::Superscript => ("superscript", None),
+                FormatKind::DoubleQuoted => ("quotation", Some(["“", "”"])),
+                FormatKind::SingleQuoted => ("quotation", Some(["‘", "’"])),
+            };
+            let result = span_node(name, span, path, settings)?;
+            Ok(match quotes {
+                Some(quotes) => quotation(result, quotes),
+                None => result,
+            })
+        }
+        InlineNode::Autolink(_)
+        | InlineNode::Button(_)
+        | InlineNode::CrossReference(_)
+        | InlineNode::Footnote(_)
+        | InlineNode::Icon(_)
+        | InlineNode::Image(_)
+        | InlineNode::IndexTerm(_)
+        | InlineNode::KeyboardShortcut(_)
+        | InlineNode::Link(_)
+        | InlineNode::Mailto(_)
+        | InlineNode::MenuPath(_)
+        | InlineNode::Passthrough(_)
+        | InlineNode::Stem(_)
+        | InlineNode::UrlMacro(_)
+        | InlineNode::Plain(_)
+        | InlineNode::Verbatim(_)
         | InlineNode::Symbol(_)
         | InlineNode::CharacterReference(_)
         | InlineNode::StandaloneCurvedApostrophe(_)
-        | InlineNode::RawText(_)
-        | InlineNode::Macro(_)
+        | InlineNode::Raw(_)
         | InlineNode::LineBreak(_)
-        | InlineNode::InlineAnchor(_)
-        | InlineNode::CalloutMarker(_) => {
-            Err(unsupported(path, "expected a supported inline span"))
-        }
+        | InlineNode::Anchor(_)
+        | InlineNode::Callout(_) => Err(unsupported(path, "expected a supported inline span")),
     }
 }
 
@@ -104,15 +58,21 @@ fn quotation(mut result: Node, quotes: [&str; 2]) -> Node {
 
 fn span_node(
     name: &str,
-    form: &FormattingForm,
-    role: Option<&str>,
-    id: Option<&ElementId<'_>>,
-    content: &[InlineNode<'_>],
+    span: &Formatted<'_>,
     path: &str,
     settings: InlineContext,
 ) -> Result<Node, Error> {
+    let Formatted {
+        kind: _,
+        role,
+        id,
+        form,
+        content,
+        location: _,
+    } = span;
+    let id = id.as_ref();
     for (present, property) in [(id.is_some(), "id"), (role.is_some(), "role")] {
-        if settings.profile == Profile::Upstream && present {
+        if settings.profile.is_upstream() && present {
             return Err(unsupported(
                 &pointer(path, property),
                 "upstream inline spans have no identity or role fields",
@@ -127,7 +87,7 @@ fn span_node(
     };
     result.insert("variant".into(), variant.into());
     if let Some(id) = id {
-        result.insert("id".into(), id.id.into());
+        result.insert("id".into(), id.id.clone().into());
     }
     if let Some(role) = role {
         let roles: Vec<_> = crate::model::split_tokens(role).collect();
@@ -143,7 +103,7 @@ fn span_node(
     );
     result.insert(
         "inlines".into(),
-        project_inlines(content, &pointer(path, "inlines"), settings)?,
+        project_inlines(content.inlines(), &pointer(path, "inlines"), settings)?,
     );
     Ok(result)
 }

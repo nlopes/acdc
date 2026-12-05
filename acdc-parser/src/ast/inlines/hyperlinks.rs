@@ -1,5 +1,5 @@
 use crate::{
-    AttributeValue, Autolink, Link, Mailto, UrlMacro,
+    AttributeValue,
     ast::{AttributesRef, ContentRef, ElementIdRef, LocationRef, SourceRef, TokensRef},
 };
 
@@ -83,6 +83,7 @@ impl<'doc> InlineRef<'doc> {
     }
 }
 
+/// Reads for a hyperlink view.
 macro_rules! hyperlink_reads {
     ($owner:ident, $read:ident, $attributes:ident) => {
         impl<'doc> $read<'doc> {
@@ -95,7 +96,7 @@ macro_rules! hyperlink_reads {
             /// Parsed label content. Empty content uses automatic display text.
             #[must_use]
             pub fn text(self) -> ContentRef<'doc> {
-                ContentRef::new(&self.node.text)
+                ContentRef::new(self.node.text.inlines())
             }
 
             /// Hover content supplied by `title=`, including an explicitly empty value.
@@ -138,18 +139,6 @@ macro_rules! hyperlink_reads {
             }
         }
 
-        impl<'doc> From<&'doc $owner<'doc>> for $read<'doc> {
-            fn from(owner: &'doc $owner<'doc>) -> Self {
-                Self::new(owner)
-            }
-        }
-
-        impl<'doc> From<$read<'doc>> for $owner<'doc> {
-            fn from(read: $read<'doc>) -> Self {
-                read.node.clone()
-            }
-        }
-
         impl<'doc> From<$read<'doc>> for HyperlinkRef<'doc> {
             fn from(link: $read<'doc>) -> Self {
                 Self::$owner(link)
@@ -182,13 +171,13 @@ impl<'doc> MailtoRef<'doc> {
     /// The second positional value, before URI encoding. An empty value stays present.
     #[must_use]
     pub fn subject(self) -> Option<&'doc str> {
-        self.node.subject
+        self.node.subject.as_deref()
     }
 
     /// The third positional value, before URI encoding. An empty value stays present.
     #[must_use]
     pub fn body(self) -> Option<&'doc str> {
-        self.node.body
+        self.node.body.as_deref()
     }
 }
 
@@ -213,20 +202,8 @@ impl<'doc> AutolinkRef<'doc> {
     }
 }
 
-impl<'doc> From<&'doc Autolink<'doc>> for AutolinkRef<'doc> {
-    fn from(owner: &'doc Autolink<'doc>) -> Self {
-        Self::new(owner)
-    }
-}
-
 impl<'doc> From<AutolinkRef<'doc>> for HyperlinkRef<'doc> {
     fn from(link: AutolinkRef<'doc>) -> Self {
         Self::Autolink(link)
-    }
-}
-
-impl<'doc> From<AutolinkRef<'doc>> for Autolink<'doc> {
-    fn from(read: AutolinkRef<'doc>) -> Self {
-        read.node.clone()
     }
 }

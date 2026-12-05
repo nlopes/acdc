@@ -57,6 +57,7 @@ pub mod link;
 pub mod list;
 pub mod media;
 pub mod output;
+pub mod role;
 pub mod section;
 pub mod substitutions;
 pub mod subtree;
@@ -131,7 +132,7 @@ pub fn character_reference_text(
 
 /// Decode HTML numeric character references (`&#NNN;` and `&#xHH;`) to Unicode characters.
 ///
-/// Non-HTML converters (terminal, manpage) should call this on `RawText` content
+/// Non-HTML converters (terminal, manpage) should call this on `Raw` content
 /// so that character replacement attributes like `{apos}` (`&#39;`) render as
 /// literal characters instead of HTML entities.
 ///

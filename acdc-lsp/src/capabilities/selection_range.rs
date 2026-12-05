@@ -119,17 +119,17 @@ fn collect_structural_ranges(
             match block.kind() {
                 BlockKind::Section(_)
                 | BlockKind::Paragraph(_)
-                | BlockKind::Example(_)
-                | BlockKind::Open(_)
-                | BlockKind::Sidebar(_)
-                | BlockKind::Quote(_)
-                | BlockKind::Listing(_)
-                | BlockKind::Literal(_)
-                | BlockKind::Passthrough(_)
-                | BlockKind::Verse(_)
+                | BlockKind::DelimitedExample(_)
+                | BlockKind::DelimitedOpen(_)
+                | BlockKind::DelimitedSidebar(_)
+                | BlockKind::DelimitedQuote(_)
+                | BlockKind::DelimitedListing(_)
+                | BlockKind::DelimitedLiteral(_)
+                | BlockKind::DelimitedPassthrough(_)
+                | BlockKind::DelimitedVerse(_)
                 | BlockKind::DelimitedComment(_)
-                | BlockKind::Table(_)
-                | BlockKind::Stem(_)
+                | BlockKind::DelimitedTable(_)
+                | BlockKind::DelimitedStem(_)
                 | BlockKind::UnorderedList(_)
                 | BlockKind::OrderedList(_)
                 | BlockKind::DescriptionList(_)
@@ -180,17 +180,7 @@ fn collect_inline_ranges(
             continue;
         }
         push_range(location, position, source, ranges);
-        if matches!(
-            inline.kind(),
-            InlineKind::Bold(_)
-                | InlineKind::Italic(_)
-                | InlineKind::Monospace(_)
-                | InlineKind::Highlight(_)
-                | InlineKind::Subscript(_)
-                | InlineKind::Superscript(_)
-                | InlineKind::DoubleQuotedSpan(_)
-                | InlineKind::SingleQuotedSpan(_)
-        ) {
+        if matches!(inline.kind(), InlineKind::Formatted(_)) {
             for field in inline.content_fields() {
                 collect_inline_ranges(field.content(), position, source, ranges);
             }

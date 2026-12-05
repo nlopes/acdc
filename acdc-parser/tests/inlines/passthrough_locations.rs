@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef, LocationRef},
     parse,
 };
@@ -42,7 +42,9 @@ fn assert_literal_spans<'doc>(
             assert_eq!(source_span(source, text.location())?, text.text());
         } else if let InlineKind::Raw(raw) = node.kind() {
             assert_eq!(source_span(source, raw.location())?, raw.text());
-        } else if let InlineKind::Bold(bold) = node.kind() {
+        } else if let InlineKind::Formatted(bold) = node.kind()
+            && bold.kind() == FormatKind::Bold
+        {
             assert_literal_spans(source, bold.content().inlines())?;
         } else if let InlineKind::IndexTerm(term) = node.kind() {
             assert_literal_spans(source, term.term().inlines())?;
@@ -170,7 +172,9 @@ fn passthrough_formatted_attribute_maps_to_the_complete_reference() -> Result<()
                 .term()
                 .inlines()
                 .find_map(|node| {
-                    if let InlineKind::Bold(bold) = node.kind() {
+                    if let InlineKind::Formatted(bold) = node.kind()
+                        && bold.kind() == FormatKind::Bold
+                    {
                         Some(bold)
                     } else {
                         None

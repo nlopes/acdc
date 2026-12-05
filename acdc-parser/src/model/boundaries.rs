@@ -3,114 +3,20 @@
 use std::borrow::Cow;
 
 use super::{
-    Anchor, BlockMetadata, Comment, CommentKind, DiscreteHeading, DocumentAttribute, Location,
-    PageBreak, Section, TableOfContents, ThematicBreak, Title, section::SectionIdSettings,
+    Anchor, BlockMetadata, DiscreteHeading, Location, Section, ThematicBreak, TitleSlot,
+    section::SectionIdSettings,
 };
-
-macro_rules! metadata_edits {
-    ($($name:ident),+ $(,)?) => {
-        $(
-            impl<'a> $name<'a> {
-                /// Replace metadata without shadowing dedicated fields.
-                ///
-                /// # Errors
-                /// Rejects conflicting scalar attributes without changing the block.
-                pub fn set_metadata(
-                    &mut self,
-                    metadata: BlockMetadata<'a>,
-                ) -> Result<(), crate::ReservedAttribute> {
-                    metadata.validate_attributes(&[])?;
-                    self.metadata = metadata;
-                    Ok(())
-                }
-
-                /// Attach checked metadata without interpreting its content.
-                ///
-                /// # Errors
-                /// Rejects scalar attributes for dedicated fields.
-                pub fn with_metadata(
-                    mut self,
-                    metadata: BlockMetadata<'a>,
-                ) -> Result<Self, crate::ReservedAttribute> {
-                    self.set_metadata(metadata)?;
-                    Ok(self)
-                }
-
-                /// Copy metadata to prepare a checked replacement.
-                #[must_use]
-                pub fn clone_metadata(&self) -> BlockMetadata<'a> {
-                    self.metadata.clone()
-                }
-
-                /// Remove metadata without rebuilding document registrations.
-                #[must_use]
-                pub fn take_metadata(&mut self) -> BlockMetadata<'a> {
-                    std::mem::take(&mut self.metadata)
-                }
-            }
-        )+
-    };
-}
-
-metadata_edits!(DiscreteHeading, PageBreak, TableOfContents);
-
-macro_rules! title_edits {
-    ($($name:ident),+ $(,)?) => {
-        $(
-            impl<'a> $name<'a> {
-                /// Replace the prepared title, including an explicitly empty value.
-                pub fn set_title(&mut self, title: Title<'a>) {
-                    self.title = title;
-                }
-
-                /// Attach a prepared title without parsing or registering content.
-                #[must_use]
-                pub fn with_title(mut self, title: Title<'a>) -> Self {
-                    self.set_title(title);
-                    self
-                }
-
-                /// Remove the title, leaving it absent.
-                #[must_use]
-                pub fn take_title(&mut self) -> Title<'a> {
-                    std::mem::take(&mut self.title)
-                }
-            }
-        )+
-    };
-}
-
-title_edits!(DiscreteHeading, PageBreak, ThematicBreak);
-
-macro_rules! location_edits {
-    ($($name:ident),+ $(,)?) => {
-        $(
-            impl $name<'_> {
-                /// Replace the block span without relocating content or rebuilding registrations.
-                pub fn set_location(&mut self, location: Location) {
-                    self.location = location;
-                }
-            }
-        )+
-    };
-}
-
-location_edits!(
-    DiscreteHeading,
-    PageBreak,
-    TableOfContents,
-    ThematicBreak,
-    Comment,
-    DocumentAttribute
-);
+#[cfg(test)]
+use super::{Comment, CommentKind, Content};
 
 impl<'a> DiscreteHeading<'a> {
     /// Construct a discrete heading without assigning an ID or registering a target.
+    #[cfg(test)]
     #[must_use]
-    pub fn new(title: Title<'a>, level: u8, location: Location) -> Self {
+    pub(crate) fn new(title: impl Into<Content<'a>>, level: u8, location: Location) -> Self {
         Self {
             metadata: BlockMetadata::default(),
-            title,
+            title: TitleSlot::from(Some(title.into())),
             level,
             id: None,
             id_settings: SectionIdSettings::default(),
@@ -121,7 +27,7 @@ impl<'a> DiscreteHeading<'a> {
 
     pub(crate) fn parsed(
         metadata: BlockMetadata<'a>,
-        title: Title<'a>,
+        title: TitleSlot<'a>,
         level: u8,
         id_settings: SectionIdSettings<'a>,
         location: Location,
@@ -143,8 +49,8 @@ impl<'a> DiscreteHeading<'a> {
     /// fallback without collision checks. A heading parsed while `sectids` was
     /// unset has no ID unless it has an explicit one.
     pub(crate) fn effective_id(&self) -> Option<Cow<'a, str>> {
-        if let Some(id) = Section::explicit_id(&self.metadata).or(self.id) {
-            return Some(Cow::Borrowed(id));
+        if let Some(id) = Section::explicit_id(&self.metadata).or(self.id.as_ref()) {
+            return Some(id.clone());
         }
         self.id_settings
             .sectids
@@ -156,89 +62,30 @@ impl<'a> DiscreteHeading<'a> {
         self.id_settings
             .derive(&self.metadata, self.title.as_inlines())
     }
-
-    /// Replace the heading level without changing document structure or catalogs.
-    pub fn set_level(&mut self, level: u8) {
-        self.level = level;
-    }
-}
-
-impl PageBreak<'_> {
-    /// Construct a page break with no title or metadata.
-    #[must_use]
-    pub fn new(location: Location) -> Self {
-        Self {
-            title: Title::default(),
-            metadata: BlockMetadata::default(),
-            location,
-        }
-    }
-}
-
-impl TableOfContents<'_> {
-    /// Construct a TOC placement without rebuilding its document's registered entries.
-    #[must_use]
-    pub fn new(location: Location) -> Self {
-        Self {
-            metadata: BlockMetadata::default(),
-            location,
-        }
-    }
 }
 
 impl<'a> ThematicBreak<'a> {
-    /// Construct a thematic break with no title or anchors.
-    #[must_use]
-    pub fn new(location: Location) -> Self {
-        Self {
-            location,
-            ..Self::default()
-        }
-    }
-
     /// The final retained anchor, if any.
     pub(crate) fn primary_anchor(&self) -> Option<&Anchor<'a>> {
         self.anchors.last()
     }
-
-    /// Replace anchors in their supplied order without rebuilding reference catalogs.
-    /// The last anchor supplies the primary ID and reference text.
-    pub fn set_anchors(&mut self, anchors: impl IntoIterator<Item = Anchor<'a>>) {
-        self.anchors = anchors.into_iter().collect();
-    }
-
-    /// Append an anchor and select it as primary without rebuilding reference catalogs.
-    pub fn push_anchor(&mut self, anchor: Anchor<'a>) {
-        self.anchors.push(anchor);
-    }
-
-    /// Remove anchors, retaining their content and source lifetimes.
-    pub fn take_anchors(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = Anchor<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.anchors).into_iter()
-    }
 }
 
+#[cfg(test)]
 impl<'a> Comment<'a> {
     /// Construct a comment without interpreting or normalizing its text.
     #[must_use]
-    pub fn new(kind: CommentKind, text: &'a str, location: Location) -> Self {
+    pub(crate) fn new(
+        kind: CommentKind,
+        text: impl Into<Cow<'a, str>>,
+        location: Location,
+    ) -> Self {
+        let text = text.into();
         Self {
             kind,
             content: text,
             location,
             prefix_events: None,
         }
-    }
-
-    /// Replace the retained syntactic category without changing text.
-    pub fn set_kind(&mut self, kind: CommentKind) {
-        self.kind = kind;
-    }
-
-    /// Replace comment text and transfer the previous text's source borrow.
-    pub fn replace_text(&mut self, text: &'a str) -> &'a str {
-        std::mem::replace(&mut self.content, text)
     }
 }

@@ -1,4 +1,4 @@
-use crate::{Block, ContentAttribute, Options, Title, parse};
+use crate::{Block, Content, Options, TitleSlot, parse};
 use serde_json::{Value, json};
 
 type TestError = Box<dyn std::error::Error>;
@@ -25,13 +25,13 @@ fn content_replacement_and_removal_do_not_resurrect_old_values() -> Result<(), T
     let mut owner = owner.clone();
     let original = serde_json::to_value(&owner)?;
     assert!(original.get("alt").is_some());
-    owner.alt = Some(ContentAttribute::default());
-    owner.title = Title::new(Vec::new());
+    owner.alt = Some(Content::default());
+    owner.title = TitleSlot::new(Vec::new());
     let empty = serde_json::to_value(&owner)?;
     assert_eq!(empty.get("alt"), Some(&json!([])));
     assert_eq!(empty.get("title"), Some(&json!([])));
     owner.alt = None;
-    owner.title = Title::default();
+    owner.title = TitleSlot::default();
     let absent = serde_json::to_value(&owner)?;
     assert!(absent.get("alt").is_none());
     assert!(absent.get("title").is_none());
@@ -69,10 +69,10 @@ fn content_metadata_has_the_same_presence_rules_without_its_owner() -> Result<()
         );
         assert!(direct.pointer(&format!("/attributes/{name}")).is_none());
     }
-    metadata.attribution = Some(ContentAttribute::default());
-    metadata.citetitle = Some(ContentAttribute::default());
-    metadata.reftext = Some(ContentAttribute::default());
-    metadata.caption = Some(crate::Caption::CustomContent(ContentAttribute::default()));
+    metadata.attribution = Some(Content::default());
+    metadata.citetitle = Some(Content::default());
+    metadata.reftext = Some(Content::default());
+    metadata.caption = Some(crate::Caption::CustomContent(Content::default()));
     let empty = serde_json::to_value(&metadata)?;
     for name in ["attribution", "citetitle", "reftext", "caption"] {
         assert_eq!(empty.get(name), Some(&json!([])));

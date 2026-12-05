@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   has no equivalent. With `:acdc-index:`, index anchors and an index
   section's catalog only cover the part.
 
+### Changed
+
+- Roles on formatted text are written to `class` with single spaces, so
+  `[one  two]#text#` renders `class="one two"`.
+
 ### Fixed
 
 - With `sectids` unset, headings without an explicit ID have no anchor, and

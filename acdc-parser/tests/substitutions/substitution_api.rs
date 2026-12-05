@@ -1,6 +1,5 @@
 use acdc_parser::{
-    BlockMetadata, CompatibilityMode, Location, NORMAL, Options, Paragraph, Substitution,
-    SubstitutionOp, SubstitutionSpec, VERBATIM,
+    CompatibilityMode, NORMAL, Options, Substitution, SubstitutionOp, SubstitutionSpec, VERBATIM,
     ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind, InlineRef, SubstitutionSpecRef},
     parse,
 };
@@ -10,10 +9,33 @@ type Error = Box<dyn std::error::Error>;
 
 #[test]
 fn substitution_metadata_preserves_absent_empty_and_populated_values() -> Result<(), Error> {
-    let absent = BlockMetadata::default();
-    assert!(absent.substitutions.is_none());
-    assert!(absent.is_empty_for_serialization());
-    assert_eq!(serde_json::to_value(&absent)?, json!({}));
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let parsed = parse("Text.", &options)?;
+        let value = serde_json::to_value(parsed.document())?;
+        assert_eq!(value.pointer("/blocks/0/metadata"), None);
+
+        for (source, expected) in [
+            ("[subs=none]\nText.", json!([])),
+            ("[subs=\"\"]\nText.", json!([])),
+            (
+                "[subs=\"n,-macros,q\"]\nText.",
+                json!(["n", "-macros", "q"]),
+            ),
+            (
+                "[subs=\"attributes+,-callouts,+quotes\"]\nText.",
+                json!(["attributes+", "-callouts", "+quotes"]),
+            ),
+        ] {
+            let parsed = parse(source, &options)?;
+            let value = serde_json::to_value(parsed.document())?;
+            assert_eq!(
+                value.pointer("/blocks/0/metadata"),
+                Some(&json!({"substitutions": expected})),
+                "{source}"
+            );
+        }
+    }
 
     for (spec, expected) in [
         (SubstitutionSpec::Explicit(Vec::new()), json!([])),
@@ -36,20 +58,8 @@ fn substitution_metadata_preserves_absent_empty_and_populated_values() -> Result
             json!(["attributes+", "-callouts", "+quotes"]),
         ),
     ] {
-        let mut metadata = absent.clone();
-        metadata.substitutions = Some(spec);
-        assert_ne!(metadata, absent);
-        assert_eq!(metadata, metadata.clone());
-        assert!(!metadata.is_empty_for_serialization());
-        assert_eq!(
-            serde_json::to_value(&metadata)?,
-            json!({"substitutions": expected})
-        );
-        let paragraph = Paragraph::new(Vec::new(), Location::default()).with_metadata(metadata)?;
-        assert_eq!(
-            serde_json::to_value(paragraph)?.pointer("/metadata/substitutions"),
-            Some(&expected)
-        );
+        assert_eq!(spec, spec.clone());
+        assert_eq!(serde_json::to_value(&spec)?, expected);
     }
     Ok(())
 }
@@ -117,9 +127,6 @@ fn block_substitutions_are_available_in_both_modes_and_every_build() -> Result<(
         );
         assert_eq!(parsed.warnings(), []);
         assert!(parsed.source_recovery().is_none());
-        let mut metadata = BlockMetadata::default();
-        metadata.substitutions = Some(SubstitutionSpec::Explicit(Vec::new()));
-        assert!(!metadata.uses_substitution(&Substitution::Quotes, NORMAL));
     }
     Ok(())
 }

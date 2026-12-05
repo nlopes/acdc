@@ -288,78 +288,50 @@ fn extract_plain_content(
 }
 
 #[cfg(test)]
-fn extract_plain_text(
-    inlines: &[acdc_parser::InlineNode<'_>],
-    transform: InlineTextTransform<'_, '_>,
-) -> String {
-    transform
-        .line_break("\n")
-        .decode_char_refs(true)
-        .to_string(inlines)
-}
-
-#[cfg(test)]
 mod tests {
+    use acdc_parser::{Options, ast::BlockKind, parse};
+
     use super::*;
-    use acdc_parser::{Bold, FormattingForm, InlineNode, Italic, LineBreak, Location, Plain};
 
-    fn plain(s: &str) -> InlineNode<'_> {
-        InlineNode::PlainText(Plain::new(s, Location::default()))
-    }
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-    fn bold(nodes: Vec<InlineNode>) -> InlineNode {
-        InlineNode::BoldText(Bold::new(
-            nodes,
-            FormattingForm::Constrained,
-            Location::default(),
+    /// Plain text of the paragraph that `source` parses to.
+    fn paragraph_text(source: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let parsed = parse(source, &Options::default())?;
+        let mut blocks = parsed.document().blocks();
+        let (Some(block), None) = (blocks.next(), blocks.next()) else {
+            return Err(format!("expected one paragraph in {source:?}").into());
+        };
+        let BlockKind::Paragraph(paragraph) = block.kind() else {
+            return Err(format!("expected one paragraph in {source:?}").into());
+        };
+        Ok(extract_plain_content(
+            paragraph.content(),
+            InlineTextTransform::default(),
         ))
     }
 
-    fn italic(nodes: Vec<InlineNode>) -> InlineNode {
-        InlineNode::ItalicText(Italic::new(
-            nodes,
-            FormattingForm::Constrained,
-            Location::default(),
-        ))
+    #[test]
+    fn extract_bold_text_from_literal() -> TestResult {
+        assert_eq!(paragraph_text("*important*")?, "important");
+        Ok(())
     }
 
     #[test]
-    fn extract_bold_text_from_literal() {
-        let inlines = [bold(vec![plain("important")])];
-        assert_eq!(
-            extract_plain_text(&inlines, InlineTextTransform::default()),
-            "important"
-        );
+    fn extract_nested_formatting() -> TestResult {
+        assert_eq!(paragraph_text("*_nested_*")?, "nested");
+        Ok(())
     }
 
     #[test]
-    fn extract_nested_formatting() {
-        let inlines = [bold(vec![italic(vec![plain("nested")])])];
-        assert_eq!(
-            extract_plain_text(&inlines, InlineTextTransform::default()),
-            "nested"
-        );
+    fn extract_mixed_plain_and_formatted() -> TestResult {
+        assert_eq!(paragraph_text("before *bold* after")?, "before bold after");
+        Ok(())
     }
 
     #[test]
-    fn extract_mixed_plain_and_formatted() {
-        let inlines = [plain("before "), bold(vec![plain("bold")]), plain(" after")];
-        assert_eq!(
-            extract_plain_text(&inlines, InlineTextTransform::default()),
-            "before bold after"
-        );
-    }
-
-    #[test]
-    fn extract_line_break_as_newline() {
-        let inlines = [
-            plain("first"),
-            InlineNode::LineBreak(LineBreak::new(Location::default())),
-            plain("second"),
-        ];
-        assert_eq!(
-            extract_plain_text(&inlines, InlineTextTransform::default()),
-            "first\nsecond"
-        );
+    fn extract_line_break_as_newline() -> TestResult {
+        assert_eq!(paragraph_text("first +\nsecond")?, "first\nsecond");
+        Ok(())
     }
 }

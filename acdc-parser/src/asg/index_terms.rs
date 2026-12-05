@@ -76,7 +76,7 @@ fn labels(
                 relation.insert("kind".into(), "see".into());
                 relation.insert(
                     "target".into(),
-                    project_inlines(target, &pointer(&at, "target"), settings)?,
+                    project_inlines(target.inlines(), &pointer(&at, "target"), settings)?,
                 );
             }
             IndexTermRelationship::SeeAlso { targets } => {
@@ -86,7 +86,7 @@ fn labels(
                     .enumerate()
                     .map(|(index, target)| {
                         project_inlines(
-                            target,
+                            target.inlines(),
                             &pointer(&pointer(&at, "targets"), &index.to_string()),
                             settings,
                         )

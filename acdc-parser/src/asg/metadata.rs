@@ -1,8 +1,8 @@
 use serde_json::{Map, Value};
 
 use crate::{
-    Anchor, AttributeValue, BlockMetadata, Comment, ContentAttribute, ElementAttributes,
-    InlineMetadata, Location, Title,
+    Anchor, AttributeValue, BlockMetadata, Caption, Comment, Content, ElementAttributes,
+    InlineMetadata, Location, TitleSlot,
 };
 
 use super::{Error, Profile, content, pointer, projection::inlines, unsupported};
@@ -52,9 +52,7 @@ pub(super) fn location_property(
     Ok(())
 }
 
-pub(super) fn label<'a, 'doc>(
-    value: &'a BlockMetadata<'doc>,
-) -> Option<&'a ContentAttribute<'doc>> {
+pub(super) fn label<'a, 'doc>(value: &'a BlockMetadata<'doc>) -> Option<&'a Content<'doc>> {
     value.reftext.as_ref().or_else(|| {
         value
             .anchors
@@ -69,7 +67,7 @@ pub(super) fn anchor<'a, 'doc>(value: &'a BlockMetadata<'doc>) -> Option<&'a Anc
 
 pub(super) fn title(
     node: &mut Map<String, Value>,
-    value: &Title<'_>,
+    value: &TitleSlot<'_>,
     path: &str,
     profile: Profile,
 ) -> Result<(), Error> {
@@ -96,6 +94,19 @@ pub(super) fn check_substitutions(value: &BlockMetadata<'_>, path: &str) -> Resu
     Ok(())
 }
 
+/// Whether `profile` has no mapping for this caption. The TCK profile omits a
+/// caption the parser generated and rejects only an authored prefix.
+fn rejects_caption(profile: Profile, caption: Option<&Caption<'_>>) -> bool {
+    match profile {
+        Profile::Upstream => caption.is_some(),
+        Profile::Tck => matches!(
+            caption,
+            Some(Caption::Custom(_) | Caption::CustomContent(_))
+        ),
+        Profile::Acdc => false,
+    }
+}
+
 pub(super) fn check(value: &BlockMetadata<'_>, path: &str, profile: Profile) -> Result<(), Error> {
     let at = pointer(path, "metadata");
     check_substitutions(value, path)?;
@@ -107,16 +118,13 @@ pub(super) fn check(value: &BlockMetadata<'_>, path: &str, profile: Profile) -> 
     })?;
     for (present, name) in [
         (value.has_prefix_events(), "prefix_events"),
+        (rejects_caption(profile, value.caption.as_ref()), "caption"),
         (
-            profile == Profile::Upstream && value.caption.is_some(),
-            "caption",
-        ),
-        (
-            profile == Profile::Upstream && value.attribution.is_some(),
+            profile.is_upstream() && value.attribution.is_some(),
             "attribution",
         ),
         (
-            profile == Profile::Upstream && value.citetitle.is_some(),
+            profile.is_upstream() && value.citetitle.is_some(),
             "citetitle",
         ),
     ] {
@@ -127,7 +135,7 @@ pub(super) fn check(value: &BlockMetadata<'_>, path: &str, profile: Profile) -> 
             ));
         }
     }
-    if profile == Profile::Upstream && usize::from(value.id.is_some()) + value.anchors.len() > 1 {
+    if profile.is_upstream() && usize::from(value.id.is_some()) + value.anchors.len() > 1 {
         return Err(unsupported(
             &pointer(&at, "anchors"),
             "multiple block identities need a lossless mapping",
@@ -140,7 +148,7 @@ pub(super) fn check(value: &BlockMetadata<'_>, path: &str, profile: Profile) -> 
                 "bibliography identity has no supported upstream mapping",
             ));
         }
-        if profile == Profile::Upstream
+        if profile.is_upstream()
             && let (Some(selected), Some(other)) = (&value.reftext, &anchor.xreflabel)
             && selected != other
         {
@@ -202,13 +210,13 @@ fn apply_with_primary(
     if let Some(label) = label(value) {
         node.insert(
             "reftext".into(),
-            inlines(label.as_inlines(), &pointer(path, "reftext"), profile)?,
+            inlines(label.inlines(), &pointer(path, "reftext"), profile)?,
         );
     }
     let mut metadata = Map::new();
     let at = pointer(&pointer(path, "metadata"), "attributes");
     let mut attributes = scalar_attributes(&value.attributes, &at)?;
-    if let Some(style) = value.style {
+    if let Some(style) = value.style.as_deref() {
         attributes.insert("style".into(), style.into());
     }
     for (index, slot) in value.raw_positional_attributes().iter().enumerate() {
@@ -232,7 +240,7 @@ fn apply_with_primary(
                 value
                     .roles
                     .iter()
-                    .map(|role| Value::String((*role).into()))
+                    .map(|role| Value::String(role.to_string()))
                     .collect(),
             ),
         );
@@ -244,7 +252,7 @@ fn apply_with_primary(
                 value
                     .options
                     .iter()
-                    .map(|option| Value::String((*option).into()))
+                    .map(|option| Value::String(option.to_string()))
                     .collect(),
             ),
         );
@@ -266,7 +274,7 @@ pub(super) fn apply_inline(
     path: &str,
 ) -> Result<(), Error> {
     if let Some(id) = &value.id {
-        node.insert("id".into(), id.id.into());
+        node.insert("id".into(), id.id.clone().into());
     }
     let mut metadata = Map::new();
     let attributes = scalar_attributes(
@@ -358,7 +366,7 @@ mod tests {
     use super::{Error, Profile, check};
     use crate::{
         BlockMetadata, DocumentAttribute, DocumentAttributeAssignment, Location,
-        grammar::BlockAttributeMode, model::content_attribute::PendingContentAttribute,
+        grammar::BlockAttributeMode, model::content::PendingContentAttribute,
     };
 
     #[test]

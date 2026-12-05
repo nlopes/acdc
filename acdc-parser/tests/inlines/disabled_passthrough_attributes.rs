@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     parse,
 };
@@ -134,7 +134,9 @@ fn disabled_passthroughs_expand_inside_code_without_losing_source_spans() -> Res
                     .content()
                     .inlines()
                     .find_map(|node| {
-                        if let InlineKind::Monospace(code) = node.kind() {
+                        if let InlineKind::Formatted(code) = node.kind()
+                            && code.kind() == FormatKind::Monospace
+                        {
                             Some(code)
                         } else {
                             None
@@ -161,7 +163,7 @@ fn disabled_passthroughs_expand_inside_code_without_losing_source_spans() -> Res
                 let bold = paragraph
                     .content()
                     .inlines()
-                    .find(|node| matches!(node.kind(), InlineKind::Bold(_)))
+                    .find(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
                     .ok_or("missing following formatting")?;
                 let span = bold.location();
                 assert_eq!(

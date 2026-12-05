@@ -1,32 +1,10 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    Block, ColumnFormat, CompatibilityMode, DelimitedBlock, DelimitedBlockType, Document, Location,
-    Options, Table, TableCell, TableRow, asg, parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, parse, parse_file};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
-
-fn document(rows: Vec<TableRow<'static>>, width: usize) -> Document<'static> {
-    let table =
-        Table::new(rows, Location::default()).with_columns(vec![ColumnFormat::new(); width]);
-    let mut document = Document::default();
-    document.push_block(Block::DelimitedBlock(DelimitedBlock::new(
-        DelimitedBlockType::DelimitedTable(table),
-        "|===",
-        Location::default(),
-    )));
-    document
-}
-
-fn cell(colspan: usize, rowspan: usize) -> TableCell<'static> {
-    let mut cell = TableCell::new(Vec::new());
-    cell.set_colspan(colspan);
-    cell.set_rowspan(rowspan);
-    cell
-}
 
 #[test]
 fn spans_preserve_order_and_header_body_footer_transitions() -> Result<(), Error> {
@@ -60,76 +38,6 @@ fn spans_preserve_order_and_header_body_footer_transitions() -> Result<(), Error
             matches!(asg::export_document(parsed.document()), Err(asg::Error::Unsupported{path,..}) if path=="/blocks/0/inner")
         );
     }
-    Ok(())
-}
-
-#[test]
-fn invalid_prepared_spans_reject_at_the_owning_dimension() {
-    for (rows, width, expected) in [
-        (
-            vec![TableRow::new(vec![cell(0, 1)])],
-            1,
-            "/blocks/0/rows/0/cells/0/colspan",
-        ),
-        (
-            vec![TableRow::new(vec![cell(1, 0)])],
-            1,
-            "/blocks/0/rows/0/cells/0/rowspan",
-        ),
-        (
-            vec![TableRow::new(vec![cell(1, 2)])],
-            1,
-            "/blocks/0/rows/0/cells/0/rowspan",
-        ),
-        (
-            vec![TableRow::new(vec![cell(2, 1)])],
-            1,
-            "/blocks/0/rows/0/cells/0/colspan",
-        ),
-        (
-            vec![TableRow::new(vec![cell(1, 1)])],
-            2,
-            "/blocks/0/rows/0/cells",
-        ),
-        (
-            vec![TableRow::new(vec![cell(usize::MAX, 1), cell(1, 1)])],
-            0,
-            "/blocks/0/rows/0/cells/1/colspan",
-        ),
-        (
-            vec![
-                TableRow::new(vec![cell(1, 1), cell(1, 2), cell(1, 1)]),
-                TableRow::new(vec![cell(2, 1)]),
-            ],
-            3,
-            "/blocks/0/rows/1/cells/0/colspan",
-        ),
-    ] {
-        let document = document(rows, width);
-        let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc);
-        assert!(
-            matches!(&value,Err(asg::Error::Unsupported{path,..}) if path==expected),
-            "{value:?}"
-        );
-    }
-}
-
-#[test]
-fn unspecified_width_does_not_allocate_by_span_size_or_invent_cells() -> Result<(), Error> {
-    let document = document(vec![TableRow::new(vec![cell(usize::MAX, 1)])], 0);
-    let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-    assert_eq!(
-        value.pointer("/blocks/0/rows/0/cells/0/colspan"),
-        Some(&json!(usize::MAX))
-    );
-    assert_eq!(value.pointer("/blocks/0/columns"), Some(&json!([])));
-    assert_eq!(
-        value
-            .pointer("/blocks/0/rows/0/cells")
-            .and_then(Value::as_array)
-            .map(Vec::len),
-        Some(1)
-    );
     Ok(())
 }
 

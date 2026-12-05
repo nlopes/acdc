@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind},
     parse,
 };
@@ -40,7 +40,7 @@ fn constrained_monospace_boundaries_preserve_separate_source_spans() -> Result<(
                 let mono = paragraph
                     .content()
                     .inlines()
-                    .find(|node| matches!(node.kind(), InlineKind::Monospace(_)))
+                    .find(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Monospace))
                     .ok_or_else(|| format!("missing monospace span: {source:?}"))?;
                 let span = mono.location();
                 assert_eq!(
@@ -51,7 +51,7 @@ fn constrained_monospace_boundaries_preserve_separate_source_spans() -> Result<(
                 for sibling in [prefix, suffix].into_iter().filter(|text| !text.is_empty()) {
                     assert!(
                         paragraph.content().inlines().any(|node| {
-                            matches!(node.kind(), InlineKind::Bold(_) | InlineKind::Highlight(_))
+                            matches!(node.kind(), InlineKind::Formatted(span) if matches!(span.kind(), FormatKind::Bold | FormatKind::Highlight))
                                 && {
                                     let span = node.location();
                                     &parsed.preprocessed_source()

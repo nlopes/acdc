@@ -1,80 +1,49 @@
-use acdc_parser::{
-    CompatibilityMode, ContentAttribute, Location, Options, ReferenceTarget, Title, TocEntry,
-    ast::{ReferenceTargetRef, TocEntryRef},
-    parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, parse, parse_file};
 
 type Error = Box<dyn std::error::Error>;
 
 #[test]
-fn canonical_target_is_independent_of_lookup_keys_and_retains_source_lifetime() -> Result<(), Error>
-{
-    let target = String::from("canonical");
-    let previous = {
-        let mut reference = ReferenceTarget::new(&target, Location::default());
-        let map = std::collections::HashMap::from([("alias", reference.clone())]);
-        let read = acdc_parser::ast::ReferencesRef::from(&map);
-        assert_eq!(read.get("alias").ok_or("alias")?.target(), "canonical");
-        assert!(!read.contains("canonical"));
-        assert_eq!(
-            ReferenceTargetRef::from(&reference).target().as_ptr(),
-            target.as_ptr()
-        );
-        assert_eq!(
-            ReferenceTargetRef::from(&ReferenceTarget::from(read.get("alias").ok_or("alias")?))
-                .target(),
-            "canonical"
-        );
-        reference.replace_target("replacement")
-    };
-    assert_eq!(previous, "canonical");
-    assert_eq!(previous.as_ptr(), target.as_ptr());
-    Ok(())
-}
-
-#[test]
-fn reference_titles_have_one_presence_boundary() {
-    let mut reference = ReferenceTarget::new("target", Location::default());
-    for legacy in [None, Some(Title::default()), Some(Title::new(Vec::new()))] {
-        let present = legacy.is_some();
-        let prepared = legacy.map(|title| ContentAttribute::new(title.into_inlines()));
-        reference.set_title(prepared.clone());
-        assert_eq!(
-            ReferenceTargetRef::from(&reference).title().is_some(),
-            present
-        );
-        if let Some(content) = ReferenceTargetRef::from(&reference).title() {
-            assert!(content.is_empty());
-        }
-        assert_eq!(reference.take_title(), prepared);
-        assert!(ReferenceTargetRef::from(&reference).title().is_none());
-    }
-}
-
-#[test]
 fn toc_matching_requires_target_present_title_and_heading_end() -> Result<(), Error> {
-    let parsed = parse("== Heading\n", &Options::default())?;
-    let entry = parsed.document().toc_entries().next().ok_or("entry")?;
-    let mut reference = ReferenceTarget::from(
-        parsed
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let parsed = parse("== Heading\n\n[[para]]Text.\n", &options)?;
+        let entry = parsed.document().toc_entries().next().ok_or("entry")?;
+        let references = parsed.document().references();
+        let heading = references.get(entry.id()).ok_or("heading reference")?;
+        assert!(heading.matches_toc_entry(entry));
+        // Another target never matches, even when it has no title to compare.
+        let another = references.get("para").ok_or("paragraph reference")?;
+        assert!(another.title().is_none());
+        assert!(!another.matches_toc_entry(entry));
+
+        // A duplicate ID keeps the first target, which matches only the heading that
+        // declared it.
+        let parsed = parse("[#dup]\n== Same\n\n[#dup]\n== Same\n", &options)?;
+        let entries: Vec<_> = parsed.document().toc_entries().collect();
+        let [first, repeated] = entries.as_slice() else {
+            return Err("expected two headings".into());
+        };
+        assert_eq!((first.id(), repeated.id()), ("dup", "dup"));
+        let reference = parsed
+            .document()
+            .references()
+            .get("dup")
+            .ok_or("duplicate reference")?;
+        assert_eq!(reference.title(), first.title());
+        assert!(reference.matches_toc_entry(*first));
+        assert!(!reference.matches_toc_entry(*repeated));
+
+        // A target without a title does not match a heading with the same ID.
+        let parsed = parse("[[same]]Paragraph.\n\n[#same]\n== Heading\n", &options)?;
+        let entry = parsed.document().toc_entries().next().ok_or("entry")?;
+        let reference = parsed
             .document()
             .references()
             .get(entry.id())
-            .ok_or("reference")?,
-    );
-    assert!(ReferenceTargetRef::from(&reference).matches_toc_entry(entry));
-    reference.replace_target("another");
-    assert!(!ReferenceTargetRef::from(&reference).matches_toc_entry(entry));
-    reference.replace_target(entry.id());
-    reference.set_title(None);
-    assert!(!ReferenceTargetRef::from(&reference).matches_toc_entry(entry));
-    reference.set_title(entry.title().map(ContentAttribute::from));
-    reference.set_location(Location::default());
-    assert!(!ReferenceTargetRef::from(&reference).matches_toc_entry(entry));
-    let absent = TocEntry::new("target", Title::default(), 1, Location::default());
-    let mut empty = ReferenceTarget::new("target", Location::default());
-    empty.set_title(Some(ContentAttribute::default()));
-    assert!(!ReferenceTargetRef::from(&empty).matches_toc_entry(TocEntryRef::from(&absent)));
+            .ok_or("paragraph reference")?;
+        assert!(reference.title().is_none());
+        assert!(!reference.matches_toc_entry(entry));
+    }
     Ok(())
 }
 
@@ -112,23 +81,5 @@ fn parsed_targets_and_selected_include_snapshots_keep_their_identity() -> Result
         assert_eq!(included.id(), repeated.id());
         assert_eq!(first.title(), included.title());
     }
-    Ok(())
-}
-
-#[cfg(feature = "asg")]
-#[test]
-fn checked_asg_export_rejects_a_reference_with_a_different_canonical_target() -> Result<(), Error> {
-    let parsed = parse("[#target]\nA paragraph.\n", &Options::default())?;
-    let mut document = acdc_parser::Document::from(parsed.document());
-    acdc_parser::asg::export_document(acdc_parser::ast::DocumentRef::from(&document))?;
-    let mut references: std::collections::HashMap<_, _> = document.take_references().collect();
-    references
-        .get_mut("target")
-        .ok_or("target")?
-        .replace_target("other");
-    document.set_references(references);
-    assert!(
-        acdc_parser::asg::export_document(acdc_parser::ast::DocumentRef::from(&document)).is_err()
-    );
     Ok(())
 }

@@ -1,11 +1,8 @@
 //! Media target resolution for URI-producing converters.
 
-use std::{borrow::Cow, path::Path};
+use std::path::Path;
 
-use acdc_parser::{
-    ContentAttribute, Source,
-    ast::{AttributeValueRef, AttributesRef, ContentRef, SourceRef},
-};
+use acdc_parser::ast::{AttributeValueRef, AttributesRef, ContentRef, SourceRef};
 use relative_path::RelativePath;
 
 use crate::TraversalContext;
@@ -108,15 +105,6 @@ pub fn resolve_target(target: &str, attributes: &TraversalContext<'_>) -> String
     encode_spaces(&target)
 }
 
-/// Use explicit alternative text, including an empty value, or the filename.
-#[must_use]
-pub fn image_alt<'a>(source: &Source<'_>, alt: Option<&ContentAttribute<'_>>) -> Cow<'a, str> {
-    Cow::Owned(image_alt_from_content(
-        source.into(),
-        alt.map(ContentRef::from),
-    ))
-}
-
 /// Use typed alternative content, including an empty value, or the filename.
 ///
 /// Explicit content becomes plain text. Otherwise, the filename stem is used,
@@ -135,15 +123,6 @@ pub fn image_alt_from_content(source: SourceRef<'_>, alt: Option<ContentRef<'_>>
         .and_then(std::ffi::OsStr::to_str)
         .unwrap_or_default()
         .replace(['-', '_'], " ")
-}
-
-/// Append the authored start/end playback range to a media URI.
-#[must_use]
-#[cfg(test)]
-fn with_time_range(target: &str, attributes: &acdc_parser::ElementAttributes<'_>) -> String {
-    let start = attributes.get_string("start");
-    let end = attributes.get_string("end");
-    append_time_range(target, start.as_deref(), end.as_deref())
 }
 
 /// Append a playback range from typed `start` and `end` attributes.

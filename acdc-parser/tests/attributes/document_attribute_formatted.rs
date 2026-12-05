@@ -1,5 +1,5 @@
 use acdc_parser::{
-    DocumentAttributeValue, DocumentAttributes, Options,
+    DocumentAttributeValue, DocumentAttributes, FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     parse,
 };
@@ -165,7 +165,9 @@ fn formatted_attributes_keep_complete_reference_spans() -> Result<(), Error> {
         .content()
         .inlines()
         .find_map(|node| {
-            if let InlineKind::Bold(value) = node.kind() {
+            if let InlineKind::Formatted(value) = node.kind()
+                && value.kind() == FormatKind::Bold
+            {
                 Some(value)
             } else {
                 None
@@ -220,7 +222,7 @@ fn formatted_attributes_survive_owned_snapshots_and_compare_by_value() -> Result
     };
     assert!(matches!(
         paragraph.content().inlines().next().map(InlineRef::kind),
-        Some(InlineKind::Bold(_))
+        Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
     ));
     Ok(())
 }

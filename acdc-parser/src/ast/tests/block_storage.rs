@@ -1,5 +1,5 @@
 use crate::{
-    Block, CompatibilityMode, Location, Options, Section, SectionKind, Title, ast::SectionRef,
+    Block, CompatibilityMode, Location, Options, Section, SectionKind, TitleSlot, ast::SectionRef,
     parse,
 };
 
@@ -23,7 +23,12 @@ fn typed_section_numbers_read_stored_values_without_renumbering(
         SectionRef::from(&section).number().map(str::to_owned)
     };
     assert_eq!(number.as_deref(), Some("1"));
-    let section = Section::new(Title::default(), 1, Vec::new(), Location::default());
+    let section = Section::new(
+        crate::Content::default(),
+        1,
+        Vec::new(),
+        Location::default(),
+    );
     assert_eq!(SectionRef::from(&section).number(), None);
     let section = section.with_numbering(true);
     assert_eq!(SectionRef::from(&section).number(), None);
@@ -53,7 +58,7 @@ fn typed_heading_ids_preserve_assigned_collisions_and_owner_edits(
         ids.push(id.into_owned());
 
         let mut edited = section.clone();
-        edited.title = Title::default();
+        edited.title = TitleSlot::default();
         assert_eq!(SectionRef::from(&edited).resolve_id(), section.id());
         edited.metadata.id = Some(crate::Anchor::new("", Location::default()));
         assert_eq!(SectionRef::from(&edited).resolve_id(), "");
@@ -79,7 +84,7 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
         let inlines = (!text.is_empty())
             .then(|| crate::parse_inline(text, &options))
             .transpose()?;
-        let title = Title::from(
+        let title = crate::Content::new(
             inlines
                 .as_ref()
                 .map(|parsed| parsed.inlines())
@@ -104,11 +109,11 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
             // A parsed heading keeps its assigned ID across title edits; model a
             // constructed heading, which has none.
             header.id = None;
-            header.title = title.clone();
+            header.title = TitleSlot::from(Some(title.clone()));
             header.metadata = section.metadata.clone();
             let before = serde_json::to_value((&section, &header))?;
             let section_id = SectionRef::from(&section).resolve_id();
-            let header_id = crate::ast::DiscreteHeadingRef::from(&header).resolve_id();
+            let header_id = crate::ast::DiscreteHeadingRef::new(&header).resolve_id();
             assert_eq!(section_id, expected_id);
             assert_eq!(header_id, expected_id);
             assert_eq!(section_id, section.id());
@@ -127,7 +132,7 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
             assert_eq!(serde_json::to_value((&section, &header))?, before);
             if primary.is_none() && !anchors {
                 assert!(SectionRef::from(&section).id().is_none());
-                assert!(crate::ast::DiscreteHeadingRef::from(&header).id().is_none());
+                assert!(crate::ast::DiscreteHeadingRef::new(&header).id().is_none());
             }
         }
     }

@@ -4,7 +4,7 @@ use std::{
 };
 
 use acdc_parser::{
-    Options, Paragraph, ParseResult, SafeMode, WarningKind,
+    Options, ParseResult, SafeMode, WarningKind,
     ast::{
         AttributeValueRef, BlockKind, BlockRef, ListItemRef, ListingRef, TableCellRef, TableRowRef,
     },
@@ -18,7 +18,7 @@ fn listing(parsed: &ParseResult) -> Result<ListingRef<'_>, Box<dyn Error>> {
         .document()
         .blocks()
         .find_map(|block| {
-            if let BlockKind::Listing(listing) = block.kind() {
+            if let BlockKind::DelimitedListing(listing) = block.kind() {
                 Some(listing)
             } else {
                 None
@@ -79,7 +79,8 @@ fn retained_table_cell_source_uses_its_nested_input() -> TestResult {
         "[cols=a]\n|===\n|[source,bash]\n----\ncat <<'EOF'\n<1>\nEOF\n----\n|===",
         &Options::default(),
     )?;
-    let Some(BlockKind::Table(table)) = parsed.document().blocks().next().map(BlockRef::kind)
+    let Some(BlockKind::DelimitedTable(table)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
     else {
         return Err("expected table".into());
     };
@@ -88,7 +89,7 @@ fn retained_table_cell_source_uses_its_nested_input() -> TestResult {
         .flat_map(TableRowRef::cells)
         .flat_map(TableCellRef::blocks)
         .find_map(|block| {
-            if let BlockKind::Listing(inner) = block.kind() {
+            if let BlockKind::DelimitedListing(inner) = block.kind() {
                 Some(inner)
             } else {
                 None
@@ -395,10 +396,5 @@ fn typed_paragraph_retains_literal_body(
         return Err("expected source paragraph".into());
     };
     assert_eq!(paragraph.source_text(), Some(body));
-    let constructed = Paragraph::new(Vec::new(), acdc_parser::Location::default());
-    assert_eq!(
-        acdc_parser::ast::ParagraphRef::from(&constructed).source_text(),
-        None
-    );
     Ok(())
 }

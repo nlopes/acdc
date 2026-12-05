@@ -1,28 +1,10 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    Block, Bold, Button, CharacterReference, CharacterReferenceKind, CompatibilityMode,
-    ContentAttribute, Document, FormattingForm, InlineMacro, InlineNode, KeyboardShortcut,
-    Location, MenuPath, Options, Paragraph, Plain, asg, parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, parse, parse_file};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
-
-fn plain(text: &'static str) -> ContentAttribute<'static> {
-    ContentAttribute::new(vec![InlineNode::PlainText(Plain::new(
-        text,
-        Location::default(),
-    ))])
-}
-
-fn invalid() -> Result<ContentAttribute<'static>, Error> {
-    Ok(ContentAttribute::new(vec![InlineNode::CharacterReference(
-        CharacterReference::new(CharacterReferenceKind::Numeric(0), Location::default())
-            .ok_or("numeric reference")?,
-    )]))
-}
 
 #[test]
 fn source_interface_labels_keep_component_order_and_nested_content() -> Result<(), Error> {
@@ -57,86 +39,7 @@ fn source_interface_labels_keep_component_order_and_nested_content() -> Result<(
 }
 
 #[test]
-fn prepared_labels_preserve_empty_components_and_inline_structure() -> Result<(), Error> {
-    let formatted = ContentAttribute::new(vec![InlineNode::BoldText(Bold::new(
-        vec![InlineNode::PlainText(Plain::new(
-            "Formatted",
-            Location::default(),
-        ))],
-        FormattingForm::Constrained,
-        Location::default(),
-    ))]);
-    let mut document = Document::default();
-    document.push_block(Block::Paragraph(Paragraph::new(
-        vec![
-            InlineNode::Macro(InlineMacro::Button(Button::new(
-                plain("*literal*"),
-                Location::default(),
-            ))),
-            InlineNode::Macro(InlineMacro::KeyboardShortcut(KeyboardShortcut::new(
-                vec![
-                    ContentAttribute::default(),
-                    formatted.clone(),
-                    ContentAttribute::default(),
-                ],
-                Location::default(),
-            ))),
-            InlineNode::Macro(InlineMacro::MenuPath(MenuPath::new(
-                ContentAttribute::default(),
-                vec![ContentAttribute::default(), formatted],
-                Location::default(),
-            ))),
-        ],
-        Location::default(),
-    )));
-    let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-    for (path, expected) in [
-        ("/blocks/0/inlines/0/inlines/0/value", json!("*literal*")),
-        ("/blocks/0/inlines/1/keys/0", json!([])),
-        ("/blocks/0/inlines/1/keys/1/0/variant", json!("strong")),
-        ("/blocks/0/inlines/1/keys/2", json!([])),
-        ("/blocks/0/inlines/2/target", json!([])),
-        ("/blocks/0/inlines/2/items/0", json!([])),
-        ("/blocks/0/inlines/2/items/1/0/variant", json!("strong")),
-    ] {
-        assert_eq!(value.pointer(path), Some(&expected), "{path}");
-    }
-    assert!(value.pointer("/blocks/0/inlines/0/location").is_none());
-    Ok(())
-}
-
-#[test]
 fn nested_label_errors_and_footnotes_keep_their_owners() -> Result<(), Error> {
-    for (value, path) in [
-        (
-            InlineMacro::Button(Button::new(invalid()?, Location::default())),
-            "/0/inlines/0",
-        ),
-        (
-            InlineMacro::KeyboardShortcut(KeyboardShortcut::new(
-                vec![plain("Ctrl"), invalid()?],
-                Location::default(),
-            )),
-            "/0/keys/1/0",
-        ),
-        (
-            InlineMacro::MenuPath(MenuPath::new(invalid()?, Vec::new(), Location::default())),
-            "/0/target/0",
-        ),
-        (
-            InlineMacro::MenuPath(MenuPath::new(
-                plain("File"),
-                vec![invalid()?],
-                Location::default(),
-            )),
-            "/0/items/0/0",
-        ),
-    ] {
-        let content = ContentAttribute::new(vec![InlineNode::Macro(value)]);
-        assert!(
-            matches!(asg::export_inlines_with_profile((&content).into(), asg::Profile::Acdc), Err(asg::Error::Unsupported{path:actual,..}) if actual == path)
-        );
-    }
     let parsed = parse(
         "= Guide\n:experimental:\n\nbtn:[Save footnote:n[Note.]]",
         &Options::default(),

@@ -2,8 +2,7 @@ use std::{borrow::Cow, mem::take};
 
 use crate::{
     Anchor, AttributeValue, CompatibilityMode, Error, IndexTermKind, IndexTermRelationship,
-    InlineMacro, InlineNode, Location, PassthroughKind, Plain, ProcessedContent, Source,
-    Substitution,
+    InlineNode, Location, PassthroughKind, Plain, ProcessedContent, Source, Substitution,
     model::substitution::{SubstitutionPlan, character_reference_end},
 };
 
@@ -12,7 +11,7 @@ use super::{
     character_references::{restore, whole},
     marked_text::map_marked_text_locations,
     passthrough_processing::replace_passthrough_placeholders,
-    utf8_utils::{self, RoundDirection, snap_to_boundary},
+    utf8_utils::RoundDirection,
 };
 
 /// Clamp a Location's byte offsets to valid bounds within the input string
@@ -20,18 +19,18 @@ use super::{
 ///
 /// This only operates on `absolute_start/end` - the canonical byte offsets.
 /// `Position` fields (line/column) are not modified.
-fn clamp_location_bounds(location: &mut Location, input: &str) {
-    let input_len = input.len();
+fn clamp_location_bounds(location: &mut Location, state: &ParserState<'_>) {
+    let input_len = state.source_len();
 
     // Clamp to input bounds
     location.absolute_start = location.absolute_start.min(input_len);
     location.absolute_end = location.absolute_end.min(input_len);
 
     // Ensure start is on a valid UTF-8 boundary (round backward)
-    location.absolute_start = utf8_utils::ensure_char_boundary(input, location.absolute_start);
+    location.absolute_start = state.source_snap(location.absolute_start, RoundDirection::Backward);
 
     // Ensure end is on a valid UTF-8 boundary (round forward)
-    location.absolute_end = utf8_utils::ensure_char_boundary_forward(input, location.absolute_end);
+    location.absolute_end = state.source_snap(location.absolute_end, RoundDirection::Forward);
 
     // Ensure start <= end
     if location.absolute_start > location.absolute_end {
@@ -40,9 +39,9 @@ fn clamp_location_bounds(location: &mut Location, input: &str) {
 }
 
 /// Recursively clamp all locations in an `InlineNode` to valid bounds.
-pub(super) fn clamp_inline_node_locations(node: &mut InlineNode, input: &str) {
+pub(super) fn clamp_inline_node_locations(node: &mut InlineNode, state: &ParserState<'_>) {
     super::location_walk::walk_inline_locations_mut(node, &mut |loc| {
-        clamp_location_bounds(loc, input);
+        clamp_location_bounds(loc, state);
     });
 }
 
@@ -67,11 +66,7 @@ impl<'a> LocationMappingContext<'_, 'a> {
             .processed
             .source_map
             .map_token_position(self.base_location.absolute_start + loc.absolute_start)?;
-        let start = snap_to_boundary(
-            self.state.input,
-            start.min(self.state.input.len()),
-            RoundDirection::Backward,
-        );
+        let start = self.state.source_snap(start, RoundDirection::Backward);
         Ok(self.state.create_location(start, mapped.absolute_end))
     }
 
@@ -98,22 +93,17 @@ impl<'a> LocationMappingContext<'_, 'a> {
         let mut mapped_abs_end = processed.source_map.map_end_position(processed_abs_end)?;
 
         // Clamp to input bounds - preprocessor expansion can produce positions beyond input length
-        let input_len = state.input.len();
+        let input_len = state.source_len();
         mapped_abs_start = mapped_abs_start.min(input_len);
         mapped_abs_end = mapped_abs_end.min(input_len);
 
         // Ensure mapped positions are on valid UTF-8 boundaries
-        mapped_abs_start =
-            snap_to_boundary(state.input, mapped_abs_start, RoundDirection::Backward);
-        mapped_abs_end = snap_to_boundary(state.input, mapped_abs_end, RoundDirection::Forward);
+        mapped_abs_start = state.source_snap(mapped_abs_start, RoundDirection::Backward);
+        mapped_abs_end = state.source_snap(mapped_abs_end, RoundDirection::Forward);
 
         // Compute human positions from the document's line map
-        let start_pos = state
-            .line_map
-            .offset_to_position(mapped_abs_start, state.input);
-        let end_pos = state
-            .line_map
-            .offset_to_position(mapped_abs_end, state.input);
+        let start_pos = state.source_position(mapped_abs_start);
+        let end_pos = state.source_position(mapped_abs_end);
 
         Ok(Location {
             absolute_start: mapped_abs_start,
@@ -147,12 +137,8 @@ pub(super) fn extend_attribute_location_if_needed(
             );
 
             // Extend location to cover the full original attribute
-            let start_pos = state
-                .line_map
-                .offset_to_position(attr_replacement.absolute_start, state.input);
-            let end_pos = state
-                .line_map
-                .offset_to_position(attr_replacement.absolute_end, state.input);
+            let start_pos = state.source_position(attr_replacement.absolute_start);
+            let end_pos = state.source_position(attr_replacement.absolute_end);
             location = Location {
                 absolute_start: attr_replacement.absolute_start,
                 absolute_end: attr_replacement.absolute_end,
@@ -172,7 +158,7 @@ pub(super) fn map_inner_content_locations<'a>(
 ) -> Result<Vec<InlineNode<'a>>, Error> {
     let mapped = map_nodes(content, |node| {
         match node {
-            InlineNode::PlainText(plain) => {
+            InlineNode::Plain(plain) => {
                 let expanded = map_plain_text_inline_locations(plain, ctx)?;
                 if expanded.is_none() {
                     plain.location = extend_attribute_location_if_needed(
@@ -183,23 +169,29 @@ pub(super) fn map_inner_content_locations<'a>(
                 }
                 return Ok(expanded);
             }
-            marked_text @ (InlineNode::ItalicText(_)
-            | InlineNode::BoldText(_)
-            | InlineNode::MonospaceText(_)
-            | InlineNode::HighlightText(_)
-            | InlineNode::SubscriptText(_)
-            | InlineNode::SuperscriptText(_)
-            | InlineNode::DoubleQuotedSpan(_)
-            | InlineNode::SingleQuotedSpan(_)) => map_marked_text_locations(marked_text, ctx)?,
-            InlineNode::Macro(inline_macro) => map_inline_macro(inline_macro, ctx)?,
-            InlineNode::InlineAnchor(anchor) => map_anchor_locations(anchor, ctx)?,
+            marked_text @ InlineNode::Formatted(_) => map_marked_text_locations(marked_text, ctx)?,
+            inline_macro @ (InlineNode::Autolink(_)
+            | InlineNode::Button(_)
+            | InlineNode::CrossReference(_)
+            | InlineNode::Footnote(_)
+            | InlineNode::Icon(_)
+            | InlineNode::Image(_)
+            | InlineNode::IndexTerm(_)
+            | InlineNode::KeyboardShortcut(_)
+            | InlineNode::Link(_)
+            | InlineNode::Mailto(_)
+            | InlineNode::MenuPath(_)
+            | InlineNode::Passthrough(_)
+            | InlineNode::Stem(_)
+            | InlineNode::UrlMacro(_)) => map_inline_macro(inline_macro, ctx)?,
+            InlineNode::Anchor(anchor) => map_anchor_locations(anchor, ctx)?,
             InlineNode::CharacterReference(reference) => {
                 reference.location = ctx.map_symbol_location(&reference.location)?;
             }
             InlineNode::Symbol(symbol) => {
                 symbol.location = ctx.map_symbol_location(&symbol.location)?;
             }
-            InlineNode::RawText(raw) => {
+            InlineNode::Raw(raw) => {
                 raw.location = ctx.map_location(&raw.location)?;
                 if let Some(id) = raw
                     .metadata
@@ -210,10 +202,10 @@ pub(super) fn map_inner_content_locations<'a>(
                 }
             }
             // Invisible nodes and resolved escapes still use the enclosing text's local coordinates.
-            InlineNode::VerbatimText(_)
+            InlineNode::Verbatim(_)
             | InlineNode::StandaloneCurvedApostrophe(_)
             | InlineNode::LineBreak(_)
-            | InlineNode::CalloutMarker(_) => {
+            | InlineNode::Callout(_) => {
                 *node.location_mut() = ctx.map_location(node.location())?;
             }
         }
@@ -305,17 +297,10 @@ fn map_locations<'a>(
 
     let mapped = map_nodes(content, |inline| {
         match inline {
-            InlineNode::PlainText(plain) => {
+            InlineNode::Plain(plain) => {
                 return map_plain_text_inline_locations(plain, &ctx);
             }
-            marked_text @ (InlineNode::ItalicText(_)
-            | InlineNode::BoldText(_)
-            | InlineNode::MonospaceText(_)
-            | InlineNode::HighlightText(_)
-            | InlineNode::SubscriptText(_)
-            | InlineNode::SuperscriptText(_)
-            | InlineNode::DoubleQuotedSpan(_)
-            | InlineNode::SingleQuotedSpan(_)) => map_marked_text_locations(marked_text, &ctx)?,
+            marked_text @ InlineNode::Formatted(_) => map_marked_text_locations(marked_text, &ctx)?,
             InlineNode::StandaloneCurvedApostrophe(standalone) => {
                 standalone.location = ctx.map_location(&standalone.location)?;
             }
@@ -325,22 +310,35 @@ fn map_locations<'a>(
             InlineNode::Symbol(symbol) => {
                 symbol.location = ctx.map_symbol_location(&symbol.location)?;
             }
-            InlineNode::Macro(inline_macro) => map_inline_macro(inline_macro, &ctx)?,
+            inline_macro @ (InlineNode::Autolink(_)
+            | InlineNode::Button(_)
+            | InlineNode::CrossReference(_)
+            | InlineNode::Footnote(_)
+            | InlineNode::Icon(_)
+            | InlineNode::Image(_)
+            | InlineNode::IndexTerm(_)
+            | InlineNode::KeyboardShortcut(_)
+            | InlineNode::Link(_)
+            | InlineNode::Mailto(_)
+            | InlineNode::MenuPath(_)
+            | InlineNode::Passthrough(_)
+            | InlineNode::Stem(_)
+            | InlineNode::UrlMacro(_)) => map_inline_macro(inline_macro, &ctx)?,
             InlineNode::LineBreak(lb) => lb.location = ctx.map_location(&lb.location)?,
-            InlineNode::RawText(raw) => {
-                if contains_passthrough_placeholders(raw.content, processed) {
+            InlineNode::Raw(raw) => {
+                if contains_passthrough_placeholders(&raw.content, processed) {
                     let mut plain = Plain {
-                        content: raw.content,
+                        content: raw.content.clone(),
                         location: raw.location.clone(),
                         escaped: false,
                     };
                     let expanded = map_plain_text_inline_locations(&mut plain, &ctx)?;
                     return Ok(expanded.map(|mut nodes| {
                         for node in &mut nodes {
-                            if let InlineNode::PlainText(plain) = node {
-                                *node = InlineNode::RawText(crate::Raw {
+                            if let InlineNode::Plain(plain) = node {
+                                *node = InlineNode::Raw(crate::Raw {
                                     metadata: None,
-                                    content: plain.content,
+                                    content: plain.content.clone(),
                                     location: plain.location.clone(),
                                     subs: raw.subs.clone(),
                                 });
@@ -358,11 +356,11 @@ fn map_locations<'a>(
                     id.location = ctx.map_location(&id.location)?;
                 }
             }
-            InlineNode::VerbatimText(verbatim) => {
+            InlineNode::Verbatim(verbatim) => {
                 verbatim.location = ctx.map_location(&verbatim.location)?;
             }
-            InlineNode::InlineAnchor(anchor) => map_anchor_locations(anchor, &ctx)?,
-            InlineNode::CalloutMarker(callout) => {
+            InlineNode::Anchor(anchor) => map_anchor_locations(anchor, &ctx)?,
+            InlineNode::Callout(callout) => {
                 callout.location = ctx.map_location(&callout.location)?;
             }
         }
@@ -380,7 +378,7 @@ fn resolve_profile_context<'a>(
         .processed
         .passthroughs
         .iter()
-        .any(|pass| pass.text.is_some_and(str::is_empty));
+        .any(|pass| pass.text.as_deref().is_some_and(str::is_empty));
     if !super::inlines::typography::needs_profile_context(&nodes, empty_profile) {
         return nodes;
     }
@@ -422,13 +420,19 @@ fn map_anchor_locations<'a>(
     } = *ctx;
     anchor.location = ctx.map_location(&anchor.location)?;
     if let Some(label) = &mut anchor.bibliography_label {
-        label.content = map_inline_locations(state, processed, take(&mut label.content), location)?;
+        label.content = (map_inline_locations(
+            state,
+            processed,
+            take(label.content.inlines_mut()),
+            location,
+        )?)
+        .into();
         // Citation registration uses source lines before passthrough extraction.
         label.source = anchor
             .location
             .absolute_start
             .checked_sub(1)
-            .and_then(|start| state.input.get(start..anchor.location.absolute_end + 2))
+            .and_then(|start| state.source_slice(start..anchor.location.absolute_end + 2))
             .and_then(|source| source.strip_prefix("[[["))
             .and_then(|source| source.split_once("]]]").map(|(label, _)| label))
             .and_then(|source| {
@@ -458,14 +462,14 @@ fn restore_reference_label_passthroughs<'a>(
             continue;
         }
         let replacement = match passthrough.kind {
-            PassthroughKind::AttributeRef => passthrough.text.unwrap_or_default(),
+            PassthroughKind::AttributeRef => passthrough.text.as_deref().unwrap_or_default(),
             PassthroughKind::Single
             | PassthroughKind::Double
             | PassthroughKind::Triple
             | PassthroughKind::Macro => state
                 .input
                 .get(passthrough.location.absolute_start..passthrough.location.absolute_end)
-                .or(passthrough.text)
+                .or(passthrough.text.as_deref())
                 .unwrap_or_default(),
         };
         restored = Some(current.replace(&placeholder, replacement));
@@ -489,7 +493,10 @@ fn restore_inline_metadata<'a>(
     {
         metadata.roles = take(&mut metadata.roles)
             .into_iter()
-            .flat_map(|role| crate::model::split_tokens(restore(role).unwrap_or(role)))
+            .flat_map(|role| {
+                let role = ctx.state.intern_text(&role);
+                crate::model::split_tokens(restore(role).unwrap_or(role))
+            })
             .collect();
     }
     if attributes
@@ -499,20 +506,23 @@ fn restore_inline_metadata<'a>(
     {
         attributes.options = take(&mut attributes.options)
             .into_iter()
-            .flat_map(|option| restore(option).unwrap_or(option).split(','))
+            .flat_map(|option| {
+                let option = ctx.state.intern_text(&option);
+                restore(option).unwrap_or(option).split(',')
+            })
             .map(str::trim)
             .filter(|option| !option.is_empty())
             .collect();
     }
     if let Some(id) = &mut metadata.id
-        && let Some(restored) = restore(id.id)
+        && let Some(restored) = restore(&id.id)
     {
-        id.id = restored;
+        id.id = restored.into();
     }
 }
 
 fn restore_macro_attributes<'a>(
-    inline_macro: &mut InlineMacro<'a>,
+    inline_macro: &mut InlineNode<'a>,
     ctx: &LocationMappingContext<'_, 'a>,
 ) {
     if ctx.processed.passthroughs.is_empty() {
@@ -521,41 +531,51 @@ fn restore_macro_attributes<'a>(
 
     let restore = |text: &str| ctx.restore_passthrough_text(text);
     let attributes = match inline_macro {
-        InlineMacro::Link(link) => {
+        InlineNode::Link(link) => {
             restore_inline_metadata(&mut link.metadata, &mut link.macro_attributes, ctx);
             &mut link.macro_attributes.attributes
         }
-        InlineMacro::UrlMacro(url) => {
+        InlineNode::UrlMacro(url) => {
             restore_inline_metadata(&mut url.metadata, &mut url.macro_attributes, ctx);
             &mut url.macro_attributes.attributes
         }
-        InlineMacro::Mailto(mailto) => {
+        InlineNode::Mailto(mailto) => {
             restore_inline_metadata(&mut mailto.metadata, &mut mailto.macro_attributes, ctx);
             &mut mailto.macro_attributes.attributes
         }
-        InlineMacro::Icon(icon) => {
+        InlineNode::Icon(icon) => {
             restore_inline_metadata(&mut icon.metadata, &mut icon.macro_attributes, ctx);
             &mut icon.macro_attributes.attributes
         }
-        InlineMacro::CrossReference(xref) => {
+        InlineNode::CrossReference(xref) => {
             restore_inline_metadata(&mut xref.metadata, &mut xref.macro_attributes, ctx);
             &mut xref.macro_attributes.attributes
         }
-        InlineMacro::IndexTerm(term) => {
+        InlineNode::IndexTerm(term) => {
             restore_inline_metadata(&mut term.metadata, &mut term.macro_attributes, ctx);
             &mut term.macro_attributes.attributes
         }
-        InlineMacro::Image(image) => {
+        InlineNode::Image(image) => {
             restore_inline_metadata(&mut image.metadata, &mut image.macro_attributes, ctx);
             &mut image.macro_attributes.attributes
         }
-        InlineMacro::Footnote(_)
-        | InlineMacro::KeyboardShortcut(_)
-        | InlineMacro::Button(_)
-        | InlineMacro::MenuPath(_)
-        | InlineMacro::Autolink(_)
-        | InlineMacro::Passthrough(_)
-        | InlineMacro::Stem(_) => return,
+        InlineNode::Anchor(_)
+        | InlineNode::Formatted(_)
+        | InlineNode::Callout(_)
+        | InlineNode::CharacterReference(_)
+        | InlineNode::LineBreak(_)
+        | InlineNode::Plain(_)
+        | InlineNode::Raw(_)
+        | InlineNode::StandaloneCurvedApostrophe(_)
+        | InlineNode::Symbol(_)
+        | InlineNode::Verbatim(_)
+        | InlineNode::Footnote(_)
+        | InlineNode::KeyboardShortcut(_)
+        | InlineNode::Button(_)
+        | InlineNode::MenuPath(_)
+        | InlineNode::Autolink(_)
+        | InlineNode::Passthrough(_)
+        | InlineNode::Stem(_) => return,
     };
 
     // Restore after attribute parsing so protected commas and brackets stay in the value.
@@ -569,7 +589,7 @@ fn restore_macro_attributes<'a>(
 }
 
 fn restore_macro_passthroughs<'a>(
-    inline_macro: &mut InlineMacro<'a>,
+    inline_macro: &mut InlineNode<'a>,
     ctx: &LocationMappingContext<'_, 'a>,
 ) -> Result<(), Error> {
     if ctx.processed.passthroughs.is_empty() {
@@ -577,31 +597,41 @@ fn restore_macro_passthroughs<'a>(
     }
     restore_macro_attributes(inline_macro, ctx);
 
-    if let InlineMacro::Mailto(mailto) = inline_macro {
+    if let InlineNode::Mailto(mailto) = inline_macro {
         for value in [&mut mailto.subject, &mut mailto.body] {
             if let Some(text) = value
                 && let Some(restored) = ctx.restore_passthrough_text(text)
             {
-                *value = Some(restored);
+                *value = Some(restored.into());
             }
         }
     }
 
     let target = match inline_macro {
-        InlineMacro::Link(link) => Some(&mut link.target),
-        InlineMacro::UrlMacro(url) => Some(&mut url.target),
-        InlineMacro::Mailto(mailto) => Some(&mut mailto.target),
-        InlineMacro::Autolink(autolink) => Some(&mut autolink.url),
-        InlineMacro::Icon(icon) => Some(&mut icon.target),
-        InlineMacro::Image(image) => Some(&mut image.source),
-        InlineMacro::Footnote(_)
-        | InlineMacro::KeyboardShortcut(_)
-        | InlineMacro::Button(_)
-        | InlineMacro::MenuPath(_)
-        | InlineMacro::CrossReference(_)
-        | InlineMacro::Passthrough(_)
-        | InlineMacro::Stem(_)
-        | InlineMacro::IndexTerm(_) => None,
+        InlineNode::Link(link) => Some(&mut link.target),
+        InlineNode::UrlMacro(url) => Some(&mut url.target),
+        InlineNode::Mailto(mailto) => Some(&mut mailto.target),
+        InlineNode::Autolink(autolink) => Some(&mut autolink.url),
+        InlineNode::Icon(icon) => Some(&mut icon.target),
+        InlineNode::Image(image) => Some(&mut image.source),
+        InlineNode::Anchor(_)
+        | InlineNode::Formatted(_)
+        | InlineNode::Callout(_)
+        | InlineNode::CharacterReference(_)
+        | InlineNode::LineBreak(_)
+        | InlineNode::Plain(_)
+        | InlineNode::Raw(_)
+        | InlineNode::StandaloneCurvedApostrophe(_)
+        | InlineNode::Symbol(_)
+        | InlineNode::Verbatim(_)
+        | InlineNode::Footnote(_)
+        | InlineNode::KeyboardShortcut(_)
+        | InlineNode::Button(_)
+        | InlineNode::MenuPath(_)
+        | InlineNode::CrossReference(_)
+        | InlineNode::Passthrough(_)
+        | InlineNode::Stem(_)
+        | InlineNode::IndexTerm(_) => None,
     };
     if let Some(target) = target
         && let Some(restored) = ctx.restore_passthrough_text(&target.to_string())
@@ -610,36 +640,46 @@ fn restore_macro_passthroughs<'a>(
     }
 
     let text = match inline_macro {
-        InlineMacro::Footnote(footnote) => {
+        InlineNode::Footnote(footnote) => {
             footnote.definition_source = footnote
                 .definition_source
                 .map(|body| restore_reference_label_passthroughs(body, ctx.state, ctx.processed));
             None
         }
-        InlineMacro::Stem(stem) => Some(&mut stem.content),
-        InlineMacro::Icon(_)
-        | InlineMacro::Button(_)
-        | InlineMacro::MenuPath(_)
-        | InlineMacro::Image(_)
-        | InlineMacro::KeyboardShortcut(_)
-        | InlineMacro::UrlMacro(_)
-        | InlineMacro::Link(_)
-        | InlineMacro::Mailto(_)
-        | InlineMacro::Autolink(_)
-        | InlineMacro::CrossReference(_)
-        | InlineMacro::Passthrough(_)
-        | InlineMacro::IndexTerm(_) => None,
+        InlineNode::Stem(stem) => Some(&mut stem.content),
+        InlineNode::Anchor(_)
+        | InlineNode::Formatted(_)
+        | InlineNode::Callout(_)
+        | InlineNode::CharacterReference(_)
+        | InlineNode::LineBreak(_)
+        | InlineNode::Plain(_)
+        | InlineNode::Raw(_)
+        | InlineNode::StandaloneCurvedApostrophe(_)
+        | InlineNode::Symbol(_)
+        | InlineNode::Verbatim(_)
+        | InlineNode::Icon(_)
+        | InlineNode::Button(_)
+        | InlineNode::MenuPath(_)
+        | InlineNode::Image(_)
+        | InlineNode::KeyboardShortcut(_)
+        | InlineNode::UrlMacro(_)
+        | InlineNode::Link(_)
+        | InlineNode::Mailto(_)
+        | InlineNode::Autolink(_)
+        | InlineNode::CrossReference(_)
+        | InlineNode::Passthrough(_)
+        | InlineNode::IndexTerm(_) => None,
     };
     if let Some(text) = text
         && let Some(restored) = ctx.restore_passthrough_text(text)
     {
-        *text = restored;
+        *text = restored.into();
     }
     Ok(())
 }
 
 fn map_inline_macro<'a>(
-    inline_macro: &mut InlineMacro<'a>,
+    inline_macro: &mut InlineNode<'a>,
     ctx: &LocationMappingContext<'_, 'a>,
 ) -> Result<(), Error> {
     restore_macro_passthroughs(inline_macro, ctx)?;
@@ -653,78 +693,113 @@ fn map_inline_macro<'a>(
         base_location: location,
     } = *ctx;
     match inline_macro {
-        InlineMacro::Footnote(footnote) => {
+        InlineNode::Footnote(footnote) => {
             footnote.location = ctx.map_location(&footnote.location)?;
             if let Some(content) = &mut footnote.content {
-                *content = map_inline_locations(state, processed, take(content), location)?;
+                *content = (map_inline_locations(
+                    state,
+                    processed,
+                    take(content.inlines_mut()),
+                    location,
+                )?)
+                .into();
             }
             state.finalize_footnote(footnote);
         }
-        InlineMacro::UrlMacro(url) => {
+        InlineNode::UrlMacro(url) => {
             url.location = ctx.map_location(&url.location)?;
             if let Some(id) = &mut url.metadata.id {
                 id.location = ctx.map_location(&id.location)?;
             }
-            url.text = map_inline_locations(state, processed, take(&mut url.text), location)?;
+            url.text =
+                (map_inline_locations(state, processed, take(url.text.inlines_mut()), location)?)
+                    .into();
         }
-        InlineMacro::Mailto(mailto) => {
+        InlineNode::Mailto(mailto) => {
             mailto.location = ctx.map_location(&mailto.location)?;
             if let Some(id) = &mut mailto.metadata.id {
                 id.location = ctx.map_location(&id.location)?;
             }
-            mailto.text = map_inline_locations(state, processed, take(&mut mailto.text), location)?;
+            mailto.text = (map_inline_locations(
+                state,
+                processed,
+                take(mailto.text.inlines_mut()),
+                location,
+            )?)
+            .into();
         }
-        InlineMacro::Link(link) => {
+        InlineNode::Link(link) => {
             link.location = ctx.map_location(&link.location)?;
             if let Some(id) = &mut link.metadata.id {
                 id.location = ctx.map_location(&id.location)?;
             }
-            link.text = map_inline_locations(state, processed, take(&mut link.text), location)?;
+            link.text =
+                (map_inline_locations(state, processed, take(link.text.inlines_mut()), location)?)
+                    .into();
         }
-        InlineMacro::Icon(icon) => {
+        InlineNode::Icon(icon) => {
             icon.location = ctx.map_location(&icon.location)?;
             if let Some(id) = &mut icon.metadata.id {
                 id.location = ctx.map_location(&id.location)?;
             }
         }
-        InlineMacro::Button(button) => {
+        InlineNode::Button(button) => {
             button.location = ctx.map_location(&button.location)?;
         }
-        InlineMacro::Image(image) => {
+        InlineNode::Image(image) => {
             image.location = ctx.map_location(&image.location)?;
             if let Some(id) = &mut image.metadata.id {
                 id.location = ctx.map_location(&id.location)?;
             }
         }
-        InlineMacro::MenuPath(menu) => menu.location = ctx.map_location(&menu.location)?,
-        InlineMacro::KeyboardShortcut(keyboard) => {
+        InlineNode::MenuPath(menu) => menu.location = ctx.map_location(&menu.location)?,
+        InlineNode::KeyboardShortcut(keyboard) => {
             keyboard.location = ctx.map_location(&keyboard.location)?;
         }
-        InlineMacro::CrossReference(xref) => {
-            xref.location = ctx.map_location(&xref.location)?;
-            if let Some(id) = &mut xref.metadata.id {
-                id.location = ctx.map_location(&id.location)?;
-            }
-            xref.text = map_inline_locations(state, processed, take(&mut xref.text), location)?;
-            if !processed.passthroughs.is_empty() {
-                let restored = replace_passthrough_placeholders(xref.target, processed);
-                if restored != xref.target {
-                    xref.target = state.intern_str(&restored);
-                    xref.target_is_local = xref.source_syntax.target_is_local(xref.target);
-                    xref.resolve_natural_target = crate::model::NaturalLookup::Disabled;
-                    if state.options.force_local_file_xrefs() {
-                        super::inlines::force_local_file_xref(xref);
-                    }
-                }
-            }
-        }
-        InlineMacro::Autolink(autolink) => {
+        InlineNode::CrossReference(xref) => map_cross_reference_locations(xref, ctx)?,
+        InlineNode::Autolink(autolink) => {
             autolink.location = ctx.map_location(&autolink.location)?;
         }
-        InlineMacro::Stem(stem) => stem.location = ctx.map_location(&stem.location)?,
-        InlineMacro::Passthrough(pass) => pass.location = ctx.map_location(&pass.location)?,
-        InlineMacro::IndexTerm(index_term) => {
+        InlineNode::Stem(stem) => stem.location = ctx.map_location(&stem.location)?,
+        InlineNode::Passthrough(pass) => pass.location = ctx.map_location(&pass.location)?,
+        InlineNode::IndexTerm(index_term) => {
             map_index_term_locations(state, processed, index_term, location)?;
+        }
+        InlineNode::Anchor(_)
+        | InlineNode::Formatted(_)
+        | InlineNode::Callout(_)
+        | InlineNode::CharacterReference(_)
+        | InlineNode::LineBreak(_)
+        | InlineNode::Plain(_)
+        | InlineNode::Raw(_)
+        | InlineNode::StandaloneCurvedApostrophe(_)
+        | InlineNode::Symbol(_)
+        | InlineNode::Verbatim(_) => {}
+    }
+    Ok(())
+}
+
+fn map_cross_reference_locations<'a>(
+    xref: &mut crate::CrossReference<'a>,
+    ctx: &LocationMappingContext<'_, 'a>,
+) -> Result<(), Error> {
+    let LocationMappingContext {
+        state,
+        processed,
+        base_location: location,
+    } = *ctx;
+    xref.location = ctx.map_location(&xref.location)?;
+    if let Some(id) = &mut xref.metadata.id {
+        id.location = ctx.map_location(&id.location)?;
+    }
+    xref.text =
+        map_inline_locations(state, processed, take(xref.text.inlines_mut()), location)?.into();
+    if !processed.passthroughs.is_empty() {
+        let restored = replace_passthrough_placeholders(&xref.target, processed);
+        if restored != xref.target {
+            xref.target = state.intern_str(&restored).into();
+            xref.target_is_local = xref.source_syntax.target_is_local(&xref.target);
+            xref.resolve_natural_target = crate::model::NaturalLookup::Disabled;
         }
     }
     Ok(())
@@ -747,30 +822,52 @@ fn map_index_term_locations<'a>(
     }
     match &mut index_term.kind {
         IndexTermKind::Flow(term) => {
-            *term = map_inline_locations(state, processed, take(term), location)?;
+            *term = (map_inline_locations(state, processed, take(term.inlines_mut()), location)?)
+                .into();
         }
         IndexTermKind::Concealed {
             term,
             secondary,
             tertiary,
         } => {
-            *term = map_inline_locations(state, processed, take(term), location)?;
+            *term = (map_inline_locations(state, processed, take(term.inlines_mut()), location)?)
+                .into();
             if let Some(secondary) = secondary {
-                *secondary = map_inline_locations(state, processed, take(secondary), location)?;
+                *secondary = (map_inline_locations(
+                    state,
+                    processed,
+                    take(secondary.inlines_mut()),
+                    location,
+                )?)
+                .into();
             }
             if let Some(tertiary) = tertiary {
-                *tertiary = map_inline_locations(state, processed, take(tertiary), location)?;
+                *tertiary = (map_inline_locations(
+                    state,
+                    processed,
+                    take(tertiary.inlines_mut()),
+                    location,
+                )?)
+                .into();
             }
         }
     }
     if let Some(relationship) = &mut index_term.relationship {
         match relationship {
             IndexTermRelationship::See { target } => {
-                *target = map_inline_locations(state, processed, take(target), location)?;
+                *target =
+                    (map_inline_locations(state, processed, take(target.inlines_mut()), location)?)
+                        .into();
             }
             IndexTermRelationship::SeeAlso { targets } => {
                 for target in targets {
-                    *target = map_inline_locations(state, processed, take(target), location)?;
+                    *target = (map_inline_locations(
+                        state,
+                        processed,
+                        take(target.inlines_mut()),
+                        location,
+                    )?)
+                    .into();
                 }
             }
         }
@@ -869,9 +966,9 @@ fn attribute_fragment<'a>(
         || {
             let (content, escaping) = super::character_references::literal(content, subs.len());
             subs.resize(escaping, Substitution::SpecialChars);
-            InlineNode::RawText(crate::Raw {
+            InlineNode::Raw(crate::Raw {
                 metadata: None,
-                content: ctx.state.intern_str(&content),
+                content: ctx.state.intern_str(&content).into(),
                 location,
                 subs,
             })
@@ -935,7 +1032,7 @@ fn attribute_fragments<'a>(
                 .contains(&(plain.location.absolute_start + offset))
         });
         let raw = prepared.is_some_and(|fragment| fragment.special_chars == 0);
-        let raw_end = attribute_character_end(plain.content, offset, raw).filter(|end| {
+        let raw_end = attribute_character_end(&plain.content, offset, raw).filter(|end| {
             attribute_ranges.iter().any(|range| {
                 range.contains(&(plain.location.absolute_start + offset))
                     && plain.location.absolute_start + end <= range.end
@@ -956,11 +1053,11 @@ fn attribute_fragments<'a>(
         };
         if cursor < offset {
             let mut fragment = plain.clone();
-            fragment.content = &plain.content[cursor..offset];
+            fragment.content = crate::model::sub_text(&plain.content, cursor..offset);
             fragment.location.absolute_start += cursor;
             fragment.location.absolute_end = plain.location.absolute_start + offset - 1;
             let expanded = map_plain_text_inline_locations(&mut fragment, ctx)?;
-            fragments.extend(expanded.unwrap_or_else(|| vec![InlineNode::PlainText(fragment)]));
+            fragments.extend(expanded.unwrap_or_else(|| vec![InlineNode::Plain(fragment)]));
         }
         let position = ctx.base_location.absolute_start + plain.location.absolute_start + offset;
         // Each generated character belongs to the complete source reference.
@@ -991,10 +1088,10 @@ fn attribute_fragments<'a>(
     if !fragments.is_empty() {
         if cursor < plain.content.len() {
             let mut fragment = plain.clone();
-            fragment.content = &plain.content[cursor..];
+            fragment.content = crate::model::sub_text(&plain.content, cursor..);
             fragment.location.absolute_start += cursor;
             let expanded = map_plain_text_inline_locations(&mut fragment, ctx)?;
-            fragments.extend(expanded.unwrap_or_else(|| vec![InlineNode::PlainText(fragment)]));
+            fragments.extend(expanded.unwrap_or_else(|| vec![InlineNode::Plain(fragment)]));
         }
         return Ok(Some(fragments));
     }
@@ -1009,10 +1106,10 @@ fn map_plain_text_inline_locations<'a>(
         return Ok(Some(fragments));
     }
     plain.location = ctx.map_location(&plain.location)?;
-    if contains_passthrough_placeholders(plain.content, ctx.processed) {
+    if contains_passthrough_placeholders(&plain.content, ctx.processed) {
         // Passthrough locations use the mapped document coordinates as their base.
         let mut nodes = super::passthrough_processing::process_passthrough_placeholders(
-            plain.content,
+            ctx.state.intern_text(&plain.content),
             ctx.processed,
             ctx.state,
             &plain.location,
@@ -1020,7 +1117,7 @@ fn map_plain_text_inline_locations<'a>(
         // Expanded nodes already have mapped locations and bypass map_inline_macro.
         for node in &mut nodes {
             super::location_walk::walk_inline_nodes_mut(node, &mut |node| {
-                if let InlineNode::Macro(InlineMacro::Footnote(note)) = node {
+                if let InlineNode::Footnote(note) = node {
                     ctx.state.finalize_footnote(note);
                 }
             });
@@ -1032,7 +1129,7 @@ fn map_plain_text_inline_locations<'a>(
 
 #[cfg(test)]
 mod tests {
-    use crate::{Block, InlineMacro, InlineNode, Options, parse};
+    use crate::{Block, InlineNode, Options, parse};
 
     #[test]
     fn inline_attribute_passthroughs_restore_image_metadata()
@@ -1052,9 +1149,9 @@ mod tests {
                     None
                 }
             })
-            .flatten()
+            .flat_map(|content| content.inlines().iter())
             .find_map(|node| {
-                if let InlineNode::Macro(InlineMacro::Image(image)) = node {
+                if let InlineNode::Image(image) = node {
                     Some(image)
                 } else {
                     None
@@ -1065,8 +1162,8 @@ mod tests {
         assert_eq!(image.metadata.roles.as_slice(), ["hot", "cool"]);
         assert_eq!(image.macro_attributes.options.as_slice(), ["foo", "bar"]);
         assert_eq!(
-            image.metadata.id.as_ref().map(|anchor| anchor.id),
-            Some("image-id")
+            image.metadata.id.as_ref().map(|anchor| anchor.id.clone()),
+            Some("image-id".into())
         );
         Ok(())
     }
@@ -1086,11 +1183,13 @@ mod tests {
 
         let first = para
             .content
+            .inlines()
             .first()
             .ok_or("missing first inline")?
             .location();
         let second = para
             .content
+            .inlines()
             .get(1)
             .ok_or("missing second inline")?
             .location();
@@ -1144,7 +1243,7 @@ mod tests {
                 else {
                     return Err("expected a paragraph".into());
                 };
-                let Some(InlineNode::PlainText(plain)) = paragraph.content.last() else {
+                let Some(InlineNode::Plain(plain)) = paragraph.content.inlines().last() else {
                     return Err("expected trailing text".into());
                 };
                 assert_eq!(plain.content, character);

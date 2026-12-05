@@ -3,9 +3,9 @@
 use std::hint::black_box;
 
 use acdc_parser::{
-    ContentAttribute, IndexTerm, IndexTermKind, InlineImage, InlineNode, Location, Paragraph,
-    Plain, Source, SubstitutionSpec,
-    ast::{AttributeValueRef, ContentRef, IndexTermRef, InlineImageRef, ParagraphRef},
+    Options,
+    ast::{AttributeValueRef, BlockKind, InlineKind},
+    parse, parse_inline,
 };
 use stats_alloc::Region;
 
@@ -13,42 +13,43 @@ use super::ALLOCATOR;
 
 type Error = Box<dyn std::error::Error>;
 
+const SOURCE: &str = "(((Root,Secondary))) image:bird.png[role=\"one two\"]\n\n\
+    [subs=none]\nPlain.\n";
+
 fn all_value_kinds_keep_their_semantics_without_allocating() -> Result<(), Error> {
-    let empty = ContentAttribute::default();
-    let content = ContentAttribute::new(vec![InlineNode::PlainText(Plain::new(
-        "not a scalar",
-        Location::default(),
-    ))]);
-    let index = IndexTerm::new(
-        IndexTermKind::Concealed {
-            term: Vec::new(),
-            secondary: Some(Vec::new()),
-            tertiary: None,
-        },
-        Location::default(),
-    );
-    let mut image = InlineImage::new(Source::Name("bird"), Location::default());
-    let mut metadata = image.take_metadata();
-    metadata.roles = vec!["one", "two"].into();
-    image.set_metadata(metadata);
-    let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = paragraph.take_metadata();
-    metadata.substitutions = Some(SubstitutionSpec::Source(Vec::new()));
-    paragraph.set_metadata(metadata)?;
+    let parsed = parse(SOURCE, &Options::default())?;
+    let mut blocks = parsed.document().blocks();
+    let (Some(first), Some(second)) = (blocks.next(), blocks.next()) else {
+        return Err("two paragraphs".into());
+    };
+    let (BlockKind::Paragraph(macros), BlockKind::Paragraph(substituted)) =
+        (first.kind(), second.kind())
+    else {
+        return Err("paragraphs".into());
+    };
+    let mut index = None;
+    let mut image = None;
+    for inline in macros.content().inlines() {
+        if let InlineKind::IndexTerm(term) = inline.kind() {
+            index = Some(term);
+        } else if let InlineKind::Image(node) = inline.kind() {
+            image = Some(node);
+        }
+    }
+    let (index, image) = (index.ok_or("index term")?, image.ok_or("image")?);
+    let empty = parse_inline("", &Options::default())?;
+    assert!(empty.content().is_empty());
     let values = [
         AttributeValueRef::Text(""),
         AttributeValueRef::Text("exact"),
         AttributeValueRef::Bool(false),
         AttributeValueRef::Bool(true),
         AttributeValueRef::None,
-        AttributeValueRef::Content(ContentRef::from(&empty)),
-        AttributeValueRef::Content(ContentRef::from(&content)),
-        IndexTermRef::from(&index)
-            .attributes()
-            .get("terms")
-            .ok_or("terms")?,
-        AttributeValueRef::Tokens(InlineImageRef::from(&image).roles()),
-        ParagraphRef::from(&paragraph)
+        AttributeValueRef::Content(empty.content()),
+        AttributeValueRef::Content(substituted.content()),
+        index.attributes().get("terms").ok_or("terms")?,
+        AttributeValueRef::Tokens(image.roles()),
+        substituted
             .attributes()
             .get("subs")
             .ok_or("substitutions")?,

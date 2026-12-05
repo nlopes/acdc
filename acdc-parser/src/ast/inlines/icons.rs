@@ -1,5 +1,5 @@
 use crate::{
-    AttributeValue, Icon,
+    AttributeValue,
     ast::{AttributesRef, ContentRef, ElementIdRef, SourceRef, TokensRef},
 };
 
@@ -56,17 +56,5 @@ impl<'doc> IconRef<'doc> {
     #[must_use]
     pub fn attributes(self) -> AttributesRef<'doc> {
         AttributesRef::icon(self.node)
-    }
-}
-
-impl<'doc> From<&'doc Icon<'doc>> for IconRef<'doc> {
-    fn from(icon: &'doc Icon<'doc>) -> Self {
-        Self::new(icon)
-    }
-}
-
-impl<'doc> From<IconRef<'doc>> for Icon<'doc> {
-    fn from(read: IconRef<'doc>) -> Self {
-        read.node.clone()
     }
 }

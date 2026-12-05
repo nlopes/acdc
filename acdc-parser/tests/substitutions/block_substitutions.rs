@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options, SubstitutionSpec, WarningKind,
+    CompatibilityMode, FormatKind, Options, SubstitutionSpec, WarningKind,
     ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind, InlineRef, SubstitutionSpecRef},
     parse,
 };
@@ -43,7 +43,7 @@ fn unsupported_substitutions_preserve_source_and_report_recovery(
     let [
         BlockKind::Paragraph(first),
         BlockKind::Paragraph(second),
-        BlockKind::Stem(stem),
+        BlockKind::DelimitedStem(stem),
     ] = &*parsed
         .document()
         .blocks()
@@ -60,7 +60,7 @@ fn unsupported_substitutions_preserve_source_and_report_recovery(
     );
     assert!(matches!(
         first.content().inlines().next().map(InlineRef::kind),
-        Some(InlineKind::Bold(_))
+        Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
     ));
     assert!(
         matches!(&*second.content().inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Plain(text)]

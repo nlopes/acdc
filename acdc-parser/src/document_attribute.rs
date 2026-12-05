@@ -15,9 +15,8 @@ use chrono::{DateTime, Local, TimeZone, Utc};
 use rustc_hash::FxHashMap;
 
 use crate::{
-    AttributeName, AttributeValue, CompatibilityMode, DocumentAttributeAssignment,
-    DocumentAttributeValue, DocumentAttributes, Error, SafeMode, SourceLocation,
-    model::RawAttributes,
+    AttributeValue, CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue,
+    DocumentAttributes, Error, SafeMode, SourceLocation, model::RawAttributes,
 };
 
 pub(crate) fn parse_ruby_integer_magnitude(value: &str) -> usize {
@@ -125,7 +124,7 @@ pub(crate) fn nested_attribute_is_inherited(name: &str) -> bool {
 
 pub(crate) fn normalize_toc_attributes<'a>(
     attributes: &mut DocumentAttributes<'a>,
-) -> Vec<(AttributeName<'a>, DocumentAttributeAssignment<'a>)> {
+) -> Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)> {
     let legacy = attributes.contains_key("toc2");
     let Some(toc) = legacy.then_some("left").or_else(|| {
         attributes
@@ -159,7 +158,7 @@ pub(crate) fn normalize_toc_attributes<'a>(
         "preamble" => (Some("content"), "preamble", false),
         _ => (None, "auto", false),
     };
-    let mut assignments: Vec<(AttributeName<'a>, DocumentAttributeAssignment<'a>)> = vec![
+    let mut assignments: Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)> = vec![
         (
             "toc".into(),
             DocumentAttributeAssignment::Set(DocumentAttributeValue::presence()),
@@ -192,7 +191,7 @@ pub(crate) fn normalize_toc_attributes<'a>(
 
 pub(crate) fn initialize_nested_attributes<'a>(
     attributes: &mut DocumentAttributes<'a>,
-) -> Vec<(AttributeName<'a>, DocumentAttributeAssignment<'a>)> {
+) -> Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)> {
     let mut assignments = Vec::new();
     let placement = attributes.get("toc-placement").map_or_else(
         || DocumentAttributeValue::from("auto"),
@@ -840,7 +839,7 @@ struct TimestampKey {
 
 struct CachedBaseAttributes {
     timestamp: TimestampKey,
-    values: Arc<FxHashMap<AttributeName<'static>, DocumentAttributeValue<'static>>>,
+    values: Arc<FxHashMap<Cow<'static, str>, DocumentAttributeValue<'static>>>,
 }
 
 thread_local! {
@@ -861,7 +860,7 @@ fn build_cached_base_attributes(
     safe_mode: SafeMode,
     timestamp: DateTime<Utc>,
     utc: bool,
-) -> Arc<FxHashMap<AttributeName<'static>, DocumentAttributeValue<'static>>> {
+) -> Arc<FxHashMap<Cow<'static, str>, DocumentAttributeValue<'static>>> {
     let mut values = (*crate::model::default_document_attribute_values()).clone();
     values.insert(
         "safe-mode-level".into(),
@@ -891,7 +890,7 @@ fn build_cached_base_attributes(
 
 fn cached_base_attributes(
     safe_mode: SafeMode,
-) -> Arc<FxHashMap<AttributeName<'static>, DocumentAttributeValue<'static>>> {
+) -> Arc<FxHashMap<Cow<'static, str>, DocumentAttributeValue<'static>>> {
     let epoch = source_date_epoch();
     let utc = epoch.is_some();
     let timestamp = epoch.unwrap_or_else(Utc::now);

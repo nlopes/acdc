@@ -21,7 +21,7 @@ fn lint_one_sentence_structure(
     lines: &[SourceLine<'_>],
 ) {
     if let StructuralRef::Block(block) = node {
-        if let BlockKind::Table(_) = block.kind() {
+        if let BlockKind::DelimitedTable(_) = block.kind() {
             return;
         }
         if let BlockKind::Paragraph(paragraph) = block.kind() {
@@ -63,14 +63,7 @@ fn lint_one_sentence_inlines(
 
 fn formatting_content(node: InlineRef<'_>) -> Option<ContentRef<'_>> {
     match node.kind() {
-        InlineKind::Bold(text) => Some(text.content()),
-        InlineKind::Italic(text) => Some(text.content()),
-        InlineKind::Monospace(text) => Some(text.content()),
-        InlineKind::Highlight(text) => Some(text.content()),
-        InlineKind::Subscript(text) => Some(text.content()),
-        InlineKind::Superscript(text) => Some(text.content()),
-        InlineKind::DoubleQuotedSpan(text) => Some(text.content()),
-        InlineKind::SingleQuotedSpan(text) => Some(text.content()),
+        InlineKind::Formatted(text) => Some(text.content()),
         InlineKind::Link(_)
         | InlineKind::UrlMacro(_)
         | InlineKind::Mailto(_)

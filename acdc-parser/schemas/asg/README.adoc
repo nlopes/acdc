@@ -188,6 +188,11 @@ that identifier in its required `profile` field. This is an acdc format, not
 upstream ASG conformance. `asg::export_document` and `Profile::Upstream` keep the strict
 upstream contract. Parser compatibility mode and output profile are independent.
 
+`Profile::Tck` is the upstream subset the AsciiDoc TCK compares. It validates
+against the same pinned schema, but leaves out a caption the parser generated
+(`unnumbered` or `numbered`) instead of rejecting it. An authored caption prefix
+is still rejected.
+
 The schema is a separately named derivative of the pinned schema, under the
 same EPL-2.0 license and notices. Its closed definitions are changed directly;
 adding an `allOf` sibling would not extend a closed upstream object. Tests compare
@@ -470,7 +475,6 @@ catalog entry has that name. Missing references recovered by the parser remain
 its recovered text; export does not turn that text back into a footnote. Empty definition content remains `[]`. Catalog-only bodies
 remain present. Export checks unique identities and number/body agreement, rejects
 reference cycles and pending substitutions, and never registers or renumbers notes.
-Prepared stale trees require explicit document repair before export.
 
 Standalone inline export still rejects footnotes because it has no document
 registration context. Strict upstream rejection is unchanged. The source and
@@ -565,7 +569,6 @@ captured from an accepted body attribute entry. Absence uses the header snapshot
 an empty array selects the title. Explicit inline text stays separate. Known
 locations identify the declaration value and its include chain. Caller values
 have no source location. These derived labels do not register inline IDs.
-Prepared repair preserves captured contexts without replaying attribute entries.
 The pinned upstream profile rejects this occurrence context.
 
 == Proposed upstream additions

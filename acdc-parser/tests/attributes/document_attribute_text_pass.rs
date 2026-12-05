@@ -1,5 +1,5 @@
 use acdc_parser::{
-    DocumentAttributeValue, Options,
+    DocumentAttributeValue, FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     parse,
 };
@@ -107,11 +107,17 @@ fn document_attribute_text_pass_keeps_complete_reference_spans() -> Result<(), E
             let mut nodes: Vec<_> = paragraph.content().inlines().collect();
             let mut count = 0;
             while let Some(node) = nodes.pop() {
-                if let InlineKind::Bold(bold) = node.kind() {
+                if let InlineKind::Formatted(bold) = node.kind()
+                    && bold.kind() == FormatKind::Bold
+                {
                     nodes.extend(bold.content().inlines());
-                } else if let InlineKind::Italic(italic) = node.kind() {
+                } else if let InlineKind::Formatted(italic) = node.kind()
+                    && italic.kind() == FormatKind::Italic
+                {
                     nodes.extend(italic.content().inlines());
-                } else if let InlineKind::Monospace(mono) = node.kind() {
+                } else if let InlineKind::Formatted(mono) = node.kind()
+                    && mono.kind() == FormatKind::Monospace
+                {
                     nodes.extend(mono.content().inlines());
                 } else if matches!(
                     node.kind(),

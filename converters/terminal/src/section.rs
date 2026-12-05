@@ -1,5 +1,3 @@
-#[cfg(test)]
-use std::collections::HashMap;
 use std::io::Write;
 
 use acdc_converters_core::{
@@ -48,7 +46,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             }
         });
 
-        let raw_title = crate::extract_heading_content(section.title(), &converter.references);
+        let raw_title = crate::extract_heading_content(section.title(), converter.references);
         let title = format!("{prefix}{raw_title}");
 
         let tw = converter.terminal_width();
@@ -116,7 +114,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         let converter = self.converter;
         let w = self.writer_mut();
         // Discrete headers render similar to level 4 sections (bold only)
-        let styled = crate::extract_heading_content(header.title(), &converter.references)
+        let styled = crate::extract_heading_content(header.title(), converter.references)
             .bold()
             .with(converter.appearance.colors.section_h4);
         QueueableCommand::queue(w, PrintStyledContent(styled))?;
@@ -131,111 +129,85 @@ fn string_attribute<'a>(attributes: &'a TraversalContext<'_>, name: &str) -> Opt
 }
 
 #[cfg(test)]
-fn extract_title_text(
-    title: &[acdc_parser::InlineNode<'_>],
-    references: &HashMap<&str, acdc_parser::ReferenceTarget<'_>>,
-) -> String {
-    acdc_converters_core::InlineTextTransform::default()
-        .decode_char_refs(true)
-        .references(references.into())
-        .to_string(title)
-}
-
-#[cfg(test)]
 mod tests {
-    use super::*;
-    use acdc_parser::{
-        Bold, CalloutMarker, FormattingForm, InlineMacro, InlineNode, Link, Location, Plain,
-        Source, Verbatim,
-    };
+    use acdc_parser::{Options, ast::BlockKind, parse};
 
-    fn plain(s: &str) -> InlineNode<'_> {
-        InlineNode::PlainText(Plain::new(s, Location::default()))
-    }
+    use crate::extract_heading_content;
 
-    fn verbatim(s: &str) -> InlineNode<'_> {
-        InlineNode::VerbatimText(Verbatim::new(s, Location::default()))
-    }
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-    fn bold(nodes: Vec<InlineNode>) -> InlineNode {
-        InlineNode::BoldText(Bold::new(
-            nodes,
-            FormattingForm::Constrained,
-            Location::default(),
+    /// Heading text of the only block in `source`, read through the
+    /// document's reference catalog as the converter reads it.
+    fn heading_text(source: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let parsed = parse(source, &Options::default())?;
+        let document = parsed.document();
+        let mut blocks = document.blocks();
+        let (Some(block), None) = (blocks.next(), blocks.next()) else {
+            return Err(format!("expected one block in {source:?}").into());
+        };
+        let content = if let BlockKind::Section(section) = block.kind() {
+            section.title()
+        } else if let BlockKind::DelimitedListing(listing) = block.kind() {
+            Some(listing.content())
+        } else {
+            return Err(format!("expected a section or listing in {source:?}").into());
+        };
+        Ok(extract_heading_content(
+            content,
+            Some(document.references()),
         ))
     }
 
-    /// A catalog is only consulted for a cross-reference with no text of its
-    /// own; these cases hold none.
-    fn no_references() -> HashMap<&'static str, acdc_parser::ReferenceTarget<'static>> {
-        HashMap::new()
+    #[test]
+    fn extract_bold_wrapping_plain_text() -> TestResult {
+        assert_eq!(heading_text("== *bold title*")?, "bold title");
+        Ok(())
     }
 
     #[test]
-    fn extract_bold_wrapping_plain_text() {
-        let title = [bold(vec![plain("bold title")])];
-        assert_eq!(extract_title_text(&title, &no_references()), "bold title");
-    }
-
-    #[test]
-    fn extract_verbatim_text_in_title() {
-        let title = [plain("Title with "), verbatim("code"), plain(" text")];
+    fn extract_passthrough_text_in_title() -> TestResult {
         assert_eq!(
-            extract_title_text(&title, &no_references()),
+            heading_text("== Title with +code+ text")?,
             "Title with code text"
         );
+        Ok(())
     }
 
     #[test]
-    fn extract_link_macro_with_text() {
-        let link = InlineNode::Macro(InlineMacro::Link(Box::new(
-            Link::new(Source::Name("https://example.com"), Location::default())
-                .with_text(vec![plain("Example")]),
-        )));
-        let title = [plain("See "), link];
-        assert_eq!(extract_title_text(&title, &no_references()), "See Example");
-    }
-
-    #[test]
-    fn extract_link_macro_without_text() {
-        let link = InlineNode::Macro(InlineMacro::Link(Box::new(Link::new(
-            Source::Name("https://example.com"),
-            Location::default(),
-        ))));
-        let title = [link];
+    fn extract_link_macro_with_text() -> TestResult {
         assert_eq!(
-            extract_title_text(&title, &no_references()),
+            heading_text("== See link:https://example.com[Example]")?,
+            "See Example"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn extract_link_macro_without_text() -> TestResult {
+        assert_eq!(
+            heading_text("== link:https://example.com[]")?,
             "https://example.com"
         );
+        Ok(())
     }
 
     #[test]
-    fn extract_mixed_content() {
-        let title = [bold(vec![plain("bold")]), plain(" and "), verbatim("code")];
-        assert_eq!(
-            extract_title_text(&title, &no_references()),
-            "bold and code"
-        );
+    fn extract_mixed_content() -> TestResult {
+        assert_eq!(heading_text("== *bold* and +code+")?, "bold and code");
+        Ok(())
+    }
+
+    /// A title cannot hold a callout marker, so read listing content, which
+    /// can, through the same heading extraction.
+    #[test]
+    fn extract_callout_ref() -> TestResult {
+        assert_eq!(heading_text("----\nCode <1>\n----")?, "Code <1>");
+        Ok(())
     }
 
     #[test]
-    fn extract_callout_ref() {
-        let title = [
-            plain("Code "),
-            InlineNode::CalloutMarker(CalloutMarker::explicit(1, Location::default())),
-        ];
-        assert_eq!(extract_title_text(&title, &no_references()), "Code <1>");
-    }
-
-    #[test]
-    fn extract_standalone_curved_apostrophe() {
-        let title = [
-            plain("it"),
-            InlineNode::StandaloneCurvedApostrophe(acdc_parser::StandaloneCurvedApostrophe::new(
-                Location::default(),
-            )),
-            plain("s"),
-        ];
-        assert_eq!(extract_title_text(&title, &no_references()), "it\u{2019}s");
+    fn extract_standalone_curved_apostrophe() -> TestResult {
+        assert_eq!(heading_text("== it`'s")?, "it\u{2019}s");
+        Ok(())
     }
 }

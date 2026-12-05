@@ -3,21 +3,27 @@
 mod author;
 mod block_macros;
 mod callouts;
+mod coordinator;
 mod delimited;
 mod doctype;
+mod finish;
 mod header;
 pub(super) mod lists;
 mod manpage;
 mod metadata;
 mod paragraph;
 mod peg;
+mod quotes;
 mod references;
 mod revision;
 mod sections;
 mod table;
 mod verbatim;
 
+pub(crate) use coordinator::document;
 pub(crate) use peg::document_parser;
+
+type RecognitionError = ::peg::error::ParseError<::peg::str::LineCol>;
 
 #[cfg(test)]
 #[allow(

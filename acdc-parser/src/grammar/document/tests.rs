@@ -1,8 +1,8 @@
-use super::{document_parser, paragraph::paragraph_text_end};
+use super::{document as parse_document, document_parser, paragraph::paragraph_text_end};
 use crate::{
-    Anchor, AttributeValue, Block, CommentKind, CompatibilityMode, DelimitedBlock,
-    DelimitedBlockType, Document, Error, Image, InlineMacro, InlineNode, Location, Options, Plain,
-    Position, Section, Subtitle, Title, WarningKind, XrefCaptionLabel, XrefStyle,
+    Anchor, AttributeValue, Block, CommentKind, CompatibilityMode, Content, Document, Error, Image,
+    InlineNode, Location, Options, Plain, Position, Section, TitleSlot, WarningKind,
+    XrefCaptionLabel, XrefStyle,
     grammar::ParserState,
     model::{Caption, CaptionKind, SectionKind},
     parse,
@@ -45,13 +45,13 @@ v2.9, 01-09-2024: Fall incarnation
 :sectanchors:
 :url-repo: https://my-git-repo.com";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
     let header = result.header.expect("document has a header");
-    assert_eq!(header.title.len(), 1);
+    assert_eq!(header.title.as_inlines().len(), 1);
     assert_eq!(
         header.title.as_inlines()[0],
-        InlineNode::PlainText(Plain {
-            content: "Document Title",
+        InlineNode::Plain(Plain {
+            content: "Document Title".into(),
             location: Location {
                 absolute_start: 34,
                 absolute_end: 47,
@@ -63,15 +63,18 @@ v2.9, 01-09-2024: Fall incarnation
     );
     assert_eq!(header.authors.len(), 2);
     assert_eq!(header.authors[0].first_name, "Lorn Kismet");
-    assert_eq!(header.authors[0].middle_name, Some("R."));
+    assert_eq!(header.authors[0].middle_name, Some("R.".into()));
     assert_eq!(header.authors[0].last_name, "Lee");
     assert_eq!(header.authors[0].initials, "LRL");
-    assert_eq!(header.authors[0].email, Some("kismet@asciidoctor.org"));
+    assert_eq!(
+        header.authors[0].email,
+        Some("kismet@asciidoctor.org".into())
+    );
     assert_eq!(header.authors[1].first_name, "Norberto");
-    assert_eq!(header.authors[1].middle_name, Some("M."));
+    assert_eq!(header.authors[1].middle_name, Some("M.".into()));
     assert_eq!(header.authors[1].last_name, "Lopes");
     assert_eq!(header.authors[1].initials, "NML");
-    assert_eq!(header.authors[1].email, Some("nlopesml@gmail.com"));
+    assert_eq!(header.authors[1].email, Some("nlopesml@gmail.com".into()));
     assert_eq!(state.document_attributes.text("revnumber"), Some("2.9"));
     assert_eq!(
         state.document_attributes.text("revdate"),
@@ -108,15 +111,15 @@ fn test_authors() -> Result<(), Error> {
 
     assert_eq!(result.len(), 2);
     assert_eq!(result[0].first_name, "Lorn Kismet");
-    assert_eq!(result[0].middle_name, Some("R."));
+    assert_eq!(result[0].middle_name, Some("R.".into()));
     assert_eq!(result[0].last_name, "Lee");
     assert_eq!(result[0].initials, "LRL");
-    assert_eq!(result[0].email, Some("kismet@asciidoctor.org"));
+    assert_eq!(result[0].email, Some("kismet@asciidoctor.org".into()));
     assert_eq!(result[1].first_name, "Norberto");
-    assert_eq!(result[1].middle_name, Some("M."));
+    assert_eq!(result[1].middle_name, Some("M.".into()));
     assert_eq!(result[1].last_name, "Lopes");
     assert_eq!(result[1].initials, "NML");
-    assert_eq!(result[1].email, Some("nlopesml@gmail.com"));
+    assert_eq!(result[1].email, Some("nlopesml@gmail.com".into()));
     Ok(())
 }
 
@@ -127,10 +130,10 @@ fn test_author() -> Result<(), Error> {
     let mut state = ParserState::new_for_test(input);
     let result = document_parser::author(input, &mut state)?;
     assert_eq!(result.first_name, "Norberto");
-    assert_eq!(result.middle_name, Some("M."));
+    assert_eq!(result.middle_name, Some("M.".into()));
     assert_eq!(result.last_name, "Lopes supa dough");
     assert_eq!(result.initials, "NML");
-    assert_eq!(result.email, Some("nlopesml@gmail.com"));
+    assert_eq!(result.email, Some("nlopesml@gmail.com".into()));
     Ok(())
 }
 
@@ -167,7 +170,7 @@ fn test_compound_middle_name() -> Result<(), Error> {
     let mut state = ParserState::new_for_test(input);
     let result = document_parser::author(input, &mut state)?;
     assert_eq!(result.first_name, "First");
-    assert_eq!(result.middle_name, Some("Middle Name"));
+    assert_eq!(result.middle_name, Some("Middle Name".into()));
     assert_eq!(result.last_name, "Last");
     assert_eq!(result.initials, "FML");
     Ok(())
@@ -272,7 +275,7 @@ Roberto Avanzi
 v2.0, 2026-01-15: rel
 :foo: bar";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
     let header = result.header.expect("document has a header");
     assert_eq!(header.authors.len(), 1);
     assert_eq!(header.authors[0].first_name, "Roberto");
@@ -290,7 +293,7 @@ v2.0, 2026-01-15: rel
 fn test_authorcount_defaults_to_zero_without_author() -> Result<(), Error> {
     let input = "= T\n\nbody";
     let mut state = ParserState::new_for_test(input);
-    document_parser::document(input, &mut state)??;
+    parse_document(input, &mut state)??;
     assert_eq!(state.document_attributes.text("authorcount"), Some("0"));
     Ok(())
 }
@@ -301,11 +304,11 @@ fn test_document_title() -> Result<(), Error> {
     let input = "= Document Title";
     let mut state = ParserState::new_for_test(input);
     let result = document_parser::document_title(input, &mut state)?;
-    assert_eq!(result.0.len(), 1);
+    assert_eq!(result.0.as_inlines().len(), 1);
     assert_eq!(
         result.0.as_inlines()[0],
-        InlineNode::PlainText(Plain {
-            content: "Document Title",
+        InlineNode::Plain(Plain {
+            content: "Document Title".into(),
             location: Location {
                 absolute_start: 2,
                 absolute_end: 15,
@@ -327,8 +330,8 @@ fn test_document_title_and_subtitle() -> Result<(), Error> {
     assert_eq!(
         result,
         (
-            Title::new(vec![InlineNode::PlainText(Plain {
-                content: "Document Title",
+            TitleSlot::new(vec![InlineNode::Plain(Plain {
+                content: "Document Title".into(),
                 location: Location {
                     absolute_start: 2,
                     absolute_end: 15,
@@ -337,8 +340,8 @@ fn test_document_title_and_subtitle() -> Result<(), Error> {
                 },
                 escaped: false,
             })]),
-            Some(Subtitle::new(vec![InlineNode::PlainText(Plain {
-                content: "And a subtitle",
+            Some(Content::new(vec![InlineNode::Plain(Plain {
+                content: "And a subtitle".into(),
                 location: Location {
                     absolute_start: 18,
                     absolute_end: 31,
@@ -361,11 +364,11 @@ Lorn_Kismet R. Lee <kismet@asciidoctor.org>; Norberto M. Lopes <nlopesml@gmail.c
     let result = document_parser::header(input, &mut state)??
         .header
         .expect("header should be present");
-    assert_eq!(result.title.len(), 1);
+    assert_eq!(result.title.as_inlines().len(), 1);
     assert_eq!(
         result.title.as_inlines()[0],
-        InlineNode::PlainText(Plain {
-            content: "Document Title",
+        InlineNode::Plain(Plain {
+            content: "Document Title".into(),
             location: Location {
                 absolute_start: 2,
                 absolute_end: 15,
@@ -377,15 +380,18 @@ Lorn_Kismet R. Lee <kismet@asciidoctor.org>; Norberto M. Lopes <nlopesml@gmail.c
     );
     assert_eq!(result.authors.len(), 2);
     assert_eq!(result.authors[0].first_name, "Lorn Kismet");
-    assert_eq!(result.authors[0].middle_name, Some("R."));
+    assert_eq!(result.authors[0].middle_name, Some("R.".into()));
     assert_eq!(result.authors[0].last_name, "Lee");
     assert_eq!(result.authors[0].initials, "LRL");
-    assert_eq!(result.authors[0].email, Some("kismet@asciidoctor.org"));
+    assert_eq!(
+        result.authors[0].email,
+        Some("kismet@asciidoctor.org".into())
+    );
     assert_eq!(result.authors[1].first_name, "Norberto");
-    assert_eq!(result.authors[1].middle_name, Some("M."));
+    assert_eq!(result.authors[1].middle_name, Some("M.".into()));
     assert_eq!(result.authors[1].last_name, "Lopes");
     assert_eq!(result.authors[1].initials, "NML");
-    assert_eq!(result.authors[1].email, Some("nlopesml@gmail.com"));
+    assert_eq!(result.authors[1].email, Some("nlopesml@gmail.com".into()));
     Ok(())
 }
 
@@ -400,13 +406,13 @@ fn test_title_only_document_is_doctitle() -> Result<(), Error> {
     // single-line `= Doc Title\n` source.
     let input = "= Doc Title";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let header = doc.header.expect("title-only doc should have a header");
-    assert_eq!(header.title.len(), 1);
+    assert_eq!(header.title.as_inlines().len(), 1);
     assert_eq!(
         header.title.as_inlines()[0],
-        InlineNode::PlainText(Plain {
-            content: "Doc Title",
+        InlineNode::Plain(Plain {
+            content: "Doc Title".into(),
             location: Location {
                 absolute_start: 2,
                 absolute_end: 10,
@@ -446,7 +452,7 @@ fn test_document_empty_attribute_list_with_discrete() -> Result<(), Error> {
     let metadata = document_parser::attributes(input, &mut state)?.metadata;
     assert_eq!(metadata.id, None);
     // The `discrete` style is retained so a discrete heading renders it as a class.
-    assert_eq!(metadata.style, Some("discrete"));
+    assert_eq!(metadata.style, Some("discrete".into()));
     assert_eq!(metadata.roles.as_slice(), [] as [&str; 0]);
     assert_eq!(metadata.options.as_slice(), [] as [&str; 0]);
     Ok(())
@@ -461,7 +467,7 @@ fn test_document_attribute_with_id() -> Result<(), Error> {
     assert_eq!(
         metadata.id,
         Some(Anchor {
-            id: "my-id",
+            id: "my-id".into(),
             xreflabel: None,
             location: Location {
                 absolute_start: 4,
@@ -475,9 +481,9 @@ fn test_document_attribute_with_id() -> Result<(), Error> {
         })
     );
     assert_eq!(metadata.style, None);
-    assert!(metadata.roles.contains(&"admin"));
-    assert!(metadata.options.contains(&"read"));
-    assert!(metadata.options.contains(&"write"));
+    assert!(metadata.roles.contains("admin"));
+    assert!(metadata.options.contains("read"));
+    assert!(metadata.options.contains("write"));
     Ok(())
 }
 
@@ -490,7 +496,7 @@ fn test_document_attribute_with_id_mixed() -> Result<(), Error> {
     assert_eq!(
         metadata.id,
         Some(Anchor {
-            id: "myid",
+            id: "myid".into(),
             xreflabel: None,
             location: Location {
                 absolute_start: 8,
@@ -503,10 +509,10 @@ fn test_document_attribute_with_id_mixed() -> Result<(), Error> {
             bibliography: false,
         })
     );
-    assert_eq!(metadata.style, Some("astyle"));
-    assert!(metadata.roles.contains(&"admin"));
-    assert!(metadata.options.contains(&"read"));
-    assert!(metadata.options.contains(&"write"));
+    assert_eq!(metadata.style, Some("astyle".into()));
+    assert!(metadata.roles.contains("admin"));
+    assert!(metadata.options.contains("read"));
+    assert!(metadata.options.contains("write"));
     Ok(())
 }
 
@@ -519,7 +525,7 @@ fn test_document_attribute_with_id_mixed_with_quotes() -> Result<(), Error> {
     assert_eq!(
         metadata.id,
         Some(Anchor {
-            id: "myid",
+            id: "myid".into(),
             xreflabel: None,
             location: Location {
                 absolute_start: 8,
@@ -532,10 +538,10 @@ fn test_document_attribute_with_id_mixed_with_quotes() -> Result<(), Error> {
             bibliography: false,
         })
     );
-    assert_eq!(metadata.style, Some("astyle"));
-    assert!(metadata.roles.contains(&"admin"));
-    assert!(metadata.options.contains(&"read"));
-    assert!(metadata.options.contains(&"write"));
+    assert_eq!(metadata.style, Some("astyle".into()));
+    assert!(metadata.roles.contains("admin"));
+    assert!(metadata.options.contains("read"));
+    assert!(metadata.options.contains("write"));
     Ok(())
 }
 
@@ -548,7 +554,7 @@ fn test_shorthand_id_role_combined() -> Result<(), Error> {
     assert_eq!(
         metadata.id,
         Some(Anchor {
-            id: "bracket-id",
+            id: "bracket-id".into(),
             xreflabel: None,
             location: Location {
                 absolute_start: 2,
@@ -562,7 +568,7 @@ fn test_shorthand_id_role_combined() -> Result<(), Error> {
         })
     );
     assert_eq!(metadata.style, None);
-    assert!(metadata.roles.contains(&"some-role"));
+    assert!(metadata.roles.contains("some-role"));
     Ok(())
 }
 
@@ -575,7 +581,7 @@ fn test_shorthand_id_role_option_combined() -> Result<(), Error> {
     assert_eq!(
         metadata.id,
         Some(Anchor {
-            id: "my-id",
+            id: "my-id".into(),
             xreflabel: None,
             location: Location {
                 absolute_start: 2,
@@ -589,8 +595,8 @@ fn test_shorthand_id_role_option_combined() -> Result<(), Error> {
         })
     );
     assert_eq!(metadata.style, None);
-    assert!(metadata.roles.contains(&"my-role"));
-    assert!(metadata.options.contains(&"my-option"));
+    assert!(metadata.roles.contains("my-role"));
+    assert!(metadata.options.contains("my-option"));
     Ok(())
 }
 
@@ -600,10 +606,13 @@ fn test_shorthand_multiple_roles() -> Result<(), Error> {
     let input = "[#my-id.role-one.role-two]";
     let mut state = ParserState::new_for_test(input);
     let metadata = document_parser::attributes(input, &mut state)?.metadata;
-    assert_eq!(metadata.id.as_ref().map(|a| a.id), Some("my-id"));
+    assert_eq!(
+        metadata.id.as_ref().map(|a| a.id.clone()),
+        Some("my-id".into())
+    );
     assert_eq!(metadata.style, None);
-    assert!(metadata.roles.contains(&"role-one"));
-    assert!(metadata.roles.contains(&"role-two"));
+    assert!(metadata.roles.contains("role-one"));
+    assert!(metadata.roles.contains("role-two"));
     Ok(())
 }
 
@@ -613,9 +622,12 @@ fn test_shorthand_style_id_role() -> Result<(), Error> {
     let input = "[quote#my-id.my-role]";
     let mut state = ParserState::new_for_test(input);
     let metadata = document_parser::attributes(input, &mut state)?.metadata;
-    assert_eq!(metadata.id.as_ref().map(|a| a.id), Some("my-id"));
-    assert_eq!(metadata.style, Some("quote"));
-    assert!(metadata.roles.contains(&"my-role"));
+    assert_eq!(
+        metadata.id.as_ref().map(|a| a.id.clone()),
+        Some("my-id".into())
+    );
+    assert_eq!(metadata.style, Some("quote".into()));
+    assert!(metadata.roles.contains("my-role"));
     Ok(())
 }
 
@@ -627,8 +639,8 @@ fn test_shorthand_just_roles() -> Result<(), Error> {
     let metadata = document_parser::attributes(input, &mut state)?.metadata;
     assert_eq!(metadata.id, None);
     assert_eq!(metadata.style, None);
-    assert!(metadata.roles.contains(&"role-one"));
-    assert!(metadata.roles.contains(&"role-two"));
+    assert!(metadata.roles.contains("role-one"));
+    assert!(metadata.roles.contains("role-two"));
     Ok(())
 }
 
@@ -638,7 +650,7 @@ fn test_toc_simple() -> Result<(), Error> {
     let input =
         "= Document Title\n\n== Section 1\n\nSome content.\n\n== Section 2\n\nMore content.";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
 
     assert_eq!(result.toc_entries.len(), 2);
     assert_eq!(result.toc_entries[0].level, 1);
@@ -653,7 +665,7 @@ fn test_toc_simple() -> Result<(), Error> {
 fn test_toc_tree() -> Result<(), Error> {
     let input = "= Document Title\n\n== Section A\n\nContent A.\n\n=== Section A.1\n\nContent A.1\n\n== Section B\n\nContent B.";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
 
     assert_eq!(result.toc_entries.len(), 3);
     assert_eq!(result.toc_entries[0].id, "_section_a");
@@ -669,7 +681,7 @@ fn test_section_kind_classifies_special_sections() -> Result<(), Error> {
     // handles any suppression inherited from a special parent.
     let input = "= Title\n\n[preface]\n== Introduction\n\nintro\n\n=== Features\n\nfeatures\n\n== Real Chapter\n\ntext";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
 
     let mut sections = Vec::new();
     fn collect<'a, 'b>(blocks: &'b [Block<'a>], out: &mut Vec<&'b Section<'a>>) {
@@ -700,7 +712,7 @@ fn test_section_kind_appendix() -> Result<(), Error> {
     // `[appendix]` is classified as Appendix; its plain subsection is Normal.
     let input = "= Title\n:doctype: book\n\n[appendix]\n== App\n\napp\n\n=== App Sub\n\nsub";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
 
     assert_eq!(result.toc_entries.len(), 2);
     assert_eq!(result.toc_entries[0].kind, SectionKind::Appendix);
@@ -713,7 +725,7 @@ fn test_section_kind_appendix() -> Result<(), Error> {
 fn test_toc_empty_document() -> Result<(), Error> {
     let input = "= Document Title\n\nJust some content without sections.";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
     assert_eq!(result.toc_entries.len(), 0);
     Ok(())
 }
@@ -727,11 +739,11 @@ fn test_setext_document_title() -> Result<(), Error> {
 Some content.
 ";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
     let header = result.header.expect("document has a header");
-    assert_eq!(header.title.len(), 1);
+    assert_eq!(header.title.as_inlines().len(), 1);
     assert!(
-        matches!(&header.title.as_inlines()[0], InlineNode::PlainText(Plain { content, .. }) if *content == "Document Title")
+        matches!(&header.title.as_inlines()[0], InlineNode::Plain(Plain { content, .. }) if *content == "Document Title")
     );
     Ok(())
 }
@@ -747,7 +759,7 @@ Section One
 Content.
 ";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
 
     let section = result.blocks.iter().find_map(|b| {
         if let Block::Section(s) = b {
@@ -759,7 +771,7 @@ Content.
     let section = section.expect("should have a section");
     assert_eq!(section.level, 1);
     assert!(
-        matches!(&section.title.as_inlines()[0], InlineNode::PlainText(Plain { content, .. }) if *content == "Section One")
+        matches!(&section.title.as_inlines()[0], InlineNode::Plain(Plain { content, .. }) if *content == "Section One")
     );
     Ok(())
 }
@@ -788,11 +800,11 @@ Section One
 Content here.
 ";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
 
     let header = result.header.expect("document has a header");
     assert!(
-        matches!(&header.title.as_inlines()[0], InlineNode::PlainText(Plain { content, .. }) if *content == "Document Title")
+        matches!(&header.title.as_inlines()[0], InlineNode::Plain(Plain { content, .. }) if *content == "Document Title")
     );
 
     let section = result
@@ -809,7 +821,7 @@ Content here.
 
     assert_eq!(section.level, 1);
     assert!(
-        matches!(&section.title.as_inlines()[0], InlineNode::PlainText(Plain { content, .. }) if *content == "Section One")
+        matches!(&section.title.as_inlines()[0], InlineNode::Plain(Plain { content, .. }) if *content == "Section One")
     );
 
     Ok(())
@@ -838,11 +850,11 @@ Section C
 Content C.
 ";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
 
     let header = result.header.expect("document has a header");
     assert!(
-        matches!(&header.title.as_inlines()[0], InlineNode::PlainText(Plain { content, .. }) if *content == "Document Title")
+        matches!(&header.title.as_inlines()[0], InlineNode::Plain(Plain { content, .. }) if *content == "Document Title")
     );
 
     // All three sections should be at the top level (siblings, not nested)
@@ -869,13 +881,13 @@ Content C.
     }
 
     assert!(
-        matches!(&sections[0].title.as_inlines()[0], InlineNode::PlainText(Plain { content, .. }) if *content == "Section A")
+        matches!(&sections[0].title.as_inlines()[0], InlineNode::Plain(Plain { content, .. }) if *content == "Section A")
     );
     assert!(
-        matches!(&sections[1].title.as_inlines()[0], InlineNode::PlainText(Plain { content, .. }) if *content == "Section B")
+        matches!(&sections[1].title.as_inlines()[0], InlineNode::Plain(Plain { content, .. }) if *content == "Section B")
     );
     assert!(
-        matches!(&sections[2].title.as_inlines()[0], InlineNode::PlainText(Plain { content, .. }) if *content == "Section C")
+        matches!(&sections[2].title.as_inlines()[0], InlineNode::Plain(Plain { content, .. }) if *content == "Section C")
     );
 
     Ok(())
@@ -894,7 +906,7 @@ fn test_setext_all_underline_characters() -> Result<(), Error> {
     // Test level 1 with -
     let input = "= Doc\n\nLevel One\n---------\n\nContent.\n";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
     let section = result
         .blocks
         .iter()
@@ -911,7 +923,7 @@ fn test_setext_all_underline_characters() -> Result<(), Error> {
     // Test level 2 with ~
     let input = "= Doc\n\nLevel Two\n~~~~~~~~~\n\nContent.\n";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
     let section = result
         .blocks
         .iter()
@@ -928,7 +940,7 @@ fn test_setext_all_underline_characters() -> Result<(), Error> {
     // Test level 3 with ^
     let input = "= Doc\n\nLevel Three\n^^^^^^^^^^^\n\nContent.\n";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
     let section = result
         .blocks
         .iter()
@@ -945,7 +957,7 @@ fn test_setext_all_underline_characters() -> Result<(), Error> {
     // Test level 4 with +
     let input = "= Doc\n\nLevel Four\n++++++++++\n\nContent.\n";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
     let section = result
         .blocks
         .iter()
@@ -967,11 +979,11 @@ fn test_setext_all_underline_characters() -> Result<(), Error> {
 fn test_setext_manpage_style_document() -> Result<(), Error> {
     let input = "gitdatamodel(7)\n===============\n\nNAME\n----\ngitdatamodel - Git's core data model\n\nSYNOPSIS\n--------\ngitdatamodel\n";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
 
     let header = result.header.expect("document has a header");
     assert!(
-        matches!(&header.title.as_inlines()[0], InlineNode::PlainText(Plain { content, .. }) if content.contains("gitdatamodel"))
+        matches!(&header.title.as_inlines()[0], InlineNode::Plain(Plain { content, .. }) if content.contains("gitdatamodel"))
     );
 
     // Verify NAME and SYNOPSIS are level-1 sections
@@ -995,10 +1007,10 @@ fn test_setext_manpage_style_document() -> Result<(), Error> {
     assert_eq!(sections[0].level, 1);
     assert_eq!(sections[1].level, 1);
     assert!(
-        matches!(&sections[0].title.as_inlines()[0], InlineNode::PlainText(Plain { content, .. }) if *content == "NAME")
+        matches!(&sections[0].title.as_inlines()[0], InlineNode::Plain(Plain { content, .. }) if *content == "NAME")
     );
     assert!(
-        matches!(&sections[1].title.as_inlines()[0], InlineNode::PlainText(Plain { content, .. }) if *content == "SYNOPSIS")
+        matches!(&sections[1].title.as_inlines()[0], InlineNode::Plain(Plain { content, .. }) if *content == "SYNOPSIS")
     );
 
     Ok(())
@@ -1039,7 +1051,7 @@ References.
 
     let header = result.header.as_ref().expect("document has a header");
     assert!(
-        matches!(&header.title.as_inlines()[0], InlineNode::PlainText(Plain { content, .. }) if content.contains("gitdatamodel"))
+        matches!(&header.title.as_inlines()[0], InlineNode::Plain(Plain { content, .. }) if content.contains("gitdatamodel"))
     );
 
     let sections: Vec<&Section> = result
@@ -1069,11 +1081,9 @@ References.
 #[test]
 #[tracing_test::traced_test]
 fn test_index_term_flow() -> Result<(), Error> {
-    use crate::InlineMacro;
-
     let input = "= Test\n\nThis is about ((Arthur)) the king.\n";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
 
     let paragraph = result
         .blocks
@@ -1087,12 +1097,12 @@ fn test_index_term_flow() -> Result<(), Error> {
         })
         .expect("paragraph exists");
 
-    let has_index_term = paragraph.content.iter().any(|inline| {
+    let has_index_term = paragraph.content.inlines().iter().any(|inline| {
         matches!(
             inline,
-            InlineNode::Macro(InlineMacro::IndexTerm(it))
+            InlineNode::IndexTerm(it)
                 if it.is_visible()
-                    && matches!(it.term(), [InlineNode::PlainText(text)] if text.content == "Arthur")
+                    && matches!(it.term(), [InlineNode::Plain(text)] if text.content == "Arthur")
         )
     });
 
@@ -1107,11 +1117,9 @@ fn test_index_term_flow() -> Result<(), Error> {
 #[test]
 #[tracing_test::traced_test]
 fn test_index_term_concealed() -> Result<(), Error> {
-    use crate::InlineMacro;
-
     let input = "= Test\n\n(((Sword, Broadsword)))This is a concealed index term.\n";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
 
     let paragraph = result
         .blocks
@@ -1125,12 +1133,12 @@ fn test_index_term_concealed() -> Result<(), Error> {
         })
         .expect("paragraph exists");
 
-    let has_concealed_term = paragraph.content.iter().any(|inline| {
+    let has_concealed_term = paragraph.content.inlines().iter().any(|inline| {
         matches!(
             inline,
-            InlineNode::Macro(InlineMacro::IndexTerm(it))
+            InlineNode::IndexTerm(it)
                 if !it.is_visible()
-                    && matches!(it.term(), [InlineNode::PlainText(text)] if text.content == "Sword")
+                    && matches!(it.term(), [InlineNode::Plain(text)] if text.content == "Sword")
         )
     });
 
@@ -1168,36 +1176,36 @@ fn test_macro_attributes_allow_literal_special_chars() -> Result<(), Error> {
 
     let input = "image::photo.jpg[Diablo 4 picture of Lilith.]";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
     let img = get_image(&result);
     assert_eq!(
         img.alt
             .as_ref()
-            .and_then(|content| content.as_inlines().first())
-            .and_then(|node| if let InlineNode::PlainText(text) = node {
-                Some(text.content)
+            .and_then(|content| content.inlines().first())
+            .and_then(|node| if let InlineNode::Plain(text) = node {
+                Some(text.content.clone())
             } else {
                 None
             }),
-        Some("Diablo 4 picture of Lilith."),
+        Some("Diablo 4 picture of Lilith.".into()),
         "Trailing period should be preserved in alt text"
     );
 
     // Test .role as literal text (not a shorthand)
     let input = "image::photo.jpg[.role]";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
     let img = get_image(&result);
     assert_eq!(
         img.alt
             .as_ref()
-            .and_then(|content| content.as_inlines().first())
-            .and_then(|node| if let InlineNode::PlainText(text) = node {
-                Some(text.content)
+            .and_then(|content| content.inlines().first())
+            .and_then(|node| if let InlineNode::Plain(text) = node {
+                Some(text.content.clone())
             } else {
                 None
             }),
-        Some(".role"),
+        Some(".role".into()),
         ".role should be literal alt text, not a CSS class"
     );
     assert!(
@@ -1208,18 +1216,18 @@ fn test_macro_attributes_allow_literal_special_chars() -> Result<(), Error> {
     // Test #id as literal text (not a shorthand)
     let input = "image::photo.jpg[Issue #42]";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
     let img = get_image(&result);
     assert_eq!(
         img.alt
             .as_ref()
-            .and_then(|content| content.as_inlines().first())
-            .and_then(|node| if let InlineNode::PlainText(text) = node {
-                Some(text.content)
+            .and_then(|content| content.inlines().first())
+            .and_then(|node| if let InlineNode::Plain(text) = node {
+                Some(text.content.clone())
             } else {
                 None
             }),
-        Some("Issue #42"),
+        Some("Issue #42".into()),
         "#42 should be preserved as literal text"
     );
     assert!(
@@ -1229,7 +1237,7 @@ fn test_macro_attributes_allow_literal_special_chars() -> Result<(), Error> {
 
     let input = "image::photo.jpg[role=thumbnail]";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
     let img = get_image(&result);
     assert_eq!(
         img.metadata.roles.as_slice(),
@@ -1245,7 +1253,7 @@ fn test_macro_attributes_allow_literal_special_chars() -> Result<(), Error> {
 fn test_block_macro_uses_last_closing_bracket() -> Result<(), Error> {
     let input = "image::foo.svg[role=inline][100,100]\n\n[.lead]\nHello\n";
     let mut state = ParserState::new_for_test(input);
-    let result = document_parser::document(input, &mut state)??;
+    let result = parse_document(input, &mut state)??;
 
     let image = result.blocks.iter().find_map(|block| {
         if let Block::Image(image) = block {
@@ -1355,7 +1363,7 @@ fn test_grammar_warning_falls_back_to_entry_file() {
 fn test_first_section_not_level_1_emits_warning() -> Result<(), Error> {
     let input = "= Doc Title\n\n=== Starts at level 2\n\nContent\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     let warning = warnings
         .iter()
@@ -1382,7 +1390,7 @@ fn test_first_section_not_level_1_emits_warning() -> Result<(), Error> {
 fn test_level0_appendix_level2_subsection_no_warning() -> Result<(), Error> {
     let input = "= Book\n:doctype: book\n\n= Part One\n\n== Chapter\n\nbody\n\n[appendix]\n= App Part\n\nintro\n\n=== First Subsection\n\nbody\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         !warnings
@@ -1398,7 +1406,7 @@ fn test_level0_preface_level2_subsection_no_warning() -> Result<(), Error> {
     let input =
         "= Book\n:doctype: book\n\n[preface]\n= Preface\n\nintro\n\n=== Background\n\nbody\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         !warnings
@@ -1416,7 +1424,7 @@ fn test_level0_preface_level2_subsection_no_warning() -> Result<(), Error> {
 fn test_level0_appendix_level3_child_still_warns() -> Result<(), Error> {
     let input = "= Book\n:doctype: book\n\n= Part One\n\n== Chapter\n\nbody\n\n[appendix]\n= App Part\n\nintro\n\n==== Too Deep\n\nbody\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         warnings.iter().any(|w| matches!(
@@ -1438,7 +1446,7 @@ fn test_level0_appendix_level3_child_still_warns() -> Result<(), Error> {
 fn test_titleless_preamble_then_deep_section_emits_warning() -> Result<(), Error> {
     let input = "term:: desc\n\n===== Deep\n\ntext\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         warnings.iter().any(|w| matches!(
@@ -1459,7 +1467,7 @@ fn test_titleless_preamble_then_deep_section_emits_warning() -> Result<(), Error
 fn test_titleless_bare_deep_section_no_warning() -> Result<(), Error> {
     let input = "===== Deep\n\ntext\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         !warnings
@@ -1477,7 +1485,7 @@ fn test_titleless_bare_deep_section_no_warning() -> Result<(), Error> {
 fn test_multiple_top_level_sections_each_warn() -> Result<(), Error> {
     let input = "= Doc Title\n\n===== One\n\ntext\n\n===== Two\n\ntext\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     let count = warnings
         .iter()
@@ -1504,7 +1512,7 @@ fn test_multiple_top_level_sections_each_warn() -> Result<(), Error> {
 fn test_bare_deep_section_siblings_no_warning() -> Result<(), Error> {
     let input = "===== One\n\ntext\n\n===== Two\n\ntext\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         !warnings
@@ -1524,7 +1532,7 @@ fn test_comment_style_block_dropped() -> Result<(), Error> {
     let input =
         "[comment]\n--\nhidden\n\n== Hidden heading\n--\n\n[comment]\nhidden para.\n\nVisible.\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     assert_eq!(doc.blocks.len(), 3);
 
     // The open block: a `--`-delimited DelimitedComment (no leftover
@@ -1532,10 +1540,9 @@ fn test_comment_style_block_dropped() -> Result<(), Error> {
     assert!(
         matches!(
             &doc.blocks[0],
-            Block::DelimitedBlock(delimited)
-            if matches!(&delimited.inner, DelimitedBlockType::DelimitedComment(nodes)
-                if matches!(&nodes[0], InlineNode::PlainText(text)
-                    if text.content.contains("Hidden heading")))
+            Block::DelimitedComment(crate::model::DelimitedComment(delimited))
+            if matches!(&delimited.body.inlines()[0], InlineNode::Plain(text)
+                    if text.content.contains("Hidden heading"))
                     && delimited.delimiter == "--"
                     && delimited.metadata.style.is_none()
         ),
@@ -1551,7 +1558,7 @@ fn test_comment_style_block_dropped() -> Result<(), Error> {
     // The trailing blank-separated paragraph is normal content.
     assert!(
         matches!(&doc.blocks[2], Block::Paragraph(para)
-            if matches!(&para.content[..], [InlineNode::PlainText(text)]
+            if matches!(para.content.inlines(), [InlineNode::Plain(text)]
                 if text.content == "Visible.")),
         "the trailing paragraph should survive"
     );
@@ -1565,14 +1572,10 @@ fn test_comment_style_block_dropped() -> Result<(), Error> {
 fn test_comment_style_on_listing_renders() -> Result<(), Error> {
     let input = "[comment]\n----\nvisible\n----\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     assert_eq!(doc.blocks.len(), 1);
     assert!(
-        matches!(
-            &doc.blocks[0],
-            Block::DelimitedBlock(delimited)
-                if matches!(delimited.inner, DelimitedBlockType::DelimitedListing(_))
-        ),
+        matches!(&doc.blocks[0], Block::DelimitedListing(_)),
         "a [comment]-styled listing must still render as a listing"
     );
     Ok(())
@@ -1584,7 +1587,7 @@ fn test_comment_style_on_listing_renders() -> Result<(), Error> {
 fn test_unresolved_reference_warns() -> Result<(), Error> {
     let input = "A paragraph.\n\nSee <<missing>>.\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         warnings.iter().any(|w| matches!(
@@ -1602,7 +1605,7 @@ fn test_unresolved_reference_warns() -> Result<(), Error> {
 fn test_inline_anchor_reference_resolves() -> Result<(), Error> {
     let input = "Some text [[here]] in a paragraph.\n\nSee <<here>>.\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     assert!(doc.references.contains_key("here"));
     let warnings = state.warnings.borrow();
     assert!(
@@ -1623,7 +1626,7 @@ fn test_formatted_inline_ids_resolve_cross_references() -> Result<(), Error> {
 See <<bold-id>>, <<italic-id>>, <<mono-id>>, <<mark-id>>, <<sub-id>>, <<super-id>>, <<double-id>>, and <<single-id>>.
 "#;
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
 
     for id in [
         "bold-id",
@@ -1665,7 +1668,7 @@ link:https://example.net[,id=bare-id]
 After: <<link-id>>, <<url-id>>, <<mailto-id>>, and <<bare-id>>.
 ";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
 
     for id in ["link-id", "url-id", "mailto-id", "bare-id"] {
         let Some(reference) = doc.references.get(id) else {
@@ -1693,7 +1696,7 @@ link:https://example.org[Second,id=duplicate]
 link:https://example.net[Text,positional-id]
 ";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
 
     assert_eq!(
         doc.references
@@ -1715,7 +1718,7 @@ link:https://example.net[Text,positional-id]
 fn test_callout_item_inline_anchor_resolves() -> Result<(), Error> {
     let input = "----\ncode <1>\n----\n<1> Note with an [[cnote]] anchor.\n\nSee <<cnote>>.\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     assert!(doc.references.contains_key("cnote"));
     let warnings = state.warnings.borrow();
     assert!(
@@ -1731,7 +1734,7 @@ fn test_callout_item_inline_anchor_resolves() -> Result<(), Error> {
 fn test_callout_item_explicit_continuation_attaches_block() -> Result<(), Error> {
     let input = "----\nfirst <1>\nsecond <2>\n----\n<1> First explanation.\n+\nAttached paragraph.\n<2> Second explanation.\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let list = doc
         .blocks
         .iter()
@@ -1788,17 +1791,24 @@ fn list_principals_keep_plus_prefixed_text(
         blocks => unreachable!("expected a single list, got {blocks:?}"),
     };
     let text: String = principal
+        .inlines()
         .iter()
         .map(|node| {
-            let InlineNode::PlainText(plain) = node else {
+            let InlineNode::Plain(plain) = node else {
                 unreachable!("expected plain text, got {node:?}");
             };
-            plain.content
+            plain.content.clone()
         })
         .collect();
     assert_eq!(text, format!("Zoom In\n{line}"));
     assert_eq!(
-        principal.last().expect("last inline").location().end.line,
+        principal
+            .inlines()
+            .last()
+            .expect("last inline")
+            .location()
+            .end
+            .line,
         2
     );
     Ok(())
@@ -1869,8 +1879,8 @@ fn nested_list_principals_keep_plus_prefixed_text(
     };
     assert_eq!(nested.len(), 2);
     assert_eq!(nested[0].blocks, []);
-    assert!(nested[0].principal.iter().any(|node| {
-        matches!(node, InlineNode::PlainText(plain) if plain.content.contains("+ (+)."))
+    assert!(nested[0].principal.inlines().iter().any(|node| {
+        matches!(node, InlineNode::Plain(plain) if plain.content.contains("+ (+)."))
     }));
     Ok(())
 }
@@ -1881,7 +1891,7 @@ fn nested_list_principals_keep_plus_prefixed_text(
 fn test_titled_block_collected_in_references() -> Result<(), Error> {
     let input = "[[data-table]]\n.Important Data\n[cols=\"1,1\"]\n|===\n| a | b\n|===\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let entry = doc
         .references
         .get("data-table")
@@ -1891,7 +1901,7 @@ fn test_titled_block_collected_in_references() -> Result<(), Error> {
         .as_ref()
         .expect("titled block has reference text");
     assert!(
-        matches!(title.as_inlines(), [InlineNode::PlainText(text)] if text.content == "Important Data")
+        matches!(title.inlines(), [InlineNode::Plain(text)] if text.content == "Important Data")
     );
     // The location points at the anchor on line 1 (for LSP navigation).
     assert_eq!(entry.location.start.line, 1);
@@ -1902,7 +1912,7 @@ fn test_titled_block_collected_in_references() -> Result<(), Error> {
 fn natural_title_cross_references_resolve_to_section_ids() -> Result<(), Error> {
     let input = "Generated: <<Syntax Highlighting>>.\n\nCustom: <<Syntax Highlighting,section>>.\n\nExplicit: <<explicit-id>>.\n\nExplicit title: <<Explicit Title>>.\n\nMissing: <<Missing Title>>.\n\n== Syntax Highlighting\n\n[#explicit-id]\n== Explicit Title\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let xrefs = doc
         .blocks
         .iter()
@@ -1910,11 +1920,11 @@ fn natural_title_cross_references_resolve_to_section_ids() -> Result<(), Error> 
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.iter().find_map(|inline| {
-                let InlineNode::Macro(InlineMacro::CrossReference(xref)) = inline else {
+            paragraph.content.inlines().iter().find_map(|inline| {
+                let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some(xref.target)
+                Some(xref.target.clone())
             })
         })
         .collect::<Vec<_>>();
@@ -1950,7 +1960,7 @@ fn natural_title_cross_references_resolve_to_section_ids() -> Result<(), Error> 
 fn natural_title_cross_references_resolve_to_discrete_heading_ids() -> Result<(), Error> {
     let input = "Generated: <<Later Discrete>>.\n\nCustom: <<Later Discrete,heading>>.\n\nExplicit title: <<Custom Discrete>>.\n\nMissing: <<Missing Title>>.\n\n[discrete]\n== Later Discrete\n\n[#custom]\n[discrete]\n== Custom Discrete\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let xrefs = doc
         .blocks
         .iter()
@@ -1958,11 +1968,11 @@ fn natural_title_cross_references_resolve_to_discrete_heading_ids() -> Result<()
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.iter().find_map(|inline| {
-                let InlineNode::Macro(InlineMacro::CrossReference(xref)) = inline else {
+            paragraph.content.inlines().iter().find_map(|inline| {
+                let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some(xref.target)
+                Some(xref.target.clone())
             })
         })
         .collect::<Vec<_>>();
@@ -1997,20 +2007,20 @@ fn named_section_reftext_populates_catalog_toc_and_warnings()
 -> Result<(), Box<dyn std::error::Error>> {
     let input = include_str!("../../../fixtures/tests/named_section_reftext_cross_references.adoc");
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let reference = doc.references.get("id").ok_or("missing id reference")?;
     assert!(
         matches!(
-            reference.xreflabel.as_ref().map(crate::ContentAttribute::as_inlines),
-            Some([InlineNode::PlainText(text)]) if text.content == "Custom Label"
+            reference.xreflabel.as_ref().map(crate::Content::inlines),
+            Some([InlineNode::Plain(text)]) if text.content == "Custom Label"
         ),
         "{:?}",
         reference.xreflabel
     );
     assert!(matches!(
         doc.toc_entries.iter().find(|entry| entry.id == "id")
-            .and_then(|entry| entry.xreflabel.as_ref().map(crate::ContentAttribute::as_inlines)),
-        Some([InlineNode::PlainText(text)]) if text.content == "Custom Label"
+            .and_then(|entry| entry.xreflabel.as_ref().map(crate::Content::inlines)),
+        Some([InlineNode::Plain(text)]) if text.content == "Custom Label"
     ));
     let formatted = doc
         .references
@@ -2018,16 +2028,17 @@ fn named_section_reftext_populates_catalog_toc_and_warnings()
         .ok_or("missing formatted reference")?;
     assert!(
         matches!(
-            formatted.xreflabel.as_ref().map(crate::ContentAttribute::as_inlines),
+            formatted.xreflabel.as_ref().map(crate::Content::inlines),
             Some([
-                InlineNode::PlainText(prefix),
-                InlineNode::BoldText(bold),
-                InlineNode::PlainText(suffix),
-            ]) if prefix.content == "Custom "
+                InlineNode::Plain(prefix),
+                InlineNode::Formatted(bold),
+                InlineNode::Plain(suffix),
+            ]) if bold.kind() == crate::FormatKind::Bold
+                && prefix.content == "Custom "
                 && suffix.content == " Label"
                 && matches!(
-                    &bold.content[..],
-                    [InlineNode::PlainText(text)] if text.content == "Formatted"
+                    bold.content.inlines(),
+                    [InlineNode::Plain(text)] if text.content == "Formatted"
                 )
         ),
         "{:?}",
@@ -2088,7 +2099,7 @@ fn passthrough_xref_warnings_use_restored_targets_and_source_locations() -> Resu
 fn compat_mode_skips_natural_title_cross_reference_resolution() -> Result<(), Error> {
     let input = "= Document\n:compat-mode:\n\nNatural: <<Syntax Highlighting>>.\n\nExplicit: <<_syntax_highlighting>>.\n\n== Syntax Highlighting\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let targets = doc
         .blocks
         .iter()
@@ -2096,11 +2107,11 @@ fn compat_mode_skips_natural_title_cross_reference_resolution() -> Result<(), Er
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.iter().find_map(|inline| {
-                let InlineNode::Macro(InlineMacro::CrossReference(xref)) = inline else {
+            paragraph.content.inlines().iter().find_map(|inline| {
+                let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some(xref.target)
+                Some(xref.target.clone())
             })
         })
         .collect::<Vec<_>>();
@@ -2128,7 +2139,7 @@ fn compat_mode_skips_natural_title_cross_reference_resolution() -> Result<(), Er
 fn compat_mode_natural_reference_resolution_follows_source_position() -> Result<(), Error> {
     let input = "Before set: <<First Natural>>.\n\n:compat-mode:\n\nAfter set: <<Second Natural>>.\n\n:compat-mode!:\n\nAfter unset: <<Third Natural>>.\n\n== First Natural\n\n== Second Natural\n\n== Third Natural\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let targets = doc
         .blocks
         .iter()
@@ -2136,11 +2147,11 @@ fn compat_mode_natural_reference_resolution_follows_source_position() -> Result<
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.iter().find_map(|inline| {
-                let InlineNode::Macro(InlineMacro::CrossReference(xref)) = inline else {
+            paragraph.content.inlines().iter().find_map(|inline| {
+                let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some(xref.target)
+                Some(xref.target.clone())
             })
         })
         .collect::<Vec<_>>();
@@ -2170,7 +2181,7 @@ fn compat_mode_natural_reference_resolution_follows_source_position() -> Result<
 fn interdocument_xref_macro_targets_are_not_naturally_resolved() -> Result<(), Error> {
     let input = "Empty: xref:Other.adoc[].\n\nExplicit: xref:Other.adoc[Other].\n\nShorthand: <<Other.adoc>>.\n\nFragment: xref:Foo#Bar[].\n\n== Other.adoc\n\n== Foo#Bar\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let targets = doc
         .blocks
         .iter()
@@ -2178,11 +2189,11 @@ fn interdocument_xref_macro_targets_are_not_naturally_resolved() -> Result<(), E
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.iter().find_map(|inline| {
-                let InlineNode::Macro(InlineMacro::CrossReference(xref)) = inline else {
+            paragraph.content.inlines().iter().find_map(|inline| {
+                let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some(xref.target)
+                Some(xref.target.clone())
             })
         })
         .collect::<Vec<_>>();
@@ -2202,7 +2213,7 @@ fn interdocument_xref_macro_targets_are_not_naturally_resolved() -> Result<(), E
 fn natural_title_cross_references_resolve_setext_section_ids() -> Result<(), Error> {
     let input = "See <<Setext Title>>.\n\nSetext Title\n------------\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let xrefs = doc
         .blocks
         .iter()
@@ -2210,11 +2221,11 @@ fn natural_title_cross_references_resolve_setext_section_ids() -> Result<(), Err
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.iter().find_map(|inline| {
-                let InlineNode::Macro(InlineMacro::CrossReference(xref)) = inline else {
+            paragraph.content.inlines().iter().find_map(|inline| {
+                let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some(xref.target)
+                Some(xref.target.clone())
             })
         })
         .collect::<Vec<_>>();
@@ -2227,7 +2238,7 @@ fn natural_title_cross_references_resolve_setext_section_ids() -> Result<(), Err
 fn captioned_references_keep_source_order_xrefstyle_and_target_caption() -> Result<(), Error> {
     let input = "= Caption references\n:xrefstyle: short\n\nShort: <<figure-target>>.\n\n:table-caption: ReferenceTable\n:xrefstyle: full\n\nFull: <<table-target>>.\n\n:xrefstyle: basic\n\nBasic: <<figure-target>>.\n\n:table-caption:\n:xrefstyle: short\n\nNumber only: <<table-target>>.\n\n:table-caption!:\n\nTarget label: <<table-target>>.\n\n:table-caption: TargetTable\n\n[[figure-target]]\n.A figure\nimage::figure.svg[]\n\n[[table-target]]\n.A table\n|===\n|Cell\n|===\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let xrefs = doc
         .blocks
         .iter()
@@ -2235,11 +2246,11 @@ fn captioned_references_keep_source_order_xrefstyle_and_target_caption() -> Resu
             let Block::Paragraph(paragraph) = block else {
                 return None;
             };
-            paragraph.content.iter().find_map(|inline| {
-                let InlineNode::Macro(InlineMacro::CrossReference(xref)) = inline else {
+            paragraph.content.inlines().iter().find_map(|inline| {
+                let InlineNode::CrossReference(xref) = inline else {
                     return None;
                 };
-                Some((xref.target, xref.xrefstyle, xref.caption_label))
+                Some((&*xref.target, xref.xrefstyle, xref.caption_label))
             })
         })
         .collect::<Vec<_>>();
@@ -2297,7 +2308,7 @@ fn captioned_references_keep_source_order_xrefstyle_and_target_caption() -> Resu
 fn test_titled_single_line_admonition_keeps_reference_title() -> Result<(), Error> {
     let input = "[[notice]]\n.Admonition *Title*\nNOTE: note\n\nSee <<notice>>.\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let entry = doc
         .references
         .get("notice")
@@ -2309,12 +2320,13 @@ fn test_titled_single_line_admonition_keeps_reference_title() -> Result<(), Erro
 
     assert!(
         matches!(
-            title.as_inlines(),
-            [InlineNode::PlainText(prefix), InlineNode::BoldText(bold)]
-                if prefix.content == "Admonition "
+            title.inlines(),
+            [InlineNode::Plain(prefix), InlineNode::Formatted(bold)]
+                if bold.kind() == crate::FormatKind::Bold
+                    && prefix.content == "Admonition "
                     && matches!(
-                        &bold.content[..],
-                        [InlineNode::PlainText(text)] if text.content == "Title"
+                        bold.content.inlines(),
+                        [InlineNode::Plain(text)] if text.content == "Title"
                     )
         ),
         "{title:?}"
@@ -2336,7 +2348,7 @@ fn test_titled_single_line_admonition_keeps_reference_title() -> Result<(), Erro
 fn test_untitled_block_in_references_without_reftext() -> Result<(), Error> {
     let input = "[[untitled]]\n[cols=\"1,1\"]\n|===\n| a | b\n|===\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let entry = doc
         .references
         .get("untitled")
@@ -2356,7 +2368,7 @@ fn test_untitled_block_in_references_without_reftext() -> Result<(), Error> {
 fn test_duplicate_id_keeps_first_reference_text() -> Result<(), Error> {
     let input = "[[dup]]\n.Titled Block\n====\nbody\n====\n\nA [#dup]*bold* span.\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let entry = doc
         .references
         .get("dup")
@@ -2367,8 +2379,8 @@ fn test_duplicate_id_keeps_first_reference_text() -> Result<(), Error> {
         .expect("the first registration keeps its reference text");
     assert!(
         matches!(
-            title.as_inlines(),
-            [InlineNode::PlainText(text)] if text.content == "Titled Block"
+            title.inlines(),
+            [InlineNode::Plain(text)] if text.content == "Titled Block"
         ),
         "{title:?}"
     );
@@ -2381,7 +2393,7 @@ fn test_duplicate_id_keeps_first_reference_text() -> Result<(), Error> {
 fn test_reference_label_is_parsed_as_inlines() -> Result<(), Error> {
     let input = "Some [[labelled,*Bold* label]]text.\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let label = doc
         .references
         .get("labelled")
@@ -2391,12 +2403,13 @@ fn test_reference_label_is_parsed_as_inlines() -> Result<(), Error> {
         .expect("the anchor has a label");
     assert!(
         matches!(
-            label.as_inlines(),
-            [InlineNode::BoldText(bold), InlineNode::PlainText(rest)]
-                if rest.content == " label"
+            label.inlines(),
+            [InlineNode::Formatted(bold), InlineNode::Plain(rest)]
+                if bold.kind() == crate::FormatKind::Bold
+                    && rest.content == " label"
                     && matches!(
-                        &bold.content[..],
-                        [InlineNode::PlainText(text)] if text.content == "Bold"
+                        bold.content.inlines(),
+                        [InlineNode::Plain(text)] if text.content == "Bold"
                     )
         ),
         "{label:?}"
@@ -2408,7 +2421,7 @@ fn test_reference_label_is_parsed_as_inlines() -> Result<(), Error> {
 fn test_reference_label_restores_passthrough_syntax() -> Result<(), Error> {
     let input = "Some [[labelled,+++<mark>Label</mark>+++]]text.\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     let label = doc
         .references
         .get("labelled")
@@ -2418,8 +2431,8 @@ fn test_reference_label_restores_passthrough_syntax() -> Result<(), Error> {
         .expect("the anchor has a label");
     assert!(
         matches!(
-            label.as_inlines(),
-            [InlineNode::PlainText(text)]
+            label.inlines(),
+            [InlineNode::Plain(text)]
                 if text.content == "+++<mark>Label</mark>+++"
         ),
         "{label:?}"
@@ -2431,17 +2444,18 @@ fn test_reference_label_restores_passthrough_syntax() -> Result<(), Error> {
 fn test_nested_passthrough_retains_substitution_policy() -> Result<(), Error> {
     let input = "*before +++<mark>nested</mark>+++ after*\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
     assert!(
         matches!(
             &doc.blocks[..],
             [Block::Paragraph(paragraph)]
                 if matches!(
-                    &paragraph.content[..],
-                    [InlineNode::BoldText(bold)]
-                        if matches!(
-                            &bold.content[..],
-                            [InlineNode::PlainText(before), InlineNode::RawText(raw), InlineNode::PlainText(after)]
+                    paragraph.content.inlines(),
+                    [InlineNode::Formatted(bold)]
+                        if bold.kind() == crate::FormatKind::Bold
+                            && matches!(
+                            bold.content.inlines(),
+                            [InlineNode::Plain(before), InlineNode::Raw(raw), InlineNode::Plain(after)]
                                 if before.content == "before "
                                     && raw.content == "<mark>nested</mark>"
                                     && raw.subs.is_empty()
@@ -2462,7 +2476,7 @@ fn test_nested_passthrough_retains_substitution_policy() -> Result<(), Error> {
 fn test_non_standard_author_line_emits_warning() -> Result<(), Error> {
     let input = "= Doc Title\nAuthor: Roberto Avanzi (Lead), Ruud Derwig\n:foo: bar\n\nBody.\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     let warning = warnings
         .iter()
@@ -2487,7 +2501,7 @@ fn test_non_standard_author_line_emits_warning() -> Result<(), Error> {
 fn test_legacy_float_discrete_heading_warns() -> Result<(), Error> {
     let input = "== Parent\n\n[float]\n==== Floating\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         warnings
@@ -2510,7 +2524,7 @@ fn test_no_legacy_float_warning() -> Result<(), Error> {
         "= Doc\n\n[#f,float]\n=== Ordinary Section\n",
     ] {
         let mut state = ParserState::new_for_test(input);
-        let _ = document_parser::document(input, &mut state)??;
+        let _ = parse_document(input, &mut state)??;
         let warnings = state.warnings.borrow();
         assert!(
             !warnings
@@ -2528,7 +2542,7 @@ fn test_no_legacy_float_warning() -> Result<(), Error> {
 fn test_standard_author_line_no_warning() -> Result<(), Error> {
     let input = "= Doc Title\nRoberto Avanzi\n:foo: bar\n\nBody.\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         !warnings
@@ -2547,7 +2561,7 @@ fn test_incomplete_final_row_emits_dropping_warning() -> Result<(), Error> {
     // The lone `|g` on line 5 cannot complete a 3-column row.
     let input = "[cols=\"3*\"]\n|===\n|a |b |c\n|d |e |f\n|g\n|===\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     let warning = warnings
         .iter()
@@ -2566,7 +2580,7 @@ fn test_incomplete_final_row_emits_dropping_warning() -> Result<(), Error> {
 fn test_first_section_without_doc_title_does_not_warn() -> Result<(), Error> {
     let input = "=== No title above me\n\nContent\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         !warnings
@@ -2582,7 +2596,7 @@ fn test_first_section_without_doc_title_does_not_warn() -> Result<(), Error> {
 fn test_first_section_level_1_no_warning() -> Result<(), Error> {
     let input = "= Doc Title\n\n== Good\n\n=== Nested\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         !warnings
@@ -2600,7 +2614,7 @@ fn test_first_section_level_1_no_warning() -> Result<(), Error> {
 fn test_unterminated_pipe_table_emits_warning() -> Result<(), Error> {
     let input = "|===\n| A | B\n| C | D\n";
     let mut state = ParserState::new_for_test(input);
-    let doc = document_parser::document(input, &mut state)??;
+    let doc = parse_document(input, &mut state)??;
 
     let warnings = state.warnings.borrow();
     let warning = warnings
@@ -2617,15 +2631,10 @@ fn test_unterminated_pipe_table_emits_warning() -> Result<(), Error> {
         .expect("warning should carry a location");
     assert_eq!(loc.location.start.line, 1);
 
-    let has_table = doc.blocks.iter().any(|b| {
-        matches!(
-            b,
-            Block::DelimitedBlock(DelimitedBlock {
-                inner: DelimitedBlockType::DelimitedTable(_),
-                ..
-            })
-        )
-    });
+    let has_table = doc
+        .blocks
+        .iter()
+        .any(|b| matches!(b, Block::DelimitedTable(_)));
     assert!(has_table, "expected a table block in the document");
     Ok(())
 }
@@ -2637,7 +2646,7 @@ fn test_unterminated_pipe_table_emits_warning() -> Result<(), Error> {
 fn test_unterminated_excl_table_emits_warning() -> Result<(), Error> {
     let input = "!===\n! A ! B\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         warnings.iter().any(|w| matches!(
@@ -2665,7 +2674,7 @@ fn test_warning_in_ascii_cell_points_at_inner_token() -> Result<(), Error> {
     //   6: `|===`
     let input = "[cols=\"1a\"]\n|===\na|\n!===\n! Inner A ! Inner B\n|===\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     let warning = warnings
         .iter()
@@ -2692,7 +2701,7 @@ fn test_warning_in_ascii_cell_points_at_inner_token() -> Result<(), Error> {
 fn test_terminated_table_does_not_warn() -> Result<(), Error> {
     let input = "|===\n| A | B\n|===\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         !warnings
@@ -2711,7 +2720,7 @@ fn test_terminated_table_does_not_warn() -> Result<(), Error> {
 fn test_unterminated_pipe_table_with_no_content_emits_warning() -> Result<(), Error> {
     let input = "|===\n";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         warnings.iter().any(|w| matches!(
@@ -2744,6 +2753,35 @@ fn test_unterminated_pipe_table_empty_through_parse_entry() {
     );
 }
 
+/// The closing delimiter span of a delimited block, or `None` for other blocks.
+fn close_delimiter_location<'b>(block: &'b Block<'_>) -> Option<&'b Option<Location>> {
+    match block {
+        crate::model::compound_block!(d) => Some(&d.close_delimiter_location),
+        crate::model::verbatim_block!(d) => Some(&d.close_delimiter_location),
+        Block::DelimitedComment(crate::model::DelimitedComment(d)) => {
+            Some(&d.close_delimiter_location)
+        }
+        Block::DelimitedStem(crate::model::StemBlock(d)) => Some(&d.close_delimiter_location),
+        Block::DelimitedTable(crate::model::Table(d)) => Some(&d.close_delimiter_location),
+        Block::Admonition(_)
+        | Block::Audio(_)
+        | Block::CalloutList(_)
+        | Block::Comment(_)
+        | Block::DescriptionList(_)
+        | Block::DiscreteHeading(_)
+        | Block::DocumentAttribute(_)
+        | Block::Image(_)
+        | Block::OrderedList(_)
+        | Block::PageBreak(_)
+        | Block::Paragraph(_)
+        | Block::Section(_)
+        | Block::TableOfContents(_)
+        | Block::ThematicBreak(_)
+        | Block::UnorderedList(_)
+        | Block::Video(_) => None,
+    }
+}
+
 /// Every delimited block whose opening delimiter runs to end of input
 /// without a close is still produced (closed at EOF) and emits an
 /// `UnterminatedDelimitedBlock` warning carrying the block kind and the
@@ -2767,7 +2805,7 @@ fn test_unterminated_delimited_blocks_emit_warning() -> Result<(), Error> {
     for (block, want_kind, want_delim) in cases {
         let input = &format!("para\n\n{block}");
         let mut state = ParserState::new_for_test(input);
-        let doc = document_parser::document(input, &mut state)??;
+        let doc = parse_document(input, &mut state)??;
         let warnings = state.warnings.borrow();
         assert!(
             warnings.iter().any(|w| matches!(
@@ -2780,10 +2818,9 @@ fn test_unterminated_delimited_blocks_emit_warning() -> Result<(), Error> {
         // The block is still produced and recorded as unterminated (no
         // closing delimiter location).
         assert!(
-            doc.blocks.iter().any(|b| matches!(
-                b,
-                Block::DelimitedBlock(d) if d.close_delimiter_location.is_none(),
-            )),
+            doc.blocks
+                .iter()
+                .any(|b| close_delimiter_location(b).is_some_and(Option::is_none)),
             "expected an unterminated delimited block for input {input:?}, got: {:?}",
             doc.blocks,
         );
@@ -2796,7 +2833,7 @@ fn test_unterminated_delimited_blocks_emit_warning() -> Result<(), Error> {
 fn test_terminated_delimited_block_no_warning() -> Result<(), Error> {
     let input = "====\ntext\n====";
     let mut state = ParserState::new_for_test(input);
-    let _ = document_parser::document(input, &mut state)??;
+    let _ = parse_document(input, &mut state)??;
     let warnings = state.warnings.borrow();
     assert!(
         !warnings
@@ -2826,4 +2863,32 @@ fn test_unterminated_example_through_parse_entry() {
         "expected unterminated example warning through parse(), got: {:?}",
         res.warnings(),
     );
+}
+
+#[test]
+fn nested_list_id_keeps_its_authored_position_in_a_compound_body()
+-> Result<(), Box<dyn std::error::Error>> {
+    let input = "Before.\n\n====\n. Parent\n[id=child]\n.. Child\n====";
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let parsed = parse(input, &options)?;
+        let Some(Block::DelimitedExample(example)) = parsed.document_storage().blocks.get(1) else {
+            return Err("missing example".into());
+        };
+        let Some(Block::OrderedList(parent)) = example.0.body.first() else {
+            return Err("missing parent list".into());
+        };
+        let Some(Block::OrderedList(child)) =
+            parent.items.first().and_then(|item| item.blocks.first())
+        else {
+            return Err("missing child list".into());
+        };
+        let id = child.metadata.id.as_ref().ok_or("missing child ID")?;
+        assert_eq!(id.location.start, Position::new(5, 5));
+        assert_eq!(
+            id.location.absolute_start,
+            input.find("child").ok_or("missing authored ID")?
+        );
+    }
+    Ok(())
 }

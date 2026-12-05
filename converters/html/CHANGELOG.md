@@ -49,6 +49,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   style. Regenerate the CSS with the HTML.
 - Source blocks in terminal previews use `highlight-style`, and default to
   `github-light` or `github-dark`, like the page's code.
+- Roles on formatted text are written to `class` with single spaces, so
+  `[one  two]#text#` renders `class="one two"`. Asciidoctor copies the role
+  text as written. Both apply the same classes.
 
 ### Fixed
 
@@ -82,6 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Standalone output reports each `docinfo` and `docinfosubs` warning once.
   Button, keyboard and menu macros, custom admonition captions and index terms
   used to repeat them.
+- Reusing a converter keeps index anchors and catalog links stable, and
+  restarts numbering for each conversion.
 
 ## [0.2.0] - 2026-11-28
 

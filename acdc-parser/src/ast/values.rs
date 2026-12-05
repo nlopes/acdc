@@ -103,13 +103,13 @@ impl<'doc> ElementIdRef<'doc> {
 
 impl<'doc> From<&'doc Anchor<'doc>> for ElementIdRef<'doc> {
     fn from(anchor: &'doc Anchor<'doc>) -> Self {
-        Self::new(anchor.id, &anchor.location)
+        Self::new(&anchor.id, &anchor.location)
     }
 }
 
 impl<'doc> From<&'doc ElementId<'doc>> for ElementIdRef<'doc> {
     fn from(id: &'doc ElementId<'doc>) -> Self {
-        Self::new(id.id, &id.location)
+        Self::new(&id.id, &id.location)
     }
 }
 
@@ -126,7 +126,7 @@ pub struct TokensRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum Tokens<'doc> {
     Absent,
-    List(&'doc [&'doc str]),
+    List(&'doc [std::borrow::Cow<'doc, str>]),
     Text(&'doc str),
 }
 
@@ -159,7 +159,9 @@ impl<'doc> TokensRef<'doc> {
             Tokens::List(tokens) => (tokens, ""),
             Tokens::Text(text) => (&[][..], text),
         };
-        list.iter().copied().chain(crate::model::split_tokens(text))
+        list.iter()
+            .map(std::borrow::Cow::as_ref)
+            .chain(crate::model::split_tokens(text))
     }
 
     /// Whether this collection contains no tokens.

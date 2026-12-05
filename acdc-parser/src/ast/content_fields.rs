@@ -1,6 +1,6 @@
 use std::{array, iter::FusedIterator, option, slice};
 
-use crate::{Anchor, BlockMetadata, ContentAttribute, IndexTermRelationship, InlineNode};
+use crate::{Anchor, BlockMetadata, Content, IndexTermRelationship};
 
 use super::{AnchorRef, BlockKind, ContentRef, InlineKind, InlineRef, StructuralRef};
 
@@ -114,23 +114,23 @@ impl<'doc> StructuralRef<'doc> {
             Self::Block(block) => {
                 let body = match block.kind() {
                     BlockKind::Paragraph(node) => (Body, Some(node.content())),
-                    BlockKind::Listing(node) => (Body, Some(node.content())),
-                    BlockKind::Literal(node) => (Body, Some(node.content())),
-                    BlockKind::Passthrough(node) => (Body, Some(node.content())),
-                    BlockKind::Verse(node) => (Body, Some(node.content())),
+                    BlockKind::DelimitedListing(node) => (Body, Some(node.content())),
+                    BlockKind::DelimitedLiteral(node) => (Body, Some(node.content())),
+                    BlockKind::DelimitedPassthrough(node) => (Body, Some(node.content())),
+                    BlockKind::DelimitedVerse(node) => (Body, Some(node.content())),
                     BlockKind::DelimitedComment(node) => (Body, Some(node.content())),
                     BlockKind::Image(node) => (Alt, node.alt()),
                     BlockKind::Section(_)
                     | BlockKind::Admonition(_)
-                    | BlockKind::Example(_)
-                    | BlockKind::Open(_)
-                    | BlockKind::Sidebar(_)
-                    | BlockKind::Quote(_)
+                    | BlockKind::DelimitedExample(_)
+                    | BlockKind::DelimitedOpen(_)
+                    | BlockKind::DelimitedSidebar(_)
+                    | BlockKind::DelimitedQuote(_)
                     | BlockKind::UnorderedList(_)
                     | BlockKind::OrderedList(_)
                     | BlockKind::DescriptionList(_)
                     | BlockKind::CalloutList(_)
-                    | BlockKind::Table(_)
+                    | BlockKind::DelimitedTable(_)
                     | BlockKind::TableOfContents(_)
                     | BlockKind::DiscreteHeading(_)
                     | BlockKind::DocumentAttribute(_)
@@ -139,7 +139,7 @@ impl<'doc> StructuralRef<'doc> {
                     | BlockKind::Audio(_)
                     | BlockKind::Video(_)
                     | BlockKind::Comment(_)
-                    | BlockKind::Stem(_) => (Body, None),
+                    | BlockKind::DelimitedStem(_) => (Body, None),
                 };
                 let metadata = block.attributes().and_then(super::AttributesRef::metadata);
                 let mut fields =
@@ -190,14 +190,7 @@ impl<'doc> InlineRef<'doc> {
         };
         let owner = ContentOwnerRef::Inline(self);
         match self.kind() {
-            InlineKind::Bold(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::Italic(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::Monospace(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::Highlight(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::Subscript(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::Superscript(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::DoubleQuotedSpan(node) => Fields::one(owner, Span, Some(node.content())),
-            InlineKind::SingleQuotedSpan(node) => Fields::one(owner, Span, Some(node.content())),
+            InlineKind::Formatted(node) => Fields::one(owner, Span, Some(node.content())),
             InlineKind::Image(node) => {
                 Fields::pair(owner, (Alt, node.alt()), (Tooltip, node.tooltip()))
             }
@@ -224,20 +217,20 @@ impl<'doc> InlineRef<'doc> {
             InlineKind::Anchor(node) => node.field_iter(),
             InlineKind::Button(node) => Fields::one(owner, ButtonLabel, Some(node.label())),
             InlineKind::KeyboardShortcut(node) => Fields {
-                tail: Tail::Attributes(KeyboardKey, node.node.keys.iter()),
+                tail: Tail::Values(KeyboardKey, node.node.keys.iter()),
                 ..Fields::empty(owner)
             },
             InlineKind::MenuPath(node) => Fields {
-                tail: Tail::Attributes(MenuItem, node.node.items.iter()),
+                tail: Tail::Values(MenuItem, node.node.items.iter()),
                 ..Fields::one(owner, MenuTarget, Some(node.target()))
             },
             InlineKind::IndexTerm(node) => {
                 let (see, tail) = match node.node.relationship.as_ref() {
                     Some(IndexTermRelationship::See { target }) => {
-                        (Some(ContentRef::new(target)), Tail::Empty)
+                        (Some(ContentRef::new(target.inlines())), Tail::Empty)
                     }
                     Some(IndexTermRelationship::SeeAlso { targets }) => {
-                        (None, Tail::Nodes(IndexSeeAlso, targets.iter()))
+                        (None, Tail::Values(IndexSeeAlso, targets.iter()))
                     }
                     None => (None, Tail::Empty),
                 };
@@ -363,8 +356,7 @@ impl<'doc> Fields<'doc> {
 #[derive(Debug)]
 enum Tail<'doc> {
     Empty,
-    Attributes(ContentRole, slice::Iter<'doc, ContentAttribute<'doc>>),
-    Nodes(ContentRole, slice::Iter<'doc, Vec<InlineNode<'doc>>>),
+    Values(ContentRole, slice::Iter<'doc, Content<'doc>>),
     Anchors(
         std::iter::Chain<option::IntoIter<&'doc Anchor<'doc>>, slice::Iter<'doc, Anchor<'doc>>>,
     ),
@@ -391,8 +383,7 @@ impl<'doc> Iterator for Fields<'doc> {
         }
         let (role, content) = match &mut self.tail {
             Tail::Empty => return None,
-            Tail::Attributes(role, values) => (*role, ContentRef::from(values.next()?)),
-            Tail::Nodes(role, values) => (*role, ContentRef::new(values.next()?)),
+            Tail::Values(role, values) => (*role, ContentRef::from(values.next()?)),
             Tail::Anchors(anchors) => {
                 return anchors.find_map(|anchor| AnchorRef::from(anchor).field_iter().next());
             }

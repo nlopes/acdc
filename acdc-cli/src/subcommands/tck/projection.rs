@@ -1,15 +1,15 @@
 use std::collections::HashSet;
 
 use acdc_parser::{
-    Block, BlockMetadata, Caption, DelimitedBlockType, Document,
+    asg,
     ast::{DocumentRef, ElementIdRef, IdOrigin, StructuralRef},
 };
 use serde_json::Value;
 
 use super::Error;
 
-// The current TCK compares a smaller graph than regular ASG export. Prepare a
-// private copy so caption snapshots and generated identities remain in the AST.
+// The TCK compares a smaller graph than regular ASG export: its profile omits
+// generated captions, and unreferenced generated section IDs are dropped here.
 pub(super) fn document(document: DocumentRef<'_>) -> Result<Value, Error> {
     let generated = document
         .descendants()
@@ -23,120 +23,11 @@ pub(super) fn document(document: DocumentRef<'_>) -> Result<Value, Error> {
         .filter(|id| id.origin() == IdOrigin::Generated)
         .map(ElementIdRef::as_str)
         .collect::<HashSet<_>>();
-    let mut copy = Document::from(document);
-    let blocks = blocks(copy.take_blocks())?;
-    copy.set_blocks(blocks);
-    let references = copy
-        .take_references()
-        .map(|(id, mut reference)| {
-            let mut caption = reference.take_caption();
-            omit_derived_caption(&mut caption);
-            reference.set_caption(caption);
-            (id, reference)
-        })
-        .collect::<Vec<_>>();
-    copy.set_references(references);
-    let mut value = acdc_parser::asg::export_document((&copy).into())?;
+    let mut value = asg::export_document_with_profile(document, asg::Profile::Tck)?;
     let mut required = HashSet::new();
     reference_targets(&value, &mut required);
     omit_generated_ids(&mut value, &generated, &required);
     Ok(value)
-}
-
-fn omit_derived_caption(caption: &mut Option<Caption<'_>>) {
-    if matches!(
-        caption,
-        Some(Caption::Numbered { .. } | Caption::Unnumbered)
-    ) {
-        *caption = None;
-    }
-}
-
-fn metadata(mut metadata: BlockMetadata<'_>) -> BlockMetadata<'_> {
-    omit_derived_caption(&mut metadata.caption);
-    metadata
-}
-
-fn blocks<'doc>(values: impl IntoIterator<Item = Block<'doc>>) -> Result<Vec<Block<'doc>>, Error> {
-    values
-        .into_iter()
-        .map(|mut block| {
-            match &mut block {
-                Block::Section(section) => {
-                    let content = blocks(section.take_blocks())?;
-                    section.set_blocks(content);
-                }
-                Block::Paragraph(paragraph) => {
-                    paragraph.set_metadata(metadata(paragraph.clone_metadata()))?;
-                }
-                Block::Image(image) => {
-                    image.set_metadata(metadata(image.clone_metadata()))?;
-                }
-                Block::DelimitedBlock(delimited) => {
-                    delimited.set_metadata(metadata(delimited.clone_metadata()))?;
-                    let mut body =
-                        delimited.replace_body(DelimitedBlockType::DelimitedOpen(Vec::new()));
-                    if let DelimitedBlockType::DelimitedExample(content)
-                    | DelimitedBlockType::DelimitedOpen(content)
-                    | DelimitedBlockType::DelimitedSidebar(content)
-                    | DelimitedBlockType::DelimitedQuote(content) = &mut body
-                    {
-                        *content = blocks(std::mem::take(content))?;
-                    }
-                    delimited.replace_body(body);
-                }
-                Block::Admonition(admonition) => {
-                    let content = blocks(admonition.take_blocks())?;
-                    admonition.set_blocks(content);
-                }
-                Block::UnorderedList(list) => {
-                    let mut items = list.take_items().collect::<Vec<_>>();
-                    for item in &mut items {
-                        let content = blocks(item.take_blocks())?;
-                        item.set_blocks(content);
-                    }
-                    list.set_items(items);
-                }
-                Block::OrderedList(list) => {
-                    let mut items = list.take_items().collect::<Vec<_>>();
-                    for item in &mut items {
-                        let content = blocks(item.take_blocks())?;
-                        item.set_blocks(content);
-                    }
-                    list.set_items(items);
-                }
-                Block::DescriptionList(list) => {
-                    let mut items = list.take_items().collect::<Vec<_>>();
-                    for item in &mut items {
-                        if let Some(mut definition) = item.take_definition() {
-                            let content = blocks(definition.take_blocks())?;
-                            definition.set_blocks(content);
-                            item.set_definition(Some(definition));
-                        }
-                    }
-                    list.set_items(items);
-                }
-                Block::CalloutList(list) => {
-                    let mut items = list.take_items().collect::<Vec<_>>();
-                    for item in &mut items {
-                        let content = blocks(item.take_blocks())?;
-                        item.set_blocks(content);
-                    }
-                    list.set_items(items);
-                }
-                Block::TableOfContents(_)
-                | Block::DiscreteHeading(_)
-                | Block::DocumentAttribute(_)
-                | Block::ThematicBreak(_)
-                | Block::PageBreak(_)
-                | Block::Audio(_)
-                | Block::Video(_)
-                | Block::Comment(_)
-                | _ => {}
-            }
-            Ok(block)
-        })
-        .collect()
 }
 
 fn reference_targets(value: &Value, targets: &mut HashSet<String>) {

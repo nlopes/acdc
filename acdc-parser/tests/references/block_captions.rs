@@ -6,37 +6,99 @@
 use std::num::NonZeroU32;
 
 use acdc_parser::{
-    AttributeValue, Block, BlockMetadata, Caption, CaptionKind, DelimitedBlockType,
-    DelimitedBlockType::DelimitedExample,
-    Document, InlineNode, Location, Options, Plain, Title,
-    ast::{ContentRef, DocumentAttributeRef, DocumentRef, InlineKind},
+    AttributeValue, CaptionKind, Options,
+    ast::{BlockKind, BlockRef, CaptionRef, ContentRef, DocumentRef, InlineKind},
     parse,
 };
 
 type Error = Box<dyn std::error::Error>;
 
-fn caption<'a>(block: &Block<'a>) -> Option<Caption<'a>> {
-    if let Block::Paragraph(paragraph) = block {
-        return paragraph.clone_metadata().caption;
+/// A caption read back from a block, with custom content flattened to its text.
+#[derive(Debug, PartialEq)]
+enum Caption {
+    Numbered {
+        kind: CaptionKind,
+        label: String,
+        number: Option<NonZeroU32>,
+    },
+    Custom(String),
+    CustomContent(String),
+    Unnumbered,
+}
+
+/// The text of a custom caption prefix.
+fn text(content: ContentRef<'_>) -> String {
+    content
+        .inlines()
+        .map(|node| {
+            let node = node.kind();
+            assert!(matches!(node, InlineKind::Plain(_) | InlineKind::Raw(_)));
+            if let InlineKind::Plain(text) = node {
+                text.text()
+            } else if let InlineKind::Raw(text) = node {
+                text.text()
+            } else {
+                ""
+            }
+        })
+        .collect()
+}
+
+/// Whether `block` is a paragraph, an image or one of the delimited block kinds.
+fn takes_caption(block: BlockRef<'_>) -> bool {
+    matches!(
+        block.kind(),
+        BlockKind::Paragraph(_)
+            | BlockKind::Image(_)
+            | BlockKind::DelimitedComment(_)
+            | BlockKind::DelimitedExample(_)
+            | BlockKind::DelimitedListing(_)
+            | BlockKind::DelimitedLiteral(_)
+            | BlockKind::DelimitedOpen(_)
+            | BlockKind::DelimitedPassthrough(_)
+            | BlockKind::DelimitedQuote(_)
+            | BlockKind::DelimitedSidebar(_)
+            | BlockKind::DelimitedStem(_)
+            | BlockKind::DelimitedTable(_)
+            | BlockKind::DelimitedVerse(_)
+    )
+}
+
+/// The caption the parser stored on `block`, without resolving a fallback.
+fn caption(document: DocumentRef<'_>, block: &BlockRef<'_>) -> Option<Caption> {
+    if !takes_caption(*block) {
+        return None;
     }
-    if let Block::DelimitedBlock(delimited) = block {
-        return delimited.clone_metadata().caption;
-    }
-    if let Block::Image(image) = block {
-        return image.clone_metadata().caption;
-    }
-    None
+    Some(
+        match CaptionRef::resolve(block.attributes()?, document.attributes(), None)? {
+            CaptionRef::Numbered {
+                kind,
+                label,
+                number,
+            } => Caption::Numbered {
+                kind,
+                label: label.to_owned(),
+                number,
+            },
+            CaptionRef::Custom(prefix) => Caption::Custom(prefix.to_owned()),
+            CaptionRef::CustomContent(content) => Caption::CustomContent(text(content)),
+            CaptionRef::Unnumbered | _ => Caption::Unnumbered,
+        },
+    )
 }
 
 /// The caption of a captioned block, as `(kind, label, ordinal)`.
-fn numbered(block: &Block<'_>) -> Option<(CaptionKind, String, Option<u32>)> {
+fn numbered(
+    document: DocumentRef<'_>,
+    block: &BlockRef<'_>,
+) -> Option<(CaptionKind, String, Option<u32>)> {
     if let Caption::Numbered {
         kind,
         label,
         number,
-    } = caption(block)?
+    } = caption(document, block)?
     {
-        return Some((kind, label.to_string(), number.map(NonZeroU32::get)));
+        return Some((kind, label, number.map(NonZeroU32::get)));
     }
     None
 }
@@ -65,13 +127,10 @@ fn classification_follows_the_effective_block_context() -> Result<(), Error> {
     for (body, expected) in cases {
         let source = format!("= T\n:listing-caption: Listing\n\n.Title\n{body}\n");
         let parsed = parse(&source, &Options::default())?;
-        let document = Document::from(parsed.document());
-        let blocks: Vec<_> = DocumentRef::from(&document)
-            .blocks()
-            .map(Block::from)
-            .collect();
+        let document = parsed.document();
+        let blocks: Vec<_> = document.blocks().collect();
         let block = blocks.first().ok_or("expected a block")?;
-        let kind = numbered(block).map(|(kind, _, _)| kind);
+        let kind = numbered(document, block).map(|(kind, _, _)| kind);
         assert_eq!(kind, expected, "source: {body:?}");
     }
     Ok(())
@@ -90,14 +149,11 @@ fn styled_paragraphs_take_the_caption_their_style_names() -> Result<(), Error> {
     for (body, expected) in cases {
         let source = format!("= T\n:listing-caption: Listing\n\n.Title\n{body}\n");
         let parsed = parse(&source, &Options::default())?;
-        let document = Document::from(parsed.document());
-        let blocks: Vec<_> = DocumentRef::from(&document)
-            .blocks()
-            .map(Block::from)
-            .collect();
+        let document = parsed.document();
+        let blocks: Vec<_> = document.blocks().collect();
         let block = blocks.first().ok_or("expected a block")?;
         assert_eq!(
-            numbered(block).map(|(kind, _, _)| kind),
+            numbered(document, block).map(|(kind, _, _)| kind),
             expected,
             "source: {body:?}"
         );
@@ -113,26 +169,23 @@ fn nested_examples_are_numbered_inner_first() -> Result<(), Error> {
         "= T\n\n.Outer\n====\n.Inner\n[example]\nInner body.\n====\n\n.After\n====\nx\n====\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
+    let document = parsed.document();
+    let views: Vec<_> = document.blocks().collect();
+    let [outer_view, _] = views.as_slice() else {
+        return Err(format!("expected two blocks, got {views:?}").into());
+    };
+    let BlockKind::DelimitedExample(delimited) = outer_view.kind() else {
+        return Err("expected a delimited example".into());
+    };
+    let inner = delimited.blocks().next().ok_or("expected an inner block")?;
+    let blocks = views;
     let [outer, after] = blocks.as_slice() else {
         return Err(format!("expected two blocks, got {blocks:?}").into());
     };
 
-    let Block::DelimitedBlock(delimited) = outer else {
-        return Err("expected a delimited example".into());
-    };
-    let DelimitedExample(inner_blocks) = &delimited.clone_body() else {
-        return Err("expected example content".into());
-    };
-    let inner = inner_blocks.first().ok_or("expected an inner block")?;
-
-    assert_eq!(numbered(inner).and_then(|(_, _, n)| n), Some(1));
-    assert_eq!(numbered(outer).and_then(|(_, _, n)| n), Some(2));
-    assert_eq!(numbered(after).and_then(|(_, _, n)| n), Some(3));
+    assert_eq!(numbered(document, &inner).and_then(|(_, _, n)| n), Some(1));
+    assert_eq!(numbered(document, outer).and_then(|(_, _, n)| n), Some(2));
+    assert_eq!(numbered(document, after).and_then(|(_, _, n)| n), Some(3));
     Ok(())
 }
 
@@ -142,20 +195,20 @@ fn collapsible_examples_do_not_consume_example_numbers() -> Result<(), Error> {
         "= T\n\n.Before\n====\none\n====\n\n.Collapsible block\n[%collapsible,caption=\"Ignored: \"]\n====\ntwo\n====\n\n.Collapsible paragraph\n[example%collapsible]\nthree\n\n.Collapsible open block\n[example%collapsible]\n--\nfour\n--\n\n.After\n====\nfive\n====\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
+    let document = parsed.document();
+    let blocks: Vec<_> = document.blocks().collect();
     let [before, block, paragraph, open, after] = blocks.as_slice() else {
         return Err(format!("expected five blocks, got {blocks:?}").into());
     };
 
-    assert_eq!(numbered(before).and_then(|(_, _, n)| n), Some(1));
+    assert_eq!(numbered(document, before).and_then(|(_, _, n)| n), Some(1));
     for collapsible in [block, paragraph, open] {
-        assert_eq!(caption(collapsible), Some(Caption::Custom("".into())));
+        assert_eq!(
+            caption(document, collapsible),
+            Some(Caption::Custom(String::new()))
+        );
     }
-    assert_eq!(numbered(after).and_then(|(_, _, n)| n), Some(2));
+    assert_eq!(numbered(document, after).and_then(|(_, _, n)| n), Some(2));
     Ok(())
 }
 
@@ -166,23 +219,18 @@ fn a_list_continuation_block_takes_a_caption() -> Result<(), Error> {
         "= T\n\n* Item\n+\n.Continued\n====\nContent.\n====\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
-    let Some(Block::UnorderedList(list)) = blocks.first() else {
-        return Err(format!("expected a list, got {blocks:?}").into());
+    let document = parsed.document();
+    let Some(BlockKind::UnorderedList(list)) = document.blocks().next().map(BlockRef::kind) else {
+        return Err("expected a list".into());
     };
-    let block = acdc_parser::ast::UnorderedListRef::from(list)
+    let block = list
         .items()
         .next()
         .and_then(|item| item.blocks().next())
-        .map(Block::from)
         .ok_or("expected a continuation block")?;
 
     assert_eq!(
-        numbered(&block),
+        numbered(document, &block),
         Some((CaptionKind::Example, "Example".to_string(), Some(1)))
     );
     Ok(())
@@ -194,18 +242,10 @@ fn table_headers_do_not_consume_body_and_footer_caption_numbers() -> Result<(), 
         "= T\n\n[cols=\"1a\",options=\"header,footer\"]\n|===\n|.In header\n[example]\none\n\n|.In body\n[example]\ntwo\n\n|.In footer\n[example]\nthree\n|===\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
-    let Some(Block::DelimitedBlock(delimited)) = blocks.first() else {
-        return Err(format!("expected a table, got {blocks:?}").into());
-    };
-    let acdc_parser::ast::BlockKind::Table(table) =
-        acdc_parser::ast::BlockRef::from(delimited).kind()
+    let document = parsed.document();
+    let Some(BlockKind::DelimitedTable(table)) = document.blocks().next().map(BlockRef::kind)
     else {
-        return Err("expected table content".into());
+        return Err("expected a table".into());
     };
 
     let mut seen = Vec::new();
@@ -214,8 +254,10 @@ fn table_headers_do_not_consume_body_and_footer_caption_numbers() -> Result<(), 
         header
             .cells()
             .flat_map(acdc_parser::ast::TableCellRef::blocks)
-            .map(Block::from)
-            .all(|block| matches!(block, Block::Paragraph(_)) && caption(&block).is_none())
+            .all(|block| {
+                matches!(block.kind(), BlockKind::Paragraph(_))
+                    && caption(document, &block).is_none()
+            })
     );
     for row in table
         .header()
@@ -224,8 +266,8 @@ fn table_headers_do_not_consume_body_and_footer_caption_numbers() -> Result<(), 
         .chain(table.footer())
     {
         for column in row.cells() {
-            for block in column.blocks().map(Block::from) {
-                if let Some((_, _, Some(number))) = numbered(&block) {
+            for block in column.blocks() {
+                if let Some((_, _, Some(number))) = numbered(document, &block) {
                     seen.push(number);
                 }
             }
@@ -243,21 +285,18 @@ fn an_attribute_inside_a_block_changes_that_blocks_own_caption() -> Result<(), E
         "= T\n:example-caption: Outer\n\n.Inner attr\n====\n:example-caption: Inner\ncontent\n====\n\n.After\n====\nmore\n====\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
+    let document = parsed.document();
+    let blocks: Vec<_> = document.blocks().collect();
     let [first, second] = blocks.as_slice() else {
         return Err(format!("expected two blocks, got {blocks:?}").into());
     };
 
     assert_eq!(
-        numbered(first),
+        numbered(document, first),
         Some((CaptionKind::Example, "Inner".to_string(), Some(1)))
     );
     assert_eq!(
-        numbered(second),
+        numbered(document, second),
         Some((CaptionKind::Example, "Inner".to_string(), Some(2)))
     );
     Ok(())
@@ -269,13 +308,10 @@ fn blocks_keep_the_caption_active_at_their_source_position() -> Result<(), Error
         "= T\n:example-caption: Header\n\n.First\n[example]\none\n\n:example-caption!:\n\n.Second\n[example]\ntwo\n\n:example-caption: Later\n\n.Third\n[example]\nthree\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
+    let document = parsed.document();
+    let blocks: Vec<_> = document.blocks().collect();
     assert_eq!(
-        DocumentRef::from(&document)
+        document
             .attributes()
             .get("example-caption")
             .and_then(|value| value.text()),
@@ -284,8 +320,8 @@ fn blocks_keep_the_caption_active_at_their_source_position() -> Result<(), Error
 
     let captions: Vec<_> = blocks
         .iter()
-        .filter(|block| matches!(block, Block::Paragraph(_)))
-        .map(|block| caption(block).map(|caption| caption_value(&caption)))
+        .filter(|block| matches!(block.kind(), BlockKind::Paragraph(_)))
+        .map(|block| caption(document, block).map(caption_value))
         .collect();
     assert_eq!(
         captions,
@@ -315,21 +351,18 @@ fn a_metadata_line_applies_to_its_own_block() -> Result<(), Error> {
         "= T\n:example-caption: Header\n\n.First\n:example-caption: Metadata\n[example]\none\n\n.Second\n[example]\ntwo\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
+    let document = parsed.document();
     assert!(matches!(
-        blocks.first(),
-        Some(Block::DocumentAttribute(attribute))
-            if DocumentAttributeRef::from(attribute).name() == "example-caption"
-                && DocumentAttributeRef::from(attribute).assignment().value().and_then(acdc_parser::DocumentAttributeValue::text) == Some("Metadata")
+        document.blocks().next().map(BlockRef::kind),
+        Some(BlockKind::DocumentAttribute(attribute))
+            if attribute.name() == "example-caption"
+                && attribute.assignment().value().and_then(acdc_parser::DocumentAttributeValue::text) == Some("Metadata")
     ));
+    let blocks: Vec<_> = document.blocks().collect();
 
     let labels: Vec<_> = blocks
         .iter()
-        .filter_map(|block| numbered(block).map(|(_, label, number)| (label, number)))
+        .filter_map(|block| numbered(document, block).map(|(_, label, number)| (label, number)))
         .collect();
     assert_eq!(
         labels,
@@ -347,11 +380,8 @@ fn untitled_caption_capable_blocks_consume_no_ordinal() -> Result<(), Error> {
         "= T\n\n[example]\nuntitled\n\n.Titled\n[example]\ntitled\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
+    let document = parsed.document();
+    let blocks: Vec<_> = document.blocks().collect();
     let [untitled, titled] = blocks.as_slice() else {
         return Err(format!("expected two blocks, got {blocks:?}").into());
     };
@@ -359,10 +389,10 @@ fn untitled_caption_capable_blocks_consume_no_ordinal() -> Result<(), Error> {
     // The label still comes from the untitled block's own source position, so a consumer that
     // adds a title later does not lose it.
     assert_eq!(
-        numbered(untitled),
+        numbered(document, untitled),
         Some((CaptionKind::Example, "Example".to_string(), None))
     );
-    assert_eq!(numbered(titled).and_then(|(_, _, n)| n), Some(1));
+    assert_eq!(numbered(document, titled).and_then(|(_, _, n)| n), Some(1));
     Ok(())
 }
 
@@ -373,26 +403,20 @@ fn a_listing_takes_no_caption_until_its_label_is_set() -> Result<(), Error> {
         "= T\n\n.Untitled label\n[listing]\nc\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
+    let document = parsed.document();
+    let blocks: Vec<_> = document.blocks().collect();
     let block = blocks.first().ok_or("expected a block")?;
-    assert_eq!(caption(block), Some(Caption::Unnumbered));
+    assert_eq!(caption(document, block), Some(Caption::Unnumbered));
 
     let parsed = parse(
         "= T\n:listing-caption: Listing\n\n.Set label\n[listing]\nc\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
+    let document = parsed.document();
+    let blocks: Vec<_> = document.blocks().collect();
     let block = blocks.first().ok_or("expected a block")?;
     assert_eq!(
-        numbered(block),
+        numbered(document, block),
         Some((CaptionKind::Listing, "Listing".to_string(), Some(1)))
     );
     Ok(())
@@ -404,15 +428,12 @@ fn caption_precedence_covers_element_generic_and_type_specific() -> Result<(), E
         "= Captions\n:listing-caption: Listing\n\n.Type specific\n[listing]\none\n\n:caption: Generic: \n\n.Generic\n[listing]\ntwo\n\n.Element\n[listing,caption=Element: ]\nthree\n\n:caption:\n\n.Blank generic\n[listing]\nfour\n\n:caption!:\n\n.Fallback\n[listing]\nfive\n\n:listing-caption!:\n\n.Unnumbered\n[source,rust]\nsix\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
+    let document = parsed.document();
+    let blocks: Vec<_> = document.blocks().collect();
     let captions: Vec<_> = blocks
         .iter()
-        .filter(|block| matches!(block, Block::Paragraph(_)))
-        .map(|block| caption(block).map(|caption| caption_value(&caption)))
+        .filter(|block| matches!(block.kind(), BlockKind::Paragraph(_)))
+        .map(|block| caption(document, block).map(caption_value))
         .collect();
 
     assert_eq!(
@@ -427,7 +448,7 @@ fn caption_precedence_covers_element_generic_and_type_specific() -> Result<(), E
             Some(Caption::Custom("Generic:".into())),
             // A block's own `caption=` wins over both.
             Some(Caption::Custom("Element:".into())),
-            Some(Caption::Custom("".into())),
+            Some(Caption::Custom(String::new())),
             // Unsetting the generic one falls back to the type-specific label, which resumes
             // numbering where it left off.
             Some(Caption::Numbered {
@@ -447,12 +468,12 @@ fn figures_and_tables_count_separately() -> Result<(), Error> {
         "= T\n\n.A figure\nimage::one.png[]\n\n.An example\n====\nc\n====\n\n.A table\n|===\n|cell\n|===\n\n.Another figure\nimage::two.png[]\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
+    let document = parsed.document();
+    let blocks: Vec<_> = document.blocks().collect();
+    let captions: Vec<_> = blocks
+        .iter()
+        .filter_map(|block| numbered(document, block))
         .collect();
-    let captions: Vec<_> = blocks.iter().filter_map(numbered).collect();
 
     assert_eq!(
         captions,
@@ -467,89 +488,6 @@ fn figures_and_tables_count_separately() -> Result<(), Error> {
 }
 
 #[test]
-fn renumber_captions_restores_numbering_after_a_mutation() -> Result<(), Error> {
-    fn ordinals(document: &Document<'_>) -> Vec<Option<u32>> {
-        DocumentRef::from(document)
-            .blocks()
-            .map(Block::from)
-            .filter_map(|block| numbered(&block).map(|(_, _, number)| number))
-            .collect()
-    }
-
-    let parsed = parse(
-        "= T\n\n.One\n====\na\n====\n\n.Two\n====\nb\n====\n\n.Three\n====\nc\n====\n\n[example]\nuntitled\n",
-        &Options::default(),
-    )?;
-    let mut document = Document::default();
-    document.set_attributes(acdc_parser::DocumentAttributes::from(
-        parsed.document().attributes(),
-    ));
-    document.set_blocks(parsed.document().blocks().map(Block::from));
-    assert_eq!(ordinals(&document), vec![Some(1), Some(2), Some(3), None]);
-
-    // Removing a numbered block closes the gap it left.
-    let mut blocks: Vec<_> = document.take_blocks().collect();
-    blocks.remove(0);
-    document.set_blocks(blocks);
-    document.renumber_captions();
-    assert_eq!(ordinals(&document), vec![Some(1), Some(2), None]);
-
-    // Reordering renumbers by tree order, not source order: after the swap the block that sits
-    // later in the source holds the first ordinal.
-    let mut blocks: Vec<_> = document.take_blocks().collect();
-    blocks.swap(0, 1);
-    document.set_blocks(blocks);
-    document.renumber_captions();
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
-    let placed: Vec<_> = blocks
-        .iter()
-        .filter_map(|block| {
-            let Block::DelimitedBlock(delimited) = block else {
-                return None;
-            };
-            numbered(block)
-                .and_then(|(_, _, number)| number)
-                .map(|number| {
-                    (
-                        acdc_parser::ast::BlockRef::from(delimited)
-                            .location()
-                            .absolute_start(),
-                        number,
-                    )
-                })
-        })
-        .collect();
-    let [(first_start, first_number), (second_start, second_number)] = placed.as_slice() else {
-        return Err(format!("expected two numbered blocks, got {placed:?}").into());
-    };
-    assert!(first_start > second_start, "{placed:?}");
-    assert_eq!((*first_number, *second_number), (1, 2));
-
-    // A title added after parsing earns an ordinal on the next run.
-    let mut blocks: Vec<_> = document.take_blocks().collect();
-    let Some(Block::Paragraph(paragraph)) = blocks.last_mut() else {
-        return Err(format!("expected the untitled paragraph, got {blocks:?}").into());
-    };
-    paragraph.set_title(Title::new(vec![InlineNode::PlainText(Plain::new(
-        "Added later",
-        Location::default(),
-    ))]));
-    document.set_blocks(blocks);
-    assert_eq!(ordinals(&document), vec![Some(1), Some(2), None]);
-    document.renumber_captions();
-    assert_eq!(ordinals(&document), vec![Some(1), Some(2), Some(3)]);
-
-    // Running it again changes nothing.
-    let before = ordinals(&document);
-    document.renumber_captions();
-    assert_eq!(before, ordinals(&document));
-    Ok(())
-}
-
-#[test]
 fn caption_labels_keep_their_quote_characters() -> Result<(), Error> {
     // A document attribute's value is literal text, and the block-attribute parser has already
     // removed the syntactic quotes around an element value. Asciidoctor renders these as
@@ -558,32 +496,15 @@ fn caption_labels_keep_their_quote_characters() -> Result<(), Error> {
         "= T\n:example-caption: 'Sample'\n:listing-caption: \"Code\"\n\n.A\n[example]\none\n\n.B\n[listing]\ntwo\n\n.C\n[listing,caption=\"'Snippet': \"]\nthree\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
+    let document = parsed.document();
+    let blocks: Vec<_> = document.blocks().collect();
     let labels: Vec<_> = blocks
         .iter()
-        .filter_map(|block| match caption(block)? {
-            Caption::Numbered { label, .. } | Caption::Custom(label) => Some(label.to_string()),
-            Caption::CustomContent(content) => Some(
-                ContentRef::from(&content)
-                    .inlines()
-                    .map(|node| {
-                        let node = node.kind();
-                        assert!(matches!(node, InlineKind::Plain(_) | InlineKind::Raw(_)));
-                        if let InlineKind::Plain(text) = node {
-                            text.text()
-                        } else if let InlineKind::Raw(text) = node {
-                            text.text()
-                        } else {
-                            ""
-                        }
-                    })
-                    .collect(),
-            ),
-            Caption::Unnumbered | _ => None,
+        .filter_map(|block| match caption(document, block)? {
+            Caption::Numbered { label, .. }
+            | Caption::Custom(label)
+            | Caption::CustomContent(label) => Some(label),
+            Caption::Unnumbered => None,
         })
         .collect();
 
@@ -606,12 +527,12 @@ fn a_bare_caption_marker_is_ignored() -> Result<(), Error> {
         "= T\n:listing-caption: Listing\n\n.Bare marker\n[listing,caption]\none\n\n.Next\n[listing]\ntwo\n\n.Empty value\n[listing,caption=]\nthree\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
+    let document = parsed.document();
+    let blocks: Vec<_> = document.blocks().collect();
+    let captions: Vec<_> = blocks
+        .iter()
+        .filter_map(|block| caption(document, block))
         .collect();
-    let captions: Vec<_> = blocks.iter().filter_map(caption).collect();
 
     assert_eq!(
         captions,
@@ -626,26 +547,19 @@ fn a_bare_caption_marker_is_ignored() -> Result<(), Error> {
                 label: "Listing".into(),
                 number: NonZeroU32::new(2),
             },
-            Caption::CustomContent(acdc_parser::ContentAttribute::default()),
+            Caption::CustomContent(String::new()),
         ]
     );
     Ok(())
 }
 
 #[test]
-fn caller_built_metadata_carries_no_caption() -> Result<(), Error> {
-    // Nothing knows the attributes at a source position a block never had, so a converter's own
-    // fallback owns it.
-    assert_eq!(BlockMetadata::default().caption, None);
-
+fn parsed_blocks_carry_their_caption() -> Result<(), Error> {
     let parsed = parse("= T\n\n.Parsed\n====\nc\n====\n", &Options::default())?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
+    let document = parsed.document();
+    let blocks: Vec<_> = document.blocks().collect();
     let block = blocks.first().ok_or("expected a block")?;
-    assert!(caption(block).is_some());
+    assert!(caption(document, block).is_some());
     assert_eq!(document.highest_caption_number(CaptionKind::Example), 1);
     assert_eq!(document.highest_caption_number(CaptionKind::Listing), 0);
     Ok(())
@@ -657,22 +571,17 @@ fn an_empty_element_caption_takes_no_prefix_and_no_ordinal() -> Result<(), Error
         "= T\n\n.Empty\n[example,caption=]\none\n\n.After\n[example]\ntwo\n",
         &Options::default(),
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
+    let document = parsed.document();
+    let blocks: Vec<_> = document.blocks().collect();
     let [empty, after] = blocks.as_slice() else {
         return Err(format!("expected two blocks, got {blocks:?}").into());
     };
 
     assert_eq!(
-        caption(empty),
-        Some(Caption::CustomContent(
-            acdc_parser::ContentAttribute::default()
-        ))
+        caption(document, empty),
+        Some(Caption::CustomContent(String::new()))
     );
-    assert_eq!(numbered(after).and_then(|(_, _, n)| n), Some(1));
+    assert_eq!(numbered(document, after).and_then(|(_, _, n)| n), Some(1));
     Ok(())
 }
 
@@ -687,14 +596,11 @@ fn caption_labels_come_from_api_supplied_attributes() -> Result<(), Error> {
         "= T\n\n.Titled\n====\nc\n====\n",
         &Options::builder().with_attributes(attributes).build()?,
     )?;
-    let document = Document::from(parsed.document());
-    let blocks: Vec<_> = DocumentRef::from(&document)
-        .blocks()
-        .map(Block::from)
-        .collect();
+    let document = parsed.document();
+    let blocks: Vec<_> = document.blocks().collect();
     let block = blocks.first().ok_or("expected a block")?;
     assert_eq!(
-        numbered(block),
+        numbered(document, block),
         Some((CaptionKind::Example, "Sample".to_string(), Some(1)))
     );
     Ok(())
@@ -703,7 +609,7 @@ fn caption_labels_come_from_api_supplied_attributes() -> Result<(), Error> {
 /// Each container that can hold blocks holds a captioned one, checked one container at a
 /// time so a gap cannot hide behind another container's number.
 ///
-/// This pins the *read-back* walk (`visit_captions`, behind `Document::highest_caption_number`).
+/// This pins the *read-back* walk (`visit_captions`, behind `DocumentRef::highest_caption_number`).
 /// Each document below has exactly one numbered block, so a container missing from that walk
 /// reads back 0 rather than 1. Checking them together would not work: the read-back returns the
 /// highest number, not a count, so a missing container is invisible unless it happened to hold
@@ -870,7 +776,7 @@ footer
 ";
 
     let parsed = parse(source, &Options::default())?;
-    let document = Document::from(parsed.document());
+    let document = parsed.document();
 
     assert_eq!(
         document.highest_caption_number(CaptionKind::Example),
@@ -885,82 +791,10 @@ footer
     Ok(())
 }
 
-#[test]
-fn caller_built_header_blocks_are_read_back_and_renumbered() -> Result<(), Error> {
-    let parsed = parse(
-        "[cols=\"1\",options=header]\n|===\n|Header\n|Body\n|===\n",
-        &Options::default(),
-    )?;
-    let mut document = Document::default();
-    document.set_blocks(parsed.document().blocks().map(Block::from));
-    let mut blocks: Vec<_> = document.take_blocks().collect();
-    let Some(Block::DelimitedBlock(delimited)) = blocks.first_mut() else {
-        return Err("expected a table".into());
-    };
-    let mut body = delimited.clone_body();
-    let DelimitedBlockType::DelimitedTable(table) = &mut body else {
-        return Err("expected table content".into());
-    };
-    let mut header = table.take_header().ok_or("expected header content")?;
-    let mut cells: Vec<_> = header.take_cells().collect();
-    let mut content: Vec<_> = cells
-        .first_mut()
-        .ok_or("expected header content")?
-        .take_blocks()
-        .collect();
-    let block = content.first_mut().ok_or("expected header content")?;
-    let Block::Paragraph(paragraph) = block else {
-        return Err("expected a header paragraph".into());
-    };
-    // Parsing keeps headers inline, but callers can supply captioned header blocks.
-    paragraph.set_title(
-        vec![InlineNode::PlainText(Plain::new(
-            "Caller title",
-            Location::default(),
-        ))]
-        .into(),
-    );
-    let mut metadata = paragraph.clone_metadata();
-    metadata.caption = Some(Caption::Numbered {
-        kind: CaptionKind::Example,
-        label: "Example".into(),
-        number: NonZeroU32::new(77),
-    });
-    paragraph.set_metadata(metadata)?;
-    cells
-        .first_mut()
-        .ok_or("expected header content")?
-        .set_blocks(content);
-    header.set_cells(cells);
-    table.set_header(Some(header));
-    delimited.replace_body(body);
-    document.set_blocks(blocks);
-    assert_eq!(document.highest_caption_number(CaptionKind::Example), 77);
-    document.renumber_captions();
-    assert_eq!(document.highest_caption_number(CaptionKind::Example), 1);
-    Ok(())
-}
-
-fn caption_value<'a>(caption: &Caption<'a>) -> Caption<'a> {
-    if let Caption::CustomContent(content) = caption {
-        Caption::Custom(
-            ContentRef::from(content)
-                .inlines()
-                .map(|node| {
-                    let node = node.kind();
-                    assert!(matches!(node, InlineKind::Plain(_) | InlineKind::Raw(_)));
-                    if let InlineKind::Plain(text) = node {
-                        text.text()
-                    } else if let InlineKind::Raw(text) = node {
-                        text.text()
-                    } else {
-                        ""
-                    }
-                })
-                .collect::<String>()
-                .into(),
-        )
+fn caption_value(caption: Caption) -> Caption {
+    if let Caption::CustomContent(text) = caption {
+        Caption::Custom(text)
     } else {
-        caption.clone()
+        caption
     }
 }

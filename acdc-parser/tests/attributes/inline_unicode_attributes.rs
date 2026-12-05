@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, BlockRef, ElementIdRef, InlineKind, InlineRef},
     parse,
 };
@@ -40,7 +40,7 @@ fn inline_roles_preserve_the_complete_first_positional_value() -> Result<(), Err
                 };
                 let [
                     InlineKind::Plain(prefix),
-                    InlineKind::Bold(bold),
+                    InlineKind::Formatted(bold),
                     InlineKind::Plain(tail),
                 ] = &*paragraph
                     .content()
@@ -51,7 +51,12 @@ fn inline_roles_preserve_the_complete_first_positional_value() -> Result<(), Err
                     return Err(format!("unexpected inlines: {source:?}: {paragraph:?}").into());
                 };
                 assert_eq!(prefix.text(), "α ");
-                assert_eq!(bold.role(), Some(role), "{source:?}");
+                assert_eq!(bold.kind(), FormatKind::Bold);
+                assert_eq!(
+                    bold.roles().iter().collect::<Vec<_>>(),
+                    role.split(' ').collect::<Vec<_>>(),
+                    "{source:?}"
+                );
                 assert_eq!(bold.id().map(ElementIdRef::as_str), None, "{source:?}");
                 assert_eq!(tail.text(), " tail.");
                 let start = parsed
@@ -94,7 +99,7 @@ fn inline_unicode_ids_keep_their_full_target_and_roles() -> Result<(), Error> {
             else {
                 return Err("missing paragraph".into());
             };
-            let [_, InlineKind::Bold(bold), InlineKind::Plain(tail)] = &*paragraph
+            let [_, InlineKind::Formatted(bold), InlineKind::Plain(tail)] = &*paragraph
                 .content()
                 .inlines()
                 .map(InlineRef::kind)
@@ -102,10 +107,15 @@ fn inline_unicode_ids_keep_their_full_target_and_roles() -> Result<(), Error> {
             else {
                 return Err(format!("unexpected inlines: {source:?}: {paragraph:?}").into());
             };
+            assert_eq!(bold.kind(), FormatKind::Bold);
             assert_eq!(bold.id().map(ElementIdRef::as_str), Some(id), "{source:?}");
             assert_eq!(
-                bold.role(),
-                attribute.contains("résumé").then_some("résumé"),
+                bold.roles().iter().collect::<Vec<_>>(),
+                attribute
+                    .contains("résumé")
+                    .then_some("résumé")
+                    .into_iter()
+                    .collect::<Vec<_>>(),
                 "{source:?}"
             );
             let reference = parsed.document().references().get(id).ok_or("missing ID")?;

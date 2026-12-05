@@ -6,14 +6,22 @@ use acdc_converters_core::{
     xref::InterdocumentLinks,
 };
 use acdc_parser::{
-    Block, CompatibilityMode, Options,
-    ast::{BlockKind, InlineRef},
+    CompatibilityMode, Options, ParseResult,
+    ast::{BlockKind, ContentRef, InlineRef},
     parse, parse_inline,
 };
 
 type Error = Box<dyn std::error::Error>;
 
 type Target<'a> = Option<(&'a str, &'a str)>;
+
+fn first_paragraph(parsed: &ParseResult) -> Result<ContentRef<'_>, Error> {
+    let block = parsed.document().blocks().next().ok_or("paragraph")?;
+    let BlockKind::Paragraph(paragraph) = block.kind() else {
+        return Err("paragraph".into());
+    };
+    Ok(paragraph.content())
+}
 
 #[test]
 fn custom_caption_code_links_keep_text_punctuation_and_nested_reference_guards() -> Result<(), Error>
@@ -192,34 +200,17 @@ fn check_code_link(
         &source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_blocks: Vec<_> = parsed
-        .document()
-        .blocks()
-        .map(acdc_parser::Block::from)
-        .collect();
-    let Block::Paragraph(paragraph) = parsed_blocks.first().ok_or("paragraph")? else {
-        return Err("paragraph".into());
-    };
-    let content: Vec<_> = paragraph.clone().take_content().collect();
-    let links: Vec<_> = content
-        .iter()
-        .flat_map(|node| {
-            [
-                resolve_code_link(
-                    node,
-                    parsed.document().references(),
-                    InterdocumentLinks::new(".html"),
-                ),
-                resolve_code_link(
-                    InlineRef::from(node),
-                    parsed.document().references(),
-                    InterdocumentLinks::new(".html"),
-                ),
-            ]
+    let links: Vec<_> = first_paragraph(&parsed)?
+        .inlines()
+        .filter_map(|node| {
+            resolve_code_link(
+                node,
+                parsed.document().references(),
+                InterdocumentLinks::new(".html"),
+            )
         })
-        .flatten()
         .collect();
-    assert_eq!(links.len(), 2, "{input}");
+    assert_eq!(links.len(), 1, "{input}");
     for link in links {
         assert_eq!(link.text, expected_text);
         let target = link.target.as_ref().map(|target| match target {
@@ -246,41 +237,21 @@ fn check_registered_occurrence(mode: CompatibilityMode) -> Result<(), Error> {
         "link:https://example.org/first[First,id=shared] link:https://example.org/second[Second,id=shared]",
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_blocks: Vec<_> = parsed
-        .document()
-        .blocks()
-        .map(acdc_parser::Block::from)
-        .collect();
-    let Block::Paragraph(paragraph) = parsed_blocks.first().ok_or("paragraph")? else {
-        return Err("paragraph".into());
-    };
-    let content: Vec<_> = paragraph.clone().take_content().collect();
-    let links: Vec<_> = content
-        .iter()
-        .flat_map(|node| {
-            [
-                resolve_code_link(
-                    node,
-                    parsed.document().references(),
-                    InterdocumentLinks::new(".html"),
-                ),
-                resolve_code_link(
-                    InlineRef::from(node),
-                    parsed.document().references(),
-                    InterdocumentLinks::new(".html"),
-                ),
-            ]
+    let links: Vec<_> = first_paragraph(&parsed)?
+        .inlines()
+        .filter_map(|node| {
+            resolve_code_link(
+                node,
+                parsed.document().references(),
+                InterdocumentLinks::new(".html"),
+            )
         })
-        .flatten()
         .collect();
-    assert_eq!(links.len(), 4);
-    let [first, typed_first, second, typed_second] = links.as_slice() else {
+    let [first, second] = links.as_slice() else {
         return Err("two code links".into());
     };
     assert_eq!(first.anchor.as_deref(), Some("shared"));
-    assert_eq!(typed_first.anchor, first.anchor);
     assert_eq!(second.anchor, None);
-    assert_eq!(typed_second.anchor, None);
     Ok(())
 }
 
@@ -333,15 +304,6 @@ fn code_text_keeps_displayed_content_and_required_markers() -> Result<(), Error>
             .with_attribute("experimental", true)
             .build()?;
         let document = parse("[[target]]\n== Destination\n", &options)?;
-        let empty: &[acdc_parser::InlineNode<'_>] = &[];
-        assert_eq!(
-            code_inline_text(
-                empty,
-                document.document().references(),
-                InterdocumentLinks::new(".html")
-            ),
-            (String::new(), false)
-        );
         assert_eq!(
             code_inline_text(
                 std::iter::empty::<InlineRef<'_>>(),
@@ -352,19 +314,12 @@ fn code_text_keeps_displayed_content_and_required_markers() -> Result<(), Error>
         );
         for (source, expected, linked) in cases {
             let input = parse_inline(source, &options)?;
-            let input_inlines = acdc_parser::ContentAttribute::from(input.content()).into_inlines();
             let result = code_inline_text(
-                input_inlines.as_slice(),
-                document.document().references(),
-                InterdocumentLinks::new(".html"),
-            );
-            assert_eq!(result, (expected.to_owned(), linked), "{source:?} {mode:?}");
-            let typed = code_inline_text(
                 input.content().inlines(),
                 document.document().references(),
                 InterdocumentLinks::new(".html"),
             );
-            assert_eq!(typed, result);
+            assert_eq!(result, (expected.to_owned(), linked), "{source:?} {mode:?}");
         }
     }
     Ok(())
@@ -376,7 +331,6 @@ fn code_text_consumes_temporary_typed_input_once() -> Result<(), Error> {
     let result = {
         let source = String::from("*Temporary* <<target>>");
         let input = parse_inline(&source, &Options::default())?;
-        let input_inlines = acdc_parser::ContentAttribute::from(input.content()).into_inlines();
         let mut visited = 0;
         let nodes = input.content().inlines().inspect(|_| visited += 1);
         let result = code_inline_text(
@@ -384,7 +338,7 @@ fn code_text_consumes_temporary_typed_input_once() -> Result<(), Error> {
             document.document().references(),
             InterdocumentLinks::new(".html"),
         );
-        assert_eq!(visited, input_inlines.as_slice().len());
+        assert_eq!(visited, input.content().inlines().count());
         result
     };
     assert_eq!(result, (String::from("Temporary Destination"), true));
@@ -398,30 +352,13 @@ fn code_link_anchors_keep_literal_quotes() -> Result<(), Error> {
             "link:https://example.org[Link,id=\"'code-π'\"]",
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
-        let parsed_blocks: Vec<_> = parsed
-            .document()
-            .blocks()
-            .map(acdc_parser::Block::from)
-            .collect();
-        let Block::Paragraph(paragraph) = parsed_blocks.first().ok_or("paragraph")? else {
-            return Err("paragraph".into());
-        };
-        let content: Vec<_> = paragraph.clone().take_content().collect();
-        let node = content.first().ok_or("link")?;
-        for link in [
-            resolve_code_link(
-                node,
-                parsed.document().references(),
-                InterdocumentLinks::new(".html"),
-            ),
-            resolve_code_link(
-                InlineRef::from(node),
-                parsed.document().references(),
-                InterdocumentLinks::new(".html"),
-            ),
-        ] {
-            assert_eq!(link.ok_or("code link")?.anchor.as_deref(), Some("'code-π'"));
-        }
+        let node = first_paragraph(&parsed)?.inlines().next().ok_or("link")?;
+        let link = resolve_code_link(
+            node,
+            parsed.document().references(),
+            InterdocumentLinks::new(".html"),
+        );
+        assert_eq!(link.ok_or("code link")?.anchor.as_deref(), Some("'code-π'"));
     }
     Ok(())
 }
@@ -439,16 +376,7 @@ xref:target[]
 ",
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
-        let parsed_blocks: Vec<_> = parsed
-            .document()
-            .blocks()
-            .map(acdc_parser::Block::from)
-            .collect();
-        let Block::Paragraph(paragraph) = parsed_blocks.first().ok_or("paragraph")? else {
-            return Err("paragraph".into());
-        };
-        let content: Vec<_> = paragraph.clone().take_content().collect();
-        for node in content.iter().map(InlineRef::from) {
+        for node in first_paragraph(&parsed)?.inlines() {
             let link = resolve_code_link(
                 node,
                 parsed.document().references(),

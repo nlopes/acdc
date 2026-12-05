@@ -1,6 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, CrossReference, InlineMacro, InlineNode, Location, Options,
-    XrefCaptionLabel, XrefSignifier, XrefStyle,
+    CompatibilityMode, FormatKind, Options, XrefStyle,
     ast::{AttributeValueRef, BlockKind, BlockRef, CrossReferenceRef, InlineKind, InlineRef},
     parse_inline,
 };
@@ -48,21 +47,21 @@ fn cross_reference_reads_keep_labels_and_controls_separate(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-    let [inline @ InlineNode::Macro(InlineMacro::CrossReference(owner))] =
-        parsed_inlines.as_slice()
-    else {
+    let inlines = parsed
+        .content()
+        .inlines()
+        .map(InlineRef::kind)
+        .collect::<Vec<_>>();
+    let [InlineKind::CrossReference(node)] = inlines.as_slice() else {
         return Err("one xref".into());
     };
-    let InlineKind::CrossReference(node) = InlineRef::from(inline).kind() else {
-        return Err("xref read".into());
-    };
+    let node = *node;
     shared(node);
     assert_eq!(node.target(), "target");
     assert!(node.target_is_local());
     assert!(matches!(
         node.text().inlines().next().ok_or("label")?.kind(),
-        InlineKind::Bold(_)
+        InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
     ));
     assert_eq!(node.xrefstyle(), XrefStyle::Short);
     assert_eq!(node.roles().iter().collect::<Vec<_>>(), ["one", "two"]);
@@ -93,8 +92,8 @@ fn cross_reference_reads_keep_labels_and_controls_separate(
         assert_eq!(attributes.get(name), Some(value));
         assert_eq!(attributes.iter().filter(|(key, _)| *key == name).count(), 1);
     }
-    let tree = serde_json::to_value(inline)?;
-    assert_eq!(tree, serde_json::to_value(owner)?);
+    let native = serde_json::to_value(parsed.content())?;
+    let tree = native.get(0).ok_or("xref JSON")?;
     assert_eq!(
         tree.pointer("/metadata/attributes/title"),
         Some(&serde_json::json!("Hover *text*"))
@@ -121,12 +120,14 @@ fn xref_attributes_do_not_supply_an_explicit_label() -> Result<(), Error> {
         ("xref:target[xrefstyle=unknown]", true, XrefStyle::Basic),
     ] {
         let parsed = parse_inline(source, &Options::default())?;
-        let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-        let [InlineNode::Macro(InlineMacro::CrossReference(owner))] = parsed_inlines.as_slice()
-        else {
+        let inlines = parsed
+            .content()
+            .inlines()
+            .map(InlineRef::kind)
+            .collect::<Vec<_>>();
+        let [InlineKind::CrossReference(node)] = inlines.as_slice() else {
             return Err("xref".into());
         };
-        let node = CrossReferenceRef::from(owner.as_ref());
         assert!(node.text().is_empty());
         assert_eq!(node.target_is_local(), local);
         assert_eq!(node.xrefstyle(), style);
@@ -171,71 +172,28 @@ fn xref_controls_preserve_empty_values_and_restore_protected_text() -> Result<()
 }
 
 #[test]
-fn xref_updates_have_one_owner_and_keep_reference_policy() -> Result<(), Error> {
-    let mut owner = CrossReference::new("target", Location::default());
-    assert!(CrossReferenceRef::from(&owner).attributes().is_empty());
-    for name in ["id", "role", "roles", "opts", "options", "xrefstyle"] {
-        assert_eq!(
-            owner
-                .set_attribute(name.into(), "shadow".into())
-                .err()
-                .ok_or("rejected set")?
-                .name,
-            name
-        );
-        assert_eq!(
-            owner
-                .remove_attribute(name)
-                .err()
-                .ok_or("rejected remove")?
-                .name,
-            name
-        );
-    }
-    let mut metadata = owner.take_metadata();
-    metadata.roles.push("resource");
-    owner.set_metadata(metadata);
-    owner.push_option("nofollow");
-    owner.set_attribute("title".into(), "".into())?;
-    owner.set_attribute("reftext".into(), "extension".into())?;
-    owner.set_xrefstyle(XrefStyle::Full);
-    owner.set_caption_label(XrefCaptionLabel::NumberOnly);
-    owner.set_signifier(XrefSignifier::AtReference("Part"));
-    let node = CrossReferenceRef::from(&owner);
-    assert_eq!(
-        node.attributes().get("xrefstyle"),
-        Some(AttributeValueRef::Text("full"))
-    );
-    assert_eq!(node.caption_label(), XrefCaptionLabel::NumberOnly);
-    assert_eq!(node.signifier(), XrefSignifier::AtReference("Part"));
-    assert_eq!(node.roles().iter().collect::<Vec<_>>(), ["resource"]);
-    assert_eq!(node.options().iter().collect::<Vec<_>>(), ["nofollow"]);
-    assert!(node.text().is_empty());
-    owner.remove_attribute("title")?;
-    assert!(
-        !CrossReferenceRef::from(&owner)
-            .attributes()
-            .contains("title")
-    );
-    Ok(())
-}
-
-#[test]
 fn xref_source_aliases_share_token_ownership() -> Result<(), Error> {
     let parsed = parse_inline(
         "xref:target[role=old,roles=\"one two\",id=first,id=last,opts=old,options=\"new,other\"]",
         &Options::default(),
     )?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-    let [InlineNode::Macro(InlineMacro::CrossReference(owner))] = parsed_inlines.as_slice() else {
+    let kinds = parsed
+        .content()
+        .inlines()
+        .map(InlineRef::kind)
+        .collect::<Vec<_>>();
+    let [InlineKind::CrossReference(node)] = kinds.as_slice() else {
         return Err("xref".into());
     };
-    let node = CrossReferenceRef::from(owner.as_ref());
     assert_eq!(node.id().ok_or("ID")?.as_str(), "last");
     assert_eq!(node.roles().iter().collect::<Vec<_>>(), ["one", "two"]);
     assert_eq!(node.options().iter().collect::<Vec<_>>(), ["new", "other"]);
-    assert!(owner.clone_attributes().get("roles").is_none());
-    assert!(owner.clone_attributes().get("xrefstyle").is_none());
+    assert!(
+        node.attributes()
+            .iter()
+            .all(|(name, _)| !matches!(name, "roles" | "options" | "xrefstyle"))
+    );
+    assert!(node.attributes().get("xrefstyle").is_none());
     Ok(())
 }
 
@@ -316,7 +274,7 @@ fn xref_ids_follow_expansion_includes_and_table_cells(
         node.attributes().get("custom"),
         Some(AttributeValueRef::Text("a,b"))
     );
-    let BlockKind::Table(table) = blocks.next().ok_or("table")?.kind() else {
+    let BlockKind::DelimitedTable(table) = blocks.next().ok_or("table")?.kind() else {
         return Err("table".into());
     };
     let cell = table

@@ -2,8 +2,7 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    Anchor, AttributeValue, Block, Caption, CompatibilityMode, ContentAttribute, Document,
-    Location, Options, Paragraph, SubstitutionSpec, asg,
+    CompatibilityMode, Options, asg,
     ast::{BlockKind, BlockRef},
     parse,
 };
@@ -71,84 +70,6 @@ fn unsupported_inline_owners_are_rejected_inside_supported_paragraphs() -> Resul
                 "{mode:?}: {owner}: {source}"
             );
         }
-    }
-    Ok(())
-}
-
-#[test]
-fn supported_metadata_preserves_presence_and_rejects_extra_meaning() -> Result<(), Error> {
-    let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = paragraph.take_metadata();
-    metadata
-        .attributes
-        .set("empty".into(), AttributeValue::String("".into()));
-    metadata
-        .attributes
-        .set("flag".into(), AttributeValue::Bool(true));
-    metadata.roles = vec!["one", "two"].into();
-    metadata.options = vec!["first", "second"].into();
-    let mut document = Document::default();
-    paragraph.set_metadata(metadata)?;
-    document.push_block(Block::Paragraph(paragraph));
-    let projected = asg::export_document((&document).into())?;
-    assert_eq!(
-        projected.pointer("/blocks/0/metadata/attributes"),
-        Some(&json!({"empty":"", "flag":""}))
-    );
-    assert_eq!(
-        projected.pointer("/blocks/0/metadata/roles"),
-        Some(&json!(["one", "two"]))
-    );
-    assert_eq!(
-        projected.pointer("/blocks/0/metadata/options"),
-        Some(&json!(["first", "second"]))
-    );
-    for (attribute, property) in [
-        (AttributeValue::None, "ambiguous"),
-        (AttributeValue::Bool(false), "unset"),
-    ] {
-        let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-        let mut metadata = paragraph.take_metadata();
-        metadata.attributes.set(property.into(), attribute);
-        paragraph.set_metadata(metadata)?;
-        document.set_blocks(vec![Block::Paragraph(paragraph)]);
-        assert!(
-            matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..})
-            if path == format!("/blocks/0/metadata/attributes/{property}"))
-        );
-    }
-    for property in [
-        "caption",
-        "attribution",
-        "citetitle",
-        "substitutions",
-        "anchors",
-    ] {
-        let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-        let mut metadata = paragraph.take_metadata();
-        match property {
-            "caption" => metadata.caption = Some(Caption::Unnumbered),
-            "attribution" => {
-                metadata.attribution = Some(ContentAttribute::new(Vec::new()));
-            }
-            "citetitle" => metadata.citetitle = Some(ContentAttribute::new(Vec::new())),
-            "substitutions" => {
-                metadata.substitutions = Some(SubstitutionSpec::Source(vec!["unknown".into()]));
-            }
-            "anchors" => {
-                metadata.anchors = vec![
-                    Anchor::new("first", Location::default()),
-                    Anchor::new("second", Location::default()),
-                ];
-            }
-            _ => return Err("unknown metadata test property".into()),
-        }
-        paragraph.set_metadata(metadata)?;
-        document.set_blocks(vec![Block::Paragraph(paragraph)]);
-        assert!(
-            matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..})
-            if path == format!("/blocks/0/metadata/{property}"))
-        );
     }
     Ok(())
 }

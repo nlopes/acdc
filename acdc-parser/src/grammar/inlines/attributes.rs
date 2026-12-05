@@ -3,7 +3,7 @@
 use std::{borrow::Cow, ops::Range};
 
 use crate::{
-    Anchor, BlockMetadata, ContentAttribute, ElementId, Error, InlineMetadata,
+    Anchor, BlockMetadata, Content, ElementId, Error, InlineMetadata,
     grammar::{
         ParserState,
         attributes::{AttributeQuote, ScannedAttribute, scan_attribute_list},
@@ -36,7 +36,7 @@ fn media_metadata<'input>(
                 metadata.id = Some(Anchor {
                     reftext_source: None,
                     bibliography_label: None,
-                    id: state.intern_str(value),
+                    id: state.intern_str(value).into(),
                     xreflabel: None,
                     location: state.create_location(
                         start + attribute.value_start,
@@ -60,7 +60,7 @@ fn media_metadata<'input>(
             ),
             None if slot == 0 => {
                 if !value.is_empty() || attribute.quote != AttributeQuote::Unquoted {
-                    metadata.style = Some(state.intern_str(value));
+                    metadata.style = Some(state.intern_str(value).into());
                 }
             }
             None => {
@@ -82,7 +82,7 @@ pub(super) fn parse_content<'a>(
     source: &'a str,
     start: usize,
     quote: AttributeQuote,
-) -> Result<ContentAttribute<'a>, Error> {
+) -> Result<Content<'a>, Error> {
     let metadata = BlockParsingMetadata {
         substitutions: state.inline_ctx.substitutions,
         ..BlockParsingMetadata::default()
@@ -97,13 +97,13 @@ pub(super) fn parse_content<'a>(
     } else {
         super::text::parse_bracket_label(state, &metadata, source, start, quote, None)
     };
-    parsed.map(ContentAttribute::new)
+    parsed.map(Content::new)
 }
 
 pub(super) struct MediaContent<'a> {
     pub(super) metadata: BlockMetadata<'a>,
-    pub(super) alt: Option<ContentAttribute<'a>>,
-    pub(super) tooltip: Option<ContentAttribute<'a>>,
+    pub(super) alt: Option<Content<'a>>,
+    pub(super) tooltip: Option<Content<'a>>,
 }
 
 pub(super) fn process_media_content<'a>(
@@ -162,7 +162,7 @@ pub(super) fn process_media_content<'a>(
         if let Some(size) = metadata.style.take() {
             metadata
                 .attributes
-                .insert_if_absent("size".into(), size.into());
+                .insert_if_absent("size".into(), crate::AttributeValue::String(size));
         }
     } else {
         metadata.style = None;
@@ -196,7 +196,7 @@ pub(super) fn insert_named_metadata<'a>(
     match name.as_ref() {
         "id" => {
             metadata.id = Some(ElementId {
-                id: state.intern_str(&value),
+                id: state.intern_str(&value).into(),
                 location: state
                     .create_location(range.start, range.end.saturating_sub(1).max(range.start)),
             });
