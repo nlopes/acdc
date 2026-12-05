@@ -27,6 +27,7 @@ jobs:
       mcp: ${{ inputs.all && 'true' || steps.filter.outputs.mcp }}
       pdf: ${{ inputs.all && 'true' || steps.filter.outputs.pdf }}
       wasm: ${{ inputs.all && 'true' || steps.filter.outputs.wasm }}
+      spec_site: ${{ inputs.all && 'true' || steps.filter.outputs.spec_site }}
     steps:
       - uses: actions/checkout@v7
         if: ${{ !inputs.all }}
@@ -81,6 +82,15 @@ jobs:
               - 'acdc-parser/**'
               - 'converters/core/**'
               - 'converters/html/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+            spec_site:
+              - '.github/workflows/ci.yml'
+              - 'acdc-spec-site/**'
+              - 'acdc-cli/**'
+              - 'acdc-parser/**'
+              - 'converters/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
@@ -309,6 +319,37 @@ jobs:
         run: cargo check -p acdc-parser --target wasm32-unknown-unknown --all-features --locked
       - name: Check WASM parser without default features
         run: cargo check -p acdc-parser --target wasm32-unknown-unknown --no-default-features --locked
+
+  test-spec-site:
+    needs: changes
+    if: needs.changes.outputs.spec_site == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          env-vars: ImageOS
+      - uses: taiki-e/install-action@nextest
+      - name: Run shellcheck (spec site)
+        run: shellcheck acdc-spec-site/build.sh
+      # The workspace clippy job only covers default members, and the spec site
+      # isn't one.
+      - name: Run clippy (spec site)
+        run: cargo clippy -p acdc-spec-site --all-targets --all-features -- --deny clippy::pedantic --deny clippy::todo
+      # build.sh renders every page with this acdc, as the deploy does.
+      - name: Build acdc for the spec site
+        run: cargo build -p acdc-cli --no-default-features --features acdc-cli/html,acdc-cli/highlighting,acdc-cli/html-terminal
+      - name: Run spec site tests
+        env:
+          # Tests run from the crate's directory, so the path must be absolute.
+          ACDC_BIN: ${{ github.workspace }}/target/debug/acdc
+        run: cargo nextest run -p acdc-spec-site --all-features --run-ignored all --verbose
 
   proptests:
     needs: changes
