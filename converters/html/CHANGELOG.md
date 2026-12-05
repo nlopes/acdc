@@ -34,12 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Printed pages keep light code and terminal previews, whatever the reader
   prefers.
 - Applications can register this converter by its backend names and variants.
-- Extensions can add block renderers, docinfo fragments and text
-  postprocessors, for both variants or only `standard` or `semantic`. Block
-  renderers can decorate paragraphs, listings and literal blocks, and see body
-  attribute changes in source order. Docinfo fragments go at the end of the
-  head, the start of the body and after the footer, in full documents only.
-  Only matching renderers add CSP script hashes. A failing renderer stops the
+- Extensions can add block renderers and docinfo fragments for both variants,
+  and text postprocessors for `html` or `html5s`. Block renderers can decorate
+  paragraphs, listings and literal blocks, and see body attribute changes in
+  source order. Docinfo fragments go at the end of the head, the start of the
+  body and after the footer, in full documents only. Selected renderers add
+  their CSP script hashes. A failing renderer stops the
   conversion with an extension error.
 - Applications can activate extensions together with HTML-specific render
   options.

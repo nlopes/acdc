@@ -16,9 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Applications can register statically linked converters and resolve their
   names, aliases and variants before parsing.
 - Extensions can add block renderers, docinfo fragments, text postprocessors
-  and inline macro rendering, for every variant of a backend or only one. A
-  block renderer can decline with a warning, or delegate once and wrap the
-  result.
+  and inline macro rendering for a backend. A block renderer can decline with a
+  warning, or delegate once and wrap the result.
 - Block renderers read the attributes in effect at the block, including body
   assignments and table cell settings.
 - Custom converters can resolve extension-generated caption and title links.

@@ -7,8 +7,7 @@ use std::{
 };
 
 use acdc_converters_core::{
-    BackendProfile, BackendTarget, Converter as _, Diagnostics, Options, TraversalContext,
-    WarningSource,
+    BackendProfile, Converter as _, Diagnostics, Options, TraversalContext, WarningSource,
     registry::{ConverterSpec, Variant},
     section::contains_index_section,
     xref::XrefGuard,
@@ -347,7 +346,6 @@ impl<'a> Converter<'a> {
     ) -> Result<(), Error> {
         let prepared = acdc_converters_core::display::prepare(doc)?;
         let document = prepared.document();
-        let active = self.hook_target();
         let converter = Converter {
             toc_entries: document.toc_entries().collect(),
             references: Some(document.references()),
@@ -372,11 +370,9 @@ impl<'a> Converter<'a> {
             index_term_counter: Rc::new(Cell::new(0)),
             index_catalog_counter: Rc::new(Cell::new(0)),
             index_entries: Rc::new(RefCell::new(Vec::new())),
-            extension_script_hashes: extensions
-                .html_script_hashes_for_variant(active.variant)
-                .collect(),
+            extension_script_hashes: extensions.html_script_hashes().collect(),
             render_session: extensions
-                .render_session(active)
+                .render_session("html")
                 .map(|session| Rc::new(RefCell::new(session))),
             variant: self.variant,
             #[cfg(feature = "highlighting")]
@@ -390,7 +386,7 @@ impl<'a> Converter<'a> {
             diagnostics.reborrow(),
         );
         if !options.embedded {
-            visitor.docinfo_processors = extensions.docinfo_processors(active);
+            visitor.docinfo_processors = extensions.docinfo_processors("html");
         }
         acdc_converters_core::visitor::DocumentVisitor::visit_document(
             &mut visitor,
@@ -646,7 +642,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         &self,
         extensions: &acdc_converters_core::pipeline::Extensions,
     ) -> bool {
-        extensions.has_render_hooks(self.hook_target(), !self.options.embedded())
+        extensions.has_render_hooks("html", !self.options.embedded())
     }
 
     fn write_to_with_extensions<W: Write>(
@@ -693,10 +689,6 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
 
     fn supports_text_output(&self) -> bool {
         true
-    }
-
-    fn hook_target(&self) -> BackendTarget<'_> {
-        BackendTarget::variant("html", self.variant.as_str())
     }
 
     fn name(&self) -> &'static str {
