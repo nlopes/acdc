@@ -77,6 +77,7 @@ after_write() (post-conversion, file on disk)
 | `handle_copycss(doc, html_path)` | Post-conversion: writes built-in CSS to disk (or copies custom CSS) when `:linkcss:` + `:copycss:` |
 | `handle_copy_syntax_css(doc, html_path)` | Post-conversion: writes `acdc-highlight.css` when `:linkcss:` + class-based highlighting |
 | `resolve_highlight_settings(document_attributes, diagnostics)` | Resolves the giallo theme or light/dark pair and inline/class mode from `:highlight-style:` and `:highlight-css:` |
+| `Converter::highlight_settings(diagnostics)` | Resolves those settings and the compiled themes once per document. Source blocks and class-mode head CSS share them |
 | `document_attributes_defaults()` | Sets default values for `copycss`, `stylesdir`, `stylesheet`, `webfonts` |
 
 ## Attribute flow

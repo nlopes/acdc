@@ -107,16 +107,26 @@ fn highlight_session<W: Write + ?Sized>(
     diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
 ) -> Result<(), Error> {
     let mut diagnostics = diagnostics;
-    for (index, block) in highlighting::session_blocks(code, callouts)
+    let blocks = highlighting::session_blocks(code, callouts);
+    // Each command run starts at a prompt. Style the prompts once per block.
+    let command_word = blocks
         .iter()
-        .enumerate()
-    {
+        .any(|block| matches!(block, SessionBlock::Commands(_)))
+        .then(|| command_word_style(theme))
+        .flatten();
+    for (index, block) in blocks.iter().enumerate() {
         if index > 0 {
             writer.write_all(b"\n")?;
         }
         match block {
             SessionBlock::Commands(lines) => {
-                highlight_commands(writer, lines, theme, diagnostics.as_deref_mut())?;
+                highlight_commands(
+                    writer,
+                    lines,
+                    theme,
+                    command_word.as_ref(),
+                    diagnostics.as_deref_mut(),
+                )?;
             }
             SessionBlock::Output(text) => writer.write_all(text.as_bytes())?,
         }
@@ -129,27 +139,35 @@ fn highlight_session<W: Write + ?Sized>(
 #[cfg(feature = "highlighting")]
 const COMMAND_PROBE: &str = "ls";
 
-/// `prompt` in the style `theme` gives a command word, or unstyled if the
-/// theme can't highlight. The prompt is styled apart from its command,
-/// because the bash grammar would read a `#` prompt as the start of a comment.
+/// The single token `theme` gives a command word, or `None` if the theme
+/// can't highlight.
 #[cfg(feature = "highlighting")]
-fn styled_prompt(prompt: &str, theme: &str) -> String {
+fn command_word_style(theme: &str) -> Option<giallo::HighlightedCode<'static>> {
     let options = giallo::HighlightOptions::new("bash", ThemeVariant::Single(theme));
-    let Some(probe) = highlighting::registry()
-        .ok()
-        .and_then(|registry| registry.highlight(COMMAND_PROBE, &options).ok())
-    else {
-        return prompt.to_owned();
-    };
-    let Some(mut word) = probe.tokens.into_iter().flatten().next() else {
-        return prompt.to_owned();
-    };
-    prompt.clone_into(&mut word.text);
-    let styled = giallo::HighlightedCode {
+    let probe = highlighting::registry()
+        .ok()?
+        .highlight(COMMAND_PROBE, &options)
+        .ok()?;
+    let word = probe.tokens.into_iter().flatten().next()?;
+    Some(giallo::HighlightedCode {
         language: probe.language,
         theme: probe.theme,
         tokens: vec![vec![word]],
+    })
+}
+
+/// `prompt` in the style of `command_word`, or unstyled without one. The
+/// prompt is styled apart from its command, because the bash grammar would
+/// read a `#` prompt as the start of a comment.
+#[cfg(feature = "highlighting")]
+fn styled_prompt(prompt: &str, command_word: Option<&giallo::HighlightedCode<'_>>) -> String {
+    let Some(command_word) = command_word else {
+        return prompt.to_owned();
     };
+    let mut styled = command_word.clone();
+    for word in styled.tokens.iter_mut().flatten() {
+        prompt.clone_into(&mut word.text);
+    }
     giallo::TerminalRenderer::default().render(&styled, &giallo::RenderOptions::default())
 }
 
@@ -160,6 +178,7 @@ fn highlight_commands<W: Write + ?Sized>(
     writer: &mut W,
     lines: &[CommandLine<'_>],
     theme: &str,
+    command_word: Option<&giallo::HighlightedCode<'_>>,
     diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
 ) -> Result<(), Error> {
     let commands = lines
@@ -175,7 +194,11 @@ fn highlight_commands<W: Write + ?Sized>(
             writer.write_all(b"\n")?;
         }
         if !line.prompt.is_empty() {
-            write!(writer, "{} ", styled_prompt(line.prompt.trim_end(), theme))?;
+            write!(
+                writer,
+                "{} ",
+                styled_prompt(line.prompt.trim_end(), command_word)
+            )?;
         }
         writer.write_all(command.as_bytes())?;
         writer.write_all(line.callout_suffix.as_bytes())?;

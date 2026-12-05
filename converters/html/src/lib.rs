@@ -181,6 +181,9 @@ pub struct Converter<'a> {
     generate_index: bool,
     /// HTML output variant (Standard or Semantic).
     variant: HtmlVariant,
+    /// Syntax highlighting settings, resolved on first use.
+    #[cfg(feature = "highlighting")]
+    highlight_settings: std::cell::OnceCell<HighlightSettings>,
 }
 
 impl<'a> Converter<'a> {
@@ -188,6 +191,17 @@ impl<'a> Converter<'a> {
     #[must_use]
     pub fn document_attributes(&self) -> &DocumentAttributes<'a> {
         self.parser_options.document_attributes()
+    }
+
+    /// The document's syntax highlighting settings, resolved on first use.
+    ///
+    /// Header attributes fix them for the whole conversion, so source blocks
+    /// share one resolution. Only the first call reports theme warnings.
+    #[cfg(feature = "highlighting")]
+    fn highlight_settings(&self, diagnostics: &mut Diagnostics<'_>) -> &HighlightSettings {
+        self.highlight_settings.get_or_init(|| {
+            resolve_highlight_settings(self.document_attributes().into(), Some(diagnostics))
+        })
     }
 
     /// Index occurrences collected up to the current rendering position.
@@ -308,6 +322,8 @@ impl<'a> Converter<'a> {
             index_catalog_counter: self.index_catalog_counter.clone(),
             index_entries: Rc::new(RefCell::new(Vec::new())),
             variant: self.variant,
+            #[cfg(feature = "highlighting")]
+            highlight_settings: std::cell::OnceCell::new(),
         };
         let mut traversal = TraversalContext::new(document.attributes());
         let mut visitor = HtmlVisitor::new(
@@ -441,8 +457,11 @@ const fn default_stylesheet_name(variant: HtmlVariant, scheme: ColorScheme) -> &
 
 /// Resolved syntax highlighting settings for a document.
 #[cfg(feature = "highlighting")]
+#[derive(Clone, Debug)]
 struct HighlightSettings {
     themes: highlighting::Themes,
+    /// The compiled `themes`, looked up with them.
+    compiled: Option<syntax::CompiledThemes>,
     mode: syntax::HighlightMode,
     contrast: syntax::Contrast,
 }
@@ -465,10 +484,12 @@ fn resolve_highlight_settings(
         .filter(|value| !value.is_empty());
     let scheme = ColorScheme::from_attributes(document_attributes);
     let themes = highlighting::resolve_themes(requested, scheme, diagnostics);
+    let compiled = syntax::compiled_themes(highlighting::theme_refs(&themes));
     let contrast = syntax::Contrast::for_page(scheme);
 
     HighlightSettings {
         themes,
+        compiled,
         mode: highlight_mode(document_attributes),
         contrast,
     }
@@ -631,6 +652,8 @@ impl<'a> Converter<'a> {
             index_entries: Rc::new(RefCell::new(Vec::new())),
             generate_index: false,
             variant,
+            #[cfg(feature = "highlighting")]
+            highlight_settings: std::cell::OnceCell::new(),
         })
     }
 
@@ -1063,16 +1086,13 @@ fn render_pre_code<'a, W: std::io::Write>(
             if highlighting_enabled {
                 let lang = language.unwrap_or("text");
                 let converter = visitor.converter.clone();
-                let HighlightSettings {
-                    themes,
+                let &HighlightSettings {
+                    ref themes,
+                    compiled,
                     mode,
                     contrast,
-                } = resolve_highlight_settings(
-                    converter.document_attributes().into(),
-                    Some(&mut visitor.diagnostics),
-                );
-                let themes = highlighting::theme_refs(&themes);
-                syntax::write_pre_open(&mut visitor.writer, themes, mode, nowrap_class)?;
+                } = converter.highlight_settings(&mut visitor.diagnostics);
+                syntax::write_pre_open(&mut visitor.writer, compiled, mode, nowrap_class)?;
                 if let Some(language) = language {
                     write!(
                         visitor.writer,
@@ -1090,7 +1110,8 @@ fn render_pre_code<'a, W: std::io::Write>(
                     subs,
                     syntax::HighlightOptions {
                         language: lang,
-                        themes,
+                        themes: highlighting::theme_refs(themes),
+                        compiled,
                         mode,
                         contrast,
                         font_icons: callouts::font_icons(traversal),

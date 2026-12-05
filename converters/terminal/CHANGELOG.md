@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Code uses `github-light` or `github-dark` by default, as in HTML, instead of
   the Solarized themes. `$` and `#` prompts take the theme's command color.
+- With the `highlighting` feature, `console` and `terminal` blocks with many
+  prompts render faster.
 
 ### Fixed
 
