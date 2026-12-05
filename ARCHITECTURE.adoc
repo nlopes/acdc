@@ -113,12 +113,26 @@ ordinary `ParseResult` for conversion. Registrations are explicit, and an empty
 registry retains the ordinary parsing path. Callback attribute changes follow
 the same assignment, locking, and nested-document policies as authored content.
 
+`acdc-converters-core::pipeline` provides the shared library and CLI orchestration.
+The backend is configured before parsing so its attributes govern source
+processing. An `ExtensionCatalog` lists packages available in the application;
+explicit selection activates them and rejects unavailable names before reading
+input. Selected packages preserve selection order and their registration order.
+
+`Pipeline` coordinates parser-owned source processing, committed callbacks,
+tree processors, and finalization for strings, files, and readers. Conversion
+prepares deferred display content and expands surviving registered inline macros
+before calling the backend. A copied title or catalog label reuses the expansion
+of its original invocation. CLI batches, stdin, terminal output, and pagers use these
+same entry points. Inactive pipelines call the ordinary parser directly.
+
 Working sessions permit checked edits through document-local handles. Borrowed
 queries end before edits; fresh queries observe repaired catalogs and copied
 selections remain snapshots. Surviving handles retain identity across insertions
 and replacement; removed handles never bind to another block. `normalize()` is
 idempotent without callbacks. `finish()` consumes the session, binds displays to
-surviving targets, and rejects unresolved requests.
+surviving targets, and rejects unresolved requests. Pipeline parsing returns only
+the finalized `ParseResult`.
 
 Factories may be shared; mutable handlers belong to each document. Each render
 creates fresh counters, traversal state, and display overlays without mutating
@@ -126,6 +140,22 @@ parsed storage. Parser and converter warnings remain structured until presented
 by the caller. Processor errors stop later work. Checked edits are atomic, but
 earlier successful edits and external callback effects cannot be rolled back as
 a sequence.
+
+Native block renderers are also immutable registrations with fresh mutable
+handlers per conversion. `Extensions` combines parser and renderer capabilities;
+renderer-only selections retain ordinary parsing. Backends dispatch selected
+renderers in order and use ordinary rendering when every handler declines.
+An accepting renderer can replace the block or delegate once to wrap the output
+of the remaining renderers and the backend.
+HTML supplies streaming output, diagnostics, metadata escaping, and caption/title
+services. Renderers read attributes from the active traversal so accepted body
+assignments apply in source order and cell-local values expire on exit. Selected
+renderers supply their CSP script hashes. No handler can edit the shared parsed
+document through this rendering interface.
+
+Full HTML documents run docinfo hooks at the head, header, and footer, after
+file-based docinfo at each position. A hook supplies trusted backend markup and
+escapes any document values it inserts.
 
 ==== Inline preprocessing
 
