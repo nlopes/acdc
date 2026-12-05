@@ -33,6 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   highlighted-line fallback for themes without one.
 - Printed pages keep light code and terminal previews, whatever the reader
   prefers.
+- Extensions can add block renderers and docinfo fragments for both variants.
+  Block renderers can decorate paragraphs, listings and literal blocks, and see
+  body attribute changes in source order. Docinfo fragments go at the end of the head, the start of the
+  body and after the footer, in full documents only. Selected renderers add
+  their CSP script hashes. A failing renderer stops the
+  conversion with an extension error.
+- Applications can activate extensions together with HTML-specific render
+  options.
 - Extension-generated caption and title links keep their formatting and follow
   final captions and renamed targets.
 

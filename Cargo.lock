@@ -42,6 +42,7 @@ dependencies = [
  "relative-path 2.0.4",
  "rustc-hash",
  "serde_json",
+ "tempfile",
  "thiserror",
  "tracing",
 ]
