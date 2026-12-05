@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Applications can register this converter by its backend names and variants.
 - Extensions can add text postprocessors for each document's output, including
   output sent to a pager.
+- `render_listing_content_to_ansi()` renders a listing's content to ANSI with
+  its block attributes, a light or dark background and an optional
+  `highlight-style`, without a converter.
 - Extension-generated caption and title links keep their formatting and follow
   final captions and renamed targets.
 
