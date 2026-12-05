@@ -1,0 +1,11 @@
+= Governance
+Grace Hopper
+
+== Roles
+
+Maintainers decide.
+
+[#decision-process]
+== Decision process
+
+A decision is proposed, reviewed and accepted.

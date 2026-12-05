@@ -1,0 +1,11 @@
+= AsciiDoc language outline
+Ada Lovelace
+:toc:
+
+== Introduction
+
+This is the outline. Decisions live in xref:sdrs/index.adoc[the decision records].
+
+== Blocks
+
+Paragraphs, lists and tables.

@@ -1,0 +1,5 @@
+= SDR-98: Fails to render
+
+== Context
+
+The wrapper fails on this one.

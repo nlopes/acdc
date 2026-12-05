@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 48" width="240" height="48">
+  <rect x="1" y="1" width="98" height="46" rx="6" fill="#F4F2F7" stroke="#8B78B0"/>
+  <text x="50" y="29" text-anchor="middle" font-size="14">Preprocessor</text>
+  <path d="M100 24 H138" stroke="#5F6470"/>
+  <rect x="141" y="1" width="98" height="46" rx="6" fill="#F4F2F7" stroke="#8B78B0"/>
+  <text x="190" y="29" text-anchor="middle" font-size="14">Parser</text>
+</svg>

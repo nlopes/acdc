@@ -326,6 +326,7 @@ dependencies = [
  "acdc-converters-core",
  "acdc-converters-html",
  "acdc-parser",
+ "base64 0.23.1",
  "chrono",
  "clap",
  "serde",

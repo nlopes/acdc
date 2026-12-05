@@ -1,0 +1,6 @@
+= SDR-10: A proposal in review
+:status: draft
+
+== Context
+
+This one is still under review.
