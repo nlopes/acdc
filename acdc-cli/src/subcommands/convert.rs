@@ -309,6 +309,12 @@ type BuiltInExtension = (&'static str, fn() -> MietteResult<Extensions>);
 /// Packages `run` registers in the extension catalog.
 const BUILT_IN_EXTENSIONS: &[BuiltInExtension] = &[
     // One `#[cfg(feature = "...")]` entry per package.
+    #[cfg(feature = "lists")]
+    ("lists", || {
+        acdc_extensions_lists::registry()
+            .map(Extensions::from)
+            .map_err(|error| error::display(&error))
+    }),
 ];
 
 /// `--extension` names handled outside the catalog, for packages configured per
