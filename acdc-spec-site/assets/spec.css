@@ -1,0 +1,477 @@
+/* Stylesheet for the acdc spec site. Targets the pages `acdc convert` writes with this site's
+   docinfo: the banner, the nav and dl.entries right after <body>, then #header (the <h1> and
+   #toc), #content and #footnotes. */
+
+:root {
+  --bg: #FDFDFC;
+  --ink: #1F2229;
+  --muted: #5D6270;
+  --faint: #8A8F9C;
+  --mark: #8B78B0;
+  --line: #E7E4EC;
+  --accent: #2F55C8;
+  --code-bg: #F5F4F8;
+  --code-ink: #24292E;
+  --term-bg: #FBFBFD;
+  --term-ink: #1F2328;
+  --track: #ECE9F0;
+  --accepted: #1F7A45;
+  --blocked: #C0262D;
+  --ok: #1F7A45;
+  --note: #2F55C8;
+  --tip: #1F7A45;
+  --important: #7A4FD0;
+  --warning: #C2410C;
+  --caution: #C0262D;
+  --review: #E89B0C;
+  --review-ink: var(--ink);
+  --gutter: 56px;
+  --measure: 700px;
+  --body-size: 16px;
+  /* The width of the entry names: 15 characters of Recursive's mono, which advances 0.6em. */
+  --term: 9em;
+  /* acdc writes highlighted code and terminal previews in light-dark() colors, which follow this. */
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17191E;
+    --ink: #E4E5EA;
+    --muted: #A3A7B3;
+    --faint: #7C8190;
+    --mark: #A693CB;
+    --line: #2B2E36;
+    --accent: #8EA9FF;
+    --code-bg: #1F2128;
+    --code-ink: #E1E4E8;
+    --term-bg: #0F1115;
+    --term-ink: #E6EDF3;
+    --track: #30333C;
+    --accepted: #5CC489;
+    --blocked: #F07C80;
+    --ok: #5CC489;
+    --note: #8EA9FF;
+    --tip: #5CC489;
+    --important: #B79CFF;
+    --warning: #FB9A5B;
+    --caution: #F07C80;
+    --review: #F2B33D;
+    --review-ink: var(--ink);
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 16px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: Recursive, system-ui, sans-serif;
+  font-variation-settings: "MONO" 0, "CASL" 0;
+  font-size: var(--body-size);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+code, kbd, pre, dl.entries dt, .conum {
+  font-family: Recursive, ui-monospace, monospace;
+  font-variation-settings: "MONO" 1, "CASL" 0;
+}
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+
+/* ---------- page grid ---------- */
+/* The body is the page grid. #header and #content take no box, so the title, the TOC and each
+   top-level block of the document are its items. The rows put the title first, then the entries,
+   then the "lead", a preamble that continues the header (see "the lead" below). The TOC starts on
+   the row after that, level with the first section, and spans every row below so it can stick;
+   999 is just more rows than any page has. */
+body {
+  display: grid;
+  grid-template-columns: [full-start] minmax(32px, 1fr) [main-start] var(--gutter) [text-start] minmax(0, var(--measure)) [text-end] 56px [toc-start] 210px [toc-end] minmax(32px, 1fr) [full-end];
+  grid-template-rows: [banner] auto [nav] auto [title] auto [entries] auto [lead] auto [body];
+  align-content: start;
+  padding-bottom: 72px;
+}
+#header, #content { display: contents; }
+:where(body, #header, #content) > * { grid-column: text; min-width: 0; }
+/* #content's blocks are grid items now, so their margins no longer collapse into their
+   neighbors'. Drop the margin at the very end of each one, which collapsing used to swallow, but
+   not inside a box with padding, where it is the space above the bottom edge. */
+#content > * :last-child:not(#content > * :not(:last-child) *):not(:is(td, th, details, .exampleblock > .content, .sidebarblock > .content) *) { margin-bottom: 0; }
+/* The body starts level with "On this page". */
+#content > :first-child,
+#content > :first-child > :first-child { margin-top: 0; }
+
+/* ---------- site chrome ---------- */
+/* The banner says whose copy this is, above everything, in a tint of the entry names' color. */
+.site-banner { grid-column: full; grid-row: banner; padding: 8px 32px; background: color-mix(in srgb, var(--mark) 10%, var(--bg)); border-bottom: 1px solid color-mix(in srgb, var(--mark) 22%, var(--bg)); color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.site-banner b { color: var(--ink); font-weight: 500; }
+.site-nav { grid-column: full; grid-row: nav; display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: baseline; padding: 14px 32px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+.site-nav .home { font-weight: 800; font-size: 17px; color: var(--ink); text-decoration: none; margin-right: 4px; }
+.site-nav a:not(.home) { color: var(--muted); text-decoration: none; }
+.site-nav a[aria-current] { color: var(--ink); }
+
+/* ---------- document header ---------- */
+#header > h1 { grid-row: title; font-size: 36px; line-height: 42px; font-weight: 500; letter-spacing: -0.013em; margin: 44px 0 20px; }
+/* the outline's author line; the :authors: entry already says it */
+#header > .details { display: none; }
+
+/* The entry names hang in the gutter, on one line even in a wider fallback font. The header ends
+   with a hairline under the entries, or under the lead when the page has one. */
+dl.entries { grid-column: main-start / text-end; grid-row: entries; display: grid; grid-template-columns: var(--term) minmax(0, 1fr); gap: 5px 14px; margin: 0; font-size: 14.5px; line-height: 1.5; }
+dl.entries { padding-bottom: 28px; margin-bottom: 48px; border-bottom: 1px solid var(--line); }
+dl.entries > div { display: contents; }
+/* an entry the page has no value for, such as :authors: on a document without authors */
+dl.entries > div:has(> dd:empty) { display: none; }
+dl.entries dt { color: var(--mark); white-space: nowrap; }
+dl.entries dd { margin: 0; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+dl.entries dd b { font-weight: 500; }
+dd.status.st-review b { color: var(--review-ink); }
+dd.status.st-review b::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--review); margin-right: 7px; vertical-align: 1px; }
+dd.status.st-accepted b { color: var(--accepted); }
+dd.status.st-blocked b { color: var(--blocked); }
+/* a draft has no detail, so no comma */
+.status-detail:not(:empty)::before { content: ", "; }
+/* "no unresolved objections" is good news; "waiting for a review window" (no window yet) isn't */
+dd.status.st-review > .status-detail { color: var(--ok); }
+dl.entries > div:has(~ div .review-window[data-opened=""]) > dd.status > .status-detail { color: var(--muted); }
+
+/* The review window: spec.js draws the bar from the data attributes. Without a window, a dashed
+   track and "Not set yet". */
+.bar-row, dl.entries .review-window[data-opened=""] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding-top: 2px; }
+.track { position: relative; display: block; height: 7px; background: var(--track); border-radius: 4px; }
+.track .fill { position: absolute; inset: 0 auto 0 0; background: var(--review); border-radius: 4px; }
+.track .now { position: absolute; top: -5px; width: 3px; height: 17px; background: var(--ink); border-radius: 2px; transform: translateX(-1px); }
+.review-window.st-blocked .fill { background: var(--blocked); }
+.review-window.st-closed .fill { background: var(--faint); }
+.bar-left, dl.entries .review-window[data-opened=""] { font-weight: 500; color: var(--review-ink); font-size: 15px; white-space: nowrap; }
+dl.entries .review-window[data-opened=""]::before, .records .review-window.unset::before { content: ""; display: block; height: 7px; border-radius: 4px; background: repeating-linear-gradient(90deg, var(--track) 0 8px, transparent 8px 12px); }
+.track-labels { display: flex; justify-content: space-between; margin-right: calc(16px + 6.2em); font-size: 13px; color: var(--muted); margin-top: 5px; }
+.track-labels b { color: var(--ink); font-weight: 500; }
+
+/* ---------- the lead ---------- */
+/* A preamble that continues the header: an SDR's leading [horizontal] list, or the index's intro,
+   which the index's docinfo asks for with dl.entries.with-lead. It takes the lead row and the
+   header's hairline, and the TOC starts below it. It isn't written as :name: entries, so a short
+   tick in their color, under their column, sets it apart from them. This is the only place that
+   checks for a lead. */
+body:has(> #content > #preamble > .sectionbody > .hdlist:first-child, > dl.entries.with-lead ~ #content > #preamble) {
+  & > #content > #preamble { grid-row: lead; grid-column: main-start / text-end; margin-top: 16px; padding: 17px 0 28px var(--gutter); margin-bottom: 48px; border-bottom: 1px solid var(--line); }
+  & > #content > #preamble { background: linear-gradient(var(--mark), var(--mark)) 0 0 / 28px 2px no-repeat; }
+  & > #content > #preamble + *, & > #content > #preamble + * > :first-child { margin-top: 0; }
+  & > dl.entries { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
+  & > #header > #toc, & > .also-here { grid-row: body / span 999; }
+  @media (max-width: 960px) {
+    & > #content > #preamble { grid-row: auto; padding-left: 0; margin-bottom: 36px; }
+    & > #header > #toc, & > .also-here { grid-row: auto; }
+    & > dl.entries { margin-bottom: 0; }
+  }
+}
+/* An SDR's leading list: its terms hang in the entry names' column, and each list is one
+   comma-separated line. */
+#preamble > .sectionbody > .hdlist:first-child > table { table-layout: fixed; width: calc(100% + var(--gutter)); margin: 0 0 0 calc(-1 * var(--gutter)); font-size: 14.5px; line-height: 1.5; }
+#preamble > .sectionbody > .hdlist:first-child td { padding: 5px 0 0; }
+#preamble > .sectionbody > .hdlist:first-child > table > tbody > tr:first-child > td { padding-top: 0; }
+#preamble > .sectionbody > .hdlist:first-child td.hdlist1 { width: calc(var(--term) + 14px); padding-right: 14px; color: var(--mark); font-weight: 400; white-space: normal; }
+#preamble > .sectionbody > .hdlist:first-child td.hdlist2 { color: var(--muted); overflow-wrap: anywhere; }
+#preamble > .sectionbody > .hdlist:first-child td.hdlist2 :is(p, ul) { margin: 0; }
+#preamble > .sectionbody > .hdlist:first-child td.hdlist2 ul { display: flex; flex-wrap: wrap; padding: 0; }
+#preamble > .sectionbody > .hdlist:first-child td.hdlist2 li { display: flex; margin: 0; }
+#preamble > .sectionbody > .hdlist:first-child td.hdlist2 li::before { content: none; }
+#preamble > .sectionbody > .hdlist:first-child td.hdlist2 li:not(:last-child)::after { content: ","; margin-right: .45em; }
+
+/* ---------- table of contents, and the index's "Also here" ---------- */
+/* Scrolls with the page, then pins. A list taller than the window scrolls on its own, but shows
+   no scrollbar. spec.js makes the title a button that opens and closes the list. The index has no
+   TOC: its docinfo header puts the "Also here" links in the same place, set the same way. */
+#toc, .also-here { grid-column: toc; grid-row: lead / span 999; position: sticky; top: 24px; align-self: start; max-height: calc(100vh - 48px); overflow-y: auto; scrollbar-width: none; font-size: 12px; line-height: 16px; }
+#toc::-webkit-scrollbar, .also-here::-webkit-scrollbar { display: none; }
+#toctitle, .also-here-title { color: var(--ink); font-weight: 500; margin: 0 0 8px; }
+.toc-toggle { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-variation-settings: inherit; text-align: left; cursor: default; }
+#toc.closed > ul { display: none; }
+#toc ul, .also-here ul { list-style: none; margin: 0; padding: 0; }
+#toc > ul, .also-here > ul { border-left: 1px solid var(--line); }
+#toc li, .also-here li { margin: 0; }
+#toc a, .also-here a { display: block; padding: 4px 0 4px 12px; color: var(--muted); text-decoration: none; }
+#toc ul ul a { padding-left: 20px; }
+#toc ul ul ul a { padding-left: 28px; }
+#toc > ul > li > a, #toc a:hover, .also-here a { color: var(--ink); }
+/* the section being read, marked by spec.js: an ink rule over the list's hairline */
+#toc a.here { color: var(--ink); margin-left: -1px; border-left: 1px solid var(--ink); }
+#toc a:focus-visible, .also-here a:focus-visible { outline-offset: -2px; }
+
+/* ---------- body content (acdc HTML) ---------- */
+/* [id="content"] weighs what a class does, so these rules cascade against the block rules below
+   as they would under a class. */
+[id="content"] h1.sect0, [id="content"] h2, [id="content"] h3, [id="content"] h4, [id="content"] h5, [id="content"] h6 { font-weight: 500; }
+/* a part heading outranks an h2 by size and by the space above it */
+[id="content"] h1.sect0 { font-size: 32px; line-height: 38px; letter-spacing: -0.013em; margin: 88px 0 16px; }
+/* 28px below a part heading, which keeps its own 16px now that grid items don't collapse */
+[id="content"] > h1.sect0 + .sect1 > h2:first-child { margin-top: 12px; }
+[id="content"] h2 { font-size: 25px; line-height: 32px; letter-spacing: -0.01em; margin: 60px 0 12px; }
+[id="content"] h3 { font-size: 18px; line-height: 24px; margin: 40px 0 12px; }
+[id="content"] h4 { font-size: 16px; line-height: 24px; margin: 32px 0 8px; color: var(--muted); }
+[id="content"] h5 { font-size: 15px; line-height: 22px; margin: 28px 0 8px; color: var(--muted); }
+/* sectanchors: the empty `a.anchor` that starts each section heading is a deep link, drawn as a
+   link icon in the gutter, where admonition labels hang. It shows while the heading is hovered or
+   holds focus; opacity hides it, so it stays in the tab order and nothing reflows. The icon is a
+   mask over currentColor, so it follows the palette. The text after "/" is its accessible name,
+   and the icon must stay inline-level for it: Chrome drops the alt text of an empty pseudo-element
+   once it's blockified, as a grid item for example. spec.js copies the link on click and sets
+   `.copied`, which shows a "Copied" tag that screen readers skip (a live region speaks instead). */
+:root { --link-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath transform='rotate(-45 8 8)' d='M6.5 4.75H4.75a3.25 3.25 0 0 0 0 6.5H6.5M9.5 4.75h1.75a3.25 3.25 0 0 1 0 6.5H9.5M5.75 8h4.5'/%3E%3C/svg%3E"); }
+[id="content"] h1.sect0, [id="content"] h2, [id="content"] h3, [id="content"] h4, [id="content"] h5, [id="content"] h6 { position: relative; }
+[id="content"] a.anchor { position: absolute; top: calc(.5lh - 12px); right: calc(100% + 6px); width: 24px; height: 24px; border-radius: 4px; color: var(--muted); text-decoration: none; opacity: 0; }
+[id="content"] a.anchor::before { content: ""; content: "" / "Link to this section"; display: inline-block; vertical-align: top; margin: 4px; width: 16px; height: 16px; background-color: currentColor; -webkit-mask: var(--link-icon) center / contain no-repeat; mask: var(--link-icon) center / contain no-repeat; forced-color-adjust: none; }
+[id="content"] :is(h1, h2, h3, h4, h5, h6):is(:hover, :focus-within) > a.anchor, [id="content"] a.anchor:focus-visible, [id="content"] a.anchor.copied { opacity: 1; }
+[id="content"] a.anchor:hover, [id="content"] a.anchor:focus-visible { color: var(--ink); }
+[id="content"] a.anchor.copied::after { content: "Copied"; content: "Copied" / ""; position: absolute; top: 50%; right: calc(100% + 4px); transform: translateY(-50%); padding: 2px 6px; border-radius: 4px; background: var(--ink); color: var(--bg); font-size: 11.5px; line-height: 16px; font-weight: 500; letter-spacing: normal; white-space: nowrap; pointer-events: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+[id="content"] p { margin: 0 0 12px; text-wrap: pretty; }
+.paragraph > .title, .listingblock > .title, .literalblock > .title, .exampleblock > .title, .imageblock > .title, .tableblock > caption, .olist > .title, .ulist > .title, .dlist > .title, .admonitionblock .content > .title, .sidebarblock > .content > .title, .quoteblock > .title, .verseblock > .title {
+  font-weight: 500; font-size: 14.5px; color: var(--ink); margin: 0 0 6px;
+}
+.imageblock > .title { margin: 8px 0 0; color: var(--muted); font-weight: 500; }
+.paragraph.lead > p { font-size: 18.5px; line-height: 1.55; color: var(--ink); }
+
+/* inline */
+[id="content"] code { font-size: .825em; background: var(--code-bg); color: var(--ink); padding: .08em .32em; border-radius: 4px; }
+[id="content"] pre code { background: none; padding: 0; border-radius: 0; font-size: inherit; color: inherit; }
+mark { background: color-mix(in srgb, var(--review) 26%, transparent); color: inherit; padding: 0 .15em; border-radius: 2px; }
+.line-through { text-decoration: line-through; }
+.underline { text-decoration: underline; }
+sub, sup { font-size: .72em; }
+kbd { display: inline-block; font-size: .78em; line-height: 1.4; padding: .08em .45em; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; background: var(--bg); color: var(--ink); }
+.keyseq { white-space: nowrap; color: var(--muted); }
+b.button { font-weight: 500; font-size: .9em; padding: .1em .55em; border: 1px solid var(--line); border-radius: 5px; background: var(--code-bg); }
+.menuseq { font-weight: 500; }
+.menuseq b.caret { font-weight: 400; color: var(--muted); }
+.menuseq b.caret::after { content: ""; }
+a.bare { word-break: break-all; }
+sup.footnote a, sup.footnoteref a { text-decoration: none; }
+span.image img { vertical-align: -5px; }
+
+/* lists */
+[id="content"] ul, [id="content"] ol { margin: 0 0 12px; padding-left: 1.4em; }
+[id="content"] li { margin: 0 0 5px; }
+[id="content"] li > p { margin: 0 0 5px; }
+[id="content"] li > .ulist, [id="content"] li > .olist { margin-top: 4px; }
+[id="content"] ul ul, [id="content"] ol ol { margin-bottom: 4px; }
+[id="content"] ul { list-style: none; }
+[id="content"] ul > li { position: relative; }
+[id="content"] ul > li::before { content: ""; position: absolute; left: -1.05em; top: .68em; width: 5px; height: 5px; border-radius: 50%; background: var(--mark); }
+[id="content"] ul ul > li::before { background: transparent; border: 1.3px solid var(--mark); width: 6px; height: 6px; }
+[id="content"] ul ul ul > li::before { border-radius: 1px; background: var(--mark); border: 0; width: 5px; height: 5px; }
+[id="content"] ol > li::marker { color: var(--mark); font-family: Recursive, ui-monospace, monospace; font-variation-settings: "MONO" 1; font-weight: 500; font-size: .9em; }
+ul.checklist > li::before { display: none; }
+ul.checklist { padding-left: .2em; }
+ul.checklist > li > p { font-feature-settings: normal; }
+ul.bibliography > li::before { display: none; }
+ul.bibliography { padding-left: 0; }
+
+/* description lists */
+.dlist dl { margin: 0 0 14px; }
+.dlist dt { font-weight: 500; margin-top: 10px; }
+.dlist dd { margin: 2px 0 6px 1.4em; }
+.dlist dd > p { margin: 0 0 6px; }
+.hdlist table { border-collapse: collapse; margin: 0 0 14px; }
+.hdlist td { vertical-align: top; padding: 4px 0; }
+.hdlist td.hdlist1 { font-weight: 500; padding-right: 22px; white-space: nowrap; }
+.hdlist td.hdlist2 > p, .hdlist .ulist ul { margin: 0; }
+.qlist ol { padding-left: 1.4em; }
+.qlist li > p:first-child em { font-style: normal; font-weight: 500; }
+
+/* listings */
+.listingblock, .literalblock { margin: 16px 0 20px; }
+.listingblock > .content { position: relative; }
+/* the language sits in the top-right corner, in top padding reserved for it */
+.listingblock pre:has(> code[data-lang]) { padding-top: 30px; }
+.listingblock code[data-lang]::before { content: attr(data-lang); position: absolute; top: 9px; right: 14px; font: 11.5px/16px Recursive, ui-monospace, monospace; font-variation-settings: "MONO" 1; color: var(--muted); pointer-events: none; }
+.listingblock pre, .literalblock pre {
+  margin: 2px 0; font-size: 13.5px; line-height: 1.6; background: var(--code-bg); color: var(--code-ink);
+  padding: 12px 16px; border-radius: 6px; overflow-x: auto; tab-size: 4;
+}
+/* giallo writes its theme's background and ink on the <pre>; the site's code colors instead */
+.listingblock > .content > pre.highlight { background: var(--code-bg) !important; color: var(--code-ink) !important; }
+table.linenotable { border-collapse: collapse; }
+table.linenotable td { padding: 0; vertical-align: top; }
+td.linenos { user-select: none; padding-right: 14px !important; }
+td.linenos pre { margin: 0; padding: 0; background: none; color: var(--faint); text-align: right; }
+td.code pre { margin: 0; padding: 0; background: none; }
+/* acdc writes the theme's band into each highlight= line's style attribute; amber instead, in both schemes */
+[id="content"] .hll { background-color: color-mix(in srgb, var(--review) 14%, transparent) !important; }
+.literalblock pre { white-space: pre-wrap; }
+
+/* callouts: acdc writes them as (1), so keep that form */
+.conum { color: var(--mark); font-weight: 700; font-style: normal; font-size: .92em; }
+.colist ol { list-style: none; padding-left: 0; counter-reset: co; margin-top: -8px; }
+.colist li { counter-increment: co; position: relative; padding-left: 2.2em; font-size: 15px; }
+.colist li::before { content: "(" counter(co) ")"; position: absolute; left: 0; top: 0; color: var(--mark); font-weight: 700; font-size: .92em; font-family: Recursive, ui-monospace, monospace; font-variation-settings: "MONO" 1; }
+[id="content"] .colist ol > li::marker { content: none; }
+
+/* terminal previews: acdc writes their span colors in light-dark(); the frame follows the palette */
+.terminal-view { margin: 0; max-width: 100%; overflow: auto; border-radius: 8px; border: 1px solid var(--line); background: var(--term-bg); color: var(--term-ink); }
+.terminal-view::before { content: "console"; display: block; padding: 6px 14px; font: 12px/1.4 Recursive, ui-monospace, monospace; font-variation-settings: "MONO" 1; color: var(--faint); border-bottom: 1px solid var(--line); }
+.terminal-view__screen { margin: 0; padding: 12px 16px; font: 13.5px/1.6 Recursive, ui-monospace, monospace; font-variation-settings: "MONO" 1; white-space: pre; tab-size: 4; }
+.terminal-view__viewport { overflow: auto; max-width: 100%; padding: 0 16px 12px; }
+
+/* admonitions: AsciiDoc's NOTE: label hangs in the margin */
+.admonitionblock { margin: 6px 0 20px; position: relative; --adm: var(--note); }
+.admonitionblock.tip { --adm: var(--tip); }
+.admonitionblock.important { --adm: var(--important); }
+.admonitionblock.warning { --adm: var(--warning); }
+.admonitionblock.caution { --adm: var(--caution); }
+.admonitionblock > table, .admonitionblock > table > tbody, .admonitionblock > table > tbody > tr, .admonitionblock > table > tr, .admonitionblock td { display: block; }
+.admonitionblock > table { border-collapse: collapse; width: 100%; }
+.admonitionblock td.icon { position: absolute; right: calc(100% + 12px); top: 11px; }
+.admonitionblock td.icon .title { font-family: Recursive, ui-monospace, monospace; font-variation-settings: "MONO" 1; font-weight: 500; font-size: 12.5px; color: var(--adm); text-transform: uppercase; line-height: 1.6; }
+.admonitionblock td.content { padding: 10px 16px; border-left: 3px solid var(--adm); background: color-mix(in srgb, var(--adm) 7%, transparent); border-radius: 0 6px 6px 0; }
+.admonitionblock td.content > :last-child, .admonitionblock td.content > .paragraph:last-child > p, .admonitionblock td.content > .ulist:last-child > ul { margin-bottom: 0; }
+.admonitionblock td.content > .title { margin-bottom: 4px; }
+
+/* example, sidebar, open, quote, verse */
+.exampleblock { margin: 6px 0 20px; }
+.exampleblock > .title { color: var(--muted); font-weight: 500; }
+.exampleblock > .content { border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px 4px; }
+[id="content"] details { margin: 6px 0 20px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 18px; }
+
+[id="content"] details > summary { cursor: pointer; font-weight: 500; font-size: 14.5px; color: var(--ink); }
+[id="content"] details > summary::marker { color: var(--mark); }
+
+[id="content"] details[open] > summary { margin-bottom: 10px; }
+.sidebarblock { margin: 6px 0 20px; }
+.sidebarblock > .content { background: var(--code-bg); border-radius: 8px; padding: 16px 18px 4px; }
+.quoteblock, .verseblock { margin: 6px 0 22px; padding-left: 20px; border-left: 3px solid var(--mark); }
+.quoteblock blockquote { margin: 0; font-size: 17.5px; line-height: 1.55; }
+.quoteblock blockquote p { margin-bottom: 8px; }
+.verseblock pre.content { font-family: inherit; font-variation-settings: "MONO" 0; white-space: pre-wrap; font-size: 16.5px; margin: 0 0 8px; }
+.attribution { font-size: 14px; color: var(--muted); }
+.attribution cite { font-style: italic; }
+.openblock { margin: 0 0 14px; }
+
+/* tables */
+table.tableblock { border-collapse: collapse; margin: 6px 0 22px; font-size: 14.5px; line-height: 1.5; }
+table.tableblock.stretch { width: 100%; }
+table.tableblock > caption { caption-side: top; text-align: left; }
+table.tableblock th, table.tableblock td { padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.tableblock th + th, table.tableblock td + td { padding-left: 12px; }
+table.tableblock thead th { font-weight: 500; border-bottom: 1.5px solid var(--ink); text-align: left; }
+table.tableblock tfoot td { font-weight: 500; color: var(--muted); border-bottom: 0; }
+table.tableblock p.tableblock { margin: 0; }
+table.tableblock td > div.content > :last-child, table.tableblock td .ulist ul { margin-bottom: 0; }
+.halign-center { text-align: center !important; }
+.halign-right { text-align: right !important; }
+
+/* images, math, breaks */
+.imageblock { margin: 8px 0 22px; }
+.imageblock img { max-width: 100%; height: auto; }
+.stemblock { margin: 8px 0 22px; overflow-x: auto; }
+[id="content"] hr { border: 0; border-top: 1px solid var(--line); margin: 32px 0; }
+
+/* footnotes */
+#footnotes { margin-top: 40px; font-size: 13.5px; color: var(--muted); }
+#footnotes hr { display: none; }
+#footnotes .footnote { margin-bottom: 4px; }
+
+
+/* ---------- index rows ---------- */
+/* Each row is a list item holding one paragraph: the hanging number, the linked title, then the
+   author and merge request with the review window (in review), or the month it was accepted. The
+   paragraph is a grid: the title on top, the author line under it, the window or the date in a
+   column on the right. The author's name is bare text, so it's an anonymous grid item, which
+   lands in the first free cell: under the title. */
+[id="content"] .ulist.records > ul { margin: 0 0 8px; padding: 0; }
+[id="content"] .ulist.records > ul > li { position: relative; margin: 0; padding: 14px 0; border-top: 1px solid var(--line); }
+[id="content"] .ulist.records > ul > li:last-child { border-bottom: 1px solid var(--line); }
+[id="content"] .ulist.records > ul > li::before { content: none; }
+.records li > p { display: grid; grid-template-columns: auto minmax(0, 1fr) 258px; row-gap: 3px; margin: 0; font-size: 14.5px; color: var(--muted); }
+.records li > p > a:first-of-type { grid-column: 1 / 3; grid-row: 1; font-size: 17.5px; line-height: 1.45; font-weight: 500; color: var(--ink); text-decoration: none; }
+.records li > p > a:first-of-type:hover { text-decoration: underline; }
+.records li > p > a:nth-of-type(2) { grid-column: 2; grid-row: 2; justify-self: start; margin-left: .25em; }
+.records li > p > :is(.review-window, .accepted-on) { grid-column: 3; grid-row: 1; padding-left: 28px; }
+.records li > p > .review-window { grid-row: 1 / span 2; }
+.sdrnum { position: absolute; right: calc(100% + 14px); top: 15px; color: var(--mark); font-size: 16px; font-weight: 500; font-family: Recursive, ui-monospace, monospace; font-variation-settings: "MONO" 1, "CASL" 0; }
+.records .review-window .track { height: 6px; margin-top: 9px; }
+.records .review-window .now { top: -5px; height: 16px; width: 2px; }
+.records .review-window .when { display: flex; justify-content: space-between; gap: 12px; margin-top: 7px; font-size: 14px; }
+.records .review-window .when b { color: var(--review-ink); font-weight: 500; }
+.records .review-window.unset { font-size: 14px; }
+.records .review-window.unset::before { height: 6px; margin: 9px 0 7px; }
+.records .accepted-on { padding-top: 2px; }
+
+/* ---------- small screens ---------- */
+/* One column. "On this page" becomes a bar under the nav, then the title, the entries and the rest. */
+@media (max-width: 960px) {
+  body { grid-template-columns: [full-start] 20px [main-start text-start toc-start] minmax(0, 1fr) [main-end text-end toc-end] 20px [full-end]; grid-template-rows: none; }
+  .site-banner, .site-nav, #header > h1, dl.entries, #toc, .also-here { grid-row: auto; }
+  .site-banner { order: -5; }
+  .site-nav { order: -4; }
+  #toc { order: -3; }
+  #header > h1 { order: -2; margin-top: 28px; }
+  dl.entries { order: -1; }
+  dl.entries { margin-bottom: 36px; }
+  #preamble > .sectionbody > .hdlist:first-child > table { width: 100%; margin-left: 0; }
+  .records li > p { grid-template-columns: auto minmax(0, 1fr); }
+  .sdrnum { position: static; grid-column: 1 / -1; grid-row: 1; font-size: 14px; margin-bottom: 2px; }
+  .records li > p > a:first-of-type { grid-row: 2; }
+  .records li > p > a:nth-of-type(2) { grid-row: 3; }
+  .records li > p > :is(.review-window, .accepted-on) { grid-column: 1 / -1; padding-left: 0; margin-top: 5px; }
+  .records li > p > :is(.review-window, .accepted-on), .records li > p > .review-window { grid-row: auto; }
+  /* no gutter: the deep link sits in the page padding, just before the heading text. Its "Copied"
+     tag goes above the heading's first word, in the heading's top margin, so it hides nothing;
+     copying doesn't scroll, so that margin is still on screen. */
+  [id="content"] a.anchor { right: 100%; width: 20px; }
+  [id="content"] a.anchor::before { margin: 5px 3px; width: 14px; height: 14px; }
+  [id="content"] a.anchor:focus-visible { outline-offset: -2px; }
+  [id="content"] a.anchor.copied::after { top: auto; right: auto; bottom: calc(100% + 6px); left: 100%; transform: none; }
+  .admonitionblock td.icon { position: static; padding: 8px 16px 0; border-left: 3px solid var(--adm); background: color-mix(in srgb, var(--adm) 7%, transparent); border-radius: 0 6px 0 0; }
+  .admonitionblock td.content { border-radius: 0 0 6px 0; padding-top: 2px; }
+  #toc { grid-column: full; position: static; max-height: none; overflow: visible; padding: 0 20px; border-bottom: 1px solid var(--line); font-size: 13.5px; line-height: 20px; }
+  /* without spec.js the title stays text, with the button's room */
+  #toctitle { margin: 0; padding: 12px 0; }
+  #toctitle:has(> .toc-toggle) { padding: 0; }
+  .toc-toggle { display: flex; justify-content: space-between; padding: 12px 0; cursor: pointer; }
+  .toc-toggle::after { content: "\2212"; color: var(--mark); font-weight: 500; }
+  #toc.closed .toc-toggle::after { content: "+"; }
+  #toc > ul { margin-bottom: 14px; }
+  #toc a { padding-top: 6px; padding-bottom: 6px; }
+  /* the index's "Also here" links: after the lists */
+  .also-here { order: 1; }
+  .also-here { position: static; max-height: none; overflow: visible; margin-top: 48px; font-size: 14.5px; line-height: 1.5; }
+}
+@media (max-width: 600px) {
+  :root { --body-size: 15.5px; }
+  .site-banner { padding: 8px 20px; }
+  .site-nav { padding: 12px 20px; gap: 4px 14px; font-size: 14px; }
+  #header > h1 { font-size: 28px; line-height: 34px; }
+  dl.entries { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  dl.entries dt { font-size: 12.5px; }
+  /* space above every entry but the first one shown */
+  dl.entries > div:not(:has(> dd:empty)) ~ div > dt { margin-top: 8px; }
+  #preamble > .sectionbody > .hdlist:first-child :is(table, tbody, tr, td) { display: block; }
+  #preamble > .sectionbody > .hdlist:first-child td { padding: 0; }
+  #preamble > .sectionbody > .hdlist:first-child td.hdlist1 { width: auto; padding: 8px 0 0; font-size: 12.5px; }
+  [id="content"] h1.sect0 { font-size: 25px; line-height: 31px; margin-top: 64px; }
+  [id="content"] h2 { font-size: 21px; line-height: 28px; margin-top: 48px; }
+  [id="content"] h3 { font-size: 17px; line-height: 23px; margin-top: 32px; }
+  .listingblock pre, .literalblock pre { font-size: 12.5px; padding: 10px 12px; border-radius: 5px; }
+  .listingblock pre:has(> code[data-lang]) { padding-top: 28px; }
+  .listingblock code[data-lang]::before { top: 8px; right: 12px; }
+  .listingblock, .literalblock, .terminal-block { margin-left: -4px; margin-right: -4px; }
+  table.tableblock { display: block; overflow-x: auto; max-width: 100%; width: auto !important; }
+  .hdlist table, .hdlist tbody, .hdlist tr, .hdlist td { display: block; }
+  .hdlist td.hdlist1 { padding-bottom: 0; }
+  .hdlist td.hdlist2 { padding-top: 0; padding-left: 1.2em; }
+  .quoteblock blockquote { font-size: 16.5px; }
+  .terminal-view__screen { font-size: 12.5px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #toc a { transition: color .12s; }
+  [id="content"] a.anchor { transition: opacity .12s, color .12s; }
+  [id="content"] a.anchor.copied::after { animation: copied .12s ease-out; }
+}
+@keyframes copied { from { opacity: 0; } }
