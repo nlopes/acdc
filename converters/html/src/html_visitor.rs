@@ -432,7 +432,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         }
         let crate::HighlightSettings {
             themes, contrast, ..
-        } = crate::resolve_highlight_settings(attributes, Some(&mut self.diagnostics));
+        } = self.converter.highlight_settings(&mut self.diagnostics);
         if attributes.contains("linkcss") {
             let stylesdir = attributes
                 .get("stylesdir")
@@ -445,8 +445,8 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
                 crate::HIGHLIGHT_STYLESHEET
             )?;
         } else if let Ok(css) = crate::syntax::highlight_css(
-            acdc_converters_core::code::highlighting::theme_refs(&themes),
-            contrast,
+            acdc_converters_core::code::highlighting::theme_refs(themes),
+            *contrast,
         ) {
             writeln!(self.writer, "<style>\n{css}</style>")?;
         }

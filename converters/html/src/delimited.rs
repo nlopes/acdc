@@ -1152,6 +1152,8 @@ mod tests {
             index_entries: Rc::new(std::cell::RefCell::new(Vec::new())),
             generate_index: false,
             variant: crate::HtmlVariant::Standard,
+            #[cfg(feature = "highlighting")]
+            highlight_settings: std::cell::OnceCell::new(),
         }
     }
 

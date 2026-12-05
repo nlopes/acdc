@@ -102,6 +102,8 @@ pub(crate) enum HighlightMode {
 pub(crate) struct HighlightOptions<'a> {
     pub(crate) language: &'a str,
     pub(crate) themes: ThemeVariant<&'a str>,
+    /// The compiled `themes`, from [`compiled_themes`].
+    pub(crate) compiled: Option<CompiledThemes>,
     pub(crate) mode: HighlightMode,
     pub(crate) contrast: Contrast,
     pub(crate) font_icons: bool,
@@ -152,14 +154,14 @@ fn marker_colors(theme: &CompiledTheme) -> (&'static str, &'static str) {
 /// they contrast with the block rather than the page.
 #[cfg(feature = "highlighting")]
 fn marker_style(
-    themes: ThemeVariant<&str>,
+    compiled: Option<CompiledThemes>,
     mode: HighlightMode,
     contrast: Contrast,
 ) -> Option<String> {
     if mode == HighlightMode::Class || contrast == Contrast::Page {
         return None;
     }
-    let ((light_text, light_circle), (dark_text, dark_circle)) = match compiled_themes(themes)? {
+    let ((light_text, light_circle), (dark_text, dark_circle)) = match compiled? {
         ThemeVariant::Dual { light, dark } => (marker_colors(light), marker_colors(dark)),
         ThemeVariant::Single(theme) => (marker_colors(theme), marker_colors(theme)),
     };
@@ -185,10 +187,17 @@ fn registry_error(error: &giallo::Error) -> Error {
     Error::Io(IoError::other(error.to_string()))
 }
 
+/// A compiled theme, or a light and dark pair, from the shared registry.
+#[cfg(feature = "highlighting")]
+pub(crate) type CompiledThemes = ThemeVariant<&'static CompiledTheme>;
+
 /// The compiled themes behind resolved theme names, or `None` when giallo
 /// can't load them.
+///
+/// giallo has no theme lookup, so this highlights an empty string. Look the
+/// themes up once per document, not per block.
 #[cfg(feature = "highlighting")]
-fn compiled_themes(themes: ThemeVariant<&str>) -> Option<ThemeVariant<&'static CompiledTheme>> {
+pub(crate) fn compiled_themes(themes: ThemeVariant<&str>) -> Option<CompiledThemes> {
     let options = giallo::HighlightOptions::new("plain", themes);
     highlighting::registry()
         .ok()
@@ -204,11 +213,10 @@ fn compiled_themes(themes: ThemeVariant<&str>) -> Option<ThemeVariant<&'static C
 #[cfg(feature = "highlighting")]
 pub(crate) fn write_pre_open<W: Write + ?Sized>(
     writer: &mut W,
-    themes: ThemeVariant<&str>,
+    compiled: Option<CompiledThemes>,
     mode: HighlightMode,
     nowrap_class: &str,
 ) -> Result<(), Error> {
-    let compiled = compiled_themes(themes);
     // Class-mode blocks always carry `syntax-code`, so pages can style them
     // the same way for one theme or a pair.
     let theme_class = match (mode, compiled) {
@@ -267,6 +275,7 @@ pub(crate) fn highlight_code<W: Write + ?Sized>(
     let HighlightOptions {
         language,
         themes,
+        compiled,
         mode,
         contrast,
         font_icons,
@@ -305,7 +314,7 @@ pub(crate) fn highlight_code<W: Write + ?Sized>(
     )?;
 
     let highlighted = String::from_utf8_lossy(&highlighted);
-    let marker_style = marker_style(themes, mode, contrast);
+    let marker_style = marker_style(compiled, mode, contrast);
     let callouts = callouts
         .into_iter()
         .map(|(offset, number)| HighlightedLink {
@@ -324,7 +333,7 @@ pub(crate) fn highlight_code<W: Write + ?Sized>(
         return Ok(());
     }
     let highlighted = close_spans_at_line_boundaries(&linked);
-    let decorated = decorate_source_lines(&highlighted, &code, &options, themes, mode, contrast);
+    let decorated = decorate_source_lines(&highlighted, &code, &options, compiled, mode, contrast);
     writer.write_all(decorated.as_bytes())?;
     Ok(())
 }
@@ -391,7 +400,7 @@ fn decorate_source_lines(
     html: &str,
     source: &str,
     options: &SourceLineOptions,
-    themes: ThemeVariant<&str>,
+    compiled: Option<CompiledThemes>,
     mode: HighlightMode,
     contrast: Contrast,
 ) -> String {
@@ -399,7 +408,7 @@ fn decorate_source_lines(
         return html.to_owned();
     }
 
-    let line_attributes = highlighted_line_attributes(themes, mode, contrast);
+    let line_attributes = highlighted_line_attributes(compiled, mode, contrast);
     let mut decorated = String::with_capacity(html.len() + options.highlighted_lines.len() * 96);
     for (index, line) in html.split_inclusive('\n').enumerate() {
         if options
@@ -436,11 +445,11 @@ fn decorate_source_lines(
 /// for a pair.
 #[cfg(feature = "highlighting")]
 fn highlighted_line_attributes(
-    themes: ThemeVariant<&str>,
+    compiled: Option<CompiledThemes>,
     mode: HighlightMode,
     contrast: Contrast,
 ) -> String {
-    match (compiled_themes(themes), mode) {
+    match (compiled, mode) {
         (Some(ThemeVariant::Dual { .. }), HighlightMode::Class) => format!(
             "class=\"hll {LIGHT_CLASS_PREFIX}hl {DARK_CLASS_PREFIX}hl\" style=\"display:block\""
         ),
@@ -1036,6 +1045,7 @@ mod tests {
             HighlightOptions {
                 language: "plain",
                 themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
+                compiled: compiled_themes(ThemeVariant::Single(DEFAULT_THEME_LIGHT)),
                 mode,
                 contrast: Contrast::Page,
                 font_icons: true,
@@ -1083,6 +1093,7 @@ mod tests {
                 HighlightOptions {
                     language: "rust",
                     themes: ThemeVariant::Single("missing-theme"),
+                    compiled: compiled_themes(ThemeVariant::Single("missing-theme")),
                     mode,
                     contrast: Contrast::Page,
                     font_icons: true,
@@ -1223,6 +1234,7 @@ mod tests {
             HighlightOptions {
                 language: "rust",
                 themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
+                compiled: compiled_themes(ThemeVariant::Single(DEFAULT_THEME_LIGHT)),
                 mode: HighlightMode::Inline,
                 contrast: Contrast::Page,
                 font_icons: true,
@@ -1263,6 +1275,7 @@ mod tests {
             HighlightOptions {
                 language: "rust",
                 themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
+                compiled: compiled_themes(ThemeVariant::Single(DEFAULT_THEME_LIGHT)),
                 mode: HighlightMode::Inline,
                 contrast: Contrast::Page,
                 font_icons: true,
@@ -1295,6 +1308,7 @@ mod tests {
             HighlightOptions {
                 language: "unknown_lang_xyz",
                 themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
+                compiled: compiled_themes(ThemeVariant::Single(DEFAULT_THEME_LIGHT)),
                 mode: HighlightMode::Inline,
                 contrast: Contrast::Page,
                 font_icons: true,
@@ -1329,6 +1343,7 @@ mod tests {
             HighlightOptions {
                 language: "rust",
                 themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
+                compiled: compiled_themes(ThemeVariant::Single(DEFAULT_THEME_LIGHT)),
                 mode: HighlightMode::Class,
                 contrast: Contrast::Page,
                 font_icons: true,
@@ -1368,6 +1383,7 @@ mod tests {
             HighlightOptions {
                 language: "rust",
                 themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
+                compiled: compiled_themes(ThemeVariant::Single(DEFAULT_THEME_LIGHT)),
                 mode: HighlightMode::Class,
                 contrast: Contrast::Page,
                 font_icons: true,
@@ -1424,6 +1440,7 @@ mod tests {
             HighlightOptions {
                 language,
                 themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
+                compiled: compiled_themes(ThemeVariant::Single(DEFAULT_THEME_LIGHT)),
                 mode,
                 contrast: Contrast::Page,
                 font_icons: true,
@@ -1560,6 +1577,7 @@ mod tests {
             HighlightOptions {
                 language: "console",
                 themes: ThemeVariant::Single(DEFAULT_THEME_LIGHT),
+                compiled: compiled_themes(ThemeVariant::Single(DEFAULT_THEME_LIGHT)),
                 mode,
                 contrast: Contrast::Page,
                 font_icons: true,
@@ -1606,7 +1624,7 @@ mod tests {
             &close_spans_at_line_boundaries(&highlight_block(source, "console", mode)?),
             source,
             &options,
-            ThemeVariant::Single(DEFAULT_THEME_LIGHT),
+            compiled_themes(ThemeVariant::Single(DEFAULT_THEME_LIGHT)),
             mode,
             Contrast::Page,
         );
@@ -1640,7 +1658,7 @@ mod tests {
             "<span>one</span>\n<span>two</span>\n<span>three</span>",
             "one\ntwo\nthree",
             &options,
-            ThemeVariant::Single(DEFAULT_THEME_LIGHT),
+            compiled_themes(ThemeVariant::Single(DEFAULT_THEME_LIGHT)),
             HighlightMode::Inline,
             Contrast::Page,
         );
