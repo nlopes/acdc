@@ -4,6 +4,8 @@ on:
   push:
     branches: ["main"]
   workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * *"
 
 permissions:
   contents: read
@@ -20,11 +22,21 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Install toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+
+      # Only the spec site needs zig. If this fails, the spec build fails and the live copy is kept.
+      - name: Install zig
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
 
       - name: Setup Cache
         uses: Swatinem/rust-cache@v2
@@ -44,6 +56,31 @@ jobs:
           cp -r acdc-editor-wasm/www/* public/
           # Remove .gitignore from pkg if it exists to ensure everything is uploaded
           rm -f public/.gitignore
+
+      - name: Build the spec site generator
+        id: spec-build
+        continue-on-error: true
+        timeout-minutes: 30
+        run: cargo build -p acdc-spec-site -p acdc-cli --no-default-features --features acdc-cli/html,acdc-cli/highlighting,acdc-cli/html-terminal
+
+      # Pages render one at a time, each within build.sh's PAGE_TIMEOUT of 120 seconds, so about
+      # seven hanging pages use up these 15 minutes. The next step then keeps the live copy.
+      - name: Build spec pages
+        id: spec
+        if: steps.spec-build.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: ACDC=target/debug/acdc SPEC_SITE=target/debug/acdc-spec-site acdc-spec-site/build.sh public/spec
+
+      - name: Keep the live spec pages
+        if: steps.spec.outcome != 'success'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          echo "::warning::Spec pages were not rebuilt; keeping the live copy"
+          rm -rf public/spec
+          wget --mirror --no-parent --no-host-directories --timeout=30 --tries=3 --directory-prefix=public https://acdc.nlopes.dev/spec/ \
+            || echo "::warning::No live spec pages to keep"
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
