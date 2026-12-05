@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Applications can register the PDF backend by name and know its default
+  output file before converting a batch.
 - Extension-generated caption and title links keep their formatting and follow
   final captions and renamed targets.
 

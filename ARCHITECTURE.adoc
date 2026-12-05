@@ -372,6 +372,12 @@ To add a new converter:
 . Implement the `Converter` trait
 . Walk the AST with the `DocumentVisitor`, `BlockVisitor`, and `InlineVisitor` traits from `acdc-converters-core` to generate your output format
 
+To expose a statically linked converter by name, publish a `ConverterSpec` with
+its canonical name, aliases, and supported variants. The application registers
+the spec and its runner in a `ConverterRegistry`. It resolves the selection
+before reading input so only the selected runner constructs a converter.
+See the link:converters/core/src/registry.rs[registration example].
+
 === Adding new grammar rules
 
 To extend the parser with new AsciiDoc constructs:

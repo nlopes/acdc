@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   highlighted-line fallback for themes without one.
 - Printed pages keep light code and terminal previews, whatever the reader
   prefers.
+- Applications can register this converter by its backend names and variants.
 - Extensions can add block renderers and docinfo fragments for both variants.
   Block renderers can decorate or replace any block they declare, including
   sections and compound blocks such as admonitions and sidebars, and see body
