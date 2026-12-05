@@ -147,7 +147,7 @@ dependencies = [
  "mockito",
  "percent-encoding",
  "pretty_assertions",
- "resvg",
+ "resvg 0.50.0",
  "serde",
  "serde_json",
  "tempfile",
@@ -2820,7 +2820,7 @@ dependencies = [
  "flate2",
  "fontdb 0.23.0",
  "krilla",
- "resvg",
+ "resvg 0.47.0",
  "skrifa 0.42.1",
  "smallvec",
  "tiny-skia",
@@ -4126,6 +4126,24 @@ dependencies = [
  "svgtypes",
  "tiny-skia",
  "usvg 0.47.0",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "resvg"
+version = "0.50.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77bb4b284cf8a5c8ae721594af53387fb755d2196fddb32b2acfb4fa9251fa0c"
+dependencies = [
+ "bytemuck",
+ "gif",
+ "image-webp",
+ "log",
+ "pico-args",
+ "rgb",
+ "svgtypes",
+ "tiny-skia",
+ "usvg 0.50.0",
  "zune-jpeg",
 ]
 
