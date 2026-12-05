@@ -320,6 +320,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "acdc-spec-site"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "addr2line"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

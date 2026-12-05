@@ -1,0 +1,87 @@
+[
+  {
+    "iid": 65,
+    "title": "add sdr 012: allow empty lines in doc header",
+    "description": "#### Summary\n\nAdds a new SDR: SDR-12. Empty lines between header lines (attribute entries, comments, title, author/revision lines) are ignored, above and below the title. The first other line starts the body.\n\nToday Asciidoctor ignores these empty lines only above the title. Below it, attribute entries grouped with empty lines silently become body entries, so `doctype`, `toc`, etc. do nothing.\n\nDiscussion: [#asciidoc-lang > &#91;Review&#93; SDR-12: Allow Empty Lines in the Document Header](https://asciidoc.zulipchat.com/#narrow/channel/335219-asciidoc-lang/topic/.5BReview.5D.20SDR-12.3A.20Allow.20Empty.20Lines.20in.20the.20Document.20Header/with/643402958)\n\n#### Compatibility\n\n- Above the title or without a title: no change. Block metadata for the title (`[#id.role]`) still applies to the document only when the title follows it.\n- Below the title: entries after an empty line, before any content, move into the header. Only header-only attributes and header metadata change.\n- An attribute entry between the title and an author-like line makes that line a paragraph (as documented), not the author line (as in Asciidoctor).\n\n\n#### Open questions\n\n1. Keep the documented author-line placement, or adopt Asciidoctor's leniency?\n2. Can comment lines sit between the title and the author line?",
+    "draft": false,
+    "labels": [
+      "requires SDR"
+    ],
+    "merge_after": null,
+    "blocking_discussions_resolved": true,
+    "web_url": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/merge_requests/65",
+    "sha": "9d7033301deb0bf063784bdc7616d6de2fc2c697",
+    "author": {
+      "name": "Norberto Lopes"
+    }
+  },
+  {
+    "iid": 61,
+    "title": "add SDR-10: Define the Preprocessor as an Independent Stage with def and undef (#26)",
+    "description": "Review window opened: 2026-11-24\n\nRelates to #26\n\n#### Summary\n\nThis MR adds SDR-10, which defines the preprocessor as an independent stage that doesn't depend on the AsciiDoc syntax.\n\nToday, a directive is evaluated when the parser consumes its line, against the attributes defined by attribute entries. An attribute entry is therefore both content and preprocessor state, and the preprocessor needs to know where blocks start and end. Following the [discussion on Zulip](https://asciidoc.zulipchat.com/#narrow/channel/335219-asciidoc-lang/topic/Preprocessor.20as.20an.20independent.20stage), this SDR separates the two languages. The preprocessor gets its own `def` and `undef` directives, and attribute entries are left to the document language.\n\n#### Changes\n\n- `spec/sdrs/sdr-010-preprocessor-with-def-and-undef.adoc`, a new SDR\n  - the preprocessor produces an output line stream and a provenance mapping, and the parser consumes that output as ordinary input\n  - its attribute state is seeded by the processor interface (API or CLI) and updated by `def::name[value]` and `undef::name[]` in stream order\n  - attribute entries and the document header are not visible to the preprocessor, and a `def` is not visible to the content\n  - directives are recognized at the start of any line, including in comment blocks\n  - `leveloffset` on include is carried by the provenance instead of injected attribute entries\n  - a PEG grammar for the directive lines, examples, TCK candidates, alignment with the specification goals, backwards compatibility measured on the [asciidoc-census](https://github.com/ggrossetie/asciidoc-census) corpus, rejected alternatives, and future work\n- `CHANGELOG.adoc` adds SDR-10 under *Unreleased*\n\n#### Compatibility\n\nThe main incompatibility is that directives no longer see attribute entries. In the census, 35% of the directives that consult an attribute depend on one (14,468 of 41,654, in 55 of 92 repositories). The migration is mechanical, and 1.0 keeps the current behavior through a compatibility profile, defined in a separate SDR. That profile is deprecated, reports each directive that depends on an attribute entry, and will be removed in a later version. The previous version of this SDR, which described the stream-clocked transducer, is kept on the `issue-26-preprocessor-compat-profile` branch as the basis for that profile.\n\n#### Out of scope\n\nThe following ideas are compatible with this SDR and are left to later SDRs.\n\n- A shorthand that defines an attribute for the preprocessor and leaves an attribute entry behind (e.g., `def::[:name: value]`)\n- A directive that skips lines in the preprocessor\n- Structural constructs for writers (`subdoc`, a block macro that fills a verbatim block from a file, conditions on blocks, inline conditions)",
+    "draft": false,
+    "labels": [
+      "requires SDR"
+    ],
+    "merge_after": "2026-12-08T12:56:00.000Z",
+    "blocking_discussions_resolved": true,
+    "web_url": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/merge_requests/61",
+    "sha": "3fc1f773378b9965cadaee96d88c64af29161bc4",
+    "author": {
+      "name": "Guillaume Grossetie"
+    }
+  },
+  {
+    "iid": 60,
+    "title": "add SDR-9: Define the Semantics of ifeval Expressions (#71)",
+    "description": "Review window opened: 2026-11-24\n\nRelates to #71\n\n#### Summary\n\nThis MR adds SDR-9, which defines the semantics of `ifeval` expressions independently of any host language, and updates the `ifeval` page accordingly.\n\nToday, the documentation states that \"the operators follow the same rules as operators in Ruby\", so Asciidoctor's coercions are the de facto semantics, and Asciidoctor.js already diverges from them (13 of 25 probed expressions).\n\n#### Changes\n\n- `spec/sdrs/sdr-009-ifeval-expression-semantics.adoc`: new SDR\n  - the expression is a single comparison (`lhs op rhs`), parsed with a quote-aware grammar **before** attribute references are resolved\n  - a quoted value is always a string; `\"…\"` and `'…'` are equivalent\n  - an unquoted value is a number if it matches `-?[0-9]+(\\.[0-9]+)?`, otherwise a string kept as is (no coercion to `0`)\n  - two numbers are compared numerically; everything else is compared as strings, by code point, so a comparison never fails\n  - a missing attribute resolves to an empty value\n  - a malformed expression reports a warning and evaluates to false; conversion continues\n  - worked examples (intended for the TCK), backwards compatibility, and rejected alternatives (host language semantics, mandatory quotes, type errors, version ordering, logical operators and arithmetic)\n- `docs/modules/directives/pages/ifeval.adoc`: describes these rules for writers and removes the reference to Ruby operators\n- `CHANGELOG.adoc`: adds SDR-9 under *Unreleased*\n\n#### Compatibility\n\nThe idioms found in the [asciidoc-census](https://github.com/ggrossetie/asciidoc-census) corpus (`\"{attr}\" == \"value\"`, `'{attr}' == 'value'`, `\"{attr}\" == \"\"`, `{attr} == true`, `{attr} < 20`) keep the same result. The behaviors that change are those relying on Ruby coercions; they are listed in the SDR.\n\n#### Follow-up\n\n- TCK test cases derived from the worked examples (asciidoc-tck)",
+    "draft": false,
+    "labels": [
+      "requires SDR"
+    ],
+    "merge_after": "2026-12-08T12:51:00.000Z",
+    "blocking_discussions_resolved": true,
+    "web_url": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/merge_requests/60",
+    "sha": "bba6cf9a935935694a4fed85e4d78a435e1ac56b",
+    "author": {
+      "name": "Guillaume Grossetie"
+    }
+  },
+  {
+    "iid": 44,
+    "title": "Add SDR-11: Remove inline attribute entries from the AsciiDoc language",
+    "description": "Review window opened: 2026-11-24\n\nCloses #57\n\nThis MR adds SDR-11, which removes inline attribute entries (`{set:name:value}`, `{set:name}`, `{set:name!}`) from the AsciiDoc language.\nIt goes through the [time-boxed consensus](https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/blob/main/process/sdr-process.adoc) process. The review window closes on **2026-12-08** (the *Merge after* date), unless an extension is requested.\n\n#### Summary\n\n- Inline attribute entries are no longer part of the language. Document attributes are set or unset with attribute entry lines only.\n- `{set:...}` doesn't match the attribute reference rule (an attribute name can't contain a colon), so it's uninterpreted text. No dedicated grammar rule is needed.\n- A processor may log a warning to help authors migrate, but it doesn't change the parsed document.\n- The counter syntax (`{counter:name}`, `{counter2:name}`) is out of scope and will be addressed separately.\n\n#### Why\n\n- The language documentation already discourages the feature and announces its likely removal. The goal of the specification is to not propagate deprecations.\n- An inline attribute entry is a side effect hidden inside an expression, so its result depends on the processing order rather than on the document structure. In Asciidoctor 2.0.x, a `cellbgcolor` set in a cell leaks into the following cells (including those of later tables), and a value set in a section title isn't visible to the paragraph that follows it.\n- Keeping the inline preprocessor (SDR-5) free of side effects lets implementations process the inline content of blocks independently, lazily, or in parallel.\n\n#### Impact\n\nMeasured on the [asciidoc-census](https://github.com/ggrossetie/asciidoc-census) corpus (154 public repositories, 63,638 AsciiDoc files), only 6 repositories use the feature, and all but one use it to set `cellbgcolor` on table cells.\nCell roles, which would be the recommended way to style a cell, are proposed in #73.\n\n#### What to review\n\n- The decision to treat `{set:...}` as uninterpreted text rather than recognizing and discarding it.\n- The impact on your documents or your implementation, especially if you rely on `cellbgcolor`.\n\nIf you object, open a thread on this MR with a reason and, ideally, an alternative. If you need more time, ask for an extension in a comment and say what you need to check.",
+    "draft": false,
+    "labels": [
+      "area/grammar",
+      "area/syntax",
+      "assessment::active",
+      "kind::proposal",
+      "requires SDR"
+    ],
+    "merge_after": "2026-12-08T13:30:00.000Z",
+    "blocking_discussions_resolved": true,
+    "web_url": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/merge_requests/44",
+    "sha": "c7e96d8c79f84b46d3e5139c9ae1df72ce08ae00",
+    "author": {
+      "name": "Guillaume Grossetie"
+    }
+  },
+  {
+    "iid": 11,
+    "title": "Draft: resolves #25 add SDR for reserved backslash escaping",
+    "description": "This MR describes the decision, new syntax rules, and backwards compatibility parameters for replacing contextual backslash escaping with reserved backslash escaping.",
+    "draft": true,
+    "labels": [
+      "requires SDR",
+      "status::hold"
+    ],
+    "merge_after": null,
+    "blocking_discussions_resolved": true,
+    "web_url": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/merge_requests/11",
+    "sha": "12e624375102c052749431ccec2a1d6d234be0bd",
+    "author": {
+      "name": "Sarah White"
+    }
+  }
+]
