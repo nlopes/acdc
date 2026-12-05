@@ -9,7 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Applications can register this converter by its backend names and variants.
 - Extensions can add text postprocessors for the finished manpage.
 - Extension-generated caption and title links keep their formatting and follow
   final captions and renamed targets.

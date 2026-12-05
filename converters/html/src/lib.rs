@@ -8,9 +8,7 @@ use std::{
 
 use acdc_converters_core::{
     BackendProfile, Converter as _, Diagnostics, Options, TraversalContext, WarningSource,
-    registry::{ConverterSpec, Variant},
-    section::contains_index_section,
-    xref::XrefGuard,
+    section::contains_index_section, xref::XrefGuard,
 };
 #[cfg(feature = "highlighting")]
 use acdc_converters_core::{
@@ -31,23 +29,6 @@ use acdc_parser::ast::{InlineKind, InlineRef, RawRef};
 
 #[cfg(feature = "highlighting")]
 use crate::source::{SourceInline, TextContext};
-
-/// Static backend selection offered to applications before parsing.
-pub const REGISTRATION: ConverterSpec<HtmlVariant> =
-    ConverterSpec::new("html", HtmlVariant::Standard).with_variants(&[
-        Variant {
-            name: "standard",
-            aliases: &[],
-            shortcut: None,
-            value: HtmlVariant::Standard,
-        },
-        Variant {
-            name: "semantic",
-            aliases: &[],
-            shortcut: Some("html5s"),
-            value: HtmlVariant::Semantic,
-        },
-    ]);
 
 mod admonition;
 mod audio;

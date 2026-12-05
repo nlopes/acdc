@@ -41,7 +41,7 @@ use std::{
 };
 
 use acdc_converters_core::{
-    BackendProfile, Diagnostics, Doctype, Options, TraversalContext, registry::ConverterSpec,
+    BackendProfile, Diagnostics, Doctype, Options, TraversalContext,
     section::contains_index_section, visitor::DocumentVisitor, xref::XrefGuard,
 };
 
@@ -49,9 +49,6 @@ use acdc_parser::{
     AttributeValue, DocumentAttributes, Options as ParserOptions,
     ast::{DocumentRef, ReferencesRef, TocEntryRef},
 };
-
-/// Static backend selection offered to applications before parsing.
-pub const REGISTRATION: ConverterSpec<()> = ConverterSpec::new("manpage", ());
 
 mod admonition;
 mod delimited;

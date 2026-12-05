@@ -8,16 +8,12 @@ use std::{
 
 use acdc_converters_core::{
     BackendProfile, Converter as _, Diagnostics, InlineTextTransform, Options, TraversalContext,
-    registry::ConverterSpec, section::contains_index_section, visitor::DocumentVisitor,
-    xref::XrefGuard,
+    section::contains_index_section, visitor::DocumentVisitor, xref::XrefGuard,
 };
 use acdc_parser::{
     CaptionKind, DocumentAttributes, Options as ParserOptions,
     ast::{AttributesRef, CaptionRef, ContentRef, DocumentRef, ReferencesRef},
 };
-
-/// Static backend selection offered to applications before parsing.
-pub const REGISTRATION: ConverterSpec<()> = ConverterSpec::new("terminal", ());
 
 pub(crate) use appearance::Appearance;
 
