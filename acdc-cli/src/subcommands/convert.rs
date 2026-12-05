@@ -8,8 +8,17 @@ use std::{
     time::{Duration, Instant},
 };
 
+// `Converter::new` on these backends' converters needs the trait in scope; HTML has its own
+// constructor.
+#[cfg(any(
+    feature = "manpage",
+    feature = "markdown",
+    feature = "pdf",
+    feature = "terminal"
+))]
+use acdc_converters_core::Converter as _;
 use acdc_converters_core::{
-    ConversionResult, Converter as _, Doctype, GeneratorMetadata, Options, OutputDestination,
+    ConversionResult, Doctype, GeneratorMetadata, Options, OutputDestination,
 };
 #[cfg(feature = "html")]
 use acdc_converters_html::HtmlVariant;
