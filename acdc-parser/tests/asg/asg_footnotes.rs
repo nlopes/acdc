@@ -1,29 +1,10 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    Block, CompatibilityMode, Document, Footnote, FootnoteDefinition, InlineMacro, InlineNode,
-    Location, Options, Paragraph, Plain, asg, parse, parse_file, parse_inline,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, parse, parse_file, parse_inline};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
-
-fn document(
-    notes: Vec<FootnoteDefinition<'static>>,
-    occurrences: Vec<Footnote<'static>>,
-) -> Document<'static> {
-    let mut document = Document::default();
-    document.set_footnotes(notes);
-    document.push_block(Block::Paragraph(Paragraph::new(
-        occurrences
-            .into_iter()
-            .map(|note| InlineNode::Macro(InlineMacro::Footnote(note)))
-            .collect(),
-        Location::default(),
-    )));
-    document
-}
 
 #[test]
 fn registered_bodies_have_one_owner_and_occurrences_keep_identity() -> Result<(), Error> {
@@ -80,91 +61,6 @@ fn registered_bodies_have_one_owner_and_occurrences_keep_identity() -> Result<()
         assert!(
             matches!(asg::export_document(parsed.document()),Err(asg::Error::Unsupported{path,..}) if path=="/footnotes/0")
         );
-    }
-    Ok(())
-}
-
-#[test]
-fn empty_and_catalog_only_definitions_keep_number_and_presence() -> Result<(), Error> {
-    let mut definition = FootnoteDefinition::new(Vec::new(), 7, Location::default());
-    definition.replace_id(Some("empty"));
-    let mut note = Footnote::new(Vec::new(), 7, Location::default());
-    note.replace_id(Some("empty"));
-    let document = document(
-        vec![definition.clone()],
-        vec![
-            note,
-            Footnote::reference(Some("empty"), 7, Location::default()),
-            Footnote::reference(Some("empty"), 0, Location::default()),
-        ],
-    );
-    let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-    assert_eq!(
-        value.get("footnotes"),
-        Some(&json!([{"number":7,"id":"empty","inlines":[]}]))
-    );
-    assert_eq!(
-        value.pointer("/blocks/0/inlines/0/form"),
-        Some(&json!("definition"))
-    );
-    assert_eq!(
-        value.pointer("/blocks/0/inlines/1/form"),
-        Some(&json!("reference"))
-    );
-    assert_eq!(value.pointer("/blocks/0/inlines/2/number"), Some(&json!(0)));
-    let mut only = Document::default();
-    only.set_footnotes([definition]);
-    let only = asg::export_document_with_profile((&only).into(), asg::Profile::Acdc)?;
-    assert_eq!(only.get("footnotes"), value.get("footnotes"));
-    Ok(())
-}
-
-#[test]
-fn stale_and_duplicate_registrations_reject_without_repair() -> Result<(), Error> {
-    let definition = FootnoteDefinition::new(Vec::new(), 1, Location::default());
-    let text = vec![InlineNode::PlainText(Plain::new(
-        "Different",
-        Location::default(),
-    ))];
-    for document in [
-        document(
-            Vec::new(),
-            vec![Footnote::new(Vec::new(), 1, Location::default())],
-        ),
-        document(
-            vec![definition.clone()],
-            vec![Footnote::new(text, 1, Location::default())],
-        ),
-        document(vec![definition.clone(), definition], Vec::new()),
-        document(
-            vec![FootnoteDefinition::new(Vec::new(), 0, Location::default())],
-            Vec::new(),
-        ),
-        document(
-            vec![
-                FootnoteDefinition::new(
-                    vec![InlineNode::Macro(InlineMacro::Footnote(
-                        Footnote::reference(None, 2, Location::default()),
-                    ))],
-                    1,
-                    Location::default(),
-                ),
-                FootnoteDefinition::new(
-                    vec![InlineNode::Macro(InlineMacro::Footnote(
-                        Footnote::reference(None, 1, Location::default()),
-                    ))],
-                    2,
-                    Location::default(),
-                ),
-            ],
-            Vec::new(),
-        ),
-    ] {
-        let before = serde_json::to_value(&document)?;
-        assert!(
-            matches!(asg::export_document_with_profile((&document).into(),asg::Profile::Acdc),Err(asg::Error::Unsupported{path,..}) if path.starts_with("/footnotes"))
-        );
-        assert_eq!(serde_json::to_value(&document)?, before);
     }
     Ok(())
 }

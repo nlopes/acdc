@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   after a literal backslash stays plain. A line over 16 KiB anywhere in the
   block disables highlighting for the whole block and emits a warning.
 - With the `highlighting` feature, a `#` root prompt gets the `$` prompt color, not the comment color.
+- Highlighted text with an `underline` or `line-through` role is underlined or
+  struck through even with other roles, such as `[red underline]#text#`.
 
 ## [0.2.0] - 2026-11-28
 

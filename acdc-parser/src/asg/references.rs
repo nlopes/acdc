@@ -1,8 +1,8 @@
 use serde_json::{Map, Value};
 
 use crate::{
-    ContentAttribute, CrossReference, ElementAttributes, InlineMacro, InlineMetadata, InlineNode,
-    Mailto, XrefCaptionLabel, XrefSignifier, XrefStyle,
+    Content, CrossReference, ElementAttributes, InlineMetadata, InlineNode, Mailto,
+    XrefCaptionLabel, XrefSignifier, XrefStyle,
 };
 
 use super::{
@@ -14,56 +14,42 @@ use super::{
 type Node = Map<String, Value>;
 
 pub(super) fn project(
-    value: &InlineMacro<'_>,
+    value: &InlineNode<'_>,
     path: &str,
     settings: InlineContext,
 ) -> Result<Node, Error> {
+    // Links and URL macros share a projection but are distinct types.
+    macro_rules! explicit_link {
+        ($link:expr) => {{
+            let target = target(&$link.target, path)?;
+            with_metadata(
+                reference(
+                    "link",
+                    &target,
+                    ($link.text).inlines(),
+                    Some(display_target(&target, $link.hides_uri_scheme())),
+                    path,
+                    settings,
+                )?,
+                &$link.metadata,
+                $link.attributes(),
+                $link.options(),
+                $link.tooltip.as_ref(),
+                path,
+                settings,
+            )
+        }};
+    }
     match value {
-        InlineMacro::Link(link) => {
-            let target = target(&link.target, path)?;
-            with_metadata(
-                reference(
-                    "link",
-                    &target,
-                    &link.text,
-                    Some(display_target(&target, link.hides_uri_scheme())),
-                    path,
-                    settings,
-                )?,
-                &link.metadata,
-                link.attributes(),
-                link.options(),
-                link.tooltip.as_ref(),
-                path,
-                settings,
-            )
-        }
-        InlineMacro::UrlMacro(link) => {
-            let target = target(&link.target, path)?;
-            with_metadata(
-                reference(
-                    "link",
-                    &target,
-                    &link.text,
-                    Some(display_target(&target, link.hides_uri_scheme())),
-                    path,
-                    settings,
-                )?,
-                &link.metadata,
-                link.attributes(),
-                link.options(),
-                link.tooltip.as_ref(),
-                path,
-                settings,
-            )
-        }
-        InlineMacro::Mailto(link) => {
+        InlineNode::Link(link) => explicit_link!(link),
+        InlineNode::UrlMacro(link) => explicit_link!(link),
+        InlineNode::Mailto(link) => {
             let original = target(&link.target, path)?;
             with_metadata(
                 reference(
                     "link",
                     &mailto_target(link, &original),
-                    &link.text,
+                    link.text.inlines(),
                     Some(mailto_address(&original).unwrap_or(&original)),
                     path,
                     settings,
@@ -76,62 +62,82 @@ pub(super) fn project(
                 settings,
             )
         }
-        InlineMacro::Autolink(link) => {
+        InlineNode::Autolink(link) => {
             let target = target(&link.url, path)?;
             let display = mailto_address(&target)
                 .unwrap_or_else(|| display_target(&target, link.hides_uri_scheme()));
             reference("link", &target, &[], Some(display), path, settings)
         }
-        InlineMacro::CrossReference(xref) => cross_reference(xref, path, settings),
-        InlineMacro::IndexTerm(_)
-        | InlineMacro::Icon(_)
-        | InlineMacro::Footnote(_)
-        | InlineMacro::Stem(_)
-        | InlineMacro::KeyboardShortcut(_)
-        | InlineMacro::Button(_)
-        | InlineMacro::MenuPath(_)
+        InlineNode::CrossReference(xref) => cross_reference(xref, path, settings),
+        InlineNode::IndexTerm(_)
+        | InlineNode::Icon(_)
+        | InlineNode::Footnote(_)
+        | InlineNode::Stem(_)
+        | InlineNode::KeyboardShortcut(_)
+        | InlineNode::Button(_)
+        | InlineNode::MenuPath(_)
             if settings.profile == Profile::Acdc =>
         {
             extension(value, path, settings)
         }
-        InlineMacro::Footnote(_)
-        | InlineMacro::Icon(_)
-        | InlineMacro::Image(_)
-        | InlineMacro::KeyboardShortcut(_)
-        | InlineMacro::Button(_)
-        | InlineMacro::MenuPath(_)
-        | InlineMacro::Passthrough(_)
-        | InlineMacro::Stem(_)
-        | InlineMacro::IndexTerm(_) => Err(unsupported(
+        InlineNode::Anchor(_)
+        | InlineNode::Formatted(_)
+        | InlineNode::Callout(_)
+        | InlineNode::CharacterReference(_)
+        | InlineNode::LineBreak(_)
+        | InlineNode::Plain(_)
+        | InlineNode::Raw(_)
+        | InlineNode::StandaloneCurvedApostrophe(_)
+        | InlineNode::Symbol(_)
+        | InlineNode::Verbatim(_)
+        | InlineNode::Footnote(_)
+        | InlineNode::Icon(_)
+        | InlineNode::Image(_)
+        | InlineNode::KeyboardShortcut(_)
+        | InlineNode::Button(_)
+        | InlineNode::MenuPath(_)
+        | InlineNode::Passthrough(_)
+        | InlineNode::Stem(_)
+        | InlineNode::IndexTerm(_) => Err(unsupported(
             path,
             "this inline macro has no supported upstream mapping",
         )),
     }
 }
 
-fn extension(value: &InlineMacro<'_>, path: &str, settings: InlineContext) -> Result<Node, Error> {
+fn extension(value: &InlineNode<'_>, path: &str, settings: InlineContext) -> Result<Node, Error> {
     match value {
-        InlineMacro::Icon(value) => super::icons::project(value, path),
-        InlineMacro::IndexTerm(value) => super::index_terms::project(value, path, settings),
-        InlineMacro::Footnote(note) => super::footnotes::occurrence(note, path),
-        InlineMacro::Stem(value) => {
+        InlineNode::Icon(value) => super::icons::project(value, path),
+        InlineNode::IndexTerm(value) => super::index_terms::project(value, path, settings),
+        InlineNode::Footnote(note) => super::footnotes::occurrence(note, path),
+        InlineNode::Stem(value) => {
             let mut result = Map::from_iter([
                 ("name".into(), "stem".into()),
                 ("type".into(), "inline".into()),
             ]);
-            super::math::apply(&mut result, value.content, &value.notation, true);
+            super::math::apply(&mut result, &value.content, value.notation, true);
             Ok(result)
         }
-        InlineMacro::KeyboardShortcut(_) | InlineMacro::Button(_) | InlineMacro::MenuPath(_) => {
+        InlineNode::KeyboardShortcut(_) | InlineNode::Button(_) | InlineNode::MenuPath(_) => {
             super::ui::project(value, path, settings)
         }
-        InlineMacro::Link(_)
-        | InlineMacro::UrlMacro(_)
-        | InlineMacro::Mailto(_)
-        | InlineMacro::Autolink(_)
-        | InlineMacro::CrossReference(_)
-        | InlineMacro::Image(_)
-        | InlineMacro::Passthrough(_) => Err(unsupported(
+        InlineNode::Anchor(_)
+        | InlineNode::Formatted(_)
+        | InlineNode::Callout(_)
+        | InlineNode::CharacterReference(_)
+        | InlineNode::LineBreak(_)
+        | InlineNode::Plain(_)
+        | InlineNode::Raw(_)
+        | InlineNode::StandaloneCurvedApostrophe(_)
+        | InlineNode::Symbol(_)
+        | InlineNode::Verbatim(_)
+        | InlineNode::Link(_)
+        | InlineNode::UrlMacro(_)
+        | InlineNode::Mailto(_)
+        | InlineNode::Autolink(_)
+        | InlineNode::CrossReference(_)
+        | InlineNode::Image(_)
+        | InlineNode::Passthrough(_) => Err(unsupported(
             path,
             "this macro has no supported extension mapping",
         )),
@@ -151,7 +157,7 @@ fn cross_reference(
         ),
         (!default_signifier(xref), "signifier"),
         (
-            xref.target_is_local != CrossReference::is_local_target(xref.target),
+            xref.target_is_local != CrossReference::is_local_target(&xref.target),
             "target_is_local",
         ),
     ] {
@@ -162,18 +168,25 @@ fn cross_reference(
             ));
         }
     }
-    if xref.document_reftext.is_some() && settings.profile == Profile::Upstream {
+    if xref.document_reftext.is_some() && settings.profile.is_upstream() {
         return Err(unsupported(
             &pointer(path, "document_reftext"),
             "document label context has no supported upstream mapping",
         ));
     }
-    let mut node = reference("xref", xref.target, &xref.text, None, path, settings)?;
+    let mut node = reference(
+        "xref",
+        &xref.target,
+        xref.text.inlines(),
+        None,
+        path,
+        settings,
+    )?;
     if let Some(content) = &xref.document_reftext {
         node.insert(
             "document_reftext".into(),
             project_inlines(
-                content.as_inlines(),
+                content.inlines(),
                 &pointer(path, "document_reftext"),
                 settings,
             )?,
@@ -245,11 +258,11 @@ fn with_metadata(
     value: &InlineMetadata<'_>,
     attributes: &ElementAttributes<'_>,
     options: &crate::TokenAssignment<'_>,
-    tooltip: Option<&ContentAttribute<'_>>,
+    tooltip: Option<&Content<'_>>,
     path: &str,
     settings: InlineContext,
 ) -> Result<Node, Error> {
-    if settings.profile == Profile::Upstream {
+    if settings.profile.is_upstream() {
         check(value, attributes, options, tooltip, path)?;
     } else {
         metadata::apply_inline(&mut node, value, attributes, options, path)?;
@@ -257,7 +270,7 @@ fn with_metadata(
             node.insert(
                 "tooltip".into(),
                 inlines(
-                    tooltip.as_inlines(),
+                    tooltip.inlines(),
                     &pointer(path, "tooltip"),
                     settings.profile,
                 )?,
@@ -271,7 +284,7 @@ fn check(
     metadata: &InlineMetadata<'_>,
     attributes: &ElementAttributes<'_>,
     options: &crate::TokenAssignment<'_>,
-    tooltip: Option<&ContentAttribute<'_>>,
+    tooltip: Option<&Content<'_>>,
     path: &str,
 ) -> Result<(), Error> {
     for (present, property) in [
@@ -350,12 +363,15 @@ fn mailto_target(link: &Mailto<'_>, original: &str) -> String {
             format!("{address}?{query}")
         };
     }
-    for (name, value) in [("subject", link.subject), ("body", link.body)] {
+    for (name, value) in [
+        ("subject", link.subject.as_deref()),
+        ("body", link.body.as_deref()),
+    ] {
         if let Some(value) = value {
             let normalized;
             let value = if name == "body" {
                 normalized = value.replace("\r\n", "\n").replace(['\r', '\n'], "\r\n");
-                &normalized
+                normalized.as_str()
             } else {
                 value
             };

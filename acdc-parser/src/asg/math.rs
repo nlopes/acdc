@@ -5,7 +5,7 @@ use crate::StemNotation;
 pub(super) fn apply(
     node: &mut Map<String, Value>,
     text: &str,
-    notation: &StemNotation,
+    notation: StemNotation,
     escaping: bool,
 ) {
     node.insert("notation".into(), notation.to_string().into());

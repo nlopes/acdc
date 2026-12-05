@@ -1,8 +1,7 @@
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, ContentAttribute, ElementId, Icon, Location, Options,
-    SafeMode, Source,
-    ast::{AttributeValueRef, BlockKind, ContentRef, IconRef, InlineKind},
-    parse_file,
+    CompatibilityMode, Options, SafeMode,
+    ast::{AttributeValueRef, BlockKind, BlockRef, ContentRef, IconRef, InlineKind},
+    parse, parse_file,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -20,76 +19,43 @@ fn first_icon(content: ContentRef<'_>) -> Result<IconRef<'_>, Error> {
         .ok_or_else(|| "icon".into())
 }
 
-#[rstest::rstest]
-fn reserved_icon_attributes_cannot_shadow_dedicated_values(
-    #[values("alt", "title", "id", "role", "roles", "opts", "options")] name: &str,
-) -> Result<(), Error> {
-    let mut icon = Icon::new(Source::Name("star"), Location::default());
-    icon.set_alt(Some(ContentAttribute::default()));
-    let mut metadata = icon.take_metadata();
-    metadata.id = Some(ElementId::new("id", Location::default()));
-    metadata.roles.push("role");
-    icon.set_metadata(metadata);
-    icon.push_option("custom");
-    let before = serde_json::to_value(&icon)?;
-    assert_eq!(
-        icon.set_attribute(name.to_owned().into(), "shadow".into())
-            .err()
-            .ok_or("reserved write")?
-            .name,
-        name
-    );
-    assert_eq!(
-        icon.remove_attribute(name)
-            .err()
-            .ok_or("reserved removal")?
-            .name,
-        name
-    );
-    assert_eq!(serde_json::to_value(&icon)?, before);
-    Ok(())
-}
-
 #[test]
-fn constructed_icons_keep_independent_content_and_controls() -> Result<(), Error> {
-    let mut icon = Icon::new(Source::Name(""), Location::default());
-    assert!(IconRef::from(&icon).attributes().is_empty());
-    icon.set_alt(Some(ContentAttribute::default()));
-    icon.set_tooltip(Some(ContentAttribute::default()));
-    let mut metadata = icon.take_metadata();
-    metadata.id = Some(ElementId::new("", Location::default()));
-    icon.set_metadata(metadata);
-    icon.set_attribute("size".into(), "".into())?;
-    icon.set_attribute("custom".into(), AttributeValue::Bool(false))?;
-    icon.set_attribute("valueless".into(), AttributeValue::None)?;
-    let read = IconRef::from(&icon);
+fn icons_keep_independent_content_and_controls() -> Result<(), Error> {
+    let parsed = parse(
+        "icon:star[] icon:star[alt=\"\",title=\"\",id=,size=]",
+        &Options::default(),
+    )?;
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("paragraph".into());
+    };
+    let icons = paragraph
+        .content()
+        .inlines()
+        .filter_map(|inline| {
+            if let InlineKind::Icon(icon) = inline.kind() {
+                Some(icon)
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    let [absent, read] = icons[..] else {
+        return Err("two icons".into());
+    };
+    assert!(absent.attributes().is_empty());
+    assert!(absent.alt().is_none());
+    assert!(absent.tooltip().is_none());
+    assert!(absent.id().is_none());
     assert_eq!(read.size(), Some(""));
     assert!(read.alt().ok_or("empty alt")?.is_empty());
     assert!(read.tooltip().ok_or("empty tooltip")?.is_empty());
     assert_eq!(read.id().ok_or("empty id")?.as_str(), "");
     assert_eq!(
-        read.attributes().get("custom"),
-        Some(AttributeValueRef::Bool(false))
+        read.attributes().get("size"),
+        Some(AttributeValueRef::Text(""))
     );
-    assert_eq!(
-        read.attributes().get("valueless"),
-        Some(AttributeValueRef::None)
-    );
-    icon.set_tooltip(None);
-    icon.set_metadata(acdc_parser::InlineMetadata::default());
-    icon.push_option("extension");
-    assert_eq!(
-        icon.remove_attribute("custom")?,
-        Some(AttributeValue::Bool(false))
-    );
-    let json = serde_json::to_value(&icon)?;
-    assert_eq!(json.get("alt"), Some(&serde_json::json!([])));
-    assert!(json.get("tooltip").is_none());
-    assert_eq!(
-        json.pointer("/metadata/options"),
-        Some(&serde_json::json!(["extension"]))
-    );
-    assert!(json.pointer("/metadata/id").is_none());
     Ok(())
 }
 
@@ -137,7 +103,7 @@ fn icon_ids_follow_expansion_includes_and_table_cells(
         icon.attributes().get("custom"),
         Some(AttributeValueRef::Text("a,b"))
     );
-    let BlockKind::Table(table) = blocks.next().ok_or("table")?.kind() else {
+    let BlockKind::DelimitedTable(table) = blocks.next().ok_or("table")?.kind() else {
         return Err("table".into());
     };
     let cell = table

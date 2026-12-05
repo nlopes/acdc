@@ -1,6 +1,7 @@
 use crate::{
-    Admonition, AdmonitionForm, Anchor, BlockMetadata, DelimitedBlock, DelimitedBlockType,
-    DiscreteHeading, Paragraph, Source, ThematicBreak, Title,
+    Admonition, AdmonitionForm, Anchor, BlockMetadata, DiscreteHeading, Image, Paragraph, Source,
+    ThematicBreak, TitleSlot,
+    model::{Delimited, StemContent},
 };
 
 use super::{
@@ -13,7 +14,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         &mut self,
         result: &mut Node,
         value: &'a BlockMetadata<'doc>,
-        title: Option<&'a Title<'doc>>,
+        title: Option<&'a TitleSlot<'doc>>,
         path: &str,
     ) -> Result<(), Error> {
         metadata::apply(self.profile, result, value, path)?;
@@ -53,10 +54,10 @@ impl<'a, 'doc> Export<'a, 'doc> {
                     "paragraph admonitions need the named acdc profile",
                 ));
             }
-            AdmonitionForm::Unspecified | AdmonitionForm::Delimited(_) => {
+            AdmonitionForm::Delimited(_) => {
                 return Err(unsupported(
                     &pointer(path, "delimiter"),
-                    "an admonition needs known source form and an actual delimiter for delimited form",
+                    "a delimited admonition needs an actual delimiter",
                 ));
             }
         }
@@ -75,13 +76,13 @@ impl<'a, 'doc> Export<'a, 'doc> {
         path: &str,
         literal: bool,
     ) -> Result<Node, Error> {
-        let name = match value.metadata.style {
+        let name = match value.metadata.style.as_deref() {
             Some("source" | "listing") => "listing",
             Some("literal") => "literal",
             Some("verse") => "verse",
             Some("pass") => "pass",
             Some(style @ ("sidebar" | "example" | "quote" | "abstract" | "partintro")) => {
-                if self.profile == Profile::Upstream {
+                if self.profile.is_upstream() {
                     metadata::check(&value.metadata, path, self.profile)?;
                     return Err(unsupported(
                         &pointer(path, "form"),
@@ -104,7 +105,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         }
         self.block_metadata(&mut result, &value.metadata, Some(&value.title), path)?;
         let content = body_inlines(
-            &value.content,
+            value.content.inlines(),
             &value.metadata,
             path,
             literal || matches!(name, "listing" | "literal" | "verse"),
@@ -114,94 +115,88 @@ impl<'a, 'doc> Export<'a, 'doc> {
         Ok(result)
     }
 
-    pub(super) fn delimited(
-        &mut self,
-        value: &'a DelimitedBlock<'doc>,
+    /// Check the delimiter form shared by every delimited kind.
+    ///
+    /// Returns the quote marker (`"` or `>`) when a quote block uses one.
+    pub(super) fn delimited_marker<B>(
+        &self,
+        value: &'a Delimited<'doc, B>,
+        quote: bool,
         path: &str,
-    ) -> Result<Node, Error> {
-        let marker = matches!(value.delimiter, "\"" | ">").then_some(value.delimiter);
+    ) -> Result<Option<&'a str>, Error> {
+        let marker = matches!(&*value.delimiter, "\"" | ">").then_some(&*value.delimiter);
         if value.delimiter.is_empty()
-            || (marker.is_some()
-                && (self.profile == Profile::Upstream
-                    || !matches!(value.inner, DelimitedBlockType::DelimitedQuote(_))))
+            || (marker.is_some() && (self.profile.is_upstream() || !quote))
         {
             return Err(unsupported(
                 &pointer(path, "delimiter"),
                 "this source marker is not a delimited block form",
             ));
         }
-        let (name, body, content) = match &value.inner {
-            DelimitedBlockType::DelimitedListing(content) => (
-                "listing",
-                "inlines",
-                body_inlines(content, &value.metadata, path, true, self.profile)?,
-            ),
-            DelimitedBlockType::DelimitedLiteral(content) => (
-                "literal",
-                "inlines",
-                body_inlines(content, &value.metadata, path, true, self.profile)?,
-            ),
-            DelimitedBlockType::DelimitedVerse(content) => (
-                "verse",
-                "inlines",
-                body_inlines(content, &value.metadata, path, true, self.profile)?,
-            ),
-            DelimitedBlockType::DelimitedPass(content) => (
-                "pass",
-                "inlines",
-                body_inlines(content, &value.metadata, path, false, self.profile)?,
-            ),
-            DelimitedBlockType::DelimitedOpen(content) => (
-                "open",
-                "blocks",
-                self.nonsection_blocks(content, &pointer(path, "blocks"))?,
-            ),
-            DelimitedBlockType::DelimitedExample(content) => (
-                "example",
-                "blocks",
-                self.nonsection_blocks(content, &pointer(path, "blocks"))?,
-            ),
-            DelimitedBlockType::DelimitedSidebar(content) => (
-                "sidebar",
-                "blocks",
-                self.nonsection_blocks(content, &pointer(path, "blocks"))?,
-            ),
-            DelimitedBlockType::DelimitedQuote(content) => (
-                "quote",
-                "blocks",
-                self.nonsection_blocks(content, &pointer(path, "blocks"))?,
-            ),
-            DelimitedBlockType::DelimitedTable(table) => return self.table(value, table, path),
-            DelimitedBlockType::DelimitedStem(content) => {
-                return self.stem(value, content, path);
-            }
-            DelimitedBlockType::DelimitedComment(_) => {
-                return Err(unsupported(
-                    &pointer(path, "inner"),
-                    "this block body has no supported upstream mapping",
-                ));
-            }
-        };
+        Ok(marker)
+    }
+
+    /// Project a delimited block whose body is inline content.
+    pub(super) fn delimited_inlines(
+        &mut self,
+        value: &'a Delimited<'doc, crate::Content<'doc>>,
+        name: &'static str,
+        literal: bool,
+        path: &str,
+    ) -> Result<Node, Error> {
+        let marker = self.delimited_marker(value, false, path)?;
+        let content = body_inlines(
+            value.body.inlines(),
+            &value.metadata,
+            path,
+            literal,
+            self.profile,
+        )?;
+        self.delimited_node(value, marker, name, "inlines", content, path)
+    }
+
+    /// Project a delimited block whose body is child blocks.
+    pub(super) fn delimited_blocks(
+        &mut self,
+        value: &'a Delimited<'doc, Vec<crate::Block<'doc>>>,
+        name: &'static str,
+        quote: bool,
+        path: &str,
+    ) -> Result<Node, Error> {
+        let marker = self.delimited_marker(value, quote, path)?;
+        let content = self.nonsection_blocks(&value.body, &pointer(path, "blocks"))?;
+        self.delimited_node(value, marker, name, "blocks", content, path)
+    }
+
+    fn delimited_node<B>(
+        &mut self,
+        value: &'a Delimited<'doc, B>,
+        marker: Option<&str>,
+        name: &str,
+        body: &str,
+        content: serde_json::Value,
+        path: &str,
+    ) -> Result<Node, Error> {
         let mut result = node(name, "block");
         if let Some(marker) = marker {
             result.insert("form".into(), "marked".into());
             result.insert("marker".into(), marker.into());
         } else {
             result.insert("form".into(), "delimited".into());
-            result.insert("delimiter".into(), value.delimiter.into());
+            result.insert("delimiter".into(), value.delimiter.clone().into());
         }
         result.insert(body.into(), content);
         self.block_metadata(&mut result, &value.metadata, Some(&value.title), path)?;
         Ok(result)
     }
 
-    fn stem(
+    pub(super) fn stem(
         &mut self,
-        block: &'a DelimitedBlock<'doc>,
-        content: &crate::StemContent<'_>,
+        block: &'a Delimited<'doc, StemContent<'doc>>,
         path: &str,
     ) -> Result<Node, Error> {
-        if self.profile == Profile::Upstream {
+        let content = &block.body;
+        if self.profile.is_upstream() {
             return Err(unsupported(
                 &pointer(path, "notation"),
                 "resolved mathematical notation needs the named acdc profile",
@@ -209,7 +204,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         }
         let mut result = node("stem", "block");
         result.insert("form".into(), "delimited".into());
-        result.insert("delimiter".into(), block.delimiter.into());
+        result.insert("delimiter".into(), block.delimiter.clone().into());
         self.block_metadata(&mut result, &block.metadata, Some(&block.title), path)?;
         let escaping = block.metadata.substitutions.as_ref().is_none_or(|spec| {
             spec.contains(
@@ -217,7 +212,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                 &[crate::Substitution::SpecialChars],
             )
         });
-        super::super::math::apply(&mut result, content.content, &content.notation, escaping);
+        super::super::math::apply(&mut result, &content.content, content.notation, escaping);
         Ok(result)
     }
 
@@ -225,7 +220,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         &mut self,
         name: &str,
         source: Option<&Source<'_>>,
-        title: Option<&'a Title<'doc>>,
+        title: Option<&'a TitleSlot<'doc>>,
         value: &'a BlockMetadata<'doc>,
         path: &str,
     ) -> Result<Node, Error> {
@@ -235,6 +230,28 @@ impl<'a, 'doc> Export<'a, 'doc> {
             result.insert("target".into(), super::super::target(source, path)?.into());
         }
         self.block_metadata(&mut result, value, title, path)?;
+        Ok(result)
+    }
+
+    pub(super) fn image_block(
+        &mut self,
+        image: &'a Image<'doc>,
+        path: &str,
+    ) -> Result<Node, Error> {
+        if image.alt.is_some() && self.profile.is_upstream() {
+            return Err(unsupported(
+                &pointer(path, "alt"),
+                "parsed alternative content needs an explicit content-attribute mapping",
+            ));
+        }
+        let mut result = self.block_macro(
+            "image",
+            Some(&image.source),
+            Some(&image.title),
+            &image.metadata,
+            path,
+        )?;
+        super::super::images::block(&mut result, image, path, self.profile)?;
         Ok(result)
     }
 
@@ -253,11 +270,11 @@ impl<'a, 'doc> Export<'a, 'doc> {
         result.insert("level".into(), value.level.into());
         self.block_metadata(&mut result, &value.metadata, Some(&value.title), path)?;
         if metadata::anchor(&value.metadata).is_none()
-            && let Some(id) = value.id
+            && let Some(id) = &value.id
         {
-            result.insert("id".into(), id.into());
+            result.insert("id".into(), id.as_ref().into());
             self.insert_target(
-                id.into(),
+                id.clone().into(),
                 Target {
                     owner: Some(path.into()),
                     title: Some(&value.title),
@@ -276,7 +293,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         value: &'a ThematicBreak<'doc>,
         path: &str,
     ) -> Result<Node, Error> {
-        if self.profile == Profile::Upstream && value.anchors.len() > 1 {
+        if self.profile.is_upstream() && value.anchors.len() > 1 {
             return Err(unsupported(
                 &pointer(path, "anchors"),
                 "multiple break identities need a lossless mapping",
@@ -302,11 +319,11 @@ impl<'a, 'doc> Export<'a, 'doc> {
             if let Some(label) = &primary.xreflabel {
                 result.insert(
                     "reftext".into(),
-                    inlines(label.as_inlines(), &pointer(path, "reftext"), self.profile)?,
+                    inlines(label.inlines(), &pointer(path, "reftext"), self.profile)?,
                 );
             }
             self.insert_target(
-                primary.id.into(),
+                primary.id.clone().into(),
                 Target {
                     owner: Some(path.into()),
                     title: value.title.is_present().then_some(&value.title),
@@ -324,10 +341,10 @@ impl<'a, 'doc> Export<'a, 'doc> {
         &mut self,
         result: &mut Node,
         anchors: &'a [Anchor<'doc>],
-        title: Option<&'a Title<'doc>>,
+        title: Option<&'a TitleSlot<'doc>>,
         path: &str,
     ) -> Result<(), Error> {
-        if self.profile == Profile::Upstream && anchors.len() > 1 {
+        if self.profile.is_upstream() && anchors.len() > 1 {
             return Err(unsupported(
                 &pointer(path, "anchors"),
                 "multiple item identities need a lossless mapping",
@@ -347,15 +364,15 @@ impl<'a, 'doc> Export<'a, 'doc> {
                     "bibliography identity has no supported upstream mapping",
                 ));
             }
-            result.insert("id".into(), anchor.id.into());
+            result.insert("id".into(), anchor.id.clone().into());
             if let Some(label) = &anchor.xreflabel {
                 result.insert(
                     "reftext".into(),
-                    inlines(label.as_inlines(), &pointer(path, "reftext"), self.profile)?,
+                    inlines(label.inlines(), &pointer(path, "reftext"), self.profile)?,
                 );
             }
             self.insert_target(
-                anchor.id.into(),
+                anchor.id.clone().into(),
                 Target {
                     owner: Some(path.into()),
                     title: title.filter(|title| title.is_present()),
@@ -369,7 +386,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         if self.profile == Profile::Acdc {
             for (index, anchor) in anchors.iter().skip(1).enumerate() {
                 self.insert_target(
-                    anchor.id.into(),
+                    anchor.id.clone().into(),
                     Target {
                         owner: Some(pointer(&pointer(path, "anchors"), &index.to_string())),
                         title: title.filter(|title| title.is_present()),

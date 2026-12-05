@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CalloutMarkerKind, CompatibilityMode, ListItemCheckedStatus, Options, SafeMode,
+    CalloutMarkerKind, CompatibilityMode, FormatKind, ListItemCheckedStatus, Options, SafeMode,
     ast::{AttributeValueRef, BlockKind, ContentRef, InlineKind},
     parse, parse_file,
 };
@@ -12,7 +12,9 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
         let kind = inline.kind();
         if let InlineKind::Plain(node) = kind {
             result.push_str(node.text());
-        } else if let InlineKind::Bold(node) = kind {
+        } else if let InlineKind::Formatted(node) = kind
+            && node.kind() == FormatKind::Bold
+        {
             result.push_str(&text(node.content())?);
         } else if let InlineKind::Raw(node) = kind {
             result.push_str(node.text());
@@ -153,7 +155,7 @@ fn callout_items_preserve_marker_kinds_numbers_and_continuations(
     )?;
     let before = serde_json::to_value(parsed.document())?;
     let mut blocks = parsed.document().blocks();
-    let BlockKind::Listing(listing) = blocks.next().ok_or("listing")?.kind() else {
+    let BlockKind::DelimitedListing(listing) = blocks.next().ok_or("listing")?.kind() else {
         return Err("listing".into());
     };
     let mut markers = listing.content().inlines().filter_map(|inline| {

@@ -18,15 +18,5 @@ pub use inline::InlineVisitor;
 /// should suppress em-dash boundary replacement at string start/end.
 #[must_use]
 pub fn is_formatting_span<'inline>(node: impl Into<InlineRef<'inline>>) -> bool {
-    matches!(
-        node.into().kind(),
-        InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
-    )
+    matches!(node.into().kind(), InlineKind::Formatted(_))
 }

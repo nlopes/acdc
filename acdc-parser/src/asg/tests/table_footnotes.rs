@@ -1,0 +1,46 @@
+use crate::{
+    Block, Document, Footnote, InlineNode, Location, Options, Paragraph, Table, TableRow, asg,
+    ast::StructuralRef, parse,
+};
+
+type Error = Box<dyn std::error::Error>;
+
+#[test]
+fn prepared_cells_reject_foreign_bindings_and_duplicate_global_numbers() -> Result<(), Error> {
+    let parsed = parse(
+        "[cols=a,options=noheader]\n|===\n|footnote:same[Cell.]\n|===\n",
+        &Options::default(),
+    )?;
+    let cell = parsed
+        .document()
+        .descendants()
+        .find_map(|node| {
+            if let StructuralRef::TableCell(cell) = node {
+                Some(cell)
+            } else {
+                None
+            }
+        })
+        .ok_or("cell")?;
+    let mut document = Document::from(parsed.document());
+    document.blocks.push(Block::Paragraph(Paragraph::new(
+        vec![InlineNode::Footnote(
+            Footnote::reference(1, Location::default()).with_id("same"),
+        )],
+        Location::default(),
+    )));
+    let before = serde_json::to_value(&document)?;
+    assert!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc).is_err());
+    assert_eq!(serde_json::to_value(&document)?, before);
+
+    let cell = cell.cell.clone();
+    document.blocks = vec![Block::DelimitedTable(Table::new(
+        vec![TableRow::new(vec![cell.clone(), cell])],
+        Location::default(),
+    ))];
+    assert!(
+        matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc),
+        Err(asg::Error::Unsupported { path, .. }) if path.ends_with("/footnotes/0/number"))
+    );
+    Ok(())
+}

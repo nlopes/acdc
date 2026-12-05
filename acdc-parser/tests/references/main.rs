@@ -21,6 +21,7 @@ mod index_catalog_typography;
 mod index_controls;
 mod index_diagnostics;
 mod index_parentheses;
+mod index_term_occurrences;
 mod inline_image_id_locations;
 mod inline_index_metadata;
 mod inline_span_id_locations;

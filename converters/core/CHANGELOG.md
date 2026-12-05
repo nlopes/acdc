@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Custom converters can write roles with single spaces between tokens, and
+  tell an absent role from an empty one.
+
 ### Fixed
 
 - Console commands continue after an odd number of trailing backslashes, even

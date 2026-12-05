@@ -7,7 +7,7 @@ use acdc_parser::ast::{ContentRef, InlineKind, InlineRef, ReferencesRef};
 use crate::{
     InlineTextTransform,
     link::{autolink_fallback, link_fallback, mailto_fallback, mailto_target},
-    xref::{XrefDisplay, XrefGuard, interdocument_xref, resolve_reference, with_caption_prefix},
+    xref::{CaptionPrefix, XrefDisplay, XrefGuard, interdocument_xref, resolve_reference},
 };
 
 /// A destination for a link embedded in source code.
@@ -99,11 +99,10 @@ pub fn resolve_code_link<'inline>(
                     format!("{prefix}, “{}”", text.content_to_string(nodes))
                 }
                 XrefDisplay::ShortCustomCaption(prefix, _scope) => {
-                    with_caption_prefix(prefix, |prefix| text.content_to_string(prefix))
+                    text.caption_prefix_to_string(CaptionPrefix::new(prefix))
                 }
                 XrefDisplay::FullCustomCaption(prefix, nodes, _scope) => {
-                    let prefix =
-                        with_caption_prefix(prefix, |prefix| text.content_to_string(prefix));
+                    let prefix = text.caption_prefix_to_string(CaptionPrefix::new(prefix));
                     format!("{prefix}, “{}”", text.content_to_string(nodes))
                 }
                 XrefDisplay::Emphasized(prefix, nodes, _) => {
@@ -158,14 +157,7 @@ fn link_anchor(node: InlineRef<'_>, references: ReferencesRef<'_>) -> Option<Str
 #[must_use]
 pub fn code_inline_content(node: InlineRef<'_>) -> Option<ContentRef<'_>> {
     match node.kind() {
-        InlineKind::Bold(text) => Some(text.content()),
-        InlineKind::Italic(text) => Some(text.content()),
-        InlineKind::Monospace(text) => Some(text.content()),
-        InlineKind::Highlight(text) => Some(text.content()),
-        InlineKind::Subscript(text) => Some(text.content()),
-        InlineKind::Superscript(text) => Some(text.content()),
-        InlineKind::DoubleQuotedSpan(text) => Some(text.content()),
-        InlineKind::SingleQuotedSpan(text) => Some(text.content()),
+        InlineKind::Formatted(text) => Some(text.content()),
         InlineKind::IndexTerm(term) if term.is_visible() => Some(term.term()),
         InlineKind::Plain(_)
         | InlineKind::Raw(_)

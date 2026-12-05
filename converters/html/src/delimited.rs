@@ -233,7 +233,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         let attributes = block.attributes();
         let caption_kind = CaptionKind::for_block(block);
         match block.kind() {
-            BlockKind::Quote(data) => {
+            BlockKind::DelimitedQuote(data) => {
                 if converter.variant() == HtmlVariant::Semantic {
                     let has_title = data.title().is_some();
                     if has_title {
@@ -291,7 +291,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                     writeln!(self.writer, "</div>")?;
                 }
             }
-            BlockKind::Open(data) => {
+            BlockKind::DelimitedOpen(data) => {
                 if converter.variant() == HtmlVariant::Semantic {
                     let is_abstract = data.style() == Some("abstract");
                     if is_abstract {
@@ -385,14 +385,14 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                     writeln!(self.writer, "</div>")?;
                 }
             }
-            BlockKind::Example(data) => {
+            BlockKind::DelimitedExample(data) => {
                 if converter.variant() == HtmlVariant::Semantic {
                     self.write_example_block_semantic(traversal, data)?;
                 } else {
                     self.write_example_block(traversal, data)?;
                 }
             }
-            BlockKind::Sidebar(data) => {
+            BlockKind::DelimitedSidebar(data) => {
                 self.render_sidebar_content(
                     traversal,
                     data.title(),
@@ -401,23 +401,23 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                 )?;
             }
             // Handle tables
-            BlockKind::Table(data) => {
+            BlockKind::DelimitedTable(data) => {
                 let converter = self.converter.clone();
                 crate::table::render_table(traversal, data, self, &converter)?;
             }
-            BlockKind::Passthrough(data) => {
+            BlockKind::DelimitedPassthrough(data) => {
                 self.visit_content(traversal, data.content())?;
             }
-            BlockKind::Listing(data) => {
+            BlockKind::DelimitedListing(data) => {
                 self.render_listing_block(traversal, data, caption_kind)?;
             }
-            BlockKind::Literal(data) => {
+            BlockKind::DelimitedLiteral(data) => {
                 if converter.variant() == HtmlVariant::Semantic {
                     return self.render_literal_block_semantic(traversal, data, caption_kind);
                 }
                 self.render_literal_block(traversal, data, caption_kind)?;
             }
-            BlockKind::Stem(data) => {
+            BlockKind::DelimitedStem(data) => {
                 if converter.variant() == HtmlVariant::Semantic {
                     return self.render_stem_block_semantic(traversal, data);
                 }
@@ -438,7 +438,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                 writeln!(self.writer, "</div>")?;
             }
             BlockKind::DelimitedComment(_) => {}
-            BlockKind::Verse(data) => {
+            BlockKind::DelimitedVerse(data) => {
                 if converter.variant() == HtmlVariant::Semantic {
                     return self.render_verse_block_semantic(traversal, data);
                 }
@@ -1113,35 +1113,28 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Converter, RenderOptions};
-    use acdc_parser::{DelimitedBlock, DelimitedBlockType};
+    use crate::{
+        Converter, RenderOptions,
+        test_support::{TestError, parse},
+    };
 
     use std::{cell::Cell, rc::Rc};
 
     use acdc_converters_core::{Diagnostics, Doctype, Options, WarningSource};
-    use acdc_parser::{
-        BlockMetadata, DocumentAttributes, InlineNode, Location, Plain, SafeMode, Title,
-    };
+    use acdc_parser::{DocumentAttributes, SafeMode, ast::BlockRef};
 
-    fn create_test_inlines(content: &str) -> Vec<InlineNode<'_>> {
-        vec![InlineNode::PlainText(Plain::new(
-            content,
-            Location::default(),
-        ))]
-    }
-
-    fn create_test_converter_raw() -> Converter<'static> {
+    fn create_test_converter() -> Rc<Converter<'static>> {
         let options = Options::builder()
             .doctype(Doctype::Article)
             .safe_mode(SafeMode::Unsafe)
             .build();
         let document_attributes = DocumentAttributes::default();
-        Converter {
+        Rc::new(Converter {
             options,
             parser_options: acdc_parser::Options::default()
                 .with_document_attributes(document_attributes),
             toc_entries: Vec::new(),
-            references: std::collections::HashMap::new(),
+            references: None,
             xref_guard: acdc_converters_core::xref::XrefGuard::default(),
             example_counter: Rc::new(Cell::new(0)),
             table_counter: Rc::new(Cell::new(0)),
@@ -1154,35 +1147,43 @@ mod tests {
             variant: crate::HtmlVariant::Standard,
             #[cfg(feature = "highlighting")]
             highlight_settings: std::cell::OnceCell::new(),
-        }
+        })
     }
 
-    fn create_test_converter() -> Rc<Converter<'static>> {
-        Rc::new(create_test_converter_raw())
-    }
-
-    #[test]
-    fn test_listing_block_renders_as_listingblock() -> Result<(), Box<dyn std::error::Error>> {
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedListing(create_test_inlines("code here")),
-            "----",
-            Location::default(),
-        );
-
-        let output = Vec::new();
-        let converter = create_test_converter();
-        let options = RenderOptions::default();
+    fn render_block(
+        converter: &Rc<Converter<'static>>,
+        block: BlockRef<'_>,
+    ) -> Result<String, TestError> {
         let mut warnings = Vec::new();
         let source = WarningSource::new("html");
         let mut diagnostics = Diagnostics::new(&source, &mut warnings);
         let attribute_header =
             acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
         let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(output, converter, options, diagnostics.reborrow());
+        let mut visitor = HtmlVisitor::new(
+            Vec::new(),
+            Rc::clone(converter),
+            RenderOptions::default(),
+            diagnostics.reborrow(),
+        );
+        traversal.visit_block(&mut visitor, block)?;
+        Ok(String::from_utf8(visitor.into_writer())?)
+    }
 
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
+    /// Render the only block of `source` with a fresh converter.
+    fn render(source: &str) -> Result<String, TestError> {
+        let parsed = parse(source)?;
+        let block = parsed
+            .document()
+            .blocks()
+            .next()
+            .ok_or("expected a block")?;
+        render_block(&create_test_converter(), block)
+    }
 
+    #[test]
+    fn test_listing_block_renders_as_listingblock() -> Result<(), TestError> {
+        let html = render("----\ncode here\n----\n")?;
         assert!(
             html.contains("<div class=\"listingblock\">"),
             "Expected listing block to render with 'listingblock' class, got: {html}",
@@ -1191,27 +1192,8 @@ mod tests {
     }
 
     #[test]
-    fn test_literal_block_renders_as_literalblock() -> Result<(), Box<dyn std::error::Error>> {
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedLiteral(create_test_inlines("literal text")),
-            "....",
-            Location::default(),
-        );
-
-        let output = Vec::new();
-        let converter = create_test_converter();
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(output, converter, options, diagnostics.reborrow());
-
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
-
+    fn test_literal_block_renders_as_literalblock() -> Result<(), TestError> {
+        let html = render("....\nliteral text\n....\n")?;
         assert!(
             html.contains("<div class=\"literalblock\">"),
             "Expected literal block to render with 'literalblock' class, got: {html}",
@@ -1220,38 +1202,8 @@ mod tests {
     }
 
     #[test]
-    fn test_listing_block_with_source_style_and_language() -> Result<(), Box<dyn std::error::Error>>
-    {
-        use acdc_parser::{AttributeValue, ElementAttributes};
-
-        let mut attributes = ElementAttributes::default();
-        attributes.insert_if_absent("language".into(), AttributeValue::String("bash".into()));
-
-        let metadata = BlockMetadata::new()
-            .with_style(Some("source"))
-            .with_attributes(attributes)?;
-
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedListing(create_test_inlines("code here")),
-            "----",
-            Location::default(),
-        )
-        .with_metadata(metadata)?;
-
-        let output = Vec::new();
-        let converter = create_test_converter();
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(output, converter, options, diagnostics.reborrow());
-
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
-
+    fn test_listing_block_with_source_style_and_language() -> Result<(), TestError> {
+        let html = render("[source,bash]\n----\ncode here\n----\n")?;
         assert!(
             html.contains("<div class=\"listingblock\">"),
             "Expected listing block to always use 'listingblock' class, got: {html}",
@@ -1268,30 +1220,8 @@ mod tests {
     }
 
     #[test]
-    fn test_literal_block_with_style_attribute() -> Result<(), Box<dyn std::error::Error>> {
-        let metadata = BlockMetadata::new().with_style(Some("verse"));
-
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedLiteral(create_test_inlines("literal text")),
-            "....",
-            Location::default(),
-        )
-        .with_metadata(metadata)?;
-
-        let output = Vec::new();
-        let converter = create_test_converter();
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(output, converter, options, diagnostics.reborrow());
-
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
-
+    fn test_literal_block_with_style_attribute() -> Result<(), TestError> {
+        let html = render("[verse]\n....\nliteral text\n....\n")?;
         assert!(
             html.contains("<div class=\"verseblock\">"),
             "Expected literal block with style to render with custom class, got: {html}",
@@ -1305,33 +1235,15 @@ mod tests {
 
     #[test]
     fn test_listing_block_without_listing_caption_renders_title_without_number()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let title = Title::new(vec![InlineNode::PlainText(Plain::new(
-            "My Code Example",
-            Location::default(),
-        ))]);
-
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedListing(create_test_inlines("code here")),
-            "----",
-            Location::default(),
-        )
-        .with_title(title);
-
-        let output = Vec::new();
+    -> Result<(), TestError> {
+        let parsed = parse(".My Code Example\n----\ncode here\n----\n")?;
+        let block = parsed
+            .document()
+            .blocks()
+            .next()
+            .ok_or("expected a block")?;
         let converter = create_test_converter();
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor =
-            HtmlVisitor::new(output, converter.clone(), options, diagnostics.reborrow());
-
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
+        let html = render_block(&converter, block)?;
 
         assert!(
             html.contains("<div class=\"title\">My Code Example</div>"),
@@ -1350,125 +1262,40 @@ mod tests {
     }
 
     #[test]
-    fn test_listing_block_with_listing_caption_renders_title_with_number()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let title1 = Title::new(vec![InlineNode::PlainText(Plain::new(
-            "First Example",
-            Location::default(),
-        ))]);
+    fn test_listing_block_with_listing_caption_renders_title_with_number() -> Result<(), TestError>
+    {
+        let parsed = parse(
+            ":listing-caption: Listing\n\n.First Example\n----\ncode 1\n----\n\n\
+             .Second Example\n----\ncode 2\n----\n",
+        )?;
+        let mut blocks = parsed
+            .document()
+            .blocks()
+            .filter(|block| matches!(block.kind(), BlockKind::DelimitedListing(_)));
+        let converter = create_test_converter();
 
-        let title2 = Title::new(vec![InlineNode::PlainText(Plain::new(
-            "Second Example",
-            Location::default(),
-        ))]);
-
-        let block1 = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedListing(create_test_inlines("code 1")),
-            "----",
-            Location::default(),
-        )
-        .with_title(title1);
-
-        let block2 = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedListing(create_test_inlines("code 2")),
-            "----",
-            Location::default(),
-        )
-        .with_title(title2);
-
-        let output = Vec::new();
-        let converter = {
-            let mut p = create_test_converter_raw();
-            p.parser_options = p
-                .parser_options
-                .into_builder()
-                .with_attribute("listing-caption", "Listing")
-                .build()?;
-            Rc::new(p)
-        };
-
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(
-            output,
-            converter.clone(),
-            options.clone(),
-            diagnostics.reborrow(),
-        );
-
-        // Render first block
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block1))?;
-        let html1 = String::from_utf8(visitor.into_writer())?;
-
+        let html1 = render_block(&converter, blocks.next().ok_or("first listing")?)?;
         assert!(
             html1.contains("<div class=\"title\">Listing 1. First Example</div>"),
             "Expected numbered title for first listing block, got: {html1}",
         );
-        assert_eq!(
-            converter.listing_counter.get(),
-            1,
-            "Counter should be incremented to 1"
-        );
 
-        // Render second block
-        let output2 = Vec::new();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor2 =
-            HtmlVisitor::new(output2, converter.clone(), options, diagnostics.reborrow());
-        traversal.visit_block(&mut visitor2, acdc_parser::ast::BlockRef::from(&block2))?;
-        let html2 = String::from_utf8(visitor2.into_writer())?;
-
+        let html2 = render_block(&converter, blocks.next().ok_or("second listing")?)?;
         assert!(
             html2.contains("<div class=\"title\">Listing 2. Second Example</div>"),
             "Expected numbered title for second listing block, got: {html2}",
         );
         assert_eq!(
             converter.listing_counter.get(),
-            2,
-            "Counter should be incremented to 2"
+            0,
+            "The parser numbers titled listings, so the fallback counter stays unused"
         );
         Ok(())
     }
 
     #[test]
-    fn test_listing_block_with_id_and_role() -> Result<(), Box<dyn std::error::Error>> {
-        use acdc_parser::Anchor;
-
-        let metadata = BlockMetadata::new()
-            .with_id(Some(Anchor::new("my-listing-id", Location::default())))
-            .with_roles(vec!["highlight", "special"]);
-
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedListing(create_test_inlines("code here")),
-            "----",
-            Location::default(),
-        )
-        .with_metadata(metadata)?;
-
-        let output = Vec::new();
-        let converter = create_test_converter();
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(output, converter, options, diagnostics.reborrow());
-
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
-
+    fn test_listing_block_with_id_and_role() -> Result<(), TestError> {
+        let html = render("[#my-listing-id.highlight.special]\n----\ncode here\n----\n")?;
         assert!(
             html.contains("<div id=\"my-listing-id\" class=\"listingblock highlight special\">"),
             "Expected listing block with ID and roles, got: {html}",
@@ -1477,34 +1304,8 @@ mod tests {
     }
 
     #[test]
-    fn test_example_block_with_id_and_role() -> Result<(), Box<dyn std::error::Error>> {
-        use acdc_parser::Anchor;
-
-        let metadata = BlockMetadata::new()
-            .with_id(Some(Anchor::new("example-id", Location::default())))
-            .with_roles(vec!["special"]);
-
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedExample(vec![]),
-            "====",
-            Location::default(),
-        )
-        .with_metadata(metadata)?;
-
-        let output = Vec::new();
-        let converter = create_test_converter();
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(output, converter, options, diagnostics.reborrow());
-
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
-
+    fn test_example_block_with_id_and_role() -> Result<(), TestError> {
+        let html = render("[#example-id.special]\n====\n====\n")?;
         assert!(
             html.contains("<div id=\"example-id\" class=\"exampleblock special\">"),
             "Expected example block with ID and role, got: {html}",
@@ -1513,34 +1314,8 @@ mod tests {
     }
 
     #[test]
-    fn test_quote_block_with_id_and_role() -> Result<(), Box<dyn std::error::Error>> {
-        use acdc_parser::Anchor;
-
-        let metadata = BlockMetadata::new()
-            .with_id(Some(Anchor::new("quote-id", Location::default())))
-            .with_roles(vec!["highlight"]);
-
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedQuote(vec![]),
-            "____",
-            Location::default(),
-        )
-        .with_metadata(metadata)?;
-
-        let output = Vec::new();
-        let converter = create_test_converter();
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(output, converter, options, diagnostics.reborrow());
-
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
-
+    fn test_quote_block_with_id_and_role() -> Result<(), TestError> {
+        let html = render("[#quote-id.highlight]\n____\n____\n")?;
         assert!(
             html.contains("<div id=\"quote-id\" class=\"quoteblock highlight\">"),
             "Expected quote block with ID and role, got: {html}",
@@ -1549,34 +1324,8 @@ mod tests {
     }
 
     #[test]
-    fn test_sidebar_block_with_id_and_role() -> Result<(), Box<dyn std::error::Error>> {
-        use acdc_parser::Anchor;
-
-        let metadata = BlockMetadata::new()
-            .with_id(Some(Anchor::new("sidebar-id", Location::default())))
-            .with_roles(vec!["sidebar-role"]);
-
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedSidebar(vec![]),
-            "****",
-            Location::default(),
-        )
-        .with_metadata(metadata)?;
-
-        let output = Vec::new();
-        let converter = create_test_converter();
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(output, converter, options, diagnostics.reborrow());
-
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
-
+    fn test_sidebar_block_with_id_and_role() -> Result<(), TestError> {
+        let html = render("[#sidebar-id.sidebar-role]\n****\n****\n")?;
         assert!(
             html.contains("<div id=\"sidebar-id\" class=\"sidebarblock sidebar-role\">"),
             "Expected sidebar block with ID and role, got: {html}",
@@ -1585,34 +1334,8 @@ mod tests {
     }
 
     #[test]
-    fn test_open_block_with_id_and_role() -> Result<(), Box<dyn std::error::Error>> {
-        use acdc_parser::Anchor;
-
-        let metadata = BlockMetadata::new()
-            .with_id(Some(Anchor::new("open-id", Location::default())))
-            .with_roles(vec!["open-role"]);
-
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedOpen(vec![]),
-            "--",
-            Location::default(),
-        )
-        .with_metadata(metadata)?;
-
-        let output = Vec::new();
-        let converter = create_test_converter();
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(output, converter, options, diagnostics.reborrow());
-
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
-
+    fn test_open_block_with_id_and_role() -> Result<(), TestError> {
+        let html = render("[#open-id.open-role]\n--\n--\n")?;
         assert!(
             html.contains("<div id=\"open-id\" class=\"openblock open-role\">"),
             "Expected open block with ID and role, got: {html}",
@@ -1621,36 +1344,8 @@ mod tests {
     }
 
     #[test]
-    fn test_example_block_collapsible() -> Result<(), Box<dyn std::error::Error>> {
-        let title = Title::new(vec![InlineNode::PlainText(Plain::new(
-            "Click to expand",
-            Location::default(),
-        ))]);
-
-        let metadata = BlockMetadata::new().with_options(vec!["collapsible"]);
-
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedExample(vec![]),
-            "====",
-            Location::default(),
-        )
-        .with_metadata(metadata)?
-        .with_title(title);
-
-        let output = Vec::new();
-        let converter = create_test_converter();
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(output, converter, options, diagnostics.reborrow());
-
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
-
+    fn test_example_block_collapsible() -> Result<(), TestError> {
+        let html = render(".Click to expand\n[%collapsible]\n====\n====\n")?;
         assert!(
             html.contains("<details>"),
             "Collapsible block should render as <details>, got: {html}",
@@ -1671,36 +1366,8 @@ mod tests {
     }
 
     #[test]
-    fn test_example_block_collapsible_open() -> Result<(), Box<dyn std::error::Error>> {
-        let title = Title::new(vec![InlineNode::PlainText(Plain::new(
-            "Initially open",
-            Location::default(),
-        ))]);
-
-        let metadata = BlockMetadata::new().with_options(vec!["collapsible", "open"]);
-
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedExample(vec![]),
-            "====",
-            Location::default(),
-        )
-        .with_metadata(metadata)?
-        .with_title(title);
-
-        let output = Vec::new();
-        let converter = create_test_converter();
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(output, converter, options, diagnostics.reborrow());
-
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
-
+    fn test_example_block_collapsible_open() -> Result<(), TestError> {
+        let html = render(".Initially open\n[%collapsible%open]\n====\n====\n")?;
         assert!(
             html.contains("<details open>"),
             "Collapsible open block should have open attribute, got: {html}",
@@ -1709,30 +1376,8 @@ mod tests {
     }
 
     #[test]
-    fn test_example_block_collapsible_without_title() -> Result<(), Box<dyn std::error::Error>> {
-        let metadata = BlockMetadata::new().with_options(vec!["collapsible"]);
-
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedExample(vec![]),
-            "====",
-            Location::default(),
-        )
-        .with_metadata(metadata)?;
-
-        let output = Vec::new();
-        let converter = create_test_converter();
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(output, converter, options, diagnostics.reborrow());
-
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
-
+    fn test_example_block_collapsible_without_title() -> Result<(), TestError> {
+        let html = render("[%collapsible]\n====\n====\n")?;
         assert!(
             html.contains("<summary class=\"title\">Details</summary>"),
             "Collapsible block without title should use 'Details' as default summary, got: {html}",
@@ -1741,34 +1386,18 @@ mod tests {
     }
 
     #[test]
-    fn test_block_with_anchor_fallback() -> Result<(), Box<dyn std::error::Error>> {
-        use acdc_parser::Anchor;
-
-        // Test that anchors are used as fallback when id is None
-        let mut metadata = BlockMetadata::new().with_roles(vec!["my-role"]);
-        metadata.anchors = vec![Anchor::new("anchor-fallback", Location::default())];
-
-        let block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedListing(create_test_inlines("code")),
-            "----",
-            Location::default(),
-        )
-        .with_metadata(metadata)?;
-
-        let output = Vec::new();
-        let converter = create_test_converter();
-        let options = RenderOptions::default();
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("html");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(converter.as_ref()).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = HtmlVisitor::new(output, converter, options, diagnostics.reborrow());
-
-        traversal.visit_block(&mut visitor, acdc_parser::ast::BlockRef::from(&block))?;
-        let html = String::from_utf8(visitor.into_writer())?;
-
+    fn test_block_with_anchor_fallback() -> Result<(), TestError> {
+        let parsed = parse("[[anchor-fallback]]\n[.my-role]\n----\ncode\n----\n")?;
+        let block = parsed
+            .document()
+            .blocks()
+            .next()
+            .ok_or("expected a block")?;
+        assert_eq!(
+            block.primary_anchor().map(acdc_parser::ast::AnchorRef::id),
+            Some("anchor-fallback")
+        );
+        let html = render_block(&create_test_converter(), block)?;
         assert!(
             html.contains("<div id=\"anchor-fallback\" class=\"listingblock my-role\">"),
             "Expected listing block with anchor fallback ID, got: {html}",

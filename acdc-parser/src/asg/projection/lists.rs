@@ -38,13 +38,13 @@ impl<'a, 'doc> Export<'a, 'doc> {
     }
 
     fn list_item(&mut self, value: &'a ListItem<'doc>, path: &str) -> Result<Value, Error> {
-        if self.profile == Profile::Upstream && value.checked.is_some() {
+        if self.profile.is_upstream() && value.checked.is_some() {
             return Err(unsupported(
                 &pointer(path, "checked"),
                 "checklist state has no supported upstream field",
             ));
         }
-        if ListItem::parse_depth_from_marker(value.marker) != Some(usize::from(value.level)) {
+        if ListItem::parse_depth_from_marker(&value.marker) != Some(usize::from(value.level)) {
             return Err(unsupported(
                 &pointer(path, "level"),
                 "the item level cannot be recovered from its marker",
@@ -58,10 +58,14 @@ impl<'a, 'doc> Export<'a, 'doc> {
             };
             result.insert("checked".into(), checked.into());
         }
-        result.insert("marker".into(), value.marker.into());
+        result.insert("marker".into(), value.marker.clone().into());
         result.insert(
             "principal".into(),
-            inlines(&value.principal, &pointer(path, "principal"), self.profile)?,
+            inlines(
+                value.principal.inlines(),
+                &pointer(path, "principal"),
+                self.profile,
+            )?,
         );
         result.insert(
             "blocks".into(),
@@ -102,7 +106,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         path: &str,
     ) -> Result<Value, Error> {
         if value.callout.number == 0
-            || self.profile == Profile::Upstream
+            || self.profile.is_upstream()
                 && matches!(value.callout.kind, CalloutMarkerKind::Auto)
                 && value.callout.number != index + 1
         {
@@ -124,7 +128,11 @@ impl<'a, 'doc> Export<'a, 'doc> {
         }
         result.insert(
             "principal".into(),
-            inlines(&value.principal, &pointer(path, "principal"), self.profile)?,
+            inlines(
+                value.principal.inlines(),
+                &pointer(path, "principal"),
+                self.profile,
+            )?,
         );
         result.insert(
             "blocks".into(),
@@ -147,7 +155,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                 "a description item needs at least one term",
             )
         })?;
-        result.insert("marker".into(), term.delimiter.into());
+        result.insert("marker".into(), term.delimiter.clone().into());
         let items = value
             .items
             .iter()
@@ -182,7 +190,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                     "a description term needs a known delimiter",
                 ));
             }
-            if self.profile == Profile::Upstream
+            if self.profile.is_upstream()
                 && (!term.anchors.is_empty() || term.delimiter != first.delimiter)
             {
                 return Err(unsupported(
@@ -192,7 +200,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
             }
         }
         let mut result = node("dlistItem", "block");
-        result.insert("marker".into(), first.delimiter.into());
+        result.insert("marker".into(), first.delimiter.clone().into());
         result.insert(
             "terms".into(),
             Value::Array(
@@ -202,7 +210,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
                     .enumerate()
                     .map(|(index, term)| {
                         inlines(
-                            &term.content,
+                            term.content.inlines(),
                             &pointer(&pointer(path, "terms"), &index.to_string()),
                             self.profile,
                         )
@@ -214,9 +222,13 @@ impl<'a, 'doc> Export<'a, 'doc> {
             if let Some(principal) = &definition.principal {
                 result.insert(
                     "principal".into(),
-                    inlines(principal, &pointer(path, "principal"), self.profile)?,
+                    inlines(
+                        principal.inlines(),
+                        &pointer(path, "principal"),
+                        self.profile,
+                    )?,
                 );
-            } else if self.profile == Profile::Upstream && definition.blocks.is_empty() {
+            } else if self.profile.is_upstream() && definition.blocks.is_empty() {
                 return Err(unsupported(
                     &pointer(path, "definition"),
                     "an explicitly empty definition needs the acdc profile",
@@ -261,7 +273,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         path: &str,
     ) -> Result<Value, Error> {
         let mut result = node("dlistTerm", "block");
-        result.insert("marker".into(), term.delimiter.into());
+        result.insert("marker".into(), term.delimiter.clone().into());
         self.identity(&mut result, &term.anchors, None, path)?;
         metadata::location(&mut result, &term.location, path)?;
         if let Some(location) = &term.delimiter_location {

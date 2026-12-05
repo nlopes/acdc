@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, mem::take, ops::Range};
 
 use crate::{
-    IndexTermKind, InlineMacro, InlineNode, Plain, Substitution,
+    IndexTermKind, InlineNode, Plain, Substitution,
     grammar::{ParserState, state::InlineRules},
 };
 
@@ -39,15 +39,15 @@ pub(super) fn resolve<'a>(
             .enabled(&Substitution::Replacements)
         || !(paragraph
             && nodes.iter().any(
-                |node| matches!(node, InlineNode::PlainText(plain) if plain.content.contains("--")),
+                |node| matches!(node, InlineNode::Plain(plain) if plain.content.contains("--")),
             )
             || nodes
                 .windows(2)
-                .any(|pair| matches!(pair, [InlineNode::PlainText(_), InlineNode::PlainText(_)]))
+                .any(|pair| matches!(pair, [InlineNode::Plain(_), InlineNode::Plain(_)]))
             || nodes.iter().any(|node| {
-                matches!(node, InlineNode::InlineAnchor(anchor) if !anchor.is_bibliography())
-                    || matches!(node, InlineNode::Macro(InlineMacro::IndexTerm(_)))
-                    || matches!(node, InlineNode::RawText(raw) if raw.content.is_empty())
+                matches!(node, InlineNode::Anchor(anchor) if !anchor.is_bibliography())
+                    || matches!(node, InlineNode::IndexTerm(_))
+                    || matches!(node, InlineNode::Raw(raw) if raw.content.is_empty())
             }))
     {
         return nodes;
@@ -87,11 +87,11 @@ pub(super) fn resolve<'a>(
 
 fn has_dash(nodes: &[InlineNode<'_>]) -> bool {
     nodes.iter().any(|node| {
-        if let InlineNode::PlainText(plain) = node {
+        if let InlineNode::Plain(plain) = node {
             return !plain.escaped && plain.content.contains('-');
         }
-        if let InlineNode::Macro(InlineMacro::IndexTerm(term)) = node {
-            return matches!(&term.kind, IndexTermKind::Flow(nodes) if has_dash(nodes));
+        if let InlineNode::IndexTerm(term) = node {
+            return matches!(&term.kind, IndexTermKind::Flow(nodes) if has_dash(nodes.inlines()));
         }
         false
     })
@@ -102,11 +102,11 @@ impl<'tree, 'source> Planner<'tree, 'source, '_> {
         for node in nodes {
             let index = self.parents.len();
             self.parents.push(parent);
-            if let InlineNode::PlainText(plain) = node
+            if let InlineNode::Plain(plain) = node
                 && !plain.escaped
             {
                 let start = self.text.len();
-                self.text.push_str(plain.content);
+                self.text.push_str(&plain.content);
                 self.fragments.push(Fragment {
                     node: index,
                     range: start..self.text.len(),
@@ -114,14 +114,14 @@ impl<'tree, 'source> Planner<'tree, 'source, '_> {
                 });
                 continue;
             }
-            if let InlineNode::Macro(InlineMacro::IndexTerm(term)) = node {
+            if let InlineNode::IndexTerm(term) = node {
                 if let IndexTermKind::Flow(nodes) = &term.kind {
-                    self.collect(nodes, Some(index));
+                    self.collect(nodes.inlines(), Some(index));
                 }
                 continue;
             }
-            if matches!(node, InlineNode::InlineAnchor(anchor) if !anchor.is_bibliography())
-                || matches!(node, InlineNode::RawText(raw) if raw.content.is_empty())
+            if matches!(node, InlineNode::Anchor(anchor) if !anchor.is_bibliography())
+                || matches!(node, InlineNode::Raw(raw) if raw.content.is_empty())
             {
                 continue;
             }
@@ -140,15 +140,23 @@ impl<'tree, 'source> Planner<'tree, 'source, '_> {
             let edges = Edges {
                 start: self.at_start
                     && self.fragments.first().is_none_or(|fragment| {
-                        source_start(fragment.plain.content, &fragment.plain.location, self.state)
-                            .is_none_or(|start| !late_boundary(self.state, start))
+                        source_start(
+                            &fragment.plain.content,
+                            &fragment.plain.location,
+                            self.state,
+                        )
+                        .is_none_or(|start| !late_boundary(self.state, start))
                     }),
                 end: at_end
                     && self.fragments.last().is_none_or(|fragment| {
-                        source_start(fragment.plain.content, &fragment.plain.location, self.state)
-                            .is_none_or(|start| {
-                                !late_boundary(self.state, start + fragment.plain.content.len())
-                            })
+                        source_start(
+                            &fragment.plain.content,
+                            &fragment.plain.location,
+                            self.state,
+                        )
+                        .is_none_or(|start| {
+                            !late_boundary(self.state, start + fragment.plain.content.len())
+                        })
                     }),
             };
             let edits = replacements(
@@ -191,24 +199,27 @@ impl<'tree, 'source> Planner<'tree, 'source, '_> {
             return false;
         };
         covered.iter().all(|fragment| {
-            source_start(fragment.plain.content, &fragment.plain.location, self.state).is_none_or(
-                |start| {
-                    let local = intersection(&range, &fragment.range);
-                    structural_token_allowed(
-                        self.state,
-                        &Substitution::Replacements,
-                        start + local.start - fragment.range.start,
-                        local.len(),
-                    )
-                },
+            source_start(
+                &fragment.plain.content,
+                &fragment.plain.location,
+                self.state,
             )
+            .is_none_or(|start| {
+                let local = intersection(&range, &fragment.range);
+                structural_token_allowed(
+                    self.state,
+                    &Substitution::Replacements,
+                    start + local.start - fragment.range.start,
+                    local.len(),
+                )
+            })
         }) && !covered.windows(2).any(|pair| {
             let [left, right] = pair else {
                 return false;
             };
-            let left_end = source_start(left.plain.content, &left.plain.location, self.state)
+            let left_end = source_start(&left.plain.content, &left.plain.location, self.state)
                 .map(|start| start + left.plain.content.len());
-            let right_start = source_start(right.plain.content, &right.plain.location, self.state);
+            let right_start = source_start(&right.plain.content, &right.plain.location, self.state);
             self.state
                 .empty_attribute_offsets
                 .iter()
@@ -282,29 +293,29 @@ fn apply<'a>(
     for mut node in nodes {
         let index = *next;
         *next += 1;
-        if let InlineNode::PlainText(plain) = node {
+        if let InlineNode::Plain(plain) = node {
             if let Some(edits) = changes.remove(&index) {
                 let mut resolved = Vec::new();
                 append_resolved(
                     &mut resolved,
-                    plain.content,
+                    state.intern_text(&plain.content),
                     &plain.location,
-                    source_start(plain.content, &plain.location, state),
+                    source_start(&plain.content, &plain.location, state),
                     edits,
                     None,
                     state,
                 );
                 result.extend(resolved);
             } else {
-                result.push(InlineNode::PlainText(plain));
+                result.push(InlineNode::Plain(plain));
             }
             continue;
         }
-        if let InlineNode::Macro(InlineMacro::IndexTerm(term)) = &mut node {
+        if let InlineNode::IndexTerm(term) = &mut node {
             let original = (term.catalog.is_none() && snapshots.get(index) == Some(&true))
                 .then(|| Box::new((**term).clone()));
             if let IndexTermKind::Flow(nodes) = &mut term.kind {
-                *nodes = apply(take(nodes), changes, snapshots, next, state);
+                *nodes = apply(take(nodes.inlines_mut()), changes, snapshots, next, state).into();
             }
             if let Some(original) = original {
                 term.catalog = Some(original);

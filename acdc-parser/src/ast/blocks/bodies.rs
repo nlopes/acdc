@@ -1,4 +1,4 @@
-use crate::{Admonition, AdmonitionForm, AdmonitionVariant, Block, StemNotation};
+use crate::{AdmonitionForm, AdmonitionVariant, Block, StemNotation};
 
 use super::{
     AdmonitionRef, AttributesRef, BlockRef, ContentRef, DelimitedCommentRef, ElementIdRef,
@@ -89,7 +89,7 @@ macro_rules! delimited_source {
                 /// The retained delimiter; empty for a form without one.
                 #[must_use]
                 pub fn delimiter(self) -> &'doc str {
-                    self.node.delimiter
+                    &self.node.delimiter
                 }
 
                 /// The opening delimiter's source span, if retained.
@@ -106,11 +106,10 @@ macro_rules! delimited_source {
 
                 /// Body text after document preprocessing, before inline substitutions.
                 ///
-                /// Excludes metadata and delimiters. Absent when no source text was retained,
-                /// including constructed blocks.
+                /// Excludes metadata and delimiters. Absent when no source text was retained.
                 #[must_use]
                 pub fn source_text(self) -> Option<&'doc str> {
-                    self.node.source_text()
+                    self.node.source_text
                 }
             }
         )+
@@ -152,7 +151,7 @@ macro_rules! inline_body {
                 /// Parsed body content, preserving inline kinds and whitespace.
                 #[must_use]
                 pub fn content(self) -> ContentRef<'doc> {
-                    ContentRef::new(self.body)
+                    ContentRef::from(self.body)
                 }
             }
         )+
@@ -171,18 +170,18 @@ impl<'doc> StemBlockRef<'doc> {
     /// The formula text, without rendering.
     #[must_use]
     pub fn text(self) -> &'doc str {
-        self.body.content
+        &self.body.content
     }
 
     /// The formula's resolved notation.
     #[must_use]
     pub fn notation(self) -> StemNotation {
-        self.body.notation.clone()
+        self.body.notation
     }
 }
 
 impl<'doc> AdmonitionRef<'doc> {
-    /// The authored source form, when known.
+    /// The authored source form.
     #[must_use]
     pub fn form(self) -> AdmonitionForm<'doc> {
         self.node.form
@@ -210,19 +209,6 @@ impl<'doc> AdmonitionRef<'doc> {
     /// The admonition's category.
     #[must_use]
     pub fn variant(self) -> AdmonitionVariant {
-        self.node.variant.clone()
-    }
-}
-
-impl<'doc> From<&'doc Admonition<'doc>> for AdmonitionRef<'doc> {
-    fn from(admonition: &'doc Admonition<'doc>) -> Self {
-        Self::new(admonition)
-    }
-}
-
-/// Copy the selected formula value without its containing block's metadata.
-impl<'doc> From<StemBlockRef<'doc>> for crate::StemContent<'doc> {
-    fn from(value: StemBlockRef<'doc>) -> Self {
-        value.body.clone()
+        self.node.variant
     }
 }

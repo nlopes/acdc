@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options, SafeMode,
+    CompatibilityMode, FormatKind, Options, SafeMode,
     ast::{BlockKind, ContentRef, DocumentRef, InlineKind, LinkRef, StructuralRef},
     parse, parse_file, parse_inline,
 };
@@ -67,7 +67,7 @@ fn colon_targets_keep_spelling_labels_metadata_and_unicode_spans(
     assert_eq!(link.target().to_string(), target);
     assert!(matches!(
         link.text().inlines().next().ok_or("label")?.kind(),
-        InlineKind::Bold(_)
+        InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
     ));
     assert_eq!(link.id().ok_or("id")?.as_str(), "target");
     assert!(link.roles().contains("marked"));
@@ -267,9 +267,10 @@ fn repeated_incomplete_link_prefixes_preserve_formatting(
         let [inline] = &*parsed.content().inlines().collect::<Vec<_>>() else {
             return Err("one formatted span".into());
         };
-        let InlineKind::Bold(span) = inline.kind() else {
+        let InlineKind::Formatted(span) = inline.kind() else {
             return Err("preserved outer formatting".into());
         };
+        assert_eq!(span.kind(), FormatKind::Bold);
         span.content()
     } else {
         parsed.content()

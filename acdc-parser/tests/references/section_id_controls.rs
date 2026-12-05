@@ -1,11 +1,10 @@
 use std::borrow::Cow;
 
 use acdc_parser::{
-    CompatibilityMode, DiscreteHeading, Document, InlineNode, Location, Options, Plain, SafeMode,
-    Title,
+    CompatibilityMode, Options, SafeMode,
     ast::{
-        BlockKind, BlockRef, ContentRef, DiscreteHeadingRef, DocumentRef, ElementIdRef, IdOrigin,
-        InlineKind, ReferenceTargetRef, StructuralRef, TocEntryRef,
+        BlockKind, BlockRef, ContentRef, DocumentRef, ElementIdRef, IdOrigin, InlineKind,
+        ReferenceTargetRef, StructuralRef, TocEntryRef,
     },
     parse, parse_file,
 };
@@ -417,98 +416,69 @@ fn toc_titles_and_numbers(document: DocumentRef<'_>) -> Vec<(String, Option<Stri
 }
 
 // SC-616
-/// Rebuilding an unchanged document keeps the section category and number of a
-/// named section that follows a section without an ID in an `AsciiDoc` table cell.
+/// A named section that follows a section without an ID in an `AsciiDoc` table
+/// cell keeps its section category and number.
 #[test]
-fn rebuild_keeps_named_section_numbers_after_an_id_less_cell_section() -> Result<(), Error> {
+fn named_section_numbers_follow_an_id_less_cell_section() -> Result<(), Error> {
     for mode in MODES {
-        let parsed = parse(
-            concat!(
-                "= Doc\n",
-                ":sectnums:\n",
-                ":sectids!:\n",
-                "\n",
-                "[cols=a]\n",
-                "|===\n",
-                "|\n",
-                "== In cell\n",
-                "|===\n",
-                "\n",
-                "See <<named>>.\n",
-                "\n",
-                "[#named]\n",
-                "== Named\n",
-            ),
-            &Options::builder().with_compatibility_mode(mode).build()?,
-        )?;
-        let parsed_named = parsed
+        let source = concat!(
+            "= Doc\n",
+            ":sectnums:\n",
+            ":sectids!:\n",
+            "\n",
+            "[cols=a]\n",
+            "|===\n",
+            "|\n",
+            "== In cell\n",
+            "|===\n",
+            "\n",
+            "See <<named>>.\n",
+            "\n",
+            "[#named]\n",
+            "== Named\n",
+        );
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let parsed = parse(source, &options)?;
+        let named = parsed
             .document()
             .references()
             .get("named")
             .ok_or("named target after parsing")?;
-        let expected = (
-            parsed_named.section_category(),
-            parsed_named.section_number(),
-        );
-        assert_eq!(expected, (Some("section"), Some("1")), "{mode:?}");
-
-        let mut document = Document::from(parsed.document());
-        document.rebuild_references_and_toc()?;
-        let rebuilt = DocumentRef::from(&document);
-        let named = rebuilt
-            .references()
-            .get("named")
-            .ok_or("named target after rebuilding")?;
         assert_eq!(
             (named.section_category(), named.section_number()),
-            expected,
-            "{mode:?}: rebuilding an unchanged document must keep the named section's number"
+            (Some("section"), Some("1")),
+            "{mode:?}"
         );
     }
     Ok(())
 }
 
 // SC-617
-/// Rebuilding an unchanged document keeps the custom `reftext` of a section
-/// without an ID in its TOC entry.
+/// A section without an ID keeps its custom `reftext` in its TOC entry.
 #[test]
-fn rebuild_keeps_custom_toc_reftext_of_an_id_less_section() -> Result<(), Error> {
+fn id_less_sections_keep_custom_toc_reftext() -> Result<(), Error> {
     for mode in MODES {
-        let parsed = parse(
-            "= Doc\n:sectids!:\n\n[reftext=Custom]\n== Target\n",
-            &Options::builder().with_compatibility_mode(mode).build()?,
-        )?;
-        let labels = |document: DocumentRef<'_>| -> Vec<Option<String>> {
-            document
-                .toc_entries()
-                .map(|entry| entry.xreflabel().map(plain_text))
-                .collect()
-        };
-        let parsed_labels = labels(parsed.document());
-        assert_eq!(parsed_labels, [Some("Custom".to_owned())], "{mode:?}");
-
-        let mut document = Document::from(parsed.document());
-        document.rebuild_references_and_toc()?;
-        assert_eq!(
-            labels(DocumentRef::from(&document)),
-            parsed_labels,
-            "{mode:?}: rebuilding an unchanged document must keep the TOC reftext"
-        );
+        let source = "= Doc\n:sectids!:\n\n[reftext=Custom]\n== Target\n";
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let parsed = parse(source, &options)?;
+        let labels: Vec<_> = parsed
+            .document()
+            .toc_entries()
+            .map(|entry| entry.xreflabel().map(plain_text))
+            .collect();
+        assert_eq!(labels, [Some("Custom".to_owned())], "{mode:?}");
     }
     Ok(())
 }
 
 // SC-618
-/// Renumbering after reordering sections without IDs keeps each TOC entry's
-/// number with its own section. Renumbering doesn't reorder TOC entries.
+/// Sections without an ID number their own TOC entries.
 #[test]
-fn renumbering_reordered_id_less_sections_keeps_toc_numbers_with_their_sections()
--> Result<(), Error> {
+fn id_less_sections_number_their_toc_entries() -> Result<(), Error> {
     for mode in MODES {
-        let parsed = parse(
-            "= Doc\n:sectnums:\n:sectids!:\n\n== A\n\n== B\n",
-            &Options::builder().with_compatibility_mode(mode).build()?,
-        )?;
+        let source = "= Doc\n:sectnums:\n:sectids!:\n\n== A\n\n== B\n";
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let parsed = parse(source, &options)?;
         assert_eq!(
             toc_titles_and_numbers(parsed.document()),
             [
@@ -517,28 +487,13 @@ fn renumbering_reordered_id_less_sections_keeps_toc_numbers_with_their_sections(
             ],
             "{mode:?}"
         );
-
-        let mut document = Document::from(parsed.document());
-        let mut blocks: Vec<_> = document.take_blocks().collect();
-        blocks.reverse();
-        document.set_blocks(blocks);
-        document.renumber_sections();
-        assert_eq!(
-            toc_titles_and_numbers(DocumentRef::from(&document)),
-            [
-                ("A".to_owned(), Some("2".to_owned())),
-                ("B".to_owned(), Some("1".to_owned())),
-            ],
-            "{mode:?}: each TOC entry must take its own section's new number"
-        );
     }
     Ok(())
 }
 
 // SC-615
 /// `BlockRef::id()` reads the ID the parser generated for a discrete heading, as
-/// for a section. A caller-built heading has no assigned ID; its resolved ID
-/// still derives from the title.
+/// for a section.
 #[test]
 fn block_ids_include_generated_discrete_heading_ids() -> Result<(), Error> {
     for mode in MODES {
@@ -573,17 +528,6 @@ fn block_ids_include_generated_discrete_heading_ids() -> Result<(), Error> {
         );
     }
 
-    let built = DiscreteHeading::new(
-        Title::new(vec![InlineNode::PlainText(Plain::new(
-            "Built",
-            Location::default(),
-        ))]),
-        1,
-        Location::default(),
-    );
-    let built = DiscreteHeadingRef::from(&built);
-    assert!(built.id().is_none());
-    assert_eq!(built.resolve_id(), "_built");
     Ok(())
 }
 

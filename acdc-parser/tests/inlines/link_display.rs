@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, ContentRef, InlineKind, InlineRef},
     parse, parse_inline,
 };
@@ -78,19 +78,19 @@ fn xref_text_accepts_a_nested_link_macro() -> Result<(), Error> {
         assert!(
             xref.text()
                 .inlines()
-                .any(|inline| matches!(inline.kind(), InlineKind::Bold(_))),
+                .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)),
             "expected formatted cross-reference text in {input:?}"
         );
         assert!(
             xref.text()
                 .inlines()
-                .any(|inline| matches!(inline.kind(), InlineKind::Italic(_))),
+                .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Italic)),
             "expected italic cross-reference text in {input:?}"
         );
         assert!(
             xref.text()
                 .inlines()
-                .any(|inline| matches!(inline.kind(), InlineKind::Monospace(_))),
+                .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Monospace)),
             "expected monospace cross-reference text in {input:?}"
         );
         let Some(link) = xref.text().inlines().find_map(|inline| {

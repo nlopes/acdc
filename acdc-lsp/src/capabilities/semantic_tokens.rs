@@ -15,7 +15,7 @@ mod syntax;
 mod coverage_tests;
 
 use acdc_parser::{
-    CompatibilityMode, Location,
+    CompatibilityMode, FormatKind, Location,
     ast::{ContentRef, DocumentRef, InlineKind, LocationRef},
 };
 use tower_lsp_server::ls_types::{
@@ -296,14 +296,16 @@ fn collect_tokens_from_inlines(
             | InlineKind::Button(_)
             | InlineKind::MenuPath(_) => Some((1, 0)),
             InlineKind::Anchor(_) => Some((7, 1)),
-            InlineKind::Bold(_) => Some((4, BOLD)),
-            InlineKind::Italic(_) => Some((4, ITALIC)),
-            InlineKind::Monospace(_) | InlineKind::Passthrough(_) | InlineKind::Stem(_) => {
-                Some((3, CODE))
-            }
-            InlineKind::Highlight(_) => Some((4, HIGHLIGHT)),
-            InlineKind::Subscript(_) => Some((4, SUBSCRIPT)),
-            InlineKind::Superscript(_) => Some((4, SUPERSCRIPT)),
+            InlineKind::Formatted(span) => match span.kind() {
+                FormatKind::Bold => Some((4, BOLD)),
+                FormatKind::Italic => Some((4, ITALIC)),
+                FormatKind::Monospace => Some((3, CODE)),
+                FormatKind::Highlight => Some((4, HIGHLIGHT)),
+                FormatKind::Subscript => Some((4, SUBSCRIPT)),
+                FormatKind::Superscript => Some((4, SUPERSCRIPT)),
+                FormatKind::DoubleQuoted | FormatKind::SingleQuoted | _ => None,
+            },
+            InlineKind::Passthrough(_) | InlineKind::Stem(_) => Some((3, CODE)),
             InlineKind::Callout(_) => Some((8, 0)),
             InlineKind::IndexTerm(_) => Some((7, 0)),
             InlineKind::Plain(_) => {
@@ -314,8 +316,6 @@ fn collect_tokens_from_inlines(
             | InlineKind::CharacterReference(_)
             | InlineKind::Raw(_)
             | InlineKind::Verbatim(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::LineBreak(_)
             | _ => None,

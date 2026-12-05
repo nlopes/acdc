@@ -40,6 +40,18 @@ impl<'doc> TextPartRef<'doc> {
         self.text
     }
 
+    /// The first `len` bytes of this text, with the same remaining substitutions.
+    ///
+    /// Returns `None` when `len` is past the end of the text or not on a
+    /// character boundary. The prefix borrows this text without allocating.
+    #[must_use]
+    pub fn prefix(self, len: usize) -> Option<Self> {
+        Some(Self {
+            text: self.text.get(..len)?,
+            ..self
+        })
+    }
+
     /// Remaining substitutions in order, including repeated entries.
     ///
     /// An empty sequence leaves the text unchanged for raw output. Converters

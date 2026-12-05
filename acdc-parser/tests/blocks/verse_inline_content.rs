@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind},
     parse,
 };
@@ -13,16 +13,15 @@ fn verse_inline_locations_and_catalogs_follow_the_source(
     let source = "= Verse\n:value: expanded\n\n[verse]\n____\nÉva *Bold* {value}\n  link:https://example.org[Link]\n\nanchor:target[]footnote:note[Verse note.] ((Term))\n____\n\nReuse footnote:note[].\n"
         .replace('\n', newline);
     let parsed = parse(&source, &Options::default())?;
-    let Some(BlockKind::Verse(block)) = parsed.document().blocks().next().map(BlockRef::kind)
+    let Some(BlockKind::DelimitedVerse(block)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
     else {
         return Err("expected verse block".into());
     };
     let nodes = block.content();
-    assert!(
-        nodes
-            .inlines()
-            .any(|node| matches!(node.kind(), InlineKind::Bold(_)))
-    );
+    assert!(nodes.inlines().any(
+        |node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)
+    ));
     for expected in [
         "*Bold*",
         "link:https://example.org[Link]",

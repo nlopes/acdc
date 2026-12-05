@@ -65,9 +65,7 @@ pub struct TraversalContext<'doc> {
 impl<'doc> TraversalContext<'doc> {
     /// Provide registered footnote bodies and output labels during a document pass.
     /// Restores the previous registrations on return, including an error return.
-    /// Custom document visitors must use this around their traversal. Prepared
-    /// documents must have unique registered numbers; use
-    /// [`acdc_parser::Document::rebuild_footnotes`] after structural edits.
+    /// Custom document visitors must use this around their traversal.
     pub fn with_document<R>(
         &mut self,
         document: DocumentRef<'doc>,
@@ -255,11 +253,7 @@ impl<'doc> TraversalContext<'doc> {
 mod tests {
     use std::{convert::Infallible, fmt, ptr::eq};
 
-    use acdc_parser::{
-        Block, DocumentAttributes, Options,
-        ast::{BlockRef, DocumentRef},
-        parse,
-    };
+    use acdc_parser::{DocumentAttributes, Options, ast::BlockRef, parse};
 
     use super::*;
     use crate::{document_attribute_text, visitor::BlockVisitor};
@@ -421,10 +415,10 @@ mod tests {
             "= Header\n:name: header\n\nBody.\n\n:name: first\n:name: second\n:name!:\n:name: false\n",
             &Options::default(),
         )?;
-        let document = &acdc_parser::Document::from(parsed.document());
-        let mut context = TraversalContext::new(DocumentRef::from(document).attributes());
+        let document = parsed.document();
+        let mut context = TraversalContext::new(document.attributes());
         let mut observer = Observer::default();
-        context.visit_blocks(&mut observer, DocumentRef::from(document).blocks())?;
+        context.visit_blocks(&mut observer, document.blocks())?;
         assert_eq!(
             observer.values,
             [
@@ -474,19 +468,15 @@ mod tests {
             "= Header\n:name: header\n\nBody.\n\n:name: parent\n",
             &Options::default(),
         )?;
-        let parent_document = acdc_parser::Document::from(parent.document());
+        let parent_document = parent.document();
         let child = parse("Body.\n\n:name: child\n", &Options::default())?;
-        let child_blocks: Vec<_> = child
-            .document()
-            .blocks()
-            .map(acdc_parser::Block::from)
-            .collect();
-        let mut context = TraversalContext::new(DocumentRef::from(&parent_document).attributes());
+        let child_document = child.document();
+        let mut context = TraversalContext::new(parent_document.attributes());
         let mut observer = Observer::default();
-        context.visit_blocks(&mut observer, DocumentRef::from(&parent_document).blocks())?;
+        context.visit_blocks(&mut observer, parent_document.blocks())?;
         for fail in [false, true] {
             let result = context.with_scope(|context| {
-                let Ok(()) = context.visit_blocks(&mut observer, &child_blocks);
+                let Ok(()) = context.visit_blocks(&mut observer, child_document.blocks());
                 assert!(context.is_nested_document());
                 assert_eq!(document_attribute_text(context.get("name")), Some("child"));
                 if fail {
@@ -508,18 +498,15 @@ mod tests {
             "= T\n:doctype: book\n:toc: left\n\n[cols=a]\n|===\n|\nCell.\n|===\n",
             &Options::default(),
         )?;
-        let parsed_document = acdc_parser::Document::from(parsed.document());
-        let blocks: Vec<_> = DocumentRef::from(&parsed_document)
+        let parsed_document = parsed.document();
+        let block = parsed_document
             .blocks()
-            .map(Block::from)
-            .collect();
-        let Block::DelimitedBlock(block) = blocks.first().ok_or("missing table block")? else {
-            return Err("missing table block".into());
-        };
-        let BlockKind::Table(table) = BlockRef::from(block).kind() else {
+            .next()
+            .ok_or("missing table block")?;
+        let BlockKind::DelimitedTable(table) = block.kind() else {
             return Err("missing table".into());
         };
-        let mut context = TraversalContext::new(DocumentRef::from(&parsed_document).attributes());
+        let mut context = TraversalContext::new(parsed_document.attributes());
         for fail in [false, true] {
             let result = context.with_table_cell(
                 table

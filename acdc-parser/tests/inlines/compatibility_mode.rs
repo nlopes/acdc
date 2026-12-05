@@ -1,7 +1,7 @@
 use std::{io::Cursor, path::Path};
 
 use acdc_parser::{
-    CompatibilityMode, Options, Parser, SafeMode, Substitution,
+    CompatibilityMode, FormatKind, Options, Parser, SafeMode, Substitution,
     ast::{BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, InlineRef},
     parse, parse_file, parse_from_reader, parse_inline,
 };
@@ -29,7 +29,9 @@ fn assert_named_title(
     word: &str,
 ) -> Result<(), Error> {
     match (mode, kinds(title).as_slice()) {
-        (CompatibilityMode::Asciidoctor, [InlineKind::Bold(bold)]) => {
+        (CompatibilityMode::Asciidoctor, [InlineKind::Formatted(bold)])
+            if bold.kind() == FormatKind::Bold =>
+        {
             assert!(
                 matches!(kinds(bold.content()).as_slice(), [InlineKind::Plain(text)] if text.text() == word)
             );
@@ -98,7 +100,7 @@ fn includes_and_cells_inherit_mode_without_leaking_local_attributes() -> Result<
             let [
                 BlockKind::DocumentAttribute(_),
                 BlockKind::Paragraph(listing),
-                BlockKind::Table(table),
+                BlockKind::DelimitedTable(table),
                 BlockKind::Image(image),
                 BlockKind::Paragraph(link),
             ] = &*blocks(parsed.document())
@@ -155,7 +157,9 @@ fn includes_and_cells_inherit_mode_without_leaking_local_attributes() -> Result<
                     matches!(alt.as_slice(), [InlineKind::Raw(text)] if text.text() == "*Outer*")
                 );
             } else {
-                assert!(matches!(alt.as_slice(), [InlineKind::Bold(_)]));
+                assert!(
+                    matches!(alt.as_slice(), [InlineKind::Formatted(span)] if span.kind() == FormatKind::Bold)
+                );
             }
             assert!(matches!(
                 kinds(link.content()).as_slice(),
@@ -214,7 +218,7 @@ fn inline_entry_points_keep_content_attribute_and_macro_label_context() -> Resul
         };
         assert!(matches!(
             kinds(link.text()).as_slice(),
-            [InlineKind::Bold(_)]
+            [InlineKind::Formatted(span)] if span.kind() == FormatKind::Bold
         ));
     }
     Ok(())
@@ -231,7 +235,7 @@ fn named_title_quoting_follows_compatibility_mode() -> Result<(), Error> {
         ] {
             let source = format!("[{attribute}]\n----\nx\n----");
             let parsed = parse(&source, &options)?;
-            let [BlockKind::Listing(block)] = &*blocks(parsed.document()) else {
+            let [BlockKind::DelimitedListing(block)] = &*blocks(parsed.document()) else {
                 return Err("missing listing".into());
             };
             assert_eq!(
@@ -240,7 +244,7 @@ fn named_title_quoting_follows_compatibility_mode() -> Result<(), Error> {
                         .title()
                         .and_then(|title| title.inlines().next())
                         .map(InlineRef::kind),
-                    Some(InlineKind::Bold(_))
+                    Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
                 ),
                 quoted || mode == CompatibilityMode::Asciidoctor
             );
@@ -351,7 +355,7 @@ fn draft_literal_titles_protect_typography_passthroughs_and_entities() -> Result
             block.title().ok_or("missing title")?
         } else if let BlockKind::Image(block) = block {
             block.title().ok_or("missing title")?
-        } else if let BlockKind::Listing(block) = block {
+        } else if let BlockKind::DelimitedListing(block) = block {
             block.title().ok_or("missing title")?
         } else {
             return Err(format!("unexpected block: {block:?}").into());
@@ -416,7 +420,7 @@ fn draft_dot_titles_still_parse_inline_content() -> Result<(), Error> {
     };
     assert!(matches!(
         kinds(block.title().ok_or("missing title")?).as_slice(),
-        [InlineKind::Bold(_)]
+        [InlineKind::Formatted(span)] if span.kind() == FormatKind::Bold
     ));
     Ok(())
 }
@@ -463,7 +467,7 @@ fn document_attributes_cannot_select_the_compatibility_mode() -> Result<(), Erro
                     .title()
                     .and_then(|title| title.inlines().next())
                     .map(InlineRef::kind),
-                Some(InlineKind::Bold(_))
+                Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
             ),
             mode == CompatibilityMode::Asciidoctor
         );

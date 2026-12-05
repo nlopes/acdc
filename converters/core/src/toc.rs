@@ -12,7 +12,7 @@
 //! - `macro` - Render where `toc::[]` macro appears
 
 use acdc_parser::{
-    DocumentAttributeValue, SectionKind, TableOfContents, TocEntry,
+    DocumentAttributeValue, SectionKind,
     ast::{AttributeValueRef, TableOfContentsRef, TocEntryRef},
 };
 
@@ -69,22 +69,10 @@ impl<'a> NumberingConfig<'a> {
     }
 }
 
-/// Returns whether the TOC contains a level-zero book part.
-#[must_use]
-pub fn has_real_parts(entries: &[TocEntry<'_>]) -> bool {
-    has_parts(entries.iter().map(TocEntryRef::from))
-}
-
 /// Returns whether a level-zero book part occurs, stopping at the first match.
 #[must_use]
 pub fn has_parts<'doc>(mut entries: impl Iterator<Item = TocEntryRef<'doc>>) -> bool {
     entries.any(|entry| entry.level() == 0 && entry.kind() == SectionKind::Normal)
-}
-
-/// Returns the TOC level after applying book special-section placement rules.
-#[must_use]
-pub fn effective_level(entry: &TocEntry<'_>, has_real_parts: bool) -> u8 {
-    entry_level(entry.into(), has_real_parts)
 }
 
 /// Returns the TOC level after applying book special-section placement rules.
@@ -95,15 +83,6 @@ pub fn entry_level(entry: TocEntryRef<'_>, has_real_parts: bool) -> u8 {
     } else {
         entry.level()
     }
-}
-
-/// Computes the visible number prefix for each TOC entry.
-#[must_use]
-pub fn section_numbers(
-    entries: &[TocEntry<'_>],
-    config: &NumberingConfig<'_>,
-) -> Vec<Option<String>> {
-    number_prefixes(entries.iter().map(TocEntryRef::from), config)
 }
 
 /// Computes visible number prefixes in catalog order, retaining unnumbered entries.
@@ -141,17 +120,6 @@ pub struct Config {
 }
 
 impl Config {
-    /// Create a Config from document attributes and an optional TOC macro.
-    ///
-    /// The macro's `levels` value takes precedence over `toclevels`.
-    #[must_use]
-    pub fn from_attributes(
-        toc_macro: Option<&TableOfContents<'_>>,
-        attributes: &TraversalContext<'_>,
-    ) -> Self {
-        Self::resolve(toc_macro.map(TableOfContentsRef::from), attributes)
-    }
-
     /// Resolves placement, title, depth, and class from document and macro settings.
     ///
     /// The macro's `levels` value takes precedence over `toclevels`. It must be
@@ -282,7 +250,7 @@ mod tests {
             Some(3)
         );
 
-        let config = Config::from_attributes(None, &TraversalContext::new(&attributes));
+        let config = Config::resolve(None, &TraversalContext::new(&attributes));
         assert_eq!(config.title(), Some("Contents 03"));
         Ok(())
     }

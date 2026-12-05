@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options,
+    CompatibilityMode, FormatKind, Options,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef, FootnoteDefinitionRef,
         InlineKind, InlineRef, ReferenceTargetRef, TocEntryRef,
@@ -69,7 +69,9 @@ fn reference_label_nodes_point_to_the_authored_value(
     let bold = label
         .inlines()
         .find_map(|node| {
-            if let InlineKind::Bold(bold) = node.kind() {
+            if let InlineKind::Formatted(bold) = node.kind()
+                && bold.kind() == FormatKind::Bold
+            {
                 Some(bold)
             } else {
                 None
@@ -102,7 +104,7 @@ fn draft_literal_reference_text_is_distinct_from_formatted_text(
     assert_eq!(
         matches!(
             label.inlines().next().map(InlineRef::kind),
-            Some(InlineKind::Bold(_))
+            Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
         ),
         mode == CompatibilityMode::Asciidoctor
     );
@@ -261,7 +263,9 @@ fn inline_entry_point_uses_the_same_parsed_label(
     let bold = label
         .inlines()
         .find_map(|node| {
-            if let InlineKind::Bold(bold) = node.kind() {
+            if let InlineKind::Formatted(bold) = node.kind()
+                && bold.kind() == FormatKind::Bold
+            {
                 Some(bold)
             } else {
                 None
@@ -278,7 +282,7 @@ fn inline_entry_point_uses_the_same_parsed_label(
 #[test]
 fn reference_content_preserves_send_and_sync() {
     fn check<T: Send + Sync>() {}
-    check::<acdc_parser::Document<'_>>();
+    check::<acdc_parser::ast::DocumentRef<'_>>();
 }
 
 #[rstest::rstest]
@@ -318,7 +322,9 @@ fn expanded_reference_labels_map_to_the_full_authored_reference(
     let bold = label
         .inlines()
         .find_map(|node| {
-            if let InlineKind::Bold(bold) = node.kind() {
+            if let InlineKind::Formatted(bold) = node.kind()
+                && bold.kind() == FormatKind::Bold
+            {
                 Some(bold)
             } else {
                 None
@@ -384,7 +390,9 @@ fn nested_blocks_keep_reference_label_locations_and_natural_lookup(
     let bold = label
         .inlines()
         .find_map(|node| {
-            if let InlineKind::Bold(bold) = node.kind() {
+            if let InlineKind::Formatted(bold) = node.kind()
+                && bold.kind() == FormatKind::Bold
+            {
                 Some(bold)
             } else {
                 None
@@ -436,7 +444,9 @@ fn included_reference_labels_keep_the_selected_file_and_line(
     let bold = label
         .inlines()
         .find_map(|node| {
-            if let InlineKind::Bold(bold) = node.kind() {
+            if let InlineKind::Formatted(bold) = node.kind()
+                && bold.kind() == FormatKind::Bold
+            {
                 Some(bold)
             } else {
                 None

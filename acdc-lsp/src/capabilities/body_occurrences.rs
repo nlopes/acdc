@@ -1,7 +1,11 @@
 use std::ops::ControlFlow;
 
-use acdc_parser::ast::{
-    BlockKind, ContentRef, DocumentRef, ImageRef, InlineKind, InlineRef, SectionRef, StructuralRef,
+use acdc_parser::{
+    FormatKind,
+    ast::{
+        BlockKind, ContentRef, DocumentRef, ImageRef, InlineKind, InlineRef, SectionRef,
+        StructuralRef,
+    },
 };
 
 pub(super) enum BodyOccurrence<'doc> {
@@ -30,21 +34,21 @@ fn visit_structure<'doc, B>(
         StructuralRef::Block(block) => match block.kind() {
             BlockKind::Paragraph(paragraph) => visit_content(paragraph.content(), visit)?,
             BlockKind::Image(image) => visit(BodyOccurrence::Image(image))?,
-            BlockKind::Listing(block) => visit_content(block.content(), visit)?,
-            BlockKind::Literal(block) => visit_content(block.content(), visit)?,
-            BlockKind::Passthrough(block) => visit_content(block.content(), visit)?,
-            BlockKind::Verse(block) => visit_content(block.content(), visit)?,
+            BlockKind::DelimitedListing(block) => visit_content(block.content(), visit)?,
+            BlockKind::DelimitedLiteral(block) => visit_content(block.content(), visit)?,
+            BlockKind::DelimitedPassthrough(block) => visit_content(block.content(), visit)?,
+            BlockKind::DelimitedVerse(block) => visit_content(block.content(), visit)?,
             BlockKind::DelimitedComment(block) => visit_content(block.content(), visit)?,
             BlockKind::Section(section) => visit(BodyOccurrence::Section(section))?,
             BlockKind::Admonition(_)
-            | BlockKind::Example(_)
-            | BlockKind::Open(_)
-            | BlockKind::Sidebar(_)
-            | BlockKind::Quote(_)
+            | BlockKind::DelimitedExample(_)
+            | BlockKind::DelimitedOpen(_)
+            | BlockKind::DelimitedSidebar(_)
+            | BlockKind::DelimitedQuote(_)
             | BlockKind::UnorderedList(_)
             | BlockKind::OrderedList(_)
             | BlockKind::DescriptionList(_) => {}
-            BlockKind::Table(_)
+            BlockKind::DelimitedTable(_)
             | BlockKind::CalloutList(_)
             | BlockKind::DiscreteHeading(_)
             | BlockKind::DocumentAttribute(_)
@@ -54,7 +58,7 @@ fn visit_structure<'doc, B>(
             | BlockKind::Audio(_)
             | BlockKind::Video(_)
             | BlockKind::Comment(_)
-            | BlockKind::Stem(_)
+            | BlockKind::DelimitedStem(_)
             | _ => return ControlFlow::Continue(()),
         },
         StructuralRef::ListItem(item) => visit_content(item.principal(), visit)?,
@@ -85,17 +89,19 @@ fn visit_content<'doc, B>(
     for inline in content.inlines() {
         visit(BodyOccurrence::Inline(inline))?;
         match inline.kind() {
-            InlineKind::Bold(span) => visit_content(span.content(), visit)?,
-            InlineKind::Italic(span) => visit_content(span.content(), visit)?,
-            InlineKind::Monospace(span) => visit_content(span.content(), visit)?,
-            InlineKind::Highlight(span) => visit_content(span.content(), visit)?,
-            InlineKind::Subscript(span) => visit_content(span.content(), visit)?,
-            InlineKind::Superscript(span) => visit_content(span.content(), visit)?,
+            // Curved quotations are not traversed.
+            InlineKind::Formatted(span)
+                if !matches!(
+                    span.kind(),
+                    FormatKind::DoubleQuoted | FormatKind::SingleQuoted
+                ) =>
+            {
+                visit_content(span.content(), visit)?;
+            }
             InlineKind::Plain(_)
             | InlineKind::Raw(_)
             | InlineKind::Verbatim(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
+            | InlineKind::Formatted(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::CharacterReference(_)
             | InlineKind::Symbol(_)

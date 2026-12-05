@@ -12,11 +12,11 @@ fn declaration(
     profile: Profile,
 ) -> Result<Map<String, Value>, Error> {
     check(anchor, path)?;
-    let mut result = Map::from_iter([("id".into(), anchor.id.into())]);
+    let mut result = Map::from_iter([("id".into(), anchor.id.clone().into())]);
     if let Some(label) = &anchor.xreflabel {
         result.insert(
             "reftext".into(),
-            inlines(label.as_inlines(), &pointer(path, "reftext"), profile)?,
+            inlines(label.inlines(), &pointer(path, "reftext"), profile)?,
         );
     }
     Ok(result)
@@ -48,13 +48,13 @@ pub(super) fn apply<'a, 'doc>(
     path: &str,
 ) -> Result<(), Error> {
     if let Some(primary) = primary {
-        result.insert("id".into(), primary.id.into());
+        result.insert("id".into(), primary.id.clone().into());
         if profile == Profile::Acdc {
             check(primary, path)?;
             metadata::location_property(result, "id_location", &primary.location, path)?;
         }
     }
-    if profile == Profile::Upstream {
+    if profile.is_upstream() {
         return Ok(());
     }
     let mut anchors = Vec::new();
@@ -109,7 +109,7 @@ pub(super) fn registration(
     path: &str,
 ) -> Result<Value, Error> {
     let mut result = Map::from_iter([
-        ("target".into(), reference.target.into()),
+        ("target".into(), reference.target.clone().into()),
         ("owner".into(), owner.into()),
     ]);
     if independent_label {
@@ -118,7 +118,7 @@ pub(super) fn registration(
             reference
                 .xreflabel
                 .as_ref()
-                .map(|label| inlines(label.as_inlines(), &pointer(path, "reftext"), Profile::Acdc))
+                .map(|label| inlines(label.inlines(), &pointer(path, "reftext"), Profile::Acdc))
                 .transpose()?
                 .unwrap_or(Value::Null),
         );

@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options,
+    CompatibilityMode, FormatKind, Options,
     ast::{BlockKind, ContentRef, InlineKind},
     parse,
 };
@@ -178,17 +178,15 @@ fn quoted_menu_labels_keep_rich_content_and_source_locations(
             }
         })
         .ok_or("missing menu")?;
-    assert!(
-        menu.target()
-            .inlines()
-            .any(|node| matches!(node.kind(), InlineKind::Bold(_)))
-    );
+    assert!(menu.target().inlines().any(
+        |node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)
+    ));
     assert!(
         menu.items()
             .next()
             .ok_or("missing menu item")?
             .inlines()
-            .any(|node| matches!(node.kind(), InlineKind::Bold(_)))
+            .any(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
     );
     let start = source.find('"').ok_or("missing opening quote")?;
     let end = source.rfind('"').ok_or("missing closing quote")?;

@@ -12,8 +12,7 @@ use acdc_converters_core::{
 use acdc_converters_dev::{fixtures::parse_fixture, output::remove_lines_trailing_whitespace};
 use acdc_converters_html::{Converter, HtmlVariant, RenderOptions};
 use acdc_parser::{
-    AttributeValue, Block, CompatibilityMode, DelimitedBlockType, Options as ParserOptions,
-    SafeMode, Table, parse, parse_file,
+    AttributeValue, CompatibilityMode, Options as ParserOptions, SafeMode, parse, parse_file,
 };
 
 mod support;
@@ -4398,149 +4397,33 @@ fn heading_and_title_footnotes_keep_unique_link_targets() -> Result<(), Error> {
     Ok(())
 }
 
-#[test]
-fn unresolved_table_decoration_matches_the_parsed_presentation() -> Result<(), Error> {
-    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
-        for local in [
-            "",
-            "[frame=ends,grid=cols,stripes=even]\n",
-            "[frame=none,grid=none,stripes=none]\n",
-            "[frame=\"\",grid=\"\",stripes=\"\"]\n",
-            "[frame=topbot,grid=INVALID,stripes=hover]\n",
-        ] {
-            let source = format!(
-                "= Tables\n:table-frame: sides\n:table-grid: rows\n:table-stripes: odd\n\n{local}|===\n|One |Two\n|===\n"
-            );
-            let parsed = parse(
-                &source,
-                &ParserOptions::builder()
-                    .with_compatibility_mode(mode)
-                    .build()?,
-            )?;
-            let mut resolved = acdc_parser::Document::default();
-            resolved.set_attributes(acdc_parser::DocumentAttributes::from(
-                parsed.document().attributes(),
-            ));
-            resolved.set_blocks(parsed.document().blocks().map(acdc_parser::Block::from));
-            let mut unresolved = acdc_parser::Document::default();
-            unresolved.set_attributes(acdc_parser::DocumentAttributes::from(
-                acdc_parser::ast::DocumentRef::from(&resolved).attributes(),
-            ));
-            unresolved.set_blocks(
-                acdc_parser::ast::DocumentRef::from(&resolved)
-                    .blocks()
-                    .map(acdc_parser::Block::from),
-            );
-            let mut blocks: Vec<_> = unresolved.take_blocks().collect();
-            let Some(Block::DelimitedBlock(block)) = blocks.first_mut() else {
-                return Err("expected table block".into());
-            };
-            let mut body = block.clone_body();
-            let DelimitedBlockType::DelimitedTable(table) = &mut body else {
-                return Err("expected table".into());
-            };
-            assert!(table.presentation().is_some());
-            let acdc_parser::ast::BlockKind::Table(source) =
-                acdc_parser::ast::BlockRef::from(&*block).kind()
-            else {
-                return Err("expected table".into());
-            };
-            let location = acdc_parser::Location::from(source.delimited_location());
-            *table = Table::new(table.take_rows().collect(), location)
-                .with_header(table.take_header())
-                .with_footer(table.take_footer())
-                .with_columns(table.take_columns().collect());
-            assert!(table.presentation().is_none());
-            block.replace_body(body);
-            unresolved.set_blocks(blocks);
-            for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
-                let converter = Converter::new_with_variant(
-                    ConverterOptions::default(),
-                    ParserOptions::builder(),
-                    variant,
-                )?;
-                let options = RenderOptions {
-                    embedded: true,
-                    ..RenderOptions::default()
-                };
-                let mut outputs = Vec::new();
-                for document in [&resolved, &unresolved] {
-                    let mut output = Vec::new();
-                    let mut warnings = Vec::new();
-                    let warning_source = WarningSource::new("html");
-                    let mut diagnostics = Diagnostics::new(&warning_source, &mut warnings);
-                    converter.convert_to_writer(
-                        document.into(),
-                        &mut output,
-                        &options,
-                        &mut diagnostics,
-                    )?;
-                    assert!(warnings.is_empty(), "{warnings:?}");
-                    outputs.push(output);
-                }
-                assert_eq!(
-                    outputs.first(),
-                    outputs.get(1),
-                    "{mode:?} {variant:?} {local:?}"
-                );
-            }
-        }
-    }
-    Ok(())
-}
-
 #[rstest::rstest]
-fn checked_table_metadata_edits_reach_rendered_decoration(
+fn table_metadata_reaches_rendered_decoration(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
-    let parsed = parse(
-        "= Tables\n:table-frame: ends\n:table-grid: cols\n:table-stripes: odd\n\n\
-         :table-frame: sides\n:table-grid: rows\n:table-stripes: even\n\n\
-         [frame=none,grid=none,stripes=none]\n|===\n|Cell\n|===\n",
-        &ParserOptions::builder()
-            .with_compatibility_mode(mode)
-            .build()?,
-    )?;
-    let mut document = acdc_parser::Document::default();
-    document.set_attributes(acdc_parser::DocumentAttributes::from(
-        parsed.document().attributes(),
-    ));
-    document.set_blocks(parsed.document().blocks().map(acdc_parser::Block::from));
     for (declarations, classes) in [
-        (Some(("none", "none", "none")), "frame-none grid-none"),
         (
-            Some(("all", "cols", "odd")),
+            "[frame=none,grid=none,stripes=none]\n",
+            "frame-none grid-none",
+        ),
+        (
+            "[frame=all,grid=cols,stripes=odd]\n",
             "frame-all grid-cols stripes-odd",
         ),
-        (None, "frame-sides grid-rows stripes-even"),
+        ("", "frame-sides grid-rows stripes-even"),
     ] {
-        let mut blocks: Vec<_> = document.take_blocks().collect();
-        let block = blocks
-            .iter_mut()
-            .find_map(|block| {
-                if let Block::DelimitedBlock(block) = block {
-                    Some(block)
-                } else {
-                    None
-                }
-            })
-            .ok_or("missing table")?;
-        let mut metadata = block.clone_metadata();
-        for (name, value) in ["frame", "grid", "stripes"].into_iter().zip(
-            declarations.map_or([None; 3], |(frame, grid, stripes)| {
-                [Some(frame), Some(grid), Some(stripes)]
-            }),
-        ) {
-            if let Some(value) = value {
-                metadata.attributes.set(name.into(), value.into());
-            } else {
-                metadata.attributes.remove(name);
-            }
-        }
-        block.set_metadata(metadata)?;
-        document.set_blocks(blocks);
+        let parsed = parse(
+            &format!(
+                "= Tables\n:table-frame: ends\n:table-grid: cols\n:table-stripes: odd\n\n\
+                 :table-frame: sides\n:table-grid: rows\n:table-stripes: even\n\n\
+                 {declarations}|===\n|Cell\n|===\n"
+            ),
+            &ParserOptions::builder()
+                .with_compatibility_mode(mode)
+                .build()?,
+        )?;
         for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
-            let output = render_fixture_document((&document).into(), variant, true)?;
+            let output = render_fixture_document(parsed.document(), variant, true)?;
             let prefix = match variant {
                 HtmlVariant::Standard => "tableblock ",
                 HtmlVariant::Semantic => "",
@@ -4555,26 +4438,10 @@ fn checked_table_metadata_edits_reach_rendered_decoration(
 }
 
 #[test]
-fn constructed_character_references_render_without_double_escaping() -> Result<(), Error> {
-    use acdc_parser::{
-        Block, CharacterReference, CharacterReferenceKind, Document, Location, Paragraph,
-    };
-    let mut doc = Document::default();
-    let mut content = Vec::new();
-    for kind in [
-        CharacterReferenceKind::Named("copy"),
-        CharacterReferenceKind::Numeric(65),
-    ] {
-        content.push(acdc_parser::InlineNode::CharacterReference(
-            CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?,
-        ));
-    }
-    doc.push_block(Block::Paragraph(Paragraph::new(
-        content,
-        Location::default(),
-    )));
+fn character_references_render_without_double_escaping() -> Result<(), Error> {
+    let parsed = parse("&copy;&#65;\n", &ParserOptions::default())?;
     for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
-        let html = render_fixture_document((&doc).into(), variant, true)?;
+        let html = render_fixture_document(parsed.document(), variant, true)?;
         assert!(html.contains("&copy;&#65;"), "{html}");
         assert!(!html.contains("&amp;copy;"), "{html}");
     }

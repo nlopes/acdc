@@ -1,5 +1,7 @@
 use acdc_parser::{
-    AttributeValue, BlockMetadata, CompatibilityMode, InlineNode, Options, Raw, Substitution, parse,
+    CompatibilityMode, Options, Substitution,
+    ast::{BlockKind, InlineKind},
+    parse,
 };
 use serde_json::{Value, json};
 
@@ -66,62 +68,36 @@ fn document_json_keeps_semantic_types_and_body_order(
     Ok(())
 }
 
-#[test]
-fn scalar_metadata_does_not_apply_document_toc_encoding() -> Result<(), TestError> {
-    let mut metadata = BlockMetadata::default();
-    metadata
-        .attributes
-        .set("toc".into(), AttributeValue::Bool(true));
-    let attributes = serde_json::to_value(&metadata.attributes)?;
-    assert_eq!(attributes.get("toc"), Some(&json!(true)));
-    assert_eq!(
-        serde_json::to_value(&metadata)?.get("attributes"),
-        Some(&attributes)
-    );
-    Ok(())
-}
-
 #[rstest::rstest]
-#[case("id")]
-#[case("role")]
-#[case("roles")]
-#[case("opts")]
-#[case("options")]
-#[case("style")]
-#[case("title")]
-#[case("caption")]
-#[case("reftext")]
-#[case("subs")]
-#[case("attribution")]
-#[case("citetitle")]
-fn stale_reserved_block_attributes_cannot_be_serialized(
-    #[case] name: &str,
-) -> Result<(), TestError> {
-    let mut metadata = BlockMetadata::default();
-    metadata.attributes.set(name.into(), "stale".into());
-    let error = serde_json::to_value(metadata)
-        .err()
-        .ok_or("reserved scalar must not shadow its owner")?;
-    assert!(error.to_string().contains(name));
-    Ok(())
-}
-
-#[rstest::rstest]
-#[case(vec![])]
-#[case(vec![Substitution::SpecialChars])]
-#[case(vec![Substitution::Replacements, Substitution::SpecialChars, Substitution::Replacements])]
+#[case("+++<literal> &copy;+++", "<literal> &copy;", vec![])]
+#[case("pass:c[<literal> &copy;]", "<literal> &copy;", vec![Substitution::SpecialChars])]
+#[case(
+    "pass:c,r[<literal>]",
+    "<literal>",
+    vec![Substitution::SpecialChars, Substitution::Replacements]
+)]
 fn raw_json_retains_its_independent_substitution_policy(
+    #[case] source: &str,
+    #[case] text: &str,
     #[case] substitutions: Vec<Substitution>,
 ) -> Result<(), TestError> {
-    let raw = Raw::new(
-        "<literal> &copy;",
-        substitutions.clone(),
-        acdc_parser::Location::default(),
-    );
-    let direct = serde_json::to_value(&raw)?;
-    let value = serde_json::to_value(InlineNode::RawText(raw))?;
-    assert_eq!(direct, value);
-    assert_eq!(value.get("value"), Some(&json!("<literal> &copy;")));
+    let parsed = parse(source, &Options::default())?;
+    let block = parsed.document().blocks().next().ok_or("paragraph")?;
+    let BlockKind::Paragraph(paragraph) = block.kind() else {
+        return Err("paragraph".into());
+    };
+    let inlines = paragraph.content().inlines().collect::<Vec<_>>();
+    let [inline] = inlines.as_slice() else {
+        return Err(format!("expected one raw node: {inlines:?}").into());
+    };
+    let InlineKind::Raw(raw) = inline.kind() else {
+        return Err("raw".into());
+    };
+    assert_eq!(raw.substitutions().collect::<Vec<_>>(), substitutions);
+    let native = serde_json::to_value(paragraph.content())?;
+    let value = native.get(0).ok_or("raw JSON")?;
+    assert_eq!(raw.text(), text);
+    assert_eq!(value.get("value"), Some(&json!(text)));
     if substitutions.is_empty() {
         assert!(value.get("substitutions").is_none());
     } else {

@@ -1,4 +1,4 @@
-use acdc_parser::{CompatibilityMode, Options, SymbolKind, ast::InlineKind, parse};
+use acdc_parser::{CompatibilityMode, FormatKind, Options, SymbolKind, ast::InlineKind, parse};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -109,7 +109,7 @@ fn resolved_symbols_keep_later_macro_and_formatting_structure(
     assert_eq!(
         kinds
             .iter()
-            .filter(|kind| matches!(kind, InlineKind::Bold(_)))
+            .filter(|kind| matches!(kind, InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
             .count(),
         usize::from(bold)
     );

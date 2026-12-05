@@ -5,7 +5,7 @@
 //! containers are still visited so their entry-file children can be highlighted.
 
 use acdc_parser::{
-    AdmonitionVariant, FormattingForm,
+    AdmonitionVariant, FormatKind, FormattingForm,
     ast::{
         AttributesRef, BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, InlineRef,
         ListItemRef, LocationRef, SectionRef, StructuralRef,
@@ -105,7 +105,7 @@ fn collect_block_spans(input: &str, block: BlockRef<'_>, spans: &mut Vec<Span>) 
         }
         BlockKind::Admonition(admonition) => {
             collect_block_metadata_spans(input, block, spans);
-            collect_admonition_label(input, &admonition.variant(), admonition.location(), spans);
+            collect_admonition_label(input, admonition.variant(), admonition.location(), spans);
             collect_block_title_spans(input, block.title(), spans);
             collect_children(input, block.into(), spans);
         }
@@ -116,17 +116,17 @@ fn collect_block_spans(input: &str, block: BlockRef<'_>, spans: &mut Vec<Span>) 
             collect_block_title_spans(input, block.title(), spans);
             collect_children(input, block.into(), spans);
         }
-        BlockKind::Example(_)
-        | BlockKind::Open(_)
-        | BlockKind::Sidebar(_)
-        | BlockKind::Quote(_)
-        | BlockKind::Listing(_)
-        | BlockKind::Literal(_)
-        | BlockKind::Passthrough(_)
-        | BlockKind::Verse(_)
+        BlockKind::DelimitedExample(_)
+        | BlockKind::DelimitedOpen(_)
+        | BlockKind::DelimitedSidebar(_)
+        | BlockKind::DelimitedQuote(_)
+        | BlockKind::DelimitedListing(_)
+        | BlockKind::DelimitedLiteral(_)
+        | BlockKind::DelimitedPassthrough(_)
+        | BlockKind::DelimitedVerse(_)
         | BlockKind::DelimitedComment(_)
-        | BlockKind::Table(_)
-        | BlockKind::Stem(_) => {
+        | BlockKind::DelimitedTable(_)
+        | BlockKind::DelimitedStem(_) => {
             collect_delimited_block_spans(input, block, spans);
             collect_block_title_spans(input, block.title(), spans);
         }
@@ -185,7 +185,7 @@ fn collect_section_spans(input: &str, section: SectionRef<'_>, spans: &mut Vec<S
 
 fn collect_admonition_label(
     input: &str,
-    variant: &AdmonitionVariant,
+    variant: AdmonitionVariant,
     location: LocationRef<'_>,
     spans: &mut Vec<Span>,
 ) {
@@ -371,20 +371,20 @@ fn collect_delimited_block_spans(input: &str, block: BlockRef<'_>, spans: &mut V
         BlockKind::DelimitedComment(node) => {
             push_verbatim_spans(input, node.content(), "adoc-comment", spans);
         }
-        BlockKind::Listing(node) => collect_listing_content(input, node.content(), spans),
-        BlockKind::Literal(node) => {
+        BlockKind::DelimitedListing(node) => collect_listing_content(input, node.content(), spans),
+        BlockKind::DelimitedLiteral(node) => {
             push_verbatim_spans(input, node.content(), "adoc-literal-content", spans);
         }
-        BlockKind::Passthrough(node) => {
+        BlockKind::DelimitedPassthrough(node) => {
             push_verbatim_spans(input, node.content(), "adoc-passthrough-content", spans);
         }
-        BlockKind::Verse(node) => collect_inline_spans(input, node.content(), spans),
-        BlockKind::Example(_)
-        | BlockKind::Open(_)
-        | BlockKind::Sidebar(_)
-        | BlockKind::Quote(_) => collect_children(input, block.into(), spans),
-        BlockKind::Table(_) => collect_table_spans(input, block, block_range, spans),
-        BlockKind::Stem(_) => {
+        BlockKind::DelimitedVerse(node) => collect_inline_spans(input, node.content(), spans),
+        BlockKind::DelimitedExample(_)
+        | BlockKind::DelimitedOpen(_)
+        | BlockKind::DelimitedSidebar(_)
+        | BlockKind::DelimitedQuote(_) => collect_children(input, block.into(), spans),
+        BlockKind::DelimitedTable(_) => collect_table_spans(input, block, block_range, spans),
+        BlockKind::DelimitedStem(_) => {
             let Some((block_start, block_end)) = block_range else {
                 return;
             };
@@ -425,42 +425,42 @@ fn collect_delimited_block_spans(input: &str, block: BlockRef<'_>, spans: &mut V
 
 fn collect_delimiter_lines(input: &str, kind: BlockKind<'_>, spans: &mut Vec<Span>) {
     let (delimiter, open, close) = match kind {
-        BlockKind::Example(node) => (
+        BlockKind::DelimitedExample(node) => (
             node.delimiter(),
             node.open_delimiter_location(),
             node.close_delimiter_location(),
         ),
-        BlockKind::Open(node) => (
+        BlockKind::DelimitedOpen(node) => (
             node.delimiter(),
             node.open_delimiter_location(),
             node.close_delimiter_location(),
         ),
-        BlockKind::Sidebar(node) => (
+        BlockKind::DelimitedSidebar(node) => (
             node.delimiter(),
             node.open_delimiter_location(),
             node.close_delimiter_location(),
         ),
-        BlockKind::Quote(node) => (
+        BlockKind::DelimitedQuote(node) => (
             node.delimiter(),
             node.open_delimiter_location(),
             node.close_delimiter_location(),
         ),
-        BlockKind::Listing(node) => (
+        BlockKind::DelimitedListing(node) => (
             node.delimiter(),
             node.open_delimiter_location(),
             node.close_delimiter_location(),
         ),
-        BlockKind::Literal(node) => (
+        BlockKind::DelimitedLiteral(node) => (
             node.delimiter(),
             node.open_delimiter_location(),
             node.close_delimiter_location(),
         ),
-        BlockKind::Passthrough(node) => (
+        BlockKind::DelimitedPassthrough(node) => (
             node.delimiter(),
             node.open_delimiter_location(),
             node.close_delimiter_location(),
         ),
-        BlockKind::Verse(node) => (
+        BlockKind::DelimitedVerse(node) => (
             node.delimiter(),
             node.open_delimiter_location(),
             node.close_delimiter_location(),
@@ -470,12 +470,12 @@ fn collect_delimiter_lines(input: &str, kind: BlockKind<'_>, spans: &mut Vec<Spa
             node.open_delimiter_location(),
             node.close_delimiter_location(),
         ),
-        BlockKind::Table(node) => (
+        BlockKind::DelimitedTable(node) => (
             node.delimiter(),
             node.open_delimiter_location(),
             node.close_delimiter_location(),
         ),
-        BlockKind::Stem(node) => (
+        BlockKind::DelimitedStem(node) => (
             node.delimiter(),
             node.open_delimiter_location(),
             node.close_delimiter_location(),
@@ -501,7 +501,7 @@ fn collect_delimiter_lines(input: &str, kind: BlockKind<'_>, spans: &mut Vec<Spa
     if delimiter.is_empty() {
         return;
     }
-    let class = if matches!(kind, BlockKind::Table(_)) {
+    let class = if matches!(kind, BlockKind::DelimitedTable(_)) {
         "adoc-table-delimiter"
     } else {
         "adoc-delimiter"
@@ -700,7 +700,7 @@ fn collect_block_title_spans(input: &str, title: Option<ContentRef<'_>>, spans: 
     collect_inline_spans(input, title, spans);
 }
 
-fn delimiter_len(form: &FormattingForm) -> usize {
+fn delimiter_len(form: FormattingForm) -> usize {
     match form {
         FormattingForm::Constrained => 1,
         FormattingForm::Unconstrained => 2,
@@ -709,74 +709,26 @@ fn delimiter_len(form: &FormattingForm) -> usize {
 
 fn collect_single_inline_span(input: &str, node: InlineRef<'_>, spans: &mut Vec<Span>) {
     match node.kind() {
-        InlineKind::Bold(span) => {
-            let delimiter_len = delimiter_len(&span.form());
+        InlineKind::Formatted(span) => {
+            let (delimiter_len, class) = match span.kind() {
+                FormatKind::Bold => (delimiter_len(span.form()), "adoc-bold"),
+                FormatKind::Italic => (delimiter_len(span.form()), "adoc-italic"),
+                FormatKind::Monospace => (delimiter_len(span.form()), "adoc-monospace"),
+                FormatKind::Highlight => (delimiter_len(span.form()), "adoc-highlight"),
+                FormatKind::Superscript => (1, "adoc-superscript"),
+                FormatKind::Subscript => (1, "adoc-subscript"),
+                FormatKind::DoubleQuoted => (2, "adoc-bold"),
+                FormatKind::SingleQuoted | _ => return,
+            };
             collect_formatted_inline(
                 input,
                 span.location(),
                 delimiter_len,
-                "adoc-bold",
+                class,
                 span.content(),
                 spans,
             );
         }
-        InlineKind::Italic(span) => {
-            let delimiter_len = delimiter_len(&span.form());
-            collect_formatted_inline(
-                input,
-                span.location(),
-                delimiter_len,
-                "adoc-italic",
-                span.content(),
-                spans,
-            );
-        }
-        InlineKind::Monospace(span) => {
-            let delimiter_len = delimiter_len(&span.form());
-            collect_formatted_inline(
-                input,
-                span.location(),
-                delimiter_len,
-                "adoc-monospace",
-                span.content(),
-                spans,
-            );
-        }
-        InlineKind::Highlight(span) => {
-            let delimiter_len = delimiter_len(&span.form());
-            collect_formatted_inline(
-                input,
-                span.location(),
-                delimiter_len,
-                "adoc-highlight",
-                span.content(),
-                spans,
-            );
-        }
-        InlineKind::Superscript(span) => collect_formatted_inline(
-            input,
-            span.location(),
-            1,
-            "adoc-superscript",
-            span.content(),
-            spans,
-        ),
-        InlineKind::Subscript(span) => collect_formatted_inline(
-            input,
-            span.location(),
-            1,
-            "adoc-subscript",
-            span.content(),
-            spans,
-        ),
-        InlineKind::DoubleQuotedSpan(span) => collect_formatted_inline(
-            input,
-            span.location(),
-            2,
-            "adoc-bold",
-            span.content(),
-            spans,
-        ),
         InlineKind::Anchor(_) => push_inline_span(input, spans, node.location(), "adoc-anchor"),
         InlineKind::Callout(_) => push_inline_span(input, spans, node.location(), "adoc-callout"),
         InlineKind::Plain(_)
@@ -784,7 +736,6 @@ fn collect_single_inline_span(input: &str, node: InlineRef<'_>, spans: &mut Vec<
         | InlineKind::CharacterReference(_)
         | InlineKind::Raw(_)
         | InlineKind::Verbatim(_)
-        | InlineKind::SingleQuotedSpan(_)
         | InlineKind::StandaloneCurvedApostrophe(_)
         | InlineKind::LineBreak(_)
         | InlineKind::Footnote(_)
@@ -826,14 +777,7 @@ fn collect_macro_span(input: &str, node: InlineRef<'_>, spans: &mut Vec<Span>) {
         | InlineKind::CharacterReference(_)
         | InlineKind::Raw(_)
         | InlineKind::Verbatim(_)
-        | InlineKind::Bold(_)
-        | InlineKind::Italic(_)
-        | InlineKind::Monospace(_)
-        | InlineKind::Highlight(_)
-        | InlineKind::Subscript(_)
-        | InlineKind::Superscript(_)
-        | InlineKind::DoubleQuotedSpan(_)
-        | InlineKind::SingleQuotedSpan(_)
+        | InlineKind::Formatted(_)
         | InlineKind::StandaloneCurvedApostrophe(_)
         | InlineKind::LineBreak(_)
         | InlineKind::Anchor(_)
@@ -964,7 +908,7 @@ fn flatten_spans(spans: &[Span]) -> Vec<(usize, &'static str, bool)> {
 // Utility helpers
 // ---------------------------------------------------------------------------
 
-fn admonition_label_len(variant: &AdmonitionVariant) -> usize {
+fn admonition_label_len(variant: AdmonitionVariant) -> usize {
     match variant {
         AdmonitionVariant::Note => 5,
         AdmonitionVariant::Tip => 4,

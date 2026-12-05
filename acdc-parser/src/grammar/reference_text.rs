@@ -7,10 +7,11 @@ use super::{
     attributes::{AttributeQuote, ResolvedContentAttribute, expand_attribute_list},
     inline_preprocessor::SourceMap,
     inline_processing::process_attribute_inlines_with_substitutions,
+    source::SourceView,
     state::InlineRules,
 };
 use crate::{
-    CompatibilityMode, ContentAttribute, Error, InlineNode, Raw, Substitution,
+    CompatibilityMode, Content, Error, FormatKind, InlineNode, Raw, Substitution,
     model::{NaturalLookup, substitution::SubstitutionPlan},
 };
 
@@ -25,8 +26,22 @@ pub(super) struct NaturalTargets<'a> {
 #[derive(Hash, Eq, PartialEq)]
 enum QuotePart<'a> {
     Text(Cow<'a, str>),
-    Open(char, Option<&'a str>, Option<&'a str>),
+    Open(char, Option<Cow<'a, str>>, Option<Cow<'a, str>>),
     Close,
+}
+
+/// The delimiter of a formatting span whose quotes are interchangeable.
+fn quote_marker(kind: FormatKind) -> Option<char> {
+    match kind {
+        FormatKind::Bold => Some('*'),
+        FormatKind::Italic => Some('_'),
+        FormatKind::Monospace => Some('`'),
+        FormatKind::Highlight => Some('#'),
+        FormatKind::Subscript
+        | FormatKind::Superscript
+        | FormatKind::SingleQuoted
+        | FormatKind::DoubleQuoted => None,
+    }
 }
 
 /// Keep the boundaries and attributes of formatting spans. Preserve the spelling
@@ -39,50 +54,44 @@ fn quote_parts<'a>(source: &'a str, nodes: &[InlineNode<'a>]) -> Option<Vec<Quot
         parts: &mut Vec<QuotePart<'a>>,
     ) -> Option<()> {
         for node in nodes {
-            #[expect(
-                clippy::wildcard_enum_match_arm,
-                reason = "Only paired quote delimiters are interchangeable"
-            )]
-            let (marker, role, id, children) = match node {
-                InlineNode::BoldText(span) => ('*', span.role, &span.id, &span.content),
-                InlineNode::ItalicText(span) => ('_', span.role, &span.id, &span.content),
-                InlineNode::MonospaceText(span) => ('`', span.role, &span.id, &span.content),
-                InlineNode::HighlightText(span) => ('#', span.role, &span.id, &span.content),
-                _ => {
-                    let text = if let InlineNode::PlainText(plain) = node {
-                        plain.content
-                    } else {
-                        let span = node.location();
-                        let end = super::utf8_utils::step_char(
-                            source,
-                            span.absolute_end,
-                            super::utf8_utils::RoundDirection::Forward,
-                        );
-                        source.get(span.absolute_start..end)?
-                    };
-                    if let Some(QuotePart::Text(previous)) = parts.last_mut() {
-                        previous.to_mut().push_str(text);
-                    } else {
-                        parts.push(QuotePart::Text(Cow::Borrowed(text)));
-                    }
-                    continue;
-                }
+            // Only paired quote delimiters are interchangeable.
+            let quoted = if let InlineNode::Formatted(span) = node {
+                quote_marker(span.kind).map(|marker| (marker, span))
+            } else {
+                None
             };
-            parts.push(QuotePart::Open(marker, role, id.as_ref().map(|id| id.id)));
-            append(source, children, parts)?;
+            let Some((marker, span)) = quoted else {
+                let text = if let InlineNode::Plain(plain) = node {
+                    plain.content.clone()
+                } else {
+                    let span = node.location();
+                    let end = super::utf8_utils::step_char(
+                        source,
+                        span.absolute_end,
+                        super::utf8_utils::RoundDirection::Forward,
+                    );
+                    Cow::Borrowed(source.get(span.absolute_start..end)?)
+                };
+                if let Some(QuotePart::Text(previous)) = parts.last_mut() {
+                    previous.to_mut().push_str(&text);
+                } else {
+                    parts.push(QuotePart::Text(text));
+                }
+                continue;
+            };
+            parts.push(QuotePart::Open(
+                marker,
+                span.role.clone(),
+                span.id.as_ref().map(|id| id.id.clone()),
+            ));
+            append(source, span.content.inlines(), parts)?;
             parts.push(QuotePart::Close);
         }
         Some(())
     }
-    if !nodes.iter().any(|node| {
-        matches!(
-            node,
-            InlineNode::BoldText(_)
-                | InlineNode::ItalicText(_)
-                | InlineNode::MonospaceText(_)
-                | InlineNode::HighlightText(_)
-        )
-    }) {
+    if !nodes.iter().any(
+        |node| matches!(node, InlineNode::Formatted(span) if quote_marker(span.kind).is_some()),
+    ) {
         return None;
     }
     let mut parts = Vec::new();
@@ -109,11 +118,11 @@ impl<'a> NaturalTargets<'a> {
         &mut self,
         input: &'a str,
         source: &'a str,
-        label: Option<&ContentAttribute<'a>>,
+        label: Option<&Content<'a>>,
         id: &'a str,
     ) {
         self.source.insert(source, id);
-        if let Some(parts) = label.and_then(|label| quote_parts(input, label.as_inlines())) {
+        if let Some(parts) = label.and_then(|label| quote_parts(input, label.inlines())) {
             self.quoted.insert(parts, id);
         }
     }
@@ -147,15 +156,15 @@ impl<'a> NaturalTargets<'a> {
 
 #[derive(Debug)]
 pub(super) struct ReferenceTextContext<'a> {
-    pub(super) input: &'a str,
-    pub(super) passthroughs: Rc<[crate::Passthrough<'a>]>,
+    pub(super) source: SourceView<'a>,
+    pub(super) passthroughs: Rc<[crate::InlinePassthrough<'a>]>,
 }
 
 #[derive(Clone, Debug)]
 pub(super) struct ReferenceTextSource<'a> {
     value: ResolvedContentAttribute<'a>,
     substitutions: Option<SubstitutionPlan>,
-    content: Option<Arc<ContentAttribute<'a>>>,
+    content: Option<Arc<Content<'a>>>,
     unknown_location: bool,
 }
 
@@ -247,14 +256,13 @@ pub(super) fn capture_document_attribute<'a>(
 ) -> usize {
     let text = state.intern_str(state.document_attributes.text("reftext").unwrap_or(""));
     let Some(last) = state
-        .input
-        .get(location.absolute_end..)
+        .source_tail(location.absolute_end)
         .and_then(|tail| tail.chars().next())
     else {
         return capture_unknown(state, text);
     };
     let end = location.absolute_end + last.len_utf8();
-    let Some(declaration) = state.input.get(location.absolute_start..end) else {
+    let Some(declaration) = state.source_slice(location.absolute_start..end) else {
         return capture_unknown(state, text);
     };
     let Some((_, value)) = declaration
@@ -324,17 +332,14 @@ fn source<'a>(state: &ParserState<'a>, id: usize) -> Result<ReferenceTextSource<
         .ok_or_else(|| missing_source(state))
 }
 
-pub(super) fn resolve<'a>(
-    state: &ParserState<'a>,
-    id: usize,
-) -> Result<ContentAttribute<'a>, Error> {
+pub(super) fn resolve<'a>(state: &ParserState<'a>, id: usize) -> Result<Content<'a>, Error> {
     Ok((*resolve_shared(state, id)?).clone())
 }
 
 pub(super) fn resolve_shared<'a>(
     state: &ParserState<'a>,
     id: usize,
-) -> Result<Arc<ContentAttribute<'a>>, Error> {
+) -> Result<Arc<Content<'a>>, Error> {
     let source = source(state, id)?;
     if let Some(content) = source.content {
         return Ok(content);
@@ -350,9 +355,9 @@ pub(super) fn resolve_shared<'a>(
             InlineRules::default(),
         )?
     } else {
-        vec![InlineNode::RawText(Raw {
+        vec![InlineNode::Raw(Raw {
             metadata: None,
-            content: value.text,
+            content: value.text.into(),
             location: state.create_location(
                 value.source_map.map_position(0)?,
                 value.source_map.map_end_position(value.text.len() - 1)?,
@@ -360,7 +365,7 @@ pub(super) fn resolve_shared<'a>(
             subs: vec![Substitution::SpecialChars],
         })]
     };
-    let mut content = ContentAttribute::new(nodes);
+    let mut content = Content::new(nodes);
     if source.unknown_location {
         for node in content.inlines_mut() {
             super::location_walk::walk_inline_locations_mut(node, &mut |location| {
@@ -417,12 +422,12 @@ fn restore_passthroughs<'a>(
     for (index, passthrough) in context.passthroughs.iter().enumerate() {
         let placeholder = format!("���{index}���");
         let replacement = if passthrough.kind == crate::PassthroughKind::AttributeRef {
-            passthrough.text.unwrap_or_default()
+            passthrough.text.as_deref().unwrap_or_default()
         } else {
             context
-                .input
+                .source
                 .get(passthrough.location.absolute_start..passthrough.location.absolute_end)
-                .or(passthrough.text)
+                .or(passthrough.text.as_deref())
                 .unwrap_or_default()
         };
         for (start, _) in value.text.match_indices(&placeholder) {
@@ -520,7 +525,7 @@ pub(super) fn resolve_metadata<'a>(
 pub(super) fn refresh_block_anchor(state: &ParserState<'_>, id: usize) -> Result<usize, Error> {
     let source = source(state, id)?;
     let range = source.value.source_range;
-    let authored = state.input.get(range.clone()).ok_or_else(|| {
+    let authored = state.source_slice(range.clone()).ok_or_else(|| {
         Error::Parse(
             Box::new(
                 state.create_error_source_location(state.create_location(range.start, range.end)),

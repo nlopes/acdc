@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     parse,
 };
@@ -108,7 +108,9 @@ fn deferred_code_uses_the_later_valid_closer() -> Result<(), Error> {
             .content()
             .inlines()
             .find_map(|node| {
-                if let InlineKind::Monospace(code) = node.kind() {
+                if let InlineKind::Formatted(code) = node.kind()
+                    && code.kind() == FormatKind::Monospace
+                {
                     Some(code)
                 } else {
                     None
@@ -140,7 +142,7 @@ fn deferred_code_uses_the_later_valid_closer() -> Result<(), Error> {
         let bold = paragraph
             .content()
             .inlines()
-            .find(|node| matches!(node.kind(), InlineKind::Bold(_)))
+            .find(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
             .ok_or("missing following bold span")?;
         let location = bold.location();
         assert_eq!(
@@ -171,7 +173,7 @@ fn expanded_references_do_not_create_new_code_boundaries() -> Result<(), Error> 
             !paragraph
                 .content()
                 .inlines()
-                .any(|node| matches!(node.kind(), InlineKind::Monospace(_))),
+                .any(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Monospace)),
             "{body}: {:?}",
             paragraph.content()
         );
@@ -186,7 +188,7 @@ fn expanded_references_do_not_create_new_code_boundaries() -> Result<(), Error> 
     else {
         return Err("expected paragraph".into());
     };
-    let [InlineKind::Monospace(code), InlineKind::Plain(tail)] = &*paragraph
+    let [InlineKind::Formatted(code), InlineKind::Plain(tail)] = &*paragraph
         .content()
         .inlines()
         .map(InlineRef::kind)
@@ -198,6 +200,7 @@ fn expanded_references_do_not_create_new_code_boundaries() -> Result<(), Error> 
         )
         .into());
     };
+    assert_eq!(code.kind(), FormatKind::Monospace);
     assert_eq!(tail.text(), "café`.");
     assert_eq!(
         source.get(code.location().absolute_start()..=code.location().absolute_end()),
