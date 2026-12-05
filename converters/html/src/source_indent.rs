@@ -1,10 +1,9 @@
 use std::io::Write;
 
 use acdc_converters_core::{Diagnostics, TraversalContext};
-use acdc_parser::{
-    InlineNode, Location, Verbatim,
-    ast::{AttributeValueRef, AttributesRef, ContentRef, InlineKind, InlineRef},
-};
+use acdc_parser::ast::{AttributeValueRef, AttributesRef, ContentRef};
+
+use crate::source::SourceInline;
 
 const MAX_INDENT: u16 = 1024;
 
@@ -21,7 +20,7 @@ impl<'a, W: Write> crate::HtmlVisitor<'a, '_, W> {
             element_attributes,
             crate::callouts::font_icons(traversal),
             width,
-            |inlines| self.visit_inline_refs(traversal, inlines.iter().copied()),
+            |inlines| self.visit_source_inlines(traversal, inlines),
         )
     }
 }
@@ -60,49 +59,12 @@ pub(crate) fn resolve(
     }
 }
 
-fn text(node: InlineRef<'_>) -> Option<&str> {
-    match node.kind() {
-        InlineKind::Verbatim(node) => Some(node.text()),
-        InlineKind::Plain(node) => Some(node.text()),
-        InlineKind::Raw(node) => Some(node.text()),
-        InlineKind::Bold(_)
-        | InlineKind::Italic(_)
-        | InlineKind::Monospace(_)
-        | InlineKind::Highlight(_)
-        | InlineKind::Subscript(_)
-        | InlineKind::Superscript(_)
-        | InlineKind::DoubleQuotedSpan(_)
-        | InlineKind::SingleQuotedSpan(_)
-        | InlineKind::StandaloneCurvedApostrophe(_)
-        | InlineKind::CharacterReference(_)
-        | InlineKind::Symbol(_)
-        | InlineKind::LineBreak(_)
-        | InlineKind::Anchor(_)
-        | InlineKind::Callout(_)
-        | InlineKind::Footnote(_)
-        | InlineKind::Icon(_)
-        | InlineKind::Image(_)
-        | InlineKind::KeyboardShortcut(_)
-        | InlineKind::Button(_)
-        | InlineKind::MenuPath(_)
-        | InlineKind::UrlMacro(_)
-        | InlineKind::Link(_)
-        | InlineKind::Mailto(_)
-        | InlineKind::Autolink(_)
-        | InlineKind::CrossReference(_)
-        | InlineKind::Passthrough(_)
-        | InlineKind::Stem(_)
-        | InlineKind::IndexTerm(_)
-        | _ => None,
-    }
-}
-
-fn common_indent<'inline>(inlines: impl Iterator<Item = InlineRef<'inline>>) -> usize {
+fn common_indent<'inline>(inlines: impl Iterator<Item = SourceInline<'inline>>) -> usize {
     let mut minimum = None;
     let mut leading = true;
     let mut width = 0;
     for node in inlines {
-        if let Some(text) = text(node) {
+        if let Some(text) = node.text() {
             for byte in text.bytes() {
                 match byte {
                     b'\n' => {
@@ -125,28 +87,14 @@ fn common_indent<'inline>(inlines: impl Iterator<Item = InlineRef<'inline>>) -> 
     minimum.unwrap_or(0)
 }
 
-/// Own only the replacement text; the temporary nodes borrow this buffer.
+/// Own only the replacement text; the replacement pieces borrow this buffer.
 pub(crate) struct IndentedSource {
     text: Vec<Option<String>>,
 }
 
-pub(crate) fn indented_inlines<'inline>(
-    inlines: &'inline [InlineRef<'inline>],
-    replacements: &'inline [Option<InlineNode<'inline>>],
-) -> impl Iterator<Item = InlineRef<'inline>> {
-    inlines
-        .iter()
-        .zip(replacements)
-        .flat_map(|(&node, replacement)| {
-            let replacement = replacement.as_ref().map(InlineRef::from);
-            let original = (replacement.is_none() || text(node).is_none()).then_some(node);
-            replacement.into_iter().chain(original)
-        })
-}
-
 impl IndentedSource {
     pub(crate) fn new<'inline>(
-        inlines: impl Iterator<Item = InlineRef<'inline>> + Clone,
+        inlines: impl Iterator<Item = SourceInline<'inline>> + Clone,
         width: Option<u16>,
     ) -> Option<Self> {
         let width = usize::from(width?);
@@ -154,7 +102,7 @@ impl IndentedSource {
         if width == common
             && !inlines
                 .clone()
-                .filter_map(text)
+                .filter_map(SourceInline::text)
                 .any(|text| text.contains('\t'))
         {
             return None;
@@ -164,7 +112,7 @@ impl IndentedSource {
         let mut trim = common;
         let text = inlines
             .map(|node| {
-                let Some(text) = text(node) else {
+                let Some(text) = node.text() else {
                     let prefix = leading.then(|| indent.clone());
                     leading = false;
                     return prefix;
@@ -198,81 +146,135 @@ impl IndentedSource {
         Some(Self { text })
     }
 
-    pub(crate) fn replacements<'inline>(
-        &'inline self,
-        inlines: &[InlineRef<'inline>],
-    ) -> Vec<Option<InlineNode<'inline>>> {
-        inlines
-            .iter()
-            .zip(&self.text)
-            .map(|(&node, text)| {
-                let text = text.as_deref()?;
-                crate::source::replace_text(node, text).or_else(|| {
-                    (!text.is_empty()).then(|| {
-                        InlineNode::VerbatimText(Verbatim::new(
-                            text,
-                            Location::from(node.location()),
-                        ))
-                    })
-                })
-            })
-            .collect()
+    /// Each piece with its indented text. Text pieces render their new text;
+    /// a structured piece at a line start follows its indentation as verbatim text.
+    pub(crate) fn apply<'s>(&'s self, inlines: &[SourceInline<'s>]) -> Vec<SourceInline<'s>> {
+        let mut output = Vec::with_capacity(inlines.len());
+        for (&inline, text) in inlines.iter().zip(&self.text) {
+            let Some(text) = text.as_deref() else {
+                output.push(inline);
+                continue;
+            };
+            if let Some(replacement) = inline.with_text(text) {
+                output.push(replacement);
+            } else {
+                if !text.is_empty() {
+                    output.push(SourceInline::verbatim(text));
+                }
+                output.push(inline);
+            }
+        }
+        output
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use acdc_converters_core::WarningSource;
+    use acdc_parser::{
+        AttributeValue, CompatibilityMode, ElementAttributes, Options, ParseResult,
+        ast::{InlineKind, InlineRef},
+        extensions::InlineSpec,
+    };
+
     use super::*;
+    use crate::{
+        source::{SourceText, TextKind},
+        test_support::{
+            TestError, defaulted_listing, first_attributes, first_inlines, generated_paragraph,
+            parse,
+        },
+    };
+
+    /// How a listing sets its local `indent`.
+    enum Local {
+        Absent,
+        /// A value no attribute list spells.
+        Unset(AttributeValue<'static>),
+        /// `indent=<source>`, which reads back as `value`.
+        Written {
+            source: &'static str,
+            value: &'static str,
+        },
+    }
+
+    impl Local {
+        fn listing(&self, style: Option<&'static str>) -> Result<ParseResult, TestError> {
+            let attributes = match self {
+                Self::Absent => style.map(String::from),
+                Self::Unset(value) => {
+                    let mut defaults = ElementAttributes::default();
+                    defaults.insert_if_absent("indent".into(), value.clone());
+                    return defaulted_listing(defaults, style);
+                }
+                Self::Written { source, .. } => Some(
+                    style.map_or_else(String::new, |style| format!("{style},"))
+                        + "indent="
+                        + source,
+                ),
+            };
+            parse(&attributes.map_or_else(
+                || String::from("----\ncode\n----\n"),
+                |attributes| format!("[{attributes}]\n----\ncode\n----\n"),
+            ))
+        }
+
+        fn value(&self) -> Option<AttributeValueRef<'static>> {
+            match self {
+                Self::Absent => None,
+                Self::Unset(AttributeValue::Bool(value)) => Some(AttributeValueRef::Bool(*value)),
+                Self::Unset(_) => Some(AttributeValueRef::None),
+                Self::Written { value, .. } => Some(AttributeValueRef::Text(value)),
+            }
+        }
+    }
+
+    fn parsed(inlines: Vec<InlineRef<'_>>) -> Vec<SourceInline<'_>> {
+        inlines.into_iter().map(SourceInline::Parsed).collect()
+    }
+
+    fn text_kind(inline: SourceInline<'_>) -> Option<TextKind<'_>> {
+        match inline {
+            SourceInline::Text(SourceText { kind, .. }) => Some(kind),
+            SourceInline::Parsed(_) => None,
+        }
+    }
 
     #[test]
-    fn local_indent_preserves_quoting_presence_limits_and_source_default()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use acdc_converters_core::WarningSource;
-        use acdc_parser::{AttributeValue, Location, Options, Paragraph, ast::ParagraphRef, parse};
-        let parsed = parse(":source-indent: 4\n\nText.", &Options::default())?;
-        let traversal = TraversalContext::new(parsed.document().attributes());
+    fn local_indent_preserves_quoting_presence_limits_and_source_default() -> Result<(), TestError>
+    {
+        let document = parse(":source-indent: 4\n\nText.")?;
+        let traversal = TraversalContext::new(document.document().attributes());
         let source = WarningSource::new("html");
+        let written = |source, value| Local::Written { source, value };
         for style in [None, Some("source"), Some("literal")] {
             for (local, expected, warning) in [
-                (None, None, false),
-                (Some(AttributeValue::None), None, false),
-                (Some(AttributeValue::Bool(false)), None, false),
-                (Some(AttributeValue::from("2")), Some(2), false),
-                (Some(AttributeValue::from("\"2\"")), None, true),
-                (
-                    Some(AttributeValue::from(String::from("' 2 '"))),
-                    None,
-                    true,
-                ),
-                (Some(AttributeValue::from("0")), Some(0), false),
-                (Some(AttributeValue::from("-1")), None, false),
-                (Some(AttributeValue::from("1024")), Some(1024), false),
-                (Some(AttributeValue::from("1025")), None, true),
-                (Some(AttributeValue::from("")), None, true),
+                (Local::Absent, None, false),
+                (Local::Unset(AttributeValue::None), None, false),
+                (Local::Unset(AttributeValue::Bool(false)), None, false),
+                (written("2", "2"), Some(2), false),
+                (written("'\"2\"'", "\"2\""), None, true),
+                (written("\"' 2 '\"", "' 2 '"), None, true),
+                (written("0", "0"), Some(0), false),
+                (written("-1", "-1"), None, false),
+                (written("1024", "1024"), Some(1024), false),
+                (written("1025", "1025"), None, true),
+                (written("", ""), None, true),
             ] {
-                let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-                let mut metadata = paragraph.take_metadata();
-                metadata.style = style;
-                metadata.attributes.set("style".into(), "source".into());
-                let fallback = matches!(
-                    local,
-                    None | Some(AttributeValue::None | AttributeValue::Bool(_))
-                );
-                if let Some(local) = local {
-                    metadata.attributes.set("indent".into(), local);
-                }
+                let listing = local.listing(style)?;
+                let attributes = first_attributes(&listing)?;
+                assert_eq!(attributes.get("indent"), local.value());
+                assert_eq!(attributes.get("style"), style.map(AttributeValueRef::Text));
+                let fallback = matches!(local, Local::Absent | Local::Unset(_));
                 let expected = if fallback && style == Some("source") {
                     Some(4)
                 } else {
                     expected
                 };
-                assert!(paragraph.set_metadata(metadata.clone()).is_err());
-                metadata.attributes.remove("style");
-                paragraph.set_metadata(metadata)?;
                 let mut warnings = Vec::new();
                 assert_eq!(
                     resolve(
-                        Some(ParagraphRef::from(&paragraph).attributes()),
+                        Some(attributes),
                         &traversal,
                         &mut Diagnostics::new(&source, &mut warnings)
                     ),
@@ -295,139 +297,126 @@ mod tests {
     }
 
     #[test]
-    fn normalization_retains_relative_indent_across_node_boundaries()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let inlines = ["  ", "  α\n    ", "\n      β\n    γ"].map(|content| {
-            InlineNode::VerbatimText(Verbatim::new(content, acdc_parser::Location::default()))
-        });
+    fn normalization_retains_relative_indent_across_node_boundaries() -> Result<(), TestError> {
+        let document = generated_paragraph(
+            ["  ", "  α\n    ", "\n      β\n    γ"].map(|text| InlineSpec::Text(text.into())),
+        )?;
+        let inlines = parsed(first_inlines(&document)?);
+        assert_eq!(inlines.len(), 3);
         for (width, expected) in [(0, "α\n\n  β\nγ"), (2, "  α\n\n    β\n  γ")] {
-            let normalized = IndentedSource::new(inlines.iter().map(InlineRef::from), Some(width))
+            let normalized = IndentedSource::new(inlines.iter().copied(), Some(width))
                 .ok_or("expected indentation to change")?;
-            let refs = inlines.iter().map(InlineRef::from).collect::<Vec<_>>();
-            let replacements = normalized.replacements(&refs);
-            let output = indented_inlines(&refs, &replacements).collect::<Vec<_>>();
+            let output = normalized.apply(&inlines);
             assert_eq!(
-                output.iter().copied().filter_map(text).collect::<String>(),
+                output
+                    .iter()
+                    .copied()
+                    .filter_map(SourceInline::text)
+                    .collect::<String>(),
                 expected
             );
-            for (original, output) in inlines.iter().zip(&output) {
-                assert_eq!(original.location(), &Location::from(output.location()));
-            }
+            assert_eq!(output.len(), inlines.len());
+            assert!(
+                output
+                    .iter()
+                    .all(|&inline| matches!(text_kind(inline), Some(TextKind::Plain)))
+            );
         }
         Ok(())
     }
 
     #[test]
-    fn unchanged_indentation_needs_no_replacement_buffer() {
-        let inlines = [InlineNode::VerbatimText(Verbatim::new(
-            "  first\n    second",
-            acdc_parser::Location::default(),
-        ))];
-        assert!(IndentedSource::new(inlines.iter().map(InlineRef::from), None).is_none());
-        assert!(IndentedSource::new(inlines.iter().map(InlineRef::from), Some(2)).is_none());
+    fn unchanged_indentation_needs_no_replacement_buffer() -> Result<(), TestError> {
+        let document = parse("----\n  first\n    second\n----\n")?;
+        let inlines = parsed(first_inlines(&document)?);
+        assert_eq!(texts(&inlines), [Some("  first\n    second")]);
+        assert!(IndentedSource::new(inlines.iter().copied(), None).is_none());
+        assert!(IndentedSource::new(inlines.iter().copied(), Some(2)).is_none());
+        Ok(())
+    }
+
+    fn texts<'a>(inlines: &[SourceInline<'a>]) -> Vec<Option<&'a str>> {
+        inlines.iter().map(|inline| inline.text()).collect()
     }
 
     #[test]
-    fn normalization_preserves_text_kinds_profiles_and_include_spans()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use acdc_parser::{Location, Plain, Raw, Substitution};
-
-        let mut location = Location::default();
-        location.start.file = Some(vec!["outer.adoc".into(), "selected.adoc".into()].into());
-        location.end.file = Some(vec!["outer.adoc".into(), "selected.adoc".into()].into());
-        let inlines = [
-            InlineNode::PlainText(Plain::new("  ", location.clone()).with_escaped(true)),
-            InlineNode::RawText(Raw::new(
-                "  α\n    ",
-                vec![
-                    Substitution::Replacements,
-                    Substitution::SpecialChars,
-                    Substitution::Replacements,
-                ],
-                location.clone(),
-            )),
-            InlineNode::VerbatimText(Verbatim::new("\n      β\n    γ", location)),
-        ];
+    fn normalization_preserves_text_kinds_and_profiles() -> Result<(), TestError> {
+        let prefix = generated_paragraph([InlineSpec::Text("  ".into())])?;
+        let listing =
+            parse("[subs=\"+macros\"]\n----\npass:c,r[  α\n    ]\n      β\n    γ\n----\n")?;
+        let inlines = parsed(
+            first_inlines(&prefix)?
+                .into_iter()
+                .chain(first_inlines(&listing)?)
+                .collect(),
+        );
+        assert_eq!(
+            texts(&inlines),
+            [Some("  "), Some("  α\n    "), Some("\n      β\n    γ")]
+        );
+        let Some(InlineKind::Raw(original_raw)) = inlines
+            .get(1)
+            .and_then(|inline| inline.parsed())
+            .map(InlineRef::kind)
+        else {
+            return Err("expected a raw piece".into());
+        };
+        let profile = original_raw.substitutions().collect::<Vec<_>>();
+        assert_ne!(profile, []);
         for (width, expected) in [(0, "α\n\n  β\nγ"), (2, "  α\n\n    β\n  γ")] {
-            let normalized = IndentedSource::new(inlines.iter().map(InlineRef::from), Some(width))
+            let normalized = IndentedSource::new(inlines.iter().copied(), Some(width))
                 .ok_or("expected indentation to change")?;
-            let refs = inlines.iter().map(InlineRef::from).collect::<Vec<_>>();
-            let replacements = normalized.replacements(&refs);
-            let output = indented_inlines(&refs, &replacements).collect::<Vec<_>>();
+            let output = normalized.apply(&inlines);
             assert_eq!(
-                output.iter().copied().filter_map(text).collect::<String>(),
+                output
+                    .iter()
+                    .copied()
+                    .filter_map(SourceInline::text)
+                    .collect::<String>(),
                 expected
             );
-            let kinds = output.iter().map(|node| node.kind()).collect::<Vec<_>>();
+            let kinds = output.iter().copied().map(text_kind).collect::<Vec<_>>();
             let [
-                InlineKind::Plain(plain),
-                InlineKind::Raw(raw),
-                InlineKind::Verbatim(_),
+                Some(TextKind::Plain),
+                Some(TextKind::Raw(raw)),
+                Some(TextKind::Verbatim),
             ] = kinds.as_slice()
             else {
                 return Err("text kinds changed".into());
             };
-            assert!(plain.is_escaped());
-            assert_eq!(
-                raw.substitutions().collect::<Vec<_>>(),
-                [
-                    Substitution::Replacements,
-                    Substitution::SpecialChars,
-                    Substitution::Replacements,
-                ]
-            );
-            for (original, output) in inlines.iter().zip(&output) {
-                assert_eq!(original.location(), &Location::from(output.location()));
-            }
+            assert_eq!(raw.substitutions().collect::<Vec<_>>(), profile);
         }
         Ok(())
     }
 
     #[test]
-    fn structured_content_starts_a_line_and_retains_its_source_span()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use acdc_parser::{CompatibilityMode, Location, Options, parse_inline};
-
+    fn structured_content_starts_a_line_after_its_indentation() -> Result<(), TestError> {
         for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
             let options = Options::builder().with_compatibility_mode(mode).build()?;
-            let parsed = parse_inline("*bold*", &options)?;
-            let parsed_inlines =
-                acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-            let [InlineNode::BoldText(span)] = parsed_inlines.as_slice() else {
-                return Err("expected one formatting span".into());
-            };
-            let mut span = span.clone();
-            let mut location = Location::from(acdc_parser::ast::BoldRef::from(&span).location());
-            location.start.file = Some(vec!["selected.adoc".into()].into());
-            location.end.file = Some(vec!["selected.adoc".into()].into());
-            span.set_location(location);
-            let original = InlineNode::BoldText(span);
-            let inlines = [
-                InlineNode::VerbatimText(Verbatim::new("\t", Location::default())),
-                original.clone(),
-                InlineNode::VerbatimText(Verbatim::new("\n  after", Location::default())),
-            ];
-            let normalized = IndentedSource::new(inlines.iter().map(InlineRef::from), Some(2))
+            let document = acdc_parser::parse(
+                "[subs=\"+quotes\"]\n----\n\t*bold*\n  after\n----\n",
+                &options,
+            )?;
+            let inlines = parsed(first_inlines(&document)?);
+            assert_eq!(texts(&inlines), [Some("\t"), None, Some("\n  after")]);
+            let normalized = IndentedSource::new(inlines.iter().copied(), Some(2))
                 .ok_or("expected indentation to change")?;
-            let refs = inlines.iter().map(InlineRef::from).collect::<Vec<_>>();
-            let replacements = normalized.replacements(&refs);
-            let output = indented_inlines(&refs, &replacements).collect::<Vec<_>>();
-            let kinds = output.iter().map(|node| node.kind()).collect::<Vec<_>>();
-            let [
-                InlineKind::Verbatim(first),
-                InlineKind::Verbatim(prefix),
-                InlineKind::Bold(span),
-                InlineKind::Verbatim(tail),
-            ] = kinds.as_slice()
-            else {
+            assert!(normalized.text.get(1).is_some_and(Option::is_some));
+            let output = normalized.apply(&inlines);
+            assert_eq!(
+                texts(&output),
+                [Some(""), Some("  "), None, Some("\n   after")]
+            );
+            let [first, prefix, span, tail] = output.as_slice() else {
                 return Err("unexpected normalized fragments".into());
             };
-            assert_eq!(first.text(), "");
-            assert_eq!(prefix.text(), "  ");
+            for text in [first, prefix, tail] {
+                assert!(matches!(text_kind(*text), Some(TextKind::Verbatim)));
+            }
+            let Some(InlineKind::Formatted(span)) = span.parsed().map(InlineRef::kind) else {
+                return Err("expected the formatting span".into());
+            };
             assert_eq!(span.content().inlines().count(), 1);
-            assert!(replacements.get(1).is_some_and(Option::is_some));
-            assert_eq!(&Location::from(prefix.location()), original.location());
-            assert_eq!(tail.text(), "\n   after");
         }
         Ok(())
     }

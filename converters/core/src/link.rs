@@ -160,19 +160,16 @@ mod tests {
             ),
         ] {
             let parsed = acdc_parser::parse_inline(source, &acdc_parser::Options::default())?;
-            let parsed_inlines =
-                acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-            let [acdc_parser::InlineNode::Macro(acdc_parser::InlineMacro::Mailto(mailto))] =
-                parsed_inlines.as_slice()
+            let mut inlines = parsed
+                .content()
+                .inlines()
+                .map(acdc_parser::ast::InlineRef::kind);
+            let (Some(acdc_parser::ast::InlineKind::Mailto(mailto)), None) =
+                (inlines.next(), inlines.next())
             else {
                 return Err(format!("expected mailto: {source}").into());
             };
-            assert_eq!(mailto_target(mailto.as_ref()), expected, "{source}");
-            assert_eq!(
-                mailto_target(MailtoRef::from(mailto.as_ref())),
-                expected,
-                "{source}"
-            );
+            assert_eq!(mailto_target(mailto), expected, "{source}");
         }
         Ok(())
     }

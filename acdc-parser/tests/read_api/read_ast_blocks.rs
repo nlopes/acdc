@@ -1,10 +1,10 @@
 use acdc_parser::{
-    Admonition, AdmonitionVariant, Caption, CompatibilityMode, ContentAttribute, DelimitedBlock,
-    DelimitedBlockType, Location, Options, SafeMode, StemNotation,
+    AdmonitionVariant, CompatibilityMode, FormatKind, Options, SafeMode, StemNotation,
     ast::{
-        AdmonitionRef, AttributeValueRef, BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind,
-        StructuralRef, TocEntryRef,
+        AttributeValueRef, BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, StructuralRef,
+        TocEntryRef,
     },
+    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
     parse, parse_file,
 };
 
@@ -95,7 +95,9 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
             output.push_str(node.text());
         } else if let InlineKind::Raw(node) = kind {
             output.push_str(node.text());
-        } else if let InlineKind::Bold(node) = kind {
+        } else if let InlineKind::Formatted(node) = kind
+            && node.kind() == FormatKind::Bold
+        {
             output.push_str(&text(node.content())?);
         } else {
             return Err("unexpected inline kind in test content".into());
@@ -114,7 +116,8 @@ fn compound_blocks_expose_nested_content_and_distinct_metadata(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let before = serde_json::to_value(parsed.document())?;
-    let BlockKind::Example(example) = parsed.document().blocks().next().ok_or("example")?.kind()
+    let BlockKind::DelimitedExample(example) =
+        parsed.document().blocks().next().ok_or("example")?.kind()
     else {
         return Err("example".into());
     };
@@ -128,13 +131,13 @@ fn compound_blocks_expose_nested_content_and_distinct_metadata(
         example.title().map(AttributeValueRef::Content)
     );
     assert_eq!(example.delimiter(), "====");
-    let BlockKind::Open(open) = example.blocks().next().ok_or("open")?.kind() else {
+    let BlockKind::DelimitedOpen(open) = example.blocks().next().ok_or("open")?.kind() else {
         return Err("open".into());
     };
-    let BlockKind::Sidebar(sidebar) = open.blocks().next().ok_or("sidebar")?.kind() else {
+    let BlockKind::DelimitedSidebar(sidebar) = open.blocks().next().ok_or("sidebar")?.kind() else {
         return Err("sidebar".into());
     };
-    let BlockKind::Quote(quote) = sidebar.blocks().next().ok_or("quote")?.kind() else {
+    let BlockKind::DelimitedQuote(quote) = sidebar.blocks().next().ok_or("quote")?.kind() else {
         return Err("quote".into());
     };
     assert_eq!(text(quote.attribution().ok_or("attribution")?)?, "Ada");
@@ -164,7 +167,7 @@ fn inline_and_math_bodies_keep_their_content_kinds(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut blocks = parsed.document().blocks();
-    let BlockKind::Listing(listing) = blocks.next().ok_or("listing")?.kind() else {
+    let BlockKind::DelimitedListing(listing) = blocks.next().ok_or("listing")?.kind() else {
         return Err("listing".into());
     };
     assert_eq!(listing.style(), Some("source"));
@@ -196,17 +199,17 @@ fn inline_and_math_bodies_keep_their_content_kinds(
             .line(),
         4
     );
-    let BlockKind::Literal(literal) = blocks.next().ok_or("literal")?.kind() else {
+    let BlockKind::DelimitedLiteral(literal) = blocks.next().ok_or("literal")?.kind() else {
         return Err("literal".into());
     };
     assert_eq!(text(literal.content())?, "  literal");
-    let BlockKind::Verse(verse) = blocks.next().ok_or("verse")?.kind() else {
+    let BlockKind::DelimitedVerse(verse) = blocks.next().ok_or("verse")?.kind() else {
         return Err("verse".into());
     };
     assert_eq!(text(verse.content())?, "First\nSecond");
     assert_eq!(text(verse.attribution().ok_or("attribution")?)?, "Ada");
     assert_eq!(text(verse.citetitle().ok_or("citation")?)?, "Notes");
-    let BlockKind::Passthrough(pass) = blocks.next().ok_or("pass")?.kind() else {
+    let BlockKind::DelimitedPassthrough(pass) = blocks.next().ok_or("pass")?.kind() else {
         return Err("pass".into());
     };
     assert_eq!(text(pass.content())?, "<b>raw</b>");
@@ -215,7 +218,7 @@ fn inline_and_math_bodies_keep_their_content_kinds(
             .inlines()
             .all(|n| matches!(n.kind(), InlineKind::Raw(_)))
     );
-    let BlockKind::Stem(stem) = blocks.next().ok_or("stem")?.kind() else {
+    let BlockKind::DelimitedStem(stem) = blocks.next().ok_or("stem")?.kind() else {
         return Err("stem".into());
     };
     assert_eq!(stem.text(), "x^2");
@@ -239,14 +242,14 @@ fn reads_preserve_mode_policy_and_explicit_body_substitutions(
     )?;
     let before = serde_json::to_value(parsed.document())?;
     let mut blocks = parsed.document().blocks();
-    let BlockKind::Listing(listing) = blocks.next().ok_or("listing")?.kind() else {
+    let BlockKind::DelimitedListing(listing) = blocks.next().ok_or("listing")?.kind() else {
         return Err("listing".into());
     };
     let title = listing.title().ok_or("title")?;
     let kind = title.inlines().next().ok_or("title inline")?.kind();
     match mode {
         CompatibilityMode::Asciidoctor => {
-            assert!(matches!(kind, InlineKind::Bold(_)));
+            assert!(matches!(kind, InlineKind::Formatted(span) if span.kind() == FormatKind::Bold));
             assert_eq!(text(title)?, "Title");
         }
         CompatibilityMode::Draft => {
@@ -255,14 +258,11 @@ fn reads_preserve_mode_policy_and_explicit_body_substitutions(
         }
         _ => return Err("unsupported compatibility mode".into()),
     }
-    assert!(
-        listing
-            .content()
-            .inlines()
-            .any(|n| matches!(n.kind(), InlineKind::Bold(_)))
-    );
+    assert!(listing.content().inlines().any(
+        |n| matches!(n.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)
+    ));
     assert_eq!(listing.source_text(), Some("*Formatted*\n"));
-    let BlockKind::Verse(verse) = blocks.next().ok_or("verse")?.kind() else {
+    let BlockKind::DelimitedVerse(verse) = blocks.next().ok_or("verse")?.kind() else {
         return Err("verse".into());
     };
     assert!(verse.attribution().ok_or("empty attribution")?.is_empty());
@@ -276,7 +276,7 @@ fn reads_preserve_mode_policy_and_explicit_body_substitutions(
 #[test]
 fn admonitions_expose_kind_metadata_and_children() -> Result<(), Error> {
     let parsed = parse(
-        ".Careful\n[#warning,role=alert]\n[WARNING]\n====\nFirst.\n\nSecond.\n====\n\nNOTE: Inline note.\n",
+        ".Careful\n[#warning,role=alert]\n[WARNING]\n====\nFirst.\n\nSecond.\n====\n\nNOTE: Inline note.\n\n[TIP]\n====\n====\n",
         &Options::default(),
     )?;
     let mut blocks = parsed.document().blocks();
@@ -293,44 +293,55 @@ fn admonitions_expose_kind_metadata_and_children() -> Result<(), Error> {
     };
     assert_eq!(note.variant(), AdmonitionVariant::Note);
     assert_eq!(note.blocks().count(), 1);
-    let owned = Admonition::new(AdmonitionVariant::Tip, Vec::new(), Location::default());
-    assert_eq!(
-        AdmonitionRef::from(&owned).variant(),
-        AdmonitionVariant::Tip
-    );
-    assert!(AdmonitionRef::from(&owned).blocks().next().is_none());
+    let BlockKind::Admonition(empty) = blocks.next().ok_or("tip")?.kind() else {
+        return Err("empty admonition".into());
+    };
+    assert_eq!(empty.variant(), AdmonitionVariant::Tip);
+    assert!(empty.blocks().next().is_none());
     Ok(())
 }
 
 #[test]
-fn constructed_blocks_keep_empty_content_and_optional_source() -> Result<(), Error> {
+fn empty_blocks_keep_empty_content_and_optional_source() -> Result<(), Error> {
     fn shared<T: Send + Sync>(value: T) -> T {
         value
     }
-    let mut owner = DelimitedBlock::new(
-        DelimitedBlockType::DelimitedQuote(Vec::new()),
-        "",
-        Location::default(),
-    );
-    let mut metadata = owner.take_metadata();
-    metadata.attribution = Some(ContentAttribute::default());
-    metadata.caption = Some(Caption::CustomContent(ContentAttribute::default()));
-    owner.set_metadata(metadata)?;
-    let BlockKind::Quote(quote) = BlockRef::from(&owner).kind() else {
-        return Err("quote".into());
+    let parsed = parse(
+        "[quote,attribution='',caption='']\n____\n____\n",
+        &Options::default(),
+    )?;
+    let BlockKind::DelimitedQuote(quote) = parsed.document().blocks().next().ok_or("quote")?.kind()
+    else {
+        return Err("empty quote".into());
     };
     assert!(quote.attribution().ok_or("attribution")?.is_empty());
     assert!(quote.citetitle().is_none());
     assert!(quote.caption_content().ok_or("caption")?.is_empty());
     assert!(quote.blocks().next().is_none());
-    assert_eq!(quote.delimiter(), "");
-    assert!(quote.open_delimiter_location().is_none());
-    assert!(quote.close_delimiter_location().is_none());
-    assert!(quote.source_text().is_none());
+    assert_eq!(quote.delimiter(), "____");
     let children = shared(quote.blocks());
     std::thread::scope(|scope| {
         scope.spawn(move || assert_eq!(children.count(), 0));
     });
+    // Generated blocks have no authored delimiter lines.
+    let mut registry = Registry::builder();
+    registry.register_block_style(BlockStyle::raw(
+        "generate",
+        [RawBlockContext::Listing],
+        || |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::listing("generated"))),
+    ))?;
+    let parsed = registry
+        .build()
+        .parse("[generate]\n----\nbody\n----\n", &Options::default())?
+        .finish()?;
+    let BlockKind::DelimitedListing(listing) =
+        parsed.document().blocks().next().ok_or("listing")?.kind()
+    else {
+        return Err("generated listing".into());
+    };
+    assert!(listing.open_delimiter_location().is_none());
+    assert!(listing.close_delimiter_location().is_none());
+    assert_eq!(listing.source_text(), Some("generated"));
     Ok(())
 }
 
@@ -347,7 +358,8 @@ fn included_delimiters_resolve_to_the_authored_file() -> Result<(), Error> {
             .with_safe_mode(SafeMode::Unsafe)
             .build()?,
     )?;
-    let BlockKind::Listing(listing) = parsed.document().blocks().next().ok_or("listing")?.kind()
+    let BlockKind::DelimitedListing(listing) =
+        parsed.document().blocks().next().ok_or("listing")?.kind()
     else {
         return Err("listing".into());
     };
@@ -360,7 +372,7 @@ fn included_delimiters_resolve_to_the_authored_file() -> Result<(), Error> {
     assert_eq!(text(listing.content())?, "λ code");
     assert!(matches!(
         parsed.document().blocks().next().map(BlockRef::kind),
-        Some(BlockKind::Listing(_))
+        Some(BlockKind::DelimitedListing(_))
     ));
     Ok(())
 }

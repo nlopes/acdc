@@ -24,7 +24,7 @@ pub(crate) fn canonical_attribute_name(name: &str) -> &str {
     }
 }
 
-pub(crate) type RawAttributes<'a> = FxHashMap<AttributeName<'a>, AttributeValue<'a>>;
+pub(crate) type RawAttributes<'a> = FxHashMap<Cow<'a, str>, AttributeValue<'a>>;
 
 pub const MAX_TOC_LEVELS: u8 = 5;
 pub const MAX_SECTION_LEVELS: u8 = 5;
@@ -590,14 +590,14 @@ impl EntryFilter {
 ///
 /// Parsed attributes cannot be changed through the read API:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0599
 /// let mut attributes = acdc_parser::DocumentAttributes::default();
 /// attributes.set("name".into(), "value".into());
 /// ```
 #[derive(Clone)]
 pub struct DocumentAttributes<'a> {
-    entries: FxHashMap<AttributeName<'a>, StoredAssignment<'a>>,
-    base: Option<Arc<FxHashMap<AttributeName<'static>, DocumentAttributeValue<'static>>>>,
+    entries: FxHashMap<Cow<'a, str>, StoredAssignment<'a>>,
+    base: Option<Arc<FxHashMap<Cow<'static, str>, DocumentAttributeValue<'static>>>>,
     entry_filter: EntryFilter,
     max_attribute_value_size: Option<usize>,
     /// The compatibility mode whose name rules apply, recorded when parsing
@@ -653,28 +653,27 @@ impl<'a> DocumentAttributes<'a> {
 }
 
 pub(crate) fn default_document_attribute_values()
--> Arc<FxHashMap<AttributeName<'static>, DocumentAttributeValue<'static>>> {
+-> Arc<FxHashMap<Cow<'static, str>, DocumentAttributeValue<'static>>> {
     use std::sync::LazyLock;
 
-    static DEFAULTS: LazyLock<
-        Arc<FxHashMap<AttributeName<'static>, DocumentAttributeValue<'static>>>,
-    > = LazyLock::new(|| {
-        Arc::new(
-            crate::constants::DEFAULT_ATTRIBUTE_ENTRIES
-                .iter()
-                .filter_map(|(name, value)| {
-                    let value = match value {
-                        AttributeValue::String(value) => {
-                            DocumentAttributeValue::from(value.clone())
-                        }
-                        AttributeValue::Bool(true) => DocumentAttributeValue::presence(),
-                        AttributeValue::Bool(false) | AttributeValue::None => return None,
-                    };
-                    Some((name.clone(), value))
-                })
-                .collect(),
-        )
-    });
+    static DEFAULTS: LazyLock<Arc<FxHashMap<Cow<'static, str>, DocumentAttributeValue<'static>>>> =
+        LazyLock::new(|| {
+            Arc::new(
+                crate::constants::DEFAULT_ATTRIBUTE_ENTRIES
+                    .iter()
+                    .filter_map(|(name, value)| {
+                        let value = match value {
+                            AttributeValue::String(value) => {
+                                DocumentAttributeValue::from(value.clone())
+                            }
+                            AttributeValue::Bool(true) => DocumentAttributeValue::presence(),
+                            AttributeValue::Bool(false) | AttributeValue::None => return None,
+                        };
+                        Some((name.clone(), value))
+                    })
+                    .collect(),
+            )
+        });
     Arc::clone(&DEFAULTS)
 }
 
@@ -743,7 +742,7 @@ impl<'a> DocumentAttributes<'a> {
     /// Prepared substitution rules are discarded. Use
     /// [`crate::Options::with_document_attributes`] to reuse a parsed snapshot
     /// with those rules intact.
-    pub fn into_inputs(self) -> impl Iterator<Item = (AttributeName<'a>, AttributeValue<'a>)> {
+    pub fn into_inputs(self) -> impl Iterator<Item = (Cow<'a, str>, AttributeValue<'a>)> {
         self.into_input_map().into_iter()
     }
 
@@ -854,7 +853,7 @@ impl<'a> DocumentAttributes<'a> {
     }
 
     /// Only for derived text attributes, not typed caller inputs.
-    pub(crate) fn set_text(&mut self, name: AttributeName<'a>, value: Cow<'a, str>) {
+    pub(crate) fn set_text(&mut self, name: Cow<'a, str>, value: Cow<'a, str>) {
         debug_assert_ne!(name.as_ref(), MAX_INCLUDE_DEPTH_ATTR);
         if matches!(name.as_ref(), "outdir" | "outfile") {
             return;
@@ -869,7 +868,7 @@ impl<'a> DocumentAttributes<'a> {
         );
     }
 
-    pub(crate) fn insert_text(&mut self, name: AttributeName<'a>, value: Cow<'a, str>) {
+    pub(crate) fn insert_text(&mut self, name: Cow<'a, str>, value: Cow<'a, str>) {
         if !self.entries.contains_key(name.as_ref())
             && !self
                 .base
@@ -881,7 +880,7 @@ impl<'a> DocumentAttributes<'a> {
     }
 
     /// Refresh generated text or processor defaults, retaining caller locks and source assignments.
-    pub(crate) fn set_derived_text(&mut self, name: AttributeName<'a>, value: Cow<'a, str>) {
+    pub(crate) fn set_derived_text(&mut self, name: Cow<'a, str>, value: Cow<'a, str>) {
         match self.entry(&name) {
             Some(entry)
                 if matches!(
@@ -899,7 +898,7 @@ impl<'a> DocumentAttributes<'a> {
     #[cfg(test)]
     pub(crate) fn insert(
         &mut self,
-        name: AttributeName<'a>,
+        name: Cow<'a, str>,
         value: AttributeValue<'a>,
     ) -> Result<(), Error> {
         if self.entries.contains_key(name.as_ref())
@@ -916,7 +915,7 @@ impl<'a> DocumentAttributes<'a> {
     #[cfg(test)]
     pub(crate) fn set(
         &mut self,
-        name: AttributeName<'a>,
+        name: Cow<'a, str>,
         value: AttributeValue<'a>,
     ) -> Result<(), Error> {
         if matches!(name.as_ref(), "outdir" | "outfile") {
@@ -931,7 +930,7 @@ impl<'a> DocumentAttributes<'a> {
 
     pub(crate) fn set_entry(
         &mut self,
-        name: AttributeName<'a>,
+        name: Cow<'a, str>,
         assignment: DocumentAttributeAssignment<'a>,
         state: AssignmentState,
     ) {
@@ -942,7 +941,7 @@ impl<'a> DocumentAttributes<'a> {
 
     pub(crate) fn normalize_assignment(
         &mut self,
-        name: AttributeName<'a>,
+        name: Cow<'a, str>,
         assignment: DocumentAttributeAssignment<'a>,
     ) {
         let state = self
@@ -968,7 +967,7 @@ impl<'a> DocumentAttributes<'a> {
 
     pub(crate) fn assign_document_value(
         &mut self,
-        name: AttributeName<'a>,
+        name: Cow<'a, str>,
         value: RawAttributeValue<'a>,
         in_header: bool,
         force_locked: bool,
@@ -988,7 +987,7 @@ impl<'a> DocumentAttributes<'a> {
 
     pub(crate) fn set_intrinsic(
         &mut self,
-        name: AttributeName<'static>,
+        name: Cow<'static, str>,
         value: DocumentAttributeValue<'static>,
     ) {
         debug_assert!(is_intrinsic(&name));
@@ -1003,7 +1002,7 @@ impl<'a> DocumentAttributes<'a> {
 
     pub(crate) fn set_base_intrinsic(
         &mut self,
-        name: AttributeName<'static>,
+        name: Cow<'static, str>,
         value: DocumentAttributeValue<'static>,
     ) {
         debug_assert!(is_intrinsic(&name));
@@ -1015,7 +1014,7 @@ impl<'a> DocumentAttributes<'a> {
 
     pub(crate) fn set_base_map(
         &mut self,
-        base: Arc<FxHashMap<AttributeName<'static>, DocumentAttributeValue<'static>>>,
+        base: Arc<FxHashMap<Cow<'static, str>, DocumentAttributeValue<'static>>>,
     ) {
         let canonical = default_document_attribute_values();
         if self
@@ -1034,15 +1033,6 @@ impl<'a> DocumentAttributes<'a> {
             if is_intrinsic(name) {
                 current.insert(name.clone(), value.clone());
             }
-        }
-    }
-
-    pub(crate) fn remove_derived_attributes(&mut self, matches: impl Fn(&str) -> bool) {
-        let previous_len = self.entries.len();
-        self.entries
-            .retain(|name, entry| entry.state.origin != AttributeOrigin::Derived || !matches(name));
-        if self.entries.len() != previous_len {
-            self.rebuild_entry_filter();
         }
     }
 
@@ -1070,7 +1060,7 @@ impl<'a> DocumentAttributes<'a> {
 
     fn assign(
         &mut self,
-        name: AttributeName<'a>,
+        name: Cow<'a, str>,
         request: AssignmentRequest<'a>,
     ) -> Result<Option<DocumentAttributeAssignment<'a>>, Error> {
         let current = self.entries.get(name.as_ref()).map(|entry| {
@@ -1147,6 +1137,13 @@ impl<'a> DocumentAttributes<'a> {
     #[must_use]
     pub fn assignment(&self, name: &str) -> Option<&DocumentAttributeAssignment<'_>> {
         self.entry(&self.lookup_name(name))
+            .map(|entry| &entry.assignment)
+    }
+
+    /// Borrow an assignment the application supplied, ignoring processor defaults.
+    pub(crate) fn caller_assignment(&self, name: &str) -> Option<&DocumentAttributeAssignment<'_>> {
+        self.entry(&self.lookup_name(name))
+            .filter(|entry| entry.state.origin == AttributeOrigin::Caller)
             .map(|entry| &entry.assignment)
     }
 
@@ -1777,11 +1774,11 @@ mod document_attribute_tests {
 ///
 /// Use `ElementAttributes::default()` to get an empty attribute map.
 #[derive(Debug, Default, PartialEq, Clone)]
-pub struct ElementAttributes<'a>(FxHashMap<AttributeName<'a>, AttributeValue<'a>>);
+pub struct ElementAttributes<'a>(FxHashMap<Cow<'a, str>, AttributeValue<'a>>);
 
 impl<'a> ElementAttributes<'a> {
     /// Iterate over all attributes.
-    pub fn iter(&self) -> impl Iterator<Item = (&AttributeName<'a>, &AttributeValue<'a>)> {
+    pub fn iter(&self) -> impl Iterator<Item = (&Cow<'a, str>, &AttributeValue<'a>)> {
         self.0.iter()
     }
 
@@ -1796,12 +1793,12 @@ impl<'a> ElementAttributes<'a> {
     }
 
     /// Insert an attribute without replacing an existing value.
-    pub fn insert_if_absent(&mut self, name: AttributeName<'a>, value: AttributeValue<'a>) {
+    pub fn insert_if_absent(&mut self, name: Cow<'a, str>, value: AttributeValue<'a>) {
         self.0.entry(name).or_insert(value);
     }
 
     /// Set an attribute, overwriting any existing value.
-    pub fn set(&mut self, name: AttributeName<'a>, value: AttributeValue<'a>) {
+    pub fn set(&mut self, name: Cow<'a, str>, value: AttributeValue<'a>) {
         self.0.insert(name, value);
     }
 
@@ -1836,7 +1833,7 @@ impl<'a> ElementAttributes<'a> {
             self.0
                 .into_iter()
                 .map(|(k, v)| {
-                    let key: AttributeName<'static> = Cow::Owned(k.into_owned());
+                    let key: Cow<'static, str> = Cow::Owned(k.into_owned());
                     let val = match v {
                         AttributeValue::String(s) => {
                             AttributeValue::String(Cow::Owned(s.into_owned()))
@@ -1957,9 +1954,6 @@ mod element_attribute_tests {
         Ok(())
     }
 }
-
-/// An `AttributeName` represents the name of an attribute in a document.
-pub type AttributeName<'a> = Cow<'a, str>;
 
 /// An `AttributeValue` represents the value of an attribute in a document.
 ///

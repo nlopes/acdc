@@ -1,5 +1,5 @@
 use crate::{
-    Block, CompatibilityMode, ContentAttribute, Image, Location, Options, Paragraph, Source, Title,
+    Block, CompatibilityMode, Content, Image, Location, Options, Paragraph, Source, TitleSlot,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef, ImageRef, ParagraphRef,
     },
@@ -108,10 +108,10 @@ fn dedicated_presence_suppresses_stale_map_entries() {
     assert!(empty.options().is_empty());
     assert_eq!(empty.style(), None);
 
-    paragraph.title = Title::new(Vec::new());
+    paragraph.title = TitleSlot::new(Vec::new());
     paragraph.metadata.roles = vec!["one", "one", "two"].into();
     paragraph.metadata.options = vec!["first", "second"].into();
-    paragraph.metadata.style = Some("");
+    paragraph.metadata.replace_style("");
     let node = ParagraphRef::from(&paragraph);
     assert_inventory(node.attributes());
     assert_content(node.attributes(), "title", node.title());
@@ -147,11 +147,11 @@ fn assert_content(attributes: AttributesRef<'_>, name: &str, content: Option<Con
 
 #[test]
 fn block_image_fields_keep_absent_empty_and_contextual_names_distinct() {
-    let mut block = Image::new(Source::Name("bird"), Location::default());
+    let mut block = Image::new(Source::name("bird"), Location::default());
     block.metadata.attributes.set("alt".into(), "stale".into());
     assert!(ImageRef::from(&block).attributes().is_empty());
-    block.alt = Some(ContentAttribute::default());
-    block.title = Title::new(Vec::new());
+    block.alt = Some(Content::default());
+    block.title = TitleSlot::new(Vec::new());
     let image = ImageRef::from(&block);
     assert_inventory(image.attributes());
     assert_content(image.attributes(), "alt", image.alt());
@@ -162,10 +162,12 @@ fn block_image_fields_keep_absent_empty_and_contextual_names_distinct() {
 #[test]
 fn block_audio_title_content_suppresses_stale_scalar_metadata() -> Result<(), Error> {
     let mut audio = crate::Audio::new(
-        Source::Url(crate::SourceUrl::new("https://EXAMPLE.org:443/music")?),
+        Source::Url(crate::model::SourceUrl::new(
+            "https://EXAMPLE.org:443/music",
+        )?),
         Location::default(),
     );
-    audio.title = Title::new(Vec::new());
+    audio.title = TitleSlot::new(Vec::new());
     audio
         .metadata
         .attributes
@@ -178,16 +180,15 @@ fn block_audio_title_content_suppresses_stale_scalar_metadata() -> Result<(), Er
 
 #[test]
 fn delimited_quote_content_suppresses_stale_scalar_attribution() -> Result<(), Error> {
-    use crate::{AttributeValue, DelimitedBlock, DelimitedBlockType};
+    use crate::{
+        AttributeValue,
+        model::{Delimited, Quote},
+    };
 
     for (author, citation) in [(false, false), (true, false), (false, true), (true, true)] {
-        let mut block = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedQuote(Vec::new()),
-            "____",
-            Location::default(),
-        );
-        block.metadata.attribution = author.then(ContentAttribute::default);
-        block.metadata.citetitle = citation.then(ContentAttribute::default);
+        let mut block = Delimited::new(Vec::new(), "____", Location::default());
+        block.metadata.attribution = author.then(Content::default);
+        block.metadata.citetitle = citation.then(Content::default);
         block
             .metadata
             .attributes
@@ -197,7 +198,8 @@ fn delimited_quote_content_suppresses_stale_scalar_attribution() -> Result<(), E
             .attributes
             .set("citetitle".into(), AttributeValue::from("SHADOW BOOK"));
         block.metadata.roles = vec!["", "one", "one"].into();
-        let BlockKind::Quote(quote) = BlockRef::from(&block).kind() else {
+        let block = Block::DelimitedQuote(Quote(block));
+        let BlockKind::DelimitedQuote(quote) = BlockRef::from(&block).kind() else {
             return Err("quote".into());
         };
         assert_eq!(quote.attribution().is_some(), author);

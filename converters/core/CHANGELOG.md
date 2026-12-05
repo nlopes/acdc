@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A shared pipeline parses with the selected backend and extensions, finishes
+  extension requests and converts. Named extensions need explicit activation,
+  and unavailable names fail before parsing. Without extensions, parsing is
+  unchanged.
+- Extensions can add block renderers, docinfo fragments, text postprocessors
+  and inline macro rendering for a backend. A block renderer can decline with a
+  warning, or delegate once and wrap the result.
+- Block renderers read the attributes in effect at the block, including body
+  assignments and table cell settings.
+- Custom converters can resolve extension-generated caption and title links.
+- Custom converters can write roles with single spaces between tokens, and
+  tell an absent role from an empty one.
+
 ### Fixed
 
 - Console commands continue after an odd number of trailing backslashes, even

@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options, SafeMode,
+    CompatibilityMode, FormatKind, Options, SafeMode,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     parse, parse_file,
 };
@@ -66,7 +66,9 @@ fn authored_single_character_title_content_excludes_its_delimiters(
         .title()
         .and_then(|title| title.inlines().next())
         .ok_or("missing title")?;
-    let (inner, content) = if let InlineKind::Bold(bold) = outer.kind() {
+    let (inner, content) = if let InlineKind::Formatted(bold) = outer.kind()
+        && bold.kind() == FormatKind::Bold
+    {
         (
             bold.content()
                 .inlines()
@@ -111,7 +113,7 @@ fn named_titles_interpret_the_expanded_value(
                 .inlines()
                 .map(InlineRef::kind)
                 .collect::<Vec<_>>(),
-            [InlineKind::Bold(_)]
+            [InlineKind::Formatted(span)] if span.kind() == FormatKind::Bold
         ));
     }
     Ok(())
@@ -136,7 +138,9 @@ fn expanded_title_nodes_keep_the_full_authored_reference(
         .and_then(|title| title.inlines().next())
         .ok_or("missing title")?;
     let start = source.find("{word}").ok_or("missing reference")?;
-    let children = if let InlineKind::Bold(bold) = node.kind() {
+    let children = if let InlineKind::Formatted(bold) = node.kind()
+        && bold.kind() == FormatKind::Bold
+    {
         bold.content().inlines().collect::<Vec<_>>()
     } else {
         Vec::new()
@@ -219,7 +223,7 @@ fn selected_include_titles_keep_their_source_file(
         .ok_or("missing included title")?;
     let bold = title
         .inlines()
-        .find(|node| matches!(node.kind(), InlineKind::Bold(_)))
+        .find(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
         .ok_or("missing expanded bold text")?;
     let origin = parsed.resolve_location(bold.location());
     assert_eq!(

@@ -34,7 +34,7 @@
 use std::{
     borrow::Cow,
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     io::Write,
     path::{Path, PathBuf},
     rc::Rc,
@@ -46,8 +46,8 @@ use acdc_converters_core::{
 };
 
 use acdc_parser::{
-    AttributeValue, DocumentAttributes, Options as ParserOptions, ReferenceTarget,
-    ast::{DocumentRef, TocEntryRef},
+    AttributeValue, DocumentAttributes, Options as ParserOptions,
+    ast::{DocumentRef, ReferencesRef, TocEntryRef},
 };
 
 mod admonition;
@@ -95,7 +95,8 @@ enum IndexCatalogRelationship {
 pub struct Converter<'a> {
     options: Options,
     parser_options: ParserOptions<'a>,
-    references: Rc<HashMap<&'a str, ReferenceTarget<'a>>>,
+    /// The document's cross-reference targets; absent until a document is converted.
+    references: Option<ReferencesRef<'a>>,
     /// Keeps a cross-reference inside a resolved target's text from recursing.
     xref_guard: XrefGuard,
     top_level_section_ids: Rc<HashSet<&'a str>>,
@@ -119,14 +120,15 @@ impl Converter<'_> {
         _source_file: Option<&Path>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Error> {
-        let document = doc;
+        let prepared = acdc_converters_core::display::prepare(doc)?;
+        let document = prepared.document();
         let attrs: DocumentAttributes<'_> = document.attributes().into();
 
         // This converter borrows from `doc`; its lifetime is independent of `self`.
         let converter: Converter<'_> = Converter {
             options: self.options.clone(),
             parser_options: ParserOptions::default().with_document_attributes(attrs),
-            references: Rc::new(doc.references().into()),
+            references: Some(document.references()),
             xref_guard: XrefGuard::default(),
             top_level_section_ids: Rc::new(
                 document
@@ -181,7 +183,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         Ok(Self {
             options,
             parser_options,
-            references: Rc::new(HashMap::new()),
+            references: None,
             xref_guard: XrefGuard::default(),
             top_level_section_ids: Rc::new(HashSet::new()),
             static_media_warning: Rc::new(Cell::new(false)),
@@ -222,6 +224,10 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Self::Error> {
         self.write_document(doc, writer, source_file, diagnostics)
+    }
+
+    fn supports_text_output(&self) -> bool {
+        true
     }
 
     fn name(&self) -> &'static str {

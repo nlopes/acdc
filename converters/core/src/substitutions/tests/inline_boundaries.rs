@@ -4,12 +4,24 @@ use std::cell::Cell;
 
 use crate::substitutions::{Replacements, TextBoundaries};
 use acdc_parser::{
-    InlineNode, Location, Options, Plain, Raw, Substitution,
-    ast::{InlineKind, InlineRef},
-    parse_inline,
+    Options, ParseResult,
+    ast::{BlockKind, ContentRef, InlineKind, InlineRef},
+    parse, parse_inline,
 };
 
 type TestError = Box<dyn std::error::Error>;
+
+fn paragraph(parsed: &ParseResult) -> Result<ContentRef<'_>, TestError> {
+    let block = parsed
+        .document()
+        .blocks()
+        .next()
+        .ok_or("missing paragraph")?;
+    let BlockKind::Paragraph(paragraph) = block.kind() else {
+        return Err("expected a paragraph".into());
+    };
+    Ok(paragraph.content())
+}
 
 #[test]
 fn sibling_context_preserves_invisible_nodes_and_formatting_barriers() -> Result<(), TestError> {
@@ -20,43 +32,33 @@ fn sibling_context_preserves_invisible_nodes_and_formatting_barriers() -> Result
         ("*before*--after", "--after"),
         ("before[[a]] [[b]]--[[c]] after", "\u{2009}—\u{2009}"),
     ] {
-        let literal = format!("pass:c,q,m[{}]", source.replace(']', r"\]"));
-        let parsed = parse_inline(&literal, &Options::default())?;
-        let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-        // Exercise the boundary helper before replacements consume the source.
-        // The explicit profile retains markup structure without replacing dashes.
-        let nodes = parsed_inlines
-            .as_slice()
-            .iter()
-            .map(|node| {
-                if let InlineNode::RawText(text) = node {
-                    let text = acdc_parser::ast::RawRef::from(text);
-                    InlineNode::PlainText(Plain::new(text.text(), Location::from(text.location())))
-                } else {
-                    node.clone()
-                }
-            })
-            .collect::<Vec<_>>();
-        let (index, text) = nodes
-            .iter()
+        // Without replacements, the plain text keeps its dashes, so the boundary
+        // helper runs before replacements consume the source.
+        let parsed = parse(
+            &format!("[subs=\"quotes,macros\"]\n{source}\n"),
+            &Options::default(),
+        )?;
+        let body = paragraph(&parsed)?;
+        let (index, text) = body
+            .inlines()
             .enumerate()
             .find_map(|(index, node)| {
-                if let InlineNode::PlainText(text) = node
-                    && acdc_parser::ast::PlainRef::from(text).text().contains("--")
+                if let InlineKind::Plain(text) = node.kind()
+                    && text.text().contains("--")
                 {
-                    Some((index, acdc_parser::ast::PlainRef::from(text).text()))
+                    Some((index, text.text()))
                 } else {
                     None
                 }
             })
             .ok_or_else(|| format!("missing dash fragment: {source}"))?;
-        let siblings = nodes.iter().map(InlineRef::from);
+        let siblings = body.inlines();
         let context = TextBoundaries::BOTH.for_inline_refs(
             siblings.clone().nth(index),
             siblings.clone().take(index).rev(),
             siblings.clone().skip(index + 1),
         );
-        assert_eq!(context, TextBoundaries::BOTH.for_inline(&nodes, index));
+        assert_eq!(context, TextBoundaries::BOTH.for_inline(body, index));
         assert_eq!(
             Replacements::unicode().apply(text, context),
             expected,
@@ -67,35 +69,37 @@ fn sibling_context_preserves_invisible_nodes_and_formatting_barriers() -> Result
 }
 
 #[test]
-fn raw_context_keeps_adjacent_spaces_and_outlives_its_inputs() {
-    for (before, after, expected) in [
-        ("before ", " after", "--"),
-        ("before", "after", "—\u{200b}"),
+fn raw_context_keeps_adjacent_spaces_and_outlives_its_inputs() -> Result<(), TestError> {
+    for (source, expected) in [
+        ("before +++--+++ after", "--"),
+        ("before+++--+++after", "—\u{200b}"),
     ] {
         let (text, context) = {
-            let before = String::from(before);
-            let text = String::from("--");
-            let after = String::from(after);
-            let nodes = [
-                InlineNode::PlainText(Plain::new(&before, Location::default())),
-                InlineNode::RawText(Raw::new(
-                    &text,
-                    vec![Substitution::Replacements],
-                    Location::default(),
-                )),
-                InlineNode::PlainText(Plain::new(&after, Location::default())),
-            ];
-            let siblings = nodes.iter().map(InlineRef::from);
+            let parsed = parse_inline(source, &Options::default())?;
+            let fragment = parsed.content();
+            let mut kinds = fragment.inlines().map(InlineRef::kind);
+            let (
+                Some(InlineKind::Plain(_)),
+                Some(InlineKind::Raw(raw)),
+                Some(InlineKind::Plain(_)),
+                None,
+            ) = (kinds.next(), kinds.next(), kinds.next(), kinds.next())
+            else {
+                return Err(format!("expected text around a raw fragment: {source}").into());
+            };
+            assert_eq!(raw.substitutions().count(), 0);
+            let siblings = fragment.inlines();
             let context = TextBoundaries::BOTH.for_inline_refs(
                 siblings.clone().nth(1),
                 siblings.clone().take(1).rev(),
                 siblings.clone().skip(2),
             );
-            assert_eq!(context, TextBoundaries::BOTH.for_inline(&nodes, 1));
-            (text, context)
+            assert_eq!(context, TextBoundaries::BOTH.for_inline(fragment, 1));
+            (raw.text().to_owned(), context)
         };
         assert_eq!(Replacements::unicode().apply(&text, context), expected);
     }
+    Ok(())
 }
 
 #[test]

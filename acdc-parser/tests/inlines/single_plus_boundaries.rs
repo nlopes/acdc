@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, BlockRef, ContentRef, InlineKind, InlineRef, LocationRef},
     parse,
 };
@@ -17,7 +17,9 @@ fn collect_text<'doc>(
         } else if let InlineKind::Raw(raw) = node.kind() {
             text.push_str(raw.text());
             protected.push((raw.text().to_owned(), raw.location()));
-        } else if let InlineKind::Monospace(code) = node.kind() {
+        } else if let InlineKind::Formatted(code) = node.kind()
+            && code.kind() == FormatKind::Monospace
+        {
             collect_text(code.content(), text, protected)?;
         } else if matches!(node.kind(), InlineKind::LineBreak(_)) {
             text.push('\n');

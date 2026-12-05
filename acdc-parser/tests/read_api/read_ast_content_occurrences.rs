@@ -27,14 +27,7 @@ fn words<'a>(fields: impl Iterator<Item = ContentFieldRef<'a>>) -> Vec<String> {
             InlineKind::Plain(text) => Some(text.text().to_owned()),
             InlineKind::Raw(text) => Some(text.text().to_owned()),
             InlineKind::Verbatim(text) => Some(text.text().to_owned()),
-            InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
+            InlineKind::Formatted(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::LineBreak(_)
             | InlineKind::Anchor(_)

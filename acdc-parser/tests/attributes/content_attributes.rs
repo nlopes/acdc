@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options, Title,
+    CompatibilityMode, Options,
     ast::{BlockKind, InlineKind, InlineRef},
     parse,
 };
@@ -28,13 +28,6 @@ fn content_attribute_preservation_registers_only_selected_footnotes() -> Result<
 
 #[test]
 fn title_presence_is_independent_of_inline_content() -> Result<(), Error> {
-    let absent = Title::default();
-    let empty = Title::new(Vec::new());
-    assert!(absent.is_empty() && empty.is_empty());
-    assert!(!absent.is_present());
-    assert!(empty.is_present());
-    assert_ne!(absent, empty);
-
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = parse(

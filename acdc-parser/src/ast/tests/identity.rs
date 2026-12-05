@@ -1,6 +1,6 @@
 use crate::{
-    Anchor, BlockMetadata, Location, Options,
-    ast::{IdOrigin, SectionRef},
+    Anchor, BlockMetadata, DiscreteHeading, InlineNode, Location, Options, Plain,
+    ast::{DiscreteHeadingRef, IdOrigin, SectionRef},
     parse,
 };
 
@@ -45,9 +45,24 @@ fn retained_id_origin_survives_direct_metadata_edits() -> Result<(), Error> {
     );
     assert!(id.location().is_none());
     assert!(
-        SectionRef::from(&generated.with_metadata(BlockMetadata::default())?)
+        SectionRef::from(&generated.with_metadata(BlockMetadata::default()))
             .id()
             .is_some_and(|id| id.as_str() == "_generated" && id.origin() == IdOrigin::Generated)
     );
     Ok(())
+}
+
+// SC-615
+/// A heading built without the parser has no assigned ID; its resolved ID still
+/// derives from the title.
+#[test]
+fn built_discrete_heading_resolves_a_title_derived_id() {
+    let built = DiscreteHeading::new(
+        vec![InlineNode::Plain(Plain::new("Built", Location::default()))],
+        1,
+        Location::default(),
+    );
+    let built = DiscreteHeadingRef::new(&built);
+    assert!(built.id().is_none());
+    assert_eq!(built.resolve_id(), "_built");
 }

@@ -10,8 +10,9 @@ use super::{
     PageBreakRef, TableOfContentsRef, ThematicBreakRef, TokensRef, VideoRef,
 };
 
+/// Metadata reads for each `$name`.
 macro_rules! metadata_reads {
-    ($($name:ident, $owner:ident, $attributes:ident);+ $(;)?) => {
+    ($($name:ident, $attributes:ident);+ $(;)?) => {
         $(
             impl<'doc> $name<'doc> {
                 /// Read this element's retained attributes.
@@ -49,22 +50,16 @@ macro_rules! metadata_reads {
                     self.attributes().options()
                 }
             }
-
-            impl<'doc> From<&'doc crate::$owner<'doc>> for $name<'doc> {
-                fn from(owner: &'doc crate::$owner<'doc>) -> Self {
-                    Self::new(owner)
-                }
-            }
         )+
     };
 }
 
 metadata_reads!(
-    AudioRef, Audio, audio;
-    VideoRef, Video, video;
-    TableOfContentsRef, TableOfContents, table_of_contents;
-    DiscreteHeadingRef, DiscreteHeading, discrete_header;
-    PageBreakRef, PageBreak, page_break;
+    AudioRef, audio;
+    VideoRef, video;
+    TableOfContentsRef, table_of_contents;
+    DiscreteHeadingRef, discrete_header;
+    PageBreakRef, page_break;
 );
 
 macro_rules! title_reads {
@@ -111,8 +106,23 @@ macro_rules! media_reads {
 
 media_reads!(AudioRef, VideoRef);
 
+#[cfg(test)]
+impl<'doc> From<&'doc crate::Audio<'doc>> for AudioRef<'doc> {
+    fn from(owner: &'doc crate::Audio<'doc>) -> Self {
+        Self::new(owner)
+    }
+}
+
+#[cfg(test)]
+impl<'doc> From<&'doc crate::Video<'doc>> for VideoRef<'doc> {
+    fn from(owner: &'doc crate::Video<'doc>) -> Self {
+        Self::new(owner)
+    }
+}
+
 /// Copies the video's current values and source locations. The copy can still
 /// borrow source text; changing it does not update the original.
+#[cfg(test)]
 impl<'doc> From<VideoRef<'doc>> for crate::Video<'doc> {
     fn from(video: VideoRef<'doc>) -> Self {
         video.node.clone()
@@ -170,12 +180,6 @@ impl<'doc> ThematicBreakRef<'doc> {
     }
 }
 
-impl<'doc> From<&'doc crate::ThematicBreak<'doc>> for ThematicBreakRef<'doc> {
-    fn from(owner: &'doc crate::ThematicBreak<'doc>) -> Self {
-        Self::new(owner)
-    }
-}
-
 impl<'doc> CommentRef<'doc> {
     /// Whether this retained comment came from a line or a styled paragraph.
     #[must_use]
@@ -186,12 +190,6 @@ impl<'doc> CommentRef<'doc> {
     /// Retained comment text, without inline parsing or whitespace normalization.
     #[must_use]
     pub fn text(self) -> &'doc str {
-        self.node.content
-    }
-}
-
-impl<'doc> From<&'doc crate::Comment<'doc>> for CommentRef<'doc> {
-    fn from(owner: &'doc crate::Comment<'doc>) -> Self {
-        Self::new(owner)
+        &self.node.content
     }
 }

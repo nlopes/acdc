@@ -11,9 +11,10 @@ use std::{
 use serde_json::{Map, Value};
 
 use crate::{
-    Block, BlockMetadata, CalloutMarkerKind, Caption, ContentAttribute, DelimitedBlockType,
-    Document, DocumentAttributeAssignment, Header, InlineNode, Section, SectionKind, Substitution,
-    Title,
+    Block, BlockMetadata, CalloutMarkerKind, Caption, Content, DelimitedComment, Document,
+    DocumentAttributeAssignment, Example, FormatKind, Header, InlineNode, Listing, Literal, Open,
+    Passthrough, Quote, Section, SectionKind, Sidebar, StemBlock, Substitution, Table, TitleSlot,
+    Verse,
 };
 
 use super::{
@@ -58,6 +59,37 @@ impl InlineContext {
     }
 }
 
+/// Whether an inline gives a label visible text, so blank text alone does not count.
+fn is_visible_label_text(inline: &InlineNode<'_>) -> bool {
+    match inline {
+        InlineNode::Plain(text) => !text.content.trim().is_empty(),
+        InlineNode::Raw(text) => !text.content.trim().is_empty(),
+        InlineNode::Autolink(_)
+        | InlineNode::Button(_)
+        | InlineNode::CrossReference(_)
+        | InlineNode::Footnote(_)
+        | InlineNode::Icon(_)
+        | InlineNode::Image(_)
+        | InlineNode::IndexTerm(_)
+        | InlineNode::KeyboardShortcut(_)
+        | InlineNode::Link(_)
+        | InlineNode::Mailto(_)
+        | InlineNode::MenuPath(_)
+        | InlineNode::Passthrough(_)
+        | InlineNode::Stem(_)
+        | InlineNode::UrlMacro(_)
+        | InlineNode::Extension(_)
+        | InlineNode::CharacterReference(_)
+        | InlineNode::Symbol(_)
+        | InlineNode::Verbatim(_)
+        | InlineNode::Formatted(_)
+        | InlineNode::StandaloneCurvedApostrophe(_)
+        | InlineNode::LineBreak(_)
+        | InlineNode::Anchor(_)
+        | InlineNode::Callout(_) => true,
+    }
+}
+
 fn body_inlines(
     values: &[InlineNode<'_>],
     value: &BlockMetadata<'_>,
@@ -90,16 +122,16 @@ pub(super) fn project_inlines(
 ) -> Result<Value, Error> {
     let mut result = Vec::new();
     for value in values {
-        let bracketed_email = matches!(value, InlineNode::Macro(crate::InlineMacro::Autolink(link))
+        let bracketed_email = matches!(value, InlineNode::Autolink(link)
             if link.bracketed && references::mailto_address(&link.url.to_string()).is_some());
         if bracketed_email {
             result.push(Value::Object(literal("text", "<")));
         }
         let at = pointer(path, &result.len().to_string());
-        let projected = if let InlineNode::VerbatimText(text) = value
+        let projected = if let InlineNode::Verbatim(text) = value
             && settings.literal
         {
-            let mut result = literal(settings.text_name(), text.content);
+            let mut result = literal(settings.text_name(), &text.content);
             metadata::location(&mut result, &text.location, &at)
                 .map_err(|error| error.with_context("verbatim text", &text.location))?;
             Value::Object(result)
@@ -125,8 +157,11 @@ fn inline_value(
     settings: InlineContext,
 ) -> Result<Value, Error> {
     let mut result = match value {
-        InlineNode::PlainText(text) => literal(settings.text_name(), text.content),
-        InlineNode::VerbatimText(_) => {
+        InlineNode::Extension(_) => {
+            return Err(unsupported(path, "inline macro requires conversion"));
+        }
+        InlineNode::Plain(text) => literal(settings.text_name(), &text.content),
+        InlineNode::Verbatim(_) => {
             return Err(unsupported(
                 path,
                 "verbatim presentation requires a supported literal or listing block mapping",
@@ -147,28 +182,27 @@ fn inline_value(
             result
         }
         InlineNode::StandaloneCurvedApostrophe(_) => literal("text", "\u{2019}"),
-        InlineNode::RawText(raw) => raw_literal(raw, path)?,
-        InlineNode::BoldText(_)
-        | InlineNode::ItalicText(_)
-        | InlineNode::MonospaceText(_)
-        | InlineNode::HighlightText(_) => spans::project(value, path, settings)?,
-        InlineNode::SubscriptText(_)
-        | InlineNode::SuperscriptText(_)
-        | InlineNode::DoubleQuotedSpan(_)
-        | InlineNode::SingleQuotedSpan(_)
-            if settings.profile == Profile::Acdc =>
+        InlineNode::Raw(raw) => raw_literal(raw, path)?,
+        // Upstream ASG has no subscript, superscript, or quotation spans.
+        InlineNode::Formatted(span)
+            if settings.profile == Profile::Acdc
+                || matches!(
+                    span.kind,
+                    FormatKind::Bold
+                        | FormatKind::Italic
+                        | FormatKind::Monospace
+                        | FormatKind::Highlight
+                ) =>
         {
             spans::project(value, path, settings)?
         }
-        InlineNode::Macro(crate::InlineMacro::Image(image))
-            if settings.profile == Profile::Acdc =>
-        {
+        InlineNode::Image(image) if settings.profile == Profile::Acdc => {
             images::inline(image, path, settings.profile)?
         }
-        InlineNode::InlineAnchor(anchor) if settings.profile == Profile::Acdc => {
+        InlineNode::Anchor(anchor) if settings.profile == Profile::Acdc => {
             super::identities::inline(anchor, path)?
         }
-        InlineNode::CalloutMarker(value) if settings.profile == Profile::Acdc => {
+        InlineNode::Callout(value) if settings.profile == Profile::Acdc => {
             let mut result = node("callout", "inline");
             result.insert("number".into(), value.number.into());
             result.insert(
@@ -182,14 +216,24 @@ fn inline_value(
             result
         }
         InlineNode::LineBreak(_) if settings.profile == Profile::Acdc => node("break", "inline"),
-        InlineNode::Macro(value) => references::project(value, path, settings)?,
-        InlineNode::SubscriptText(_)
-        | InlineNode::SuperscriptText(_)
-        | InlineNode::DoubleQuotedSpan(_)
-        | InlineNode::SingleQuotedSpan(_)
+        value @ (InlineNode::Autolink(_)
+        | InlineNode::Button(_)
+        | InlineNode::CrossReference(_)
+        | InlineNode::Footnote(_)
+        | InlineNode::Icon(_)
+        | InlineNode::Image(_)
+        | InlineNode::IndexTerm(_)
+        | InlineNode::KeyboardShortcut(_)
+        | InlineNode::Link(_)
+        | InlineNode::Mailto(_)
+        | InlineNode::MenuPath(_)
+        | InlineNode::Passthrough(_)
+        | InlineNode::Stem(_)
+        | InlineNode::UrlMacro(_)) => references::project(value, path, settings)?,
+        InlineNode::Formatted(_)
         | InlineNode::LineBreak(_)
-        | InlineNode::InlineAnchor(_)
-        | InlineNode::CalloutMarker(_) => {
+        | InlineNode::Anchor(_)
+        | InlineNode::Callout(_) => {
             return Err(unsupported(
                 path,
                 "this inline form has no supported upstream mapping",
@@ -208,8 +252,8 @@ fn literal(name: &str, value: &str) -> Node {
 
 struct Target<'a, 'doc> {
     owner: Option<String>,
-    title: Option<&'a Title<'doc>>,
-    label: Option<&'a ContentAttribute<'doc>>,
+    title: Option<&'a TitleSlot<'doc>>,
+    label: Option<&'a Content<'doc>>,
     section: Option<&'a Section<'doc>>,
     caption: Option<&'a Caption<'doc>>,
 }
@@ -229,10 +273,10 @@ fn project_header(header: &Header<'_>, profile: Profile) -> Result<Value, Error>
             "the upstream header requires a present title",
         ));
     }
-    if profile == Profile::Upstream {
+    if profile.is_upstream() {
         metadata::header(&header.metadata)?;
     }
-    if profile == Profile::Upstream && header.subtitle.is_some() {
+    if profile.is_upstream() && header.subtitle.is_some() {
         return Err(unsupported(
             "/header/subtitle",
             "the upstream header has no subtitle field",
@@ -244,7 +288,7 @@ fn project_header(header: &Header<'_>, profile: Profile) -> Result<Value, Error>
         if let Some(subtitle) = &header.subtitle {
             projected.insert(
                 "subtitle".into(),
-                inlines(subtitle.as_inlines(), "/header/subtitle", profile)?,
+                inlines(subtitle.inlines(), "/header/subtitle", profile)?,
             );
         }
     }
@@ -258,14 +302,14 @@ fn project_header(header: &Header<'_>, profile: Profile) -> Result<Value, Error>
                     .iter()
                     .map(|author| {
                         let mut author_node = Map::from_iter([
-                            ("firstname".into(), author.first_name.into()),
-                            ("lastname".into(), author.last_name.into()),
-                            ("initials".into(), author.initials.into()),
+                            ("firstname".into(), author.first_name.clone().into()),
+                            ("lastname".into(), author.last_name.clone().into()),
+                            ("initials".into(), author.initials.clone().into()),
                         ]);
-                        if let Some(middle) = author.middle_name {
+                        if let Some(middle) = author.middle_name.as_deref() {
                             author_node.insert("middlename".into(), middle.into());
                         }
-                        if let Some(email) = author.email {
+                        if let Some(email) = author.email.as_deref() {
                             author_node.insert("address".into(), email.into());
                         }
                         Value::Object(author_node)
@@ -355,7 +399,7 @@ pub(super) fn document(value: &Document<'_>, profile: Profile) -> Result<Value, 
                         Target {
                             owner: None,
                             title: None,
-                            label: if let InlineNode::InlineAnchor(anchor) = inline {
+                            label: if let InlineNode::Anchor(anchor) = inline {
                                 anchor.xreflabel.as_ref()
                             } else {
                                 None
@@ -447,24 +491,23 @@ impl<'a, 'doc> Export<'a, 'doc> {
 
     fn block(&mut self, value: &'a Block<'doc>, at: &str) -> Result<Option<Value>, Error> {
         let projected = match value {
+            Block::Extension(_) => return Err(super::unsupported(at, "pending extension block")),
             Block::Paragraph(paragraph) => self.paragraph(paragraph, at, false)?,
             Block::Section(section) => self.section(section, at)?,
             Block::UnorderedList(list) => {
-                let mut result = self.list(&list.items, list.marker, "unordered", at)?;
+                let mut result = self.list(&list.items, &list.marker, "unordered", at)?;
                 self.block_metadata(&mut result, &list.metadata, Some(&list.title), at)?;
                 result
             }
             Block::OrderedList(list) => {
-                let mut result = self.list(&list.items, list.marker, "ordered", at)?;
+                let mut result = self.list(&list.items, &list.marker, "ordered", at)?;
                 self.block_metadata(&mut result, &list.metadata, Some(&list.title), at)?;
                 result
             }
             Block::CalloutList(list) => self.callout_list(list, at)?,
             Block::DescriptionList(list) => self.description_list(list, at)?,
             Block::Comment(comment) => return metadata::check_comment(comment, at).map(|()| None),
-            Block::DelimitedBlock(block)
-                if matches!(&block.inner, DelimitedBlockType::DelimitedComment(_)) =>
-            {
+            Block::DelimitedComment(DelimitedComment(block)) => {
                 if block.title.is_present() {
                     return Err(unsupported(
                         &pointer(at, "title"),
@@ -474,24 +517,37 @@ impl<'a, 'doc> Export<'a, 'doc> {
                 metadata::empty(&block.metadata, at)?;
                 return Ok(None);
             }
-            Block::DelimitedBlock(block) => self.delimited(block, at)?,
-            Block::Image(image) => {
-                if image.alt.is_some() && self.profile == Profile::Upstream {
-                    return Err(unsupported(
-                        &pointer(at, "alt"),
-                        "parsed alternative content needs an explicit content-attribute mapping",
-                    ));
-                }
-                let mut result = self.block_macro(
-                    "image",
-                    Some(&image.source),
-                    Some(&image.title),
-                    &image.metadata,
-                    at,
-                )?;
-                images::block(&mut result, image, at, self.profile)?;
-                result
+            Block::DelimitedListing(Listing(block)) => {
+                self.delimited_inlines(block, "listing", true, at)?
             }
+            Block::DelimitedLiteral(Literal(block)) => {
+                self.delimited_inlines(block, "literal", true, at)?
+            }
+            Block::DelimitedVerse(Verse(block)) => {
+                self.delimited_inlines(block, "verse", true, at)?
+            }
+            Block::DelimitedPassthrough(Passthrough(block)) => {
+                self.delimited_inlines(block, "pass", false, at)?
+            }
+            Block::DelimitedOpen(Open(block)) => self.delimited_blocks(block, "open", false, at)?,
+            Block::DelimitedExample(Example(block)) => {
+                self.delimited_blocks(block, "example", false, at)?
+            }
+            Block::DelimitedSidebar(Sidebar(block)) => {
+                self.delimited_blocks(block, "sidebar", false, at)?
+            }
+            Block::DelimitedQuote(Quote(block)) => {
+                self.delimited_blocks(block, "quote", true, at)?
+            }
+            Block::DelimitedStem(StemBlock(block)) => {
+                self.delimited_marker(block, false, at)?;
+                self.stem(block, at)?
+            }
+            Block::DelimitedTable(Table(block)) => {
+                self.delimited_marker(block, false, at)?;
+                self.table(block, at)?
+            }
+            Block::Image(image) => self.image_block(image, at)?,
             Block::Audio(audio) => self.block_macro(
                 "audio",
                 Some(&audio.source),
@@ -576,7 +632,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
     fn target(
         &mut self,
         metadata: &'a BlockMetadata<'doc>,
-        title: Option<&'a Title<'doc>>,
+        title: Option<&'a TitleSlot<'doc>>,
         section: Option<&'a Section<'doc>>,
         primary: Option<&'a crate::Anchor<'doc>>,
         path: &str,
@@ -625,43 +681,24 @@ impl<'a, 'doc> Export<'a, 'doc> {
         for (id, reference) in references {
             let at = pointer("/references", id);
             let target_id = if self.profile == Profile::Acdc {
-                reference.target
+                reference.target.clone()
             } else {
-                *id
+                id.clone()
             };
-            let target = self.targets.get(target_id).ok_or_else(|| {
+            let target = self.targets.get(&*target_id).ok_or_else(|| {
                 unsupported(&at, "reference data has no supported exported owner")
                     .with_context("reference", &reference.location)
             })?;
-            let label = target.label.filter(|content| {
-                content.as_inlines().iter().any(|inline| match inline {
-                    InlineNode::PlainText(text) => !text.content.trim().is_empty(),
-                    InlineNode::RawText(text) => !text.content.trim().is_empty(),
-                    InlineNode::CharacterReference(_)
-                    | InlineNode::Symbol(_)
-                    | InlineNode::VerbatimText(_)
-                    | InlineNode::BoldText(_)
-                    | InlineNode::ItalicText(_)
-                    | InlineNode::MonospaceText(_)
-                    | InlineNode::HighlightText(_)
-                    | InlineNode::SubscriptText(_)
-                    | InlineNode::SuperscriptText(_)
-                    | InlineNode::DoubleQuotedSpan(_)
-                    | InlineNode::SingleQuotedSpan(_)
-                    | InlineNode::StandaloneCurvedApostrophe(_)
-                    | InlineNode::LineBreak(_)
-                    | InlineNode::InlineAnchor(_)
-                    | InlineNode::Macro(_)
-                    | InlineNode::CalloutMarker(_) => true,
-                })
-            });
+            let label = target
+                .label
+                .filter(|content| content.inlines().iter().any(is_visible_label_text));
             let independent_label = self.profile == Profile::Acdc
                 && (reference.target != *id
                     || reference.document_label
                         == Some(crate::model::DocumentReferenceLabel::Attribute));
-            if self.profile == Profile::Upstream && reference.target != *id
-                || reference.title.as_ref().map(ContentAttribute::as_inlines)
-                    != target.title.map(Title::as_inlines)
+            if self.profile.is_upstream() && reference.target != *id
+                || reference.title.as_ref().map(Content::inlines)
+                    != target.title.map(TitleSlot::as_inlines)
                 || !independent_label && reference.xreflabel.as_ref() != label
                 || reference.caption.as_ref() != target.caption
                 || reference.is_bibliography()
@@ -690,10 +727,10 @@ impl<'a, 'doc> Export<'a, 'doc> {
                 let owner = target
                     .owner
                     .as_ref()
-                    .or_else(|| owners.get(target_id))
+                    .or_else(|| owners.get(&*target_id))
                     .ok_or_else(|| unsupported(&at, "inline reference has no exported identity"))?;
                 registrations.insert(
-                    (*id).into(),
+                    (*id).clone().into(),
                     super::identities::registration(reference, owner, independent_label, &at)?,
                 );
             }
@@ -710,7 +747,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
             let at = pointer("/toc_entries", &index.to_string());
             let target = self
                 .targets
-                .get(entry.id)
+                .get(&*entry.id)
                 .and_then(|target| target.section)
                 .or_else(|| {
                     if !entry.id.is_empty() {
@@ -761,8 +798,8 @@ fn raw_literal(raw: &crate::Raw<'_>, path: &str) -> Result<Node, Error> {
         }
     }
     Ok(match raw.subs.as_slice() {
-        [] => literal("raw", raw.content),
-        [Substitution::SpecialChars] => literal("text", raw.content),
+        [] => literal("raw", &raw.content),
+        [Substitution::SpecialChars] => literal("text", &raw.content),
         _ => {
             return Err(unsupported(
                 &pointer(path, "substitutions"),
@@ -775,7 +812,7 @@ fn raw_literal(raw: &crate::Raw<'_>, path: &str) -> Result<Node, Error> {
 #[cfg(test)]
 mod tests {
     use super::{Error, Profile, inlines};
-    use crate::{CalloutMarker, InlineMacro, InlineNode, Location, Passthrough, PassthroughKind};
+    use crate::{CalloutMarker, InlineNode, InlinePassthrough, Location, PassthroughKind};
 
     #[test]
     fn pending_comment_events_are_rejected_instead_of_discarded() {
@@ -790,8 +827,10 @@ mod tests {
         let mut comment =
             crate::Comment::new(crate::CommentKind::Paragraph, "hidden", Location::default());
         comment.prefix_events = metadata.prefix_events;
-        let mut document = crate::Document::default();
-        document.set_blocks([crate::Block::Comment(comment)]);
+        let document = crate::Document {
+            blocks: vec![crate::Block::Comment(comment)],
+            ..crate::Document::default()
+        };
         assert!(
             matches!(crate::asg::export_document((&document).into()), Err(Error::Unsupported { path, .. }) if path == "/blocks/0/prefix_events")
         );
@@ -799,17 +838,17 @@ mod tests {
 
     #[test]
     fn unresolved_macro_and_callout_owners_are_rejected() {
-        let pass = InlineNode::Macro(InlineMacro::Passthrough(Passthrough {
+        let pass = InlineNode::Passthrough(InlinePassthrough {
             attribute_fragments: Box::default(),
-            text: Some("literal"),
+            text: Some("literal".into()),
             substitutions: Vec::new(),
             location: Location::default(),
             kind: PassthroughKind::Macro,
-        }));
+        });
         for (node, owner) in [
             (pass, "passthrough"),
             (
-                InlineNode::CalloutMarker(CalloutMarker::explicit(1, Location::default())),
+                InlineNode::Callout(CalloutMarker::explicit(1, Location::default())),
                 "callout",
             ),
         ] {

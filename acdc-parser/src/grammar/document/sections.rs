@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use crate::{
-    Anchor, BlockMetadata, DocumentAttributes, Error, Location, Title, Warning, WarningKind,
+    Anchor, BlockMetadata, DocumentAttributes, Error, Location, TitleSlot, Warning, WarningKind,
     document_attribute::is_name_word_char,
     grammar::{
         ParserState, helpers::BlockParsingMetadata, inline_processing::process_inlines,
@@ -11,6 +11,8 @@ use crate::{
     },
     model::{LeveloffsetRange, SectionKind, SectionLevel},
 };
+
+use super::metadata::retain_heading_title;
 
 /// Apply the effective `leveloffset` at this source position.
 /// Keep the result within the supported levels, 0 through 5.
@@ -156,7 +158,7 @@ fn trailing_anchor(title: &str) -> Option<TrailingAnchor<'_>> {
 
 /// A heading's parsed title and the anchor that ended its line.
 pub(super) struct HeadingTitle<'a> {
-    pub(super) title: Title<'a>,
+    pub(super) title: TitleSlot<'a>,
     /// The title text that natural cross-references match.
     pub(super) natural: &'a str,
     /// The anchor that gives the heading its ID; see [`split_heading_anchor`].
@@ -173,16 +175,16 @@ pub(super) fn parse_heading_title<'a>(
 ) -> Result<HeadingTitle<'a>, Error> {
     let (text, anchor) =
         split_heading_anchor(state, &block_metadata.metadata, raw, start + offset)?;
-    let (content, natural) = process_inlines(
+    let end = start + text.len();
+    let retained = retain_heading_title(
         state,
-        block_metadata,
-        start,
-        start + text.len(),
-        offset,
         text,
-    )?;
+        || state.create_block_location(start, end, offset),
+        block_metadata.substitutions,
+    );
+    let (content, natural) = process_inlines(state, block_metadata, start, end, offset, text)?;
     Ok(HeadingTitle {
-        title: Title::new(content),
+        title: TitleSlot::new(content).with_source(retained),
         natural,
         anchor,
     })
@@ -214,7 +216,7 @@ fn split_heading_anchor<'a>(
         .map(|id| reference_text::resolve(state, id))
         .transpose()?;
     let anchor = Anchor {
-        id: found.id,
+        id: found.id.into(),
         xreflabel,
         location: state.create_location(start + found.span.start, start + found.span.end),
         reftext_source,

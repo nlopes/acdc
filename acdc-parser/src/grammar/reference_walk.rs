@@ -1,7 +1,6 @@
 use crate::{
-    Anchor, Block, BlockMetadata, Caption, ColumnStyle, ContentAttribute, CrossReference,
-    DelimitedBlockType, DiscreteHeading, Header, InlineMacro, InlineMetadata, InlineNode, Location,
-    Plain, Section, Title,
+    Anchor, Block, BlockMetadata, Caption, ColumnStyle, Content, CrossReference, DiscreteHeading,
+    Header, InlineMetadata, InlineNode, Location, Plain, Section, TitleSlot,
 };
 
 use super::marked_text::MarkedText;
@@ -31,15 +30,19 @@ pub(crate) trait ReferenceVisitor<'a> {
     fn anchor(
         &mut self,
         _anchor: &Anchor<'a>,
-        _label: Option<&ContentAttribute<'a>>,
+        _label: Option<&Content<'a>>,
         _metadata: Option<&BlockMetadata<'a>>,
-        _title: Option<Title<'a>>,
+        _title: Option<TitleSlot<'a>>,
         _caption: Option<Caption<'a>>,
     ) -> Result<(), Self::Error> {
         Ok(())
     }
 
-    fn untitled(&mut self, _id: &'a str, _location: &Location) -> Result<(), Self::Error> {
+    fn untitled(
+        &mut self,
+        _id: &std::borrow::Cow<'a, str>,
+        _location: &Location,
+    ) -> Result<(), Self::Error> {
         Ok(())
     }
 
@@ -50,7 +53,7 @@ pub(crate) trait ReferenceVisitor<'a> {
 
 pub(crate) fn metadata_xreflabel<'a, 'b>(
     metadata: &'b BlockMetadata<'a>,
-) -> Option<&'b ContentAttribute<'a>> {
+) -> Option<&'b Content<'a>> {
     metadata.reftext.as_ref().or_else(|| {
         metadata
             .anchors
@@ -79,16 +82,13 @@ pub(crate) fn discrete_heading_anchor<'a, V: ReferenceVisitor<'a> + ?Sized>(
     Ok(true)
 }
 
-pub(crate) fn header_title<'a>(header: &Header<'a>) -> Title<'a> {
+pub(crate) fn header_title<'a>(header: &Header<'a>) -> TitleSlot<'a> {
     let mut inlines = header.title.clone().into_inlines();
     if let Some(subtitle) = &header.subtitle {
-        inlines.push(InlineNode::PlainText(Plain::new(
-            ": ",
-            header.location.clone(),
-        )));
+        inlines.push(InlineNode::Plain(Plain::new(": ", header.location.clone())));
         inlines.extend(subtitle.clone().into_inlines());
     }
-    Title::new(inlines)
+    TitleSlot::new(inlines)
 }
 
 pub(crate) fn header<'a, V: ReferenceVisitor<'a>>(
@@ -98,7 +98,7 @@ pub(crate) fn header<'a, V: ReferenceVisitor<'a>>(
     visitor.header(header)?;
     inlines(visitor, header.title.as_inlines())?;
     if let Some(subtitle) = &header.subtitle {
-        inlines(visitor, subtitle.as_inlines())?;
+        inlines(visitor, subtitle.inlines())?;
     }
     metadata(visitor, &header.metadata)
 }
@@ -108,13 +108,13 @@ pub(crate) fn metadata<'a, V: ReferenceVisitor<'a>>(
     metadata: &BlockMetadata<'a>,
 ) -> Result<(), V::Error> {
     if let Some(label) = metadata_xreflabel(metadata) {
-        inlines(visitor, label.as_inlines())?;
+        inlines(visitor, label.inlines())?;
     }
     if let Some(attribution) = &metadata.attribution {
-        inlines(visitor, attribution.as_inlines())?;
+        inlines(visitor, attribution.inlines())?;
     }
     if let Some(citetitle) = &metadata.citetitle {
-        inlines(visitor, citetitle.as_inlines())?;
+        inlines(visitor, citetitle.inlines())?;
     }
     Ok(())
 }
@@ -150,25 +150,25 @@ pub(crate) fn blocks<'a, V: ReferenceVisitor<'a>>(
         }
         match block {
             Block::Section(section) => self::blocks(visitor, &mut section.content, record_toc)?,
-            Block::Paragraph(paragraph) => inlines(visitor, &paragraph.content)?,
+            Block::Paragraph(paragraph) => inlines(visitor, paragraph.content.inlines())?,
             Block::Admonition(admonition) => {
                 self::blocks(visitor, &mut admonition.blocks, record_toc)?;
             }
             Block::UnorderedList(list) => {
                 for item in &mut list.items {
-                    inlines(visitor, &item.principal)?;
+                    inlines(visitor, item.principal.inlines())?;
                     self::blocks(visitor, &mut item.blocks, record_toc)?;
                 }
             }
             Block::OrderedList(list) => {
                 for item in &mut list.items {
-                    inlines(visitor, &item.principal)?;
+                    inlines(visitor, item.principal.inlines())?;
                     self::blocks(visitor, &mut item.blocks, record_toc)?;
                 }
             }
             Block::CalloutList(list) => {
                 for item in &mut list.items {
-                    inlines(visitor, &item.principal)?;
+                    inlines(visitor, item.principal.inlines())?;
                     self::blocks(visitor, &mut item.blocks, record_toc)?;
                 }
             }
@@ -178,78 +178,74 @@ pub(crate) fn blocks<'a, V: ReferenceVisitor<'a>>(
                         for anchor in &term.anchors {
                             visitor.anchor(anchor, anchor.xreflabel.as_ref(), None, None, None)?;
                         }
-                        inlines(visitor, &term.content)?;
+                        inlines(visitor, term.content.inlines())?;
                     }
                     if let Some(definition) = &mut item.definition {
                         if let Some(principal) = &definition.principal {
-                            inlines(visitor, principal)?;
+                            inlines(visitor, principal.inlines())?;
                         }
                         self::blocks(visitor, &mut definition.blocks, record_toc)?;
                     }
                 }
             }
-            Block::DelimitedBlock(block) => delimited(visitor, &mut block.inner, record_toc)?,
-            Block::ThematicBreak(rule) => {
-                if let Some(label) = rule
-                    .primary_anchor()
-                    .and_then(|anchor| anchor.xreflabel.as_ref())
-                {
-                    inlines(visitor, label.as_inlines())?;
-                }
+            crate::model::compound_block!(block) => {
+                self::blocks(visitor, &mut block.body, record_toc)?;
             }
-            Block::DiscreteHeading(_)
+            crate::model::inline_body_block!(block) => {
+                inlines(visitor, block.body.inlines())?;
+            }
+            Block::DelimitedTable(crate::Table(block)) => {
+                table(visitor, &mut block.body, record_toc)?;
+            }
+            Block::DelimitedStem(_)
+            | Block::DiscreteHeading(_)
             | Block::PageBreak(_)
             | Block::Image(_)
             | Block::Audio(_)
             | Block::Video(_)
             | Block::TableOfContents(_)
             | Block::DocumentAttribute(_)
+            | Block::Extension(_)
             | Block::Comment(_) => {}
+            Block::ThematicBreak(rule) => {
+                if let Some(label) = rule
+                    .primary_anchor()
+                    .and_then(|anchor| anchor.xreflabel.as_ref())
+                {
+                    inlines(visitor, label.inlines())?;
+                }
+            }
         }
     }
     Ok(())
 }
 
-fn delimited<'a, V: ReferenceVisitor<'a>>(
+fn table<'a, V: ReferenceVisitor<'a>>(
     visitor: &mut V,
-    inner: &mut DelimitedBlockType<'a>,
+    table: &mut crate::model::TableContent<'a>,
     record_toc: bool,
 ) -> Result<(), V::Error> {
-    match inner {
-        DelimitedBlockType::DelimitedExample(content)
-        | DelimitedBlockType::DelimitedOpen(content)
-        | DelimitedBlockType::DelimitedSidebar(content)
-        | DelimitedBlockType::DelimitedQuote(content) => blocks(visitor, content, record_toc),
-        DelimitedBlockType::DelimitedListing(content)
-        | DelimitedBlockType::DelimitedLiteral(content)
-        | DelimitedBlockType::DelimitedPass(content)
-        | DelimitedBlockType::DelimitedVerse(content)
-        | DelimitedBlockType::DelimitedComment(content) => inlines(visitor, content),
-        DelimitedBlockType::DelimitedTable(table) => {
-            for row in table
-                .header
-                .iter_mut()
-                .chain(table.rows.iter_mut())
-                .chain(table.footer.iter_mut())
-            {
-                for column in &mut row.columns {
-                    blocks(
-                        visitor,
-                        &mut column.content,
-                        record_toc && column.style != Some(ColumnStyle::AsciiDoc),
-                    )?;
-                }
-            }
-            Ok(())
+    for row in table
+        .header
+        .iter_mut()
+        .chain(table.rows.iter_mut())
+        .chain(table.footer.iter_mut())
+    {
+        for column in &mut row.columns {
+            blocks(
+                visitor,
+                &mut column.content,
+                record_toc && column.style != Some(ColumnStyle::AsciiDoc),
+            )?;
         }
-        DelimitedBlockType::DelimitedStem(_) => Ok(()),
     }
+    Ok(())
 }
 
 fn formatted<'a, V, T>(visitor: &mut V, text: &T) -> Result<(), V::Error>
 where
     V: ReferenceVisitor<'a>,
-    T: MarkedText<'a, Content = Vec<InlineNode<'a>>>,
+    T: MarkedText<'a>,
 {
     if let Some(id) = text.id() {
         visitor.untitled(id, text.location())?;
@@ -264,7 +260,7 @@ fn link<'a, V: ReferenceVisitor<'a>>(
     text: &[InlineNode<'a>],
 ) -> Result<(), V::Error> {
     if let Some(id) = &metadata.id {
-        visitor.untitled(id.id, location)?;
+        visitor.untitled(&id.id, location)?;
     }
     inlines(visitor, text)
 }
@@ -275,58 +271,60 @@ pub(crate) fn inlines<'a, V: ReferenceVisitor<'a>>(
 ) -> Result<(), V::Error> {
     for inline in content {
         match inline {
-            InlineNode::InlineAnchor(anchor) => {
+            InlineNode::Anchor(anchor) => {
                 visitor.anchor(anchor, anchor.xreflabel.as_ref(), None, None, None)?;
                 if let Some(label) = anchor.bibliography_label() {
-                    inlines(visitor, label)?;
+                    inlines(visitor, label.inlines())?;
                 }
             }
-            InlineNode::Macro(InlineMacro::CrossReference(reference)) => {
+            InlineNode::CrossReference(reference) => {
                 visitor.cross_reference(reference)?;
-                inlines(visitor, &reference.text)?;
+                inlines(visitor, reference.text.inlines())?;
             }
-            InlineNode::Macro(InlineMacro::Footnote(note)) => {
+            InlineNode::Footnote(note) => {
                 if let Some(content) = &note.content {
-                    inlines(visitor, content)?;
+                    inlines(visitor, content.inlines())?;
                 }
             }
-            InlineNode::Macro(InlineMacro::IndexTerm(term)) if term.is_visible() => {
+            InlineNode::IndexTerm(term) if term.is_visible() => {
                 inlines(visitor, term.term())?;
             }
-            InlineNode::Macro(InlineMacro::Link(node)) => {
-                link(visitor, &node.metadata, &node.location, &node.text)?;
+            InlineNode::Link(node) => {
+                link(visitor, &node.metadata, &node.location, node.text.inlines())?;
             }
-            InlineNode::Macro(InlineMacro::UrlMacro(node)) => {
-                link(visitor, &node.metadata, &node.location, &node.text)?;
+            InlineNode::UrlMacro(node) => {
+                link(visitor, &node.metadata, &node.location, node.text.inlines())?;
             }
-            InlineNode::Macro(InlineMacro::Mailto(node)) => {
-                link(visitor, &node.metadata, &node.location, &node.text)?;
+            InlineNode::Mailto(node) => {
+                link(visitor, &node.metadata, &node.location, node.text.inlines())?;
             }
-            InlineNode::BoldText(node) => formatted(visitor, node)?,
-            InlineNode::ItalicText(node) => formatted(visitor, node)?,
-            InlineNode::MonospaceText(node) => formatted(visitor, node)?,
-            InlineNode::HighlightText(node) => formatted(visitor, node)?,
-            InlineNode::SubscriptText(node) => formatted(visitor, node)?,
-            InlineNode::SuperscriptText(node) => formatted(visitor, node)?,
-            InlineNode::DoubleQuotedSpan(node) => formatted(visitor, node)?,
-            InlineNode::SingleQuotedSpan(node) => formatted(visitor, node)?,
-            InlineNode::RawText(node) => {
+            InlineNode::Formatted(node) => formatted(visitor, node)?,
+            InlineNode::Raw(node) => {
                 if let Some(id) = node
                     .metadata
                     .as_ref()
                     .and_then(|metadata| metadata.id.as_ref())
                 {
-                    visitor.untitled(id.id, &node.location)?;
+                    visitor.untitled(&id.id, &node.location)?;
                 }
             }
-            InlineNode::PlainText(_)
-            | InlineNode::VerbatimText(_)
+            InlineNode::Extension(_)
+            | InlineNode::Plain(_)
+            | InlineNode::Verbatim(_)
             | InlineNode::StandaloneCurvedApostrophe(_)
             | InlineNode::Symbol(_)
             | InlineNode::CharacterReference(_)
             | InlineNode::LineBreak(_)
-            | InlineNode::Macro(_)
-            | InlineNode::CalloutMarker(_) => {}
+            | InlineNode::Autolink(_)
+            | InlineNode::Button(_)
+            | InlineNode::Icon(_)
+            | InlineNode::Image(_)
+            | InlineNode::IndexTerm(_)
+            | InlineNode::KeyboardShortcut(_)
+            | InlineNode::MenuPath(_)
+            | InlineNode::Passthrough(_)
+            | InlineNode::Stem(_)
+            | InlineNode::Callout(_) => {}
         }
     }
     Ok(())

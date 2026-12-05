@@ -3,22 +3,20 @@ mod grid;
 use serde_json::{Value, json};
 
 use crate::{
-    Block, ColumnFormat, ColumnStyle, ColumnWidth, DelimitedBlock, Table, TableCell, TableFrame,
-    TableGrid, TablePresentation, TableRow, TableStripes,
+    Block, ColumnFormat, ColumnStyle, ColumnWidth, TableCell, TableFrame, TableGrid,
+    TablePresentation, TableRow, TableStripes,
 };
 
-use super::{
-    Error, Export, Node, Profile, attributes, diagnostics, metadata, node, pointer, unsupported,
-};
+use super::{Error, Export, Node, attributes, diagnostics, metadata, node, pointer, unsupported};
 
 impl<'a, 'doc> Export<'a, 'doc> {
     pub(super) fn table(
         &mut self,
-        block: &'a DelimitedBlock<'doc>,
-        table: &'a Table<'doc>,
+        block: &'a crate::model::Delimited<'doc, crate::model::TableContent<'doc>>,
         path: &str,
     ) -> Result<Node, Error> {
-        if self.profile == Profile::Upstream {
+        let table = &block.body;
+        if self.profile.is_upstream() {
             return Err(unsupported(
                 &pointer(path, "inner"),
                 "tables need the named acdc profile",
@@ -27,7 +25,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         grid::validate(table, path)?;
         let mut result = node("table", "block");
         result.insert("form".into(), "delimited".into());
-        result.insert("delimiter".into(), block.delimiter.into());
+        result.insert("delimiter".into(), block.delimiter.clone().into());
         let formats = table.columns.iter().map(column_format).collect();
         result.insert("columns".into(), Value::Array(formats));
         if let Some(header) = &table.header {

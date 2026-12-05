@@ -1,147 +1,137 @@
+use std::borrow::Cow;
+
 use serde::{
     Serialize,
     ser::{SerializeMap, Serializer},
 };
 
-use crate::{ElementId, Location, Role, Substitution};
+use crate::{ElementId, Location, Substitution};
 
-use super::InlineNode;
+use crate::model::Content;
 
 /// The form of an inline formatting element (how it was expressed in the source)
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FormattingForm {
     Constrained,
     Unconstrained,
 }
 
-/// A `Subscript` represents a subscript section of text in a document.
+/// The semantic kind of an inline formatting span.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FormatKind {
+    /// Strong text: `*text*` or `**text**`.
+    Bold,
+    /// Emphasized text: `_text_` or `__text__`.
+    Italic,
+    /// Code text: `` `text` `` or ``` ``text`` ```.
+    Monospace,
+    /// Marked text, or a generic span when it has an ID or role: `#text#` or `##text##`.
+    Highlight,
+    /// Subscript text: `~text~`.
+    Subscript,
+    /// Superscript text: `^text^`.
+    Superscript,
+    /// Text in typographic single quotation marks: `` '`text`' ``.
+    SingleQuoted,
+    /// Text in typographic double quotation marks: `` "`text`" ``.
+    DoubleQuoted,
+}
+
+impl FormatKind {
+    /// The `variant` value that native JSON uses for this kind.
+    pub(crate) const fn json_variant(self) -> &'static str {
+        match self {
+            Self::Bold => "strong",
+            Self::Italic => "emphasis",
+            Self::Monospace => "code",
+            Self::Highlight => "mark",
+            Self::Subscript => "subscript",
+            Self::Superscript => "superscript",
+            Self::SingleQuoted => "curved_apostrophe",
+            Self::DoubleQuoted => "curved_quotation",
+        }
+    }
+}
+
+/// An inline formatting span: bold, italic, monospace, highlight, subscript,
+/// superscript, or typographic quotes. [`FormatKind`] says which.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Subscript<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
+pub(crate) struct Formatted<'a> {
+    pub(crate) kind: FormatKind,
+    pub(crate) role: Option<Cow<'a, str>>,
+    // Span IDs are rare; boxing keeps every inline node smaller.
+    pub(crate) id: Option<Box<ElementId<'a>>>,
     pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
+    pub(crate) content: Content<'a>,
     pub(crate) location: Location,
 }
 
-/// A `Superscript` represents a superscript section of text in a document.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Superscript<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) location: Location,
-}
+impl<'a> Formatted<'a> {
+    /// Construct a span from prepared inlines without parsing them.
+    #[must_use]
+    pub(crate) fn new(
+        kind: FormatKind,
+        form: FormattingForm,
+        content: impl Into<Content<'a>>,
+        location: Location,
+    ) -> Self {
+        let content = content.into();
+        Self {
+            kind,
+            role: None,
+            id: None,
+            form,
+            content,
+            location,
+        }
+    }
 
-/// A span enclosed in typographic double quotation marks.
-#[derive(Clone, Debug, PartialEq)]
-pub struct DoubleQuotedSpan<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) location: Location,
-}
+    /// Which formatting this span applies.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn kind(&self) -> FormatKind {
+        self.kind
+    }
 
-/// A span enclosed in typographic single quotation marks.
-#[derive(Clone, Debug, PartialEq)]
-pub struct SingleQuotedSpan<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) location: Location,
+    /// Edit the content in place. Document registrations are not updated.
+    #[cfg(test)]
+    pub(crate) fn content_mut(&mut self) -> &mut Content<'a> {
+        &mut self.content
+    }
+
+    /// Set the retained role text, returning the previous value like
+    /// [`Option::replace`]. An empty role stays present.
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn replace_role(&mut self, role: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+        self.role.replace(role.into())
+    }
+
+    /// Replace the span's ID without updating reference catalogs.
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn set_id(&mut self, id: Option<ElementId<'a>>) {
+        self.id = id.map(Box::new);
+    }
 }
 
 /// A `StandaloneCurvedApostrophe` represents a standalone curved apostrophe character.
 #[derive(Clone, Debug, PartialEq)]
-pub struct StandaloneCurvedApostrophe {
-    pub(crate) location: Location,
-}
-
-impl StandaloneCurvedApostrophe {
-    /// Construct a standalone typographic apostrophe.
-    #[must_use]
-    pub fn new(location: Location) -> Self {
-        Self { location }
-    }
-
-    /// Replace this node's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
-    }
-}
-
-/// A `Monospace` represents a monospace section of text in a document.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Monospace<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) location: Location,
-}
-
-/// A `Highlight` represents a highlighted section of text in a document.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Highlight, FormattingForm, Location};
-/// let mut value = Highlight::new(Vec::new(), FormattingForm::Constrained, Location::default());
-/// value.role = Some("");
-/// ```
-#[derive(Clone, Debug, PartialEq)]
-pub struct Highlight<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) location: Location,
-}
-
-/// A `Bold` represents a bold section of text in a document.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Bold, FormattingForm, Location};
-/// let mut value = Bold::new(Vec::new(), FormattingForm::Constrained, Location::default());
-/// value.content.clear();
-/// ```
-#[derive(Clone, Debug, PartialEq)]
-pub struct Bold<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) location: Location,
-}
-
-/// An `Italic` represents an italic section of text in a document.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Italic<'a> {
-    pub(crate) role: Option<Role<'a>>,
-    pub(crate) id: Option<ElementId<'a>>,
-    pub(crate) form: FormattingForm,
-    pub(crate) content: Vec<InlineNode<'a>>,
+pub(crate) struct StandaloneCurvedApostrophe {
     pub(crate) location: Location,
 }
 
 /// A `LineBreak` represents a line break (inline).
 #[derive(Clone, Debug, PartialEq)]
-pub struct LineBreak {
+pub(crate) struct LineBreak {
     pub(crate) location: Location,
 }
 
 impl LineBreak {
     /// Construct an explicit line break.
     #[must_use]
-    pub fn new(location: Location) -> Self {
+    pub(crate) fn new(location: Location) -> Self {
         Self { location }
-    }
-
-    /// Replace this node's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 
@@ -163,15 +153,9 @@ impl Serialize for LineBreak {
 /// Converters apply the enclosing block's substitutions and normal prose
 /// whitespace rules. Use [`Raw`] for text whose passthrough defines its own
 /// substitutions, or [`Verbatim`] for literal and listing content.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, Plain};
-/// let mut plain = Plain::new("text", Location::default());
-/// plain.content = "changed";
-/// ```
 #[derive(Clone, Debug, PartialEq)]
-pub struct Plain<'a> {
-    pub(crate) content: &'a str,
+pub(crate) struct Plain<'a> {
+    pub(crate) content: Cow<'a, str>,
     pub(crate) location: Location,
     /// Whether an escape prevented this text from being parsed as inline formatting.
     ///
@@ -182,7 +166,8 @@ pub struct Plain<'a> {
 impl<'a> Plain<'a> {
     /// Construct prepared ordinary text without parsing inline syntax.
     #[must_use]
-    pub fn new(content: &'a str, location: Location) -> Self {
+    pub(crate) fn new(content: impl Into<Cow<'a, str>>, location: Location) -> Self {
+        let content = content.into();
         Self {
             content,
             location,
@@ -192,24 +177,14 @@ impl<'a> Plain<'a> {
 
     /// Set whether quote substitution must keep this text literal.
     #[must_use]
-    pub fn with_escaped(mut self, escaped: bool) -> Self {
+    pub(crate) fn with_escaped(mut self, escaped: bool) -> Self {
         self.set_escaped(escaped);
         self
     }
 
     /// Set whether quote substitution must keep this text literal.
-    pub fn set_escaped(&mut self, escaped: bool) {
+    pub(crate) fn set_escaped(&mut self, escaped: bool) {
         self.escaped = escaped;
-    }
-
-    /// Replace prepared text, retaining its escape decision and source span.
-    pub fn replace_text(&mut self, content: &'a str) -> &'a str {
-        std::mem::replace(&mut self.content, content)
-    }
-
-    /// Replace this node's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 
@@ -233,17 +208,11 @@ impl Serialize for Plain<'_> {
 /// block. Unlike [`Verbatim`], it is not implicitly literal or code content. An
 /// empty substitution sequence preserves the passthrough content using the backend's raw
 /// output behavior.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, Raw};
-/// let mut value = Raw::new("text", Vec::new(), Location::default());
-/// value.content = "changed";
-/// ```
 #[derive(Clone, Debug, PartialEq)]
-pub struct Raw<'a> {
+pub(crate) struct Raw<'a> {
     /// Identity on an attributed passthrough; absent on ordinary raw text.
     pub(crate) metadata: Option<Box<crate::InlineMetadata<'a>>>,
-    pub(crate) content: &'a str,
+    pub(crate) content: Cow<'a, str>,
     pub(crate) location: Location,
     /// The passthrough substitutions that the converter applies to this text, in order.
     ///
@@ -255,52 +224,22 @@ pub struct Raw<'a> {
     pub(crate) subs: Vec<Substitution>,
 }
 
+#[cfg(all(test, feature = "asg"))]
 impl<'a> Raw<'a> {
     /// Construct prepared passthrough text with its remaining substitutions.
     #[must_use]
-    pub fn new(content: &'a str, substitutions: Vec<Substitution>, location: Location) -> Self {
+    pub(crate) fn new(
+        content: impl Into<Cow<'a, str>>,
+        substitutions: Vec<Substitution>,
+        location: Location,
+    ) -> Self {
+        let content = content.into();
         Self {
             metadata: None,
             content,
             location,
             subs: substitutions,
         }
-    }
-
-    /// Replace prepared text, keeping its substitutions, identity and source span.
-    pub fn replace_text(&mut self, content: &'a str) -> &'a str {
-        std::mem::replace(&mut self.content, content)
-    }
-
-    /// Replace the ordered substitutions and return the previous sequence.
-    pub fn replace_substitutions(&mut self, substitutions: Vec<Substitution>) -> Vec<Substitution> {
-        std::mem::replace(&mut self.subs, substitutions)
-    }
-
-    /// Transfer the substitutions, leaving no remaining substitutions.
-    pub fn take_substitutions(&mut self) -> Vec<Substitution> {
-        std::mem::take(&mut self.subs)
-    }
-
-    /// Replace identity and roles, preserving absent versus present empty metadata.
-    pub fn set_metadata(&mut self, metadata: Option<crate::InlineMetadata<'a>>) {
-        self.metadata = metadata.map(Box::new);
-    }
-
-    /// Copy only the optional identity and role metadata.
-    #[must_use]
-    pub fn clone_metadata(&self) -> Option<crate::InlineMetadata<'a>> {
-        self.metadata.as_deref().cloned()
-    }
-
-    /// Transfer identity and roles, leaving metadata absent.
-    pub fn take_metadata(&mut self) -> Option<crate::InlineMetadata<'a>> {
-        self.metadata.take().map(|metadata| *metadata)
-    }
-
-    /// Replace this node's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 
@@ -311,26 +250,17 @@ impl<'a> Raw<'a> {
 /// unless a requested substitution transforms it. Parsed callout markers are
 /// represented by separate [`CalloutMarker`] nodes rather than remaining in this text.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Verbatim<'a> {
-    pub(crate) content: &'a str,
+pub(crate) struct Verbatim<'a> {
+    pub(crate) content: Cow<'a, str>,
     pub(crate) location: Location,
 }
 
 impl<'a> Verbatim<'a> {
     /// Construct prepared literal or code text without parsing inline syntax.
     #[must_use]
-    pub fn new(content: &'a str, location: Location) -> Self {
+    pub(crate) fn new(content: impl Into<Cow<'a, str>>, location: Location) -> Self {
+        let content = content.into();
         Self { content, location }
-    }
-
-    /// Replace prepared literal text and return the previous text.
-    pub fn replace_text(&mut self, content: &'a str) -> &'a str {
-        std::mem::replace(&mut self.content, content)
-    }
-
-    /// Replace this node's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 
@@ -377,14 +307,8 @@ pub enum CalloutMarkerKind {
 ///
 /// The `<1>` marker creates an explicit callout ref. Use `<.>` for automatic
 /// numbering throughout a sequence.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{CalloutMarker, Location};
-/// let mut marker = CalloutMarker::auto(1, Location::default());
-/// marker.number = 2;
-/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CalloutMarker {
+pub(crate) struct CalloutMarker {
     /// The kind of callout (explicit number vs auto-numbered).
     pub(crate) kind: CalloutMarkerKind,
     /// The assigned callout number.
@@ -396,7 +320,7 @@ pub struct CalloutMarker {
 impl CalloutMarker {
     /// Creates a new explicit callout reference with the given number.
     #[must_use]
-    pub fn explicit(number: usize, location: Location) -> Self {
+    pub(crate) fn explicit(number: usize, location: Location) -> Self {
         Self {
             kind: CalloutMarkerKind::Explicit,
             number,
@@ -406,26 +330,12 @@ impl CalloutMarker {
 
     /// Creates a new auto-numbered callout reference with the resolved number.
     #[must_use]
-    pub fn auto(number: usize, location: Location) -> Self {
+    pub(crate) fn auto(number: usize, location: Location) -> Self {
         Self {
             kind: CalloutMarkerKind::Auto,
             number,
             location,
         }
-    }
-    /// Replace the marker form without renumbering its sequence.
-    pub fn set_kind(&mut self, kind: CalloutMarkerKind) {
-        self.kind = kind;
-    }
-
-    /// Replace the assigned number without changing other markers or list items.
-    pub fn set_number(&mut self, number: usize) {
-        self.number = number;
-    }
-
-    /// Replace this marker's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 
@@ -443,66 +353,3 @@ impl Serialize for CalloutMarker {
         state.end()
     }
 }
-
-macro_rules! span_edits {
-    ($($name:ident),+ $(,)?) => {$(
-        impl<'a> $name<'a> {
-            /// Construct a span from prepared inlines without parsing them.
-            #[must_use]
-            pub fn new(content: Vec<InlineNode<'a>>, form: FormattingForm, location: Location) -> Self {
-                Self { role: None, id: None, form, content, location }
-            }
-
-            /// Replace prepared content without updating document registrations.
-            pub fn replace_content(&mut self, content: Vec<InlineNode<'a>>) -> Vec<InlineNode<'a>> {
-                std::mem::replace(&mut self.content, content)
-            }
-
-            /// Transfer direct inline content, leaving the span empty.
-            pub fn take_content(&mut self) -> Vec<InlineNode<'a>> {
-                std::mem::take(&mut self.content)
-            }
-
-            /// Append an already prepared inline without parsing or registration.
-            pub fn push_inline(&mut self, inline: InlineNode<'a>) {
-                self.content.push(inline);
-            }
-
-            /// Replace retained role text, distinguishing absence from an empty value.
-            pub fn replace_role(&mut self, role: Option<Role<'a>>) -> Option<Role<'a>> {
-                std::mem::replace(&mut self.role, role)
-            }
-
-            /// Replace the span's ID without updating reference catalogs.
-            pub fn set_id(&mut self, id: Option<ElementId<'a>>) {
-                self.id = id;
-            }
-
-            /// Transfer the ID, leaving the span without one.
-            pub fn take_id(&mut self) -> Option<ElementId<'a>> {
-                self.id.take()
-            }
-
-            /// Set the retained source form without changing inline content.
-            pub fn set_form(&mut self, form: FormattingForm) {
-                self.form = form;
-            }
-
-            /// Replace the span's source location, retaining separate child and ID locations.
-            pub fn set_location(&mut self, location: Location) {
-                self.location = location;
-            }
-        }
-    )+};
-}
-
-span_edits!(
-    Bold,
-    Italic,
-    Monospace,
-    Highlight,
-    Subscript,
-    Superscript,
-    DoubleQuotedSpan,
-    SingleQuotedSpan
-);

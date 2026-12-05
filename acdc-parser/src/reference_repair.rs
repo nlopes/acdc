@@ -1,25 +1,26 @@
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     sync::Arc,
 };
 
 use crate::{
-    Anchor, Block, BlockMetadata, Caption, ContentAttribute, CrossReference, DiscreteHeading,
-    Document, Header, Location, ReferenceRepairError, ReferenceTarget, Section, Title, TocEntry,
+    Anchor, Block, BlockMetadata, Caption, Content, CrossReference, DiscreteHeading, Document,
+    Header, Location, RebuildError, ReferenceTarget, Section, TitleSlot, TocEntry,
     grammar::reference_walk::{self, ReferenceVisitor},
     model::{DocumentReferenceLabel, SectionOccurrence, displayed_reference_label},
 };
 
 struct RebuiltReferences<'a> {
-    entries: HashMap<&'a str, ReferenceTarget<'a>>,
+    entries: HashMap<Cow<'a, str>, ReferenceTarget<'a>>,
     toc: Vec<TocEntry<'a>>,
     occurrences: Occurrences,
-    automatic: Vec<&'a str>,
+    automatic: Vec<Cow<'a, str>>,
     needs_document_top: bool,
 }
 
 impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
-    type Error = ReferenceRepairError;
+    type Error = RebuildError;
 
     fn header(&mut self, header: &Header<'a>) -> Result<(), Self::Error> {
         if let Some(anchor) = header.metadata.heading_anchor() {
@@ -35,29 +36,31 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
     }
 
     fn section(&mut self, section: &mut Section<'a>, record_toc: bool) -> Result<(), Self::Error> {
-        let id = Section::explicit_id(&section.metadata).or(section.id);
+        let id = Section::explicit_id(&section.metadata)
+            .or(section.id.as_ref())
+            .cloned();
         // A section parsed while `sectids` was unset has no ID and no target.
         let id = if id.is_none() && !section.id_settings.sectids {
             None
         } else {
-            Some(id.ok_or_else(|| ReferenceRepairError::UnassignedSectionId {
+            Some(id.ok_or_else(|| RebuildError::UnassignedSectionId {
                 location: Box::new(section.location.clone()),
             })?)
         };
         // Every section takes an occurrence, in the order `AssignSections` uses.
         let occurrence = self.occurrences.key(section);
         let label = reference_walk::metadata_xreflabel(&section.metadata);
-        if let Some(id) = id {
-            self.entries.entry(id).or_insert_with(|| {
+        if let Some(id) = &id {
+            self.entries.entry(id.clone()).or_insert_with(|| {
                 let mut location = section.location.clone();
                 location.end.clone_from(&section.heading_location.end);
                 location.absolute_end = section
                     .heading_location
                     .absolute_end
                     .max(location.absolute_start);
-                let mut reference = ReferenceTarget::new(id, location);
+                let mut reference = ReferenceTarget::new(id.clone(), location);
                 reference.occurrence = Some(occurrence.clone());
-                reference.title = Some(ContentAttribute::new(section.title.clone().into_inlines()));
+                reference.title = Some(Content::new(section.title.clone().into_inlines()));
                 reference.xreflabel = displayed_reference_label(label);
                 reference
             });
@@ -73,6 +76,7 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
                 section.heading_location.clone(),
             );
             entry.occurrence = Some(occurrence);
+            section.preserve_toc_number(&mut entry);
             self.toc.push(entry);
         }
         Ok(())
@@ -82,13 +86,13 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
         if reference_walk::discrete_heading_anchor(self, heading)? {
             return Ok(());
         }
-        if let Some(id) = heading.id {
-            self.entries.entry(id).or_insert_with(|| {
-                let mut reference = ReferenceTarget::new(id, heading.location.clone());
+        if let Some(id) = &heading.id {
+            self.entries.entry(id.clone()).or_insert_with(|| {
+                let mut reference = ReferenceTarget::new(id.clone(), heading.location.clone());
                 reference.xreflabel = displayed_reference_label(
                     reference_walk::metadata_xreflabel(&heading.metadata),
                 );
-                reference.title = Some(ContentAttribute::new(heading.title.clone().into_inlines()));
+                reference.title = Some(Content::new(heading.title.clone().into_inlines()));
                 reference
             });
         }
@@ -98,27 +102,27 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
     fn anchor(
         &mut self,
         anchor: &Anchor<'a>,
-        label: Option<&ContentAttribute<'a>>,
+        label: Option<&Content<'a>>,
         _metadata: Option<&BlockMetadata<'a>>,
-        title: Option<Title<'a>>,
+        title: Option<TitleSlot<'a>>,
         caption: Option<Caption<'a>>,
     ) -> Result<(), Self::Error> {
         self.entries
-            .entry(anchor.id)
+            .entry(anchor.id.clone())
             .or_insert_with(|| ReferenceTarget::for_anchor(anchor, label, title, caption));
         Ok(())
     }
 
-    fn untitled(&mut self, id: &'a str, location: &Location) -> Result<(), Self::Error> {
+    fn untitled(&mut self, id: &Cow<'a, str>, location: &Location) -> Result<(), Self::Error> {
         self.entries
-            .entry(id)
-            .or_insert_with(|| ReferenceTarget::new(id, location.clone()));
+            .entry(id.clone())
+            .or_insert_with(|| ReferenceTarget::new(id.clone(), location.clone()));
         Ok(())
     }
 
     fn cross_reference(&mut self, reference: &CrossReference<'a>) -> Result<(), Self::Error> {
         if reference.text.is_empty() {
-            self.automatic.push(reference.target);
+            self.automatic.push(reference.target.clone());
         }
         self.needs_document_top |= reference.target.is_empty() && reference.target_is_local;
         Ok(())
@@ -156,16 +160,14 @@ impl<'a> ReferenceVisitor<'a> for AssignSections {
     fn section(&mut self, section: &mut Section<'a>, _record_toc: bool) -> Result<(), Self::Error> {
         section.occurrence = Some(self.occurrences.key(section));
         if let Some(id) = Section::explicit_id(&section.metadata) {
-            section.id = Some(id);
+            section.id = Some(id.clone());
             section.id_generated = false;
         }
         Ok(())
     }
 }
 
-fn document_reference<'a>(
-    document: &Document<'a>,
-) -> Result<ReferenceTarget<'a>, ReferenceRepairError> {
+fn document_reference<'a>(document: &Document<'a>) -> Result<ReferenceTarget<'a>, RebuildError> {
     let previous = document.references.get("").or_else(|| {
         document
             .references
@@ -177,7 +179,7 @@ fn document_reference<'a>(
         || document.attributes.contains_key("reftext"))
         && origin != Some(DocumentReferenceLabel::Attribute)
     {
-        return Err(ReferenceRepairError::MissingDocumentReftext {
+        return Err(RebuildError::MissingDocumentReftext {
             location: Box::new(document.location.clone()),
         });
     }
@@ -199,7 +201,7 @@ fn document_reference<'a>(
         |header| header.location.clone(),
     );
     let mut reference = ReferenceTarget::new("", location);
-    reference.title = title.map(|title| ContentAttribute::new(title.into_inlines()));
+    reference.title = title.map(|title| Content::new(title.into_inlines()));
     reference.document_label = Some(origin.unwrap_or(DocumentReferenceLabel::Header));
     reference.xreflabel = if origin == Some(DocumentReferenceLabel::Attribute) {
         previous.and_then(|reference| reference.xreflabel.clone())
@@ -212,25 +214,35 @@ fn document_reference<'a>(
 }
 
 impl Document<'_> {
-    /// Rebuild reference and TOC membership from the current prepared tree and
-    /// reassign section numbers. The first occurrence of an ID owns its target.
+    /// Repair the catalogs an extension edit can leave stale: footnotes first,
+    /// so anchors in a restored definition body stay registered, then references
+    /// and the table of contents. Errors leave the document unchanged.
+    pub(crate) fn repair_catalogs(&mut self) -> Result<(), RebuildError> {
+        let mut repaired = self.with_repaired_footnotes()?;
+        repaired
+            .as_mut()
+            .unwrap_or(self)
+            .rebuild_extension_references()?;
+        if let Some(repaired) = repaired {
+            self.commit_repair(repaired);
+        }
+        Ok(())
+    }
+
+    /// Rebuild reference and TOC membership from the current prepared tree,
+    /// keeping surviving section numbers. The first occurrence of an ID owns its
+    /// target.
     ///
-    /// Assigned generated IDs are retained. New sections need an explicit ID;
-    /// this operation does not generate source text, parse labels, or retarget
-    /// cross-reference uses. Headings parsed while `sectids` was unset keep
-    /// having no ID and no target; their TOC entries have an empty ID. Existing aliases follow surviving canonical targets.
-    /// Document `reftext` retains its prepared declaration snapshot. Caption,
-    /// footnote, index and author registrations remain unchanged.
+    /// Assigned generated IDs are retained; this does not generate source text,
+    /// parse labels, or retarget cross-reference uses. Headings parsed while
+    /// `sectids` was unset keep having no ID and no target; their TOC entries have
+    /// an empty ID. Existing aliases follow surviving canonical targets. Document
+    /// `reftext` retains its prepared declaration snapshot.
     ///
-    /// After structural edits, run [`Self::rebuild_footnotes`] first: it can restore
-    /// definition bodies containing anchors. Run [`Self::rebuild_captions`] afterward
-    /// to refresh caption ordinals and their snapshots on the rebuilt references.
-    ///
-    /// # Errors
     /// Returns an error without changing the document if a section that needs an ID
     /// has no assigned or explicit ID, or a document reference label lacks prepared
     /// attribute context.
-    pub fn rebuild_references_and_toc(&mut self) -> Result<(), ReferenceRepairError> {
+    pub(crate) fn rebuild_extension_references(&mut self) -> Result<(), RebuildError> {
         let mut rebuilt = RebuiltReferences {
             entries: HashMap::new(),
             toc: Vec::new(),
@@ -241,7 +253,7 @@ impl Document<'_> {
         if let Some(header) = &self.header {
             reference_walk::header(&mut rebuilt, header)?;
             if let Some(anchor) = header.metadata.heading_anchor()
-                && let Some(reference) = rebuilt.entries.get_mut(anchor.id)
+                && let Some(reference) = rebuilt.entries.get_mut(&*anchor.id)
             {
                 let prepared = document_reference(self)?;
                 reference.xreflabel = prepared.xreflabel;
@@ -250,31 +262,33 @@ impl Document<'_> {
         }
         reference_walk::blocks(&mut rebuilt, &mut self.blocks, true)?;
         if rebuilt.needs_document_top {
-            rebuilt.entries.insert("", document_reference(self)?);
+            rebuilt
+                .entries
+                .insert(Cow::Borrowed(""), document_reference(self)?);
         }
         for target in &rebuilt.automatic {
             let canonical = rebuilt
                 .entries
-                .get(target)
-                .map(|reference| reference.target)
+                .get(&**target)
+                .map(|reference| reference.target.clone())
                 .or_else(|| {
                     self.references
-                        .get(target)
+                        .get(&**target)
                         .filter(|reference| reference.target != *target)
-                        .map(|reference| reference.target)
+                        .map(|reference| reference.target.clone())
                 });
-            if let Some(reference) = canonical.and_then(|target| rebuilt.entries.get_mut(target))
+            if let Some(reference) = canonical.and_then(|target| rebuilt.entries.get_mut(&*target))
                 && reference.bibliography
             {
                 reference.automatic_citation = true;
             }
         }
-        for (&alias, reference) in &self.references {
-            if alias != reference.target
-                && !rebuilt.entries.contains_key(alias)
-                && let Some(canonical) = rebuilt.entries.get(reference.target).cloned()
+        for (alias, reference) in &self.references {
+            if *alias != reference.target
+                && !rebuilt.entries.contains_key(&**alias)
+                && let Some(canonical) = rebuilt.entries.get(&*reference.target).cloned()
             {
-                rebuilt.entries.insert(alias, canonical);
+                rebuilt.entries.insert(alias.clone(), canonical);
             }
         }
         reference_walk::blocks(
@@ -288,9 +302,22 @@ impl Document<'_> {
             true,
         )
         .unwrap_or_else(|never| match never {});
+        {
+            let previous: HashMap<_, _> = self
+                .references
+                .values()
+                .filter_map(|reference| {
+                    Some((reference.occurrence.as_ref()?, reference.section.as_ref()?))
+                })
+                .collect();
+            for reference in rebuilt.entries.values_mut() {
+                if let Some(occurrence) = &reference.occurrence {
+                    reference.section = previous.get(occurrence).map(|section| (*section).clone());
+                }
+            }
+        }
         self.references = rebuilt.entries;
         self.toc_entries = rebuilt.toc;
-        self.renumber_sections();
         Ok(())
     }
 }

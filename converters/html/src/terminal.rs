@@ -1497,22 +1497,23 @@ mod tests {
 
     #[test]
     fn terminal_session_style_preserves_exact_matching() -> TestResult {
-        use acdc_parser::{Location, Paragraph, ast::ParagraphRef};
+        use acdc_parser::ast::AttributeValueRef;
 
-        for (style, expected) in [
-            ("terminal", true),
-            ("'terminal'", false),
-            ("\"terminal\"", false),
-            ("console", false),
+        use crate::test_support::{first_attributes, parse};
+
+        for (list, style, expected) in [
+            ("terminal", "terminal", true),
+            ("\"'terminal'\"", "'terminal'", false),
+            ("'\"terminal\"'", "\"terminal\"", false),
+            ("console", "console", false),
         ] {
-            let mut block = Paragraph::new(Vec::new(), Location::default());
-            let mut metadata = block.take_metadata();
-            metadata.style = Some(style);
-            block.set_metadata(metadata)?;
+            let parsed = parse(&format!("[{list}]\nText.\n"))?;
+            let attributes = first_attributes(&parsed)?;
             assert_eq!(
-                super::is_terminal_session(ParagraphRef::from(&block).attributes()),
-                expected,
+                attributes.get("style"),
+                Some(AttributeValueRef::Text(style))
             );
+            assert_eq!(super::is_terminal_session(attributes), expected);
         }
         Ok(())
     }
@@ -1520,24 +1521,23 @@ mod tests {
     #[test]
     fn replay_controls_preserve_scalar_presence_and_warning_text() -> TestResult {
         use super::{ReplayFormat, positive_attr, replay_format};
-        use acdc_parser::{
-            AttributeValue, Location, Paragraph,
-            ast::{AttributeValueRef, ParagraphRef},
-        };
+        use acdc_parser::{AttributeValue, ElementAttributes, ast::AttributeValueRef};
+
+        use crate::test_support::{defaulted_listing, first_attributes, parse};
 
         for (value, number, presented) in [
-            (AttributeValue::None, None, "null"),
-            (AttributeValue::Bool(false), None, "false"),
-            (AttributeValue::Bool(true), None, "true"),
-            (AttributeValue::from("0"), None, "0"),
-            (AttributeValue::from(" 2 "), None, " 2 "),
-            (AttributeValue::from("002"), Some(2), "002"),
+            (AttributeValueRef::None, None, "null"),
+            (AttributeValueRef::Bool(false), None, "false"),
+            (AttributeValueRef::Bool(true), None, "true"),
+            (AttributeValueRef::Text("0"), None, "0"),
+            (AttributeValueRef::Text(" 2 "), None, " 2 "),
+            (AttributeValueRef::Text("002"), Some(2), "002"),
         ] {
             let source = WarningSource::new("html");
             let mut warnings = Vec::new();
             let parsed = positive_attr(
                 "cols",
-                Some(AttributeValueRef::from(&value)),
+                Some(value),
                 &mut Diagnostics::new(&source, &mut warnings),
             );
             assert_eq!(parsed, number);
@@ -1549,16 +1549,23 @@ mod tests {
             } else {
                 assert_eq!(warnings, []);
             }
-            let mut block = Paragraph::new(Vec::new(), Location::default());
-            let mut metadata = block.take_metadata();
-            metadata.attributes.set("format".into(), value);
-            block.set_metadata(metadata)?;
+            let block = if let AttributeValueRef::Text(text) = value {
+                parse(&format!("[format=\"{text}\"]\nText.\n"))?
+            } else {
+                let mut defaults = ElementAttributes::default();
+                let unset = if let AttributeValueRef::Bool(flag) = value {
+                    AttributeValue::Bool(flag)
+                } else {
+                    AttributeValue::None
+                };
+                defaults.insert_if_absent("format".into(), unset);
+                defaulted_listing(defaults, None)?
+            };
+            let attributes = first_attributes(&block)?;
+            assert_eq!(attributes.get("format"), Some(value));
             warnings.clear();
             assert_eq!(
-                replay_format(
-                    ParagraphRef::from(&block).attributes(),
-                    &mut Diagnostics::new(&source, &mut warnings)
-                ),
+                replay_format(attributes, &mut Diagnostics::new(&source, &mut warnings)),
                 ReplayFormat::Ansi,
             );
             let [warning] = warnings.as_slice() else {

@@ -15,7 +15,7 @@ use std::{
     ptr,
 };
 
-use crate::{Block, DelimitedBlockType, Document, Paragraph, Section};
+use crate::{Block, Document, Paragraph, Section, model::Delimited};
 
 use super::{AttributesRef, ContentRef, ElementIdRef, ImageRef, LocationRef, TableRef, TokensRef};
 
@@ -24,17 +24,13 @@ macro_rules! delimited_ref {
         #[doc = $doc]
         #[derive(Clone, Copy, Debug)]
         pub struct $name<$lifetime> {
-            node: &$lifetime crate::DelimitedBlock<$lifetime>,
-            // A thin reference keeps this handle the same size as TableRef.
+            node: &$lifetime Delimited<$lifetime, $body>,
             pub(in crate::ast) body: &$lifetime $body,
         }
 
         impl<$lifetime> $name<$lifetime> {
-            pub(super) fn new(
-                node: &$lifetime crate::DelimitedBlock<$lifetime>,
-                body: &$lifetime $body,
-            ) -> Self {
-                Self { node, body }
+            pub(super) fn new(node: &$lifetime Delimited<$lifetime, $body>) -> Self {
+                Self { node, body: &node.body }
             }
 
             /// The source span of this node.
@@ -46,6 +42,11 @@ macro_rules! delimited_ref {
     };
 }
 
+node_ref!(
+    ExtensionRef<'doc>,
+    crate::extensions::ExtensionBlock<'doc>,
+    "A pending extension block in a working session."
+);
 node_ref!(DocumentRef<'doc>, Document<'doc>, "A document.");
 node_ref!(
     SectionRef<'doc>,
@@ -108,36 +109,24 @@ node_ref!(
 );
 delimited_ref!(
     DelimitedCommentRef<'doc>,
-    Vec<crate::InlineNode<'doc>>,
+    crate::Content<'doc>,
     "A delimited comment."
 );
 delimited_ref!(ExampleRef<'doc>, Vec<Block<'doc>>, "An example block.");
-delimited_ref!(
-    ListingRef<'doc>,
-    Vec<crate::InlineNode<'doc>>,
-    "A listing block."
-);
-delimited_ref!(
-    LiteralRef<'doc>,
-    Vec<crate::InlineNode<'doc>>,
-    "A literal block."
-);
+delimited_ref!(ListingRef<'doc>, crate::Content<'doc>, "A listing block.");
+delimited_ref!(LiteralRef<'doc>, crate::Content<'doc>, "A literal block.");
 delimited_ref!(OpenRef<'doc>, Vec<Block<'doc>>, "An open block.");
 delimited_ref!(SidebarRef<'doc>, Vec<Block<'doc>>, "A sidebar.");
 delimited_ref!(
     PassthroughRef<'doc>,
-    Vec<crate::InlineNode<'doc>>,
+    crate::Content<'doc>,
     "A passthrough block."
 );
 delimited_ref!(QuoteRef<'doc>, Vec<Block<'doc>>, "A quote block.");
-delimited_ref!(
-    VerseRef<'doc>,
-    Vec<crate::InlineNode<'doc>>,
-    "A verse block."
-);
+delimited_ref!(VerseRef<'doc>, crate::Content<'doc>, "A verse block.");
 delimited_ref!(
     StemBlockRef<'doc>,
-    crate::StemContent<'doc>,
+    crate::model::StemContent<'doc>,
     "A mathematical block."
 );
 
@@ -151,6 +140,7 @@ pub struct BlockRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub enum BlockKind<'doc> {
+    Extension(ExtensionRef<'doc>),
     TableOfContents(TableOfContentsRef<'doc>),
     Admonition(AdmonitionRef<'doc>),
     DiscreteHeading(DiscreteHeadingRef<'doc>),
@@ -168,16 +158,16 @@ pub enum BlockKind<'doc> {
     Video(VideoRef<'doc>),
     Comment(CommentRef<'doc>),
     DelimitedComment(DelimitedCommentRef<'doc>),
-    Example(ExampleRef<'doc>),
-    Listing(ListingRef<'doc>),
-    Literal(LiteralRef<'doc>),
-    Open(OpenRef<'doc>),
-    Sidebar(SidebarRef<'doc>),
-    Table(TableRef<'doc>),
-    Passthrough(PassthroughRef<'doc>),
-    Quote(QuoteRef<'doc>),
-    Verse(VerseRef<'doc>),
-    Stem(StemBlockRef<'doc>),
+    DelimitedExample(ExampleRef<'doc>),
+    DelimitedListing(ListingRef<'doc>),
+    DelimitedLiteral(LiteralRef<'doc>),
+    DelimitedOpen(OpenRef<'doc>),
+    DelimitedSidebar(SidebarRef<'doc>),
+    DelimitedTable(TableRef<'doc>),
+    DelimitedPassthrough(PassthroughRef<'doc>),
+    DelimitedQuote(QuoteRef<'doc>),
+    DelimitedVerse(VerseRef<'doc>),
+    DelimitedStem(StemBlockRef<'doc>),
 }
 
 impl<'doc> BlockRef<'doc> {
@@ -191,6 +181,7 @@ impl<'doc> BlockRef<'doc> {
     #[must_use]
     pub fn location(self) -> LocationRef<'doc> {
         match self.kind {
+            BlockKind::Extension(node) => node.location(),
             BlockKind::TableOfContents(node) => node.location(),
             BlockKind::Admonition(node) => node.location(),
             BlockKind::DiscreteHeading(node) => node.location(),
@@ -208,21 +199,32 @@ impl<'doc> BlockRef<'doc> {
             BlockKind::Video(node) => node.location(),
             BlockKind::Comment(node) => node.location(),
             BlockKind::DelimitedComment(node) => node.location(),
-            BlockKind::Example(node) => node.location(),
-            BlockKind::Listing(node) => node.location(),
-            BlockKind::Literal(node) => node.location(),
-            BlockKind::Open(node) => node.location(),
-            BlockKind::Sidebar(node) => node.location(),
-            BlockKind::Table(node) => node.location(),
-            BlockKind::Passthrough(node) => node.location(),
-            BlockKind::Quote(node) => node.location(),
-            BlockKind::Verse(node) => node.location(),
-            BlockKind::Stem(node) => node.location(),
+            BlockKind::DelimitedExample(node) => node.location(),
+            BlockKind::DelimitedListing(node) => node.location(),
+            BlockKind::DelimitedLiteral(node) => node.location(),
+            BlockKind::DelimitedOpen(node) => node.location(),
+            BlockKind::DelimitedSidebar(node) => node.location(),
+            BlockKind::DelimitedTable(node) => node.location(),
+            BlockKind::DelimitedPassthrough(node) => node.location(),
+            BlockKind::DelimitedQuote(node) => node.location(),
+            BlockKind::DelimitedVerse(node) => node.location(),
+            BlockKind::DelimitedStem(node) => node.location(),
         }
     }
 }
 
 impl<'doc> DocumentRef<'doc> {
+    /// Whether the parser retained an authored conversion-time inline macro.
+    #[must_use]
+    pub fn has_inline_macros(self) -> bool {
+        self.node.has_inline_macros
+    }
+
+    /// Whether the document contains deferred display requests.
+    #[must_use]
+    pub fn has_deferred_displays(self) -> bool {
+        self.node.generated_displays.is_active()
+    }
     /// The highest stored caption ordinal for this category, or zero if none is assigned.
     ///
     /// Scans the block tree, including nested lists and table cells, without
@@ -410,12 +412,12 @@ impl<'doc> ParagraphRef<'doc> {
     /// Read the paragraph body in inline order.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {
-        ContentRef::new(&self.node.content)
+        ContentRef::new(self.node.content.inlines())
     }
 
     /// Body text after document preprocessing, before inline substitutions.
     ///
-    /// Absent when no source text was retained, including constructed paragraphs.
+    /// Absent when no source text was retained, including paragraphs an extension built.
     #[must_use]
     pub fn source_text(self) -> Option<&'doc str> {
         self.node.source_text()
@@ -449,6 +451,7 @@ impl<'doc> From<&'doc Document<'doc>> for DocumentRef<'doc> {
     }
 }
 
+#[cfg(test)]
 impl<'doc> From<&'doc Section<'doc>> for SectionRef<'doc> {
     fn from(section: &'doc Section<'doc>) -> Self {
         Self::new(section)
@@ -482,70 +485,34 @@ impl<'doc> From<&'doc Block<'doc>> for BlockRef<'doc> {
             Block::DescriptionList(node) => {
                 BlockKind::DescriptionList(DescriptionListRef::new(node))
             }
-            Block::Section(node) => BlockKind::Section(SectionRef::from(node)),
-            Block::Paragraph(node) => BlockKind::Paragraph(ParagraphRef::from(node)),
+            Block::Extension(node) => BlockKind::Extension(ExtensionRef::new(node)),
+            Block::Section(node) => BlockKind::Section(SectionRef::new(node)),
+            Block::Paragraph(node) => BlockKind::Paragraph(ParagraphRef::new(node)),
             Block::Image(node) => BlockKind::Image(ImageRef::new(node)),
             Block::Audio(node) => BlockKind::Audio(AudioRef::new(node)),
             Block::Video(node) => BlockKind::Video(VideoRef::new(node)),
             Block::Comment(node) => BlockKind::Comment(CommentRef::new(node)),
-            Block::DelimitedBlock(node) => return Self::from(node),
+            Block::DelimitedComment(node) => {
+                BlockKind::DelimitedComment(DelimitedCommentRef::new(&node.0))
+            }
+            Block::DelimitedExample(node) => BlockKind::DelimitedExample(ExampleRef::new(&node.0)),
+            Block::DelimitedListing(node) => BlockKind::DelimitedListing(ListingRef::new(&node.0)),
+            Block::DelimitedLiteral(node) => BlockKind::DelimitedLiteral(LiteralRef::new(&node.0)),
+            Block::DelimitedOpen(node) => BlockKind::DelimitedOpen(OpenRef::new(&node.0)),
+            Block::DelimitedSidebar(node) => BlockKind::DelimitedSidebar(SidebarRef::new(&node.0)),
+            Block::DelimitedTable(node) => BlockKind::DelimitedTable(TableRef::new(&node.0)),
+            Block::DelimitedPassthrough(node) => {
+                BlockKind::DelimitedPassthrough(PassthroughRef::new(&node.0))
+            }
+            Block::DelimitedQuote(node) => BlockKind::DelimitedQuote(QuoteRef::new(&node.0)),
+            Block::DelimitedVerse(node) => BlockKind::DelimitedVerse(VerseRef::new(&node.0)),
+            Block::DelimitedStem(node) => BlockKind::DelimitedStem(StemBlockRef::new(&node.0)),
         };
         Self { kind }
     }
 }
 
-impl<'doc> From<&'doc crate::DelimitedBlock<'doc>> for BlockRef<'doc> {
-    fn from(block: &'doc crate::DelimitedBlock<'doc>) -> Self {
-        let kind = match &block.inner {
-            DelimitedBlockType::DelimitedComment(body) => {
-                BlockKind::DelimitedComment(DelimitedCommentRef::new(block, body))
-            }
-            DelimitedBlockType::DelimitedExample(body) => {
-                BlockKind::Example(ExampleRef::new(block, body))
-            }
-            DelimitedBlockType::DelimitedListing(body) => {
-                BlockKind::Listing(ListingRef::new(block, body))
-            }
-            DelimitedBlockType::DelimitedLiteral(body) => {
-                BlockKind::Literal(LiteralRef::new(block, body))
-            }
-            DelimitedBlockType::DelimitedOpen(body) => BlockKind::Open(OpenRef::new(block, body)),
-            DelimitedBlockType::DelimitedSidebar(body) => {
-                BlockKind::Sidebar(SidebarRef::new(block, body))
-            }
-            DelimitedBlockType::DelimitedTable(table) => {
-                BlockKind::Table(TableRef::new(block, table))
-            }
-            DelimitedBlockType::DelimitedPass(body) => {
-                BlockKind::Passthrough(PassthroughRef::new(block, body))
-            }
-            DelimitedBlockType::DelimitedQuote(body) => {
-                BlockKind::Quote(QuoteRef::new(block, body))
-            }
-            DelimitedBlockType::DelimitedVerse(body) => {
-                BlockKind::Verse(VerseRef::new(block, body))
-            }
-            DelimitedBlockType::DelimitedStem(body) => {
-                BlockKind::Stem(StemBlockRef::new(block, body))
-            }
-        };
-        Self { kind }
-    }
-}
-
-/// Copy the complete document for independent edits, including its registered
-/// catalogs, source locations, and resolved captions and table presentation.
-/// Copies can still borrow source text and cannot outlive the parse result.
-///
-/// ```compile_fail,E0597
-/// use acdc_parser::{Document, Options, parse};
-///
-/// let copy = {
-///     let parsed = parse("Text.", &Options::default()).unwrap();
-///     Document::from(parsed.document())
-/// };
-/// println!("{copy:?}");
-/// ```
+// Prepared displays expand a private copy of the document.
 impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
     fn from(document: DocumentRef<'doc>) -> Self {
         let document = document.node;
@@ -558,16 +525,18 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
                     .authors
                     .iter()
                     .map(|author| crate::Author {
-                        first_name: author.first_name,
-                        middle_name: author.middle_name,
-                        last_name: author.last_name,
-                        initials: author.initials,
-                        email: author.email,
+                        first_name: author.first_name.clone(),
+                        middle_name: author.middle_name.as_deref().map(Into::into),
+                        last_name: author.last_name.clone(),
+                        initials: author.initials.clone(),
+                        email: author.email.as_deref().map(Into::into),
                     })
                     .collect(),
                 location: header.location.clone(),
             }),
             untitled_header_location: document.untitled_header_location.clone(),
+            has_inline_macros: document.has_inline_macros,
+            generated_displays: document.generated_displays.clone(),
             attributes: document.attributes.clone(),
             blocks: document.blocks.clone(),
             footnotes: document.footnotes.clone(),
@@ -580,8 +549,14 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
 
 /// Copy a block and its descendants for independent edits, preserving retained
 /// source and resolved values. The copy can still borrow source text.
+#[cfg(test)]
 impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
     fn from(block: BlockRef<'doc>) -> Self {
+        use crate::{
+            DelimitedComment, Example, Listing, Literal, Open, Passthrough, Quote, Sidebar,
+            StemBlock, Table, Verse,
+        };
+
         match block.kind() {
             BlockKind::TableOfContents(node) => Self::TableOfContents(node.node.clone()),
             BlockKind::Admonition(node) => Self::Admonition(node.node.clone()),
@@ -593,23 +568,28 @@ impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
             BlockKind::OrderedList(node) => Self::OrderedList(node.node.clone()),
             BlockKind::CalloutList(node) => Self::CalloutList(node.node.clone()),
             BlockKind::DescriptionList(node) => Self::DescriptionList(node.node.clone()),
+            BlockKind::Extension(node) => Self::Extension(Box::new(node.node.clone())),
             BlockKind::Section(node) => Self::Section(node.node.clone()),
             BlockKind::Paragraph(node) => Self::Paragraph(node.node.clone()),
             BlockKind::Image(node) => Self::Image(node.node.clone()),
             BlockKind::Audio(node) => Self::Audio(node.node.clone()),
             BlockKind::Video(node) => Self::Video(node.node.clone()),
             BlockKind::Comment(node) => Self::Comment(node.node.clone()),
-            BlockKind::DelimitedComment(node) => Self::DelimitedBlock(node.node.clone()),
-            BlockKind::Example(node) => Self::DelimitedBlock(node.node.clone()),
-            BlockKind::Listing(node) => Self::DelimitedBlock(node.node.clone()),
-            BlockKind::Literal(node) => Self::DelimitedBlock(node.node.clone()),
-            BlockKind::Open(node) => Self::DelimitedBlock(node.node.clone()),
-            BlockKind::Sidebar(node) => Self::DelimitedBlock(node.node.clone()),
-            BlockKind::Passthrough(node) => Self::DelimitedBlock(node.node.clone()),
-            BlockKind::Quote(node) => Self::DelimitedBlock(node.node.clone()),
-            BlockKind::Verse(node) => Self::DelimitedBlock(node.node.clone()),
-            BlockKind::Stem(node) => Self::DelimitedBlock(node.node.clone()),
-            BlockKind::Table(node) => Self::DelimitedBlock(node.block.clone()),
+            BlockKind::DelimitedComment(node) => {
+                Self::DelimitedComment(DelimitedComment(node.node.clone()))
+            }
+            BlockKind::DelimitedExample(node) => Self::DelimitedExample(Example(node.node.clone())),
+            BlockKind::DelimitedListing(node) => Self::DelimitedListing(Listing(node.node.clone())),
+            BlockKind::DelimitedLiteral(node) => Self::DelimitedLiteral(Literal(node.node.clone())),
+            BlockKind::DelimitedOpen(node) => Self::DelimitedOpen(Open(node.node.clone())),
+            BlockKind::DelimitedSidebar(node) => Self::DelimitedSidebar(Sidebar(node.node.clone())),
+            BlockKind::DelimitedPassthrough(node) => {
+                Self::DelimitedPassthrough(Passthrough(node.node.clone()))
+            }
+            BlockKind::DelimitedQuote(node) => Self::DelimitedQuote(Quote(node.node.clone())),
+            BlockKind::DelimitedVerse(node) => Self::DelimitedVerse(Verse(node.node.clone())),
+            BlockKind::DelimitedStem(node) => Self::DelimitedStem(StemBlock(node.node.clone())),
+            BlockKind::DelimitedTable(node) => Self::DelimitedTable(Table(node.block.clone())),
         }
     }
 }

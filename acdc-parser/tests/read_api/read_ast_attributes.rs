@@ -1,12 +1,10 @@
-use std::borrow::Cow;
-
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, ContentAttribute, ElementId, InlineImage, Location, Options,
-    Paragraph, Source,
+    AttributeValue, CompatibilityMode, ElementAttributes, FormatKind, Location, Options,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef, InlineImageRef,
-        InlineKind, InlineRef, ParagraphRef, TokensRef,
+        InlineKind, InlineRef, TokensRef,
     },
+    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
     parse,
 };
 
@@ -57,7 +55,7 @@ fn nested_callers_read_typed_and_generic_content_consistently(
     };
     assert_inventory(section.attributes());
     assert_content(section.attributes(), "title", section.title());
-    let Some(BlockKind::Table(table)) = section.blocks().next().map(BlockRef::kind) else {
+    let Some(BlockKind::DelimitedTable(table)) = section.blocks().next().map(BlockRef::kind) else {
         return Err("expected table".into());
     };
     assert_inventory(table.attributes());
@@ -89,7 +87,7 @@ fn nested_callers_read_typed_and_generic_content_consistently(
     };
     assert!(matches!(
         alt.inlines().next().map(InlineRef::kind),
-        Some(InlineKind::Bold(_))
+        Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
     ));
     assert_eq!(
         image.attributes().get("width"),
@@ -118,32 +116,48 @@ fn nested_callers_read_typed_and_generic_content_consistently(
 #[test]
 fn scalar_values_and_owned_names_are_read_without_cloning_or_stripping_quotes() -> Result<(), Error>
 {
-    let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = paragraph.take_metadata();
-    let name = String::from("custom");
-    let name_pointer = name.as_ptr();
-    let text = String::from("\"literal quotes\"");
-    let text_pointer = text.as_ptr();
-    metadata
-        .attributes
-        .set(Cow::Owned(name), AttributeValue::String(Cow::Owned(text)));
-    metadata.attributes.set("empty".into(), "".into());
-    metadata.attributes.set("false".into(), false.into());
-    metadata.attributes.set("none".into(), AttributeValue::None);
-    paragraph.set_metadata(metadata)?;
-    let attributes = ParagraphRef::from(&paragraph).attributes();
+    // No source spells false or valueless block attributes; style defaults supply them.
+    let mut defaults = ElementAttributes::default();
+    defaults.set("false".into(), false.into());
+    defaults.set("none".into(), AttributeValue::None);
+    let mut registry = Registry::builder();
+    registry.register_block_style(
+        BlockStyle::raw("carrier", [RawBlockContext::Listing], || {
+            |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Text.")))
+        })
+        .with_defaults(defaults),
+    )?;
+    let parsed = registry
+        .build()
+        .parse(
+            "[carrier,custom=\"\\\"literal quotes\\\"\",empty=]\n----\nbody\n----\n",
+            &Options::default(),
+        )?
+        .finish()?;
+    let attributes = parsed
+        .document()
+        .blocks()
+        .next()
+        .ok_or("paragraph")?
+        .attributes()
+        .ok_or("attributes")?;
     assert_inventory(attributes);
     let Some(AttributeValueRef::Text(text)) = attributes.get(&String::from("custom")) else {
         return Err("expected scalar text".into());
     };
     assert_eq!(text, "\"literal quotes\"");
-    assert_eq!(text.as_ptr(), text_pointer);
     let (name, value) = attributes
         .iter()
         .find(|(name, _)| *name == "custom")
         .ok_or("missing custom entry")?;
-    assert_eq!(name.as_ptr(), name_pointer);
     assert_eq!(value, AttributeValueRef::Text(text));
+    // Repeated reads return the stored text, not copies.
+    assert_eq!(value.as_str().map(str::as_ptr), Some(text.as_ptr()));
+    let (again, _) = attributes
+        .iter()
+        .find(|(name, _)| *name == "custom")
+        .ok_or("missing custom entry")?;
+    assert_eq!(again.as_ptr(), name.as_ptr());
     assert_eq!(attributes.get("empty"), Some(AttributeValueRef::Text("")));
     assert_eq!(
         attributes.get("false"),
@@ -154,20 +168,39 @@ fn scalar_values_and_owned_names_are_read_without_cloning_or_stripping_quotes() 
     Ok(())
 }
 
+fn inline_images(parsed: &acdc_parser::ParseResult) -> Result<Vec<InlineImageRef<'_>>, Error> {
+    let Some(BlockKind::Paragraph(paragraph)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("expected paragraph".into());
+    };
+    Ok(paragraph
+        .content()
+        .inlines()
+        .filter_map(|inline| {
+            if let InlineKind::Image(image) = inline.kind() {
+                Some(image)
+            } else {
+                None
+            }
+        })
+        .collect())
+}
+
 #[test]
 fn image_fields_keep_absent_empty_and_contextual_names_distinct() -> Result<(), Error> {
-    let mut inline = InlineImage::new(Source::Name("bird"), Location::default());
-    assert!(InlineImageRef::from(&inline).attributes().is_empty());
-    inline.set_tooltip(Some(ContentAttribute::default()));
-    let mut inline_metadata = inline.take_metadata();
-    inline_metadata.id = Some(ElementId::new("", Location::default()));
-    inline.set_metadata(inline_metadata);
-    inline.set_attribute("tooltip".into(), "extension".into())?;
-    inline.set_attribute("style".into(), "".into())?;
-    inline.set_attribute("source".into(), "another extension".into())?;
-    let image = InlineImageRef::from(&inline);
+    let parsed = parse(
+        "image:bird[] image:bird[title=\"\",id=,tooltip=extension,style=,source=\"another extension\"]",
+        &Options::default(),
+    )?;
+    let [absent, image] = inline_images(&parsed)?[..] else {
+        return Err("expected two inline images".into());
+    };
+    assert!(absent.attributes().is_empty());
+    assert!(!absent.attributes().contains("title"));
     assert_inventory(image.attributes());
     assert_content(image.attributes(), "title", image.tooltip());
+    assert!(image.tooltip().is_some_and(ContentRef::is_empty));
     assert_content(image.attributes(), "alt", image.alt());
     assert_eq!(
         image.attributes().get("tooltip"),
@@ -185,16 +218,11 @@ fn image_fields_keep_absent_empty_and_contextual_names_distinct() -> Result<(), 
         image.attributes().get("id"),
         Some(AttributeValueRef::Text(""))
     );
-    for name in ["title", "alt", "id", "roles", "options"] {
-        assert!(inline.set_attribute(name.into(), "shadow".into()).is_err());
-    }
-    inline.set_tooltip(None);
-    assert!(!InlineImageRef::from(&inline).attributes().contains("title"));
     Ok(())
 }
 
 #[test]
-fn handles_and_iterators_support_shared_reads_after_temporary_handles() {
+fn handles_and_iterators_support_shared_reads_after_temporary_handles() -> Result<(), Error> {
     fn handle<T: Copy + Send + Sync>() {}
     fn iterator<I: Iterator + Send + Sync>(value: I) -> I {
         value
@@ -202,16 +230,17 @@ fn handles_and_iterators_support_shared_reads_after_temporary_handles() {
     handle::<AttributesRef<'_>>();
     handle::<AttributeValueRef<'_>>();
     handle::<TokensRef<'_>>();
-    let mut image = InlineImage::new(Source::Name("bird"), Location::default());
-    let mut image_metadata = image.take_metadata();
-    image_metadata.roles = vec!["one", "two"].into();
-    image.set_metadata(image_metadata);
-    let entries = iterator(InlineImageRef::from(&image).attributes().iter());
-    let tokens = iterator(InlineImageRef::from(&image).roles().iter());
+    let parsed = parse("image:bird[role=\"one two\"]", &Options::default())?;
+    let [image] = inline_images(&parsed)?[..] else {
+        return Err("expected one inline image".into());
+    };
+    let entries = iterator(image.attributes().iter());
+    let tokens = iterator(image.roles().iter());
     std::thread::scope(|scope| {
         scope.spawn(move || assert_eq!(entries.count(), 1));
         scope.spawn(move || assert_eq!(tokens.count(), 2));
     });
+    Ok(())
 }
 
 #[rstest::rstest]
@@ -258,13 +287,6 @@ fn attribute_locations_keep_recorded_spans_and_absence(
         return Err("expected inline image".into());
     };
     assert!(image.attributes().location().is_none());
-    let constructed = Paragraph::new(Vec::new(), Location::default());
-    assert!(
-        ParagraphRef::from(&constructed)
-            .attributes()
-            .location()
-            .is_none()
-    );
     Ok(())
 }
 

@@ -40,14 +40,16 @@ and recovered content. See [Source text and diagnostics](#source-text-and-diagno
 concrete elements without depending on how the parser stores them:
 
 ```rust
-use acdc_parser::{Options, parse, ast::{BlockKind, InlineKind}};
+use acdc_parser::{FormatKind, Options, parse, ast::{BlockKind, InlineKind}};
 
 let parsed = parse("Hello, *world*.", &Options::default())?;
 for block in parsed.document().blocks() {
     if let BlockKind::Paragraph(paragraph) = block.kind() {
         for inline in paragraph.content().inlines() {
-            if let InlineKind::Bold(bold) = inline.kind() {
-                assert!(!bold.content().is_empty());
+            if let InlineKind::Formatted(span) = inline.kind()
+                && span.kind() == FormatKind::Bold
+            {
+                assert!(!span.content().is_empty());
             }
         }
     }
@@ -57,15 +59,15 @@ for block in parsed.document().blocks() {
 
 Keep the parse result alive while using its handles. Copying a handle does not
 copy a node. A constructed node uses the same reads through `ParagraphRef::from`
-or the corresponding concrete `*Ref` type. Formatting types such as `BoldRef`
-and `ItalicRef` remain distinct.
+or the corresponding concrete `*Ref` type. Formatting spans share
+`FormattedRef`; its `kind()` returns a `FormatKind` such as `FormatKind::Bold`.
 
 | What you need | Where to read it |
 | --- | --- |
 | Direct document or container blocks | `blocks()` |
 | Structural children, including list items and table cells | `children()`; `descendants()` for a depth-first walk |
 | Paragraph, span, or label content | `content().inlines()`; hyperlink labels use `text()` |
-| Every owned inline-content field | `content_occurrences()`; `content_fields()` for direct fields |
+| Every inline-content field | `content_occurrences()`; `content_fields()` for direct fields |
 | Ordinary list principal text and attached blocks | `item.principal()` and `item.blocks()` |
 | Table rows, cells, and resolved decoration | Typed table reads; authored column settings remain separate from presentation |
 | Image alt or inline tooltip | `alt()` or `tooltip()`, each returning optional content |
@@ -97,17 +99,14 @@ the selected identity without changing the document or its reference catalog.
 
 Native JSON retains metadata declarations. Read `metadata.id` when present;
 otherwise, select the final `metadata.anchors` entry. The named acdc ASG profile
-writes the selected identity as `id`. For caller-built `BlockMetadata`, an
-explicit `id` takes precedence over the anchor list. After editing a prepared
-document, call `rebuild_references_and_toc()` to update registrations. Reads and
-exports do not register anchors or invent source locations.
+writes the selected identity as `id`. Reads and exports do not register anchors
+or invent source locations.
 
 Thematic breaks also select the last authored ID. Their native JSON keeps IDs
 in the `anchors` array, including a surviving named `id`. The selected anchor
 owns its reference text; read it through `AnchorRef::reftext()`. Inherited labels
-keep their original source locations. The same selection applies to caller-built
-thematic breaks. Earlier declarations do not
-register aliases. HTML keeps an ID on the horizontal rule so links have a target;
+keep their original source locations. Earlier declarations do not register
+aliases. HTML keeps an ID on the horizontal rule so links have a target;
 Asciidoctor omits that ID.
 
 ### Attributes and content
@@ -131,13 +130,8 @@ An explicit empty assignment remains in the attribute inventory and native JSON.
 Token equality compares presence and token order. An empty role on a formatting
 highlight makes it a generic span rather than marked text.
 
-Use `TokenAssignment::default()` for absent prepared roles/options and
-`TokenAssignment::new(Vec::new())` for explicit emptiness. Convert prepared
-vectors with `.into()`. Transfers retain presence; `into_tokens()` returns
-`None` for absence and `Some(Vec::new())` for an empty assignment.
-
 Missing content is `None`; explicitly empty content is `Some` with no inlines.
-`Title::default()` is absent; `Title::new(Vec::new())` is present and empty.
+A `None` title is absent; a title with no inlines is present and empty.
 An image's alt stays separate from its caption and tooltip. Converters choose
 filename fallbacks and escape output attributes. The parser resolves supported
 content substitutions using the selected compatibility mode and declaration
@@ -155,58 +149,31 @@ references do not create definitions or bind to a later declaration.
 Native JSON marks a cell owner with `footnote_scope: true` and retains each body
 in its defining occurrence. Named ASG puts canonical bodies in the owning cell's
 `footnotes` array, including an empty array for an owner without definitions.
-Prepared edits can select an owner with `TableCell::set_footnotes()`; changing
-a cell's style does not change ownership. `rebuild_footnotes()` repairs each
-owner separately and can reuse its retained catalog after a definition is removed.
+Changing a cell's style does not change ownership. Footnote repair after a tree processor
+edit treats each owner separately and can reuse its retained catalog after a
+definition is removed.
 Index terms keep display labels separate from registration-time labels.
 
 Locations identify recorded source ranges. Expanded text may point to the
 authored attribute reference rather than an editable literal. IDs have their own
 ranges and distinguish authored from generated section IDs. `ElementIdRef::location()`
-returns `None` for generated IDs and caller-built IDs without a recorded range;
+returns `None` for IDs without a recorded range, such as generated ones;
 use the owning node's location for navigation. Changing a location does not move
 child locations. Use the original source before offering an edit.
 
-### Construction and editing
+### Changing documents
 
-Copy only what you need with `Document::from(document_ref)`, `Block::from(block_ref)`,
-or a concrete owner's `From` conversion. Copies are independent trees but can
-still borrow text from the parse result. Use constructors, setters, and `take_*`
-methods to transfer prepared values. `ContentAttribute::from(content_ref)` copies
-selected content; `into_inlines()` transfers it without copying.
-
-Owned fields are private. Use checked metadata/scalar setters so controls cannot
-shadow a dedicated content field. A rejected replacement leaves the owner
-unchanged. Setters accept prepared values: they do not parse markup, replay
-document assignments, encode destinations, or fetch resources.
-
-Catalogs remain snapshots after an edit. Reparse changed source to recompute
-declaration-order substitutions and registrations. For prepared tree edits, choose
-the explicit operation you need:
-
-| Operation | What it updates |
-| --- | --- |
-| `rebuild_references_and_toc()` | Target/TOC membership, labels, aliases, and section numbers; keeps assigned IDs |
-| `rebuild_captions()` | Caption ordinals and caption snapshots on existing references; keeps stored prefixes |
-| `rebuild_footnotes()` | Bindings, registered definitions, and note numbers; keeps definition provenance |
-| `rebuild_author_attributes()` | Author-derived document values; keeps explicit assignments and caller policy |
-| `renumber_sections()` / `renumber_captions()` | Existing numbers only; no membership discovery or complete catalog repair |
-
-These operations do not reinterpret source. Reference, caption, and footnote
-rebuilds return an error without partial changes when required prepared context
-is missing or a binding is ambiguous. When composing repairs after structural edits,
-run them in this order:
-
-1. `rebuild_footnotes()` can restore a retained definition body into a surviving
-   occurrence, including anchors in that body.
-2. `rebuild_references_and_toc()` discovers those anchors and repairs target and
-   TOC membership.
-3. `rebuild_captions()` refreshes caption ordinals and their snapshots on the
-   rebuilt references.
-
-Each call is atomic on error; the sequence is not a transaction. If a later repair
-fails, earlier successful repairs remain applied. There is no general source-level
-attribute editor.
+Documents are read-only, and the tree behind them is internal: read it through
+the `ast` views. Footnote definitions, references, table of contents
+entries, section and caption numbers, and author attributes are derived while
+parsing, and nothing outside the parser can leave them stale. Read them with
+`footnotes()`, `toc_entries()`, `references()`, and `reference(id)` on
+`DocumentRef`. To change a document, register a tree processor (see
+[Registered extensions](#registered-extensions)). Its `DocumentEditor` checks each
+edit before applying it, then repairs footnotes and references while keeping
+assigned section and caption numbers. Build the blocks it inserts with
+`BlockBuilder` and their inline content with `InlineSpec`. Otherwise, edit the
+source and parse it again. There is no general source-level attribute editor.
 
 ### Choosing reads for a consumer
 
@@ -218,7 +185,7 @@ walks. None of these consumers need access to the backing vectors or scalar maps
 
 Run `cargo run -p acdc-parser --example read_document --all-features` from
 the workspace root for a complete example of nested reads, attributes, image
-content, source coordinates, and a prepared copy.
+content, and source coordinates.
 
 ## Cargo features
 
@@ -325,8 +292,7 @@ shared acdc extensions; Asciidoctor can leave them literal or capture adjacent
 macros. UI availability still follows the selected mode and `experimental`.
 `kbd:[]` has no keys; `kbd:[ ]` has one empty key. `menu:File[]` has no items;
 `menu:File[ ]` has one empty item, which Asciidoctor omits. Empty and
-whitespace-only button labels both remain empty labels. Caller-built empty
-formulas and UI components also remain valid.
+whitespace-only button labels both remain empty labels.
 Ordinary attributes can introduce key and menu separators. When `subs=` puts
 macros before attributes, introduced separators stay inside the existing label.
 Explicit attribute profiles keep their parsed content together as one label;
@@ -443,8 +409,7 @@ one that was authored but expands to empty. Blank lines and line comments keep a
 pending term group; a delimited comment block ends the list.
 
 Structural traversal visits the group, its terms in order, then the definition
-and its blocks once. Owned edits use `DescriptionListTerm` and
-`DescriptionListDefinition`; moving a definition does not copy it into each term.
+and its blocks once.
 Native JSON stores `terms` records and an optional `definition`, with optional
 `principal` and one `blocks` collection. An empty principal is an empty array;
 a retained empty passthrough still has its raw node.
@@ -514,10 +479,10 @@ from the workspace root for an offline shape audit against the pinned upstream
 schema. It does not rewrite fixtures or export native JSON as ASG. The report
 separates schema failures from invalid or unavailable source locations.
 
-An inline macro uses the same node shape when serialized directly, through its
-concrete owner, or inside an `InlineNode`. Mail links retain unencoded `subject`
-and `body` values, including explicit empty strings. An angle-bracketed autolink
-sets `bracketed` to `true`; omission means `false`.
+An inline macro has the same node shape wherever it appears in native JSON. Mail
+links retain unencoded `subject` and `body` values, including explicit empty
+strings. An angle-bracketed autolink sets `bracketed` to `true`; omission means
+`false`.
 
 Standalone passthrough nodes use `name: "pass"`, their optional text, and any
 requested substitutions. Document parsing normally resolves passthroughs into
@@ -539,75 +504,106 @@ this text.
 
 ## Migrating from 0.11
 
-The public tree API now separates reads from construction and editing. This
-migration describes the last released API, 0.11.0.
+The public tree is now read-only: typed views in `acdc_parser::ast` replace
+public fields, and extensions build and change blocks. This migration describes
+the last released API, 0.11.0.
 
 | In 0.11 | Now |
 | --- | --- |
 | `parsed.document().blocks` and other public storage fields | `parsed.document().blocks()` and typed `ast::*Ref` reads; match `BlockKind` / `InlineKind` |
-| Borrowed slices and `Deref` on content/title | `ContentRef::from(&content)` or `title.content()`, then `inlines()` |
+| Borrowed slices and `Deref` on content/title | `ContentRef` from typed reads, such as `ParagraphRef::content()`, then `inlines()` |
 | Inline-result backing slices | `parsed.content()` |
-| Struct literals or field writes | Constructors and prepared setters/transfers; use `From` to copy a selected typed read |
+| Struct literals or field writes | No owned tree is public. Build blocks in an extension with `BlockBuilder` and `InlineSpec`. Change a parsed document with a tree processor, or edit the source and parse it again |
 | Common metadata maps for all values | `attributes()` for one typed inventory; dedicated content retains its semantic owner |
-| Scalar image alt and title/tooltip handling | `InlineImage` for inline images, `Image` for blocks; optional alt/tooltip content stays separate from caption titles |
+| Scalar image alt and title/tooltip handling | `InlineImageRef` for inline images, `ImageRef` for blocks; optional alt/tooltip content stays separate from caption titles |
 | String UI labels | Content values for button labels, keyboard keys, and menu targets/items |
 | Scalar reference labels | Optional parsed content on anchors and registered targets |
 | `Video::sources` | One complete source, including provider playlists; the provider stays in `poster` |
+| Owned tree types at the crate root, such as `acdc_parser::Block` | Typed reads in `acdc_parser::ast`, such as `BlockRef` and `BlockKind`; the owned tree is no longer public |
+| `Block::DelimitedBlock` with a `DelimitedBlockType` body | One `BlockKind` variant per kind: `BlockKind::DelimitedExample(..)`, `BlockKind::DelimitedListing(..)`, `BlockKind::DelimitedTable(..)`, `BlockKind::DelimitedStem(..)`, and so on |
+| `InlineNode::Macro(InlineMacro::Link(..))` | One `InlineKind` variant per kind: `InlineKind::Link(..)` |
+| `InlineNode::BoldText(..)` and the other formatting variants, including curved quotations | `InlineKind::Formatted`; branch on `FormatKind` |
+| The `role` field on formatting spans | `FormattedRef::roles()` tokens, split on spaces, tabs, and line breaks |
+| `Title`, `Subtitle`, `Attribution`, and `CiteTitle` | `Option<ContentRef>` reads: `None` is absent, and content with no inlines is present but empty |
+| `Vec<InlineNode>` content, such as paragraph bodies, link text, span content, list principals, footnote bodies, and index terms | `ContentRef`; `inlines()` reads the nodes |
+| Writes to `BlockMetadata::attributes` | `attributes()` returns an `AttributesRef` to read. Extensions set attributes on the blocks they build with `BlockBuilder::with_attributes()` |
+| `Author::from_parts()` | No replacement: authors and headers come only from parsing; read them through `AuthorRef` and `HeaderRef` |
+| Building a `Document`, writing its fields, `renumber_sections()`, and `renumber_captions()` | Documents are read-only. Change one with a tree processor, whose `DocumentEditor` repairs footnotes and references, or edit the source and parse it again. Read the catalogs with `DocumentRef::footnotes()`, `toc_entries()`, `references()`, and `reference(id)` |
+| The `Role` and `AttributeName` aliases | Removed; reads return `&str`, and roles read as `TokensRef` |
+| `Table` (rows only) and `StemContent` | `TableRef` and `StemBlockRef`, which also read metadata, title, and delimiter |
 | Feature-controlled language behavior | `CompatibilityMode`; remove `pre-spec-subs` and `setext` from dependency feature lists |
 
-Public names now identify cells, reference targets, formatting spans, and the
-scope of text operations explicitly. Update imports and calls as follows:
+Public names now identify cells, reference targets, and the scope of text
+operations explicitly. Update imports and calls as follows:
 
 | Previous name | Current name |
 | --- | --- |
-| `TableColumn` | `TableCell` |
-| `CurvedApostrophe` / `CurvedQuotation` | `SingleQuotedSpan` / `DoubleQuotedSpan` |
-| `Reference` | `ReferenceTarget` |
+| `TableColumn` | `TableCellRef` |
+| `Reference` | `ReferenceTargetRef` |
 | `Form` | `FormattingForm` |
-| `Pass` | `Passthrough` |
-| `DiscreteHeader` | `DiscreteHeading` |
-| `Keyboard` / `Menu` / `Url` | `KeyboardShortcut` / `MenuPath` / `UrlMacro` |
-| `CalloutRef` / `CalloutRefKind` | `CalloutMarker` / `CalloutMarkerKind` |
+| `Pass` | `InlinePassthroughRef` |
+| `DiscreteHeader` | `DiscreteHeadingRef` |
+| `Keyboard` / `Menu` / `Url` | `KeyboardShortcutRef` / `MenuPathRef` / `UrlMacroRef` |
+| `CalloutRef` / `CalloutRefKind` | `CalloutMarkerRef` / `CalloutMarkerKind` |
 | `ParseResult::source()` / `ParseInlineResult::source()` | `preprocessed_source()` on both owners |
 | `ElementAttributes::insert()` / `merge()` | `insert_if_absent()` / `merge_defaults()` |
-| `BlockMetadata::is_default()` | `is_empty_for_serialization()` |
-| `Reference::section_name()` | `ReferenceTarget::section_category()` |
-| `Source::get_filename()` | `Source::file_name()` |
-| `Anchor::with_xreflabel()` | `Anchor::with_reftext()` |
+| `BlockMetadata::is_default()` | `AttributesRef::is_empty()` |
+| `Reference::section_name()` | `ReferenceTargetRef::section_category()` |
+| `Source::get_filename()` | `SourceRef::file_name()` |
+| `Anchor::with_xreflabel()` | Removed; read the label with `AnchorRef::reftext()` |
 | `substitute()` | `apply_attribute_substitutions()` |
 | `parse_text_for_quotes()` | `parse_inline_formatting()` |
 
-The corresponding typed handles and enum variants use the same names. The inline
-passthrough handle is `InlinePassthroughRef`; `PassthroughRef` still reads a
-passthrough block. A callout marker is read through `CalloutMarkerRef`.
+`BlockKind` and `InlineKind` variants use the same names. `PassthroughRef` is the
+passthrough block, and `InlinePassthroughRef` the inline passthrough.
 `OptionsBuilder::with_strict()` remains the general strictness switch.
 ASG exports use `export_document()` / `export_inlines()` and their
 `_with_profile` variants. These name changes preserve parsing, rendered output,
 and serialized node names.
 
-Keep `ParseResult` alive for text borrowed by reads and selected copies.
-Use `DocumentRef::from(&document)` to read a constructed document. To edit a
-parsed tree independently:
+Keep `ParseResult` alive for text borrowed by reads.
+Documents are read-only. To change one after parsing, register a tree processor:
 
 ```rust
-use acdc_parser::{Document, Options, parse, ast::DocumentRef};
+use acdc_parser::{
+    Error, Options,
+    extensions::{
+        BlockBuilder, BlockContext, DocumentEditor, Registry, TreeProcessor,
+        TreeProcessorRegistration,
+    },
+};
 
-let parsed = parse("First paragraph.", &Options::default())?;
-let mut edited = Document::from(parsed.document());
-let blocks = edited.take_blocks();
-edited.set_blocks(blocks);
-assert_eq!(DocumentRef::from(&edited).blocks().count(), 1);
-# Ok::<(), acdc_parser::Error>(())
+struct DraftNotice;
+
+impl TreeProcessor for DraftNotice {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+        let first = editor
+            .query()
+            .select(BlockContext::Paragraph)
+            .next()
+            .map(|paragraph| paragraph.target().clone());
+        if let Some(target) = first {
+            editor.insert_before(&target, BlockBuilder::paragraph("Draft."))?;
+        }
+        Ok(())
+    }
+}
+
+let mut builder = Registry::builder();
+builder.register_tree_processor(TreeProcessorRegistration::new("draft", || DraftNotice))?;
+let parsed = builder
+    .build()
+    .parse("First paragraph.", &Options::default())?
+    .finish()?;
+assert_eq!(parsed.document().blocks().count(), 2);
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Prepared edits leave catalogs unchanged until an explicit rebuild. See
-[Construction and editing](#construction-and-editing) for each operation's scope.
+See [Changing documents](#changing-documents) for what the editor repairs.
 The default safe mode remains Secure, as in 0.11.0.
 
 Read an admonition's source form with `AdmonitionRef::form()`. It distinguishes
-paragraphs, indented paragraphs, and the actual opening delimiter. Library-built
-compound admonitions start with `AdmonitionForm::Unspecified`; use `with_form`
-when the source form is known. Prepared copies and body edits retain it.
+paragraphs, indented paragraphs, and the actual opening delimiter.
 
 Native JSON is a separate migration from the Rust layout:
 
@@ -705,7 +701,7 @@ earlier application inputs; `with_defaults()` replaces earlier defaults.
 changing its assignment precedence.
 
 `DocumentRef::attributes()` stops at the end of the header. Read later
-`Block::DocumentAttribute` nodes in source order and match `assignment()` on
+`BlockKind::DocumentAttribute` nodes in source order and match `assignment()` on
 `Set(value)` or `Unset`. Attribute maps no longer expose mutation methods or
 `get_string()`. Use `as_str()` for text, `as_integer()` for validated numbers,
 `is_presence()` for a value set without text, and `text()` or `write_text()` for
@@ -719,7 +715,7 @@ Other API and JSON changes:
 | `SourceLocation::positioning` and `Positioning` | `SourceLocation::location`; use `at_position()` or `at_location()`. |
 | `Location::shift`, `shift_inline`, `shift_line_column` | Removed. Locations identify original source; use `ParseResult::source_location()` to resolve files. |
 | `TocEntry::numbered` and `style` | `kind: SectionKind` and `number()`. |
-| Index labels as strings | Inline-node slices from `term()`, `secondary()`, and `tertiary()`; JSON labels are arrays. `InlineMacro::IndexTerm` contains a `Box`. |
+| Index labels as strings | Inline-node slices from `term()`, `secondary()`, and `tertiary()`; JSON labels are arrays. `InlineNode::IndexTerm` contains a `Box`. |
 | Only `Explicit` and `Modifiers` substitution specifications | Also handle `SubstitutionSpec::Source`; parsed lists and JSON retain source entries. |
 | `macros_disabled()` and `attributes_disabled()` | `BlockMetadata::uses_substitution()` or `SubstitutionSpec::resolve()`, with the block's defaults. |
 | Unconditional substitution configuration types | `SubstitutionSpec`, `SubstitutionOp`, and `BlockMetadata::substitutions` require `pre-spec-subs`. |
@@ -1109,16 +1105,16 @@ attribute-introduced formatting remain separate migration work. See the
 
 ## Source text and diagnostics
 
-`Paragraph::source_text()` and `DelimitedBlock::source_text()` return the body
+`ParagraphRef::source_text()` and each delimited kind's `source_text()` return the body
 after preprocessing and before inline substitutions. Preprocessing normalizes
 line endings, removes trailing whitespace, and processes includes and conditionals.
 Delimited text excludes metadata and delimiters but retains the newline before
-the closing delimiter. Programmatically constructed blocks return `None` unless
-they have retained text. This text does not change JSON or semantic equality.
+the closing delimiter. Blocks an extension builds return `None` unless they
+have retained text. This text does not change JSON or semantic equality.
 
-Use `Block::metadata()` and `Block::location()` without matching each block
-variant. `BlockMetadata::uses_substitution()` checks enabled substitutions against
-the defaults for that block. `DocumentAttributesRef::substitute_attributes()`
+`BlockRef::location()` reads any block's location without matching its kind.
+Block styles read the substitutions a block applies with
+`RawBlockInput::substitutions()`. `DocumentAttributesRef::substitute_attributes()`
 performs one text-only attribute pass with values from a lookup you supply; it
 does not apply other inline substitutions or shell quoting. It reads names as
 the document's compatibility mode does, and
@@ -1236,12 +1232,13 @@ both the document and conversion timestamps deterministic and formats them in UT
 
 Cross-references do not load source files. After explicit includes are expanded,
 references to the current file or fully included sources resolve within the same
-document. By default, partial includes remain external, as in Asciidoctor. `CrossReference::target`
-contains the effective fragment ID, and `target_is_local` distinguishes it from an
+document. By default, partial includes remain external, as in Asciidoctor.
+`CrossReferenceRef::target()` reads the effective fragment ID, and
+`target_is_local()` distinguishes it from an
 external resource even when the ID contains punctuation. An empty local target
 addresses the document top; the empty entry in `DocumentRef::references()` supplies its
 reference text. Converters must check the local flag before treating a target as
-a filename. When changing a destination, update both fields.
+a filename.
 
 Document `reftext` at the end of the header takes precedence over the label
 on the header's explicit ID. Both targets use the document title when that
@@ -1258,8 +1255,7 @@ Asciidoctor's alias cache can instead depend on which reference is resolved firs
 
 `CrossReferenceRef::document_reftext()` reads the retained body context. `None`
 uses the header snapshot, while present empty content selects the title.
-`CrossReference::set_document_reftext()` replaces or clears that context on an
-owned reference. Native JSON and the named ASG profile expose `document_reftext`
+Native JSON and the named ASG profile expose `document_reftext`
 separately from explicit inline text; the pinned upstream ASG profile rejects it.
 Known label locations identify the winning attribute value, including its include
 chain. Caller values have no source location.
@@ -1285,7 +1281,7 @@ does not need this override. The option is disabled by default.
 
 The parser records the effective attributes at the end of the document header in
 `DocumentRef::attributes()`. Later accepted set and unset entries appear as ordered
-`Block::DocumentAttribute` nodes and do not change that header snapshot. Each node
+`BlockKind::DocumentAttribute` nodes and do not change that header snapshot. Each node
 exposes `assignment()`, which returns `DocumentAttributeAssignment::Set` or `Unset`.
 A set value provides `as_str()`, `as_integer()`, and `is_presence()` for semantic
 reads, and `text()` or `write_text()` to retain its written representation.
@@ -1696,6 +1692,222 @@ cargo nextest run -p acdc-parser --all-features --test substitutions -E 'test(/^
 Add new modules to the appropriate suite's `main.rs`. Allocation measurements,
 tracing tests, fixture support tests, and custom harnesses remain separate targets
 to preserve their isolation. The fixture runner's case names are unchanged.
+
+## Registered extensions
+
+Applications can register source preprocessors, include processors, block macros, and tree processors with
+`extensions::Registry`. Each parse creates fresh processor instances. Block-macro
+callbacks run once when their block commits. `MacroExecutionContext::set_attribute`
+and `unset_attribute` request changes before subsequent conditionals and includes,
+under normal document assignment policy. The invocation retains the original
+source location and a read-only attribute snapshot. Both compatibility modes
+support registrations. Factories are shared; handlers may use document-local,
+non-`Send` state. Completed callback effects remain if later parsing fails.
+In unsafe mode a block macro can read its relative local target with
+`MacroExecutionContext::read_local_target`. The caller's include loader supplies
+the bytes, decoded as UTF-8 or using a Unicode byte order mark. These reads share the include byte budget. Use `warn` to
+report a recoverable problem at the invocation.
+
+Use `RegistryBuilder::register_reference_normalizer` to rewrite the destination of
+a cross-reference before local or external resolution. Both xref forms pass the
+restored target and original source location to each normalizer in registration order.
+Return `Ok(None)` to pass the target through, `Ok(Some(target))` to replace it,
+or an error message to stop parsing at the reference. URI schemes and network paths
+bypass normalization. The built-in `with_force_local_file_xrefs()` option applies
+to the resulting target. Explicit labels keep their authored text and formatting.
+
+A block macro can return an ordinary block directly. For example, a handler for
+`logo::acme[]` can return `Ok(BlockBuilder::image("acme.svg").into())`.
+The image inherits the invocation's title, ID, roles, and source location.
+Tree processors see the image as soon as they run. Use
+`BlockMacroOutput::Deferred` when construction needs the rest of the document.
+
+Register a raw block style with `RegistryBuilder::register_block_style` and
+`BlockStyle::raw`. Select `RawBlockContext::Listing`, `RawBlockContext::Literal`,
+or both. The handler receives `RawBlockInput` after include and conditional processing,
+with whitespace and the final newline before the closing delimiter preserved.
+It can read the original title, body and block locations, source-position
+attributes, and the substitutions declared for the body. Positional arguments
+can be named with `with_positional_attributes`. Named values take precedence,
+and `with_defaults` fills missing values.
+
+Return `Ok(Some(builder))` to emit an ordinary block or `Ok(None)` to consume
+the invocation. The output inherits the title, ID, and roles. An image also
+inherits a named `alt` value, including `alt=""`, ahead of builder defaults. The input style
+has been consumed. Other delimiters keep their ordinary behavior.
+
+Both raw and compound handlers can call `input.warn(message)` and return their
+usual output. The warning points to the start of the styled block in its
+original file. Return `Err(message)` to stop parsing there.
+
+Use `BlockStyle::compound` for a listing or literal style that can choose how
+to handle its body. Returning `BlockStyleOutput::ParseChildren` creates an open
+block with the invocation's title and metadata. Once the handler returns,
+the parser reads the preprocessed body as AsciiDoc blocks and invokes nested
+handlers in source order. Preprocessing runs once. A child macro can affect
+directives the reader encounters after the enclosing body. Returning
+`BlockStyleOutput::Block(builder)` or `BlockStyleOutput::None` skips child parsing.
+Up to eight requested child parses can be active at once (`MAX_STYLE_NESTING`).
+A further request reports an extension error at that invocation.
+
+`Registry::parse`, `parse_file`, and `parse_from_reader` share these stages.
+Reader input preserves ordinary reader attributes and include-origin policy.
+`RegistryBuilder::extend` composes immutable registries in order and rejects
+duplicate registrations within each family before changing the builder.
+
+Use `register_preprocessor` to edit normalized entry text before the reader
+interprets directives. Each processor sees the previous processor's edits.
+Return an empty vector to keep the borrowed source. Removed lines retain the
+original positions of subsequent text. Replacement text points to the start
+of the edited line.
+
+Use `register_include_processor` to supply bytes for a resolved file or HTTP(S)
+target. The callback can read the document attributes at the directive and
+report a located warning. The first processor returning a source handles the
+directive. If all decline, the reader uses the configured loader. Line and tag
+selection, encoding, nesting, indentation, and byte limits apply to virtual
+sources. Secure mode, disabled loading, depth limits, and URI permissions
+are checked before dispatch. A system-local target may be entirely virtual.
+For custom loaders and URI targets the loader must successfully open the
+target before any processor can supply replacement bytes.
+
+Nested source ordering supports compound bodies and pipe/exclamation-delimited
+AsciiDoc cells. CSV, TSV, DSV, and custom table separators retain buffered
+preprocessing. Unlike Asciidoctor 2.0.26, callbacks in supported nested bodies can
+affect later directives in the same body. Cell attributes follow the normal
+inheritance policy and stay local. Table-cell duplication repeats handlers over
+the selected source and gives each deferred request a distinct identity.
+A table layout that discards a cell after its callback ran returns a located
+extension error, since those effects cannot be rolled back.
+
+Use `query()` to inspect typed block, content, attribute, and caption views.
+Traversal visits parents before children, including list attachments, compound
+blocks, and AsciiDoc cell documents. `containing_section()` returns the nearest
+section in the same document scope; a cell starts a new scope.
+`BlockView::title_source()` exposes raw title input after document preprocessing,
+inline substitution order, original location, and attributes captured before
+title interpretation. It preserves titles that expand to empty content and the
+quote-dependent policy of attribute titles. `caption()` reads the host's resolved
+prefix and ordinal. Ordinary parser entry points retain no extension title snapshots.
+Queries and borrowed title views end before an edit or ID assignment; query again
+afterward to observe the repaired tree. Copied handle selections remain snapshots.
+Document-local `TargetId` handles survive insertions and ordinary-block replacement;
+removed handles cannot bind to another block. `DocumentEditor::replace_block()`
+retains the target's handle, location, title, ID, roles, options, and reftext unless
+overridden. Descendant handles and pending requests are removed. Sections have a
+separate `remove_section()` operation. Tree processors run once in registration
+order and observe earlier edits; copied selections and generated summaries remain
+snapshots and are not rerun.
+
+`MacroInvocation::source` retains the accepted call from its name through the
+closing bracket, before target expansion and argument interpretation. Table-cell
+escapes follow the ordinary cell rules. It preserves arguments, quoting, spacing,
+and empty slots; outer block metadata and trailing content are excluded. Callbacks and deferred processors can return
+this source as literal text without reconstructing the call from resolved values.
+
+`BlockBuilder` builds paragraphs, unordered lists, images, listings, and literal
+blocks. Body strings remain literal and converters apply ordinary output escaping.
+`with_attributes()` interprets one attribute-list line, without square brackets,
+using the parser's rules and the target's source-position document attributes.
+`with_default_attributes()` supplies weak defaults; inherited metadata then explicit
+lists take precedence. Positional/named attributes, quote-dependent substitutions,
+empty values, titles, roles, options, and content-bearing attributes use ordinary
+normalization. `without_attribute()` removes selected inherited/default metadata;
+`with_id()` supplies the final explicit ID. Image replacements retain existing alt
+content unless explicitly overridden. No constructor runs block grammar or callbacks.
+`replace_source()` explicitly interprets a paragraph or listing/literal body with
+its captured attributes and `subs=` settings. Raw source, parsed inline content,
+and rendered output are separate views; extensions need no arena allocation or
+whole-document reparse.
+
+Use `DocumentEditor::capture()` to freeze a target's title, including its raw
+source, substitution order, formatting, and source-position attributes. A
+`CapturedTarget` belongs to one working document and remains a snapshot across
+later edits. Its `display()` method accepts `DisplayIntent::Caption`, `Title`, or
+`CaptionAndTitle` and returns an `InlineSpec` with an opaque `DisplayRequest`.
+The host validates the captured document identity when applying an edit.
+
+Compose generated content with `InlineSpec::Text`, `LineBreak`, `Display`, and
+`Sequence`, then pass it to `BlockBuilder::paragraph_inlines()` or
+`unordered_list()`. Strings convert to literal text. Arrays and vectors of
+`InlineSpec`, and `FromIterator` over specifications, compose sequences. Nested
+and empty sequences add no spacing or breaks. A sequence supplied as one list
+item remains one item, including when empty. `InlineSpec::LineBreak` inserts an explicit hard line break. Construction
+never interprets text as markup or exposes document storage.
+
+`CaptionAndTitle` places the captured title outside the caption link. Explicit
+display labels take precedence over `reftext`, including an explicitly empty
+caption.
+Choose `Title` when a target has no caption; an explicit caption request without
+a prefix uses `[id]` rather than the target's generic reference label.
+
+`DocumentEditor::warn()` records a recoverable warning at a live target's source
+location. Repeated messages at the same location are coalesced; diagnostics
+survive later edits and target removal. Foreign or removed targets are rejected.
+
+`finish()` binds requests to surviving handles and their final caption data,
+following renamed output IDs without repeating selection or callbacks. A removed
+handle adds a located unresolved-reference warning and retains a missing target,
+even if another block reuses its old ID. Captions keep their final period and
+omit trailing whitespace in generated links. Captured title inline nodes retain
+their normal formatting and output-stage substitutions; caption resolution does
+not render titles or retain backend strings.
+
+Converter core's `display::prepare()` creates a fresh conversion context whose
+`document()` contains ordinary cross-references with explicit inline labels.
+The standard converters call it automatically. Custom converters should keep the
+returned context alive for traversal. Repeated conversions leave the shared
+`ParseResult` unchanged. Documents without display requests use the borrowed path.
+Native JSON identifies symbolic labels with `generated_display`; checked ASG
+export rejects them in both profiles until prepared through a conversion context.
+
+Direct comparisons with Asciidoctor 2.0.26 and `asciidoctor-lists` confirm explicit
+labels overriding `reftext` and caption punctuation. acdc intentionally freezes
+title attributes at selection and defers captions: the reference extension can
+reevaluate raw titles with later attributes, escape reused rendered titles, and
+retain captions captured before a later edit. These timing behaviors are not
+compatibility claims. User-defined late inline processors remain a later stage.
+
+Successful edits repair references, TOC, scoped footnotes, and unresolved/duplicate
+ID warnings before returning. Other parse and construction warnings retain their
+order; repair refreshes only reference-related warnings. Validation or repair
+errors leave the visible tree, handles, assigned numbers, and diagnostics unchanged. Explicit duplicate IDs are
+rejected; duplicate IDs inside interpreted inline content produce warnings.
+Surviving section/caption numbers and custom, formatted, or disabled captions stay
+unchanged. New numbered captions advance beyond the highest original or generated
+ordinal, including removed figures, using the target's source-position caption label.
+Numeric `<kind>-number` seeds at that position provide a lower bound; a later reset
+cannot reuse an assigned ordinal. Counter expressions in literal builder bodies
+remain literal. Use `with_caption_kind(CaptionKind::Figure)` for textual diagrams. A title that
+expands to empty content still receives a number. Direct HTML comparisons with
+Asciidoctor 2.0.26 confirm surviving numbers after section removal. Its tree-processor
+image helper can reuse lower numbers after body counter state is restored; acdc's
+monotonic allocation is an intentional policy that avoids those collisions.
+
+ID assignment preserves authored IDs, avoids registered targets and unresolved
+reference names, and reuses assigned IDs. Identical conversions produce the same
+IDs regardless of request order; IDs need not remain stable across document edits.
+
+The working `ExtensionParseResult` retains processors, handles, and pending
+requests. `normalize()` repeats catalog repair idempotently without callbacks or
+renumbering. `finish()` consumes the working session and returns the ordinary
+`ParseResult` used for conversion or serialization; unresolved requests return a
+located error. Checked ASG export also rejects pending blocks in either profile.
+Earlier successful edits and external callback effects remain if a later processor
+fails; a processor sequence is not a transaction. See the `extensions` module
+documentation for registration and processor examples. An empty registry uses the
+ordinary parser path.
+
+For backend-aware parsing through conversion, use converter core's
+`pipeline::Pipeline` with an already configured backend. `ExtensionCatalog`
+separates named availability from explicit activation and rejects unavailable
+selections before parsing. Selected `Extensions` can contain parser and native
+renderer registrations; `parser_registry()` exposes parser registrations when a
+working session is needed. Renderer-only selections retain ordinary parsing.
+Pipeline parse methods return finalized `ParseResult`
+values with structured warnings; conversion prepares fresh display content and
+leaves parsed storage unchanged. See the
+[converter guide](../converters/README.adoc) and its runnable library example.
 
 ## Parser fixtures
 

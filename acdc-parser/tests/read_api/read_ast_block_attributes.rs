@@ -1,9 +1,9 @@
 use acdc_parser::{
-    Caption, CompatibilityMode, ContentAttribute, Location, Options, Paragraph, SafeMode,
-    Substitution, SubstitutionOp, SubstitutionSpec,
+    CompatibilityMode, FormatKind, Options, SafeMode, Substitution, SubstitutionOp,
+    SubstitutionSpec,
     ast::{
-        AttributeValueRef, AttributesRef, BlockKind, BlockRef, HeaderRef, InlineKind,
-        SubstitutionEntryRef, SubstitutionSpecKind, SubstitutionSpecRef,
+        AttributeValueRef, AttributesRef, BlockKind, InlineKind, SubstitutionEntryRef,
+        SubstitutionSpecKind, SubstitutionSpecRef,
     },
     parse, parse_file,
 };
@@ -13,26 +13,16 @@ type Error = Box<dyn std::error::Error>;
 #[test]
 fn header_metadata_and_document_assignments_stay_distinct() -> Result<(), Error> {
     let parsed = parse(
-        "= Document\n:reftext: document value\n\nBody.",
+        "[reftext=\"\"]\n= Document\n:reftext: document value\n\nBody.",
         &Options::default(),
     )?;
-    let mut header = acdc_parser::Header::new(acdc_parser::Title::default(), Location::default());
-    let mut metadata = header.take_metadata();
-    metadata.reftext = Some(ContentAttribute::default());
-    metadata.attribution = Some(ContentAttribute::default());
-    metadata.citetitle = Some(ContentAttribute::default());
-    metadata.caption = Some(Caption::CustomContent(ContentAttribute::default()));
-    metadata.substitutions = Some(SubstitutionSpec::Modifiers(Vec::new()));
-    header.set_metadata(metadata)?;
-    let attributes = HeaderRef::from(&header).attributes();
+    let header = parsed.document().header().ok_or("header")?;
+    let attributes = header.attributes();
     inventory(attributes);
-    for name in ["reftext", "attribution", "citetitle", "caption"] {
-        let Some(AttributeValueRef::Content(content)) = attributes.get(name) else {
-            return Err("header content".into());
-        };
-        assert!(content.is_empty());
-    }
-    assert!(attributes.contains("subs"));
+    let Some(AttributeValueRef::Content(reftext)) = attributes.get("reftext") else {
+        return Err("header reftext".into());
+    };
+    assert!(reftext.is_empty());
     assert_eq!(
         parsed
             .document()
@@ -66,7 +56,7 @@ fn quote_content_reads_preserve_formatting_and_present_empty_values(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut blocks = parsed.document().blocks();
-    let BlockKind::Quote(quote) = blocks.next().ok_or("quote")?.kind() else {
+    let BlockKind::DelimitedQuote(quote) = blocks.next().ok_or("quote")?.kind() else {
         return Err("quote".into());
     };
     assert_eq!(
@@ -82,16 +72,16 @@ fn quote_content_reads_preserve_formatting_and_present_empty_values(
     };
     assert!(matches!(
         author.inlines().next().ok_or("author text")?.kind(),
-        InlineKind::Bold(_)
+        InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
     ));
     let Some(AttributeValueRef::Content(citation)) = quote.attributes().get("citetitle") else {
         return Err("citation".into());
     };
     assert!(matches!(
         citation.inlines().next().ok_or("citation text")?.kind(),
-        InlineKind::Italic(_)
+        InlineKind::Formatted(span) if span.kind() == FormatKind::Italic
     ));
-    let BlockKind::Verse(verse) = blocks.next().ok_or("verse")?.kind() else {
+    let BlockKind::DelimitedVerse(verse) = blocks.next().ok_or("verse")?.kind() else {
         return Err("verse".into());
     };
     for name in ["attribution", "citetitle"] {
@@ -227,12 +217,14 @@ fn content_locations_survive_includes_and_nested_cells(
         return Err("author".into());
     };
     let author = author.inlines().next().ok_or("author span")?;
-    assert!(matches!(author.kind(), InlineKind::Bold(_)));
+    assert!(
+        matches!(author.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)
+    );
     assert_eq!(
         parsed.resolve_location(author.location()).file,
         Some(include)
     );
-    let BlockKind::Table(table) = blocks.next().ok_or("table")?.kind() else {
+    let BlockKind::DelimitedTable(table) = blocks.next().ok_or("table")?.kind() else {
         return Err("table".into());
     };
     let cell = table
@@ -252,7 +244,7 @@ fn content_locations_survive_includes_and_nested_cells(
         return Err("reference text".into());
     };
     let label = label.inlines().next().ok_or("reference span")?;
-    assert!(matches!(label.kind(), InlineKind::Bold(_)));
+    assert!(matches!(label.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold));
     assert_eq!(parsed.resolve_location(label.location()).file, Some(main));
     Ok(())
 }
@@ -292,27 +284,12 @@ fn blocks_without_element_attributes_stay_distinct_from_empty_attributes() -> Re
 }
 
 #[test]
-fn block_attributes_borrow_the_current_owner_beyond_temporary_handles() -> Result<(), Error> {
-    let mut owner = Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = owner.take_metadata();
-    metadata.attributes.set("indent".into(), "2".into());
-    owner.set_metadata(metadata)?;
-    let block = acdc_parser::Block::Paragraph(owner);
-    let attributes = { BlockRef::from(&block).attributes().ok_or("attributes")? };
-    assert_eq!(attributes.get("indent"), Some(AttributeValueRef::Text("2")));
-    let acdc_parser::Block::Paragraph(mut owner) = block else {
-        return Err("paragraph".into());
+fn block_attributes_borrow_the_document_beyond_temporary_handles() -> Result<(), Error> {
+    let parsed = parse("[indent=2]\nText.\n", &Options::default())?;
+    let attributes = {
+        let block = parsed.document().blocks().next().ok_or("paragraph")?;
+        block.attributes().ok_or("attributes")?
     };
-    let mut metadata = owner.take_metadata();
-    metadata.attributes.set("indent".into(), "4".into());
-    owner.set_metadata(metadata)?;
-    let block = acdc_parser::Block::Paragraph(owner);
-    assert_eq!(
-        BlockRef::from(&block)
-            .attributes()
-            .ok_or("attributes")?
-            .get("indent"),
-        Some(AttributeValueRef::Text("4"))
-    );
+    assert_eq!(attributes.get("indent"), Some(AttributeValueRef::Text("2")));
     Ok(())
 }

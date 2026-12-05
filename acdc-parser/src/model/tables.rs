@@ -1,12 +1,12 @@
 //! Table types for `AsciiDoc` documents.
 
 use serde::{Serialize, Serializer};
+use std::borrow::Cow;
 
 use crate::ast::AttributeValueRef;
 
 use super::{
-    AttributeName, Block, BlockMetadata, DocumentAttributeAssignment, FootnoteDefinition,
-    location::Location,
+    Block, BlockMetadata, DocumentAttributeAssignment, FootnoteDefinition, location::Location,
 };
 
 /// The outer border applied to a table.
@@ -68,7 +68,7 @@ pub struct TablePresentation {
 impl TablePresentation {
     /// Resolve local table decoration and the document defaults in effect.
     #[must_use]
-    pub fn from_attributes<'value>(
+    pub(crate) fn from_attributes<'value>(
         metadata: &'value BlockMetadata<'_>,
         lookup: impl FnMut(&str) -> Option<&'value crate::DocumentAttributeValue<'value>>,
     ) -> Self {
@@ -242,7 +242,7 @@ pub enum ColumnStyle {
 /// Column format specification for table formatting
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct ColumnFormat {
+pub(crate) struct ColumnFormat {
     #[serde(default, skip_serializing_if = "is_default_halign")]
     pub(crate) halign: HorizontalAlignment,
     #[serde(default, skip_serializing_if = "is_default_valign")]
@@ -253,37 +253,24 @@ pub struct ColumnFormat {
     pub(crate) style: ColumnStyle,
 }
 
+#[cfg(all(test, feature = "asg"))]
 impl ColumnFormat {
     /// Create a new column format with default values.
     #[must_use]
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
-    }
-
-    /// Set the horizontal alignment.
-    #[must_use]
-    pub fn with_halign(mut self, halign: HorizontalAlignment) -> Self {
-        self.halign = halign;
-        self
-    }
-
-    /// Set the vertical alignment.
-    #[must_use]
-    pub fn with_valign(mut self, valign: VerticalAlignment) -> Self {
-        self.valign = valign;
-        self
     }
 
     /// Set the column width.
     #[must_use]
-    pub fn with_width(mut self, width: ColumnWidth) -> Self {
+    pub(crate) fn with_width(mut self, width: ColumnWidth) -> Self {
         self.width = width;
         self
     }
 
     /// Set the column style.
     #[must_use]
-    pub fn with_style(mut self, style: ColumnStyle) -> Self {
+    pub(crate) fn with_style(mut self, style: ColumnStyle) -> Self {
         self.style = style;
         self
     }
@@ -313,18 +300,9 @@ fn are_all_columns_default(specs: &[ColumnFormat]) -> bool {
     specs.iter().all(|s| *s == ColumnFormat::default())
 }
 
-/// A `Table` represents a table in a document.
-///
-/// Use [`Self::take_rows`] and [`Self::set_rows`] for owned row edits.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, Table};
-/// let mut table = Table::new(Vec::new(), Location::default());
-/// table.rows.clear();
-/// ```
+/// Rows, header, footer and column formats stored in a [`super::Table`].
 #[derive(Clone, Debug, PartialEq, Serialize)]
-#[non_exhaustive]
-pub struct Table<'a> {
+pub(crate) struct TableContent<'a> {
     pub(crate) header: Option<TableRow<'a>>,
     pub(crate) footer: Option<TableRow<'a>>,
     pub(crate) rows: Vec<TableRow<'a>>,
@@ -343,10 +321,10 @@ struct ResolvedTablePresentation {
     value: TablePresentation,
 }
 
-impl<'a> Table<'a> {
-    /// Create a new table with the given rows and location.
+impl<'a> TableContent<'a> {
+    /// Create table content with the given rows and delimited span.
     #[must_use]
-    pub fn new(rows: Vec<TableRow<'a>>, location: Location) -> Self {
+    pub(crate) fn new(rows: Vec<TableRow<'a>>, location: Location) -> Self {
         Self {
             header: None,
             footer: None,
@@ -355,27 +333,6 @@ impl<'a> Table<'a> {
             presentation: None,
             location,
         }
-    }
-
-    /// Set the header row.
-    #[must_use]
-    pub fn with_header(mut self, header: Option<TableRow<'a>>) -> Self {
-        self.header = header;
-        self
-    }
-
-    /// Set the footer row.
-    #[must_use]
-    pub fn with_footer(mut self, footer: Option<TableRow<'a>>) -> Self {
-        self.footer = footer;
-        self
-    }
-
-    /// Set the column format specifications.
-    #[must_use]
-    pub fn with_columns(mut self, columns: Vec<ColumnFormat>) -> Self {
-        self.columns = columns;
-        self
     }
 
     #[must_use]
@@ -391,6 +348,7 @@ impl<'a> Table<'a> {
         self
     }
 
+    #[cfg(test)]
     pub(super) fn refresh_presentation(&mut self, metadata: &BlockMetadata<'_>) {
         if let Some(presentation) = &mut self.presentation {
             presentation.value = presentation.defaults.with_local_attributes(metadata);
@@ -399,7 +357,7 @@ impl<'a> Table<'a> {
 
     /// Table decoration that overrides converter defaults, if present.
     #[must_use]
-    pub const fn presentation(&self) -> Option<TablePresentation> {
+    pub(crate) const fn presentation(&self) -> Option<TablePresentation> {
         match &self.presentation {
             Some(presentation) => Some(presentation.value),
             None => None,
@@ -417,23 +375,30 @@ impl<'a> Table<'a> {
 /// ```
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct TableRow<'a> {
+pub(crate) struct TableRow<'a> {
     /// The cells in this row (one per table column).
     pub(crate) columns: Vec<TableCell<'a>>,
 }
 
+#[cfg(test)]
 impl<'a> TableRow<'a> {
     /// Create a new table row with the given cells.
     #[must_use]
-    pub fn new(cells: Vec<TableCell<'a>>) -> Self {
+    pub(crate) fn new(cells: Vec<TableCell<'a>>) -> Self {
         Self { columns: cells }
+    }
+
+    /// Edit cells in place. Span placeholders and neighboring positions are not
+    /// recalculated.
+    pub(crate) fn cells_mut(&mut self) -> &mut Vec<TableCell<'a>> {
+        &mut self.columns
     }
 }
 
 /// A cell within a table row.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct TableCell<'a> {
+pub(crate) struct TableCell<'a> {
     // Native occurrences own bodies; this marker preserves the catalog boundary.
     #[serde(
         rename = "footnote_scope",
@@ -442,7 +407,7 @@ pub struct TableCell<'a> {
     )]
     pub(crate) footnotes: Option<Vec<FootnoteDefinition<'a>>>,
     #[serde(skip)]
-    pub(crate) initial_attributes: Vec<(AttributeName<'a>, DocumentAttributeAssignment<'a>)>,
+    pub(crate) initial_attributes: Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>,
     pub(crate) content: Vec<Block<'a>>,
     /// Number of columns this cell spans (default 1).
     /// Specified in `AsciiDoc` with `n+|` syntax (e.g., `2+|` for colspan=2).
@@ -486,7 +451,7 @@ impl<'a> TableCell<'a> {
     /// Attribute assignments applied before this `AsciiDoc` cell's content.
     ///
     /// These initialize the nested scope; they do not change the parent document.
-    pub fn initial_attributes(
+    pub(crate) fn initial_attributes(
         &self,
     ) -> impl Iterator<Item = (&str, &DocumentAttributeAssignment<'a>)> {
         self.initial_attributes
@@ -517,142 +482,36 @@ impl<'a> TableCell<'a> {
     }
 }
 
-impl<'a> Table<'a> {
-    /// Replace the header, preserving a present empty row.
-    pub fn set_header(&mut self, header: Option<TableRow<'a>>) {
-        self.header = header;
-    }
-
-    /// Remove the header without moving a body row into its place.
-    #[must_use]
-    pub fn take_header(&mut self) -> Option<TableRow<'a>> {
-        self.header.take()
-    }
-
-    /// Replace the footer, preserving a present empty row.
-    pub fn set_footer(&mut self, footer: Option<TableRow<'a>>) {
-        self.footer = footer;
-    }
-
-    /// Remove the footer without moving a body row into its place.
-    #[must_use]
-    pub fn take_footer(&mut self) -> Option<TableRow<'a>> {
-        self.footer.take()
-    }
-
-    /// Replace prepared body rows without changing header, footer or presentation.
-    pub fn set_rows(&mut self, rows: impl IntoIterator<Item = TableRow<'a>>) {
-        self.rows = rows.into_iter().collect();
-    }
-
-    /// Append a body row without recalculating cell positions or spans.
-    pub fn push_row(&mut self, row: TableRow<'a>) {
-        self.rows.push(row);
-    }
-
-    /// Remove body rows, retaining their content and original source lifetimes.
-    pub fn take_rows(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = TableRow<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.rows).into_iter()
-    }
-
-    /// Replace column formats without reinterpreting existing cell content.
-    pub fn set_columns(&mut self, columns: impl IntoIterator<Item = ColumnFormat>) {
-        self.columns = columns.into_iter().collect();
-    }
-
-    /// Remove column formats without changing cell overrides or resolved content.
-    pub fn take_columns(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = ColumnFormat> + ExactSizeIterator + use<> {
-        std::mem::take(&mut self.columns).into_iter()
-    }
-
-    /// Replace the table body's span without relocating its cells or enclosing block.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
-    }
-}
-
-impl<'a> TableRow<'a> {
-    /// Replace prepared cells in row order without filling span placeholders.
-    pub fn set_cells(&mut self, cells: impl IntoIterator<Item = TableCell<'a>>) {
-        self.columns = cells.into_iter().collect();
-    }
-
-    /// Append a cell without recalculating neighboring cell positions.
-    pub fn push_cell(&mut self, cell: TableCell<'a>) {
-        self.columns.push(cell);
-    }
-
-    /// Remove cells, retaining their original source lifetimes and scope snapshots.
-    pub fn take_cells(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = TableCell<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.columns).into_iter()
-    }
-}
-
+#[cfg(test)]
 impl<'a> TableCell<'a> {
     /// Replace this cell's prepared footnote catalog without registering occurrences.
     /// `Some`, including an empty catalog, makes the cell an independent owner.
     /// `None` uses the containing owner. Style changes do not change this boundary.
-    pub fn set_footnotes(&mut self, definitions: Option<Vec<FootnoteDefinition<'a>>>) {
+    pub(crate) fn set_footnotes(&mut self, definitions: Option<Vec<FootnoteDefinition<'a>>>) {
         self.footnotes = definitions;
     }
 
-    /// Remove the cell's footnote ownership and return its retained definitions.
-    #[must_use]
-    pub fn take_footnotes(&mut self) -> Option<Vec<FootnoteDefinition<'a>>> {
-        self.footnotes.take()
-    }
-
     /// Construct an unspanned cell from prepared blocks, without a nested scope snapshot.
+    #[cfg(feature = "asg")]
     #[must_use]
-    pub fn new(content: Vec<Block<'a>>) -> Self {
+    pub(crate) fn new(content: Vec<Block<'a>>) -> Self {
         Self::with_format(content, 1, 1, None, None, None)
     }
 
-    /// Replace prepared blocks without replaying the cell's initial assignments.
-    pub fn set_blocks(&mut self, content: impl IntoIterator<Item = Block<'a>>) {
-        self.content = content.into_iter().collect();
-    }
-
-    /// Append a prepared block without replaying assignments or registering content.
-    pub fn push_block(&mut self, block: Block<'a>) {
-        self.content.push(block);
-    }
-
-    /// Remove blocks, retaining their original source lifetimes and the cell's scope snapshot.
-    pub fn take_blocks(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = Block<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.content).into_iter()
+    /// Edit child blocks in place. The cell's initial assignments are not replayed.
+    pub(crate) fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
+        &mut self.content
     }
 
     /// Replace the retained column span without rebuilding the table grid.
-    pub fn set_colspan(&mut self, colspan: usize) {
+    #[cfg(feature = "asg")]
+    pub(crate) fn set_colspan(&mut self, colspan: usize) {
         self.colspan = colspan;
     }
 
     /// Replace the retained row span without rebuilding the table grid.
-    pub fn set_rowspan(&mut self, rowspan: usize) {
+    #[cfg(feature = "asg")]
+    pub(crate) fn set_rowspan(&mut self, rowspan: usize) {
         self.rowspan = rowspan;
-    }
-
-    /// Replace the cell's horizontal alignment override.
-    pub fn set_halign(&mut self, halign: Option<HorizontalAlignment>) {
-        self.halign = halign;
-    }
-
-    /// Replace the cell's vertical alignment override.
-    pub fn set_valign(&mut self, valign: Option<VerticalAlignment>) {
-        self.valign = valign;
-    }
-
-    /// Replace the retained style without reinterpreting already prepared content.
-    pub fn set_style(&mut self, style: Option<ColumnStyle>) {
-        self.style = style;
     }
 }

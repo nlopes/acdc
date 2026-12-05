@@ -1,6 +1,6 @@
 use acdc_parser::{
-    Block, Document, Location, Options, Section, Title,
-    ast::{BlockKind, BlockRef, DocumentRef, SectionRef, TocEntryRef},
+    Options,
+    ast::{BlockKind, BlockRef, SectionRef, TocEntryRef},
     parse,
 };
 
@@ -165,57 +165,5 @@ fn special_sections_follow_the_numbering_mode() -> Result<(), Error> {
     assert_eq!(number(normal), Some("1"));
     assert_eq!(number(numbered_preface), Some("2"));
     assert_eq!(number(numbered_child), Some("2.1"));
-    Ok(())
-}
-
-#[test]
-fn caller_created_sections_are_explicit_and_renumberable() -> Result<(), Error> {
-    let mut document = Document::default();
-    document.set_blocks(vec![
-        Block::Section(Section::new(
-            Title::default(),
-            1,
-            Vec::new(),
-            Location::default(),
-        )),
-        Block::Section(
-            Section::new(Title::default(), 1, Vec::new(), Location::default()).with_numbering(true),
-        ),
-    ]);
-
-    document.renumber_sections();
-    let first = section(
-        DocumentRef::from(&document)
-            .blocks()
-            .next()
-            .ok_or("expected first section")?,
-    )?;
-    let second = section(
-        DocumentRef::from(&document)
-            .blocks()
-            .nth(1)
-            .ok_or("expected second section")?,
-    )?;
-    assert_eq!(number(first), None);
-    assert_eq!(number(second), Some("1"));
-
-    let mut blocks: Vec<_> = document.take_blocks().collect();
-    blocks.swap(0, 1);
-    document.set_blocks(blocks);
-    document.renumber_sections();
-    let numbered = section(
-        DocumentRef::from(&document)
-            .blocks()
-            .next()
-            .ok_or("expected numbered section")?,
-    )?;
-    let unnumbered = section(
-        DocumentRef::from(&document)
-            .blocks()
-            .nth(1)
-            .ok_or("expected unnumbered section")?,
-    )?;
-    assert_eq!(number(numbered), Some("1"));
-    assert_eq!(number(unnumbered), None);
     Ok(())
 }

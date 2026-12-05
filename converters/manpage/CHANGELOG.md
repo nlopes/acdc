@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Extensions can add text postprocessors for the finished manpage.
+- Extension-generated caption and title links keep their formatting and follow
+  final captions and renamed targets.
+
 ### Fixed
 
 - References by title to discrete headings, such as `<<Heading Title>>`, now

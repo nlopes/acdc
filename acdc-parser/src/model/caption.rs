@@ -9,19 +9,17 @@ use std::{borrow::Cow, num::NonZeroU32};
 
 use crate::ast::{BlockKind, BlockRef, CaptionRef};
 
-use super::{AttributeValue, Block, BlockMetadata, DelimitedBlockType, DocumentAttributes, Table};
+use super::{AttributeValue, Block, BlockMetadata, DocumentAttributes, TableContent};
 
 /// The caption a titled block takes.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub enum Caption<'a> {
+pub(crate) enum Caption<'a> {
     /// A type-specific caption and its document-wide ordinal.
     ///
     /// `kind` names the counter the ordinal came from. `number` is `Some` only for a block that
     /// had a title when ordinals were assigned; such a block consumed one ordinal from that
-    /// counter. It is `None` for a block that had no title, which consumed nothing — a consumer
-    /// that adds a title later either supplies its own ordinal or calls
-    /// [`Document::renumber_captions`](super::Document::renumber_captions).
+    /// counter. It is `None` for a block that had no title, which consumed nothing.
     Numbered {
         /// The counter this caption draws its ordinal from.
         kind: CaptionKind,
@@ -34,7 +32,7 @@ pub enum Caption<'a> {
     /// An explicit prefix, which takes no ordinal.
     Custom(Cow<'a, str>),
     /// An explicitly authored caption prefix with parsed inline content.
-    CustomContent(super::ContentAttribute<'a>),
+    CustomContent(super::Content<'a>),
     /// Caption-capable, but no prefix applies.
     Unnumbered,
 }
@@ -54,6 +52,19 @@ pub enum CaptionKind {
 }
 
 impl CaptionKind {
+    pub(crate) fn source_counter(self, attributes: &DocumentAttributes<'_>) -> u32 {
+        let name = match self {
+            Self::Example => "example-number",
+            Self::Figure => "figure-number",
+            Self::Listing => "listing-number",
+            Self::Table => "table-number",
+        };
+        attributes
+            .text(name)
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0)
+    }
+
     const fn attribute_name(self) -> &'static str {
         match self {
             Self::Example => "example-caption",
@@ -73,11 +84,13 @@ impl CaptionKind {
         match block.kind() {
             BlockKind::Paragraph(paragraph) => Self::for_style(paragraph.style()),
             BlockKind::Image(_) => Some(Self::Figure),
-            BlockKind::Example(_) => Some(Self::Example),
-            BlockKind::Table(_) => Some(Self::Table),
-            BlockKind::Listing(listing) => Self::for_verbatim(listing.style(), Some(Self::Listing)),
-            BlockKind::Literal(literal) => Self::for_verbatim(literal.style(), None),
-            BlockKind::Open(open) => Self::for_style(open.style()),
+            BlockKind::DelimitedExample(_) => Some(Self::Example),
+            BlockKind::DelimitedTable(_) => Some(Self::Table),
+            BlockKind::DelimitedListing(listing) => {
+                Self::for_verbatim(listing.style(), Some(Self::Listing))
+            }
+            BlockKind::DelimitedLiteral(literal) => Self::for_verbatim(literal.style(), None),
+            BlockKind::DelimitedOpen(open) => Self::for_style(open.style()),
             BlockKind::Section(_)
             | BlockKind::Admonition(_)
             | BlockKind::DiscreteHeading(_)
@@ -93,19 +106,20 @@ impl CaptionKind {
             | BlockKind::Comment(_)
             | BlockKind::DocumentAttribute(_)
             | BlockKind::DelimitedComment(_)
-            | BlockKind::Sidebar(_)
-            | BlockKind::Passthrough(_)
-            | BlockKind::Quote(_)
-            | BlockKind::Verse(_)
-            | BlockKind::Stem(_) => None,
+            | BlockKind::DelimitedSidebar(_)
+            | BlockKind::DelimitedPassthrough(_)
+            | BlockKind::DelimitedQuote(_)
+            | BlockKind::DelimitedVerse(_)
+            | BlockKind::Extension(_)
+            | BlockKind::DelimitedStem(_) => None,
         }
     }
 
     /// The caption category a `[style]` names on a paragraph, or on a delimiter that carries
     /// no context of its own.
     ///
-    /// Parsed blocks already carry their caption in [`BlockMetadata::caption`]; this is for a
-    /// consumer classifying a block it built itself.
+    /// Parsed blocks already carry their resolved caption; this is for a consumer
+    /// classifying a block the parser left unnumbered, such as one an extension built.
     #[must_use]
     pub fn for_style(style: Option<&str>) -> Option<Self> {
         match style {
@@ -115,37 +129,9 @@ impl CaptionKind {
         }
     }
 
-    /// The caption category of a delimited block, from its delimiter and style.
-    ///
-    /// Parsed blocks already carry their caption in [`BlockMetadata::caption`]; this is for a
-    /// consumer classifying a block it built itself.
-    #[must_use]
-    pub fn for_delimited(inner: &DelimitedBlockType<'_>, style: Option<&str>) -> Option<Self> {
-        match inner {
-            // These delimiters carry their own caption context, whatever the style says.
-            DelimitedBlockType::DelimitedExample(_) => Some(Self::Example),
-            DelimitedBlockType::DelimitedTable(_) => Some(Self::Table),
-            // A verbatim block is a listing unless the style says otherwise: `[literal]` on
-            // `----` takes no caption, and `[listing]`/`[source]` on `....` takes a listing one.
-            DelimitedBlockType::DelimitedListing(_) => {
-                Self::for_verbatim(style, Some(Self::Listing))
-            }
-            DelimitedBlockType::DelimitedLiteral(_) => Self::for_verbatim(style, None),
-            // An open block has no caption context, so the style supplies one.
-            DelimitedBlockType::DelimitedOpen(_) => Self::for_style(style),
-            // Sidebar, quote, verse, passthrough, comment and stem take no caption.
-            DelimitedBlockType::DelimitedSidebar(_)
-            | DelimitedBlockType::DelimitedQuote(_)
-            | DelimitedBlockType::DelimitedVerse(_)
-            | DelimitedBlockType::DelimitedPass(_)
-            | DelimitedBlockType::DelimitedComment(_)
-            | DelimitedBlockType::DelimitedStem(_) => None,
-        }
-    }
-
     /// The context of a verbatim block, where only `literal`, `listing` and `source` override
     /// the delimiter's own `default`.
-    fn for_verbatim(style: Option<&str>, default: Option<Self>) -> Option<Self> {
+    pub(crate) fn for_verbatim(style: Option<&str>, default: Option<Self>) -> Option<Self> {
         match style {
             Some("listing" | "source") => Some(Self::Listing),
             Some("literal") => None,
@@ -175,7 +161,7 @@ fn caption_source<'value, 'a>(
     attributes: &'value DocumentAttributes<'a>,
     kind: CaptionKind,
 ) -> CaptionSource<'value, 'a> {
-    if kind == CaptionKind::Example && metadata.options.contains(&"collapsible") {
+    if kind == CaptionKind::Example && metadata.options.contains("collapsible") {
         return CaptionSource::Custom(None);
     }
 
@@ -205,6 +191,7 @@ fn borrowed_label<'a>(value: Option<&Cow<'a, str>>) -> Cow<'a, str> {
     value.cloned().unwrap_or(Cow::Borrowed(""))
 }
 
+#[cfg(test)]
 fn owned_label(value: Option<&Cow<'_, str>>) -> Cow<'static, str> {
     value.map_or(Cow::Borrowed(""), |value| Cow::Owned(value.to_string()))
 }
@@ -213,13 +200,13 @@ impl<'a> Caption<'a> {
     /// Resolve caption behavior from the block's own attributes and the document attributes in
     /// effect at the block's source position. Sets no ordinal.
     #[must_use]
-    pub fn resolve(
+    pub(crate) fn resolve(
         metadata: &BlockMetadata<'a>,
         attributes: &DocumentAttributes<'a>,
         kind: CaptionKind,
     ) -> Self {
         if let Some(caption @ Self::CustomContent(_)) = &metadata.caption {
-            if kind == CaptionKind::Example && metadata.options.contains(&"collapsible") {
+            if kind == CaptionKind::Example && metadata.options.contains("collapsible") {
                 return Self::Custom(Cow::Borrowed(""));
             }
             return caption.clone();
@@ -260,8 +247,9 @@ impl Caption<'static> {
     /// [`Caption::resolve`] for metadata and attributes whose lifetimes are unrelated, as a
     /// converter's are: its stored attributes are independent of the borrowed document. Owns its
     /// strings, and sets no ordinal.
+    #[cfg(test)]
     #[must_use]
-    pub fn resolve_owned(
+    pub(crate) fn resolve_owned(
         metadata: &BlockMetadata<'_>,
         attributes: &DocumentAttributes<'_>,
         kind: CaptionKind,
@@ -363,31 +351,33 @@ fn visit_captions(blocks: &[Block<'_>], visit: &mut impl FnMut(&Caption<'_>)) {
                     }
                 }
             }
-            Block::DelimitedBlock(delimited) => match &delimited.inner {
-                DelimitedBlockType::DelimitedExample(blocks)
-                | DelimitedBlockType::DelimitedOpen(blocks)
-                | DelimitedBlockType::DelimitedSidebar(blocks)
-                | DelimitedBlockType::DelimitedQuote(blocks) => visit_captions(blocks, visit),
-                DelimitedBlockType::DelimitedTable(table) => {
-                    for row in table
-                        .header
-                        .iter()
-                        .chain(table.rows.iter())
-                        .chain(table.footer.iter())
-                    {
-                        for column in &row.columns {
-                            visit_captions(&column.content, visit);
-                        }
+            Block::DelimitedExample(crate::model::Example(delimited))
+            | Block::DelimitedOpen(crate::model::Open(delimited))
+            | Block::DelimitedSidebar(crate::model::Sidebar(delimited))
+            | Block::DelimitedQuote(crate::model::Quote(delimited)) => {
+                let blocks = &delimited.body;
+                visit_captions(blocks, visit);
+            }
+            Block::DelimitedTable(crate::model::Table(delimited)) => {
+                let table = &delimited.body;
+                for row in table
+                    .header
+                    .iter()
+                    .chain(table.rows.iter())
+                    .chain(table.footer.iter())
+                {
+                    for column in &row.columns {
+                        visit_captions(&column.content, visit);
                     }
                 }
-                DelimitedBlockType::DelimitedListing(_)
-                | DelimitedBlockType::DelimitedLiteral(_)
-                | DelimitedBlockType::DelimitedVerse(_)
-                | DelimitedBlockType::DelimitedPass(_)
-                | DelimitedBlockType::DelimitedComment(_)
-                | DelimitedBlockType::DelimitedStem(_) => {}
-            },
-            Block::Paragraph(_)
+            }
+            Block::DelimitedListing(_)
+            | Block::DelimitedLiteral(_)
+            | Block::DelimitedVerse(_)
+            | Block::DelimitedPassthrough(_)
+            | Block::DelimitedComment(_)
+            | Block::DelimitedStem(_)
+            | Block::Paragraph(_)
             | Block::DiscreteHeading(_)
             | Block::PageBreak(_)
             | Block::ThematicBreak(_)
@@ -396,6 +386,7 @@ fn visit_captions(blocks: &[Block<'_>], visit: &mut impl FnMut(&Caption<'_>)) {
             | Block::Audio(_)
             | Block::Video(_)
             | Block::DocumentAttribute(_)
+            | Block::Extension(_)
             | Block::Comment(_) => {}
         }
     }
@@ -447,20 +438,24 @@ fn renumber_children(block: &mut Block<'_>, counters: &mut CaptionCounters) {
                 }
             }
         }
-        Block::DelimitedBlock(delimited) => match &mut delimited.inner {
-            DelimitedBlockType::DelimitedExample(blocks)
-            | DelimitedBlockType::DelimitedOpen(blocks)
-            | DelimitedBlockType::DelimitedSidebar(blocks)
-            | DelimitedBlockType::DelimitedQuote(blocks) => renumber_blocks(blocks, counters),
-            DelimitedBlockType::DelimitedTable(table) => renumber_table(table, counters),
-            DelimitedBlockType::DelimitedListing(_)
-            | DelimitedBlockType::DelimitedLiteral(_)
-            | DelimitedBlockType::DelimitedVerse(_)
-            | DelimitedBlockType::DelimitedPass(_)
-            | DelimitedBlockType::DelimitedComment(_)
-            | DelimitedBlockType::DelimitedStem(_) => {}
-        },
-        Block::Paragraph(_)
+        Block::DelimitedExample(crate::model::Example(delimited))
+        | Block::DelimitedOpen(crate::model::Open(delimited))
+        | Block::DelimitedSidebar(crate::model::Sidebar(delimited))
+        | Block::DelimitedQuote(crate::model::Quote(delimited)) => {
+            let blocks = &mut delimited.body;
+            renumber_blocks(blocks, counters);
+        }
+        Block::DelimitedTable(crate::model::Table(delimited)) => {
+            let table = &mut delimited.body;
+            renumber_table(table, counters);
+        }
+        Block::DelimitedListing(_)
+        | Block::DelimitedLiteral(_)
+        | Block::DelimitedVerse(_)
+        | Block::DelimitedPassthrough(_)
+        | Block::DelimitedComment(_)
+        | Block::DelimitedStem(_)
+        | Block::Paragraph(_)
         | Block::DiscreteHeading(_)
         | Block::PageBreak(_)
         | Block::ThematicBreak(_)
@@ -469,11 +464,12 @@ fn renumber_children(block: &mut Block<'_>, counters: &mut CaptionCounters) {
         | Block::Audio(_)
         | Block::Video(_)
         | Block::DocumentAttribute(_)
+        | Block::Extension(_)
         | Block::Comment(_) => {}
     }
 }
 
-fn renumber_table(table: &mut Table<'_>, counters: &mut CaptionCounters) {
+fn renumber_table(table: &mut TableContent<'_>, counters: &mut CaptionCounters) {
     for row in table
         .header
         .iter_mut()

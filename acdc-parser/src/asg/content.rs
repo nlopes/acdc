@@ -17,11 +17,14 @@ pub(super) fn apply(
         if let Some(content) = content {
             node.insert(
                 name.into(),
-                inlines(content.as_inlines(), &pointer(path, name), profile)?,
+                inlines(content.inlines(), &pointer(path, name), profile)?,
             );
         }
     }
-    if let Some(value) = &value.caption {
+    // The TCK profile omits generated captions; `metadata::check` rejects others.
+    if profile != Profile::Tck
+        && let Some(value) = &value.caption
+    {
         node.insert(
             "caption".into(),
             caption(value, &pointer(path, "caption"), profile)?,
@@ -49,7 +52,7 @@ fn caption(value: &Caption<'_>, path: &str, profile: Profile) -> Result<Value, E
             result.insert("kind".into(), "custom".into());
             result.insert(
                 "prefix".into(),
-                inlines(content.as_inlines(), &pointer(path, "prefix"), profile)?,
+                inlines(content.inlines(), &pointer(path, "prefix"), profile)?,
             );
         }
         Caption::Numbered {

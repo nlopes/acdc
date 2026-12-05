@@ -5,44 +5,74 @@ use acdc_converters_core::{
     video::{TryUrl, UrlError},
 };
 use acdc_parser::{
-    AttributeValue, Audio, BlockMetadata, ElementAttributes, Location, Source, Video,
-    ast::{AudioRef, VideoRef},
+    Options, ParseResult,
+    ast::{AttributeValueRef, BlockKind, BlockRef, VideoRef},
+    parse,
 };
 
-fn video<'a>(
-    target: &'a str,
-    values: &[(&'a str, &'a str)],
-    options: Vec<&'a str>,
-) -> Result<Video<'a>, Box<dyn std::error::Error>> {
-    let mut attributes = ElementAttributes::default();
-    for &(key, value) in values {
-        attributes.set(key.into(), value.into());
+type Error = Box<dyn std::error::Error>;
+
+/// Quote an attribute value so the parser keeps it literally.
+fn quoted(value: &str) -> String {
+    if value.contains('"') {
+        format!("'{value}'")
+    } else {
+        format!("\"{value}\"")
     }
-    Ok(
-        Video::new(Source::Name(target), Location::default()).with_metadata(
-            BlockMetadata::new()
-                .with_attributes(attributes)?
-                .with_options(options),
-        )?,
-    )
 }
 
-fn assert_urls(
-    video: &Video<'_>,
-    watch: &str,
-    embed: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
+/// Parse a video macro with named controls and options.
+fn video(target: &str, values: &[(&str, &str)], options: &[&str]) -> Result<ParseResult, Error> {
+    let mut attributes = values
+        .iter()
+        .map(|(key, value)| format!("{key}={}", quoted(value)))
+        .collect::<Vec<_>>();
+    if !options.is_empty() {
+        attributes.push(format!("opts=\"{}\"", options.join(",")));
+    }
+    let source = format!(
+        ":empty:\n\nvideo::{}[{}]\n",
+        if target.is_empty() { "{empty}" } else { target },
+        attributes.join(",")
+    );
+    let parsed = parse(&source, &Options::default())?;
+    let video = video_ref(&parsed)?;
+    for &(key, value) in values {
+        assert_eq!(
+            video.attributes().get(key),
+            Some(AttributeValueRef::Text(value)),
+            "{source}"
+        );
+    }
+    for &option in options {
+        assert!(video.options().contains(option), "{source}");
+    }
+    Ok(parsed)
+}
+
+fn video_ref(parsed: &ParseResult) -> Result<VideoRef<'_>, Error> {
+    parsed
+        .document()
+        .blocks()
+        .find_map(|block| {
+            if let BlockKind::Video(video) = block.kind() {
+                Some(video)
+            } else {
+                None
+            }
+        })
+        .ok_or_else(|| "expected a video".into())
+}
+
+fn assert_urls(parsed: &ParseResult, watch: &str, embed: &str) -> Result<(), Error> {
+    let video = video_ref(parsed)?;
     assert_eq!(video.try_url(false)?, watch);
     assert_eq!(video.try_url(true)?, embed);
-    let typed = VideoRef::from(video);
-    assert_eq!(typed.try_url(false)?, watch);
-    assert_eq!(typed.try_url(true)?, embed);
     Ok(())
 }
 
 #[test]
-fn youtube_playlists_keep_shorthand_and_named_precedence() -> Result<(), Box<dyn std::error::Error>>
-{
+fn youtube_playlists_keep_shorthand_and_named_precedence() -> Result<(), Error> {
     for (target, controls, watch, embed) in [
         (
             "one,two,three",
@@ -77,14 +107,13 @@ fn youtube_playlists_keep_shorthand_and_named_precedence() -> Result<(), Box<dyn
     ] {
         let mut controls = controls;
         controls.push(("poster", "youtube"));
-        assert_urls(&video(target, &controls, vec!["loop"])?, watch, embed)?;
+        assert_urls(&video(target, &controls, &["loop"])?, watch, embed)?;
     }
     Ok(())
 }
 
 #[test]
-fn youtube_controls_keep_literal_time_and_language_values() -> Result<(), Box<dyn std::error::Error>>
-{
+fn youtube_controls_keep_literal_time_and_language_values() -> Result<(), Error> {
     let video = video(
         "one",
         &[
@@ -94,7 +123,7 @@ fn youtube_controls_keep_literal_time_and_language_values() -> Result<(), Box<dy
             ("theme", "\"dark\""),
             ("lang", "\"en\""),
         ],
-        vec![
+        &[
             "related",
             "autoplay",
             "loop",
@@ -112,14 +141,13 @@ fn youtube_controls_keep_literal_time_and_language_values() -> Result<(), Box<dy
 }
 
 #[test]
-fn vimeo_hashes_and_times_keep_watch_and_embed_policies() -> Result<(), Box<dyn std::error::Error>>
-{
+fn vimeo_hashes_and_times_keep_watch_and_embed_policies() -> Result<(), Error> {
     for (target, hash) in [("123/secret", "ignored"), ("123", "secret")] {
         assert_urls(
             &video(
                 target,
                 &[("poster", "vimeo"), ("hash", hash), ("start", "\"5\"")],
-                vec!["autoplay", "loop", "muted"],
+                &["autoplay", "loop", "muted"],
             )?,
             "https://vimeo.com/123/secret#t=\"5\"",
             "https://player.vimeo.com/video/123?h=secret&autoplay=1&loop=1&muted=1#at=\"5\"",
@@ -129,7 +157,7 @@ fn vimeo_hashes_and_times_keep_watch_and_embed_policies() -> Result<(), Box<dyn 
         &video(
             "123",
             &[("poster", "vimeo"), ("hash", ""), ("start", "")],
-            vec![],
+            &[],
         )?,
         "https://vimeo.com/123/#t=",
         "https://player.vimeo.com/video/123?h=#at=",
@@ -137,22 +165,23 @@ fn vimeo_hashes_and_times_keep_watch_and_embed_policies() -> Result<(), Box<dyn 
 }
 
 #[test]
-fn playback_results_outlive_temporary_targets_and_edited_controls()
--> Result<(), Box<dyn std::error::Error>> {
+fn playback_results_outlive_temporary_targets_and_changed_controls() -> Result<(), Error> {
     let (before, after) = {
         let target = String::from("one,two,three");
         let start = String::from("5");
-        let mut video = video(&target, &[("poster", "youtube"), ("start", &start)], vec![])?;
-        let before = VideoRef::from(&video).try_url(true)?;
-        assert_eq!(video.try_url(true)?, before);
-        let mut metadata = video.take_metadata();
-        metadata
-            .attributes
-            .set("start".into(), String::from("9").into());
-        metadata.options.push("muted");
-        video.set_metadata(metadata)?;
-        let after = VideoRef::from(&video).try_url(true)?;
-        assert_eq!(video.try_url(true)?, after);
+        let before = video_ref(&video(
+            &target,
+            &[("poster", "youtube"), ("start", &start)],
+            &[],
+        )?)?
+        .try_url(true)?;
+        let start = String::from("9");
+        let after = video_ref(&video(
+            &target,
+            &[("poster", "youtube"), ("start", &start)],
+            &["muted"],
+        )?)?
+        .try_url(true)?;
         (before, after)
     };
     assert_eq!(
@@ -167,33 +196,26 @@ fn playback_results_outlive_temporary_targets_and_edited_controls()
 }
 
 #[test]
-fn empty_targets_fail_before_provider_specific_controls() -> Result<(), Box<dyn std::error::Error>>
-{
+fn empty_targets_fail_before_provider_specific_controls() -> Result<(), Error> {
     for poster in ["", "youtube", "vimeo"] {
-        let video = video("", &[("poster", poster)], vec![])?;
+        let parsed = video("", &[("poster", poster)], &[])?;
+        let video = video_ref(&parsed)?;
         for embed in [false, true] {
             assert!(matches!(video.try_url(embed), Err(UrlError::MissingSource)));
-            assert!(matches!(
-                VideoRef::from(&video).try_url(embed),
-                Err(UrlError::MissingSource)
-            ));
         }
     }
     Ok(())
 }
 
 #[test]
-fn range_results_outlive_temporary_attribute_values() -> Result<(), Box<dyn std::error::Error>> {
+fn range_results_outlive_temporary_attribute_values() -> Result<(), Error> {
     let range = {
-        let source = String::from("track.ogg");
-        let start = String::from("\"5\"");
-        let mut audio = Audio::new(Source::Name(&source), Location::default());
-        let mut metadata = audio.take_metadata();
-        metadata
-            .attributes
-            .set("start".into(), start.as_str().into());
-        audio.set_metadata(metadata)?;
-        let audio = AudioRef::from(&audio);
+        let source = String::from("audio::track.ogg[start='\"5\"']\n");
+        let parsed = parse(&source, &Options::default())?;
+        let Some(BlockKind::Audio(audio)) = parsed.document().blocks().next().map(BlockRef::kind)
+        else {
+            return Err("expected audio".into());
+        };
         with_time_range_from_attributes(&audio.source().to_string(), audio.attributes())
     };
     assert_eq!(range, "track.ogg#t=\"5\"");
@@ -201,28 +223,10 @@ fn range_results_outlive_temporary_attribute_values() -> Result<(), Box<dyn std:
 }
 
 #[test]
-fn nontext_controls_keep_a_complete_local_target() -> Result<(), Box<dyn std::error::Error>> {
-    for value in [
-        AttributeValue::None,
-        AttributeValue::Bool(false),
-        AttributeValue::Bool(true),
-    ] {
-        let mut video = video("one,two,three", &[], vec!["loop", "related"])?;
-        for key in ["poster", "start", "end"] {
-            let mut metadata = video.take_metadata();
-            metadata.attributes.set(key.into(), value.clone());
-            video.set_metadata(metadata)?;
-        }
-        assert_urls(&video, "one,two,three", "one,two,three")?;
-    }
-    Ok(())
-}
-
-#[test]
-fn quoted_provider_names_are_local_poster_values() -> Result<(), Box<dyn std::error::Error>> {
+fn quoted_provider_names_are_local_poster_values() -> Result<(), Error> {
     for provider in ["'youtube'", "\"vimeo\"", "''"] {
         assert_urls(
-            &video("clip.mp4", &[("poster", provider)], vec![])?,
+            &video("clip.mp4", &[("poster", provider)], &[])?,
             "clip.mp4",
             "clip.mp4",
         )?;
@@ -231,20 +235,19 @@ fn quoted_provider_names_are_local_poster_values() -> Result<(), Box<dyn std::er
 }
 
 #[test]
-fn named_playlist_and_hash_values_preserve_literal_quotes() -> Result<(), Box<dyn std::error::Error>>
-{
+fn named_playlist_and_hash_values_preserve_literal_quotes() -> Result<(), Error> {
     assert_urls(
-        &video("one", &[("poster", "youtube"), ("list", "'π'")], vec![])?,
+        &video("one", &[("poster", "youtube"), ("list", "'π'")], &[])?,
         "https://www.youtube.com/watch?v=one&list='π'",
         "https://www.youtube.com/embed/one?rel=0&list='π'",
     )?;
     assert_urls(
-        &video("one", &[("poster", "youtube"), ("playlist", "''")], vec![])?,
+        &video("one", &[("poster", "youtube"), ("playlist", "''")], &[])?,
         "https://www.youtube.com/watch?v=one&playlist=one,''",
         "https://www.youtube.com/embed/one?rel=0&playlist=one,''",
     )?;
     assert_urls(
-        &video("123", &[("poster", "vimeo"), ("hash", "'π'")], vec![])?,
+        &video("123", &[("poster", "vimeo"), ("hash", "'π'")], &[])?,
         "https://vimeo.com/123/'π'",
         "https://player.vimeo.com/video/123?h='π'",
     )

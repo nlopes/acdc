@@ -1,11 +1,7 @@
 use acdc_parser::{
-    CompatibilityMode, ContentAttribute, InlineMacro, InlineNode, KeyboardShortcut, Location,
-    Options, SafeMode, StemNotation,
-    ast::{
-        BlockKind, ButtonRef, ContentRef, DocumentRef, InlineKind, KeyboardShortcutRef,
-        MenuPathRef, StemRef,
-    },
-    parse, parse_file, parse_inline,
+    CompatibilityMode, FormatKind, Options, SafeMode, StemNotation,
+    ast::{BlockKind, ContentRef, DocumentRef, InlineKind},
+    parse, parse_file,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -18,9 +14,13 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
         .map(|inline| {
             if let InlineKind::Plain(node) = inline.kind() {
                 Ok(node.text().to_owned())
-            } else if let InlineKind::Bold(node) = inline.kind() {
+            } else if let InlineKind::Formatted(node) = inline.kind()
+                && node.kind() == FormatKind::Bold
+            {
                 text(node.content())
-            } else if let InlineKind::Italic(node) = inline.kind() {
+            } else if let InlineKind::Formatted(node) = inline.kind()
+                && node.kind() == FormatKind::Italic
+            {
                 text(node.content())
             } else {
                 Err("expected text or formatting".into())
@@ -56,7 +56,9 @@ fn ui_reads_preserve_structured_labels_and_source_ranges(
             shared(button);
             assert_eq!(text(button.label())?, "Save");
             let label = button.label().inlines().next().ok_or("label")?;
-            assert!(matches!(label.kind(), InlineKind::Bold(_)));
+            assert!(
+                matches!(label.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)
+            );
             assert_eq!(
                 source.get(label.location().absolute_start()..=label.location().absolute_end()),
                 Some("*Save*")
@@ -82,7 +84,7 @@ fn ui_reads_preserve_structured_labels_and_source_ranges(
                     .next()
                     .ok_or("key text")?
                     .kind(),
-                InlineKind::Bold(_)
+                InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
             ));
             families += 1;
         } else if let InlineKind::MenuPath(menu) = inline.kind() {
@@ -90,7 +92,7 @@ fn ui_reads_preserve_structured_labels_and_source_ranges(
             assert_eq!(text(menu.target())?, "File");
             assert!(matches!(
                 menu.target().inlines().next().ok_or("target")?.kind(),
-                InlineKind::Bold(_)
+                InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
             ));
             assert_eq!(
                 menu.items().map(text).collect::<Result<Vec<_>, _>>()?,
@@ -103,7 +105,9 @@ fn ui_reads_preserve_structured_labels_and_source_ranges(
                 .inlines()
                 .next()
                 .ok_or("item text")?;
-            assert!(matches!(first.kind(), InlineKind::Italic(_)));
+            assert!(
+                matches!(first.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Italic)
+            );
             assert_eq!(
                 source.get(first.location().absolute_start()..=first.location().absolute_end()),
                 Some("_Open_")
@@ -121,7 +125,7 @@ fn ui_payloads_keep_attribute_like_text_and_empty_values(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let parsed = parse(
-        ":experimental:\n\nbtn:[Save,role=red] kbd:[Ctrl,role=red] menu:File[Open > role=red]\n\nbtn:[] menu:File[]",
+        ":experimental:\n\nbtn:[Save,role=red] kbd:[Ctrl,role=red] menu:File[Open > role=red]\n\nbtn:[] menu:File[]\n\nkbd:[] kbd:[ ]",
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let mut paragraphs = paragraphs(parsed.document());
@@ -150,10 +154,23 @@ fn ui_payloads_keep_attribute_like_text_and_empty_values(
         }
     }
     assert_eq!(empty, 2);
-    let none = KeyboardShortcut::new(Vec::new(), Location::default());
-    let one = KeyboardShortcut::new(vec![ContentAttribute::default()], Location::default());
-    assert!(KeyboardShortcutRef::from(&none).keys().next().is_none());
-    let mut keys = KeyboardShortcutRef::from(&one).keys();
+    let keyboards = paragraphs
+        .next()
+        .ok_or("keyboard paragraph")?
+        .inlines()
+        .filter_map(|inline| {
+            if let InlineKind::KeyboardShortcut(keyboard) = inline.kind() {
+                Some(keyboard)
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    let [none, one] = keyboards[..] else {
+        return Err("two keyboard shortcuts".into());
+    };
+    assert!(none.keys().next().is_none());
+    let mut keys = one.keys();
     assert!(keys.next().ok_or("present empty key")?.is_empty());
     assert!(keys.next().is_none());
     Ok(())
@@ -196,59 +213,6 @@ fn formula_reads_preserve_protected_text_and_selected_notation(
         Some(format!("{prefix}:[{{value}} *x* + y,role=red]").as_str())
     );
     assert_eq!(serde_json::to_value(parsed.document())?, before);
-    Ok(())
-}
-
-#[test]
-fn constructed_and_cloned_owners_use_the_same_reads() -> Result<(), Error> {
-    let options = Options::builder()
-        .with_attribute("experimental", "")
-        .build()?;
-    let parsed = parse_inline(
-        "btn:[Label] kbd:[Ctrl+S] menu:File[Open] stem:[x]",
-        &options,
-    )?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-    let mut families = 0;
-    for inline in parsed_inlines.as_slice() {
-        if let InlineNode::Macro(InlineMacro::Button(owner)) = inline {
-            let mut owner = owner.clone();
-            owner.replace_label(ContentAttribute::default());
-            assert!(ButtonRef::from(&owner).label().is_empty());
-            families += 1;
-        } else if let InlineNode::Macro(InlineMacro::KeyboardShortcut(owner)) = inline {
-            assert_eq!(
-                KeyboardShortcutRef::from(owner)
-                    .keys()
-                    .map(text)
-                    .collect::<Result<Vec<_>, _>>()?,
-                ["Ctrl", "S"]
-            );
-            families += 1;
-        } else if let InlineNode::Macro(InlineMacro::MenuPath(owner)) = inline {
-            let mut owner = owner.clone();
-            owner.replace_target(ContentAttribute::default());
-            owner.replace_items(vec![ContentAttribute::default()]);
-            assert!(MenuPathRef::from(&owner).target().is_empty());
-            assert!(
-                MenuPathRef::from(&owner)
-                    .items()
-                    .next()
-                    .ok_or("empty item")?
-                    .is_empty()
-            );
-            families += 1;
-        } else if let InlineNode::Macro(InlineMacro::Stem(owner)) = inline {
-            let mut owner = owner.clone();
-            owner.replace_text("");
-            owner.replace_notation(StemNotation::Latexmath);
-            let read = StemRef::from(&owner);
-            assert_eq!(read.text(), "");
-            assert_eq!(read.notation(), StemNotation::Latexmath);
-            families += 1;
-        }
-    }
-    assert_eq!(families, 4);
     Ok(())
 }
 
@@ -297,7 +261,8 @@ fn payload_reads_preserve_includes_and_table_cells(
             count += 1;
         }
     }
-    let BlockKind::Table(table) = parsed.document().blocks().nth(1).ok_or("table")?.kind() else {
+    let BlockKind::DelimitedTable(table) = parsed.document().blocks().nth(1).ok_or("table")?.kind()
+    else {
         return Err("table".into());
     };
     let cell = table

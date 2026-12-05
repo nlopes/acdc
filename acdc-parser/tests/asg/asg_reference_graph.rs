@@ -1,20 +1,10 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    Anchor, Block, CompatibilityMode, ContentAttribute, DescriptionList, DescriptionListItem,
-    Document, InlineNode, Location, Options, Plain, ReferenceTarget, asg, parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, parse, parse_file};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
-
-fn text(value: &'static str) -> ContentAttribute<'static> {
-    ContentAttribute::new(vec![InlineNode::PlainText(Plain::new(
-        value,
-        Location::default(),
-    ))])
-}
 
 #[test]
 fn registrations_preserve_membership_and_point_to_exported_owners() -> Result<(), Error> {
@@ -70,104 +60,6 @@ fn registrations_preserve_membership_and_point_to_exported_owners() -> Result<()
 }
 
 #[test]
-fn prepared_alias_labels_keep_absent_empty_and_formatted_meanings() -> Result<(), Error> {
-    let parsed = parse(
-        "[#target,reftext='Primary']\n.Titled\nBody.",
-        &Options::default(),
-    )?;
-    for label in [
-        None,
-        Some(ContentAttribute::default()),
-        Some(text("*literal*")),
-    ] {
-        let primary = ReferenceTarget::from(
-            parsed
-                .document()
-                .references()
-                .get("target")
-                .ok_or("primary")?,
-        );
-        let mut alias = primary.clone();
-        alias.set_xreflabel(label.clone());
-        alias.set_location(Location::default());
-        let mut document = Document::from(parsed.document());
-        document.set_references([("target", primary), ("alias/~", alias)]);
-        let before = serde_json::to_value(&document)?;
-        let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-        assert_eq!(
-            value.pointer("/references/alias~1~0/target"),
-            Some(&json!("target"))
-        );
-        assert_eq!(
-            value.pointer("/references/alias~1~0/owner"),
-            Some(&json!("/blocks/0"))
-        );
-        let expected = match label {
-            None => Value::Null,
-            Some(label) if label.is_empty() => json!([]),
-            Some(_) => json!([{"name":"text","type":"string","value":"*literal*"}]),
-        };
-        assert_eq!(
-            value.pointer("/references/alias~1~0/reftext"),
-            Some(&expected)
-        );
-        assert!(value.pointer("/references/alias~1~0/location").is_none());
-        assert_eq!(serde_json::to_value(&document)?, before);
-        assert!(asg::export_document((&document).into()).is_err());
-    }
-    Ok(())
-}
-
-#[test]
-fn description_item_declarations_keep_separate_registered_labels() -> Result<(), Error> {
-    let mut term = acdc_parser::DescriptionListTerm::new(Vec::new(), "::", Location::default());
-    term.set_anchors([
-        Anchor::new("first", Location::default()).with_reftext(Some(text("First"))),
-        Anchor::new("second", Location::default()).with_reftext(Some(text("Second"))),
-    ]);
-    let mut document = Document::default();
-    document.push_block(Block::DescriptionList(DescriptionList::new(
-        vec![DescriptionListItem::new(
-            vec![term],
-            None,
-            Location::default(),
-        )],
-        Location::default(),
-    )));
-    document.set_references([
-        ("first", {
-            let mut reference = ReferenceTarget::new("first", Location::default());
-            reference.set_xreflabel(Some(text("First")));
-            reference
-        }),
-        ("second", {
-            let mut reference = ReferenceTarget::new("second", Location::default());
-            reference.set_xreflabel(Some(text("Second")));
-            reference
-        }),
-    ]);
-    let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-    for (id, owner, label) in [
-        ("first", "/blocks/0/items/0/term_metadata/0", "First"),
-        (
-            "second",
-            "/blocks/0/items/0/term_metadata/0/anchors/0",
-            "Second",
-        ),
-    ] {
-        assert_eq!(
-            value.pointer(&format!("/references/{id}/owner")),
-            Some(&json!(owner))
-        );
-        assert_eq!(
-            value.pointer(&format!("{owner}/reftext/0/value")),
-            Some(&json!(label))
-        );
-    }
-    Ok(())
-}
-
-#[test]
 fn document_top_uses_resolved_labels_and_first_section_fallback() -> Result<(), Error> {
     for (source, owner, label) in [
         (
@@ -199,39 +91,6 @@ fn document_top_uses_resolved_labels_and_first_section_fallback() -> Result<(), 
             assert!(value.pointer("/references//reftext").is_none());
         }
     }
-    Ok(())
-}
-
-#[test]
-fn dangling_aliases_and_stale_primary_labels_are_rejected() -> Result<(), Error> {
-    let parsed = parse("[#target]\n.Titled\nBody.", &Options::default())?;
-    for (key, target, title) in [
-        ("alias", "missing", Some(text("Titled"))),
-        ("target", "target", Some(text("Stale"))),
-    ] {
-        let mut document = Document::from(parsed.document());
-        let mut reference = ReferenceTarget::new(target, Location::default());
-        reference.set_title(title);
-        document.set_references([(key, reference)]);
-        assert!(
-            matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc),
-            Err(asg::Error::Unsupported{path,..}) if path == format!("/references/{key}"))
-        );
-    }
-    let mut document = Document::from(parsed.document());
-    let mut reference = ReferenceTarget::from(
-        parsed
-            .document()
-            .references()
-            .get("target")
-            .ok_or("target")?,
-    );
-    reference.set_xreflabel(Some(text("Stale")));
-    document.set_references([("target", reference)]);
-    assert!(
-        matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc),
-        Err(asg::Error::Unsupported{path,..}) if path == "/references/target")
-    );
     Ok(())
 }
 

@@ -1,0 +1,473 @@
+//! An active registry must not change how ordinary content parses.
+
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering},
+};
+
+use acdc_parser::{
+    CompatibilityMode, Options, ParseResult, WarningKind,
+    ast::{BlockKind, BlockRef},
+    extensions::{
+        BlockBuilder, BlockMacro, MacroExecutionContext, MacroInvocation, Registry,
+        SourceProcessorContext,
+    },
+};
+
+use super::TestResult;
+
+/// A skipped conditional keeps the reader from passing the source through, so
+/// the parse goes through the streaming source reader.
+const STREAMED_TAIL: &str = "\n\nifdef::not-set[]\nHidden.\nendif::[]\n";
+
+/// A registry that forces the streaming reader without changing the document.
+fn streaming_registry() -> Result<Registry, Box<dyn std::error::Error>> {
+    let mut builder = Registry::builder();
+    builder.register_preprocessor("noop", || {
+        |_: &str, _: &SourceProcessorContext<'_>| Ok(Vec::new())
+    })?;
+    Ok(builder.build())
+}
+
+/// Parse `source` both ways in `mode`, require identical results, and return
+/// the ordinary result for further checks.
+fn assert_streamed_parity(
+    source: &str,
+    mode: CompatibilityMode,
+) -> Result<ParseResult, Box<dyn std::error::Error>> {
+    assert_streamed_parity_with(
+        source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )
+}
+
+/// [`assert_streamed_parity`] with caller-selected options.
+fn assert_streamed_parity_with(
+    source: &str,
+    options: &Options<'_>,
+) -> Result<ParseResult, Box<dyn std::error::Error>> {
+    let mode = options.compatibility_mode;
+    let ordinary = acdc_parser::parse(source, options)?;
+    let streamed = streaming_registry()?.parse(source, options)?.finish()?;
+    pretty_assertions::assert_eq!(
+        serde_json::to_value(streamed.document())?,
+        serde_json::to_value(ordinary.document())?,
+        "{mode:?}: {source:?}"
+    );
+    pretty_assertions::assert_eq!(
+        streamed.warnings(),
+        ordinary.warnings(),
+        "{mode:?}: {source:?}"
+    );
+    pretty_assertions::assert_eq!(
+        streamed.preprocessed_source(),
+        ordinary.preprocessed_source(),
+        "{mode:?}: {source:?}"
+    );
+    Ok(ordinary)
+}
+
+fn greet_registry(calls: &Arc<AtomicUsize>) -> Result<Registry, Box<dyn std::error::Error>> {
+    let calls = Arc::clone(calls);
+    let mut builder = Registry::builder();
+    builder.register(BlockMacro::new("greet", move || {
+        let calls = Arc::clone(&calls);
+        move |invocation: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            // Echo the source so parity tests can compare the entire document.
+            Ok(BlockBuilder::paragraph(invocation.source.to_string()).into())
+        }
+    }))?;
+    Ok(builder.build())
+}
+
+fn section_levels<'doc>(blocks: impl Iterator<Item = BlockRef<'doc>>, levels: &mut Vec<u8>) {
+    for block in blocks {
+        if let BlockKind::Section(section) = block.kind() {
+            levels.push(section.level());
+            section_levels(section.blocks(), levels);
+        }
+    }
+}
+
+fn out_of_sequence(warnings: &[acdc_parser::Warning]) -> usize {
+    warnings
+        .iter()
+        .filter(|warning| matches!(warning.kind, WarningKind::SectionLevelOutOfSequence { .. }))
+        .count()
+}
+
+#[test]
+fn out_of_sequence_warnings_survive_preprocessor_offset_shifts() -> TestResult {
+    let source = "greet::x[]\n\nifdef::nothing[]\nhidden\nendif::[]\n\n== A\n\n==== B\n";
+    for mode in [CompatibilityMode::Draft, CompatibilityMode::Asciidoctor] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let ordinary = acdc_parser::parse(source, &options)?;
+        assert_eq!(out_of_sequence(ordinary.warnings()), 1);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let extended = greet_registry(&calls)?.parse(source, &options)?.finish()?;
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(out_of_sequence(extended.warnings()), 1, "{mode:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn caller_leveloffset_applies_in_extension_sessions() -> TestResult {
+    for source in [
+        "greet::x[]\n\n== Section\n",
+        "ifdef::nothing[]\nhidden\nendif::[]\ngreet::x[]\n\n== Section\n",
+    ] {
+        let options = Options::builder()
+            .with_attribute("leveloffset", "1")
+            .build()?;
+        let mut ordinary = Vec::new();
+        section_levels(
+            acdc_parser::parse(source, &options)?.document().blocks(),
+            &mut ordinary,
+        );
+        assert_eq!(ordinary, [2]);
+        let calls = Arc::new(AtomicUsize::new(0));
+        let extended = greet_registry(&calls)?.parse(source, &options)?.finish()?;
+        let mut levels = Vec::new();
+        section_levels(extended.document().blocks(), &mut levels);
+        assert_eq!(levels, ordinary, "{source:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn macro_lines_with_trailing_text_or_spaced_targets_stay_ordinary_content() -> TestResult {
+    for mode in [CompatibilityMode::Draft, CompatibilityMode::Asciidoctor] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        for source in ["greet::World[] says hello", "greet:: some term[x]"] {
+            let calls = Arc::new(AtomicUsize::new(0));
+            let extended = greet_registry(&calls)?.parse(source, &options)?.finish()?;
+            assert_eq!(calls.load(Ordering::SeqCst), 0, "{source:?}");
+            let ordinary = acdc_parser::parse(source, &options)?;
+            let kinds = |blocks: Vec<BlockRef<'_>>| {
+                blocks
+                    .into_iter()
+                    .map(|block| format!("{:?}", std::mem::discriminant(&block.kind())))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                kinds(extended.document().blocks().collect()),
+                kinds(ordinary.document().blocks().collect()),
+                "{source:?}"
+            );
+            assert_eq!(extended.warnings(), ordinary.warnings(), "{source:?}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn unquoted_none_arguments_follow_compatibility_mode() -> TestResult {
+    for (mode, expected) in [
+        (CompatibilityMode::Draft, Some("None".to_owned())),
+        (CompatibilityMode::Asciidoctor, None),
+    ] {
+        let seen = Arc::new(std::sync::Mutex::new(None));
+        let mut builder = Registry::builder();
+        let record = Arc::clone(&seen);
+        builder.register(BlockMacro::new("greet", move || {
+            let record = Arc::clone(&record);
+            move |call: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
+                *record.lock().map_err(|e| e.to_string())? =
+                    Some(call.attributes.get("mode").map(ToString::to_string));
+                Ok(BlockBuilder::paragraph("hello").into())
+            }
+        }))?;
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let _parsed = builder
+            .build()
+            .parse("greet::x[mode=None]", &options)?
+            .finish()?;
+        assert_eq!(
+            seen.lock().map_err(|e| e.to_string())?.clone(),
+            Some(expected),
+            "{mode:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn streamed_styled_quote_recovers_at_its_parent_section_boundary() -> TestResult {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let registry = greet_registry(&calls)?;
+    for mode in [CompatibilityMode::Draft, CompatibilityMode::Asciidoctor] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        for (intro, ending) in [
+            ("\\greet::[]", "____\n\nAfter."),
+            ("=== Child\n\n\\greet::[]", "____\n\nAfter."),
+            ("\\greet::[]", ""),
+        ] {
+            let source = format!(
+                "= Doc\n\n== A\n\n[quote]\n____\n{intro}\n\nifdef::x[]\nX.\nendif::[]\n\n== B\n\ngreet::discarded[]\n{ending}"
+            );
+            let ordinary = acdc_parser::parse(&source, &options)?;
+            let extended = registry.parse(&source, &options)?.finish()?;
+            assert!(
+                ordinary
+                    .warnings()
+                    .iter()
+                    .any(|w| matches!(w.kind, WarningKind::ContentRecovery { .. }))
+            );
+            assert_eq!(extended.warnings(), ordinary.warnings(), "{mode:?}");
+            assert_eq!(
+                serde_json::to_value(extended.document())?,
+                serde_json::to_value(ordinary.document())?,
+                "{mode:?}"
+            );
+            assert_eq!(extended.document().toc_entries().len(), 1);
+            assert_eq!(ordinary.document().toc_entries().len(), 1);
+        }
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    Ok(())
+}
+
+#[test]
+fn streamed_styled_quote_retains_a_deeper_section() -> TestResult {
+    let source = "== A\n\n[quote]\n____\n\\greet::[]\n\nifdef::x[]\nX.\nendif::[]\n\n=== Child\n\ntext\n____\n\nAfter.";
+    let calls = Arc::new(AtomicUsize::new(0));
+    let registry = greet_registry(&calls)?;
+    for mode in [CompatibilityMode::Draft, CompatibilityMode::Asciidoctor] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let ordinary = acdc_parser::parse(source, &options)?;
+        let extended = registry.parse(source, &options)?.finish()?;
+        assert_eq!(ordinary.document().toc_entries().len(), 2);
+        assert_eq!(extended.document().toc_entries().len(), 2);
+        assert_eq!(extended.warnings(), ordinary.warnings(), "{mode:?}");
+        assert_eq!(
+            serde_json::to_value(extended.document())?,
+            serde_json::to_value(ordinary.document())?,
+            "{mode:?}"
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::unordered("* item")]
+#[case::description("term:: def")]
+fn table_in_streamed_list_attachment(
+    #[case] item: &str,
+    #[values(
+        "|===\n|===",
+        "|===",
+        "|===\n|Cell",
+        "[cols=a]\n|===\n|Cell",
+        "[separator=;]\n|===\n;Cell",
+        ",===\nCell",
+        "|===\n|===="
+    )]
+    table: &str,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> TestResult {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let registry = greet_registry(&calls)?;
+    let options = Options::builder().with_compatibility_mode(mode).build()?;
+    let source =
+        format!("{item}\n+\n====\nifdef::x[]\nX.\nendif::[]\ngreet::[]\n{table}\n====\n\nAfter.");
+    let ordinary = acdc_parser::parse(&source, &options)?;
+    let extended = registry.parse(&source, &options)?.finish()?;
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    if table.ends_with("\n|===") {
+        assert_eq!(ordinary.warnings(), &[]);
+    } else {
+        assert!(
+            matches!(ordinary.warnings(), [warning] if matches!(warning.kind, WarningKind::UnterminatedTable { .. }))
+        );
+    }
+    assert_eq!(extended.warnings(), ordinary.warnings());
+    assert_eq!(
+        serde_json::to_value(extended.document())?,
+        serde_json::to_value(ordinary.document())?
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::example_admonition("[TIP]\n======\nA tip.\n======")]
+#[case::open_admonition("[WARNING]\n--\nbody\n--")]
+#[case::attached_open_admonition("* item\n+\n[WARNING]\n--\nbody\n--\n\nAfter.")]
+#[case::attached_example_admonition("* First\n* Second\n+\n[NOTE]\n====\nNoted.\n====\n\nAfter.")]
+fn streamed_delimited_admonitions_keep_their_body(
+    #[case] body: &str,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> TestResult {
+    let ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    assert!(ordinary.warnings().is_empty(), "{:?}", ordinary.warnings());
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::unordered("[cols=\"1a\"]\n|===\n|* one\n* two\n|===")]
+#[case::ordered("[cols=\"1a\"]\n|===\n|. one\n. two\n|Next\n|===")]
+#[case::description("[cols=\"1a\"]\n|===\n|term:: definition\n|===")]
+#[case::bibliography("[cols=\"1a\"]\n|===\na|[bibliography]\n* [[[ref]]] Padded in a cell.\n|===")]
+#[case::inline_boundary("[cols=\"2*1a\"]\n|===\n|* one\n* two |Next\n|===")]
+#[case::trailing_blank("[cols=\"1a\"]\n|===\n|* one\n* two\n\n|===")]
+#[case::literal_paragraph("[cols=\"1a\"]\n|===\n| literal line\n|===")]
+#[case::inside_example("====\n[cols=\"1a\"]\n|===\n|* one\n* two\n|===\n====")]
+fn streamed_cell_list_items_drop_the_cell_line_break(
+    #[case] body: &str,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> TestResult {
+    let _ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::attribute_before_title(":a: 1\n\n= Title\n\nBody.")]
+#[case::metadata_before_title(
+    ":a: 1\n\n[[top]]\n\n:b: 2\n// comment\n\n[.role]\n\n= Title\n\nPara."
+)]
+#[case::comment_block_before_title(":a: 1\n\n////\nskip\n\n////\n\n= Title\n\nPara.")]
+#[case::untitled_first_block_entry(":x: 0\n\n[quote]\n:x: 1\n____\nQ\n____")]
+#[case::untitled_spaced_entries(":x: 0\n\n[[id]]\n\n:x: 1\n.Title\n:y: 2\n\nPara.")]
+#[case::titled_first_block_entry("= Title\n:x: 0\n\n[quote]\n:x: 1\n____\nQ\n____")]
+#[case::manpage_name_section(
+    "= cmd(1)\n:doctype: manpage\n\n== NAME\n\ncmd - does things\n\n== SYNOPSIS\n\nUsage."
+)]
+#[case::manpage_name_metadata(
+    "= cmd(1)\n:doctype: manpage\n\n[[name]]\n// note\n:manname-title: Name\n\n== NAME\n\ncmd - does\nthings\n\n== SYNOPSIS\n\nUsage."
+)]
+#[case::manpage_setext_name(
+    "= cmd(1)\n:doctype: manpage\n\nNAME\n----\n\ncmd - does things\n\nSYNOPSIS\n--------\n\nUsage."
+)]
+fn streamed_header_matches_ordinary(
+    #[case] body: &str,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> TestResult {
+    let _ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    Ok(())
+}
+
+/// Asciidoctor reads entries among an untitled document's first block metadata
+/// into the header; a title or Draft mode leaves them as body events.
+#[rstest::rstest]
+#[case::asciidoctor_untitled(CompatibilityMode::Asciidoctor, "", "1", 0)]
+#[case::asciidoctor_titled(CompatibilityMode::Asciidoctor, "= Title\n", "0", 1)]
+#[case::draft_untitled(CompatibilityMode::Draft, "", "0", 1)]
+fn streamed_first_block_entries_follow_the_header_policy(
+    #[case] mode: CompatibilityMode,
+    #[case] title: &str,
+    #[case] header_value: &str,
+    #[case] body_events: usize,
+) -> TestResult {
+    let source = format!("{title}:x: 0\n\n[quote]\n:x: 1\n____\nQ\n____{STREAMED_TAIL}");
+    let parsed = assert_streamed_parity(&source, mode)?;
+    let document = serde_json::to_value(parsed.document())?;
+    assert_eq!(
+        document
+            .pointer("/attributes/x")
+            .and_then(serde_json::Value::as_str),
+        Some(header_value)
+    );
+    let events = parsed
+        .document()
+        .blocks()
+        .filter(|block| matches!(block.kind(), BlockKind::DocumentAttribute(_)))
+        .count();
+    assert_eq!(events, body_events);
+    Ok(())
+}
+
+#[test]
+fn streamed_manpage_reads_its_name_section() -> TestResult {
+    let source = format!(
+        "= cmd(1)\n:doctype: manpage\n\n== NAME\n\ncmd - does things\n\n== SYNOPSIS\n\nUsage.{STREAMED_TAIL}"
+    );
+    for mode in [CompatibilityMode::Draft, CompatibilityMode::Asciidoctor] {
+        let parsed = assert_streamed_parity(&source, mode)?;
+        let document = serde_json::to_value(parsed.document())?;
+        for (name, value) in [
+            ("manname", "cmd"),
+            ("manpurpose", "does things"),
+            ("manname-title", "NAME"),
+        ] {
+            assert_eq!(
+                document
+                    .pointer(&format!("/attributes/{name}"))
+                    .and_then(serde_json::Value::as_str),
+                Some(value),
+                "{mode:?} {name}"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::cell_multibyte(
+    "[cols=\"a\"]\n|===\n| Unicode βx pass:r[-&gt; &lt;-] and pass:r[\\-&gt;].\n|==="
+)]
+#[case::cell_ascii(
+    "[cols=\"a\"]\n|===\n| Unicode x pass:r[-&gt; &lt;-] and pass:r[\\-&gt;].\n|==="
+)]
+#[case::paragraph_multibyte("Unicode βx pass:r[-&gt; &lt;-] and pass:r[\\-&gt;].")]
+#[case::second_paragraph_multibyte("First.\n\nα🚀 Sam'pass:[s]; pass:r[left--]right.")]
+fn streamed_replacement_symbols_keep_their_locations(
+    #[case] body: &str,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> TestResult {
+    let _ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::styled_open("[quote]\n--\nEnd of quote.\n[pass]\n--\n\nAfter.")]
+#[case::example("====\nText.\n[pass]\n====")]
+#[case::anchor("****\nText.\n[[id]]\n****")]
+#[case::cell("[cols=\"1a\"]\n|===\n|Text.\n[pass]\n|===")]
+#[case::cell_before_next("[cols=\"2*1a\"]\n|===\n|Text.\n[pass]\n|Next\n|===")]
+fn streamed_last_body_line_keeps_attribute_text(
+    #[case] body: &str,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> TestResult {
+    let _ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::body_entry(
+    "= Title\n\n:compat-mode: x\n\ninclude::https://example.invalid/blocked.adoc[]\n"
+)]
+#[case::cell_entry(
+    "= Title\n\n[cols=\"a\"]\n|===\n|:compat-mode: x\n\nCell.\n|===\n\ninclude::https://example.invalid/blocked.adoc[]\n"
+)]
+fn streamed_reader_warnings_precede_grammar_warnings(#[case] source: &str) -> TestResult {
+    let options = Options::builder()
+        .with_compatibility_mode(CompatibilityMode::Draft)
+        .with_safe_mode(acdc_parser::SafeMode::Unsafe)
+        .build()?;
+    let ordinary = assert_streamed_parity_with(source, &options)?;
+    assert_eq!(ordinary.warnings().len(), 2, "{:?}", ordinary.warnings());
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::section("== S\n\nBefore.\n\n[[not an anchor]]\nText.", 5)]
+#[case::styled_paragraph("== S\n\n[quote[x], Ada]\nQuoted.\n\n[[not an anchor]]\nText.", 6)]
+#[case::shorthand("== S\n\nBefore.\n\n[#not an anchor]\nText.", 5)]
+fn streamed_block_anchor_warnings_keep_their_location(
+    #[case] body: &str,
+    #[case] line: u32,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> TestResult {
+    let ordinary = assert_streamed_parity(&format!("{body}{STREAMED_TAIL}"), mode)?;
+    let [warning] = ordinary.warnings() else {
+        return Err(format!("expected one warning: {:?}", ordinary.warnings()).into());
+    };
+    let location = &warning
+        .location
+        .as_ref()
+        .ok_or("unplaced warning")?
+        .location;
+    assert_eq!((location.start.line, location.start.column), (line, 3));
+    Ok(())
+}

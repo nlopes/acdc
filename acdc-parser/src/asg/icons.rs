@@ -17,7 +17,7 @@ pub(super) fn project(value: &Icon<'_>, path: &str) -> Result<Map<String, Value>
         if let Some(content) = content {
             result.insert(
                 name.into(),
-                inlines(content.as_inlines(), &pointer(path, name), Profile::Acdc)?,
+                inlines(content.inlines(), &pointer(path, name), Profile::Acdc)?,
             );
         }
     }

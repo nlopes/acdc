@@ -35,7 +35,7 @@ node_ref!(
 );
 
 macro_rules! list_reads {
-    ($($name:ident, $owner:ident, $item:ident, $attributes:ident);+ $(;)?) => {
+    ($($name:ident, $item:ident, $attributes:ident);+ $(;)?) => {
         $(
             impl<'doc> $name<'doc> {
                 /// Items in their retained order.
@@ -80,21 +80,15 @@ macro_rules! list_reads {
                     self.attributes().options()
                 }
             }
-
-            impl<'doc> From<&'doc crate::$owner<'doc>> for $name<'doc> {
-                fn from(owner: &'doc crate::$owner<'doc>) -> Self {
-                    Self::new(owner)
-                }
-            }
         )+
     };
 }
 
 list_reads!(
-    UnorderedListRef, UnorderedList, ListItemRef, unordered_list;
-    OrderedListRef, OrderedList, ListItemRef, ordered_list;
-    DescriptionListRef, DescriptionList, DescriptionListItemRef, description_list;
-    CalloutListRef, CalloutList, CalloutListItemRef, callout_list;
+    UnorderedListRef, ListItemRef, unordered_list;
+    OrderedListRef, ListItemRef, ordered_list;
+    DescriptionListRef, DescriptionListItemRef, description_list;
+    CalloutListRef, CalloutListItemRef, callout_list;
 );
 
 macro_rules! marked_list {
@@ -104,7 +98,7 @@ macro_rules! marked_list {
                 /// The retained list marker, without rendered numbering.
                 #[must_use]
                 pub fn marker(self) -> &'doc str {
-                    self.node.marker
+                    &self.node.marker
                 }
             }
         )+
@@ -120,7 +114,7 @@ macro_rules! principal_item {
                 /// Inline content after the marker, excluding attached blocks.
                 #[must_use]
                 pub fn principal(self) -> ContentRef<'doc> {
-                    ContentRef::new(&self.node.principal)
+                    ContentRef::new(self.node.principal.inlines())
                 }
 
                 /// Blocks attached by nesting or continuation, in content order.
@@ -150,13 +144,13 @@ impl<'doc> ListItemRef<'doc> {
     /// The item's retained marker, without rendered numbering.
     #[must_use]
     pub fn marker(self) -> &'doc str {
-        self.node.marker
+        &self.node.marker
     }
 
     /// Checklist state; `None` distinguishes an ordinary item from an unchecked one.
     #[must_use]
     pub fn checked(self) -> Option<ListItemCheckedStatus> {
-        self.node.checked.clone()
+        self.node.checked
     }
 }
 
@@ -187,13 +181,13 @@ impl<'doc> DescriptionListTermRef<'doc> {
     /// The term's content, excluding its delimiter.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {
-        ContentRef::new(&self.node.content)
+        ContentRef::new(self.node.content.inlines())
     }
 
     /// The retained delimiter, such as `::` or `;;`.
     #[must_use]
     pub fn delimiter(self) -> &'doc str {
-        self.node.delimiter
+        &self.node.delimiter
     }
 
     /// The delimiter's original source span, if retained.
@@ -212,7 +206,7 @@ impl<'doc> DescriptionListDefinitionRef<'doc> {
     /// The principal, preserving absent versus authored empty content.
     #[must_use]
     pub fn principal(self) -> Option<ContentRef<'doc>> {
-        self.node.principal.as_deref().map(ContentRef::new)
+        self.node.principal.as_ref().map(ContentRef::from)
     }
 
     /// Attached definition blocks in content order.
@@ -248,24 +242,3 @@ impl<'doc> CalloutListItemRef<'doc> {
         CalloutMarkerRef::from(&self.node.callout)
     }
 }
-
-macro_rules! item_copies {
-    ($($read:ident, $owner:ident);+ $(;)?) => {
-        $(
-            impl<'doc> From<$read<'doc>> for crate::$owner<'doc> {
-                /// Copy only this item's prepared values, without rebuilding registrations.
-                fn from(item: $read<'doc>) -> Self {
-                    item.node.clone()
-                }
-            }
-        )+
-    };
-}
-
-item_copies!(
-    ListItemRef, ListItem;
-    DescriptionListItemRef, DescriptionListItem;
-    DescriptionListTermRef, DescriptionListTerm;
-    DescriptionListDefinitionRef, DescriptionListDefinition;
-    CalloutListItemRef, CalloutListItem;
-);

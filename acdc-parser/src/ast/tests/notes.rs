@@ -1,5 +1,5 @@
 use crate::{
-    CompatibilityMode, Options,
+    CompatibilityMode, FormatKind, Options,
     ast::{
         BlockKind, ContentRef, DocumentRef, FootnoteDefinitionRef, FootnoteRef, InlineKind,
         LocationRef,
@@ -19,7 +19,9 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
                 Ok(node.text().to_owned())
             } else if let InlineKind::Raw(node) = inline.kind() {
                 Ok(node.text().to_owned())
-            } else if let InlineKind::Bold(node) = inline.kind() {
+            } else if let InlineKind::Formatted(node) = inline.kind()
+                && node.kind() == FormatKind::Bold
+            {
                 text(node.content())
             } else {
                 Err("expected text or bold content".into())
@@ -114,7 +116,7 @@ fn footnote_occurrences_and_definitions_remain_separate(
         .content()
         .ok_or("definition body")?
         .inlines()
-        .find(|inline| matches!(inline.kind(), InlineKind::Bold(_)))
+        .find(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
         .ok_or("bold")?;
     assert_eq!(slice(source, bold.location()), Some("*bold*"));
     assert_eq!(serde_json::to_value(parsed.document_storage())?, before);

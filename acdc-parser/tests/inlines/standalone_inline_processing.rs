@@ -1,6 +1,6 @@
 use acdc_parser::{
-    CompatibilityMode, InlineMacro, InlineNode, Options,
-    ast::{BlockKind, BlockRef},
+    CompatibilityMode, FormatKind, Options,
+    ast::{BlockKind, BlockRef, InlineKind},
     parse, parse_inline,
 };
 
@@ -26,7 +26,6 @@ fn standalone_fragments_use_document_inline_semantics(
         return Err("expected one paragraph".into());
     };
     let fragment = parse_inline(source, &options)?;
-    let fragment_inlines = acdc_parser::ContentAttribute::from(fragment.content()).into_inlines();
     assert_eq!(
         &serde_json::to_value(fragment.content())?,
         serde_json::to_value(document.document())?
@@ -34,12 +33,12 @@ fn standalone_fragments_use_document_inline_semantics(
             .ok_or("missing paragraph inlines")?
     );
     assert_eq!(fragment.warnings(), document.warnings());
-    let footnotes: Vec<_> = fragment_inlines
-        .as_slice()
-        .iter()
+    let footnotes: Vec<_> = fragment
+        .content()
+        .inlines()
         .filter_map(|node| {
-            if let InlineNode::Macro(InlineMacro::Footnote(note)) = node {
-                Some(acdc_parser::ast::FootnoteRef::from(note).number())
+            if let InlineKind::Footnote(note) = node.kind() {
+                Some(note.number())
             } else {
                 None
             }
@@ -62,21 +61,16 @@ fn standalone_fragments_preserve_surrounding_whitespace(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
     let mut text = String::new();
-    for node in parsed_inlines.as_slice() {
-        let InlineNode::PlainText(plain) = node else {
+    for node in parsed.content().inlines() {
+        let InlineKind::Plain(plain) = node.kind() else {
             return Err("expected literal whitespace".into());
         };
-        text.push_str(acdc_parser::ast::PlainRef::from(plain).text());
+        text.push_str(plain.text());
+        let location = plain.location();
         assert_eq!(
-            &source[acdc_parser::ast::PlainRef::from(plain)
-                .location()
-                .absolute_start()
-                ..=acdc_parser::ast::PlainRef::from(plain)
-                    .location()
-                    .absolute_end()],
-            acdc_parser::ast::PlainRef::from(plain).text()
+            &source[location.absolute_start()..=location.absolute_end()],
+            plain.text()
         );
     }
     assert_eq!(text, source);
@@ -93,22 +87,21 @@ fn standalone_attribute_expansion_obeys_the_selected_mode(
         .build()?;
     let source = "π {word} (C)";
     let parsed = parse_inline(source, &options)?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
     assert!(
-        parsed_inlines
-            .as_slice()
-            .iter()
-            .any(|node| matches!(node, InlineNode::Symbol(_)))
+        parsed
+            .content()
+            .inlines()
+            .any(|node| matches!(node.kind(), InlineKind::Symbol(_)))
     );
-    let bold = parsed_inlines
-        .as_slice()
-        .iter()
-        .any(|node| matches!(node, InlineNode::BoldText(_)));
+    let bold = parsed
+        .content()
+        .inlines()
+        .any(|node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold));
     assert_eq!(bold, mode == CompatibilityMode::Draft);
-    for node in parsed_inlines.as_slice() {
+    for node in parsed.content().inlines() {
         let location = node.location();
-        assert!(location.absolute_start <= location.absolute_end);
-        assert!(location.absolute_end < source.len());
+        assert!(location.absolute_start() <= location.absolute_end());
+        assert!(location.absolute_end() < source.len());
     }
     Ok(())
 }

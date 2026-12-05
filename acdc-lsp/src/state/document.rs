@@ -12,8 +12,9 @@ use acdc_parser::{
 };
 use tower_lsp_server::ls_types::{Diagnostic, Uri};
 
-/// Owned counterpart to `acdc_parser::Source<'_>`, detached from the parser arena
-/// so it can live in `DocumentState` alongside other extracted index data.
+/// Owned copy of a parsed media target (`acdc_parser::ast::SourceKind`: a path,
+/// URL or name), detached from the parser arena so it can live in
+/// `DocumentState` alongside other extracted index data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum OwnedSource {
     Path(PathBuf),

@@ -33,6 +33,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   highlighted-line fallback for themes without one.
 - Printed pages keep light code and terminal previews, whatever the reader
   prefers.
+- Extensions can add block renderers and docinfo fragments for both variants,
+  and text postprocessors for `html` or `html5s`. Block renderers can decorate
+  paragraphs, listings and literal blocks, and see body attribute changes in
+  source order. Docinfo fragments go at the end of the head, the start of the
+  body and after the footer, in full documents only. Selected renderers add
+  their CSP script hashes. A failing renderer stops the
+  conversion with an extension error.
+- Applications can activate extensions together with HTML-specific render
+  options.
+- Extension-generated caption and title links keep their formatting and follow
+  final captions and renamed targets.
 
 ### Changed
 
@@ -41,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   style. Regenerate the CSS with the HTML.
 - Source blocks in terminal previews use `highlight-style`, and default to
   `github-light` or `github-dark`, like the page's code.
+- Roles on formatted text are written to `class` with single spaces, so
+  `[one  two]#text#` renders `class="one two"`. Asciidoctor copies the role
+  text as written. Both apply the same classes.
 
 ### Fixed
 
@@ -62,6 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and program output use the default text color. Asciidoctor with Rouge gives
   prompts and output the `gp` and `go` classes. Rouge also accepts prompts
   such as `user@host:~$` and treats continuation lines as output.
+- Reusing a converter keeps index anchors and catalog links stable, and
+  restarts numbering for each conversion.
 
 ## [0.2.0] - 2026-11-28
 

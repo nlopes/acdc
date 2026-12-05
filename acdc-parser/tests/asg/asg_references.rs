@@ -2,9 +2,12 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, ContentAttribute, CrossReference, Document, InlineMacro,
-    InlineNode, Link, Location, Options, Source, XrefSignifier, XrefStyle, asg,
-    ast::{BlockKind, BlockRef, ContentRef},
+    CompatibilityMode, Options, asg,
+    ast::{BlockKind, BlockRef},
+    extensions::{
+        BlockBuilder, BlockContext, DocumentEditor, Registry, TreeProcessor,
+        TreeProcessorRegistration,
+    },
     parse, parse_inline,
 };
 use serde_json::{Value, json};
@@ -186,6 +189,10 @@ fn mailto_queries_keep_unrelated_headers_and_encode_values() -> Result<(), Error
             "mailto:a@example.org[Mail,Café,雪]",
             "mailto:a@example.org?subject=Caf%C3%A9&body=%E9%9B%AA",
         ),
+        (
+            "mailto:a@example.org[Mail,Subject,\"First\nsecond\rthird\r\nfourth\"]",
+            "mailto:a@example.org?subject=Subject&body=First%0D%0Asecond%0D%0Athird%0D%0Afourth",
+        ),
     ] {
         let parsed = parse_inline(source, &Options::default())?;
         let value = asg::export_inlines(parsed.content())?;
@@ -195,18 +202,6 @@ fn mailto_queries_keep_unrelated_headers_and_encode_values() -> Result<(), Error
             "{source}"
         );
     }
-    let mut mail = acdc_parser::Mailto::new(Source::Name("a@example.org"), Location::default());
-    mail.replace_subject(Some("Subject"));
-    mail.replace_body(Some("First\nsecond\rthird\r\nfourth"));
-    let value = asg::export_inlines(ContentRef::from(&ContentAttribute::new(vec![
-        InlineNode::Macro(InlineMacro::Mailto(Box::new(mail))),
-    ])))?;
-    assert_eq!(
-        value.pointer("/0/target"),
-        Some(&json!(
-            "mailto:a@example.org?subject=Subject&body=First%0D%0Asecond%0D%0Athird%0D%0Afourth"
-        ))
-    );
     Ok(())
 }
 
@@ -258,30 +253,15 @@ fn unsupported_reference_properties_fail_at_the_property() -> Result<(), Error> 
             "{source}"
         );
     }
-    let mut link = Link::new(Source::Name("target"), Location::default());
-    link.set_attribute("custom/~".into(), AttributeValue::Bool(false))?;
+    let parsed = parse(
+        "= Guide\n:section-refsig!:\n\n== Heading\n\nSee <<_heading>>.",
+        &Options::default(),
+    )?;
     assert!(
-        matches!(asg::export_inlines(ContentRef::from(&ContentAttribute::new(vec![InlineNode::Macro(InlineMacro::Link(Box::new(link)))]))), Err(asg::Error::Unsupported {path, ..})
-        if path == "/0/metadata/attributes/custom~1~0")
-    );
-    let mut xref = CrossReference::new("target", Location::default());
-    xref.set_signifier(XrefSignifier::Omitted);
-    assert!(
-        matches!(asg::export_inlines(ContentRef::from(&ContentAttribute::new(vec![InlineNode::Macro(InlineMacro::CrossReference(Box::new(xref)))]))), Err(asg::Error::Unsupported {path, ..})
-        if path == "/0/signifier")
+        matches!(asg::export_document(parsed.document()), Err(asg::Error::Unsupported {path, ..})
+        if path == "/blocks/0/blocks/0/inlines/1/signifier")
     );
     Ok(())
-}
-
-#[test]
-fn target_classification_cannot_be_silently_changed() {
-    let mut xref = CrossReference::new("file.adoc", Location::default());
-    xref.set_target_is_local(true);
-    xref.set_xrefstyle(XrefStyle::Default);
-    assert!(
-        matches!(asg::export_inlines(ContentRef::from(&ContentAttribute::new(vec![InlineNode::Macro(InlineMacro::CrossReference(Box::new(xref)))]))), Err(asg::Error::Unsupported {path, ..})
-        if path == "/0/target_is_local")
-    );
 }
 
 #[test]
@@ -295,18 +275,6 @@ fn customized_signifier_snapshots_are_not_mistaken_for_defaults() -> Result<(), 
         if path == "/blocks/0/blocks/0/inlines/1/signifier")
     );
     Ok(())
-}
-
-#[cfg(unix)]
-#[test]
-fn non_utf8_reference_targets_are_not_lossily_stringified() {
-    use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
-    let source = Source::Path(PathBuf::from(OsString::from_vec(vec![b'x', 0xff])));
-    let link = Link::new(source, Location::default());
-    assert!(
-        matches!(asg::export_inlines(ContentRef::from(&ContentAttribute::new(vec![InlineNode::Macro(InlineMacro::Link(Box::new(link)))]))),
-        Err(asg::Error::Unsupported {path, ..}) if path == "/0/target")
-    );
 }
 
 #[test]
@@ -323,19 +291,41 @@ fn email_bracket_expansion_preserves_error_indices() -> Result<(), Error> {
 }
 
 // SC-617
-/// Rebuilding an unchanged document keeps the TOC entry of a section without an
-/// ID in step with its `reftext`, so checked export still succeeds.
+/// Repairing the catalogs after an edit that leaves the sections alone keeps the
+/// TOC entry of a section without an ID in step with its `reftext`, so checked
+/// export still succeeds.
 #[test]
 fn rebuilt_id_less_sections_keep_custom_reftext_for_export() -> Result<(), Error> {
-    let parsed = parse(
-        "= Doc\n:sectids!:\n\n[reftext=Custom]\n== Target\n",
-        &Options::default(),
-    )?;
+    /// Inserts a paragraph before the first section, leaving the sections alone.
+    struct InsertBeforeSection;
+
+    impl TreeProcessor for InsertBeforeSection {
+        fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), acdc_parser::Error> {
+            let target = editor
+                .query()
+                .select(BlockContext::Section)
+                .next()
+                .map(|view| view.target().clone());
+            if let Some(target) = target {
+                editor.insert_before(&target, BlockBuilder::paragraph("Inserted."))?;
+            }
+            Ok(())
+        }
+    }
+
+    let source = "= Doc\n:sectids!:\n\n[reftext=Custom]\n== Target\n";
+    let parsed = parse(source, &Options::default())?;
     asg::export_document_with_profile(parsed.document(), asg::Profile::Acdc)
         .map_err(|error| format!("before rebuilding: {error}"))?;
-    let mut document = Document::from(parsed.document());
-    document.rebuild_references_and_toc()?;
-    asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)
+    let mut builder = Registry::builder();
+    builder.register_tree_processor(TreeProcessorRegistration::new("edit", || {
+        InsertBeforeSection
+    }))?;
+    let edited = builder
+        .build()
+        .parse(source, &Options::default())?
+        .finish()?;
+    asg::export_document_with_profile(edited.document(), asg::Profile::Acdc)
         .map_err(|error| format!("after rebuilding: {error}"))?;
     Ok(())
 }

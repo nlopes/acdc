@@ -32,8 +32,7 @@ use acdc_converters_core::{
     xref::XrefGuard,
 };
 use acdc_parser::{
-    CaptionKind, DocumentAttributes, Location, Options as ParserOptions, ReferenceTarget, SafeMode,
-    SourceLocation,
+    CaptionKind, DocumentAttributes, Location, Options as ParserOptions, SafeMode, SourceLocation,
     ast::{
         AdmonitionRef, AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef,
         ContentRole, DocumentAttributesRef, DocumentRef, IndexTermRef, IndexTermRelationshipRef,
@@ -50,6 +49,7 @@ use acdc_pdf_typst::{
 };
 use lopdf::{Document as PdfDocument, Object, dictionary};
 mod anchors;
+mod block_image;
 mod converter;
 mod error;
 mod heading_index;
@@ -329,10 +329,6 @@ impl PageSetup {
 pub struct Converter<'a> {
     options: Options,
     parser_options: ParserOptions<'a>,
-    /// Cross-reference targets keyed by id, cloned from `Document::references`.
-    /// Shared so a resolved target's reference text can be borrowed while the
-    /// visitor renders it.
-    references: Rc<HashMap<&'a str, ReferenceTarget<'a>>>,
     /// Keeps a cross-reference inside a resolved target's text from recursing.
     xref_guard: XrefGuard,
     /// Fallback counter for example captions the parser did not number.
@@ -360,6 +356,8 @@ impl Converter<'_> {
         doc: DocumentRef<'_>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<String, Error> {
+        let prepared = acdc_converters_core::display::prepare(doc)?;
+        let doc = prepared.document();
         let loaded = self.load_theme(diagnostics)?;
         let theme = &loaded.theme;
         let page_numbering = self.page_numbering_plan(doc, theme);
@@ -394,6 +392,8 @@ impl Converter<'_> {
         source_file: Option<&Path>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<RenderedPdf, Error> {
+        let prepared = acdc_converters_core::display::prepare(doc)?;
+        let doc = prepared.document();
         self.validate_theme_config_paths(source_file, None)?;
         let loaded = self.load_theme(diagnostics)?;
         let theme = &loaded.theme;
@@ -498,7 +498,6 @@ impl Converter<'_> {
             .with_pdf_options(self.pdf_options.clone());
         converter.parser_options =
             ParserOptions::default().with_document_attributes(doc.attributes().into());
-        converter.references = Rc::new(doc.references().into());
         // The parser numbers every caption it resolved. These counters only number a title it
         // could not — one on a caller-built block, or added after parsing — so they start past
         // every assigned ordinal instead of colliding with one. Assigning rather than raising
@@ -1415,23 +1414,23 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
                     preparation.insert_image(resolve_target(poster, traversal), video.location());
                 }
             }
-            BlockKind::Example(_)
-            | BlockKind::Open(_)
-            | BlockKind::Quote(_)
-            | BlockKind::Sidebar(_)
-            | BlockKind::Table(_)
-            | BlockKind::Listing(_)
-            | BlockKind::Literal(_)
+            BlockKind::DelimitedExample(_)
+            | BlockKind::DelimitedOpen(_)
+            | BlockKind::DelimitedQuote(_)
+            | BlockKind::DelimitedSidebar(_)
+            | BlockKind::DelimitedTable(_)
+            | BlockKind::DelimitedListing(_)
+            | BlockKind::DelimitedLiteral(_)
             | BlockKind::DelimitedComment(_)
-            | BlockKind::Passthrough(_)
-            | BlockKind::Verse(_)
-            | BlockKind::Stem(_) => {
+            | BlockKind::DelimitedPassthrough(_)
+            | BlockKind::DelimitedVerse(_)
+            | BlockKind::DelimitedStem(_) => {
                 preparation.has_unbreakable_blocks |= is_unbreakable_delimited_block(block);
                 if let Some(attributes) = block.attributes() {
                     preparation.has_autofit_blocks |=
-                        if let BlockKind::Listing(listing) = block.kind() {
+                        if let BlockKind::DelimitedListing(listing) = block.kind() {
                             has_autofit_option(listing.options().iter(), traversal)
-                        } else if let BlockKind::Literal(literal) = block.kind() {
+                        } else if let BlockKind::DelimitedLiteral(literal) = block.kind() {
                             has_autofit_option(literal.options().iter(), traversal)
                         } else {
                             false
@@ -1439,9 +1438,9 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
                     collect_optional_preparation(block.title(), traversal, preparation);
                     collect_metadata_preparation(attributes, traversal, preparation);
                 }
-                let content = if let BlockKind::Listing(listing) = block.kind() {
+                let content = if let BlockKind::DelimitedListing(listing) = block.kind() {
                     Some(listing.content())
-                } else if let BlockKind::Literal(literal) = block.kind() {
+                } else if let BlockKind::DelimitedLiteral(literal) = block.kind() {
                     Some(literal.content())
                 } else {
                     None
@@ -1492,12 +1491,12 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
                 collect_optional_preparation(paragraph.title(), traversal, &mut self.preparation);
                 collect_inline_preparation(paragraph.content(), traversal, &mut self.preparation);
             }
-            BlockKind::Example(block) => traversal.visit_blocks(self, block.blocks())?,
-            BlockKind::Open(block) => traversal.visit_blocks(self, block.blocks())?,
-            BlockKind::Quote(block) => traversal.visit_blocks(self, block.blocks())?,
-            BlockKind::Sidebar(block) => traversal.visit_blocks(self, block.blocks())?,
+            BlockKind::DelimitedExample(block) => traversal.visit_blocks(self, block.blocks())?,
+            BlockKind::DelimitedOpen(block) => traversal.visit_blocks(self, block.blocks())?,
+            BlockKind::DelimitedQuote(block) => traversal.visit_blocks(self, block.blocks())?,
+            BlockKind::DelimitedSidebar(block) => traversal.visit_blocks(self, block.blocks())?,
             BlockKind::Admonition(block) => traversal.visit_blocks(self, block.blocks())?,
-            BlockKind::Table(table) => {
+            BlockKind::DelimitedTable(table) => {
                 for row in table
                     .header()
                     .into_iter()
@@ -1556,11 +1555,11 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
             | BlockKind::Video(_)
             | BlockKind::Comment(_)
             | BlockKind::DelimitedComment(_)
-            | BlockKind::Listing(_)
-            | BlockKind::Literal(_)
-            | BlockKind::Passthrough(_)
-            | BlockKind::Verse(_)
-            | BlockKind::Stem(_)
+            | BlockKind::DelimitedListing(_)
+            | BlockKind::DelimitedLiteral(_)
+            | BlockKind::DelimitedPassthrough(_)
+            | BlockKind::DelimitedVerse(_)
+            | BlockKind::DelimitedStem(_)
             | _ => {}
         }
         Ok(())
@@ -1603,20 +1602,20 @@ fn is_unbreakable_delimited_block(block: BlockRef<'_>) -> bool {
     matches!(block.attributes().and_then(|attributes| attributes.get("opts")), Some(AttributeValueRef::Tokens(options)) if options.contains("unbreakable"))
         && matches!(
             block.kind(),
-            BlockKind::Example(_)
-                | BlockKind::Listing(_)
-                | BlockKind::Literal(_)
-                | BlockKind::Open(_)
-                | BlockKind::Quote(_)
-                | BlockKind::Sidebar(_)
-                | BlockKind::Stem(_)
-                | BlockKind::Table(_)
-                | BlockKind::Verse(_)
+            BlockKind::DelimitedExample(_)
+                | BlockKind::DelimitedListing(_)
+                | BlockKind::DelimitedLiteral(_)
+                | BlockKind::DelimitedOpen(_)
+                | BlockKind::DelimitedQuote(_)
+                | BlockKind::DelimitedSidebar(_)
+                | BlockKind::DelimitedStem(_)
+                | BlockKind::DelimitedTable(_)
+                | BlockKind::DelimitedVerse(_)
         )
 }
 
 fn is_page_breakable_table(block: BlockRef<'_>) -> bool {
-    matches!(block.kind(), BlockKind::Table(table) if !table.options().contains("unbreakable"))
+    matches!(block.kind(), BlockKind::DelimitedTable(table) if !table.options().contains("unbreakable"))
 }
 
 fn has_autofit_option<'a>(
@@ -1701,14 +1700,7 @@ fn collect_inline_preparation(
             InlineKind::Plain(_)
             | InlineKind::Raw(_)
             | InlineKind::Verbatim(_)
-            | InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
+            | InlineKind::Formatted(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::CharacterReference(_)
             | InlineKind::Symbol(_)
@@ -1792,22 +1784,11 @@ fn encode_footnote_label(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use acdc_converters_core::{Warning, WarningSource};
-    use acdc_parser::{
-        Block, DelimitedBlock, DelimitedBlockType, Image, InlineNode, Location, Paragraph, Plain,
-        Source, Title, parse,
-    };
+    use acdc_parser::parse;
     use std::{error::Error as StdError, io::Error as IoError};
     use tempfile::{NamedTempFile, tempdir};
 
     use super::*;
-    use acdc_parser::Document;
-
-    fn title(content: &'static str) -> Title<'static> {
-        Title::new(vec![InlineNode::PlainText(Plain::new(
-            content,
-            Location::default(),
-        ))])
-    }
 
     fn render_warnings(input: &str) -> Result<Vec<Warning>, Box<dyn StdError>> {
         let parsed = parse(
@@ -3308,197 +3289,6 @@ mod tests {
     }
 
     #[test]
-    fn caller_supplied_example_titles_keep_the_default_caption() -> Result<(), Box<dyn StdError>> {
-        let caller_built = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedExample(Vec::new()),
-            "====",
-            Location::default(),
-        )
-        .with_title(title("Caller-built"));
-
-        let parsed = parse(
-            "[example]\n====\nContent.\n====\n",
-            &ParserOptions::default(),
-        )?;
-        let mut parsed_stored = acdc_parser::Document::from(parsed.document());
-        let parsed_blocks: Vec<_> = parsed_stored.take_blocks().collect();
-        let Some(Block::DelimitedBlock(mut title_added)) = parsed_blocks.first().cloned() else {
-            return Err(IoError::other("expected a delimited example").into());
-        };
-        title_added.set_title(title("Added later"));
-
-        let mut document = Document::default();
-        document.set_attributes(acdc_parser::DocumentAttributes::from(
-            parsed.document().attributes(),
-        ));
-        document.set_blocks(vec![
-            Block::DelimitedBlock(caller_built),
-            Block::DelimitedBlock(title_added),
-        ]);
-        let converter = Converter::new(
-            Options::default(),
-            ParserOptions::builder().with_attributes(
-                acdc_parser::DocumentAttributes::from(
-                    acdc_parser::ast::DocumentRef::from(&document).attributes(),
-                )
-                .into_inputs(),
-            ),
-        )?;
-        let source = WarningSource::new("pdf");
-        let mut warnings = Vec::new();
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-
-        let rendered = converter.render_document((&document).into(), None, &mut diagnostics)?;
-        let pdf = PdfDocument::load_mem(&rendered.pdf)?;
-        let pages = pdf.get_pages().keys().copied().collect::<Vec<_>>();
-        let text = pdf.extract_text(&pages)?;
-
-        assert!(text.contains("Example 1. Caller-built"), "{text}");
-        assert!(text.contains("Example 2. Added later"), "{text}");
-        assert!(warnings.is_empty(), "{warnings:?}");
-        Ok(())
-    }
-
-    #[test]
-    fn caller_built_listing_and_styled_paragraph_titles_take_captions()
-    -> Result<(), Box<dyn StdError>> {
-        // A block built through the API carries no resolved caption, so the converter
-        // classifies it with the parser's own rules rather than dropping its caption.
-        let listing = DelimitedBlock::new(
-            DelimitedBlockType::DelimitedListing(Vec::new()),
-            "----",
-            Location::default(),
-        )
-        .with_title(title("Built listing"));
-        let mut styled_paragraph = Paragraph::new(Vec::new(), Location::default());
-        styled_paragraph.set_title(title("Built source paragraph"));
-        let mut metadata = styled_paragraph.take_metadata();
-        metadata.style = Some("source");
-        styled_paragraph.set_metadata(metadata)?;
-
-        let mut document = Document::default();
-        document.set_attributes(
-            ParserOptions::with_attributes([("listing-caption", "Listing")])?
-                .into_document_attributes(),
-        );
-        document.set_blocks(vec![
-            Block::DelimitedBlock(listing),
-            Block::Paragraph(styled_paragraph),
-        ]);
-        let converter = Converter::new(
-            Options::default(),
-            ParserOptions::builder().with_attributes(
-                acdc_parser::DocumentAttributes::from(
-                    acdc_parser::ast::DocumentRef::from(&document).attributes(),
-                )
-                .into_inputs(),
-            ),
-        )?;
-        let source = WarningSource::new("pdf");
-        let mut warnings = Vec::new();
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-
-        let rendered = converter.render_document((&document).into(), None, &mut diagnostics)?;
-        let pdf = PdfDocument::load_mem(&rendered.pdf)?;
-        let pages = pdf.get_pages().keys().copied().collect::<Vec<_>>();
-        let text = pdf.extract_text(&pages)?;
-
-        assert!(text.contains("Listing 1. Built listing"), "{text}");
-        assert!(text.contains("Listing 2. Built source paragraph"), "{text}");
-        assert!(warnings.is_empty(), "{warnings:?}");
-        Ok(())
-    }
-
-    #[test]
-    fn caller_built_table_titles_continue_table_numbering() -> Result<(), Box<dyn StdError>> {
-        let parsed = parse(
-            ".Parsed table\n|===\n|Cell\n|===\n",
-            &ParserOptions::default(),
-        )?;
-        let mut parsed_stored = acdc_parser::Document::from(parsed.document());
-        let parsed_blocks: Vec<_> = parsed_stored.take_blocks().collect();
-        let Some(Block::DelimitedBlock(parsed_table)) = parsed_blocks.first() else {
-            return Err(IoError::other("expected a delimited table").into());
-        };
-        let caller_built =
-            DelimitedBlock::new(parsed_table.clone_body(), "|===", Location::default())
-                .with_title(title("Caller-built table"));
-
-        let mut document = Document::default();
-        document.set_attributes(acdc_parser::DocumentAttributes::from(
-            parsed.document().attributes(),
-        ));
-        document.set_blocks(vec![
-            Block::DelimitedBlock(parsed_table.clone()),
-            Block::DelimitedBlock(caller_built),
-        ]);
-        let converter = Converter::new(
-            Options::default(),
-            ParserOptions::builder().with_attributes(
-                acdc_parser::DocumentAttributes::from(
-                    acdc_parser::ast::DocumentRef::from(&document).attributes(),
-                )
-                .into_inputs(),
-            ),
-        )?;
-        let source = WarningSource::new("pdf");
-        let mut warnings = Vec::new();
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-
-        let rendered = converter.render_document((&document).into(), None, &mut diagnostics)?;
-        let pdf = PdfDocument::load_mem(&rendered.pdf)?;
-        let pages = pdf.get_pages().keys().copied().collect::<Vec<_>>();
-        let text = pdf.extract_text(&pages)?;
-
-        assert!(text.contains("Table 1. Parsed table"), "{text}");
-        assert!(text.contains("Table 2. Caller-built table"), "{text}");
-        assert!(warnings.is_empty(), "{warnings:?}");
-        Ok(())
-    }
-
-    #[test]
-    fn caller_built_figure_titles_continue_figure_numbering() -> Result<(), Box<dyn StdError>> {
-        let parsed = parse(
-            ".Parsed figure\nimage::missing-one.svg[First]\n",
-            &ParserOptions::default(),
-        )?;
-        let mut parsed_stored = acdc_parser::Document::from(parsed.document());
-        let parsed_blocks: Vec<_> = parsed_stored.take_blocks().collect();
-        let caller_built = Image::new(Source::Name("missing-two.svg"), Location::default())
-            .with_title(title("Caller-built figure"));
-        let Some(parsed_figure) = parsed_blocks.first().cloned() else {
-            return Err(IoError::other("expected a block image").into());
-        };
-
-        let mut document = Document::default();
-        document.set_attributes(acdc_parser::DocumentAttributes::from(
-            parsed.document().attributes(),
-        ));
-        document.set_blocks(vec![parsed_figure, Block::Image(caller_built)]);
-        let converter = Converter::new(
-            Options::default(),
-            ParserOptions::builder().with_attributes(
-                acdc_parser::DocumentAttributes::from(
-                    acdc_parser::ast::DocumentRef::from(&document).attributes(),
-                )
-                .into_inputs(),
-            ),
-        )?;
-        let source = WarningSource::new("pdf");
-        let mut warnings = Vec::new();
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-
-        let rendered = converter.render_document((&document).into(), None, &mut diagnostics)?;
-        let pdf = PdfDocument::load_mem(&rendered.pdf)?;
-        let pages = pdf.get_pages().keys().copied().collect::<Vec<_>>();
-        let text = pdf.extract_text(&pages)?;
-
-        assert!(text.contains("Figure 1. Parsed figure"), "{text}");
-        assert!(text.contains("Figure 2. Caller-built figure"), "{text}");
-        Ok(())
-    }
-
-    #[test]
     fn captioned_block_xrefs_honor_source_order_styles() -> Result<(), Box<dyn StdError>> {
         let parsed = parse(
             "= Caption cross-references\n:figure-caption: BeforeFigure\n:table-caption: BeforeTable\n:xrefstyle: short\n\nForward short: <<figure-target>> and <<table-target>>.\n\n:xrefstyle: full\n\nForward full: <<figure-target>> and <<table-target>>.\n\n:xrefstyle: basic\n\nBasic: <<figure-target>> and <<table-target>>.\n\n:figure-caption: TargetFigure\n:table-caption: TargetTable\n\n[[figure-target]]\n.A figure title\nimage::missing-reference-image.svg[Missing]\n\n[[table-target]]\n.A table title\n|===\n|Cell\n|===\n\n:figure-caption: AfterFigure\n:table-caption: AfterTable\n:xrefstyle: short\n\nBackward short: <<figure-target>> and <<table-target>>.\n\n:xrefstyle: full\n\nBackward full: <<figure-target>> and <<table-target>>.\n",
@@ -4671,37 +4461,16 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn constructed_character_references_render_as_typst_text() -> Result<(), Box<dyn StdError>> {
-        use acdc_parser::{
-            Block, Bold, CharacterReference, CharacterReferenceKind, Document, FormattingForm,
-            InlineNode, Location, Paragraph,
-        };
-        let mut content = Vec::new();
-        for kind in [
-            CharacterReferenceKind::Numeric(169),
-            CharacterReferenceKind::Named("amp"),
-            CharacterReferenceKind::Named("unknown"),
-        ] {
-            content.push(InlineNode::CharacterReference(
-                CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?,
-            ));
-        }
-        let bold = InlineNode::BoldText(Bold::new(
-            content.clone(),
-            FormattingForm::Constrained,
-            Location::default(),
-        ));
-        content.push(bold);
-        let mut doc = Document::default();
-        doc.push_block(Block::Paragraph(Paragraph::new(
-            content,
-            Location::default(),
-        )));
+    fn character_references_render_as_typst_text() -> Result<(), Box<dyn StdError>> {
+        let parsed = parse(
+            "&#169;&amp;&unknown; *&#169;&amp;&unknown;*\n",
+            &ParserOptions::default(),
+        )?;
         let converter = Converter::new(Options::default(), ParserOptions::builder())?;
         let source = WarningSource::new("pdf");
         let mut warnings = Vec::new();
         let typst = converter.convert_to_typst_source(
-            (&doc).into(),
+            parsed.document(),
             &mut Diagnostics::new(&source, &mut warnings),
         )?;
         for text in ["©", "&", "&unknown;"] {
@@ -4711,65 +4480,6 @@ mod tests {
             );
         }
         assert!(warnings.is_empty(), "{warnings:?}");
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod footnote_repair_tests {
-    use acdc_converters_core::{Converter as _, WarningSource};
-    use acdc_parser::{
-        Block, CompatibilityMode, Document, Footnote, InlineMacro, InlineNode, Location, Paragraph,
-        ast::DocumentRef, parse,
-    };
-
-    use super::{
-        Converter, Diagnostics, ImageMap, Options, ParserOptions, RenderConfig, render_pdf,
-    };
-
-    #[test]
-    fn repaired_anonymous_references_reuse_one_native_pdf_footnote()
-    -> Result<(), Box<dyn std::error::Error>> {
-        for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
-            let parsed = parse(
-                "footnote:[Retained *body*.]",
-                &ParserOptions::builder()
-                    .with_compatibility_mode(mode)
-                    .build()?,
-            )?;
-            let mut document = Document::from(parsed.document());
-            document.set_blocks([Block::Paragraph(Paragraph::new(
-                (0..2)
-                    .map(|_| {
-                        InlineNode::Macro(InlineMacro::Footnote(Footnote::reference(
-                            None,
-                            1,
-                            Location::default(),
-                        )))
-                    })
-                    .collect(),
-                Location::default(),
-            ))]);
-            document.rebuild_footnotes()?;
-            let converter = Converter::new(Options::default(), ParserOptions::builder())?;
-            let source = WarningSource::new("pdf");
-            let mut warnings = Vec::new();
-            let typst = converter.convert_to_typst_source(
-                DocumentRef::from(&document),
-                &mut Diagnostics::new(&source, &mut warnings),
-            )?;
-            assert_eq!(typst.matches("<acdc-anonymous-footnote-1>").count(), 2);
-            assert_eq!(
-                typst
-                    .matches("#footnote(<acdc-anonymous-footnote-1>)")
-                    .count(),
-                1
-            );
-            assert_eq!(typst.matches("Retained").count(), 1);
-            let rendered = render_pdf(&typst, &ImageMap::new(), &RenderConfig::default())?;
-            assert!(rendered.pdf.starts_with(b"%PDF-"));
-            assert!(warnings.is_empty(), "{warnings:?}");
-        }
         Ok(())
     }
 }

@@ -5,34 +5,7 @@ use acdc_parser::{
     ast::{BlockKind, BlockRef, ColumnFormatRef},
 };
 
-#[cfg(test)]
-use acdc_parser::{Block, ast::SectionRef};
-
 use crate::TraversalContext;
-
-/// Whether the last top-level section has the requested style.
-#[must_use]
-#[cfg(test)]
-fn last_section_has_style(blocks: &[Block<'_>], style: &str) -> bool {
-    let last_section = blocks.iter().rev().find_map(|block| {
-        if let Block::Section(section) = block {
-            Some(section)
-        } else {
-            None
-        }
-    });
-    last_section.is_some_and(|section| SectionRef::from(section).style() == Some(style))
-}
-
-/// Whether the document contains an index section, including nested `AsciiDoc` cells.
-///
-/// Compound blocks are searched for nested documents. Section-looking text in
-/// a compound block is a paragraph, so it cannot activate an index catalog.
-#[must_use]
-#[cfg(test)]
-fn has_index_section(blocks: &[Block<'_>]) -> bool {
-    contains_index_section(blocks.iter().map(BlockRef::from))
-}
 
 /// Search typed blocks for an index section, stopping at the first match.
 ///
@@ -44,26 +17,22 @@ pub fn contains_index_section<'doc>(mut blocks: impl Iterator<Item = BlockRef<'d
         BlockKind::Section(section) => {
             section.kind() == SectionKind::Index || contains_index_section(section.blocks())
         }
-        BlockKind::Example(block) => contains_index_section(block.blocks()),
-        BlockKind::Open(block) => contains_index_section(block.blocks()),
-        BlockKind::Quote(block) => contains_index_section(block.blocks()),
-        BlockKind::Sidebar(block) => contains_index_section(block.blocks()),
-        BlockKind::Table(table) => table
-            .header()
-            .into_iter()
-            .chain(table.rows())
-            .chain(table.footer())
-            .any(|row| {
-                let mut columns = table.columns();
-                row.cells().any(|cell| {
-                    // Column defaults follow stored cell positions, even after spans.
-                    let column = columns.next();
-                    let style = cell.style().unwrap_or_else(|| {
-                        column.map_or(ColumnStyle::Default, ColumnFormatRef::style)
-                    });
-                    style == ColumnStyle::AsciiDoc && contains_index_section(cell.blocks())
-                })
-            }),
+        BlockKind::DelimitedExample(block) => contains_index_section(block.blocks()),
+        BlockKind::DelimitedOpen(block) => contains_index_section(block.blocks()),
+        BlockKind::DelimitedQuote(block) => contains_index_section(block.blocks()),
+        BlockKind::DelimitedSidebar(block) => contains_index_section(block.blocks()),
+        // Header cells never hold parsed `AsciiDoc` content.
+        BlockKind::DelimitedTable(table) => table.rows().chain(table.footer()).any(|row| {
+            let mut columns = table.columns();
+            row.cells().any(|cell| {
+                // Column defaults follow stored cell positions, even after spans.
+                let column = columns.next();
+                let style = cell
+                    .style()
+                    .unwrap_or_else(|| column.map_or(ColumnStyle::Default, ColumnFormatRef::style));
+                style == ColumnStyle::AsciiDoc && contains_index_section(cell.blocks())
+            })
+        }),
         BlockKind::Admonition(block) => contains_index_section(block.blocks()),
         BlockKind::OrderedList(list) => list
             .items()
@@ -89,11 +58,11 @@ pub fn contains_index_section<'doc>(mut blocks: impl Iterator<Item = BlockRef<'d
         | BlockKind::Audio(_)
         | BlockKind::Video(_)
         | BlockKind::DelimitedComment(_)
-        | BlockKind::Listing(_)
-        | BlockKind::Literal(_)
-        | BlockKind::Passthrough(_)
-        | BlockKind::Verse(_)
-        | BlockKind::Stem(_)
+        | BlockKind::DelimitedListing(_)
+        | BlockKind::DelimitedLiteral(_)
+        | BlockKind::DelimitedPassthrough(_)
+        | BlockKind::DelimitedVerse(_)
+        | BlockKind::DelimitedStem(_)
         | _ => false,
     })
 }

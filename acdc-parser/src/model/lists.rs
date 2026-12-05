@@ -1,23 +1,22 @@
 //! List types for `AsciiDoc` documents.
 
+use std::borrow::Cow;
+
+use super::Content;
 use serde::{
     Serialize,
     ser::{SerializeMap, Serializer},
 };
 
 use super::{
-    Block,
-    anchor::Anchor,
-    inlines::{CalloutMarker, InlineNode},
-    location::Location,
-    metadata::BlockMetadata,
-    title::Title,
+    Block, anchor::Anchor, inlines::CalloutMarker, location::Location, metadata::BlockMetadata,
+    title::TitleSlot,
 };
 
 pub(crate) type ListLevel = u8;
 
 /// A `ListItemCheckedStatus` represents the checked status of a list item.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ListItemCheckedStatus {
     Checked,
@@ -32,12 +31,12 @@ pub enum ListItemCheckedStatus {
 /// with their full wrapper divs.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct ListItem<'a> {
+pub(crate) struct ListItem<'a> {
     pub(crate) level: ListLevel,
-    pub(crate) marker: &'a str,
+    pub(crate) marker: Cow<'a, str>,
     pub(crate) checked: Option<ListItemCheckedStatus>,
     /// Principal text - inline content that appears immediately after the list marker
-    pub(crate) principal: Vec<InlineNode<'a>>,
+    pub(crate) principal: Content<'a>,
     /// Attached blocks - blocks attached via continuation (+) or nesting
     pub(crate) blocks: Vec<Block<'a>>,
     pub(crate) location: Location,
@@ -46,8 +45,8 @@ pub struct ListItem<'a> {
 /// A `DescriptionList` represents a description list in a document.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct DescriptionList<'a> {
-    pub(crate) title: Title<'a>,
+pub(crate) struct DescriptionList<'a> {
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) items: Vec<DescriptionListItem<'a>>,
     pub(crate) location: Location,
@@ -66,7 +65,7 @@ pub struct DescriptionList<'a> {
 /// ```
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct DescriptionListItem<'a> {
+pub(crate) struct DescriptionListItem<'a> {
     pub(crate) terms: Vec<DescriptionListTerm<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) definition: Option<DescriptionListDefinition<'a>>,
@@ -76,11 +75,11 @@ pub struct DescriptionListItem<'a> {
 /// One authored term, with its own anchors, delimiter, and source location.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct DescriptionListTerm<'a> {
+pub(crate) struct DescriptionListTerm<'a> {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) anchors: Vec<Anchor<'a>>,
-    pub(crate) content: Vec<InlineNode<'a>>,
-    pub(crate) delimiter: &'a str,
+    pub(crate) content: Content<'a>,
+    pub(crate) delimiter: Cow<'a, str>,
     #[serde(skip)]
     pub(crate) delimiter_location: Option<Location>,
     pub(crate) location: Location,
@@ -91,40 +90,34 @@ pub struct DescriptionListTerm<'a> {
 /// An absent principal differs from authored text that expands to empty.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct DescriptionListDefinition<'a> {
+pub(crate) struct DescriptionListDefinition<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) principal: Option<Vec<InlineNode<'a>>>,
+    pub(crate) principal: Option<Content<'a>>,
     pub(crate) blocks: Vec<Block<'a>>,
     pub(crate) location: Location,
 }
 
 /// A `UnorderedList` represents an unordered list in a document.
 ///
-/// Use [`Self::take_items`] and [`Self::set_items`] for owned item edits.
-///
-/// ```compile_fail,E0616
-/// use acdc_parser::{Location, UnorderedList};
-/// let mut list = UnorderedList::new(Vec::new(), "*", Location::default());
-/// list.items.clear();
-/// ```
+/// Edit items in place with [`Self::items_mut`].
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct UnorderedList<'a> {
-    pub(crate) title: Title<'a>,
+pub(crate) struct UnorderedList<'a> {
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) items: Vec<ListItem<'a>>,
-    pub(crate) marker: &'a str,
+    pub(crate) marker: Cow<'a, str>,
     pub(crate) location: Location,
 }
 
 /// An `OrderedList` represents an ordered list in a document.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct OrderedList<'a> {
-    pub(crate) title: Title<'a>,
+pub(crate) struct OrderedList<'a> {
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) items: Vec<ListItem<'a>>,
-    pub(crate) marker: &'a str,
+    pub(crate) marker: Cow<'a, str>,
     pub(crate) location: Location,
 }
 
@@ -133,8 +126,8 @@ pub struct OrderedList<'a> {
 /// Callout lists are used to annotate code blocks with numbered references.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct CalloutList<'a> {
-    pub(crate) title: Title<'a>,
+pub(crate) struct CalloutList<'a> {
+    pub(crate) title: TitleSlot<'a>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) items: Vec<CalloutListItem<'a>>,
     pub(crate) location: Location,
@@ -153,149 +146,58 @@ pub struct CalloutList<'a> {
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct CalloutListItem<'a> {
+pub(crate) struct CalloutListItem<'a> {
     /// The callout reference (explicit or auto-numbered), numbered by item position.
     pub(crate) callout: CalloutMarker,
     /// Principal text - inline content that appears after the callout marker.
-    pub(crate) principal: Vec<InlineNode<'a>>,
+    pub(crate) principal: Content<'a>,
     /// Attached blocks - blocks attached via continuation (though rarely used for callouts).
     pub(crate) blocks: Vec<Block<'a>>,
     /// Source location of this item.
     pub(crate) location: Location,
 }
 
-macro_rules! list_edits {
-    ($($owner:ident, $item:ident);+ $(;)?) => {
-        $(
-            impl<'a> $owner<'a> {
-                /// Replace metadata without shadowing dedicated fields.
-                ///
-                /// # Errors
-                /// Rejects conflicting scalar attributes without changing the list.
-                pub fn set_metadata(
-                    &mut self,
-                    metadata: BlockMetadata<'a>,
-                ) -> Result<(), crate::ReservedAttribute> {
-                    metadata.validate_attributes(&["title"])?;
-                    self.metadata = metadata;
-                    Ok(())
-                }
-
-                /// Attach checked metadata without interpreting its content.
-                ///
-                /// # Errors
-                /// Rejects scalar attributes for dedicated fields.
-                pub fn with_metadata(
-                    mut self,
-                    metadata: BlockMetadata<'a>,
-                ) -> Result<Self, crate::ReservedAttribute> {
-                    self.set_metadata(metadata)?;
-                    Ok(self)
-                }
-
-                /// Copy metadata without copying items or their attached blocks.
-                #[must_use]
-                pub fn clone_metadata(&self) -> BlockMetadata<'a> {
-                    self.metadata.clone()
-                }
-
-                /// Remove metadata without renumbering items or rebuilding registrations.
-                #[must_use]
-                pub fn take_metadata(&mut self) -> BlockMetadata<'a> {
-                    std::mem::take(&mut self.metadata)
-                }
-
-                /// Replace the prepared title, including an explicitly empty value.
-                pub fn set_title(&mut self, title: Title<'a>) {
-                    self.title = title;
-                }
-
-                /// Attach a prepared title without parsing or registering content.
-                #[must_use]
-                pub fn with_title(mut self, title: Title<'a>) -> Self {
-                    self.set_title(title);
-                    self
-                }
-
-                /// Remove the title, leaving it absent.
-                #[must_use]
-                pub fn take_title(&mut self) -> Title<'a> {
-                    std::mem::take(&mut self.title)
-                }
-
-                /// Replace prepared items without renumbering or rebuilding registrations.
-                pub fn set_items(&mut self, items: impl IntoIterator<Item = $item<'a>>) {
-                    self.items = items.into_iter().collect();
-                }
-
-                /// Copy items to prepare an independent replacement, retaining source lifetimes.
-                pub fn clone_items(
-                    &self,
-                ) -> impl DoubleEndedIterator<Item = $item<'a>> + ExactSizeIterator + use<'a> {
-                    self.items.clone().into_iter()
-                }
-
-                /// Append a prepared item without renumbering or rebuilding registrations.
-                pub fn push_item(&mut self, item: $item<'a>) {
-                    self.items.push(item);
-                }
-
-                /// Remove items, retaining their content and original source lifetimes.
-                pub fn take_items(
-                    &mut self,
-                ) -> impl DoubleEndedIterator<Item = $item<'a>> + ExactSizeIterator + use<'a> {
-                    std::mem::take(&mut self.items).into_iter()
-                }
-
-                /// Replace the list span without relocating items or their attached blocks.
-                pub fn set_location(&mut self, location: Location) {
-                    self.location = location;
-                }
-            }
-        )+
-    };
-}
-
-list_edits!(
-    UnorderedList, ListItem;
-    OrderedList, ListItem;
-    CalloutList, CalloutListItem;
-    DescriptionList, DescriptionListItem;
-);
-
-macro_rules! marked_lists {
-    ($($name:ident),+ $(,)?) => {
-        $(
-            impl<'a> $name<'a> {
-                /// Construct a list from prepared items and retained marker spelling.
-                #[must_use]
-                pub fn new(items: Vec<ListItem<'a>>, marker: &'a str, location: Location) -> Self {
-                    Self {
-                        title: Title::default(),
-                        metadata: BlockMetadata::default(),
-                        items,
-                        marker,
-                        location,
-                    }
-                }
-
-                /// Replace marker spelling without changing item markers, levels or numbering.
-                pub fn replace_marker(&mut self, marker: &'a str) -> &'a str {
-                    std::mem::replace(&mut self.marker, marker)
-                }
-            }
-        )+
-    };
-}
-
-marked_lists!(UnorderedList, OrderedList);
-
+#[cfg(test)]
 impl<'a> DescriptionList<'a> {
+    /// Edit items in place. Items are not renumbered and registrations are not
+    /// rebuilt.
+    pub(crate) fn items_mut(&mut self) -> &mut Vec<DescriptionListItem<'a>> {
+        &mut self.items
+    }
+}
+
+#[cfg(all(test, feature = "asg"))]
+impl<'a> OrderedList<'a> {
+    /// Construct a list from prepared items and retained marker spelling.
+    #[must_use]
+    pub(crate) fn new(
+        items: Vec<ListItem<'a>>,
+        marker: impl Into<Cow<'a, str>>,
+        location: Location,
+    ) -> Self {
+        Self {
+            title: TitleSlot::default(),
+            metadata: BlockMetadata::default(),
+            items,
+            marker: marker.into(),
+            location,
+        }
+    }
+}
+
+#[cfg(test)]
+impl<'a> DescriptionList<'a> {
+    /// Items in list order.
+    #[must_use]
+    pub(crate) fn items(&self) -> &[DescriptionListItem<'a>] {
+        &self.items
+    }
+
     /// Construct a description list from prepared entries without registering their content.
     #[must_use]
-    pub fn new(items: Vec<DescriptionListItem<'a>>, location: Location) -> Self {
+    pub(crate) fn new(items: Vec<DescriptionListItem<'a>>, location: Location) -> Self {
         Self {
-            title: Title::default(),
+            title: TitleSlot::default(),
             metadata: BlockMetadata::default(),
             items,
             location,
@@ -303,12 +205,13 @@ impl<'a> DescriptionList<'a> {
     }
 }
 
+#[cfg(all(test, feature = "asg"))]
 impl<'a> CalloutList<'a> {
     /// Construct a callout list without recomputing the supplied item numbers.
     #[must_use]
-    pub fn new(items: Vec<CalloutListItem<'a>>, location: Location) -> Self {
+    pub(crate) fn new(items: Vec<CalloutListItem<'a>>, location: Location) -> Self {
         Self {
-            title: Title::default(),
+            title: TitleSlot::default(),
             metadata: BlockMetadata::default(),
             items,
             location,
@@ -316,62 +219,18 @@ impl<'a> CalloutList<'a> {
     }
 }
 
-macro_rules! item_content_edits {
-    ($($owner:ident, $principal:ident, $blocks:ident);+ $(;)?) => {
-        $(
-            impl<'a> $owner<'a> {
-                /// Replace prepared principal text without rebuilding registrations.
-                pub fn set_principal(&mut self, content: impl IntoIterator<Item = InlineNode<'a>>) {
-                    self.$principal = content.into_iter().collect();
-                }
-
-                /// Remove principal text, retaining each inline's original source lifetime.
-                pub fn take_principal(
-                    &mut self,
-                ) -> impl DoubleEndedIterator<Item = InlineNode<'a>> + ExactSizeIterator + use<'a> {
-                    std::mem::take(&mut self.$principal).into_iter()
-                }
-
-                /// Replace attached blocks without renesting or rebuilding registrations.
-                pub fn set_blocks(&mut self, blocks: impl IntoIterator<Item = Block<'a>>) {
-                    self.$blocks = blocks.into_iter().collect();
-                }
-
-                /// Append a prepared attached block without rebuilding registrations.
-                pub fn push_block(&mut self, block: Block<'a>) {
-                    self.$blocks.push(block);
-                }
-
-                /// Remove attached blocks, retaining their original source lifetimes.
-                pub fn take_blocks(
-                    &mut self,
-                ) -> impl DoubleEndedIterator<Item = Block<'a>> + ExactSizeIterator + use<'a> {
-                    std::mem::take(&mut self.$blocks).into_iter()
-                }
-
-                /// Replace the item span without relocating its content, markers or anchors.
-                pub fn set_location(&mut self, location: Location) {
-                    self.location = location;
-                }
-            }
-        )+
-    };
-}
-
-item_content_edits!(
-    ListItem, principal, blocks;
-    CalloutListItem, principal, blocks;
-);
-
+#[cfg(all(test, feature = "asg"))]
 impl<'a> ListItem<'a> {
     /// Construct a list item without deriving nesting or checklist state from its marker.
     #[must_use]
-    pub fn new(
-        principal: Vec<InlineNode<'a>>,
+    pub(crate) fn new(
+        principal: impl Into<Content<'a>>,
         level: ListLevel,
-        marker: &'a str,
+        marker: impl Into<Cow<'a, str>>,
         location: Location,
     ) -> Self {
+        let marker = marker.into();
+        let principal = principal.into();
         Self {
             principal,
             level,
@@ -382,26 +241,22 @@ impl<'a> ListItem<'a> {
         }
     }
 
-    /// Replace the retained level without moving or renesting attached blocks.
-    pub fn set_level(&mut self, level: ListLevel) {
-        self.level = level;
-    }
-
-    /// Replace marker spelling without deriving a new level or checklist state.
-    pub fn replace_marker(&mut self, marker: &'a str) -> &'a str {
-        std::mem::replace(&mut self.marker, marker)
-    }
-
     /// Replace checklist state; `None` restores an ordinary list item.
-    pub fn set_checked(&mut self, checked: Option<ListItemCheckedStatus>) {
+    pub(crate) fn set_checked(&mut self, checked: Option<ListItemCheckedStatus>) {
         self.checked = checked;
     }
 }
 
+#[cfg(all(test, feature = "asg"))]
 impl<'a> CalloutListItem<'a> {
     /// Construct an explanation with a prepared marker and number.
     #[must_use]
-    pub fn new(callout: CalloutMarker, principal: Vec<InlineNode<'a>>, location: Location) -> Self {
+    pub(crate) fn new(
+        callout: CalloutMarker,
+        principal: impl Into<Content<'a>>,
+        location: Location,
+    ) -> Self {
+        let principal = principal.into();
         Self {
             callout,
             principal,
@@ -409,116 +264,72 @@ impl<'a> CalloutListItem<'a> {
             location,
         }
     }
-
-    /// Replace the prepared marker without changing other items or source-code references.
-    pub fn replace_callout(&mut self, callout: CalloutMarker) -> CalloutMarker {
-        std::mem::replace(&mut self.callout, callout)
-    }
 }
 
+#[cfg(test)]
 impl<'a> DescriptionListItem<'a> {
-    /// Construct a group without reparsing terms or rebuilding registrations.
+    /// Construct a group without a definition, reparsing terms, or rebuilding
+    /// registrations. Add the shared definition with [`Self::with_definition`].
     #[must_use]
-    pub fn new(
-        terms: Vec<DescriptionListTerm<'a>>,
-        definition: Option<DescriptionListDefinition<'a>>,
-        location: Location,
-    ) -> Self {
+    pub(crate) fn new(terms: Vec<DescriptionListTerm<'a>>, location: Location) -> Self {
         Self {
             terms,
-            definition,
+            definition: None,
             location,
         }
     }
 
-    /// Replace terms in order without changing the shared definition.
-    pub fn set_terms(&mut self, terms: impl IntoIterator<Item = DescriptionListTerm<'a>>) {
-        self.terms = terms.into_iter().collect();
-    }
-
-    /// Append a prepared term to this group without rebuilding registrations.
-    pub fn push_term(&mut self, term: DescriptionListTerm<'a>) {
-        self.terms.push(term);
-    }
-
-    /// Remove terms, retaining their source lifetimes and the shared definition.
-    pub fn take_terms(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = DescriptionListTerm<'a>> + ExactSizeIterator + use<'a>
-    {
-        std::mem::take(&mut self.terms).into_iter()
+    /// Set the shared definition.
+    #[cfg(feature = "asg")]
+    #[must_use]
+    pub(crate) fn with_definition(mut self, definition: DescriptionListDefinition<'a>) -> Self {
+        self.definition = Some(definition);
+        self
     }
 
     /// Replace the shared definition; `None` leaves it absent.
-    pub fn set_definition(&mut self, definition: Option<DescriptionListDefinition<'a>>) {
+    pub(crate) fn set_definition(&mut self, definition: Option<DescriptionListDefinition<'a>>) {
         self.definition = definition;
     }
 
     /// Remove the shared definition without copying its content.
     #[must_use]
-    pub fn take_definition(&mut self) -> Option<DescriptionListDefinition<'a>> {
+    pub(crate) fn take_definition(&mut self) -> Option<DescriptionListDefinition<'a>> {
         self.definition.take()
-    }
-
-    /// Replace the group span without relocating terms or the definition.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
     }
 }
 
 impl<'a> DescriptionListDefinition<'a> {
-    /// Construct a definition with an optional principal and prepared attached blocks.
+    /// Construct a definition from prepared attached blocks, without principal
+    /// text. Add it with [`Self::with_principal`].
     #[must_use]
-    pub fn new(
-        principal: Option<Vec<InlineNode<'a>>>,
-        blocks: Vec<Block<'a>>,
-        location: Location,
-    ) -> Self {
+    pub(crate) fn new(blocks: Vec<Block<'a>>, location: Location) -> Self {
         Self {
-            principal,
+            principal: None,
             blocks,
             location,
         }
     }
 
-    /// Replace principal content, preserving absent versus explicitly empty content.
-    pub fn set_principal(&mut self, principal: Option<Vec<InlineNode<'a>>>) {
-        self.principal = principal;
-    }
-
-    /// Remove the principal without copying its content.
-    #[must_use]
-    pub fn take_principal(&mut self) -> Option<Vec<InlineNode<'a>>> {
-        self.principal.take()
-    }
-
-    /// Replace attached blocks without renesting or rebuilding registrations.
-    pub fn set_blocks(&mut self, blocks: impl IntoIterator<Item = Block<'a>>) {
-        self.blocks = blocks.into_iter().collect();
-    }
-
-    /// Append a prepared block without rebuilding registrations.
-    pub fn push_block(&mut self, block: Block<'a>) {
-        self.blocks.push(block);
-    }
-
-    /// Remove attached blocks, retaining their source lifetimes.
-    pub fn take_blocks(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = Block<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.blocks).into_iter()
-    }
-
-    /// Replace the definition span without relocating its content.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
+    /// Edit attached blocks in place. Blocks are not renested and registrations
+    /// are not rebuilt.
+    #[cfg(test)]
+    pub(crate) fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
+        &mut self.blocks
     }
 }
 
+#[cfg(all(test, feature = "asg"))]
 impl<'a> DescriptionListTerm<'a> {
     /// Construct a term with prepared content and retained delimiter spelling.
     #[must_use]
-    pub fn new(term: Vec<InlineNode<'a>>, delimiter: &'a str, location: Location) -> Self {
+    pub(crate) fn new(
+        term: impl Into<Content<'a>>,
+        delimiter: impl Into<Cow<'a, str>>,
+        location: Location,
+    ) -> Self {
+        let delimiter = delimiter.into();
+        let term = term.into();
         Self {
             content: term,
             delimiter,
@@ -528,48 +339,9 @@ impl<'a> DescriptionListTerm<'a> {
         }
     }
 
-    /// Replace prepared term content without rebuilding anchor or reference registrations.
-    pub fn set_content(&mut self, term: impl IntoIterator<Item = InlineNode<'a>>) {
-        self.content = term.into_iter().collect();
-    }
-
-    /// Remove term content, retaining each inline's original source lifetime.
-    pub fn take_content(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = InlineNode<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.content).into_iter()
-    }
-
-    /// Replace the term span without relocating its content or anchors.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
-    }
-
-    /// Replace delimiter spelling without relocating its span or reparsing the entry.
-    pub fn replace_delimiter(&mut self, delimiter: &'a str) -> &'a str {
-        std::mem::replace(&mut self.delimiter, delimiter)
-    }
-
-    /// Replace the delimiter span without relocating term or principal content.
-    pub fn set_delimiter_location(&mut self, location: Option<Location>) {
-        self.delimiter_location = location;
-    }
-
-    /// Replace anchors in the supplied order without rebuilding registered targets.
-    pub fn set_anchors(&mut self, anchors: impl IntoIterator<Item = Anchor<'a>>) {
-        self.anchors = anchors.into_iter().collect();
-    }
-
-    /// Remove anchors, retaining their content and original source lifetimes.
-    pub fn take_anchors(
-        &mut self,
-    ) -> impl DoubleEndedIterator<Item = Anchor<'a>> + ExactSizeIterator + use<'a> {
-        std::mem::take(&mut self.anchors).into_iter()
-    }
-
-    /// Append an anchor without rebuilding reference registrations.
-    pub fn push_anchor(&mut self, anchor: Anchor<'a>) {
-        self.anchors.push(anchor);
+    /// Edit anchors in place. Registered targets are not rebuilt.
+    pub(crate) fn anchors_mut(&mut self) -> &mut Vec<Anchor<'a>> {
+        &mut self.anchors
     }
 }
 

@@ -1,6 +1,6 @@
 use acdc_converters_core::Options;
 use acdc_converters_html::{Converter, HtmlVariant, RenderOptions};
-use acdc_parser::{CompatibilityMode, Document, Options as ParserOptions, parse};
+use acdc_parser::{CompatibilityMode, Options as ParserOptions, parse};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -21,7 +21,6 @@ fn copied_caption_content_keeps_single_ids_and_index_occurrences(
             .with_compatibility_mode(mode)
             .build()?,
     )?;
-    let before = Document::from(parsed.document());
     let converter = Converter::new_with_variant(
         Options::default(),
         ParserOptions::builder().with_compatibility_mode(mode),
@@ -34,7 +33,6 @@ fn copied_caption_content_keeps_single_ids_and_index_occurrences(
             ..RenderOptions::default()
         },
     )?;
-    assert_eq!(Document::from(parsed.document()), before);
     assert_eq!(parsed.document().footnotes().count(), 1);
     for id in ["caption-mark", "caption-link", "_footnoteref_1"] {
         assert_eq!(

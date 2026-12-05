@@ -1,9 +1,8 @@
 //! Reference registration and document finalization.
 
 use crate::{
-    Anchor, Block, BlockMetadata, ContentAttribute, DelimitedBlockType, DiscreteHeading, Document,
-    DocumentAttributes, Header, InlineMacro, InlineNode, Location, ReferenceTarget, Section, Title,
-    TocEntry, Warning, WarningKind,
+    Anchor, Block, BlockMetadata, Content, DiscreteHeading, Document, DocumentAttributes, Header,
+    InlineNode, Location, ReferenceTarget, Section, TitleSlot, TocEntry, Warning, WarningKind,
     grammar::{
         ParserState,
         document::sections::{HeadingTitle, warn_for_nested_special_section},
@@ -20,6 +19,7 @@ use crate::{
     },
 };
 use std::{
+    borrow::Cow,
     collections::{HashMap, HashSet},
     mem::take,
 };
@@ -33,12 +33,12 @@ fn insert_reference<'a>(
     state: &mut ParserState<'a>,
     refs: &mut ReferenceCatalog<'a>,
     anchor: &Anchor<'a>,
-    label: Option<&ContentAttribute<'a>>,
+    label: Option<&Content<'a>>,
     natural_label: Option<&'a str>,
-    title: Option<Title<'a>>,
+    title: Option<TitleSlot<'a>>,
     caption: Option<Caption<'a>>,
 ) {
-    if refs.duplicate(state, anchor.id, &anchor.location) {
+    if refs.duplicate(state, &anchor.id, &anchor.location) {
         return;
     }
     if !anchor.is_bibliography()
@@ -46,20 +46,21 @@ fn insert_reference<'a>(
     {
         let content = label
             .filter(|label| !label.is_empty())
-            .map(ContentAttribute::as_inlines)
-            .or_else(|| title.as_ref().map(Title::as_inlines))
+            .map(Content::inlines)
+            .or_else(|| title.as_ref().map(TitleSlot::as_inlines))
             .unwrap_or_default();
+        let id = state.intern_text(&anchor.id);
         refs.natural_targets
-            .register(state.input, source, content, anchor.id);
+            .register(state.input, source, content, id);
     }
     refs.entries.insert(
-        anchor.id,
+        anchor.id.clone(),
         ReferenceTarget::for_anchor(anchor, label, title, caption),
     );
 }
 
 pub(super) struct ReferenceCatalog<'a> {
-    pub(super) entries: HashMap<&'a str, ReferenceTarget<'a>>,
+    pub(super) entries: HashMap<Cow<'a, str>, ReferenceTarget<'a>>,
     pub(super) next_suffix: HashMap<(&'a str, Option<char>), usize>,
     pub(super) natural_targets: NaturalTargets<'a>,
 }
@@ -94,7 +95,7 @@ impl<'a> ReferenceCatalog<'a> {
         settings: section::SectionIdSettings<'a>,
     ) -> Option<&'a str> {
         if let Some(id) = Section::explicit_id(metadata) {
-            return Some(id);
+            return Some(state.intern_text(id));
         }
         if !settings.sectids {
             return None;
@@ -130,14 +131,14 @@ pub(super) struct CrossReferenceUse<'a> {
 fn insert_untitled_reference<'a>(
     state: &mut ParserState<'a>,
     refs: &mut ReferenceCatalog<'a>,
-    id: &'a str,
+    id: Cow<'a, str>,
     location: &Location,
 ) {
-    if refs.duplicate(state, id, location) {
+    if refs.duplicate(state, &id, location) {
         return;
     }
     refs.entries.insert(
-        id,
+        id.clone(),
         ReferenceTarget {
             occurrence: None,
             document_label: None,
@@ -162,7 +163,8 @@ pub(super) fn finalize_inline_semantics<'a>(
     let document_targets = document
         .references
         .iter()
-        .filter_map(|(target, reference)| reference.document_label.is_some().then_some(*target))
+        .filter(|&(_target, reference)| reference.document_label.is_some())
+        .map(|(target, _reference)| state.intern_text(target))
         .collect::<HashSet<_>>();
     let caption_kinds = document
         .references
@@ -171,33 +173,36 @@ pub(super) fn finalize_inline_semantics<'a>(
             let Caption::Numbered { kind, .. } = reference.caption.as_ref()? else {
                 return None;
             };
-            Some((*target, *kind))
+            Some((state.intern_text(target), *kind))
         })
         .collect::<HashMap<_, _>>();
     let section_names = document
         .references
         .iter()
-        .filter_map(|(target, reference)| Some((*target, reference.section.as_ref()?.name)))
+        .filter_map(|(target, reference)| {
+            Some((state.intern_text(target), reference.section.as_ref()?.name))
+        })
         .collect::<HashMap<_, _>>();
 
     for footnote in &mut document.footnotes {
         finalize_footnote_text(
             &mut footnote.registration_substitutions,
-            &mut footnote.content,
+            footnote.content.inlines_mut(),
         );
     }
     try_walk_document_inline_nodes_mut(document, &mut |inline| {
         finalize_registered_inline(state, inline);
-        let InlineNode::Macro(InlineMacro::CrossReference(xref)) = inline else {
+        let InlineNode::CrossReference(xref) = inline else {
             return Ok(());
         };
-        if let Some(target) = resolve_source_target(state, xref.target, xref.source_syntax) {
-            xref.target = target;
+        let current = state.intern_text(&xref.target);
+        if let Some(target) = resolve_source_target(state, current, xref.source_syntax) {
+            xref.target = target.into();
             xref.target_is_local = true;
         } else {
             let target = resolve_xref_target(
                 state,
-                xref.target,
+                current,
                 xref.resolve_natural_target,
                 reference_ids,
                 natural_targets,
@@ -205,16 +210,16 @@ pub(super) fn finalize_inline_semantics<'a>(
             if target != xref.target {
                 xref.target_is_local = true;
             }
-            xref.target = target;
+            xref.target = target.into();
         }
         let Some(snapshot) = xref.caption_label_snapshot_id.take() else {
             return Ok(());
         };
-        if let Some(kind) = caption_kinds.get(xref.target) {
+        if let Some(kind) = caption_kinds.get(&*xref.target) {
             xref.caption_label = state.xref_caption_label(snapshot, *kind);
         }
         if xref.target_is_local
-            && document_targets.contains(xref.target)
+            && document_targets.contains(&*xref.target)
             && let Some(source) = state.xref_document_reftext(snapshot)
         {
             xref.document_reftext = Some(crate::grammar::reference_text::resolve_shared(
@@ -222,7 +227,7 @@ pub(super) fn finalize_inline_semantics<'a>(
             )?);
         }
         xref.section_signifiers = state.xref_signifiers(snapshot);
-        xref.refresh_signifier(section_names.get(xref.target).copied());
+        xref.refresh_signifier(section_names.get(&*xref.target).copied());
         Ok(())
     })
 }
@@ -260,7 +265,7 @@ pub(super) fn heading_reference_text<'a>(
 
 pub(super) struct ParsedSectionHeader<'a> {
     pub(super) heading_location: Location,
-    pub(super) title: Title<'a>,
+    pub(super) title: TitleSlot<'a>,
     /// The anchor that ended the heading line, if it gives the section its ID.
     pub(super) anchor: Option<Anchor<'a>>,
     pub(super) numbering: section::SectionNumbering,
@@ -288,7 +293,7 @@ pub(super) fn register_section_header<'a>(
         natural_title,
     );
 
-    let kind = SectionKind::from_style(block_metadata.metadata.style);
+    let kind = SectionKind::from_style(block_metadata.metadata.style.as_deref());
     state.toc_entries.push(TocEntry::for_section(
         "",
         title.clone(),
@@ -364,10 +369,12 @@ pub(super) fn register_document_references<'a>(
     let needs_top = xrefs
         .iter()
         .any(|xref| resolve_source_target(state, xref.target, xref.source_syntax) == Some(""));
-    let header_id = document
-        .header
-        .as_ref()
-        .and_then(|header| header.metadata.heading_anchor().map(|anchor| anchor.id));
+    let header_id = document.header.as_ref().and_then(|header| {
+        header
+            .metadata
+            .heading_anchor()
+            .map(|anchor| anchor.id.clone())
+    });
     if !needs_top && header_id.is_none() {
         return Ok(());
     }
@@ -409,7 +416,7 @@ pub(super) fn register_document_references<'a>(
         crate::model::DocumentReferenceLabel::Header
     };
     if let Some(id) = header_id {
-        if let Some(reference) = document.references.get_mut(id) {
+        if let Some(reference) = document.references.get_mut(&*id) {
             reference.xreflabel.clone_from(&label);
             reference.document_label = Some(origin);
         }
@@ -423,7 +430,7 @@ pub(super) fn register_document_references<'a>(
                 state.input,
                 state.intern_str(source),
                 label.as_ref(),
-                id,
+                state.intern_text(&id),
             );
         }
     }
@@ -431,13 +438,13 @@ pub(super) fn register_document_references<'a>(
         return Ok(());
     }
     document.references.insert(
-        "",
+        "".into(),
         ReferenceTarget {
             occurrence: None,
             document_label: Some(origin),
-            target: "",
+            target: "".into(),
             xreflabel: label,
-            title: title.map(|title| ContentAttribute::new(title.into_inlines())),
+            title: title.map(|title| Content::new(title.into_inlines())),
             location,
             caption: None,
             section: None,
@@ -486,7 +493,7 @@ fn register_section_reference<'a>(
     ) else {
         return;
     };
-    section.id = Some(id);
+    section.id = Some(id.into());
     section.id_generated = Section::explicit_id(&section.metadata).is_none();
     let xreflabel = metadata_xreflabel(&section.metadata);
     // The target spans the section start through its title, or through the
@@ -511,18 +518,18 @@ fn register_section_reference<'a>(
                 text,
                 xreflabel
                     .filter(|label| !label.is_empty())
-                    .map_or_else(|| section.title.as_inlines(), ContentAttribute::as_inlines),
+                    .map_or_else(|| section.title.as_inlines(), Content::inlines),
                 id,
             );
         }
         refs.entries.insert(
-            id,
+            Cow::Borrowed(id),
             ReferenceTarget {
                 occurrence: None,
                 document_label: None,
-                target: id,
+                target: Cow::Borrowed(id),
                 xreflabel: displayed_reference_label(xreflabel),
-                title: Some(ContentAttribute::new(section.title.clone().into_inlines())),
+                title: Some(Content::new(section.title.clone().into_inlines())),
                 location,
                 caption: None,
                 section: None,
@@ -558,15 +565,15 @@ fn register_discrete_heading_reference<'a>(
         );
         return;
     }
-    heading.id = refs.heading_id(
+    let Some(id) = refs.heading_id(
         state,
         &heading.metadata,
         heading.title.as_inlines(),
         heading.id_settings,
-    );
-    let Some(id) = heading.id else {
+    ) else {
         return;
     };
+    heading.id = Some(id.into());
     // Generated IDs avoid every registered ID, so this never replaces a target.
     if let Some(text) = reference_text {
         refs.natural_targets.register(
@@ -574,14 +581,14 @@ fn register_discrete_heading_reference<'a>(
             text,
             metadata_xreflabel(&heading.metadata)
                 .filter(|label| !label.is_empty())
-                .map_or_else(|| heading.title.as_inlines(), ContentAttribute::as_inlines),
+                .map_or_else(|| heading.title.as_inlines(), Content::inlines),
             id,
         );
     }
     let mut reference = ReferenceTarget::new(id, heading.location.clone());
     reference.xreflabel = displayed_reference_label(metadata_xreflabel(&heading.metadata));
-    reference.title = Some(ContentAttribute::new(heading.title.clone().into_inlines()));
-    refs.entries.insert(id, reference);
+    reference.title = Some(Content::new(heading.title.clone().into_inlines()));
+    refs.entries.insert(Cow::Borrowed(id), reference);
 }
 
 struct ParsingReferences<'s, 'a> {
@@ -607,9 +614,9 @@ impl<'a> ReferenceVisitor<'a> for ParsingReferences<'_, 'a> {
     fn anchor(
         &mut self,
         anchor: &Anchor<'a>,
-        label: Option<&ContentAttribute<'a>>,
+        label: Option<&Content<'a>>,
         metadata: Option<&BlockMetadata<'a>>,
-        title: Option<Title<'a>>,
+        title: Option<TitleSlot<'a>>,
         caption: Option<Caption<'a>>,
     ) -> Result<(), Self::Error> {
         let natural = metadata
@@ -627,8 +634,8 @@ impl<'a> ReferenceVisitor<'a> for ParsingReferences<'_, 'a> {
         Ok(())
     }
 
-    fn untitled(&mut self, id: &'a str, location: &Location) -> Result<(), Self::Error> {
-        insert_untitled_reference(self.state, self.references, id, location);
+    fn untitled(&mut self, id: &Cow<'a, str>, location: &Location) -> Result<(), Self::Error> {
+        insert_untitled_reference(self.state, self.references, id.clone(), location);
         Ok(())
     }
 
@@ -637,7 +644,7 @@ impl<'a> ReferenceVisitor<'a> for ParsingReferences<'_, 'a> {
         reference: &crate::CrossReference<'a>,
     ) -> Result<(), Self::Error> {
         self.uses.push(CrossReferenceUse {
-            target: reference.target,
+            target: self.state.intern_text(&reference.target),
             location: reference.location.clone(),
             automatic: reference.text.is_empty(),
             resolve_natural_target: reference.resolve_natural_target,
@@ -709,16 +716,16 @@ pub(super) fn normalize_bibliography_lists<'a>(state: &ParserState<'a>, blocks: 
                         if let Block::UnorderedList(list) = child
                             && list.metadata.style.is_none()
                         {
-                            list.metadata.style = Some("bibliography");
+                            list.metadata.style = Some("bibliography".into());
                         }
                     }
                 }
                 normalize_bibliography_lists(state, &mut section.content);
             }
             Block::UnorderedList(list) => {
-                if list.metadata.style == Some("bibliography") {
+                if list.metadata.style.as_deref() == Some("bibliography") {
                     for item in &mut list.items {
-                        promote_bibliography_anchor(state, &mut item.principal);
+                        promote_bibliography_anchor(state, item.principal.inlines_mut());
                     }
                 }
                 for item in &mut list.items {
@@ -745,33 +752,33 @@ pub(super) fn normalize_bibliography_lists<'a>(state: &ParserState<'a>, blocks: 
             Block::Admonition(admonition) => {
                 normalize_bibliography_lists(state, &mut admonition.blocks);
             }
-            Block::DelimitedBlock(block) => match &mut block.inner {
-                DelimitedBlockType::DelimitedExample(blocks)
-                | DelimitedBlockType::DelimitedOpen(blocks)
-                | DelimitedBlockType::DelimitedSidebar(blocks)
-                | DelimitedBlockType::DelimitedQuote(blocks) => {
-                    normalize_bibliography_lists(state, blocks);
-                }
-                DelimitedBlockType::DelimitedTable(table) => {
-                    for row in table
-                        .header
-                        .iter_mut()
-                        .chain(table.rows.iter_mut())
-                        .chain(table.footer.iter_mut())
-                    {
-                        for column in &mut row.columns {
-                            normalize_bibliography_lists(state, &mut column.content);
-                        }
+            Block::DelimitedExample(crate::model::Example(block))
+            | Block::DelimitedOpen(crate::model::Open(block))
+            | Block::DelimitedSidebar(crate::model::Sidebar(block))
+            | Block::DelimitedQuote(crate::model::Quote(block)) => {
+                let blocks = &mut block.body;
+                normalize_bibliography_lists(state, blocks);
+            }
+            Block::DelimitedTable(crate::model::Table(block)) => {
+                let table = &mut block.body;
+                for row in table
+                    .header
+                    .iter_mut()
+                    .chain(table.rows.iter_mut())
+                    .chain(table.footer.iter_mut())
+                {
+                    for column in &mut row.columns {
+                        normalize_bibliography_lists(state, &mut column.content);
                     }
                 }
-                DelimitedBlockType::DelimitedListing(_)
-                | DelimitedBlockType::DelimitedLiteral(_)
-                | DelimitedBlockType::DelimitedPass(_)
-                | DelimitedBlockType::DelimitedVerse(_)
-                | DelimitedBlockType::DelimitedComment(_)
-                | DelimitedBlockType::DelimitedStem(_) => {}
-            },
-            Block::Paragraph(_)
+            }
+            Block::DelimitedListing(_)
+            | Block::DelimitedLiteral(_)
+            | Block::DelimitedPassthrough(_)
+            | Block::DelimitedVerse(_)
+            | Block::DelimitedComment(_)
+            | Block::DelimitedStem(_)
+            | Block::Paragraph(_)
             | Block::DiscreteHeading(_)
             | Block::ThematicBreak(_)
             | Block::PageBreak(_)
@@ -780,6 +787,7 @@ pub(super) fn normalize_bibliography_lists<'a>(state: &ParserState<'a>, blocks: 
             | Block::Video(_)
             | Block::TableOfContents(_)
             | Block::DocumentAttribute(_)
+            | Block::Extension(_)
             | Block::Comment(_) => {}
         }
     }
@@ -787,9 +795,9 @@ pub(super) fn normalize_bibliography_lists<'a>(state: &ParserState<'a>, blocks: 
 
 fn promote_bibliography_anchor<'a>(state: &ParserState<'a>, principal: &mut Vec<InlineNode<'a>>) {
     let [
-        InlineNode::PlainText(open),
-        InlineNode::InlineAnchor(anchor),
-        InlineNode::PlainText(close),
+        InlineNode::Plain(open),
+        InlineNode::Anchor(anchor),
+        InlineNode::Plain(close),
         ..,
     ] = principal.as_mut_slice()
     else {
@@ -797,7 +805,7 @@ fn promote_bibliography_anchor<'a>(state: &ParserState<'a>, principal: &mut Vec<
     };
     if open.content != "["
         || !close.content.starts_with(']')
-        || !is_valid_bibliography_id(anchor.id)
+        || !is_valid_bibliography_id(&anchor.id)
         || open.location.absolute_start + 1 != anchor.location.absolute_start
         || anchor.location.absolute_end + 1 != close.location.absolute_start
     {
@@ -829,7 +837,7 @@ fn promote_bibliography_anchor<'a>(state: &ParserState<'a>, principal: &mut Vec<
     let remove_close = if close.content == "]" {
         true
     } else {
-        close.content = &close.content[1..];
+        close.content = crate::model::sub_text(&close.content, 1..);
         close.location = state.create_location(
             close.location.absolute_start + 1,
             close.location.absolute_end,
@@ -844,7 +852,7 @@ fn promote_bibliography_anchor<'a>(state: &ParserState<'a>, principal: &mut Vec<
 }
 
 fn finalize_registered_inline<'a>(state: &ParserState<'a>, node: &mut InlineNode<'a>) {
-    if let InlineNode::Macro(InlineMacro::IndexTerm(term)) = node {
+    if let InlineNode::IndexTerm(term) = node {
         crate::grammar::passthrough_processing::prepare_index_catalog(term, state);
         if let Some(catalog) = &mut term.catalog {
             catalog.for_each_label_mut(|nodes| {
@@ -854,10 +862,13 @@ fn finalize_registered_inline<'a>(state: &ParserState<'a>, node: &mut InlineNode
                 );
             });
         }
-    } else if let InlineNode::Macro(InlineMacro::Footnote(footnote)) = node
+    } else if let InlineNode::Footnote(footnote) = node
         && let Some(content) = &mut footnote.content
     {
-        finalize_footnote_text(&mut footnote.registration_substitutions, content);
+        finalize_footnote_text(
+            &mut footnote.registration_substitutions,
+            content.inlines_mut(),
+        );
     }
 }
 

@@ -100,6 +100,37 @@ impl TextBoundaries {
         self
     }
 
+    /// Context for inlines that `node`, holding `text` in place of its own,
+    /// follows.
+    ///
+    /// Reading these boundaries' next neighbors matches reading a following
+    /// sibling with that text, then these boundaries.
+    pub(crate) fn followed_by(mut self, node: InlineRef<'_>, text: &str) -> Self {
+        let replaceable = self.ordinary_replacements
+            && matches!(node.kind(), InlineKind::Plain(plain) if !plain.is_escaped());
+        let outer = self.next;
+        let outer_characters =
+            outer
+                .characters
+                .iter()
+                .enumerate()
+                .filter_map(|(index, character)| {
+                    character.map(|character| (character, outer.replaceable & (1 << index) != 0))
+                });
+        let mut next = TextNeighbors::new(false);
+        let full = text
+            .chars()
+            .map(|character| (character, replaceable))
+            .chain(outer_characters)
+            .any(|(character, replaceable)| !next.push(character, replaceable));
+        if !full {
+            next.paragraph_boundary = outer.paragraph_boundary;
+            next.prefix_consumed = outer.prefix_consumed;
+        }
+        self.next = next;
+        self
+    }
+
     /// Retain word context around one inline fragment.
     ///
     /// Visible index terms contribute their label's edges; hidden terms and
@@ -107,14 +138,15 @@ impl TextBoundaries {
     /// barriers. Consumed characters and generated text retain their source owners.
     #[must_use]
     #[cfg(test)]
-    pub(crate) fn for_inline(self, nodes: &[acdc_parser::InlineNode<'_>], index: usize) -> Self {
+    pub(crate) fn for_inline(
+        self,
+        content: acdc_parser::ast::ContentRef<'_>,
+        index: usize,
+    ) -> Self {
         self.for_inline_refs(
-            nodes.get(index).map(InlineRef::from),
-            nodes.iter().take(index).rev().map(InlineRef::from),
-            nodes
-                .iter()
-                .skip(index.saturating_add(1))
-                .map(InlineRef::from),
+            content.inlines().nth(index),
+            content.inlines().take(index).rev(),
+            content.inlines().skip(index.saturating_add(1)),
         )
     }
 
@@ -357,14 +389,7 @@ impl TextNeighbors {
                     continue;
                 }
                 InlineKind::CharacterReference(_)
-                | InlineKind::Bold(_)
-                | InlineKind::Italic(_)
-                | InlineKind::Monospace(_)
-                | InlineKind::Highlight(_)
-                | InlineKind::Subscript(_)
-                | InlineKind::Superscript(_)
-                | InlineKind::DoubleQuotedSpan(_)
-                | InlineKind::SingleQuotedSpan(_)
+                | InlineKind::Formatted(_)
                 | InlineKind::StandaloneCurvedApostrophe(_)
                 | InlineKind::Anchor(_)
                 | InlineKind::Callout(_)

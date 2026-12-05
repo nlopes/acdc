@@ -1,9 +1,9 @@
 use crate::{
-    Block, CompatibilityMode, ContentAttribute, ElementId, Image, InlineImage, InlineMacro,
-    InlineNode, Location, Options, Source,
+    Block, CompatibilityMode, Content, ElementId, FormatKind, Image, InlineImage, InlineNode,
+    Location, Options, Source,
     ast::{
-        BlockKind, BlockRef, BoldRef, ContentRef, ImageRef, InlineImageRef, InlineKind, InlineRef,
-        TableRef,
+        BlockKind, BlockRef, ContentRef, FormattedRef, ImageRef, InlineImageRef, InlineKind,
+        InlineRef, TableRef,
     },
     parse,
 };
@@ -19,12 +19,12 @@ fn plain(content: ContentRef<'_>) -> Result<&str, Error> {
     Ok(text.text())
 }
 
-fn bold_word(bold: BoldRef<'_>) -> Result<&str, Error> {
+fn bold_word(bold: FormattedRef<'_>) -> Result<&str, Error> {
     plain(bold.content())
 }
 
 fn table(block: BlockRef<'_>) -> Result<TableRef<'_>, Error> {
-    let BlockKind::Table(table) = block.kind() else {
+    let BlockKind::DelimitedTable(table) = block.kind() else {
         return Err("expected table".into());
     };
     Ok(table)
@@ -70,9 +70,10 @@ fn images_preserve_independent_content_and_identity(
         };
         assert_eq!(alt.text(), "*Bird*");
     } else {
-        let InlineKind::Bold(alt) = alt else {
+        let InlineKind::Formatted(alt) = alt else {
             return Err("expected bold alt".into());
         };
+        assert_eq!(alt.kind(), FormatKind::Bold);
         assert_eq!(bold_word(alt)?, "Bird");
     }
     assert_eq!(image.id().ok_or("missing block ID")?.as_str(), "block");
@@ -94,7 +95,7 @@ fn images_preserve_independent_content_and_identity(
     let Some(Block::Paragraph(paragraph)) = parsed.document_storage().blocks.get(1) else {
         return Err("missing owner paragraph".into());
     };
-    let Some(InlineNode::Macro(InlineMacro::Image(owner))) = paragraph.content.first() else {
+    let Some(InlineNode::Image(owner)) = paragraph.content.inlines().first() else {
         return Err("missing owner image".into());
     };
     assert_eq!(
@@ -131,27 +132,27 @@ fn images_preserve_independent_content_and_identity(
         8
     );
 
-    let mut image = Image::new(Source::Name("bird"), Location::default());
+    let mut image = Image::new(Source::name("bird"), Location::default());
     assert!(ImageRef::from(&image).alt().is_none());
     assert!(ImageRef::from(&image).title().is_none());
-    image.alt = Some(ContentAttribute::default());
+    image.alt = Some(Content::default());
     assert!(
         ImageRef::from(&image)
             .alt()
             .is_some_and(ContentRef::is_empty)
     );
-    let mut inline = InlineImage::new(Source::Name("bird"), Location::default());
-    assert!(InlineImageRef::from(&inline).alt().is_none());
-    assert!(InlineImageRef::from(&inline).tooltip().is_none());
-    inline.tooltip = Some(ContentAttribute::default());
+    let mut inline = InlineImage::new(Source::name("bird"), Location::default());
+    assert!(InlineImageRef::new(&inline).alt().is_none());
+    assert!(InlineImageRef::new(&inline).tooltip().is_none());
+    inline.tooltip = Some(Content::default());
     inline.metadata.id = Some(ElementId::new("constructed", Location::default()));
     assert!(
-        InlineImageRef::from(&inline)
+        InlineImageRef::new(&inline)
             .tooltip()
             .is_some_and(ContentRef::is_empty)
     );
     assert_eq!(
-        InlineImageRef::from(&inline)
+        InlineImageRef::new(&inline)
             .id()
             .ok_or("missing constructed ID")?
             .as_str(),

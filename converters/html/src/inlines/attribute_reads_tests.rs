@@ -1,116 +1,178 @@
 use acdc_parser::{
-    AttributeValue, ContentAttribute, ElementId, Image, Link, Location, Source,
-    ast::{AttributeValueRef, ContentRef, ImageRef, LinkRef},
+    AttributeValue, ElementAttributes, Options, ParseInlineResult, ParseResult,
+    ast::{AttributeValueRef, BlockKind, BlockRef, ImageRef, InlineKind, InlineRef, LinkRef},
+    extensions::BlockBuilder,
+    parse_inline,
 };
 
 use super::{link_class_attr, link_control_attributes, link_id_attr, tooltip_attribute};
-use crate::image::image_link_control_attributes;
+use crate::{
+    image::image_link_control_attributes,
+    test_support::{TestError, defaulted_block, defaulted_listing, first_attributes, parse},
+};
 
-type TestError = Box<dyn std::error::Error>;
+fn link(attributes: &str) -> Result<ParseInlineResult, TestError> {
+    Ok(parse_inline(
+        &format!("link:destination[label,{attributes}]"),
+        &Options::default(),
+    )?)
+}
+
+fn first_link(parsed: &ParseInlineResult) -> Result<LinkRef<'_>, TestError> {
+    let Some(InlineKind::Link(link)) = parsed.content().inlines().next().map(InlineRef::kind)
+    else {
+        return Err("expected a link".into());
+    };
+    Ok(link)
+}
+
+fn first_image(parsed: &ParseResult) -> Result<ImageRef<'_>, TestError> {
+    let Some(BlockKind::Image(image)) = parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("expected an image".into());
+    };
+    Ok(image)
+}
+
+fn defaults(
+    attributes: [(&'static str, AttributeValue<'static>); 2],
+) -> ElementAttributes<'static> {
+    let mut defaults = ElementAttributes::default();
+    for (name, value) in attributes {
+        defaults.insert_if_absent(name.into(), value);
+    }
+    defaults
+}
+
+/// A `window` value that a link or image attribute list spells, or one that
+/// only block style defaults supply.
+enum Window {
+    Written(&'static str),
+    Unset(AttributeValue<'static>),
+}
 
 #[test]
-fn link_attributes_keep_empty_nontext_and_quoted_values_after_owner_edits() -> Result<(), TestError>
-{
+fn link_attributes_keep_empty_nontext_and_quoted_values() -> Result<(), TestError> {
     for (window, expected) in [
-        (AttributeValue::Bool(false), " target=\"'alias'\""),
-        (AttributeValue::Bool(true), " target=\"'alias'\""),
-        (AttributeValue::None, " target=\"'alias'\""),
-        (AttributeValue::from(""), " target=\"'alias'\""),
-        (AttributeValue::from("''"), " target=\"''\""),
         (
-            AttributeValue::from("\"_blank\""),
+            Window::Unset(AttributeValue::Bool(false)),
+            " target=\"'alias'\"",
+        ),
+        (
+            Window::Unset(AttributeValue::Bool(true)),
+            " target=\"'alias'\"",
+        ),
+        (Window::Unset(AttributeValue::None), " target=\"'alias'\""),
+        (Window::Written("window=\"\""), " target=\"'alias'\""),
+        (Window::Written("window=\"''\""), " target=\"''\""),
+        (
+            Window::Written("window='\"_blank\"'"),
             " target=\"&quot;_blank&quot;\"",
         ),
         (
-            AttributeValue::from(String::from("'review'")),
+            Window::Written("window=\"'review'\""),
             " target=\"'review'\"",
         ),
-        (AttributeValue::from(" "), " target=\" \""),
+        (Window::Written("window=\" \""), " target=\" \""),
     ] {
-        let mut link = Link::new(Source::Name("destination"), Location::default());
-        link.set_attribute("window".into(), window)?;
-        link.set_attribute("target".into(), "'alias'".into())?;
-        assert_eq!(
-            link_control_attributes(LinkRef::from(&link).attributes()),
-            expected
-        );
-
-        let mut metadata = link.take_metadata();
-        metadata.id = Some(ElementId::new("'explicit'", Location::default()));
-        metadata.roles = vec!["'first", "second'"].into();
-        link.set_metadata(metadata);
-        assert_eq!(
-            link_id_attr(LinkRef::from(&link).id()),
-            " id=\"'explicit'\""
-        );
-        assert_eq!(
-            link_class_attr(LinkRef::from(&link).roles(), true),
-            " class=\"bare 'first second'\""
-        );
-        let mut metadata = link.take_metadata();
-        metadata.roles = vec!["duplicate", "duplicate"].into();
-        link.set_metadata(metadata);
-        assert_eq!(
-            link_class_attr(LinkRef::from(&link).roles(), false),
-            " class=\"duplicate duplicate\""
-        );
-        let mut metadata = link.take_metadata();
-        metadata.roles.clear();
-        metadata.id = None;
-        link.set_metadata(metadata);
-        assert_eq!(link_id_attr(LinkRef::from(&link).id()), "");
-        assert_eq!(link_class_attr(LinkRef::from(&link).roles(), false), "");
+        // Links take text values only; block attributes carry the others to the same read.
+        let controls = match &window {
+            Window::Written(window) => {
+                let parsed = link(&format!("{window},target=\"'alias'\""))?;
+                link_control_attributes(first_link(&parsed)?.attributes())
+            }
+            Window::Unset(value) => {
+                let parsed = defaulted_listing(
+                    defaults([
+                        ("window", value.clone()),
+                        ("target", AttributeValue::from("'alias'")),
+                    ]),
+                    None,
+                )?;
+                link_control_attributes(first_attributes(&parsed)?)
+            }
+        };
+        assert_eq!(controls, expected);
     }
+
+    let identified = link("id=\"'explicit'\",role=\"'first second'\"")?;
+    let identified = first_link(&identified)?;
+    assert_eq!(link_id_attr(identified.id()), " id=\"'explicit'\"");
+    assert_eq!(
+        link_class_attr(identified.roles(), true),
+        " class=\"bare 'first second'\""
+    );
+    let duplicated = link("role=\"duplicate duplicate\"")?;
+    assert_eq!(
+        link_class_attr(first_link(&duplicated)?.roles(), false),
+        " class=\"duplicate duplicate\""
+    );
+    let bare = parse_inline("link:destination[label]", &Options::default())?;
+    let bare = first_link(&bare)?;
+    assert_eq!(link_id_attr(bare.id()), "");
+    assert_eq!(link_class_attr(bare.roles(), false), "");
+    assert_eq!(link_class_attr(bare.roles(), true), " class=\"bare\"");
     Ok(())
 }
 
 #[test]
-fn media_link_controls_keep_their_own_window_and_option_rules()
--> Result<(), Box<dyn std::error::Error>> {
+fn media_link_controls_keep_their_own_window_and_option_rules() -> Result<(), TestError> {
+    let image = |window: &Option<Window>, options: &str| {
+        let options = format!("opts=\"{options}\"");
+        match window {
+            None => parse(&format!("image::sample.png[target=alias,{options}]\n")),
+            Some(Window::Written(window)) => parse(&format!(
+                "image::sample.png[{window},target=alias,{options}]\n"
+            )),
+            Some(Window::Unset(value)) => defaulted_block(
+                defaults([
+                    ("window", value.clone()),
+                    ("target", AttributeValue::from("alias")),
+                ]),
+                move || BlockBuilder::image("sample.png").with_attributes(options.clone()),
+            ),
+        }
+    };
     for (window, expected) in [
         (None, " rel=\"nofollow\""),
-        (Some(AttributeValue::Bool(false)), " rel=\"nofollow\""),
-        (Some(AttributeValue::None), " rel=\"nofollow\""),
-        (Some(AttributeValue::from("")), " rel=\"nofollow\""),
         (
-            Some(AttributeValue::from("''")),
+            Some(Window::Unset(AttributeValue::Bool(false))),
+            " rel=\"nofollow\"",
+        ),
+        (
+            Some(Window::Unset(AttributeValue::None)),
+            " rel=\"nofollow\"",
+        ),
+        (Some(Window::Written("window=\"\"")), " rel=\"nofollow\""),
+        (
+            Some(Window::Written("window=\"''\"")),
             " target=\"''\" rel=\"nofollow noopener\"",
         ),
         (
-            Some(AttributeValue::from("'_blank'")),
+            Some(Window::Written("window=\"'_blank'\"")),
             " target=\"'_blank'\" rel=\"nofollow noopener\"",
         ),
         (
-            Some(AttributeValue::from(String::from("'review'"))),
+            Some(Window::Written("window=\"'review'\"")),
             " target=\"'review'\" rel=\"nofollow noopener\"",
         ),
     ] {
-        let mut image = Image::new(Source::Name("sample"), Location::default());
-        let mut metadata = image.take_metadata();
-        metadata.attributes.set("target".into(), "alias".into());
-        metadata.options = vec!["nofollow", "noopener"].into();
-        image.set_metadata(metadata)?;
-        if let Some(window) = window {
-            let mut metadata = image.take_metadata();
-            metadata.attributes.set("window".into(), window);
-            image.set_metadata(metadata)?;
-        }
+        let both = image(&window, "nofollow,noopener")?;
+        let both = first_image(&both)?;
         assert_eq!(
-            image_link_control_attributes(
-                ImageRef::from(&image).attributes(),
-                ImageRef::from(&image).options()
-            ),
+            both.options().iter().collect::<Vec<_>>(),
+            ["nofollow", "noopener"]
+        );
+        assert_eq!(
+            image_link_control_attributes(both.attributes(), both.options()),
             expected
         );
-        let mut metadata = image.take_metadata();
-        metadata.options = vec!["noopener"].into();
-        image.set_metadata(metadata)?;
+        let noopener = image(&window, "noopener")?;
+        let noopener = first_image(&noopener)?;
+        assert_eq!(noopener.options().iter().collect::<Vec<_>>(), ["noopener"]);
         if expected == " rel=\"nofollow\"" {
             assert_eq!(
-                image_link_control_attributes(
-                    ImageRef::from(&image).attributes(),
-                    ImageRef::from(&image).options()
-                ),
+                image_link_control_attributes(noopener.attributes(), noopener.options()),
                 ""
             );
         }
@@ -119,77 +181,77 @@ fn media_link_controls_keep_their_own_window_and_option_rules()
 }
 
 #[test]
-fn tooltip_attributes_keep_absent_and_present_empty_content_distinct() {
-    let empty = ContentAttribute::default();
+fn tooltip_attributes_keep_absent_and_present_empty_content_distinct() -> Result<(), TestError> {
+    let empty = parse_inline("", &Options::default())?;
+    assert_eq!(empty.content().inlines().count(), 0);
     assert_eq!(tooltip_attribute(None), "");
-    assert_eq!(
-        tooltip_attribute(Some(ContentRef::from(&empty))),
-        " title=\"\""
-    );
+    assert_eq!(tooltip_attribute(Some(empty.content())), " title=\"\"");
+    Ok(())
 }
 
 #[test]
 fn hyperlink_options_control_rel_without_changing_window_fallbacks() -> Result<(), TestError> {
     for (window, options, expected) in [
-        (None, vec!["nofollow"], " rel=\"nofollow\""),
-        (None, vec!["noopener"], ""),
+        (None, "nofollow", " rel=\"nofollow\""),
+        (None, "noopener", ""),
         (
             Some("_blank"),
-            vec!["nofollow"],
+            "nofollow",
             " target=\"_blank\" rel=\"nofollow noopener\"",
         ),
         (
             Some("reading"),
-            vec!["noopener"],
+            "noopener",
             " target=\"reading\" rel=\"noopener\"",
         ),
         (
             Some("reading"),
-            vec!["nofollow"],
+            "nofollow",
             " target=\"reading\" rel=\"nofollow\"",
         ),
         (
             Some("reading"),
-            vec!["nofollow", "noopener", "unknown"],
+            "nofollow,noopener,unknown",
             " target=\"reading\" rel=\"nofollow noopener\"",
         ),
-        (Some(""), vec!["nofollow"], " rel=\"nofollow\""),
+        (Some(""), "nofollow", " rel=\"nofollow\""),
         (
             Some("review\" & <pane>"),
-            vec![],
+            "",
             " target=\"review&quot; &amp; &lt;pane&gt;\"",
         ),
     ] {
-        let mut link = Link::new(Source::Name("destination"), Location::default());
-        if let Some(window) = window {
-            link.set_attribute("window".into(), window.into())?;
-        }
-        link.replace_options(options);
+        let attributes = window
+            .map(|window| format!("window='{window}'"))
+            .into_iter()
+            .chain((!options.is_empty()).then(|| format!("opts=\"{options}\"")))
+            .collect::<Vec<_>>()
+            .join(",");
+        let parsed = link(&attributes)?;
+        let parsed = first_link(&parsed)?;
         assert_eq!(
-            link_control_attributes(LinkRef::from(&link).attributes()),
-            expected
+            parsed.attributes().get("window"),
+            window.map(AttributeValueRef::Text)
         );
+        assert_eq!(link_control_attributes(parsed.attributes()), expected);
     }
     Ok(())
 }
 
 #[test]
-fn shared_scalar_reads_preserve_decoded_text() -> Result<(), Box<dyn std::error::Error>> {
-    for value in [
-        "",
-        "'",
-        "\"",
-        "'literal'",
-        "\"literal\"",
-        "\"α\"tail",
-        "é😀 & <pane>",
+fn shared_scalar_reads_preserve_decoded_text() -> Result<(), TestError> {
+    for (align, value) in [
+        ("\"\"", ""),
+        ("\"'\"", "'"),
+        ("'\"'", "\""),
+        ("\"'literal'\"", "'literal'"),
+        ("'\"literal\"'", "\"literal\""),
+        ("'\"α\"tail'", "\"α\"tail"),
+        ("\"é😀 & <pane>\"", "é😀 & <pane>"),
     ] {
-        let mut image = Image::new(Source::Name("sample"), Location::default());
-        let mut metadata = image.take_metadata();
-        metadata.attributes.set("align".into(), value.into());
-        image.set_metadata(metadata)?;
+        let parsed = parse(&format!("image::sample.png[align={align}]\n"))?;
         assert_eq!(
-            ImageRef::from(&image)
+            first_image(&parsed)?
                 .attributes()
                 .get("align")
                 .and_then(AttributeValueRef::as_str),

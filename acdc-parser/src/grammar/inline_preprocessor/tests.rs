@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use super::*;
 use crate::{AttributeValue, DocumentAttributes};
 
@@ -28,8 +30,11 @@ fn setup_state(content: &str) -> InlinePreprocessorParserState<'_> {
         pass_found_count: Cell::new(0),
         passthroughs: RefCell::new(Vec::new()),
         current_offset: Cell::new(0),
-        line_map: Rc::new(LineMap::new(content)),
-        full_input: content,
+        source: SourceView {
+            input: content,
+            line_map: Rc::new(crate::grammar::LineMap::new(content)),
+            origin: None,
+        },
         arena,
         source_map: RefCell::new(SourceMap::default()),
         input: RefCell::new(content),
@@ -58,7 +63,7 @@ fn test_preprocess_inline_passthrough_single() -> Result<(), Error> {
     let Some(first) = passthroughs.first() else {
         panic!("expected first passthrough");
     };
-    assert_eq!(first.text, Some("hello"));
+    assert_eq!(first.text, Some("hello".into()));
     assert_eq!(first.kind, PassthroughKind::Single);
     Ok(())
 }
@@ -77,7 +82,7 @@ fn test_preprocess_inline_passthrough_double() -> Result<(), Error> {
     let Some(first) = result.passthroughs.first() else {
         panic!("expected first passthrough");
     };
-    assert_eq!(first.text, Some("hello"));
+    assert_eq!(first.text, Some("hello".into()));
     assert_eq!(first.kind, PassthroughKind::Double);
     Ok(())
 }
@@ -96,7 +101,7 @@ fn test_preprocess_inline_passthrough_triple() -> Result<(), Error> {
     let Some(first) = result.passthroughs.first() else {
         panic!("expected first passthrough");
     };
-    assert_eq!(first.text, Some("hello"));
+    assert_eq!(first.text, Some("hello".into()));
     assert_eq!(first.kind, PassthroughKind::Triple);
     Ok(())
 }
@@ -115,7 +120,7 @@ fn test_preprocess_inline_passthrough_single_plus() -> Result<(), Error> {
     let Some(first) = result.passthroughs.first() else {
         panic!("expected first passthrough");
     };
-    assert_eq!(first.text, Some("hello"));
+    assert_eq!(first.text, Some("hello".into()));
     assert_eq!(first.kind, PassthroughKind::Single);
     Ok(())
 }
@@ -529,7 +534,7 @@ fn test_greedy_matching_single_plus_passthrough() -> Result<(), Error> {
 /// <https://docs.asciidoctor.org/asciidoc/latest/attributes/character-replacement-ref/>
 ///
 /// Note: `{lt}`, `{gt}`, `{amp}` are treated as passthroughs and produce placeholders
-/// in the preprocessed text. They are resolved to `RawText` nodes during passthrough
+/// in the preprocessed text. They are resolved to `Raw` nodes during passthrough
 /// processing, which bypasses HTML escaping.
 #[test]
 fn test_all_character_replacement_attributes() -> Result<(), Error> {
@@ -616,10 +621,10 @@ fn test_all_character_replacement_attributes() -> Result<(), Error> {
         "Should have 19 passthroughs for all ASCII char replacement attributes"
     );
     // Spot-check a few key passthroughs
-    assert_eq!(result.passthroughs[0].text, Some("&#39;")); // apos
-    assert_eq!(result.passthroughs[2].text, Some("+")); // plus
-    assert_eq!(result.passthroughs[4].text, Some("&")); // amp
-    assert_eq!(result.passthroughs[16].text, Some("C++")); // cpp
+    assert_eq!(result.passthroughs[0].text, Some("&#39;".into())); // apos
+    assert_eq!(result.passthroughs[2].text, Some("+".into())); // plus
+    assert_eq!(result.passthroughs[4].text, Some("&".into())); // amp
+    assert_eq!(result.passthroughs[16].text, Some("C++".into())); // cpp
 
     Ok(())
 }
@@ -644,8 +649,8 @@ fn test_character_replacement_in_context() -> Result<(), Error> {
         "Use \u{FFFD}\u{FFFD}\u{FFFD}0\u{FFFD}\u{FFFD}\u{FFFD}option\u{FFFD}\u{FFFD}\u{FFFD}1\u{FFFD}\u{FFFD}\u{FFFD} syntax"
     );
     assert_eq!(result2.passthroughs.len(), 2);
-    assert_eq!(result2.passthroughs[0].text, Some("["));
-    assert_eq!(result2.passthroughs[1].text, Some("]"));
+    assert_eq!(result2.passthroughs[0].text, Some("[".into()));
+    assert_eq!(result2.passthroughs[1].text, Some("]".into()));
 
     // Test 3: Adjacent attributes (Unicode chars, not passthroughs)
     let input3 = "{ldquo}Hello{rdquo}";
@@ -673,8 +678,8 @@ fn test_character_replacement_in_context() -> Result<(), Error> {
         "\u{FFFD}\u{FFFD}\u{FFFD}0\u{FFFD}\u{FFFD}\u{FFFD} is same as \u{FFFD}\u{FFFD}\u{FFFD}1\u{FFFD}\u{FFFD}\u{FFFD}"
     );
     assert_eq!(result6.passthroughs.len(), 2);
-    assert_eq!(result6.passthroughs[0].text, Some("C++"));
-    assert_eq!(result6.passthroughs[1].text, Some("C++"));
+    assert_eq!(result6.passthroughs[0].text, Some("C++".into()));
+    assert_eq!(result6.passthroughs[1].text, Some("C++".into()));
 
     Ok(())
 }
@@ -743,8 +748,11 @@ fn setup_state_macros_disabled(content: &str) -> InlinePreprocessorParserState<'
         pass_found_count: Cell::new(0),
         passthroughs: RefCell::new(Vec::new()),
         current_offset: Cell::new(0),
-        line_map: Rc::new(LineMap::new(content)),
-        full_input: content,
+        source: SourceView {
+            input: content,
+            line_map: Rc::new(crate::grammar::LineMap::new(content)),
+            origin: None,
+        },
         arena,
         source_map: RefCell::new(SourceMap::default()),
         input: RefCell::new(content),

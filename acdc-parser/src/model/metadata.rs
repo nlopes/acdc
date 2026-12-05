@@ -1,5 +1,6 @@
 //! Block metadata types for `AsciiDoc` documents.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde::Serialize;
@@ -9,15 +10,12 @@ use crate::{CompatibilityMode, TokenAssignment};
 use super::{
     Block,
     anchor::Anchor,
-    attributes::{AttributeName, AttributeValue, ElementAttributes},
-    attribution::{Attribution, CiteTitle},
+    attributes::{AttributeValue, ElementAttributes},
     caption::Caption,
-    content_attribute::ContentAttribute,
+    content::Content,
     location::Location,
-    substitution::{Substitution, SubstitutionSpec},
+    substitution::SubstitutionSpec,
 };
-
-pub type Role<'a> = &'a str;
 
 /// Order in the expanded input, independent of remapped source locations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -51,11 +49,13 @@ impl<'a> BlockPrefixEvents<'a> {
 
 /// A `BlockMetadata` represents the metadata of a block in a document.
 ///
-/// Equality includes the values and empty slots from [`Self::positional_attributes`],
-/// but not their source locations. The block's own [`Self::location`] still participates.
+/// Equality includes the values and empty slots of positional attributes, but not
+/// their source locations. The block's own [`Self::location`] still participates.
 #[derive(Clone, Debug, Default, Serialize)]
 #[non_exhaustive]
-pub struct BlockMetadata<'a> {
+pub(crate) struct BlockMetadata<'a> {
+    #[serde(skip)]
+    pub(crate) source_context: Option<std::sync::Arc<crate::extensions::SourceContext<'a>>>,
     #[serde(skip)]
     pub(crate) attribute_positions: Option<Box<AttributePositions<'a>>>,
     // Store uncommon parser events separately to keep each block's metadata small.
@@ -70,18 +70,18 @@ pub struct BlockMetadata<'a> {
     )]
     pub caption: Option<Caption<'a>>,
     #[serde(skip)]
-    pub(crate) alt_source: Option<Box<super::content_attribute::PendingContentAttribute<'a>>>,
+    pub(crate) alt_source: Option<Box<super::content::PendingContentAttribute<'a>>>,
     #[serde(skip)]
-    pub(crate) first_source: Option<Box<super::content_attribute::PendingContentAttribute<'a>>>,
+    pub(crate) first_source: Option<Box<super::content::PendingContentAttribute<'a>>>,
     #[serde(
         default,
         skip_serializing_if = "ElementAttributes::is_empty",
         serialize_with = "serialize_block_attributes"
     )]
-    pub attributes: ElementAttributes<'a>,
+    pub(crate) attributes: ElementAttributes<'a>,
     /// Explicit reference label, interpreted independently of the block body.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub reftext: Option<ContentAttribute<'a>>,
+    pub reftext: Option<Content<'a>>,
     #[serde(skip)]
     // Key into parser-owned input, cleared before returning the AST.
     pub(crate) reftext_source: Option<usize>,
@@ -96,7 +96,7 @@ pub struct BlockMetadata<'a> {
     #[serde(default, skip_serializing_if = "TokenAssignment::is_absent")]
     pub options: TokenAssignment<'a>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub style: Option<&'a str>,
+    pub style: Option<Cow<'a, str>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<Anchor<'a>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -111,9 +111,9 @@ pub struct BlockMetadata<'a> {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub substitutions: Option<SubstitutionSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attribution: Option<Attribution<'a>>,
+    pub attribution: Option<Content<'a>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub citetitle: Option<CiteTitle<'a>>,
+    pub citetitle: Option<Content<'a>>,
     #[serde(skip)]
     pub location: Option<Location>,
 }
@@ -121,6 +121,7 @@ pub struct BlockMetadata<'a> {
 impl PartialEq for BlockMetadata<'_> {
     fn eq(&self, other: &Self) -> bool {
         let Self {
+            source_context: _,
             attribute_positions: _,
             prefix_events,
             caption,
@@ -163,7 +164,7 @@ impl PartialEq for BlockMetadata<'_> {
 impl<'a> BlockMetadata<'a> {
     /// Explicit caption content, independent of generated labels and counters.
     #[must_use]
-    pub fn caption_content(&self) -> Option<&super::ContentAttribute<'a>> {
+    pub(crate) fn caption_content(&self) -> Option<&super::Content<'a>> {
         match &self.caption {
             Some(Caption::CustomContent(content)) => Some(content),
             _ => None,
@@ -171,25 +172,10 @@ impl<'a> BlockMetadata<'a> {
     }
 
     /// Create a new block metadata with default values.
+    #[cfg(test)]
     #[must_use]
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
-    }
-
-    /// Whether a substitution is enabled after applying this block's `subs` setting.
-    ///
-    /// `defaults` contains individual substitutions, such as [`crate::VERBATIM`]
-    /// for source blocks. An explicit setting overrides or modifies these defaults.
-    #[must_use]
-    pub fn uses_substitution(
-        &self,
-        substitution: &Substitution,
-        defaults: &[Substitution],
-    ) -> bool {
-        if let Some(spec) = &self.substitutions {
-            return spec.contains(substitution, defaults);
-        }
-        defaults.contains(substitution)
     }
 
     /// The selected explicit ID, otherwise the last retained block anchor.
@@ -206,13 +192,58 @@ impl<'a> BlockMetadata<'a> {
     /// # Errors
     /// Rejects identity, roles, options, style, title, caption, reference text,
     /// substitutions, attribution, and citation title. Aliases are checked too.
-    pub fn with_attributes(
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn with_attributes(
         mut self,
         attributes: ElementAttributes<'a>,
     ) -> Result<Self, ReservedAttribute> {
+        self.set_attributes(attributes)?;
+        Ok(self)
+    }
+
+    /// Set a scalar attribute.
+    ///
+    /// # Errors
+    /// Rejects identity, roles, options, style, title, caption, reference text,
+    /// substitutions, attribution, and citation title, including aliases. Use the
+    /// dedicated fields instead.
+    #[cfg(test)]
+    pub(crate) fn set_attribute(
+        &mut self,
+        name: Cow<'a, str>,
+        value: AttributeValue<'a>,
+    ) -> Result<(), ReservedAttribute> {
+        check_attribute_name(&name, BLOCK_DEDICATED_ATTRIBUTES)?;
+        self.attributes.set(name, value);
+        Ok(())
+    }
+
+    /// Remove a scalar attribute.
+    ///
+    /// # Errors
+    /// Rejects the dedicated names listed by [`Self::set_attribute`].
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn remove_attribute(
+        &mut self,
+        name: &str,
+    ) -> Result<Option<AttributeValue<'a>>, ReservedAttribute> {
+        check_attribute_name(name, BLOCK_DEDICATED_ATTRIBUTES)?;
+        Ok(self.attributes.remove(name))
+    }
+
+    /// Replace scalar attributes after validating the complete map.
+    ///
+    /// # Errors
+    /// Rejects the dedicated names listed by [`Self::set_attribute`]. On error,
+    /// the metadata stays unchanged.
+    #[cfg(all(test, feature = "asg"))]
+    pub(crate) fn set_attributes(
+        &mut self,
+        attributes: ElementAttributes<'a>,
+    ) -> Result<(), ReservedAttribute> {
         Self::validate_attribute_map(&attributes, &[])?;
         self.attributes = attributes;
-        Ok(self)
+        Ok(())
     }
 
     pub(crate) fn validate_attributes(&self, dedicated: &[&str]) -> Result<(), ReservedAttribute> {
@@ -224,47 +255,38 @@ impl<'a> BlockMetadata<'a> {
         dedicated: &[&str],
     ) -> Result<(), ReservedAttribute> {
         for (name, _) in attributes.iter() {
-            check_attribute_name(
-                name,
-                &[
-                    "style",
-                    "title",
-                    "caption",
-                    "reftext",
-                    "subs",
-                    "attribution",
-                    "citetitle",
-                ],
-            )?;
+            check_attribute_name(name, BLOCK_DEDICATED_ATTRIBUTES)?;
             check_attribute_name(name, dedicated)?;
         }
         Ok(())
     }
 
-    /// Set prepared options, including an explicit empty assignment.
-    #[must_use]
-    pub fn with_options(mut self, options: Vec<&'a str>) -> Self {
-        self.options = options.into();
-        self
-    }
-
     /// Set prepared roles, including an explicit empty assignment.
+    #[cfg(all(test, feature = "asg"))]
     #[must_use]
-    pub fn with_roles(mut self, roles: Vec<Role<'a>>) -> Self {
+    pub(crate) fn with_roles(mut self, roles: impl Into<TokenAssignment<'a>>) -> Self {
         self.roles = roles.into();
         self
     }
 
     /// Set the style.
+    #[cfg(test)]
     #[must_use]
-    pub fn with_style(mut self, style: Option<&'a str>) -> Self {
-        self.style = style;
+    pub(crate) fn with_style(mut self, style: impl Into<Cow<'a, str>>) -> Self {
+        self.style = Some(style.into());
         self
     }
 
+    /// Set the block style, returning the previous one like [`Option::replace`].
+    #[cfg(test)]
+    pub(crate) fn replace_style(&mut self, style: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
+        self.style.replace(style.into())
+    }
+
     /// Set the ID.
+    #[cfg(test)]
     #[must_use]
-    pub fn with_id(mut self, id: Option<Anchor<'a>>) -> Self {
+    pub(crate) fn with_id(mut self, id: Option<Anchor<'a>>) -> Self {
         self.id = id;
         self
     }
@@ -274,7 +296,7 @@ impl<'a> BlockMetadata<'a> {
     /// Returns `None` when the slot is empty or absent. See
     /// [`Self::positional_attributes`] for ordering, substitution, and merge behavior.
     #[must_use]
-    pub fn positional_attribute(&self, index: usize) -> Option<&'a str> {
+    pub(crate) fn positional_attribute(&self, index: usize) -> Option<&'a str> {
         self.raw_positional_attributes()
             .get(index)
             .map(|attribute| attribute.value)
@@ -303,7 +325,9 @@ impl<'a> BlockMetadata<'a> {
     /// `[source,rust]`, setting the named `language` attribute to `python` leaves
     /// positional slot 0 as `Some("rust")`. Metadata created with [`Self::new`] or
     /// [`Self::default`] has no positional slots; setting attributes does not add them.
-    pub fn positional_attributes(&self) -> impl ExactSizeIterator<Item = Option<&'a str>> + '_ {
+    pub(crate) fn positional_attributes(
+        &self,
+    ) -> impl ExactSizeIterator<Item = Option<&'a str>> + '_ {
         self.raw_positional_attributes()
             .iter()
             .map(|attribute| (!attribute.value.is_empty()).then_some(attribute.value))
@@ -331,7 +355,7 @@ impl<'a> BlockMetadata<'a> {
 
     pub(crate) fn move_positional_attributes_to_attributes(&mut self) {
         let positional_attributes = std::mem::take(&mut self.positional_attributes);
-        if self.style != Some("source") {
+        if self.style.as_deref() != Some("source") {
             for attribute in &positional_attributes {
                 if !attribute.value.is_empty() {
                     self.attributes.insert_if_absent(
@@ -400,7 +424,7 @@ impl<'a> BlockMetadata<'a> {
     /// the serialized fields. Only authored caption content is serialized; generated
     /// caption labels and ordinals do not make metadata nonempty.
     #[must_use]
-    pub fn is_empty_for_serialization(&self) -> bool {
+    pub(crate) fn is_empty_for_serialization(&self) -> bool {
         self.roles.is_absent()
             && self.options.is_absent()
             && self.style.is_none()
@@ -414,6 +438,18 @@ impl<'a> BlockMetadata<'a> {
             && self.citetitle.is_none()
     }
 }
+
+/// Attribute names stored in dedicated block metadata fields, in addition to the
+/// identity, role, and option names that every element reserves.
+const BLOCK_DEDICATED_ATTRIBUTES: &[&str] = &[
+    "style",
+    "title",
+    "caption",
+    "reftext",
+    "subs",
+    "attribution",
+    "citetitle",
+];
 
 fn overlay_positional_slots<'a>(
     destination: &mut Vec<PositionalAttribute<'a>>,
@@ -460,8 +496,8 @@ fn serialize_caption_content<S: serde::Serializer>(
 /// An element ID and the source that supplied it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct ElementId<'a> {
-    pub id: &'a str,
+pub(crate) struct ElementId<'a> {
+    pub id: Cow<'a, str>,
     #[serde(skip_serializing_if = "Location::is_unknown")]
     pub location: Location,
 }
@@ -469,7 +505,8 @@ pub struct ElementId<'a> {
 impl<'a> ElementId<'a> {
     /// Create an ID at its source location.
     #[must_use]
-    pub fn new(id: &'a str, location: Location) -> Self {
+    pub(crate) fn new(id: impl Into<Cow<'a, str>>, location: Location) -> Self {
+        let id = id.into();
         Self { id, location }
     }
 }
@@ -477,14 +514,9 @@ impl<'a> ElementId<'a> {
 /// Identity and roles shared by inline elements.
 ///
 /// Content and macro-specific attributes belong to the owning node.
-///
-/// ```compile_fail
-/// let metadata = acdc_parser::InlineMetadata::default();
-/// let _ = metadata.caption;
-/// ```
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[non_exhaustive]
-pub struct InlineMetadata<'a> {
+pub(crate) struct InlineMetadata<'a> {
     #[serde(skip_serializing_if = "TokenAssignment::is_absent")]
     pub roles: TokenAssignment<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -500,7 +532,7 @@ impl InlineMetadata<'_> {
 /// An attribute name belongs to a dedicated field.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("attribute `{name}` has a dedicated field")]
-pub struct ReservedAttribute {
+pub(crate) struct ReservedAttribute {
     /// The rejected attribute name, including any alias used by the caller.
     pub name: String,
 }
@@ -511,22 +543,17 @@ pub(crate) struct MacroAttributes<'a> {
     pub(crate) options: TokenAssignment<'a>,
 }
 
-impl<'a> MacroAttributes<'a> {
-    pub(crate) fn replace(
-        &mut self,
-        attributes: ElementAttributes<'a>,
-        reserved: &[&str],
-    ) -> Result<(), ReservedAttribute> {
-        for (name, _) in attributes.iter() {
-            check_attribute_name(name, reserved)?;
-        }
-        self.attributes = attributes;
-        Ok(())
+impl MacroAttributes<'_> {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.attributes.is_empty() && self.options.is_absent()
     }
+}
 
+#[cfg(test)]
+impl<'a> MacroAttributes<'a> {
     pub(crate) fn set(
         &mut self,
-        name: AttributeName<'a>,
+        name: Cow<'a, str>,
         value: AttributeValue<'a>,
         reserved: &[&str],
     ) -> Result<(), ReservedAttribute> {
@@ -542,10 +569,6 @@ impl<'a> MacroAttributes<'a> {
     ) -> Result<Option<AttributeValue<'a>>, ReservedAttribute> {
         check_attribute_name(name, reserved)?;
         Ok(self.attributes.remove(name))
-    }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.attributes.is_empty() && self.options.is_absent()
     }
 }
 
@@ -570,6 +593,103 @@ pub(super) struct InlineMetadataView<'node, 'a> {
     pub(crate) options: &'node TokenAssignment<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) id: &'node Option<ElementId<'a>>,
+}
+
+/// Metadata edits that keep a block's derived state in step. Only unit tests
+/// edit metadata through a guard.
+#[cfg(test)]
+pub(super) mod guard {
+    use std::borrow::Cow;
+
+    use super::BlockMetadata;
+    use crate::model::{Block, Content, Section, SectionKind, StemContent, TableContent};
+
+    /// Mutable access to the metadata of a block that derives state from it.
+    ///
+    /// Dereferences to [`BlockMetadata`]. Dropping the guard updates what the block
+    /// derives from its metadata: a section's kind and authored ID assignment, or a
+    /// table's decoration. Like other edits, it does not update document catalogs.
+    pub(crate) struct MetadataMut<'n, 'a> {
+        metadata: &'n mut BlockMetadata<'a>,
+        derived: DerivedFromMetadata<'n, 'a>,
+    }
+
+    pub(crate) enum DerivedFromMetadata<'n, 'a> {
+        Section(SectionMetadataSync<'n, 'a>),
+        Body(&'n mut (dyn DelimitedBody + 'n)),
+    }
+
+    impl<'n, 'a> MetadataMut<'n, 'a> {
+        pub(crate) fn new(
+            metadata: &'n mut BlockMetadata<'a>,
+            derived: DerivedFromMetadata<'n, 'a>,
+        ) -> Self {
+            Self { metadata, derived }
+        }
+    }
+
+    impl<'a> std::ops::Deref for MetadataMut<'_, 'a> {
+        type Target = BlockMetadata<'a>;
+
+        fn deref(&self) -> &Self::Target {
+            self.metadata
+        }
+    }
+
+    impl std::ops::DerefMut for MetadataMut<'_, '_> {
+        fn deref_mut(&mut self) -> &mut Self::Target {
+            self.metadata
+        }
+    }
+
+    impl Drop for MetadataMut<'_, '_> {
+        fn drop(&mut self) {
+            match &mut self.derived {
+                DerivedFromMetadata::Section(section) => section.metadata_changed(self.metadata),
+                DerivedFromMetadata::Body(body) => body.metadata_changed(self.metadata),
+            }
+        }
+    }
+
+    impl std::fmt::Debug for MetadataMut<'_, '_> {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_tuple("MetadataMut").field(&self.metadata).finish()
+        }
+    }
+
+    /// Section state derived from metadata, updated when a metadata edit ends.
+    pub(crate) struct SectionMetadataSync<'n, 'a> {
+        pub(crate) kind: &'n mut SectionKind,
+        pub(crate) id: &'n mut Option<Cow<'a, str>>,
+        pub(crate) id_generated: &'n mut bool,
+        pub(crate) previous_id: Option<Cow<'a, str>>,
+    }
+
+    impl<'a> SectionMetadataSync<'_, 'a> {
+        fn metadata_changed(&mut self, metadata: &BlockMetadata<'a>) {
+            if Section::explicit_id(metadata) != self.previous_id.as_ref() {
+                *self.id = None;
+                *self.id_generated = false;
+            }
+            *self.kind = SectionKind::from_style(metadata.style.as_deref());
+        }
+    }
+
+    /// Behavior that depends on a delimited block's body type.
+    pub(crate) trait DelimitedBody {
+        /// React to replaced block metadata. Tables re-resolve local decoration.
+        fn metadata_changed(&mut self, _metadata: &BlockMetadata<'_>) {}
+    }
+
+    impl DelimitedBody for Vec<Block<'_>> {}
+    impl DelimitedBody for Content<'_> {}
+    impl DelimitedBody for StemContent<'_> {}
+
+    impl DelimitedBody for TableContent<'_> {
+        fn metadata_changed(&mut self, metadata: &BlockMetadata<'_>) {
+            self.refresh_presentation(metadata);
+        }
+    }
 }
 
 #[cfg(test)]

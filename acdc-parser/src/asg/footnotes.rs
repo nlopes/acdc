@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Map, Value, json};
 
 use crate::{
-    Document, Footnote, FootnoteDefinition, InlineMacro, InlineNode,
+    Document, Footnote, FootnoteDefinition, InlineNode,
     ast::{DocumentRef, FootnoteDefinitionRef, InlineRef, StructuralRef},
 };
 
@@ -30,14 +30,14 @@ pub(super) fn occurrence(note: &Footnote<'_>, path: &str) -> Result<Map<String, 
             .into(),
         ),
     ]);
-    if let Some(id) = note.id {
+    if let Some(id) = note.id.as_deref() {
         result.insert("id".into(), id.into());
     }
     Ok(result)
 }
 
 pub(super) fn definitions(document: &Document<'_>, profile: Profile) -> Result<Vec<Value>, Error> {
-    if profile == Profile::Upstream {
+    if profile.is_upstream() {
         if let Some(note) = document.footnotes.first() {
             return Err(unsupported(
                 "/footnotes/0",
@@ -75,7 +75,7 @@ pub(super) fn validate_scope(
             )
             .with_context("footnote", &note.location));
         }
-        if note.id.is_some_and(|id| !names.insert(id)) {
+        if note.id.as_deref().is_some_and(|id| !names.insert(id)) {
             return Err(unsupported(
                 &pointer(&at, "id"),
                 "registered footnote IDs must be unique within their owner",
@@ -95,7 +95,9 @@ pub(super) fn validate_scope(
         ));
     }
     for note in definitions {
-        visit(&note.content, &mut |child| check_note(child, &index, path))?;
+        visit(note.content.inlines(), &mut |child| {
+            check_note(child, &index, path)
+        })?;
     }
     check_cycles(&index, path)
 }
@@ -119,10 +121,10 @@ pub(super) fn project_definitions(
             ("number".into(), json!(note.number)),
             (
                 "inlines".into(),
-                inlines(&note.content, &pointer(&at, "inlines"), profile)?,
+                inlines(note.content.inlines(), &pointer(&at, "inlines"), profile)?,
             ),
         ]);
-        if let Some(id) = note.id {
+        if let Some(id) = note.id.as_deref() {
             node.insert("id".into(), id.into());
         }
         metadata::location(&mut node, &note.location, &at)
@@ -147,11 +149,11 @@ fn check_note(
         )
         .with_context("footnote", &note.location)
     })?;
-    if note.id != definition.id()
+    if note.id != definition.id().map(Into::into)
         || note
             .content
             .as_ref()
-            .is_some_and(|content| content.as_slice() != definition.content().as_inlines())
+            .is_some_and(|content| content.inlines() != definition.content().as_inlines())
     {
         return Err(unsupported(path, "footnote occurrence disagrees with its registered body; repair the document explicitly")
             .with_context("footnote", &note.location));
@@ -207,12 +209,12 @@ fn visit<'a>(
     visitor: &mut impl FnMut(&Footnote<'a>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     for inline in values {
-        if let InlineNode::Macro(InlineMacro::Footnote(note)) = inline {
+        if let InlineNode::Footnote(note) = inline {
             visitor(note)?;
         }
         for field in InlineRef::from(inline).content_occurrences() {
             for child in field.content().as_inlines() {
-                if let InlineNode::Macro(InlineMacro::Footnote(note)) = child {
+                if let InlineNode::Footnote(note) = child {
                     visitor(note)?;
                 }
             }

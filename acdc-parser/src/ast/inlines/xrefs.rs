@@ -1,15 +1,23 @@
 use crate::{
-    CrossReference, XrefCaptionLabel, XrefSignifier, XrefStyle,
+    XrefCaptionLabel, XrefSignifier, XrefStyle,
     ast::{AttributesRef, ContentRef, ElementIdRef, TokensRef},
 };
 
 use super::CrossReferenceRef;
 
 impl<'doc> CrossReferenceRef<'doc> {
+    /// A symbolic label that converter core must lower before rendering.
+    #[must_use]
+    pub fn generated_display(self) -> Option<crate::extensions::GeneratedDisplayRef<'doc>> {
+        self.node
+            .generated_display
+            .as_deref()
+            .map(crate::extensions::GeneratedDisplayRef::new)
+    }
     /// Effective target after local reference resolution.
     #[must_use]
     pub fn target(self) -> &'doc str {
-        self.node.target
+        &self.node.target
     }
 
     /// Whether the target addresses this document, even if no matching ID exists.
@@ -21,7 +29,7 @@ impl<'doc> CrossReferenceRef<'doc> {
     /// Explicit label content. Empty content uses the target's reference text or title.
     #[must_use]
     pub fn text(self) -> ContentRef<'doc> {
-        ContentRef::new(&self.node.text)
+        ContentRef::new(self.node.text.inlines())
     }
 
     /// Document label selected at this automatic reference's source position.
@@ -73,17 +81,5 @@ impl<'doc> CrossReferenceRef<'doc> {
     #[must_use]
     pub fn attributes(self) -> AttributesRef<'doc> {
         AttributesRef::cross_reference(self.node)
-    }
-}
-
-impl<'doc> From<&'doc CrossReference<'doc>> for CrossReferenceRef<'doc> {
-    fn from(owner: &'doc CrossReference<'doc>) -> Self {
-        Self::new(owner)
-    }
-}
-
-impl<'doc> From<CrossReferenceRef<'doc>> for CrossReference<'doc> {
-    fn from(read: CrossReferenceRef<'doc>) -> Self {
-        read.node.clone()
     }
 }

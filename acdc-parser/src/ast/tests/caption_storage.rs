@@ -1,5 +1,5 @@
 use crate::{
-    Caption, CaptionKind, CompatibilityMode, Options, SafeMode,
+    Caption, CaptionKind, CompatibilityMode, FormatKind, Options, SafeMode,
     ast::{CaptionRef, ContentRef, InlineKind, InlineRef},
     parse, parse_file,
 };
@@ -114,9 +114,10 @@ fn registered_captions_preserve_values_and_json(
     let Some(CaptionRef::CustomContent(rich)) = catalog.get("rich").ok_or("rich")?.caption() else {
         return Err("formatted caption".into());
     };
-    let Some(InlineKind::Bold(prefix)) = rich.inlines().next().map(InlineRef::kind) else {
+    let Some(InlineKind::Formatted(prefix)) = rich.inlines().next().map(InlineRef::kind) else {
         return Err("caption formatting".into());
     };
+    assert_eq!(prefix.kind(), FormatKind::Bold);
     assert_eq!(prefix.content().inlines().count(), 1);
     let Some(Caption::CustomContent(original)) =
         &owner.references.get("rich").ok_or("rich owner")?.caption
@@ -177,7 +178,7 @@ fn registered_caption_content_preserves_include_locations(
         .sum::<usize>();
     assert_eq!(cell_notes, usize::from(nested_cell));
     let node = content.inlines().next().ok_or("caption prefix")?;
-    assert!(matches!(node.kind(), InlineKind::Bold(_)));
+    assert!(matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold));
     let original = parsed
         .document_storage()
         .references
@@ -187,7 +188,7 @@ fn registered_caption_content_preserves_include_locations(
     let Caption::CustomContent(original) = original else {
         return Err("owner custom caption".into());
     };
-    let original = original.as_inlines().first().ok_or("owner prefix")?;
+    let original = original.inlines().first().ok_or("owner prefix")?;
     assert_eq!(crate::Location::from(node.location()), *original.location());
     let resolved = parsed.resolve_location(node.location());
     assert_eq!(

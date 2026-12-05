@@ -1,9 +1,8 @@
 use crate::{
-    Admonition, Audio, BlockMetadata, Bold, CalloutList, CrossReference, DelimitedBlock,
-    DescriptionList, DiscreteHeading, DoubleQuotedSpan, ElementAttributes, Header, Highlight, Icon,
-    Image, IndexTerm, IndexTermRelationship, InlineImage, Italic, Link, Mailto, Monospace,
-    OrderedList, PageBreak, Paragraph, Raw, Section, SingleQuotedSpan, Subscript, Superscript,
-    TableOfContents, ThematicBreak, UnorderedList, UrlMacro, Video,
+    Admonition, Audio, BlockMetadata, CalloutList, CrossReference, DescriptionList,
+    DiscreteHeading, ElementAttributes, Formatted, Header, Icon, Image, IndexTerm,
+    IndexTermRelationship, InlineImage, Link, Mailto, OrderedList, PageBreak, Paragraph, Raw,
+    Section, TableOfContents, ThematicBreak, UnorderedList, UrlMacro, Video,
 };
 
 use super::{
@@ -26,26 +25,27 @@ use super::{
 /// tokens; an omitted assignment has no attribute entry.
 ///
 /// ```
-/// use acdc_parser::{Location, Paragraph, ast::{AttributeValueRef, ParagraphRef}};
+/// use acdc_parser::{Options, ast::{AttributeValueRef, BlockKind}, parse};
 ///
-/// let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-/// let mut metadata = paragraph.take_metadata();
-/// metadata.attributes.set("width".into(), String::from("120").into());
-/// paragraph.set_metadata(metadata)?;
-/// let attributes = ParagraphRef::from(&paragraph).attributes();
+/// let parsed = parse("[width=120]\nText.", &Options::default())?;
+/// let block = parsed.document().blocks().next().unwrap();
+/// let BlockKind::Paragraph(paragraph) = block.kind() else { panic!("expected paragraph") };
+/// let attributes = paragraph.attributes();
 /// assert_eq!(attributes.get("width"), Some(AttributeValueRef::Text("120")));
 /// assert!(!attributes.contains("title"));
-/// # Ok::<(), acdc_parser::ReservedAttribute>(())
+/// # Ok::<(), acdc_parser::Error>(())
 /// ```
 ///
 /// Attribute reads cannot outlive their owner:
 ///
 /// ```compile_fail,E0597
-/// use acdc_parser::{Location, Paragraph, ast::ParagraphRef};
+/// use acdc_parser::{Options, ast::BlockKind, parse};
 ///
 /// let attributes = {
-///     let paragraph = Paragraph::new(Vec::new(), Location::default());
-///     ParagraphRef::from(&paragraph).attributes()
+///     let parsed = parse("[width=120]\nText.", &Options::default()).unwrap();
+///     let BlockKind::Paragraph(paragraph) = parsed.document().blocks().next().unwrap().kind()
+///         else { panic!("expected paragraph") };
+///     paragraph.attributes()
 /// };
 /// println!("{}", attributes.is_empty());
 /// ```
@@ -56,20 +56,19 @@ pub struct AttributesRef<'doc> {
 
 #[derive(Clone, Copy, Debug)]
 enum Owner<'doc> {
+    Extension(&'doc crate::extensions::ExtensionBlock<'doc>),
     Raw(&'doc Raw<'doc>),
-    Bold(&'doc Bold<'doc>),
-    Italic(&'doc Italic<'doc>),
-    Monospace(&'doc Monospace<'doc>),
-    Highlight(&'doc Highlight<'doc>),
-    Subscript(&'doc Subscript<'doc>),
-    Superscript(&'doc Superscript<'doc>),
-    DoubleQuotedSpan(&'doc DoubleQuotedSpan<'doc>),
-    SingleQuotedSpan(&'doc SingleQuotedSpan<'doc>),
+    Formatted(&'doc Formatted<'doc>),
 
     Header(&'doc Header<'doc>),
     Paragraph(&'doc Paragraph<'doc>),
     Section(&'doc Section<'doc>),
-    Delimited(&'doc DelimitedBlock<'doc>),
+    Delimited {
+        metadata: &'doc BlockMetadata<'doc>,
+        title: &'doc crate::TitleSlot<'doc>,
+    },
+    /// Block metadata without its block, such as a raw style invocation's.
+    Metadata(&'doc BlockMetadata<'doc>),
     Admonition(&'doc Admonition<'doc>),
     UnorderedList(&'doc UnorderedList<'doc>),
     OrderedList(&'doc OrderedList<'doc>),
@@ -133,6 +132,12 @@ impl Field {
 }
 
 impl<'doc> AttributesRef<'doc> {
+    pub(super) fn extension(node: &'doc crate::extensions::ExtensionBlock<'doc>) -> Self {
+        Self {
+            owner: Owner::Extension(node),
+        }
+    }
+
     /// The recorded block-metadata span, if retained.
     ///
     /// This is the collection's span, not an individual value's range.
@@ -180,51 +185,9 @@ impl<'doc> AttributesRef<'doc> {
         }
     }
 
-    pub(super) fn bold(owner: &'doc Bold<'doc>) -> Self {
+    pub(super) fn formatted(owner: &'doc Formatted<'doc>) -> Self {
         Self {
-            owner: Owner::Bold(owner),
-        }
-    }
-
-    pub(super) fn italic(owner: &'doc Italic<'doc>) -> Self {
-        Self {
-            owner: Owner::Italic(owner),
-        }
-    }
-
-    pub(super) fn monospace(owner: &'doc Monospace<'doc>) -> Self {
-        Self {
-            owner: Owner::Monospace(owner),
-        }
-    }
-
-    pub(super) fn highlight(owner: &'doc Highlight<'doc>) -> Self {
-        Self {
-            owner: Owner::Highlight(owner),
-        }
-    }
-
-    pub(super) fn subscript(owner: &'doc Subscript<'doc>) -> Self {
-        Self {
-            owner: Owner::Subscript(owner),
-        }
-    }
-
-    pub(super) fn superscript(owner: &'doc Superscript<'doc>) -> Self {
-        Self {
-            owner: Owner::Superscript(owner),
-        }
-    }
-
-    pub(super) fn curved_quotation(owner: &'doc DoubleQuotedSpan<'doc>) -> Self {
-        Self {
-            owner: Owner::DoubleQuotedSpan(owner),
-        }
-    }
-
-    pub(super) fn curved_apostrophe(owner: &'doc SingleQuotedSpan<'doc>) -> Self {
-        Self {
-            owner: Owner::SingleQuotedSpan(owner),
+            owner: Owner::Formatted(owner),
         }
     }
 
@@ -282,9 +245,19 @@ impl<'doc> AttributesRef<'doc> {
         }
     }
 
-    pub(super) fn delimited(owner: &'doc DelimitedBlock<'doc>) -> Self {
+    pub(super) fn delimited<B>(owner: &'doc crate::model::Delimited<'doc, B>) -> Self {
         Self {
-            owner: Owner::Delimited(owner),
+            owner: Owner::Delimited {
+                metadata: &owner.metadata,
+                title: &owner.title,
+            },
+        }
+    }
+
+    /// Block metadata read without its block, which supplies no title.
+    pub(crate) fn block_metadata(metadata: &'doc BlockMetadata<'doc>) -> Self {
+        Self {
+            owner: Owner::Metadata(metadata),
         }
     }
 
@@ -393,15 +366,7 @@ impl<'doc> AttributesRef<'doc> {
             Substitutions, Title,
         };
         match self.owner {
-            Owner::Raw(_)
-            | Owner::Bold(_)
-            | Owner::Italic(_)
-            | Owner::Monospace(_)
-            | Owner::Highlight(_)
-            | Owner::Subscript(_)
-            | Owner::Superscript(_)
-            | Owner::DoubleQuotedSpan(_)
-            | Owner::SingleQuotedSpan(_) => &[Id, Roles],
+            Owner::Raw(_) | Owner::Formatted(_) => &[Id, Roles],
             Owner::Image(_) => &[
                 Title,
                 Id,
@@ -420,7 +385,7 @@ impl<'doc> AttributesRef<'doc> {
             Owner::CrossReference(_) => &[Id, Roles, Options, Field::XrefStyle],
             Owner::IndexTerm(_) => &[Id, Roles, Options, Field::Terms, Field::See, Field::SeeAlso],
             Owner::ThematicBreak(_) => &[Title, Id],
-            Owner::TableOfContents(_) => &[
+            Owner::TableOfContents(_) | Owner::Metadata(_) => &[
                 Id,
                 Roles,
                 Options,
@@ -432,9 +397,10 @@ impl<'doc> AttributesRef<'doc> {
                 Substitutions,
             ],
             Owner::Header(_)
+            | Owner::Extension(_)
             | Owner::Paragraph(_)
             | Owner::Section(_)
-            | Owner::Delimited(_)
+            | Owner::Delimited { .. }
             | Owner::Admonition(_)
             | Owner::UnorderedList(_)
             | Owner::OrderedList(_)
@@ -515,9 +481,9 @@ impl<'doc> AttributesRef<'doc> {
             Field::See | Field::SeeAlso => {
                 if let Owner::IndexTerm(node) = self.owner {
                     match (&node.relationship, field) {
-                        (Some(IndexTermRelationship::See { target }), Field::See) => {
-                            Some(AttributeValueRef::Content(ContentRef::new(target)))
-                        }
+                        (Some(IndexTermRelationship::See { target }), Field::See) => Some(
+                            AttributeValueRef::Content(ContentRef::new(target.inlines())),
+                        ),
                         (Some(IndexTermRelationship::SeeAlso { targets }), Field::SeeAlso) => {
                             Some(AttributeValueRef::ContentList(ContentListRef::new(targets)))
                         }
@@ -542,9 +508,10 @@ impl<'doc> AttributesRef<'doc> {
     pub(super) fn metadata(self) -> Option<&'doc BlockMetadata<'doc>> {
         match self.owner {
             Owner::Header(node) => Some(&node.metadata),
+            Owner::Extension(node) => Some(&node.metadata),
             Owner::Paragraph(node) => Some(&node.metadata),
             Owner::Section(node) => Some(&node.metadata),
-            Owner::Delimited(node) => Some(&node.metadata),
+            Owner::Delimited { metadata, .. } | Owner::Metadata(metadata) => Some(metadata),
             Owner::Admonition(node) => Some(&node.metadata),
             Owner::UnorderedList(node) => Some(&node.metadata),
             Owner::OrderedList(node) => Some(&node.metadata),
@@ -565,14 +532,7 @@ impl<'doc> AttributesRef<'doc> {
             | Owner::UrlMacro(_)
             | Owner::Mailto(_)
             | Owner::ThematicBreak(_)
-            | Owner::Bold(_)
-            | Owner::Italic(_)
-            | Owner::Monospace(_)
-            | Owner::Highlight(_)
-            | Owner::Subscript(_)
-            | Owner::Superscript(_)
-            | Owner::DoubleQuotedSpan(_)
-            | Owner::SingleQuotedSpan(_) => None,
+            | Owner::Formatted(_) => None,
         }
     }
 
@@ -599,9 +559,10 @@ impl<'doc> AttributesRef<'doc> {
     pub(super) fn title(self) -> Option<ContentRef<'doc>> {
         let title = match self.owner {
             Owner::Header(node) => &node.title,
+            Owner::Extension(node) => &node.title,
             Owner::Paragraph(node) => &node.title,
             Owner::Section(node) => &node.title,
-            Owner::Delimited(node) => &node.title,
+            Owner::Delimited { title, .. } => title,
             Owner::Admonition(node) => &node.title,
             Owner::UnorderedList(node) => &node.title,
             Owner::OrderedList(node) => &node.title,
@@ -617,14 +578,8 @@ impl<'doc> AttributesRef<'doc> {
             | Owner::CrossReference(_)
             | Owner::IndexTerm(_)
             | Owner::TableOfContents(_)
-            | Owner::Bold(_)
-            | Owner::Italic(_)
-            | Owner::Monospace(_)
-            | Owner::Highlight(_)
-            | Owner::Subscript(_)
-            | Owner::Superscript(_)
-            | Owner::DoubleQuotedSpan(_)
-            | Owner::SingleQuotedSpan(_) => return None,
+            | Owner::Metadata(_)
+            | Owner::Formatted(_) => return None,
             Owner::InlineImage(node) => return node.tooltip.as_ref().map(ContentRef::from),
             Owner::Icon(node) => return node.tooltip.as_ref().map(ContentRef::from),
             Owner::Link(node) => return node.tooltip.as_ref().map(ContentRef::from),
@@ -653,14 +608,7 @@ impl<'doc> AttributesRef<'doc> {
                 .as_ref()
                 .and_then(|metadata| metadata.id.as_ref())
                 .map(ElementIdRef::from),
-            Owner::Bold(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::Italic(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::Monospace(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::Highlight(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::Subscript(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::Superscript(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::DoubleQuotedSpan(node) => node.id.as_ref().map(ElementIdRef::from),
-            Owner::SingleQuotedSpan(node) => node.id.as_ref().map(ElementIdRef::from),
+            Owner::Formatted(node) => node.id.as_deref().map(ElementIdRef::from),
             Owner::InlineImage(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
             Owner::Icon(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
             Owner::CrossReference(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
@@ -673,7 +621,7 @@ impl<'doc> AttributesRef<'doc> {
                 .heading_anchor()
                 .map(ElementIdRef::from)
                 .or_else(|| {
-                    node.id.map(|id| {
+                    node.id.as_deref().map(|id| {
                         ElementIdRef::without_location(
                             id,
                             if node.id_generated {
@@ -691,12 +639,15 @@ impl<'doc> AttributesRef<'doc> {
                 .or_else(|| {
                     // The parser assigns only generated IDs to discrete headings.
                     node.id
+                        .as_deref()
                         .map(|id| ElementIdRef::without_location(id, IdOrigin::Generated))
                 }),
             Owner::Header(node) => node.metadata.heading_anchor().map(ElementIdRef::from),
             Owner::ThematicBreak(node) => node.primary_anchor().map(ElementIdRef::from),
-            Owner::Paragraph(_)
-            | Owner::Delimited(_)
+            Owner::Extension(_)
+            | Owner::Paragraph(_)
+            | Owner::Delimited { .. }
+            | Owner::Metadata(_)
             | Owner::Admonition(_)
             | Owner::UnorderedList(_)
             | Owner::OrderedList(_)
@@ -742,14 +693,7 @@ impl<'doc> AttributesRef<'doc> {
             Owner::Raw(node) => {
                 TokensRef::new(node.metadata.as_ref().map(|metadata| &metadata.roles))
             }
-            Owner::Bold(node) => TokensRef::from_text(node.role),
-            Owner::Italic(node) => TokensRef::from_text(node.role),
-            Owner::Monospace(node) => TokensRef::from_text(node.role),
-            Owner::Highlight(node) => TokensRef::from_text(node.role),
-            Owner::Subscript(node) => TokensRef::from_text(node.role),
-            Owner::Superscript(node) => TokensRef::from_text(node.role),
-            Owner::DoubleQuotedSpan(node) => TokensRef::from_text(node.role),
-            Owner::SingleQuotedSpan(node) => TokensRef::from_text(node.role),
+            Owner::Formatted(node) => TokensRef::from_text(node.role.as_deref()),
             Owner::InlineImage(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::Icon(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::CrossReference(node) => TokensRef::new(Some(&node.metadata.roles)),
@@ -759,9 +703,11 @@ impl<'doc> AttributesRef<'doc> {
             Owner::Mailto(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::ThematicBreak(_) => TokensRef::new(None),
             Owner::Header(_)
+            | Owner::Extension(_)
             | Owner::Paragraph(_)
             | Owner::Section(_)
-            | Owner::Delimited(_)
+            | Owner::Delimited { .. }
+            | Owner::Metadata(_)
             | Owner::Admonition(_)
             | Owner::UnorderedList(_)
             | Owner::OrderedList(_)
@@ -800,6 +746,7 @@ impl<'doc> AttributesRef<'doc> {
     }
 
     pub(super) fn style(self) -> Option<&'doc str> {
-        self.metadata().and_then(|metadata| metadata.style)
+        self.metadata()
+            .and_then(|metadata| metadata.style.as_deref())
     }
 }

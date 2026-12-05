@@ -143,6 +143,9 @@
 //! equivalent table dimension cap.
 //!
 
+#[cfg(test)]
+extern crate self as acdc_parser;
+
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
@@ -157,12 +160,11 @@ pub mod asg;
 pub mod ast;
 mod author_attributes;
 mod blocks;
-mod caption_repair;
 mod constants;
 mod document_attribute;
 mod error;
+pub mod extensions;
 mod grammar;
-pub use grammar::footnotes::FootnoteRebuildError;
 mod model;
 mod options;
 mod parsed;
@@ -176,29 +178,33 @@ use warning::WarningCollection;
 pub(crate) use grammar::{InlinePreprocessorParserState, ProcessedContent, inline_preprocessing};
 use preprocessor::Preprocessor;
 
-pub use error::{CaptionRepairError, Error, ReferenceRepairError, SourceLocation};
+pub(crate) use error::RebuildError;
+pub use error::{Error, SourceLocation};
 pub use grammar::parse_inline_formatting;
 pub use model::{
-    Admonition, AdmonitionForm, AdmonitionVariant, Anchor, AttributeName, AttributeValue,
-    Attribution, Audio, Author, Autolink, Block, BlockMetadata, Bold, Button, CalloutList,
-    CalloutListItem, CalloutMarker, CalloutMarkerKind, Caption, CaptionKind, CharacterReference,
-    CharacterReferenceKind, CiteTitle, ColumnFormat, ColumnStyle, ColumnWidth, Comment,
-    CommentKind, ContentAttribute, CrossReference, DelimitedBlock, DelimitedBlockType,
-    DescriptionList, DescriptionListDefinition, DescriptionListItem, DescriptionListTerm,
-    DiscreteHeading, Document, DocumentAttribute, DocumentAttributeAssignment,
-    DocumentAttributeValue, DocumentAttributes, DoubleQuotedSpan, ElementAttributes, ElementId,
-    Footnote, FootnoteDefinition, FormattingForm, HEADER, Header, Highlight, HorizontalAlignment,
-    ICON_SIZES, Icon, Image, IndexTerm, IndexTermKind, IndexTermRelationship, InlineImage,
-    InlineMacro, InlineMetadata, InlineNode, Italic, KeyboardShortcut, LineBreak, Link, ListItem,
-    ListItemCheckedStatus, Location, MAX_SECTION_LEVELS, MAX_TOC_LEVELS, Mailto, MenuPath,
-    Monospace, NORMAL, OrderedList, PageBreak, Paragraph, Passthrough, PassthroughKind, Plain,
-    Position, Raw, ReferenceTarget, ReservedAttribute, Role, Section, SectionKind,
-    SingleQuotedSpan, Source, SourceUrl, StandaloneCurvedApostrophe, Stem, StemContent,
-    StemNotation, Subscript, Substitution, SubstitutionOp, SubstitutionSpec, Subtitle, Superscript,
-    Symbol, SymbolKind, Table, TableCell, TableFrame, TableGrid, TableOfContents,
-    TablePresentation, TableRow, TableStripes, ThematicBreak, Title, TocEntry, TokenAssignment,
-    UNNUMBERED_SECTION_STYLES, UnorderedList, UrlMacro, VERBATIM, Verbatim, VerticalAlignment,
-    Video, XrefCaptionLabel, XrefSignifier, XrefStyle, apply_attribute_substitutions,
+    AdmonitionForm, AdmonitionVariant, AttributeValue, CalloutMarkerKind, CaptionKind,
+    CharacterReferenceKind, ColumnStyle, ColumnWidth, CommentKind, DocumentAttributeAssignment,
+    DocumentAttributeValue, DocumentAttributes, ElementAttributes, FormatKind, FormattingForm,
+    HEADER, HorizontalAlignment, ICON_SIZES, ListItemCheckedStatus, Location, MAX_SECTION_LEVELS,
+    MAX_TOC_LEVELS, NORMAL, PassthroughKind, Position, SectionKind, StemNotation, Substitution,
+    SubstitutionOp, SubstitutionSpec, SymbolKind, TableFrame, TableGrid, TablePresentation,
+    TableStripes, UNNUMBERED_SECTION_STYLES, VERBATIM, VerticalAlignment, XrefCaptionLabel,
+    XrefSignifier, XrefStyle, apply_attribute_substitutions,
+};
+// The owned tree is crate-private. Callers read it through `ast` views and change it
+// with `extensions`; internal code names its types from the root.
+pub(crate) use model::{
+    Admonition, Anchor, Audio, Author, Autolink, Block, BlockMetadata, Button, CalloutList,
+    CalloutListItem, CalloutMarker, Caption, CharacterReference, ColumnFormat, Comment, Content,
+    CrossReference, DelimitedComment, DescriptionList, DescriptionListDefinition,
+    DescriptionListItem, DescriptionListTerm, DiscreteHeading, Document, DocumentAttribute,
+    ElementId, Example, Footnote, FootnoteDefinition, Formatted, Header, Icon, Image, IndexTerm,
+    IndexTermKind, IndexTermRelationship, InlineImage, InlineMetadata, InlineNode,
+    InlinePassthrough, KeyboardShortcut, LineBreak, Link, ListItem, Listing, Literal, Mailto,
+    MenuPath, Open, OrderedList, PageBreak, Paragraph, Passthrough, Plain, Quote, Raw,
+    ReferenceTarget, Section, Sidebar, Source, StandaloneCurvedApostrophe, Stem, StemBlock, Symbol,
+    Table, TableCell, TableOfContents, TableRow, ThematicBreak, TitleSlot, TocEntry,
+    TokenAssignment, UnorderedList, UrlMacro, Verbatim, Verse, Video,
 };
 pub use options::{CompatibilityMode, Options, OptionsBuilder, SafeMode};
 pub use parsed::{ConditionalEvaluation, OwnedSource, ParseInlineResult, ParseResult};
@@ -383,6 +389,31 @@ pub fn parse_from_reader<R: std::io::Read>(
     parse_input(result, options, None, warnings_handle)
 }
 
+fn parse_reader_with_session<R: std::io::Read>(
+    mut reader: R,
+    options: &Options<'_>,
+    session: Option<&mut extensions::Session>,
+) -> Result<ParseResult, Error> {
+    let Some(session) = session else {
+        return parse_from_reader(reader, options);
+    };
+    let mut input = String::new();
+    reader.read_to_string(&mut input)?;
+    let options = options
+        .clone()
+        .prepare_for_parse(document_attribute::InputKind::Reader);
+    let warnings: Rc<RefCell<WarningCollection>> = Rc::default();
+    if options
+        .extensions
+        .as_ref()
+        .is_some_and(|registry| registry.may_execute(&input))
+    {
+        return parse_ordered_source(&input, options, None, warnings, session);
+    }
+    let result = Preprocessor::process(&input, &options, Rc::clone(&warnings))?;
+    parse_input(result, options, None, warnings)
+}
+
 /// Parse `AsciiDoc` content from a string.
 ///
 /// The default [`SafeMode::Secure`] turns include directives into links without
@@ -423,10 +454,39 @@ pub fn parse_from_reader<R: std::io::Read>(
 /// Recoverable problems appear in the result's warnings.
 #[instrument(skip_all, fields(input_len = input.len(), safe_mode = ?options.safe_mode))]
 pub fn parse(input: &str, options: &Options<'_>) -> Result<ParseResult, Error> {
+    parse_with_session(input, options, None)
+}
+
+fn parse_with_session(
+    input: &str,
+    options: &Options<'_>,
+    session: Option<&mut extensions::Session>,
+) -> Result<ParseResult, Error> {
+    parse_with_source_handler(input, options, session, None)
+}
+
+#[inline]
+fn parse_with_source_handler(
+    input: &str,
+    options: &Options<'_>,
+    session: Option<&mut extensions::Session>,
+    handler: Option<&mut dyn grammar::SourceHandler>,
+) -> Result<ParseResult, Error> {
     let options = options
         .clone()
         .prepare_for_parse(document_attribute::InputKind::String);
     let warnings_handle: Rc<RefCell<WarningCollection>> = Rc::default();
+    if let Some(handler) = handler {
+        return parse_ordered_source(input, options, None, warnings_handle, handler);
+    }
+    if let Some(session) = session
+        && options
+            .extensions
+            .as_ref()
+            .is_some_and(|registry| registry.may_execute(input))
+    {
+        return parse_ordered_source(input, options, None, warnings_handle, session);
+    }
     let result = {
         let _span = tracing::info_span!("preprocess").entered();
         Preprocessor::process(input, &options, Rc::clone(&warnings_handle))?
@@ -464,20 +524,31 @@ pub fn parse_file<P: AsRef<Path>>(
     file_path: P,
     options: &Options<'_>,
 ) -> Result<ParseResult, Error> {
+    parse_file_with_session(file_path.as_ref(), options, None)
+}
+
+fn parse_file_with_session(
+    file_path: &Path,
+    options: &Options<'_>,
+    session: Option<&mut extensions::Session>,
+) -> Result<ParseResult, Error> {
     let options = options
         .clone()
-        .prepare_for_parse(document_attribute::InputKind::File(file_path.as_ref()));
-    let path = file_path.as_ref().to_path_buf();
-    let raw = preprocessor::read_and_decode_file(file_path.as_ref(), None)?;
+        .prepare_for_parse(document_attribute::InputKind::File(file_path));
+    let path = file_path.to_path_buf();
+    let raw = preprocessor::read_and_decode_file(file_path, None)?;
     let warnings_handle: Rc<RefCell<WarningCollection>> = Rc::default();
+    if let Some(session) = session
+        && options
+            .extensions
+            .as_ref()
+            .is_some_and(|registry| registry.may_execute(&raw))
+    {
+        return parse_ordered_source(&raw, options, Some(path), warnings_handle, session);
+    }
     let result = {
         let _span = tracing::info_span!("preprocess").entered();
-        Preprocessor::process_with_file(
-            &raw,
-            file_path.as_ref(),
-            &options,
-            Rc::clone(&warnings_handle),
-        )?
+        Preprocessor::process_with_file(&raw, file_path, &options, Rc::clone(&warnings_handle))?
     };
     parse_input(result, options, Some(path), warnings_handle)
 }
@@ -488,22 +559,24 @@ fn peg_error_to_source_location(
     error: &peg::error::ParseError<peg::str::LineCol>,
     state: &grammar::ParserState,
 ) -> SourceLocation {
-    let offset = error.location.offset;
+    let offset = state.input_offset(error.location.offset);
+    let position = if state.input_offset(0) == 0 {
+        Position::from_line_col(error.location.line, error.location.column)
+    } else {
+        state.source_position(offset)
+    };
     if let Some(range) = model::SourceRange::find_containing(&state.source_ranges, offset) {
         SourceLocation {
             file: range.file.clone(),
             location: crate::Location::point(Position::new(
-                state.line_map.source_line(range, offset),
-                u32::try_from(error.location.column).unwrap_or(u32::MAX),
+                state.source_line(range, offset),
+                position.column,
             )),
         }
     } else {
         SourceLocation {
             file: state.current_file.as_deref().cloned(),
-            location: crate::Location::point(Position::from_line_col(
-                error.location.line,
-                error.location.column,
-            )),
+            location: crate::Location::point(position),
         }
     }
 }
@@ -561,20 +634,8 @@ fn parse_input(
             if state.document_attributes.contains_key("toc2") {
                 state.add_warning(Warning::new(WarningKind::DeprecatedToc2Attribute, None));
             }
-            let result = match grammar::document_parser::document(&owner.source, &mut state) {
-                Ok(Ok(mut doc)) => {
-                    grammar::reference_text::finish_document(&mut state, &mut doc)?;
-                    // Rewrite every node's location from preprocessed coordinates to the
-                    // original source (file + line + byte offset). No-op when the
-                    // preprocessor recorded no ranges (no includes/edits).
-                    grammar::remap_document_to_source(
-                        &mut doc,
-                        &state.source_ranges,
-                        &owner.source,
-                        &state.line_map,
-                    );
-                    Ok(doc)
-                }
+            let result = match grammar::parse_document(&owner.source, &mut state) {
+                Ok(Ok(doc)) => finish_parsed_document(doc, &mut state, &owner.source),
                 Ok(Err(e)) => Err(e),
                 Err(error) => {
                     tracing::error!("error parsing document content");
@@ -582,6 +643,72 @@ fn parse_input(
                     Err(Error::Parse(Box::new(source_location), error.to_string()))
                 }
             };
+            state.emit_warnings();
+            result
+        },
+    )
+}
+
+#[inline]
+fn finish_parsed_document<'a>(
+    mut doc: Document<'a>,
+    state: &mut grammar::ParserState<'a>,
+    source: &'a str,
+) -> Result<Document<'a>, Error> {
+    grammar::reference_text::finish_document(state, &mut doc)?;
+    grammar::remap_document_to_source(&mut doc, &state.source_ranges, source, &state.line_map);
+    Ok(doc)
+}
+
+fn parse_ordered_source(
+    input: &str,
+    options: Options<'_>,
+    file_path: Option<PathBuf>,
+    warnings_handle: Rc<RefCell<WarningCollection>>,
+    handler: &mut dyn grammar::SourceHandler,
+) -> Result<ParseResult, Error> {
+    let owner =
+        parsed::OwnedInput::new(Preprocessor::normalize(input).into_owned().into_boxed_str());
+    let warnings_for_state = Rc::clone(&warnings_handle);
+    let options = options.into_static();
+    ParseResult::try_new_with_metadata(
+        owner,
+        warnings_handle,
+        move |owner, source_files, conditionals| {
+            // Ordinary parsing preprocesses the whole source before the
+            // grammar runs, so the reader's diagnostics come first.
+            let reader_warnings: Rc<RefCell<WarningCollection>> = Rc::default();
+            let reader = preprocessor::SourceReader::from_normalized(
+                &owner.source,
+                file_path.as_deref(),
+                options,
+                Rc::clone(&reader_warnings),
+                &owner.arena,
+            )?;
+            let mut state = grammar::ParserState::new(
+                reader.pass_through_input().unwrap_or(""),
+                &owner.arena,
+                Rc::clone(&reader.options),
+            );
+            state.current_file = file_path.clone().map(std::sync::Arc::new);
+            state.warnings = warnings_for_state;
+            state.warn_unsupported_compat_mode(None);
+            if state.document_attributes.contains_key("toc2") {
+                state.add_warning(Warning::new(WarningKind::DeprecatedToc2Attribute, None));
+            }
+            let result = grammar::document_from_source(
+                reader,
+                &mut state,
+                handler,
+                conditionals,
+                |source| owner.finish_source(source),
+            )
+            .and_then(|document| {
+                *source_files = parsed::SourceFiles::new(file_path, &state.source_ranges);
+                finish_parsed_document(document, &mut state, owner.preprocessed_source())
+            });
+            let reader_warnings = std::mem::take(&mut *reader_warnings.borrow_mut());
+            state.warnings.borrow_mut().prepend(reader_warnings);
             state.emit_warnings();
             result
         },
@@ -646,6 +773,7 @@ pub fn parse_inline(input: &str, options: &Options<'_>) -> Result<ParseInlineRes
         )
         .and_then(|(mut inlines, _)| {
             grammar::reference_text::resolve_inline_tree(&mut state, &mut inlines)?;
+            grammar::reference_normalization::normalize_fragment(&state, &mut inlines)?;
             grammar::remap_inlines_to_source(
                 &mut inlines,
                 &state.source_ranges,
@@ -657,7 +785,7 @@ pub fn parse_inline(input: &str, options: &Options<'_>) -> Result<ParseInlineRes
             state.scope = grammar::ParserScope::Document;
             for inline in &mut inlines {
                 grammar::walk_inline_nodes_mut(inline, &mut |node| {
-                    if let InlineNode::Macro(InlineMacro::Footnote(note)) = node {
+                    if let InlineNode::Footnote(note) = node {
                         state.finalize_footnote(note);
                     }
                 });
@@ -671,6 +799,9 @@ pub fn parse_inline(input: &str, options: &Options<'_>) -> Result<ParseInlineRes
 
 #[cfg(test)]
 mod proptests;
+
+#[cfg(test)]
+mod source_tests;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
@@ -837,8 +968,8 @@ mod tests {
                 parsed.warnings()
             );
             assert!(parsed.document_storage().blocks.iter().any(|block| matches!(
-                block, Block::Paragraph(paragraph) if paragraph.content.iter().any(|inline| matches!(inline,
-                    InlineNode::PlainText(text) if text.content == "Body."))
+                block, Block::Paragraph(paragraph) if paragraph.content.inlines().iter().any(|inline| matches!(inline,
+                    InlineNode::Plain(text) if text.content == "Body."))
             )));
         }
         Ok(())
@@ -898,11 +1029,11 @@ mod tests {
                 .expect("paragraph");
 
             assert!(matches!(
-                paragraph.content.as_slice(),
+                paragraph.content.inlines(),
                 [
-                    InlineNode::PlainText(_),
+                    InlineNode::Plain(_),
                     InlineNode::LineBreak(_),
-                    InlineNode::PlainText(_)
+                    InlineNode::Plain(_)
                 ]
             ));
 
@@ -911,9 +1042,9 @@ mod tests {
             assert!(matches!(
                 parsed_inline.inlines(),
                 [
-                    InlineNode::PlainText(_),
+                    InlineNode::Plain(_),
                     InlineNode::LineBreak(_),
-                    InlineNode::PlainText(_)
+                    InlineNode::Plain(_)
                 ]
             ));
         }
@@ -925,9 +1056,9 @@ mod tests {
         let parsed = parse_inline("pass:[raw] pass:[]", &Options::default())
             .expect("parse pass macros without substitution names");
         let [
-            InlineNode::RawText(with_content),
-            InlineNode::PlainText(separator),
-            InlineNode::RawText(empty),
+            InlineNode::Raw(with_content),
+            InlineNode::Plain(separator),
+            InlineNode::Raw(empty),
         ] = parsed.inlines()
         else {
             panic!("expected two raw passthroughs, got {:?}", parsed.inlines());
@@ -957,16 +1088,18 @@ mod tests {
             .blocks
             .iter()
             .find_map(|b| {
-                if let Block::DelimitedBlock(d) = b
-                    && let DelimitedBlockType::DelimitedListing(inlines) = &d.inner
-                {
-                    Some(inlines)
+                if let Block::DelimitedListing(model::Listing(d)) = b {
+                    Some(&d.body)
                 } else {
                     None
                 }
             })
             .expect("listing block from the indented include");
-        let loc = inlines.first().expect("listing content inline").location();
+        let loc = inlines
+            .inlines()
+            .first()
+            .expect("listing content inline")
+            .location();
 
         assert_eq!(loc.start.line, 1, "origin line");
         assert_eq!(
@@ -1014,7 +1147,7 @@ mod tests {
             .blocks
             .iter()
             .find_map(|b| {
-                if let Block::DelimitedBlock(d) = b
+                if let Block::DelimitedQuote(model::Quote(d)) = b
                     && d.metadata.attribution.is_some()
                 {
                     Some(&d.metadata)
@@ -1029,7 +1162,7 @@ mod tests {
         let attribution = metadata
             .attribution
             .as_ref()
-            .and_then(|a| a.as_inlines().first())
+            .and_then(|a| a.inlines().first())
             .expect("attribution inline")
             .location();
         assert_eq!(attribution.start.line, 3, "attribution origin line");
@@ -1038,7 +1171,7 @@ mod tests {
         let citetitle = metadata
             .citetitle
             .as_ref()
-            .and_then(|c| c.as_inlines().first())
+            .and_then(|c| c.inlines().first())
             .expect("citetitle inline")
             .location();
         assert_eq!(citetitle.start.line, 3, "citetitle origin line");
@@ -1323,7 +1456,7 @@ mod tests {
             }
             assert_ne!(*metadata, &retained, "an extra empty slot affects equality");
 
-            let mut edited = (*metadata).clone().with_style(Some("source"));
+            let mut edited = (*metadata).clone().with_style("source");
             edited
                 .attributes
                 .set("language".into(), AttributeValue::String("python".into()));
@@ -1353,12 +1486,15 @@ mod tests {
             let Some(Block::Paragraph(paragraph)) = parsed.document_storage().blocks.first() else {
                 panic!("expected a paragraph");
             };
-            let Some(InlineNode::Macro(InlineMacro::CrossReference(xref))) =
-                paragraph.content.first()
-            else {
+            let Some(InlineNode::CrossReference(xref)) = paragraph.content.inlines().first() else {
                 panic!("expected an xref");
             };
-            let location = xref.text.first().ok_or("expected xref text")?.location();
+            let location = xref
+                .text
+                .inlines()
+                .first()
+                .ok_or("expected xref text")?
+                .location();
             assert_eq!(
                 source.get(location.absolute_start..=location.absolute_end),
                 Some(expected)
@@ -1472,13 +1608,13 @@ mod tests {
             panic!("expected main, outer, and inner paragraphs");
         };
         assert!(
-            matches!(&main.content[..], [InlineNode::PlainText(text)] if text.content == "Main paragraph.")
+            matches!(main.content.inlines(), [InlineNode::Plain(text)] if text.content == "Main paragraph.")
         );
         assert!(
-            matches!(&outer.content[..], [InlineNode::PlainText(text)] if text.content == "Outer paragraph.")
+            matches!(outer.content.inlines(), [InlineNode::Plain(text)] if text.content == "Outer paragraph.")
         );
         assert!(
-            matches!(&inner.content[..], [InlineNode::PlainText(text)] if text.content == "Inner paragraph.")
+            matches!(inner.content.inlines(), [InlineNode::Plain(text)] if text.content == "Inner paragraph.")
         );
         // Primary content has no include chain.
         assert!(main.location.start.file.is_none());

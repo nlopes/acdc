@@ -1,14 +1,15 @@
 use acdc_parser::{
-    CompatibilityMode, ContentAttribute, InlineMacro, InlineNode, Options,
-    ast::{ContentRef, IndexTermRef, InlineKind},
+    CompatibilityMode, Options,
+    ast::{ContentRef, IndexTermRef, InlineKind, InlineRef},
     parse, parse_inline,
 };
 
 type Error = Box<dyn std::error::Error>;
 
-fn index<'a>(nodes: &'a [InlineNode<'a>]) -> Result<IndexTermRef<'a>, Error> {
-    match nodes {
-        [InlineNode::Macro(InlineMacro::IndexTerm(term))] => Ok(IndexTermRef::from(term.as_ref())),
+fn index(content: ContentRef<'_>) -> Result<IndexTermRef<'_>, Error> {
+    let nodes = content.inlines().map(InlineRef::kind).collect::<Vec<_>>();
+    match nodes.as_slice() {
+        [InlineKind::IndexTerm(term)] => Ok(*term),
         _ => Err(format!("expected one index term: {nodes:?}").into()),
     }
 }
@@ -42,8 +43,7 @@ fn named_index_controls_stay_out_of_visible_labels(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-    let term = index(parsed_inlines.as_slice())?;
+    let term = index(parsed.content())?;
     assert!(term.is_visible());
     assert_eq!(text(term.term())?, expected);
     assert_eq!(text(term.catalog().term())?, expected);
@@ -74,8 +74,7 @@ fn index_hierarchy_uses_physical_slots(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-    let term = index(parsed_inlines.as_slice())?;
+    let term = index(parsed.content())?;
     assert!(!term.is_visible());
     assert_eq!(text(term.term())?, "Primary");
     assert_eq!(
@@ -122,39 +121,22 @@ fn discarded_index_controls_and_relationships_do_not_register_footnotes() -> Res
 fn named_index_controls_preserve_complete_child_labels() -> Result<(), Error> {
     let source = "indexterm2:[Before link:guide.adoc[Child,role=child] after,custom=outer]";
     let parsed = parse_inline(source, &Options::default())?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-    let term = index(parsed_inlines.as_slice())?;
-    let content = ContentAttribute::from(term.term()).into_inlines();
-    let [
-        InlineNode::PlainText(before),
-        InlineNode::Macro(InlineMacro::Link(link)),
-        InlineNode::PlainText(after),
-    ] = content.as_slice()
-    else {
+    let term = index(parsed.content())?;
+    let content = term.term().inlines().collect::<Vec<_>>();
+    let [before, link, after] = content.as_slice() else {
         return Err(format!("expected complete child link: {:?}", term.term()).into());
     };
-    assert_eq!(acdc_parser::ast::PlainRef::from(before).text(), "Before ");
+    let (InlineKind::Plain(before), InlineKind::Link(link), InlineKind::Plain(after)) =
+        (before.kind(), link.kind(), after.kind())
+    else {
+        return Err(format!("expected complete child link: {content:?}").into());
+    };
+    assert_eq!(before.text(), "Before ");
+    assert_eq!(text(link.text())?, "Child");
+    assert_eq!(link.roles().iter().collect::<Vec<_>>(), ["child"]);
+    assert_eq!(after.text(), " after");
     assert_eq!(
-        text(ContentRef::from(&ContentAttribute::new(
-            link.clone().take_text()
-        )))?,
-        "Child"
-    );
-    assert_eq!(
-        link.clone_metadata()
-            .roles
-            .into_tokens()
-            .unwrap_or_default(),
-        ["child"]
-    );
-    assert_eq!(acdc_parser::ast::PlainRef::from(after).text(), " after");
-    assert_eq!(
-        &source[acdc_parser::ast::LinkRef::from(link.as_ref())
-            .location()
-            .absolute_start()
-            ..=acdc_parser::ast::LinkRef::from(link.as_ref())
-                .location()
-                .absolute_end()],
+        &source[link.location().absolute_start()..=link.location().absolute_end()],
         "link:guide.adoc[Child,role=child]"
     );
     Ok(())
