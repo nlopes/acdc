@@ -1,10 +1,15 @@
 //! `acdc-spec-site stage --repo <DIR> --mrs <FILE> --out <DIR> [--today <YYYY-MM-DD>]`
 //!
+//! `acdc-spec-site index --stage <DIR> --skip <FILE>`
+//!
+//! `acdc-spec-site check-links <SITE>`
+//!
 //! `build.sh` runs these around the `acdc convert` call of each page.
 use std::{path::PathBuf, process::ExitCode};
 
 use acdc_spec_site::{
-    Annotation, GitClone, PageKind, annotation_line, collect, panic_line, single_line, stage,
+    Annotation, GitClone, PageKind, annotation_line, check_links, collect, panic_line, single_line,
+    stage, write_index,
 };
 use chrono::{NaiveDate, Utc};
 use clap::{Parser, Subcommand};
@@ -21,6 +26,11 @@ struct Args {
 enum Command {
     /// Writes the page sources and `pages.json` for `acdc convert`.
     Stage(StageArgs),
+    /// Writes `sdrs/index.adoc` from `index.json`, leaving out SDRs that failed to render.
+    Index(IndexArgs),
+    /// Warns about links in the built site that point at missing files. Exits 0 when links are
+    /// broken and non-zero when the site can't be read.
+    CheckLinks(CheckLinksArgs),
     /// Prints the attribute names a page kind carries, one per line; `build.sh` validates against it.
     #[command(hide = true)]
     AttributeNames(AttributeNamesArgs),
@@ -31,6 +41,23 @@ struct AttributeNamesArgs {
     /// `in-review`, `accepted`, `outline`, `document` or `index`.
     #[arg(value_parser = parse_kind)]
     kind: PageKind,
+}
+
+#[derive(clap::Args)]
+struct CheckLinksArgs {
+    /// The built site, published at `/spec/`.
+    site: PathBuf,
+}
+
+#[derive(clap::Args)]
+struct IndexArgs {
+    /// The directory `stage` wrote into.
+    #[arg(long)]
+    stage: PathBuf,
+    /// A file listing the pages that failed to render, by their `out` path, one per line (may be
+    /// missing).
+    #[arg(long)]
+    skip: PathBuf,
 }
 
 #[derive(clap::Args)]
@@ -75,6 +102,26 @@ fn run_stage(args: &StageArgs, github: bool) -> Result<(), acdc_spec_site::Error
     Ok(())
 }
 
+/// Prints a warning per broken link; `Ok` even when there are some.
+fn run_check_links(args: &CheckLinksArgs, github: bool) -> Result<(), acdc_spec_site::Error> {
+    let broken = check_links(&args.site)?;
+    let annotations: Vec<Annotation> = broken
+        .iter()
+        .map(|link| Annotation {
+            file: link.page.clone(),
+            line: None,
+            message: format!("broken link: {}", link.href),
+        })
+        .collect();
+    print_annotations(&annotations, github);
+    eprintln!(
+        "acdc-spec-site: found {} broken {}",
+        broken.len(),
+        if broken.len() == 1 { "link" } else { "links" }
+    );
+    Ok(())
+}
+
 fn main() -> ExitCode {
     // A panic message can quote merge request text: print it on one escaped line of our own,
     // never as the multi-line default that could start a workflow command.
@@ -85,6 +132,8 @@ fn main() -> ExitCode {
     let github = std::env::var("GITHUB_ACTIONS").is_ok_and(|v| v == "true");
     let result = match &args.command {
         Command::Stage(stage_args) => run_stage(stage_args, github),
+        Command::Index(index_args) => write_index(&index_args.stage, &index_args.skip),
+        Command::CheckLinks(check_args) => run_check_links(check_args, github),
         Command::AttributeNames(names_args) => {
             for name in names_args.kind.attribute_names() {
                 println!("{name}");

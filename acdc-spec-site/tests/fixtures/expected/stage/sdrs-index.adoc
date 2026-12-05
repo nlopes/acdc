@@ -1,0 +1,15 @@
+= Specification decision records
+
+Each SDR records one decision about the AsciiDoc Language Specification. Accepted SDRs are merged upstream. The ones in review are open merge requests, and anyone can object until their review window closes.
+
+== In review
+
+[.records]
+* [.sdrnum]#20# xref:sdr-020-review.adoc[pass:[Review me]] pass:[Ada Lovelace], link:https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/merge_requests/65[!65] [.review-window.st-in-review]#2026-11-30 – 2026-12-14#
+* [.sdrnum]#21# xref:sdr-021-draft.adoc[pass:[Not scheduled]] pass:[Grace Hopper], link:https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/merge_requests/66[!66] [.review-window.unset]#Not set yet#
+
+== Accepted
+
+[.records]
+* [.sdrnum]#1# xref:sdr-001-first.adoc[pass:[First decision]] [.accepted-on]#Accepted December 2026#
+* [.sdrnum]#2# xref:sdr-002-second.adoc[pass:[Second decision]] [.accepted-on]#Accepted March 2026#

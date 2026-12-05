@@ -2,18 +2,22 @@
 
 use std::{any::Any, panic::Location};
 
+mod check_links;
 mod collect;
 mod error;
 mod escape;
 mod git;
+mod index;
 mod stage;
 mod status;
 mod upstream;
 
+pub use check_links::{BrokenLink, check_links};
 pub use collect::{Annotation, Collected, DocSource, SdrSource, StagedImage, collect, sdr_number};
 pub use error::Error;
 pub use escape::{escape_attribute, passthrough};
 pub use git::GitClone;
+pub use index::{index_source, write_index};
 pub use stage::{IndexRow, PageEntry, PageKind, ReviewRow, stage};
 pub use status::{
     MAX_REVIEW_PERIOD_DAYS, REVIEW_WINDOW_DAYS, Status, Window, opened_from_description,
