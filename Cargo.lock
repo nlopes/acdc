@@ -323,7 +323,10 @@ dependencies = [
 name = "acdc-spec-site"
 version = "0.1.0"
 dependencies = [
+ "acdc-converters-core",
+ "acdc-parser",
  "chrono",
+ "clap",
  "serde",
  "serde_json",
  "tempfile",

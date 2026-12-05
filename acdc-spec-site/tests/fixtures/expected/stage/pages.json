@@ -1,0 +1,160 @@
+[
+  {
+    "source": "index.adoc",
+    "out": "index.html",
+    "kind": "outline",
+    "attributes": {
+      "doc-authors": "Ada Lovelace, Grace Hopper",
+      "rendered-on": "4 December 2026",
+      "rendered-sha": "9560b2b",
+      "source": "spec/outline.adoc",
+      "source-url": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/blob/9560b2b0fdedf6b14448faef949a04a95ef67e5d/spec/outline.adoc",
+      "toclevels": "4"
+    }
+  },
+  {
+    "source": "sdrs/index.adoc",
+    "out": "sdrs/index.html",
+    "kind": "index",
+    "attributes": {
+      "rendered-on": "4 December 2026",
+      "rendered-sha": "9560b2b"
+    }
+  },
+  {
+    "source": "sdrs/sdr-001-first.adoc",
+    "out": "sdrs/sdr-001-first.html",
+    "kind": "accepted",
+    "attributes": {
+      "rendered-on": "4 December 2026",
+      "rendered-sha": "9560b2b",
+      "source": "spec/sdrs/sdr-001-first.adoc",
+      "source-url": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/blob/9560b2b0fdedf6b14448faef949a04a95ef67e5d/spec/sdrs/sdr-001-first.adoc",
+      "status": "Accepted",
+      "status-detail": "merged 1 October 2026",
+      "status-key": "accepted"
+    }
+  },
+  {
+    "source": "sdrs/sdr-002-second.adoc",
+    "out": "sdrs/sdr-002-second.html",
+    "kind": "accepted",
+    "attributes": {
+      "rendered-on": "4 December 2026",
+      "rendered-sha": "9560b2b",
+      "source": "spec/sdrs/sdr-002-second.adoc",
+      "source-url": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/blob/9560b2b0fdedf6b14448faef949a04a95ef67e5d/spec/sdrs/sdr-002-second.adoc",
+      "status": "Accepted",
+      "status-detail": "merged 20 November 2026",
+      "status-key": "accepted"
+    }
+  },
+  {
+    "source": "mr/61/sdrs/sdr-020-review.adoc",
+    "out": "sdrs/sdr-020-review.html",
+    "kind": "in-review",
+    "attributes": {
+      "merge-request": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/merge_requests/61",
+      "merge-request-iid": "61",
+      "proposed-by": "Ann &lt;b&gt;&quot;O&#39;Neil&quot;&lt;/b&gt; &amp; &#64;x",
+      "rendered-on": "4 December 2026",
+      "rendered-sha": "3b5b269",
+      "review-closes": "2026-12-08",
+      "review-opened": "2026-11-24",
+      "review-window": "24 Nov – 8 Dec",
+      "status": "In review",
+      "status-detail": "no unresolved objections",
+      "status-key": "review"
+    }
+  },
+  {
+    "source": "mr/62/sdrs/sdr-021-draft.adoc",
+    "out": "sdrs/sdr-021-draft.html",
+    "kind": "in-review",
+    "attributes": {
+      "merge-request": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/merge_requests/62",
+      "merge-request-iid": "62",
+      "proposed-by": "Bob",
+      "rendered-on": "4 December 2026",
+      "rendered-sha": "d994283",
+      "review-closes": "",
+      "review-opened": "",
+      "review-window": "Not set yet",
+      "status": "Being written",
+      "status-detail": "",
+      "status-key": "writing"
+    }
+  },
+  {
+    "source": "mr/64/sdrs/sdr-030-same.adoc",
+    "out": "sdrs/sdr-030-same.html",
+    "kind": "in-review",
+    "attributes": {
+      "merge-request": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/merge_requests/64",
+      "merge-request-iid": "64",
+      "proposed-by": "Bob",
+      "rendered-on": "4 December 2026",
+      "rendered-sha": "0be826e",
+      "review-closes": "",
+      "review-opened": "",
+      "review-window": "Not set yet",
+      "status": "Submitted",
+      "status-detail": "waiting for a review window",
+      "status-key": "review"
+    }
+  },
+  {
+    "source": "mr/65/sdrs/sdr-030-same-mr65.adoc",
+    "out": "sdrs/sdr-030-same-mr65.html",
+    "kind": "in-review",
+    "attributes": {
+      "merge-request": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/merge_requests/65",
+      "merge-request-iid": "65",
+      "proposed-by": "Bob",
+      "rendered-on": "4 December 2026",
+      "rendered-sha": "4aeee84",
+      "review-closes": "2026-12-09",
+      "review-opened": "2026-11-25",
+      "review-window": "25 Nov – 9 Dec",
+      "status": "Blocked",
+      "status-detail": "unresolved objection",
+      "status-key": "blocked"
+    }
+  },
+  {
+    "source": "sdrs/sdr-template.adoc",
+    "out": "sdrs/sdr-template.html",
+    "kind": "document",
+    "attributes": {
+      "doc-authors": "",
+      "rendered-on": "4 December 2026",
+      "rendered-sha": "9560b2b",
+      "source": "spec/sdrs/sdr-template.adoc",
+      "source-url": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/blob/9560b2b0fdedf6b14448faef949a04a95ef67e5d/spec/sdrs/sdr-template.adoc"
+    }
+  },
+  {
+    "source": "sdr-process.adoc",
+    "out": "sdr-process.html",
+    "kind": "document",
+    "attributes": {
+      "doc-authors": "",
+      "rendered-on": "4 December 2026",
+      "rendered-sha": "9560b2b",
+      "source": "process/sdr-process.adoc",
+      "source-url": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/blob/9560b2b0fdedf6b14448faef949a04a95ef67e5d/process/sdr-process.adoc"
+    }
+  },
+  {
+    "source": "governance.adoc",
+    "out": "governance.html",
+    "kind": "document",
+    "attributes": {
+      "doc-authors": "",
+      "rendered-on": "4 December 2026",
+      "rendered-sha": "9560b2b",
+      "source": "process/governance.adoc",
+      "source-url": "https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/blob/9560b2b0fdedf6b14448faef949a04a95ef67e5d/process/governance.adoc"
+    }
+  }
+]
