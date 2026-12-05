@@ -1,7 +1,11 @@
 //! In-memory [`Upstream`] shared by the integration tests.
 #![allow(dead_code, unreachable_pub, clippy::expect_used, clippy::panic)]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::{Path, PathBuf},
+};
 
 pub mod git;
 
@@ -191,4 +195,31 @@ impl Upstream for FakeUpstream {
     fn blob(&self, path: &str, git_ref: &str) -> Result<Vec<u8>, Error> {
         self.file(path, git_ref).map(String::into_bytes)
     }
+}
+
+/// The `acdc` that `ACDC_BIN` names, for the ignored tests that render with the real CLI.
+#[must_use]
+pub fn acdc_bin() -> PathBuf {
+    let bin = std::env::var_os("ACDC_BIN").expect(
+        "ACDC_BIN must name an acdc built with the html, highlighting and html-terminal features",
+    );
+    PathBuf::from(bin)
+}
+
+/// The environment variable that makes [`check_snapshot`] write a missing or changed snapshot.
+pub const BLESS: &str = "ACDC_SPEC_SITE_BLESS";
+
+/// Compares `actual` with the snapshot at `relative` (from the crate root), or writes it when
+/// `ACDC_SPEC_SITE_BLESS=1`.
+pub fn check_snapshot(actual: &str, relative: &str) {
+    let snapshot = Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
+    if std::env::var_os(BLESS).is_some_and(|value| value == "1") {
+        fs::create_dir_all(snapshot.parent().expect("snapshot has a parent")).expect("create dir");
+        fs::write(&snapshot, actual).expect("write snapshot");
+        return;
+    }
+    let Ok(expected) = fs::read_to_string(&snapshot) else {
+        panic!("{relative} is missing; run with {BLESS}=1 to generate it");
+    };
+    assert_eq!(actual, expected, "{relative} differs; run with {BLESS}=1");
 }

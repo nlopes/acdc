@@ -1,14 +1,20 @@
 //! Builds the decision-record site for the upstream spec.
 
+use std::{any::Any, panic::Location};
+
 mod collect;
 mod error;
+mod escape;
 mod git;
+mod stage;
 mod status;
 mod upstream;
 
 pub use collect::{Annotation, Collected, DocSource, SdrSource, StagedImage, collect, sdr_number};
 pub use error::Error;
+pub use escape::{escape_attribute, passthrough};
 pub use git::GitClone;
+pub use stage::{IndexRow, PageEntry, PageKind, ReviewRow, stage};
 pub use status::{
     MAX_REVIEW_PERIOD_DAYS, REVIEW_WINDOW_DAYS, Status, Window, opened_from_description,
     review_status,
@@ -27,6 +33,36 @@ fn escape_data(text: &str) -> String {
 /// Like [`escape_data`], plus the `:` and `,` that delimit workflow-command properties.
 fn escape_property(text: &str) -> String {
     escape_data(text).replace(':', "%3A").replace(',', "%2C")
+}
+
+/// Escapes data for a single output line: `\r`, `\n` and `%` become `%0D`, `%0A` and `%25`.
+///
+/// Annotation text comes from merge requests, so it must never be able to start a line of its own.
+#[must_use]
+pub fn single_line(text: &str) -> String {
+    escape_data(text)
+}
+
+/// The message a panic carries: the `&str` or `String` that `panic!` was given.
+#[must_use]
+pub fn panic_message(payload: &(dyn Any + Send)) -> &str {
+    payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("non-string panic payload")
+}
+
+/// The one line the panic hook prints: `acdc-spec-site: panicked at <location>: <message>`.
+///
+/// A panic message can quote merge request text, so it never contributes a raw line break.
+#[must_use]
+pub fn panic_line(payload: &(dyn Any + Send), location: Option<&Location<'_>>) -> String {
+    let at = location.map_or_else(String::new, |location| format!(" at {location}"));
+    format!(
+        "acdc-spec-site: {}",
+        single_line(&format!("panicked{at}: {}", panic_message(payload)))
+    )
 }
 
 /// One output line for an [`Annotation`].
@@ -123,5 +159,35 @@ mod tests {
             annotation_line(&a, true),
             "::warning file=dir/a%2Cb%3Ac.adoc,line=3::m"
         );
+    }
+
+    #[test]
+    fn panic_message_reads_both_string_payloads() {
+        let text: &(dyn Any + Send) = &"text";
+        let owned: &(dyn Any + Send) = &String::from("owned");
+        let other: &(dyn Any + Send) = &7_u8;
+        assert_eq!(panic_message(text), "text");
+        assert_eq!(panic_message(owned), "owned");
+        assert_eq!(panic_message(other), "non-string panic payload");
+    }
+
+    #[test]
+    fn panic_line_is_one_prefixed_line() {
+        let payload: &(dyn Any + Send) = &String::from("boom\n::error::pwned\r%");
+        let location = Location::caller();
+        let line = panic_line(payload, Some(location));
+        assert_eq!(
+            line,
+            format!("acdc-spec-site: panicked at {location}: boom%0A::error::pwned%0D%25")
+        );
+        assert_eq!(
+            panic_line(payload, None),
+            "acdc-spec-site: panicked: boom%0A::error::pwned%0D%25"
+        );
+    }
+
+    #[test]
+    fn single_line_escapes_breaks() {
+        assert_eq!(single_line("a\n::b\r%"), "a%0A::b%0D%25");
     }
 }

@@ -1,0 +1,3 @@
+= SDR template
+
+The template lives upstream: https://gitlab.eclipse.org/eclipse/asciidoc-lang/asciidoc-lang/-/blob/main/spec/sdrs/sdr-template.adoc[sdr-template.adoc].
