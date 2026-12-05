@@ -433,6 +433,10 @@ impl<'a> Section<'a> {
         !self.numbering.enabled && self.numbering.number.is_none()
     }
 
+    pub(crate) fn preserve_toc_number(&self, entry: &mut TocEntry<'_>) {
+        entry.set_number(self.numbering.number.clone());
+    }
+
     /// Return the assigned number without presentation punctuation or a signifier.
     ///
     /// Examples are `1`, `1.2`, `IV`, and `A.1`.
@@ -570,6 +574,24 @@ fn update_section_reference(
             number: numbers.reference.clone(),
         });
     }
+}
+
+/// Capture reference numbers, including numbers hidden by `sectnumlevels`.
+/// The caller must run this before its first structural edit.
+pub(crate) fn extension_reference_numbers(
+    blocks: &mut [Block<'_>],
+    is_book: bool,
+) -> Vec<SectionReference> {
+    let mut references = Vec::new();
+    let mut state = NumberingState::default();
+    let mut record = |_: &mut Section<'_>, numbers: SectionNumbers, name, _: bool| {
+        references.push(SectionReference {
+            name,
+            number: numbers.reference,
+        });
+    };
+    renumber_blocks(blocks, &mut state, is_book, false, true, &mut record);
+    references
 }
 
 /// Assign numbers after parsing, matching ordered TOC entries by source location.
@@ -710,6 +732,7 @@ fn renumber_blocks<'a, F>(
             | Block::Image(_)
             | Block::Audio(_)
             | Block::Video(_)
+            | Block::Extension(_)
             | Block::Comment(_) => {}
             Block::DocumentAttribute(attribute) => {
                 if attribute.is_accepted() && attribute.name == "doctype" {
@@ -930,6 +953,7 @@ impl<'a> Section<'a> {
     fn append_id_from_inlines(inlines: &[InlineNode<'a>], append: &mut impl FnMut(&str)) {
         for node in inlines {
             match node {
+                InlineNode::Extension(call) => append(&call.literal.content),
                 InlineNode::Plain(text) => append(&text.content),
                 InlineNode::Raw(text) => append(&text.content),
                 InlineNode::Verbatim(text) => append(&text.content),

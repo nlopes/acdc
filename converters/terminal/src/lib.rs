@@ -188,7 +188,8 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Self::Error> {
         // This converter borrows from `doc`; its lifetime is independent of `self`.
-        let document = doc;
+        let prepared = acdc_converters_core::display::prepare(doc)?;
+        let document = prepared.document();
         let mut appearance = self.appearance.clone();
         // Images are commands for the terminal, so a file gets alternative text.
         if output_path.is_some() {

@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use crate::{
-    BlockMetadata, ElementAttributes, SourceLocation, Substitution, ast::DocumentAttributesRef,
+    BlockMetadata, ElementAttributes, SourceLocation, Substitution,
+    ast::{AttributesRef, DocumentAttributesRef},
 };
 
 use super::{BlockBuilder, TitleSource, registry::ProcessorFactory};
@@ -32,7 +33,15 @@ pub struct RawBlockInput<'a> {
     pub(super) warnings: &'a mut Vec<String>,
 }
 
-impl RawBlockInput<'_> {
+impl<'a> RawBlockInput<'a> {
+    /// Named values from the invocation's block attribute list: its style, ID,
+    /// roles, options, substitutions and named or bound positional arguments.
+    /// Read the block title from [`Self::title`].
+    #[must_use]
+    pub fn attributes(&self) -> AttributesRef<'a> {
+        AttributesRef::block_metadata(self.metadata)
+    }
+
     /// Report a nonfatal warning at the invocation's source location.
     /// The handler can still return any output supported by the style.
     pub fn warn(&mut self, message: impl Into<String>) {
@@ -84,10 +93,6 @@ where
 
 /// A named block style, its supported source forms, and its per-document factory.
 #[derive(Clone, Debug)]
-#[expect(
-    dead_code,
-    reason = "raw style recognition and argument binding are not implemented yet"
-)]
 pub struct BlockStyle {
     pub(super) handler: ProcessorFactory<dyn RawBlockProcessor<BlockStyleOutput>>,
     pub(super) contexts: Vec<RawBlockContext>,
@@ -97,6 +102,18 @@ pub struct BlockStyle {
 
 impl BlockStyle {
     /// Consume a raw body once its listing or literal delimiter has committed.
+    ///
+    /// ```
+    /// use acdc_parser::{Options, extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry}};
+    ///
+    /// let mut registry = Registry::builder();
+    /// registry.register_block_style(BlockStyle::raw("sketch", [RawBlockContext::Listing], || {
+    ///     |input: RawBlockInput<'_>| Ok(Some(BlockBuilder::literal(input.body)))
+    /// }))?;
+    /// let parsed = registry.build().parse("[sketch]\n----\n{x} *raw*\n----", &Options::default())?.finish()?;
+    /// assert_eq!(parsed.document().blocks().count(), 1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn raw<P: RawBlockProcessor + 'static>(
         name: impl Into<String>,
         contexts: impl IntoIterator<Item = RawBlockContext>,
@@ -115,6 +132,21 @@ impl BlockStyle {
     /// Register a processor that may ask the host to parse this body's blocks.
     /// Like [`Self::raw`], the processor receives the complete preprocessed body.
     /// Child callbacks run in source order after this callback returns.
+    ///
+    /// ```
+    /// use acdc_parser::{Options, ast::BlockKind, extensions::{
+    ///     BlockStyle, BlockStyleOutput, RawBlockContext, RawBlockInput, Registry,
+    /// }};
+    ///
+    /// let mut registry = Registry::builder();
+    /// registry.register_block_style(BlockStyle::compound("panel", [RawBlockContext::Listing], || {
+    ///     |_: RawBlockInput<'_>| Ok(BlockStyleOutput::ParseChildren)
+    /// }))?;
+    /// let parsed = registry.build().parse("[panel]\n----\nA paragraph.\n----", &Options::default())?.finish()?;
+    /// let block = parsed.document().blocks().next().unwrap();
+    /// assert!(matches!(block.kind(), BlockKind::DelimitedOpen(panel) if panel.blocks().count() == 1));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn compound<P: RawBlockProcessor<BlockStyleOutput> + 'static>(
         name: impl Into<String>,
         contexts: impl IntoIterator<Item = RawBlockContext>,
@@ -146,5 +178,16 @@ impl BlockStyle {
     pub fn with_defaults(mut self, defaults: ElementAttributes<'static>) -> Self {
         self.defaults = defaults;
         self
+    }
+
+    pub(crate) fn bind_arguments(&self, metadata: &mut BlockMetadata<'_>) {
+        let mut attributes = std::mem::take(&mut metadata.attributes);
+        super::recognition::bind_arguments(
+            &mut attributes,
+            &self.positional,
+            metadata.positional_attributes(),
+            &self.defaults,
+        );
+        metadata.attributes = attributes;
     }
 }

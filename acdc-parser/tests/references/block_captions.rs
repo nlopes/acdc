@@ -8,6 +8,7 @@ use std::num::NonZeroU32;
 use acdc_parser::{
     AttributeValue, CaptionKind, Options,
     ast::{BlockKind, BlockRef, CaptionRef, ContentRef, DocumentRef, InlineKind},
+    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
     parse,
 };
 
@@ -550,6 +551,31 @@ fn a_bare_caption_marker_is_ignored() -> Result<(), Error> {
             Caption::CustomContent(String::new()),
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn generated_blocks_carry_no_caption() -> Result<(), Error> {
+    // Nothing knows the attributes at a source position a block never had, so a converter's own
+    // fallback owns it.
+    let mut registry = Registry::builder();
+    registry.register_block_style(BlockStyle::raw(
+        "generated",
+        [RawBlockContext::Listing],
+        || |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Generated."))),
+    ))?;
+    let parsed = registry
+        .build()
+        .parse(
+            "= T\n\n.Generated\n[generated]\n----\nc\n----\n",
+            &Options::default(),
+        )?
+        .finish()?;
+    let document = parsed.document();
+    let block = document.blocks().next().ok_or("expected a block")?;
+    assert!(matches!(block.kind(), BlockKind::Paragraph(_)));
+    assert!(block.title().is_some());
+    assert_eq!(caption(document, &block), None);
     Ok(())
 }
 

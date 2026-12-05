@@ -60,9 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with `AuthorRef`.
 - Documents are read-only. You can no longer build a `Document` or edit a
   parsed one, and `renumber_sections()` and `renumber_captions()` are removed.
-  To change a document, edit the source and parse it again. Read footnote
-  definitions, references and TOC entries with `DocumentRef::footnotes()`,
-  `toc_entries()`, `references()` and `reference(id)`.
+  To change a document after parsing, register a tree processor: its
+  `DocumentEditor` checks each edit and repairs footnotes and references, and
+  `BlockBuilder` and `InlineSpec` build what it inserts. Otherwise, edit the
+  source and parse it again. Read footnote definitions,
+  references and TOC entries with `DocumentRef::footnotes()`, `toc_entries()`,
+  `references()` and `reference(id)`.
 
 ### Added
 
@@ -86,6 +89,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `WarningKind::HeaderOnlyAttribute` warning. Asciidoctor doesn't warn.
 - `SectionRef::effective_id()` and `DiscreteHeadingRef::effective_id()` return
   a heading's ID, or `None` when it has none.
+- Applications can register extensions with `extensions::Registry`: block and
+  inline macros, styles for listing and literal blocks, and tree processors.
+  Each document gets fresh processor state. Call `ExtensionParseResult::finish()`
+  before conversion or checked ASG export. Parsing without extensions is
+  unchanged.
+- Block macros run as their blocks commit, so attribute changes they make
+  apply to later conditionals, includes and substitutions. They follow
+  Asciidoctor's line rules. In unsafe mode, they can read relative local
+  targets through the include loader, within the include byte limit.
+  Asciidoctor 2.0.26 buffers compound bodies before it runs their macros.
+- Tree processors query the document through typed views and stable target
+  handles, and edit it with `BlockBuilder` and `InlineSpec`. Edits repair
+  references, the TOC, footnotes and captions. `DocumentEditor::capture()` and
+  `DisplayIntent` build caption and title links that follow renamed targets.
+  Unlike Asciidoctor extensions, later attribute edits don't refresh captured
+  titles.
+- If recovery would drop content in which an extension already ran, parsing
+  fails with a located extension error instead.
 
 ### Changed
 
@@ -109,9 +130,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TableCellRef::footnotes()` for a cell's.
 - References to the document use the `reftext` in effect at their position.
   Read it with `CrossReferenceRef::document_reftext()`.
-- Parsing is faster for includes, author headers, documents with many
-  warnings, inline formatting and repeated table cells. Includes and short
-  `lines=` and `tag=` selections allocate less.
+- Parsing is faster for includes, nested blocks, author headers, documents
+  with many warnings, inline formatting and repeated table cells. Includes and
+  short `lines=` and `tag=` selections allocate less.
 
 ### Deprecated
 

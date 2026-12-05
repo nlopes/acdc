@@ -1140,6 +1140,13 @@ impl<'a> DocumentAttributes<'a> {
             .map(|entry| &entry.assignment)
     }
 
+    /// Borrow an assignment the application supplied, ignoring processor defaults.
+    pub(crate) fn caller_assignment(&self, name: &str) -> Option<&DocumentAttributeAssignment<'_>> {
+        self.entry(&self.lookup_name(name))
+            .filter(|entry| entry.state.origin == AttributeOrigin::Caller)
+            .map(|entry| &entry.assignment)
+    }
+
     /// Iterate over explicit assignments, including unsets but not implicit defaults.
     pub fn assignments(&self) -> impl Iterator<Item = (&str, &DocumentAttributeAssignment<'_>)> {
         self.entries

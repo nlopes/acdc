@@ -370,8 +370,11 @@ mod tests {
     use acdc_parser::{
         Options, ParseResult,
         ast::{BlockKind, ContentRef, DocumentRef, InlineRef},
+        extensions::InlineSpec,
         parse,
     };
+
+    use crate::test_support::generated_paragraph;
 
     type Error = Box<dyn std::error::Error>;
 
@@ -393,6 +396,10 @@ mod tests {
         // Writing into a `String` is infallible.
         let _ = transform.write_inlines(&mut text, std::iter::once(node));
         text
+    }
+
+    fn text(fragment: &str) -> InlineSpec {
+        InlineSpec::Text(fragment.to_owned())
     }
 
     #[test]
@@ -637,6 +644,71 @@ mod tests {
     }
 
     #[test]
+    fn resolved_text_fragments_keep_literal_text_at_every_split() -> Result<(), Error> {
+        for input in [
+            "a -- b",
+            "a--b",
+            "-- -- --",
+            "a -- -- -- -- -- b",
+            "a --  -- b",
+            "a---b",
+            "a-- --b",
+            "Sam's",
+            "pré'été",
+            r"Sam\'s",
+            r"a\--b",
+            "a\n--\nb",
+            "a --\n--\n-- b",
+            "-- -- -- -- -- -- -- -- -- -- --",
+        ] {
+            let expected = input;
+            for (split, _) in input.char_indices().skip(1) {
+                let (before, after) = input.split_at(split);
+                let parsed = generated_paragraph([text(before), text(after)])?;
+                let content = paragraph(&parsed)?;
+                assert_eq!(content.inlines().len(), 2);
+                assert_eq!(
+                    super::InlineTextTransform::default()
+                        .rendered()
+                        .content_to_string(content),
+                    expected,
+                    "{input:?} at {split}"
+                );
+            }
+            let parsed = generated_paragraph(input.chars().map(|ch| InlineSpec::Text(ch.into())))?;
+            let content = paragraph(&parsed)?;
+            assert_eq!(content.inlines().len(), input.chars().count());
+            assert_eq!(
+                super::InlineTextTransform::default()
+                    .rendered()
+                    .content_to_string(content),
+                expected,
+                "{input:?} split by character"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn replacement_context_only_neighbors_cannot_consume_source() -> Result<(), Error> {
+        let parsed = generated_paragraph([text("word "), text("--"), text(" tail")])?;
+        let content = paragraph(&parsed)?;
+        let boundaries = super::TextBoundaries::BOTH
+            .for_inline(content, 1)
+            .with_neighbors(Some(' '), Some(' '));
+        assert_eq!(
+            super::Replacements::unicode().transform_verbatim("--", boundaries),
+            "--"
+        );
+        let word_boundaries = boundaries.with_neighbors(Some('d'), Some('t'));
+        assert_eq!(
+            super::Replacements::unicode().transform_verbatim("--", word_boundaries),
+            "—\u{200b}"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn index_replacement_context_cannot_disable_resolved_symbols()
     -> Result<(), Box<dyn std::error::Error>> {
         for (input, expected) in [
@@ -663,6 +735,22 @@ mod tests {
                 "{input}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn resolved_code_text_keeps_literal_tokens_and_escapes() -> Result<(), Error> {
+        let parsed = generated_paragraph([text(r"(C) \(R) \*literal\* \->")])?;
+        let content = paragraph(&parsed)?;
+        let source = super::InlineTextTransform::default();
+        assert_eq!(
+            source.content_to_string(content),
+            r"(C) \(R) \*literal\* \->"
+        );
+        assert_eq!(
+            source.rendered().content_to_string(content),
+            r"(C) \(R) \*literal\* \->"
+        );
         Ok(())
     }
 
@@ -763,7 +851,7 @@ mod tests {
 
     #[test]
     fn inlines_to_string_collapses_line_break_to_space() -> Result<(), Error> {
-        let parsed = parse("first +\nsecond", &Options::default())?;
+        let parsed = generated_paragraph([text("first"), InlineSpec::LineBreak, text("second")])?;
         assert_eq!(
             InlineTextTransform::default().content_to_string(paragraph(&parsed)?),
             "first second"
@@ -773,7 +861,7 @@ mod tests {
 
     #[test]
     fn transform_uses_requested_line_break() -> Result<(), Error> {
-        let parsed = parse("first +\nsecond", &Options::default())?;
+        let parsed = generated_paragraph([text("first"), InlineSpec::LineBreak, text("second")])?;
         assert_eq!(
             InlineTextTransform::default()
                 .line_break("\n")

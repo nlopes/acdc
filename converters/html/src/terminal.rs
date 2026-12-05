@@ -1521,9 +1521,9 @@ mod tests {
     #[test]
     fn replay_controls_preserve_scalar_presence_and_warning_text() -> TestResult {
         use super::{ReplayFormat, positive_attr, replay_format};
-        use acdc_parser::ast::AttributeValueRef;
+        use acdc_parser::{AttributeValue, ElementAttributes, ast::AttributeValueRef};
 
-        use crate::test_support::{first_attributes, parse};
+        use crate::test_support::{defaulted_listing, first_attributes, parse};
 
         for (value, number, presented) in [
             (AttributeValueRef::None, None, "null"),
@@ -1549,11 +1549,18 @@ mod tests {
             } else {
                 assert_eq!(warnings, []);
             }
-            // Only text values can be written in an attribute list.
-            let AttributeValueRef::Text(text) = value else {
-                continue;
+            let block = if let AttributeValueRef::Text(text) = value {
+                parse(&format!("[format=\"{text}\"]\nText.\n"))?
+            } else {
+                let mut defaults = ElementAttributes::default();
+                let unset = if let AttributeValueRef::Bool(flag) = value {
+                    AttributeValue::Bool(flag)
+                } else {
+                    AttributeValue::None
+                };
+                defaults.insert_if_absent("format".into(), unset);
+                defaulted_listing(defaults, None)?
             };
-            let block = parse(&format!("[format=\"{text}\"]\nText.\n"))?;
             let attributes = first_attributes(&block)?;
             assert_eq!(attributes.get("format"), Some(value));
             warnings.clear();

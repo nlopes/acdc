@@ -76,9 +76,13 @@ pub(crate) use token_assignment::{TokenAssignment, is_token_separator, split_tok
 /// The owned tree behind a [`crate::ParseResult`].
 ///
 /// Footnote definitions, table of contents entries, references, numbering,
-/// captions and author attributes are derived while parsing.
+/// captions and author attributes are derived while parsing. Extension edits
+/// repair footnotes and references with [`Self::rebuild_footnotes`] and
+/// [`Self::rebuild_extension_references`], keeping assigned numbers.
 #[derive(Default, Debug, PartialEq)]
 pub(crate) struct Document<'a> {
+    pub(crate) has_inline_macros: bool,
+    pub(crate) generated_displays: crate::extensions::DisplayState<'a>,
     pub(crate) header: Option<Header<'a>>,
     /// Span of the leading attribute entries and comments of a document
     /// without a title. A titled header records its span in [`Header`].
@@ -316,6 +320,7 @@ pub(crate) enum Block<'a> {
     DescriptionList(DescriptionList<'a>),
     DiscreteHeading(DiscreteHeading<'a>),
     DocumentAttribute(DocumentAttribute<'a>),
+    Extension(Box<crate::extensions::ExtensionBlock<'a>>),
     Image(Image<'a>),
     OrderedList(OrderedList<'a>),
     PageBreak(PageBreak<'a>),
@@ -332,6 +337,7 @@ impl<'a> Block<'a> {
     #[must_use]
     pub(crate) fn location(&self) -> &Location {
         match self {
+            Block::Extension(e) => &e.location,
             Block::Section(s) => &s.location,
             Block::Paragraph(p) => &p.location,
             Block::UnorderedList(l) => &l.location,
@@ -359,6 +365,7 @@ impl<'a> Block<'a> {
     #[must_use]
     pub(crate) fn metadata(&self) -> Option<&BlockMetadata<'a>> {
         match self {
+            Block::Extension(e) => Some(&e.metadata),
             Block::Section(block) => Some(&block.metadata),
             crate::model::compound_block!(block) => Some(&block.metadata),
             crate::model::inline_body_block!(block) => Some(&block.metadata),
@@ -383,6 +390,7 @@ impl<'a> Block<'a> {
     /// This block's metadata, for the blocks that carry any.
     pub(crate) fn metadata_mut(&mut self) -> Option<&mut BlockMetadata<'a>> {
         match self {
+            Block::Extension(e) => Some(&mut e.metadata),
             Block::Section(block) => Some(&mut block.metadata),
             crate::model::compound_block!(block) => Some(&mut block.metadata),
             crate::model::verbatim_block!(block) => Some(&mut block.metadata),
@@ -410,6 +418,7 @@ impl<'a> Block<'a> {
     /// The authored anchor selected as this block's cross-reference target.
     pub(crate) fn anchor(&self) -> Option<&Anchor<'a>> {
         match self {
+            Block::Extension(e) => e.metadata.id_anchor(),
             Block::Section(b) => b.metadata.id_anchor(),
             crate::model::compound_block!(b) => b.metadata.id_anchor(),
             crate::model::inline_body_block!(b) => b.metadata.id_anchor(),
@@ -436,6 +445,7 @@ impl<'a> Block<'a> {
     /// text when an `<<id>>` to this block has no explicit label).
     pub(crate) fn title(&self) -> Option<&TitleSlot<'a>> {
         let title = match self {
+            Block::Extension(e) => &e.title,
             Block::Section(b) => &b.title,
             crate::model::compound_block!(b) => &b.title,
             crate::model::inline_body_block!(b) => &b.title,
@@ -466,6 +476,7 @@ impl Block<'_> {
     /// pass rewrites it). Counterpart to [`Self::location`].
     pub(crate) fn location_mut(&mut self) -> &mut Location {
         match self {
+            Block::Extension(e) => &mut e.location,
             Block::Section(s) => &mut s.location,
             Block::Paragraph(p) => &mut p.location,
             Block::UnorderedList(l) => &mut l.location,

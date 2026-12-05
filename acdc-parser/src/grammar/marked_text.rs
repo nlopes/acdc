@@ -106,6 +106,7 @@ pub(super) fn map_marked_text_locations<'a>(
         | InlineNode::Stem(_)
         | InlineNode::UrlMacro(_)
         | InlineNode::Raw(_)
+        | InlineNode::Extension(_)
         | InlineNode::Plain(_)
         | InlineNode::Verbatim(_)
         | InlineNode::LineBreak(_)

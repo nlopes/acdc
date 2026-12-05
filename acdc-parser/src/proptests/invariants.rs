@@ -314,6 +314,7 @@ fn walk_block_locations(block: &Block, visitor: &mut impl FnMut(&Location, &str)
         | Block::Image(_)
         | Block::Audio(_)
         | Block::Video(_)
+        | Block::Extension(_)
         | Block::Comment(_) => {}
     }
 }
@@ -405,6 +406,7 @@ fn walk_inline_locations(inline: &InlineNode, visitor: &mut impl FnMut(&Location
         | InlineNode::Passthrough(_)
         | InlineNode::Stem(_)
         | InlineNode::UrlMacro(_)
+        | InlineNode::Extension(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)
         | InlineNode::Verbatim(_)
@@ -540,6 +542,7 @@ fn verify_block_monotonic(block: &Block) {
         | Block::Image(_)
         | Block::Audio(_)
         | Block::Video(_)
+        | Block::Extension(_)
         | Block::Comment(_) => {}
     }
 }

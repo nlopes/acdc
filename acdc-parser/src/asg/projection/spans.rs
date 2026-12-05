@@ -39,6 +39,7 @@ pub(super) fn project(
         | InlineNode::Passthrough(_)
         | InlineNode::Stem(_)
         | InlineNode::UrlMacro(_)
+        | InlineNode::Extension(_)
         | InlineNode::Plain(_)
         | InlineNode::Verbatim(_)
         | InlineNode::Symbol(_)

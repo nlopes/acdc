@@ -49,6 +49,10 @@ impl<'a> Content<'a> {
     pub(crate) fn inlines_mut(&mut self) -> &mut Vec<InlineNode<'a>> {
         &mut self.0
     }
+
+    pub(crate) fn push(&mut self, inline: InlineNode<'a>) {
+        self.0.push(inline);
+    }
 }
 
 impl<'a> From<Vec<InlineNode<'a>>> for Content<'a> {

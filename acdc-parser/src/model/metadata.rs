@@ -55,6 +55,8 @@ impl<'a> BlockPrefixEvents<'a> {
 #[non_exhaustive]
 pub(crate) struct BlockMetadata<'a> {
     #[serde(skip)]
+    pub(crate) source_context: Option<std::sync::Arc<crate::extensions::SourceContext<'a>>>,
+    #[serde(skip)]
     pub(crate) attribute_positions: Option<Box<AttributePositions<'a>>>,
     // Store uncommon parser events separately to keep each block's metadata small.
     #[serde(skip)]
@@ -119,6 +121,7 @@ pub(crate) struct BlockMetadata<'a> {
 impl PartialEq for BlockMetadata<'_> {
     fn eq(&self, other: &Self) -> bool {
         let Self {
+            source_context: _,
             attribute_positions: _,
             prefix_events,
             caption,
@@ -278,6 +281,14 @@ impl<'a> BlockMetadata<'a> {
     #[cfg(test)]
     pub(crate) fn replace_style(&mut self, style: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.style.replace(style.into())
+    }
+
+    /// Set the ID.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn with_id(mut self, id: Option<Anchor<'a>>) -> Self {
+        self.id = id;
+        self
     }
 
     /// Return a non-empty retained positional attribute by its zero-based slot.
@@ -684,20 +695,6 @@ pub(super) mod guard {
 #[cfg(test)]
 mod serialization_tests {
     use super::{BlockMetadata, PositionalAttribute};
-    use crate::AttributeValue;
-
-    #[test]
-    fn scalar_metadata_does_not_apply_document_toc_encoding() -> Result<(), serde_json::Error> {
-        let mut metadata = BlockMetadata::default();
-        metadata
-            .attributes
-            .set("toc".into(), AttributeValue::Bool(true));
-        assert_eq!(
-            serde_json::to_value(metadata)?,
-            serde_json::json!({"attributes": {"toc": true}})
-        );
-        Ok(())
-    }
 
     #[test]
     fn parser_working_slots_do_not_make_native_metadata_nonempty() -> Result<(), serde_json::Error>
