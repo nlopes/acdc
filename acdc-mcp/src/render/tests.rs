@@ -1,3 +1,5 @@
+use acdc_parser::ast::{InlineKind, InlineRef};
+
 use super::{Format, render_many};
 
 #[test]
@@ -24,67 +26,48 @@ fn media_and_ui_content_use_the_current_parser_model() -> Result<(), acdc_parser
 }
 
 #[test]
-fn resolved_symbols_retain_text_in_both_formats() {
-    let content = [acdc_parser::InlineNode::Symbol(acdc_parser::Symbol::new(
-        acdc_parser::SymbolKind::Copyright,
-        acdc_parser::Location::default(),
-    ))];
+fn resolved_symbols_retain_text_in_both_formats() -> Result<(), acdc_parser::Error> {
+    let parsed = acdc_parser::parse_inline("(C)", &acdc_parser::Options::default())?;
+    let content = parsed.content();
+    assert!(matches!(
+        content
+            .inlines()
+            .map(InlineRef::kind)
+            .collect::<Vec<_>>()
+            .as_slice(),
+        [InlineKind::Symbol(_)]
+    ));
     for format in [Format::Plain, Format::Asciidoc] {
-        assert_eq!(
-            super::inline_text(
-                acdc_parser::ast::ContentRef::from(&acdc_parser::ContentAttribute::new(
-                    content.to_vec()
-                )),
-                format
-            ),
-            "©"
-        );
+        assert_eq!(super::inline_text(content, format), "©");
     }
+    Ok(())
 }
 
 #[test]
-fn character_references_preserve_asciidoc_and_decode_plain_text() -> Result<(), &'static str> {
-    use acdc_parser::{CharacterReference, CharacterReferenceKind, InlineNode, Location};
-    for (kind, spelling, text) in [
-        (CharacterReferenceKind::Numeric(169), "&#169;", "©"),
-        (CharacterReferenceKind::Named("amp"), "&amp;", "&"),
-        (
-            CharacterReferenceKind::Named("NotEqualTilde"),
-            "&NotEqualTilde;",
-            "≂̸",
-        ),
-        (
-            CharacterReferenceKind::Named("unknown"),
-            "&unknown;",
-            "&unknown;",
-        ),
-        (
-            CharacterReferenceKind::Numeric(0xd800),
-            "&#55296;",
-            "&#55296;",
-        ),
+fn character_references_preserve_asciidoc_and_decode_plain_text() -> Result<(), acdc_parser::Error>
+{
+    for (spelling, text) in [
+        ("&#169;", "©"),
+        ("&amp;", "&"),
+        ("&NotEqualTilde;", "≂̸"),
+        ("&unknown;", "&unknown;"),
+        ("&#55296;", "&#55296;"),
     ] {
-        let content = [InlineNode::CharacterReference(
-            CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?,
-        )];
-        assert_eq!(
-            super::inline_text(
-                acdc_parser::ast::ContentRef::from(&acdc_parser::ContentAttribute::new(
-                    content.to_vec()
-                )),
-                Format::Asciidoc
+        let parsed = acdc_parser::parse_inline(spelling, &acdc_parser::Options::default())?;
+        let content = parsed.content();
+        assert!(
+            matches!(
+                content
+                    .inlines()
+                    .map(InlineRef::kind)
+                    .collect::<Vec<_>>()
+                    .as_slice(),
+                [InlineKind::CharacterReference(_)]
             ),
-            spelling
+            "{spelling}"
         );
-        assert_eq!(
-            super::inline_text(
-                acdc_parser::ast::ContentRef::from(&acdc_parser::ContentAttribute::new(
-                    content.to_vec()
-                )),
-                Format::Plain
-            ),
-            text
-        );
+        assert_eq!(super::inline_text(content, Format::Asciidoc), spelling);
+        assert_eq!(super::inline_text(content, Format::Plain), text);
     }
     Ok(())
 }

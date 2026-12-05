@@ -1,6 +1,6 @@
 use acdc_converters_core::Options;
 use acdc_converters_html::{Converter, HtmlVariant, RenderOptions};
-use acdc_parser::{CompatibilityMode, Document, Options as ParserOptions, parse};
+use acdc_parser::{CompatibilityMode, Options as ParserOptions, parse};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -16,7 +16,6 @@ fn convert(
             .with_compatibility_mode(mode)
             .build()?,
     )?;
-    let before = Document::from(parsed.document());
     let converter = Converter::new_with_variant(
         Options::default(),
         ParserOptions::builder().with_compatibility_mode(mode),
@@ -29,7 +28,6 @@ fn convert(
             ..RenderOptions::default()
         },
     )?;
-    assert_eq!(Document::from(parsed.document()), before);
     Ok(output)
 }
 

@@ -218,7 +218,7 @@ pub enum WarningKind {
 
     /// A delimited block's opening delimiter was matched but no corresponding
     /// closing delimiter was found before end of input. Matches asciidoctor's
-    /// "unterminated <kind> block" warning; the block is still rendered,
+    /// "unterminated `<kind>` block" warning; the block is still rendered,
     /// closed at end of input. Tables use the separate [`UnterminatedTable`]
     /// variant.
     ///

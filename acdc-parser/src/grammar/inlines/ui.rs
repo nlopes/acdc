@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use crate::{
-    ContentAttribute, Error, Substitution,
+    Content, Error, Substitution,
     grammar::{ParserState, attributes::AttributeQuote, inline_parser},
 };
 
@@ -89,7 +89,7 @@ fn parse_fields<'a>(
     source: &'a str,
     start: usize,
     ranges: Vec<Range<usize>>,
-) -> Result<Vec<ContentAttribute<'a>>, Error> {
+) -> Result<Vec<Content<'a>>, Error> {
     ranges
         .into_iter()
         .map(|range| {
@@ -111,7 +111,7 @@ pub(super) fn parse_keyboard_keys<'a>(
     state: &mut ParserState<'a>,
     source: &'a str,
     start: usize,
-) -> Result<Vec<ContentAttribute<'a>>, Error> {
+) -> Result<Vec<Content<'a>>, Error> {
     if source.is_empty() {
         return Ok(Vec::new());
     }
@@ -140,7 +140,7 @@ pub(super) fn parse_menu_items<'a>(
     state: &mut ParserState<'a>,
     source: &'a str,
     start: usize,
-) -> Result<Vec<ContentAttribute<'a>>, Error> {
+) -> Result<Vec<Content<'a>>, Error> {
     if source.is_empty() {
         return Ok(Vec::new());
     }

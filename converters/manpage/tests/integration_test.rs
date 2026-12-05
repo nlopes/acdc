@@ -644,32 +644,11 @@ fn explicit_ordered_list_numbering_styles() -> Result<(), Error> {
 }
 
 #[test]
-fn constructed_character_references_render_in_plain_and_formatted_content() -> Result<(), Error> {
-    use acdc_parser::{
-        Block, Bold, CharacterReference, CharacterReferenceKind, Document, FormattingForm,
-        InlineNode, Location, Paragraph,
-    };
-    let mut content = Vec::new();
-    for kind in [
-        CharacterReferenceKind::Numeric(169),
-        CharacterReferenceKind::Named("amp"),
-        CharacterReferenceKind::Named("unknown"),
-    ] {
-        content.push(InlineNode::CharacterReference(
-            CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?,
-        ));
-    }
-    let bold = InlineNode::BoldText(Bold::new(
-        content.clone(),
-        FormattingForm::Constrained,
-        Location::default(),
-    ));
-    content.push(bold);
-    let mut doc = Document::default();
-    doc.push_block(Block::Paragraph(Paragraph::new(
-        content,
-        Location::default(),
-    )));
+fn character_references_render_in_plain_and_formatted_content() -> Result<(), Error> {
+    let parsed = parse(
+        "&#169;&amp;&unknown; *&#169;&amp;&unknown;*\n",
+        &ParserOptions::default(),
+    )?;
     let converter = Converter::new(
         ConverterOptions::builder().embedded(true).build(),
         ParserOptions::builder(),
@@ -678,7 +657,7 @@ fn constructed_character_references_render_in_plain_and_formatted_content() -> R
     let mut warnings = Vec::new();
     let warning_source = WarningSource::new("manpage");
     converter.write_to(
-        (&doc).into(),
+        parsed.document(),
         &mut output,
         None,
         None,

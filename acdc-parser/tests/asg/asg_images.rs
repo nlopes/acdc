@@ -1,10 +1,9 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, ContentAttribute, InlineImage, InlineMacro, InlineNode,
-    Location, Options, Source, asg,
-    ast::{BlockKind, ContentRef, DocumentRef},
-    parse,
+    CompatibilityMode, Options, asg,
+    ast::{BlockKind, DocumentRef},
+    parse, parse_inline,
 };
 use serde_json::{Value, json};
 
@@ -173,16 +172,19 @@ fn standalone_image_export_checks_the_selected_profile() -> Result<(), Error> {
     assert!(
         matches!(asg::export_inlines(paragraph.content()),Err(asg::Error::Unsupported {path,..}) if path=="/0")
     );
-    let mut image = InlineImage::new(Source::Name("photo.png"), Location::default());
-    image.set_attribute("flag".into(), AttributeValue::Bool(true))?;
-    image.set_attribute("width".into(), AttributeValue::String("003".into()))?;
-    let value = asg::export_inlines_with_profile(
-        ContentRef::from(&ContentAttribute::new(vec![InlineNode::Macro(
-            InlineMacro::Image(Box::new(image)),
-        )])),
-        asg::Profile::Acdc,
-    )?;
-    assert!(value.pointer("/0/location").is_none());
+    let bare = parse_inline("image:photo.png[]", &Options::default())?;
+    let value = asg::export_inlines_with_profile(bare.content(), asg::Profile::Acdc)?;
+    assert_eq!(value.pointer("/0/target"), Some(&json!("photo.png")));
+    assert!(value.pointer("/0/alt").is_none());
+    assert!(value.pointer("/0/tooltip").is_none());
+    assert!(value.pointer("/0/metadata").is_none());
+    let parsed = parse("image:photo.png[width=003,flag=]", &Options::default())?;
+    let BlockKind::Paragraph(paragraph) =
+        parsed.document().blocks().next().ok_or("paragraph")?.kind()
+    else {
+        return Err("paragraph".into());
+    };
+    let value = asg::export_inlines_with_profile(paragraph.content(), asg::Profile::Acdc)?;
     assert!(value.pointer("/0/alt").is_none());
     assert!(value.pointer("/0/tooltip").is_none());
     assert_eq!(

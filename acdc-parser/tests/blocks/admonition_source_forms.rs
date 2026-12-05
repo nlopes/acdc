@@ -1,8 +1,5 @@
 use acdc_parser::{
-    Admonition, AdmonitionForm, AdmonitionVariant, Block, CompatibilityMode, Location, Options,
-    Paragraph, SafeMode,
-    ast::{AdmonitionRef, BlockKind},
-    parse, parse_file,
+    AdmonitionForm, CompatibilityMode, Options, SafeMode, ast::BlockKind, parse, parse_file,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -46,7 +43,7 @@ fn native_admonitions_retain_real_source_forms(
 }
 
 #[rstest::rstest]
-fn admonition_reads_and_prepared_copies_preserve_source_form(
+fn admonition_reads_preserve_source_form(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     for (source, expected) in [
@@ -75,49 +72,6 @@ fn admonition_reads_and_prepared_copies_preserve_source_form(
                 AdmonitionForm::Paragraph | AdmonitionForm::Indented
             )
         );
-        let copied = Block::from(block);
-        let Block::Admonition(mut copied) = copied else {
-            return Err("prepared admonition".into());
-        };
-        assert_eq!(AdmonitionRef::from(&copied).form(), expected);
-        assert_eq!(
-            Some(&serde_json::to_value(&copied)?),
-            serde_json::to_value(parsed.document())?.pointer("/blocks/0")
-        );
-        let children = copied.take_blocks().collect::<Vec<_>>();
-        copied.set_blocks(children);
-        assert_eq!(AdmonitionRef::from(&copied).form(), expected);
-        assert_eq!(
-            Some(&serde_json::to_value(&copied)?),
-            serde_json::to_value(parsed.document())?.pointer("/blocks/0")
-        );
     }
-    Ok(())
-}
-
-#[test]
-fn constructed_admonitions_do_not_invent_source_delimiters() -> Result<(), Error> {
-    let mut owner = Admonition::new(AdmonitionVariant::Note, Vec::new(), Location::default());
-    assert_eq!(
-        AdmonitionRef::from(&owner).form(),
-        AdmonitionForm::Unspecified
-    );
-    assert!(serde_json::to_value(&owner)?.get("form").is_none());
-    owner.set_form(AdmonitionForm::Delimited("--"));
-    assert_eq!(
-        serde_json::to_value(&owner)?.get("delimiter"),
-        Some(&serde_json::json!("--"))
-    );
-    let paragraph = Admonition::from_paragraph(
-        AdmonitionVariant::Tip,
-        Paragraph::new(Vec::new(), Location::default()),
-        Location::default(),
-    );
-    assert_eq!(
-        AdmonitionRef::from(&paragraph).form(),
-        AdmonitionForm::Paragraph
-    );
-    let owner = owner.with_form(AdmonitionForm::Paragraph);
-    assert!(serde_json::to_value(owner)?.get("delimiter").is_none());
     Ok(())
 }

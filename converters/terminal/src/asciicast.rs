@@ -178,7 +178,7 @@ fn detect_version(input: &str) -> Result<u8, Error> {
     Ok(probe.version)
 }
 
-/// Parse an asciicast recording from typed inlines or an existing owner slice.
+/// Parse an asciicast recording from typed inlines.
 ///
 /// The block content is reconstructed as plain text (joined on newlines) and
 /// parsed with [`parse`].
@@ -195,7 +195,7 @@ where
     parse_from_inlines_with_idle_limit(inlines, None)
 }
 
-/// Parse typed inlines or an owner slice, overriding the idle-gap cap.
+/// Parse typed inlines, overriding the idle-gap cap.
 ///
 /// `idle_limit` caps the gap between consecutive events, compressing dead air
 /// (e.g. a build before a test run) so a replay dwells on real output. `None`
@@ -369,38 +369,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn asciicast_inline_inputs_preserve_decoding_and_idle_override() -> Result<(), Error> {
-        use acdc_parser::{InlineNode, LineBreak, Location, Plain, Raw};
+    fn asciicast_inline_inputs_preserve_decoding_and_idle_override()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use acdc_parser::{Options, ast::BlockKind};
 
         for header in [
             r#"{"version":2,"width":20,"height":4,"idle_time_limit":1}"#,
             r#"{"version":3,"term":{"cols":20,"rows":4},"idle_time_limit":1}"#,
         ] {
-            let inlines = [
-                InlineNode::PlainText(Plain::new(header, Location::default())),
-                InlineNode::LineBreak(LineBreak::new(Location::default())),
-                InlineNode::RawText(Raw::new(
-                    "[0,\"o\",\"&#60;λ&#62;\"]\n[60,\"o\",\"done\"]\n",
-                    Vec::new(),
-                    Location::default(),
-                )),
-            ];
+            // A hard break ends the header line, and the triple-plus
+            // passthrough keeps the events as raw text with character references.
+            let source =
+                format!("{header} +\n+++[0,\"o\",\"&#60;λ&#62;\"]\n[60,\"o\",\"done\"]+++\n");
+            let parsed = acdc_parser::parse(&source, &Options::default())?;
+            let block = parsed
+                .document()
+                .blocks()
+                .next()
+                .ok_or("missing paragraph")?;
+            let BlockKind::Paragraph(paragraph) = block.kind() else {
+                return Err("expected a paragraph".into());
+            };
             let expected = vec![
                 Event::write_at("<λ>".as_bytes().to_vec(), Duration::ZERO),
                 Event::write_at(b"done".to_vec(), Duration::from_millis(500)),
             ];
-            let owned =
-                parse_from_inlines_with_idle_limit(&inlines, Some(Duration::from_millis(500)))?;
             let typed = parse_from_inlines_with_idle_limit(
-                inlines.iter().map(InlineRef::from),
+                paragraph.content().inlines(),
                 Some(Duration::from_millis(500)),
             )?;
-            assert_eq!(owned.size(), TerminalSize::new(20, 4));
-            assert_eq!(typed.size(), owned.size());
-            assert_eq!(owned.events, expected);
+            assert_eq!(typed.size(), TerminalSize::new(20, 4));
             assert_eq!(typed.events, expected);
             assert_eq!(
-                parse_from_inlines(&inlines)?.events.get(1),
+                parse_from_inlines(paragraph.content().inlines())?
+                    .events
+                    .get(1),
                 Some(&Event::write_at(b"done".to_vec(), Duration::from_secs(1)))
             );
         }

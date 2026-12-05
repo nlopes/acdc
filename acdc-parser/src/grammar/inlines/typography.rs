@@ -8,12 +8,8 @@ mod tests;
 use std::{mem::take, ops::Range};
 
 use crate::{
-    IndexTermKind, InlineMacro, InlineNode, Location, Plain, Raw, Substitution, Symbol, SymbolKind,
-    grammar::{
-        ParserState,
-        state::InlineRules,
-        utf8_utils::{RoundDirection, step_char},
-    },
+    IndexTermKind, InlineNode, Location, Plain, Raw, Substitution, Symbol, SymbolKind,
+    grammar::{ParserState, state::InlineRules, utf8_utils::RoundDirection},
     model::substitution::SubstitutionPlan,
 };
 
@@ -28,11 +24,11 @@ pub(in crate::grammar) fn needs_profile_context(
 
 fn contains_raw(nodes: &[InlineNode<'_>]) -> bool {
     nodes.iter().any(|node| {
-        if let InlineNode::RawText(_) = node {
+        if let InlineNode::Raw(_) = node {
             return true;
         }
-        if let InlineNode::Macro(InlineMacro::IndexTerm(term)) = node {
-            return matches!(&term.kind, IndexTermKind::Flow(nodes) if contains_raw(nodes));
+        if let InlineNode::IndexTerm(term) = node {
+            return matches!(&term.kind, IndexTermKind::Flow(nodes) if contains_raw(nodes.inlines()));
         }
         false
     })
@@ -72,12 +68,14 @@ fn resolve_plain_with_context<'a>(
             .and_then(|words| words.get(index))
             .copied()
             .unwrap_or_default();
-        if let InlineNode::Macro(InlineMacro::IndexTerm(term)) = &mut node
-            && matches!(&term.kind, IndexTermKind::Flow(nodes) if nodes.iter().any(|node| neighbors::needs_resolution(node, ordinary)))
+        if let InlineNode::IndexTerm(term) = &mut node
+            && matches!(&term.kind, IndexTermKind::Flow(nodes) if nodes.inlines().iter().any(|node| neighbors::needs_resolution(node, ordinary)))
         {
             let original = term.catalog.is_none().then(|| Box::new((**term).clone()));
             if let IndexTermKind::Flow(nodes) = &mut term.kind {
-                *nodes = resolve_plain_with_context(take(nodes), state, false, words);
+                *nodes =
+                    (resolve_plain_with_context(take(nodes.inlines_mut()), state, false, words))
+                        .into();
             }
             if let Some(original) = original
                 && term.kind != original.kind
@@ -87,7 +85,7 @@ fn resolve_plain_with_context<'a>(
             result.push(node);
             continue;
         }
-        if let InlineNode::RawText(raw) = node {
+        if let InlineNode::Raw(raw) = node {
             if raw.subs.contains(&Substitution::Replacements)
                 && (words.before.is_some() || words.after.is_some())
             {
@@ -98,28 +96,28 @@ fn resolve_plain_with_context<'a>(
                     words,
                 ));
             } else {
-                result.push(InlineNode::RawText(raw));
+                result.push(InlineNode::Raw(raw));
             }
             continue;
         }
-        let InlineNode::PlainText(text) = node else {
+        let InlineNode::Plain(text) = node else {
             result.push(node);
             continue;
         };
         if text.escaped || !ordinary {
-            result.push(InlineNode::PlainText(text));
+            result.push(InlineNode::Plain(text));
             continue;
         }
-        let start = source_start(text.content, &text.location, state);
+        let start = source_start(&text.content, &text.location, state);
         let edges = Edges {
             start: paragraph && start == Some(0) && !late_boundary(state, 0),
             end: paragraph
-                && start.is_some_and(|start| start + text.content.len() == state.input.len())
-                && !late_boundary(state, state.input.len()),
+                && start.is_some_and(|start| start + text.content.len() == state.source_len())
+                && !late_boundary(state, state.source_len()),
         };
-        let edits = replacements(text.content, edges, words, |range, kind| {
+        let edits = replacements(&text.content, edges, words, |range, kind| {
             arrow_allowed(
-                text.content,
+                &text.content,
                 range.clone(),
                 kind,
                 state.inline_ctx.substitutions,
@@ -133,11 +131,11 @@ fn resolve_plain_with_context<'a>(
             })
         });
         if edits.is_empty() {
-            result.push(InlineNode::PlainText(text));
+            result.push(InlineNode::Plain(text));
         } else {
             append_resolved(
                 &mut result,
-                text.content,
+                state.intern_text(&text.content),
                 &text.location,
                 start,
                 edits,
@@ -167,10 +165,10 @@ fn resolve_raw_with_context<'a>(
     words: WordContext,
 ) -> Vec<InlineNode<'a>> {
     if !raw.subs.contains(&Substitution::Replacements) {
-        return vec![InlineNode::RawText(raw)];
+        return vec![InlineNode::Raw(raw)];
     }
     let plan = SubstitutionPlan::from_substitutions(&raw.subs);
-    let edits = replacements(raw.content, edges, words, |range, kind| {
+    let edits = replacements(&raw.content, edges, words, |range, kind| {
         (!is_arrow(kind)
             || raw
                 .subs
@@ -178,16 +176,16 @@ fn resolve_raw_with_context<'a>(
                 .filter(|stage| **stage == Substitution::SpecialChars)
                 .count()
                 < 2)
-            && arrow_allowed(raw.content, range, kind, plan)
+            && arrow_allowed(&raw.content, range, kind, plan)
     });
     if edits.is_empty() {
-        return vec![InlineNode::RawText(raw)];
+        return vec![InlineNode::Raw(raw)];
     }
     let mut result = Vec::new();
-    let start = source_start(raw.content, &raw.location, state);
+    let start = source_start(&raw.content, &raw.location, state);
     append_resolved(
         &mut result,
-        raw.content,
+        state.intern_text(&raw.content),
         &raw.location,
         start,
         edits,
@@ -467,8 +465,8 @@ fn is_word(character: char) -> bool {
 }
 
 fn source_start(text: &str, location: &Location, state: &ParserState<'_>) -> Option<usize> {
-    let end = step_char(state.input, location.absolute_end, RoundDirection::Forward);
-    let original = state.input.get(location.absolute_start..end)?;
+    let end = state.source_step(location.absolute_end, RoundDirection::Forward);
+    let original = state.source_slice(location.absolute_start..end)?;
     let prefix = original.strip_suffix(text)?;
     prefix
         .bytes()
@@ -500,15 +498,15 @@ fn append_resolved<'a>(
     };
     let plain = |range: Range<usize>| {
         if let Some(subs) = raw_subs {
-            InlineNode::RawText(Raw {
+            InlineNode::Raw(Raw {
                 metadata: None,
-                content: &text[range.clone()],
+                content: std::borrow::Cow::Borrowed(&text[range.clone()]),
                 location: locate(range),
                 subs: subs.to_vec(),
             })
         } else {
-            InlineNode::PlainText(Plain {
-                content: &text[range.clone()],
+            InlineNode::Plain(Plain {
+                content: std::borrow::Cow::Borrowed(&text[range.clone()]),
                 location: locate(range),
                 escaped: false,
             })
@@ -538,16 +536,16 @@ fn append_resolved<'a>(
                             .substitutions
                             .enabled(&Substitution::SpecialChars)
                 {
-                    InlineNode::RawText(Raw {
+                    InlineNode::Raw(Raw {
                         metadata: None,
-                        content: &text[range],
+                        content: std::borrow::Cow::Borrowed(&text[range]),
                         location: node_location,
                         subs: vec![Substitution::SpecialChars],
                     })
                 } else {
-                    InlineNode::RawText(Raw {
+                    InlineNode::Raw(Raw {
                         metadata: None,
-                        content: decoded,
+                        content: decoded.into(),
                         location: node_location,
                         subs: vec![Substitution::SpecialChars],
                     })
@@ -583,9 +581,9 @@ fn protected_literal<'a>(
     } else {
         literal
     };
-    InlineNode::RawText(Raw {
+    InlineNode::Raw(Raw {
         metadata: None,
-        content,
+        content: content.into(),
         location,
         subs: raw_subs.map_or_else(
             || {

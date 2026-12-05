@@ -3,7 +3,7 @@
 use acdc_converters_core::{
     Converter as _, Diagnostics, Options as ConverterOptions, WarningSource,
 };
-use acdc_parser::{Document, DocumentAttributes, Options, ast::DocumentRef, parse};
+use acdc_parser::{DocumentAttributes, Options, ast::DocumentRef, parse};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -31,7 +31,6 @@ fn formatted_attribute_document_can_be_parsed_once_for_three_backends() -> Resul
     let doc = parsed.document();
     let text = serde_json::to_value(DocumentAttributes::from(doc.attributes()))?;
     let tree = serde_json::to_value(doc)?;
-    let notes = Document::from(doc).take_footnotes().collect::<Vec<_>>();
     let html = acdc_converters_html::Converter::new(
         ConverterOptions::builder().embedded(true).build(),
         Options::builder(),
@@ -50,9 +49,5 @@ fn formatted_attribute_document_can_be_parsed_once_for_three_backends() -> Resul
         serde_json::to_value(DocumentAttributes::from(doc.attributes()))?
     );
     assert_eq!(tree, serde_json::to_value(doc)?);
-    assert_eq!(
-        notes,
-        Document::from(doc).take_footnotes().collect::<Vec<_>>()
-    );
     Ok(())
 }

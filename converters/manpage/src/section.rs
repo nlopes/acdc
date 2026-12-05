@@ -23,7 +23,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         if let Some(title) = section.title() {
             self.collect_index_terms_from_inlines(traversal, title)?;
         }
-        let title_text = extract_heading_text(section.title(), &self.converter.references);
+        let title_text = extract_heading_text(section.title(), self.converter.references);
 
         // Track level-1 section titles for convention validation
         if section.level() == 1 {

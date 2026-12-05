@@ -1,9 +1,6 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    Block, CompatibilityMode, DelimitedBlock, DelimitedBlockType, Document, Location, Options,
-    StemContent, StemNotation, asg, parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, parse, parse_file};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -63,65 +60,6 @@ fn notation_literal_formula_and_escaping_stay_resolved() -> Result<(), Error> {
         );
         assert_eq!(serde_json::to_value(parsed.document())?, before);
     }
-    Ok(())
-}
-
-#[test]
-fn prepared_formula_text_and_empty_presence_are_not_reparsed() -> Result<(), Error> {
-    for notation in [StemNotation::Latexmath, StemNotation::Asciimath] {
-        for formula in ["", "*bold* _italic_ {word} &amp; <x> α"] {
-            let mut document = Document::default();
-            document.push_block(Block::DelimitedBlock(DelimitedBlock::new(
-                DelimitedBlockType::DelimitedStem(StemContent::new(formula, notation.clone())),
-                "++++",
-                Location::default(),
-            )));
-            let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-            assert_eq!(
-                value.pointer("/blocks/0/notation"),
-                Some(&json!(notation.to_string()))
-            );
-            if formula.is_empty() {
-                assert_eq!(value.pointer("/blocks/0/inlines"), Some(&json!([])));
-            } else {
-                assert_eq!(
-                    value.pointer("/blocks/0/inlines/0/value"),
-                    Some(&json!(formula))
-                );
-            }
-            assert!(value.pointer("/blocks/0/location").is_none());
-            assert!(value.pointer("/blocks/0/inlines/0/location").is_none());
-        }
-    }
-    Ok(())
-}
-
-#[test]
-fn undelimited_styles_stay_paragraphs_and_strict_notation_rejects() -> Result<(), Error> {
-    for style in ["stem", "latexmath", "asciimath"] {
-        let parsed = parse(&format!("[{style}]\nx+y"), &Options::default())?;
-        let value = asg::export_document_with_profile(parsed.document(), asg::Profile::Acdc)?;
-        assert_eq!(value.pointer("/blocks/0/name"), Some(&json!("paragraph")));
-        assert_eq!(
-            value.pointer("/blocks/0/metadata/attributes/style"),
-            Some(&json!(style))
-        );
-        assert!(value.pointer("/blocks/0/notation").is_none());
-        assert!(asg::export_document(parsed.document()).is_ok());
-    }
-    let parsed = parse("[stem]\n++++\nx+y\n++++", &Options::default())?;
-    assert!(
-        matches!(asg::export_document(parsed.document()), Err(asg::Error::Unsupported{path,construct:Some("STEM block"),..}) if path == "/blocks/0/notation")
-    );
-    let mut document = Document::default();
-    document.push_block(Block::DelimitedBlock(DelimitedBlock::new(
-        DelimitedBlockType::DelimitedStem(StemContent::new("x", StemNotation::Asciimath)),
-        "",
-        Location::default(),
-    )));
-    assert!(
-        matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc), Err(asg::Error::Unsupported{path,..}) if path == "/blocks/0/delimiter")
-    );
     Ok(())
 }
 

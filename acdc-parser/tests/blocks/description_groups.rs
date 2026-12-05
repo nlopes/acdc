@@ -1,8 +1,7 @@
 use acdc_parser::{
-    CompatibilityMode, DescriptionListDefinition, DescriptionListItem, Document, Options,
+    CompatibilityMode, Options,
     ast::{
-        BlockKind, ContentRef, ContentRole, DescriptionListDefinitionRef, DescriptionListItemRef,
-        InlineKind, StructuralRef,
+        BlockKind, ContentRef, ContentRole, DescriptionListDefinitionRef, InlineKind, StructuralRef,
     },
     parse,
 };
@@ -116,74 +115,6 @@ fn shared_definition_visits_and_registers_authored_content_once(
             .count(),
         1
     );
-    let before = Document::from(document);
-    let mut copied = DescriptionListItem::from(item);
-    let definition = copied.take_definition().ok_or("copied definition")?;
-    assert!(DescriptionListItemRef::from(&copied).definition().is_none());
-    copied.set_definition(Some(definition));
-    assert_eq!(
-        DescriptionListDefinition::from(
-            DescriptionListItemRef::from(&copied)
-                .definition()
-                .ok_or("restored definition")?
-        ),
-        DescriptionListDefinition::from(item.definition().ok_or("original definition")?)
-    );
-    assert_eq!(Document::from(document), before);
-    Ok(())
-}
-
-#[rstest::rstest]
-fn rebuilt_shared_definition_keeps_one_catalog_and_repairs_atomically(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
-) -> Result<(), Error> {
-    use acdc_parser::{Block, DescriptionList, DescriptionListTerm, ast::DocumentRef};
-    let parsed = parse(
-        "[[first]]first::\n[[second]]second:: Shared footnote:shared[One note] and ((one index term)).\n+\nAttached footnote:shared[].\n",
-        &Options::builder().with_compatibility_mode(mode).build()?,
-    )?;
-    let BlockKind::DescriptionList(list) = parsed.document().blocks().next().ok_or("list")?.kind()
-    else {
-        return Err("description list".into());
-    };
-    let group = list.items().next().ok_or("group")?;
-    let item = DescriptionListItem::new(
-        group.terms().map(DescriptionListTerm::from).collect(),
-        group.definition().map(DescriptionListDefinition::from),
-        group.location().into(),
-    );
-    let list = DescriptionList::new(vec![item], list.location().into());
-    let mut document = Document::from(parsed.document());
-    document.set_blocks([Block::DescriptionList(list.clone())]);
-    document.rebuild_footnotes()?;
-    document.rebuild_references_and_toc()?;
-    let read = DocumentRef::from(&document);
-    assert_eq!(read.footnotes().count(), 1);
-    assert!(read.references().contains("first"));
-    assert!(read.references().contains("second"));
-    assert_eq!(
-        read.content_occurrences()
-            .flat_map(|field| field.content().inlines())
-            .filter(|inline| matches!(inline.kind(), InlineKind::IndexTerm(_)))
-            .count(),
-        1
-    );
-    let mut groups = list.clone().take_items().collect::<Vec<_>>();
-    let item = groups.first_mut().ok_or("group")?;
-    let mut definition = item.take_definition().ok_or("definition")?;
-    definition.push_block(Block::Section(acdc_parser::Section::new(
-        acdc_parser::Title::new(Vec::new()),
-        1,
-        Vec::new(),
-        acdc_parser::Location::default(),
-    )));
-    item.set_definition(Some(definition));
-    let mut broken = list;
-    broken.set_items(groups);
-    document.set_blocks([Block::DescriptionList(broken)]);
-    let before = serde_json::to_value(DocumentRef::from(&document))?;
-    assert!(document.rebuild_references_and_toc().is_err());
-    assert_eq!(serde_json::to_value(DocumentRef::from(&document))?, before);
     Ok(())
 }
 

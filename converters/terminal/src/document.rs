@@ -118,100 +118,40 @@ mod tests {
     use super::*;
     use crate::create_test_converter_with;
     use acdc_converters_core::{Diagnostics, WarningSource, visitor::DocumentVisitor};
-    use acdc_parser::{
-        Author, Block, Document, Header, InlineNode, Location, Paragraph, Plain, Section, Title,
-    };
+    use acdc_parser::{Options, parse};
 
-    #[test]
-    fn test_render_document() -> Result<(), Error> {
-        let doc = Document::default();
+    fn render(source: &str) -> Result<Vec<u8>, Error> {
+        let parsed = parse(source, &Options::default())?;
         let converter = create_test_converter_with(acdc_parser::DocumentAttributes::from(
-            acdc_parser::ast::DocumentRef::from(&doc).attributes(),
+            parsed.document().attributes(),
         ));
-        let buffer = Vec::new();
         let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+        let warning_source = WarningSource::new("terminal");
+        let mut diagnostics = Diagnostics::new(&warning_source, &mut warnings);
         let attribute_header =
             acdc_converters_core::Converter::document_attributes(&converter).clone();
         let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.visit_document(&mut traversal, (&doc).into())?;
-        let buffer = visitor.into_writer();
-        assert_eq!(buffer, b"");
+        let mut visitor = TerminalVisitor::new(Vec::new(), &converter, diagnostics.reborrow());
+        visitor.visit_document(&mut traversal, parsed.document())?;
+        Ok(visitor.into_writer())
+    }
+
+    #[test]
+    fn test_render_document() -> Result<(), Error> {
+        assert_eq!(render("")?, b"");
         Ok(())
     }
 
     #[test]
     fn test_render_document_with_header() -> Result<(), Error> {
-        let mut doc = Document::default();
-        let title = Title::new(vec![InlineNode::PlainText(Plain::new(
-            "Title",
-            Location::default(),
-        ))]);
-        doc.set_header(Some(Header::new(title, Location::default()).with_authors(
-            vec![
-            Author::from_parts("John", Some("M"), "Doe", "JMD").with_email("johndoe@example.com"),
-        ],
-        )));
-        doc.set_blocks(vec![]);
-        let buffer = Vec::new();
-        let converter = create_test_converter_with(acdc_parser::DocumentAttributes::from(
-            acdc_parser::ast::DocumentRef::from(&doc).attributes(),
-        ));
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.visit_document(&mut traversal, (&doc).into())?;
-        let buffer = visitor.into_writer();
+        let buffer = render("= Title\nJohn M Doe <johndoe@example.com>\n")?;
         assert_eq!(buffer, b"\x1b[1m\x1b[4mTitle\x1b[0m\n\x1b[3mby \x1b[0m\x1b[3mJohn M Doe\x1b[0m\x1b[3m <johndoe@example.com>\x1b[0m\n\n");
         Ok(())
     }
 
     #[test]
     fn test_render_document_with_blocks() -> Result<(), Error> {
-        let mut doc = Document::default();
-        doc.set_blocks(vec![
-            Block::Paragraph(Paragraph::new(
-                vec![InlineNode::PlainText(Plain::new(
-                    "Hello, world!",
-                    Location::default(),
-                ))],
-                Location::default(),
-            )),
-            Block::Section(Section::new(
-                Title::new(vec![InlineNode::PlainText(Plain::new(
-                    "Section",
-                    Location::default(),
-                ))]),
-                1,
-                vec![Block::Paragraph(Paragraph::new(
-                    vec![InlineNode::PlainText(Plain::new(
-                        "Hello, section!",
-                        Location::default(),
-                    ))],
-                    Location::default(),
-                ))],
-                Location::default(),
-            )),
-        ]);
-        let buffer = Vec::new();
-        let converter = create_test_converter_with(acdc_parser::DocumentAttributes::from(
-            acdc_parser::ast::DocumentRef::from(&doc).attributes(),
-        ));
-        let mut warnings = Vec::new();
-        let source = WarningSource::new("terminal");
-        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
-        let attribute_header =
-            acdc_converters_core::Converter::document_attributes(&converter).clone();
-        let mut traversal = TraversalContext::new(&attribute_header);
-        let mut visitor = TerminalVisitor::new(buffer, &converter, diagnostics.reborrow());
-        visitor.visit_document(&mut traversal, (&doc).into())?;
-        let buffer = visitor.into_writer();
+        let buffer = render("Hello, world!\n\n== Section\n\nHello, section!\n")?;
         let output = String::from_utf8_lossy(&buffer);
 
         // Verify output contains expected content (with new section formatting)

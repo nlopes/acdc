@@ -47,10 +47,10 @@ impl<'doc> From<&'doc Caption<'doc>> for CaptionRef<'doc> {
 impl<'doc> CaptionRef<'doc> {
     /// Read the stored caption, or resolve a fallback for an element without one.
     ///
-    /// Stored labels and ordinals stay unchanged. Fallbacks follow
-    /// [`Caption::resolve_owned`] with the supplied document snapshot and no
-    /// ordinal. Elements that cannot retain captions, and elements without a
-    /// stored caption or fallback kind, return `None`.
+    /// Stored labels and ordinals stay unchanged. Fallbacks resolve from the
+    /// element's attributes and the supplied document snapshot, with no ordinal.
+    /// Elements that cannot retain captions, and elements without a stored
+    /// caption or fallback kind, return `None`.
     #[must_use]
     pub fn resolve(
         attributes: AttributesRef<'doc>,

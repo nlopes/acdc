@@ -1,5 +1,5 @@
 use acdc_parser::{
-    AttributeValue, DocumentAttributeValue, Options,
+    AttributeValue, DocumentAttributeValue, FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     parse,
 };
@@ -187,11 +187,17 @@ fn document_attribute_pass_raw_fragments_keep_reference_locations() -> Result<()
             let mut nodes: Vec<_> = paragraph.content().inlines().collect();
             let mut raw_count = 0;
             while let Some(node) = nodes.pop() {
-                if let InlineKind::Bold(b) = node.kind() {
+                if let InlineKind::Formatted(b) = node.kind()
+                    && b.kind() == FormatKind::Bold
+                {
                     nodes.extend(b.content().inlines());
-                } else if let InlineKind::Italic(i) = node.kind() {
+                } else if let InlineKind::Formatted(i) = node.kind()
+                    && i.kind() == FormatKind::Italic
+                {
                     nodes.extend(i.content().inlines());
-                } else if let InlineKind::Monospace(m) = node.kind() {
+                } else if let InlineKind::Formatted(m) = node.kind()
+                    && m.kind() == FormatKind::Monospace
+                {
                     nodes.extend(m.content().inlines());
                 }
                 if matches!(

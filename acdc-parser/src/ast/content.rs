@@ -1,4 +1,4 @@
-use crate::{ContentAttribute, InlineNode, Title};
+use crate::{Content, InlineNode};
 
 use super::InlineRef;
 
@@ -53,9 +53,17 @@ impl<'doc> ContentRef<'doc> {
     }
 }
 
-impl<'doc> From<&'doc ContentAttribute<'doc>> for ContentRef<'doc> {
-    fn from(content: &'doc ContentAttribute<'doc>) -> Self {
-        Self::new(content.as_inlines())
+impl<'doc> From<&'doc Content<'doc>> for ContentRef<'doc> {
+    fn from(content: &'doc Content<'doc>) -> Self {
+        Self::new(content.inlines())
+    }
+}
+
+/// Copy selected inline content without reparsing or registering it.
+#[cfg(test)]
+impl<'doc> From<ContentRef<'doc>> for Content<'doc> {
+    fn from(content: ContentRef<'doc>) -> Self {
+        Self::new(content.nodes.to_vec())
     }
 }
 
@@ -87,7 +95,7 @@ pub struct ContentListRef<'doc> {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum ContentList<'doc> {
-    Values(&'doc [Vec<InlineNode<'doc>>]),
+    Values(&'doc [Content<'doc>]),
     IndexTerms(&'doc crate::IndexTerm<'doc>),
 }
 
@@ -98,7 +106,7 @@ impl PartialEq for ContentListRef<'_> {
 }
 
 impl<'doc> ContentListRef<'doc> {
-    pub(super) fn new(items: &'doc [Vec<InlineNode<'doc>>]) -> Self {
+    pub(super) fn new(items: &'doc [Content<'doc>]) -> Self {
         Self {
             source: ContentList::Values(items),
         }
@@ -123,7 +131,7 @@ impl<'doc> ContentListRef<'doc> {
             .into_iter()
             .flatten()
             .map(ContentRef::new)
-            .chain(values.iter().map(|nodes| ContentRef::new(nodes)))
+            .chain(values.iter().map(ContentRef::from))
     }
 
     /// Whether there are no content values, rather than one empty value.
@@ -133,27 +141,10 @@ impl<'doc> ContentListRef<'doc> {
     }
 }
 
-impl Title<'_> {
+impl crate::model::TitleSlot<'_> {
     /// The title content; `None` if no title was supplied.
-    #[must_use]
-    pub fn content(&self) -> Option<ContentRef<'_>> {
-        self.is_present()
-            .then(|| ContentRef::new(self.as_inlines()))
-    }
-}
-
-/// Copy selected inline content without reparsing or registering it.
-impl<'doc> From<ContentRef<'doc>> for ContentAttribute<'doc> {
-    fn from(content: ContentRef<'doc>) -> Self {
-        Self::new(content.nodes.to_vec())
-    }
-}
-
-/// Copy selected content as a present title, including empty content.
-/// Use `Title::default()` for an absent title.
-impl<'doc> From<ContentRef<'doc>> for Title<'doc> {
-    fn from(content: ContentRef<'doc>) -> Self {
-        Self::new(content.nodes.to_vec())
+    pub(crate) fn content(&self) -> Option<ContentRef<'_>> {
+        self.as_content().map(ContentRef::from)
     }
 }
 

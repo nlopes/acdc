@@ -1,7 +1,7 @@
 use std::io::Cursor;
 
 use acdc_parser::{
-    Options, WarningKind,
+    FormatKind, Options, WarningKind,
     ast::{BlockKind, BlockRef, CrossReferenceRef, InlineKind},
     parse, parse_file, parse_from_reader,
 };
@@ -201,7 +201,7 @@ fn document_top_references_work_with_empty_includes() -> Result<(), Error> {
             assert!(top.xreflabel().is_some_and(|label| {
                 label
                     .inlines()
-                    .any(|inline| matches!(inline.kind(), InlineKind::Bold(_)))
+                    .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
             }));
         }
     }

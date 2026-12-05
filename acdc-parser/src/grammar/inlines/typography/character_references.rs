@@ -1,8 +1,8 @@
 use std::ops::Range;
 
 use crate::{
-    CharacterReference, CharacterReferenceKind, IndexTermKind, InlineMacro, InlineNode, Location,
-    Plain, Raw, Substitution,
+    CharacterReference, CharacterReferenceKind, IndexTermKind, InlineNode, Location, Plain, Raw,
+    Substitution,
     grammar::{
         ParserState, character_references::body, inlines::recognition::byte_came_from_attribute,
         state::InlineRules,
@@ -27,39 +27,39 @@ pub(super) fn resolve<'a>(
     }
     let mut result = Vec::with_capacity(nodes.len());
     for mut node in nodes {
-        if let InlineNode::PlainText(text) = node {
+        if let InlineNode::Plain(text) = node {
             if ordinary && text.content.contains('&') {
                 resolve_text(
                     &mut result,
-                    text.content,
+                    state.intern_text(&text.content),
                     &text.location,
                     None,
                     text.escaped,
                     state,
                 );
             } else {
-                result.push(InlineNode::PlainText(text));
+                result.push(InlineNode::Plain(text));
             }
-        } else if let InlineNode::RawText(raw) = node {
+        } else if let InlineNode::Raw(raw) = node {
             if raw.content.contains('&') && raw.subs.contains(&Substitution::Replacements) {
                 resolve_text(
                     &mut result,
-                    raw.content,
+                    state.intern_text(&raw.content),
                     &raw.location,
                     Some(&raw.subs),
                     false,
                     state,
                 );
             } else {
-                result.push(InlineNode::RawText(raw));
+                result.push(InlineNode::Raw(raw));
             }
         } else {
-            if let InlineNode::Macro(InlineMacro::IndexTerm(term)) = &mut node
-                && matches!(&term.kind, IndexTermKind::Flow(content) if content.iter().any(|node| needed(node, ordinary)))
+            if let InlineNode::IndexTerm(term) = &mut node
+                && matches!(&term.kind, IndexTermKind::Flow(content) if content.inlines().iter().any(|node| needed(node, ordinary)))
             {
                 let original = term.catalog.is_none().then(|| Box::new((**term).clone()));
                 if let IndexTermKind::Flow(content) = &mut term.kind {
-                    *content = resolve(std::mem::take(content), state);
+                    *content = resolve(std::mem::take(content.inlines_mut()), state).into();
                 }
                 if let Some(original) = original
                     && term.kind != original.kind
@@ -74,14 +74,14 @@ pub(super) fn resolve<'a>(
 }
 
 fn needed(node: &InlineNode<'_>, ordinary: bool) -> bool {
-    if let InlineNode::PlainText(text) = node {
+    if let InlineNode::Plain(text) = node {
         return ordinary && text.content.contains('&');
     }
-    if let InlineNode::RawText(raw) = node {
+    if let InlineNode::Raw(raw) = node {
         return raw.subs.contains(&Substitution::Replacements) && raw.content.contains('&');
     }
-    if let InlineNode::Macro(InlineMacro::IndexTerm(term)) = node {
-        return matches!(&term.kind, IndexTermKind::Flow(content) if content.iter().any(|node| needed(node, ordinary)));
+    if let InlineNode::IndexTerm(term) = node {
+        return matches!(&term.kind, IndexTermKind::Flow(content) if content.inlines().iter().any(|node| needed(node, ordinary)));
     }
     false
 }
@@ -127,15 +127,15 @@ fn resolve_text<'a>(
     };
     let fragment = |range: Range<usize>| {
         if let Some(subs) = raw_subs {
-            InlineNode::RawText(Raw {
+            InlineNode::Raw(Raw {
                 metadata: None,
-                content: &text[range.clone()],
+                content: std::borrow::Cow::Borrowed(&text[range.clone()]),
                 location: locate(range),
                 subs: subs.to_vec(),
             })
         } else {
-            InlineNode::PlainText(Plain {
-                content: &text[range.clone()],
+            InlineNode::Plain(Plain {
+                content: std::borrow::Cow::Borrowed(&text[range.clone()]),
                 location: locate(range),
                 escaped,
             })
@@ -163,9 +163,9 @@ fn resolve_text<'a>(
                     result.push(fragment(reference.range.clone()));
                 }
             }
-            Value::Literal(content, escaping) => result.push(InlineNode::RawText(Raw {
+            Value::Literal(content, escaping) => result.push(InlineNode::Raw(Raw {
                 metadata: None,
-                content,
+                content: content.into(),
                 location,
                 subs: if escaping {
                     vec![Substitution::SpecialChars]

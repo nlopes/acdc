@@ -1,10 +1,14 @@
 use acdc_parser::{
-    InlineMacro, InlineNode, Options,
-    ast::{InlineKind, InlineRef},
+    Options,
+    ast::{ContentRef, InlineKind, InlineRef},
     parse, parse_inline,
 };
 
 type Error = Box<dyn std::error::Error>;
+
+fn kinds(content: ContentRef<'_>) -> Vec<InlineKind<'_>> {
+    content.inlines().map(InlineRef::kind).collect()
+}
 
 #[test]
 fn named_index_delimiters_register_notes_and_anchors_once() -> Result<(), Error> {
@@ -30,20 +34,12 @@ fn named_index_delimiters_preserve_registration_time_macro_text() -> Result<(), 
     let label = "Before https://example.org[Link] after";
     let source = format!("indexterm2:[{label}]");
     let parsed = parse_inline(&source, &Options::default())?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-    let [InlineNode::Macro(InlineMacro::IndexTerm(term))] = parsed_inlines.as_slice() else {
+    let [InlineKind::IndexTerm(term)] = kinds(parsed.content())[..] else {
         return Err("expected index term".into());
     };
-    let content = acdc_parser::ContentAttribute::from(
-        acdc_parser::ast::IndexTermRef::from(term.as_ref())
-            .catalog()
-            .term(),
-    )
-    .into_inlines();
-    let [InlineNode::RawText(catalog)] = content.as_slice() else {
+    let [InlineKind::Raw(catalog)] = kinds(term.catalog().term())[..] else {
         return Err("expected literal catalog text".into());
     };
-    let catalog = acdc_parser::ast::RawRef::from(catalog);
     assert_eq!(catalog.text(), label);
     assert_eq!(
         catalog.substitutions().collect::<Vec<_>>(),
@@ -92,45 +88,32 @@ fn named_index_delimiters_preserve_complete_children_and_source_spans(
     };
     let source = format!("α {outer}[{label}] ω");
     let parsed = parse_inline(&source, &Options::default())?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-    let [
-        _,
-        InlineNode::Macro(InlineMacro::IndexTerm(term)),
-        InlineNode::PlainText(tail),
-    ] = parsed_inlines.as_slice()
+    let [_, InlineKind::IndexTerm(term), InlineKind::Plain(tail)] = kinds(parsed.content())[..]
     else {
-        return Err(format!(
-            "expected complete index term: {:?}",
-            parsed_inlines.as_slice()
-        )
-        .into());
+        return Err(format!("expected complete index term: {:?}", parsed.content()).into());
     };
-    assert_eq!(acdc_parser::ast::PlainRef::from(tail).text(), " ω");
+    assert_eq!(tail.text(), " ω");
     assert_eq!(
-        &source[acdc_parser::ast::IndexTermRef::from(term.as_ref())
-            .location()
-            .absolute_start()
-            ..=acdc_parser::ast::IndexTermRef::from(term.as_ref())
-                .location()
-                .absolute_end()],
+        &source[term.location().absolute_start()..=term.location().absolute_end()],
         format!("{outer}[{label}]")
     );
-    let content = acdc_parser::ContentAttribute::from(
-        acdc_parser::ast::IndexTermRef::from(term.as_ref()).term(),
-    )
-    .into_inlines();
-    let [InlineNode::PlainText(_), node, InlineNode::PlainText(after)] = content.as_slice() else {
-        return Err(format!("expected complete child macro: {:?}", content.as_slice()).into());
+    let content: Vec<_> = term.term().inlines().collect();
+    let [first, node, after] = content[..] else {
+        return Err(format!("expected complete child macro: {:?}", term.term()).into());
     };
-    assert_eq!(acdc_parser::ast::PlainRef::from(after).text(), " after");
+    assert!(matches!(first.kind(), InlineKind::Plain(_)));
+    let InlineKind::Plain(after) = after.kind() else {
+        return Err(format!("expected trailing text: {after:?}").into());
+    };
+    assert_eq!(after.text(), " after");
     let location = node.location();
     assert_eq!(
-        &source[location.absolute_start..=location.absolute_end],
+        &source[location.absolute_start()..=location.absolute_end()],
         child
     );
     assert_eq!(
-        location.start.column as usize,
-        source[..location.absolute_start].chars().count() + 1
+        usize::try_from(location.start().column())?,
+        source[..location.absolute_start()].chars().count() + 1
     );
     Ok(())
 }

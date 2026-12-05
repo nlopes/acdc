@@ -1,9 +1,6 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    Anchor, Block, CompatibilityMode, DescriptionList, DescriptionListDefinition,
-    DescriptionListItem, DescriptionListTerm, Document, Location, Options, asg, parse,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, parse};
 use serde_json::{Value, json};
 
 type Error = Box<dyn std::error::Error>;
@@ -77,46 +74,6 @@ fn description_exports_keep_term_order_and_definition_presence(
             "{value:#}"
         );
     }
-    Ok(())
-}
-
-#[test]
-fn constructed_empty_definitions_and_term_identities_need_named_export() -> Result<(), Error> {
-    let terms = ["first", "second"].map(|id| {
-        let mut term = DescriptionListTerm::new(Vec::new(), "::", Location::default());
-        term.push_anchor(Anchor::new(id, Location::default()));
-        term
-    });
-    let item = DescriptionListItem::new(
-        terms.into(),
-        Some(DescriptionListDefinition::new(
-            None,
-            Vec::new(),
-            Location::default(),
-        )),
-        Location::default(),
-    );
-    let mut document = Document::default();
-    document.push_block(Block::DescriptionList(DescriptionList::new(
-        vec![item],
-        Location::default(),
-    )));
-    document.rebuild_references_and_toc()?;
-    assert!(asg::export_document((&document).into()).is_err());
-    let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-    for (index, id) in ["first", "second"].into_iter().enumerate() {
-        let owner = format!("/blocks/0/items/0/term_metadata/{index}");
-        assert_eq!(
-            value.pointer(&format!("/references/{id}/owner")),
-            Some(&json!(owner))
-        );
-        assert_eq!(value.pointer(&format!("{owner}/id")), Some(&json!(id)));
-    }
-    assert_eq!(
-        value.pointer("/blocks/0/items/0/definition_present"),
-        Some(&json!(true))
-    );
-    assert!(value.pointer("/blocks/0/items/0/principal").is_none());
     Ok(())
 }
 

@@ -1,13 +1,12 @@
-use std::{borrow::Cow, path::Path};
+use std::path::Path;
 
 use acdc_parser::{
-    AttributeValue, ColumnFormat, ColumnStyle, ColumnWidth, CompatibilityMode, DelimitedBlock,
-    DelimitedBlockType, HorizontalAlignment, Location, Options, SafeMode, Source, SourceUrl, Table,
-    TableFrame, TableGrid, TableRow, TableStripes, Title, VerticalAlignment,
+    ColumnStyle, ColumnWidth, CompatibilityMode, FormatKind, HorizontalAlignment, Options,
+    SafeMode, TableFrame, TableGrid, TableStripes, VerticalAlignment,
     ast::{
-        AttributeValueRef, BlockKind, BlockRef, BoldRef, ColumnFormatRef, ContentRef, ElementIdRef,
-        ImageRef, InlineImageRef, InlineKind, InlineRef, SourceKind, SourceRef, TableCellRef,
-        TableRef, TableRowRef,
+        AttributeValueRef, BlockKind, BlockRef, ColumnFormatRef, ContentRef, ElementIdRef,
+        FormattedRef, ImageRef, InlineImageRef, InlineKind, InlineRef, SourceKind, SourceRef,
+        TableCellRef, TableRef, TableRowRef,
     },
     parse, parse_file,
 };
@@ -23,12 +22,12 @@ fn plain(content: ContentRef<'_>) -> Result<&str, Error> {
     Ok(text.text())
 }
 
-fn bold_word(bold: BoldRef<'_>) -> Result<&str, Error> {
+fn bold_word(bold: FormattedRef<'_>) -> Result<&str, Error> {
     plain(bold.content())
 }
 
 fn table(block: BlockRef<'_>) -> Result<TableRef<'_>, Error> {
-    let BlockKind::Table(table) = block.kind() else {
+    let BlockKind::DelimitedTable(table) = block.kind() else {
         return Err("expected table".into());
     };
     Ok(table)
@@ -94,7 +93,7 @@ fn nested_reads_keep_concrete_types_content_and_declarations(
         image.source().kind(),
         SourceKind::Path(Path::new("photo.png"))
     );
-    let Some(InlineKind::Bold(alt)) = image
+    let Some(InlineKind::Formatted(alt)) = image
         .alt()
         .ok_or("missing alt")?
         .inlines()
@@ -103,7 +102,8 @@ fn nested_reads_keep_concrete_types_content_and_declarations(
     else {
         return Err("expected bold alt".into());
     };
-    let Some(InlineKind::Bold(tooltip)) = image
+    assert_eq!(alt.kind(), FormatKind::Bold);
+    let Some(InlineKind::Formatted(tooltip)) = image
         .tooltip()
         .ok_or("missing tooltip")?
         .inlines()
@@ -112,6 +112,7 @@ fn nested_reads_keep_concrete_types_content_and_declarations(
     else {
         return Err("expected bold tooltip".into());
     };
+    assert_eq!(tooltip.kind(), FormatKind::Bold);
     assert_eq!(bold_word(alt)?, "Bird");
     assert_eq!(bold_word(tooltip)?, "Hover");
     assert_eq!(
@@ -246,79 +247,73 @@ fn local_declarations_remain_separate_from_source_order_presentation() -> Result
 }
 
 #[test]
-fn constructed_tables_preserve_presence_and_exact_scalar_values() -> Result<(), Error> {
-    let owner = Table::new(Vec::new(), Location::default())
-        .with_header(Some(TableRow::new(Vec::new())))
-        .with_columns(vec![
-            ColumnFormat::new().with_width(ColumnWidth::Percentage(75)),
-        ]);
-    let mut block = DelimitedBlock::new(
-        DelimitedBlockType::DelimitedTable(owner),
-        "|===",
-        Location::default(),
-    )
-    .with_title(Title::new(Vec::new()));
-    let text = String::from("\"literal quotes\"");
-    let pointer = text.as_ptr();
-    let mut metadata = block.take_metadata();
-    metadata
-        .attributes
-        .set("frame".into(), AttributeValue::String(Cow::Owned(text)));
-    metadata.attributes.set("grid".into(), false.into());
-    metadata
-        .attributes
-        .set("stripes".into(), AttributeValue::None);
-    block.set_metadata(metadata)?;
-    let table = table(BlockRef::from(&block))?;
-    assert!(table.title().is_some_and(ContentRef::is_empty));
-    assert_eq!(
-        table
-            .header()
-            .ok_or("missing empty header")?
-            .cells()
-            .count(),
-        0
-    );
+fn header_only_tables_preserve_presence_and_exact_scalar_values() -> Result<(), Error> {
+    let parsed = parse(
+        "[cols=\"75%\",options=header]\n|===\n|Head\n|===",
+        &Options::default(),
+    )?;
+    let Some(BlockKind::DelimitedTable(table)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("header-only table".into());
+    };
+    assert!(table.title().is_none());
+    assert_eq!(table.header().ok_or("missing header")?.cells().count(), 1);
     assert!(table.footer().is_none());
     assert_eq!(table.rows().count(), 0);
     assert_eq!(
         table.columns().next().ok_or("missing column")?.width(),
         ColumnWidth::Percentage(75)
     );
-    assert!(table.presentation().is_none());
-    let Some(AttributeValueRef::Text(text)) = table.declared_frame() else {
-        return Err("expected exact text".into());
+    assert!(table.declared_frame().is_none());
+
+    let parsed = parse(
+        "[title=\"\",frame=\"\\\"literal quotes\\\"\",grid=]\n|===\n|a\n|===",
+        &Options::default(),
+    )?;
+    let Some(BlockKind::DelimitedTable(table)) =
+        parsed.document().blocks().next().map(BlockRef::kind)
+    else {
+        return Err("parsed table".into());
     };
-    assert_eq!(text, "\"literal quotes\"");
-    assert_eq!(text.as_ptr(), pointer);
-    assert_eq!(table.declared_grid(), Some(AttributeValueRef::Bool(false)));
-    assert_eq!(table.declared_stripes(), Some(AttributeValueRef::None));
+    assert!(table.title().is_some_and(ContentRef::is_empty));
+    assert_eq!(
+        table.declared_frame(),
+        Some(AttributeValueRef::Text("\"literal quotes\""))
+    );
+    assert_eq!(table.declared_grid(), Some(AttributeValueRef::Text("")));
+    assert!(table.declared_stripes().is_none());
     Ok(())
 }
 
 #[test]
 fn source_reads_preserve_url_spelling_and_target_kind() -> Result<(), Error> {
-    let spelling = "HTTPS://Example.COM:443/a%2fb?x=%2F";
-    let url = Source::Url(SourceUrl::new(spelling)?);
-    assert_eq!(SourceRef::from(&url).kind(), SourceKind::Url(spelling));
-    assert_eq!(SourceRef::from(&url).to_string(), spelling);
-    let name = Source::Name("video-name");
-    assert_eq!(
-        SourceRef::from(&name).kind(),
-        SourceKind::Name("video-name")
-    );
-    let path = Source::Path("../image.png".into());
-    assert_eq!(
-        SourceRef::from(&path).kind(),
-        SourceKind::Path(Path::new("../image.png"))
-    );
-    #[cfg(unix)]
-    {
-        use std::{ffi::OsString, os::unix::ffi::OsStringExt};
-        let path = std::path::PathBuf::from(OsString::from_vec(vec![b'a', 0xff]));
-        let source = Source::Path(path.clone());
-        assert_eq!(SourceRef::from(&source).kind(), SourceKind::Path(&path));
-    }
+    let spelling = "https://Example.COM:443/a%2fb?x=%2F";
+    let parsed = parse(
+        &format!("image::{spelling}[]\n\nvideo::video-name[youtube]\n\nimage::../image.png[]\n"),
+        &Options::default(),
+    )?;
+    let sources = parsed
+        .document()
+        .blocks()
+        .map(|block| {
+            let kind = block.kind();
+            if let BlockKind::Image(image) = kind {
+                Ok(image.source())
+            } else if let BlockKind::Video(video) = kind {
+                Ok(video.source())
+            } else {
+                Err(format!("expected media: {kind:?}"))
+            }
+        })
+        .collect::<Result<Vec<SourceRef<'_>>, _>>()?;
+    let [url, name, path] = sources.as_slice() else {
+        return Err("three sources".into());
+    };
+    assert_eq!(url.kind(), SourceKind::Url(spelling));
+    assert_eq!(url.to_string(), spelling);
+    assert_eq!(name.kind(), SourceKind::Name("video-name"));
+    assert_eq!(path.kind(), SourceKind::Path(Path::new("../image.png")));
     Ok(())
 }
 
@@ -353,7 +348,7 @@ fn included_table_image_content_resolves_to_original_coordinates() -> Result<(),
         .next()
         .ok_or("missing cell")?;
     let image = image_in(cell.blocks().next().ok_or("missing paragraph")?)?;
-    let Some(InlineKind::Bold(bold)) = image
+    let Some(InlineKind::Formatted(bold)) = image
         .alt()
         .ok_or("missing alt")?
         .inlines()
@@ -362,6 +357,7 @@ fn included_table_image_content_resolves_to_original_coordinates() -> Result<(),
     else {
         return Err("expected bold alt".into());
     };
+    assert_eq!(bold.kind(), FormatKind::Bold);
     assert_eq!(bold_word(bold)?, "猫");
     let location = parsed.resolve_location(bold.location());
     assert_eq!(location.file, Some(included));
@@ -415,7 +411,7 @@ fn reads_support_shared_iterators_and_leave_the_document_unchanged() -> Result<(
         let mut inlines = iterator(image.alt().ok_or("missing alt")?.inlines());
         assert!(matches!(
             inlines.next().map(InlineRef::kind),
-            Some(InlineKind::Bold(_))
+            Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
         ));
         assert!(table.id().is_some());
     }

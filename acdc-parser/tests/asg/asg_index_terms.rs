@@ -1,23 +1,10 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    CompatibilityMode, ContentAttribute, IndexTerm, IndexTermKind, IndexTermRelationship,
-    InlineMacro, InlineNode, Location, Options, Plain, asg, parse, parse_file,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, parse, parse_file};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
-
-fn content(term: IndexTerm<'_>) -> ContentAttribute<'_> {
-    ContentAttribute::new(vec![InlineNode::Macro(InlineMacro::IndexTerm(Box::new(
-        term,
-    )))])
-}
-
-fn plain(text: &str) -> Vec<InlineNode<'_>> {
-    vec![InlineNode::PlainText(Plain::new(text, Location::default()))]
-}
 
 #[test]
 fn labels_hierarchy_relationships_and_controls_keep_their_own_fields() -> Result<(), Error> {
@@ -75,47 +62,6 @@ fn labels_hierarchy_relationships_and_controls_keep_their_own_fields() -> Result
             })
         ));
     }
-    Ok(())
-}
-
-#[test]
-fn prepared_display_edits_keep_catalog_labels_without_reparsing() -> Result<(), Error> {
-    let mut term = IndexTerm::new(IndexTermKind::Flow(plain("*Old*")), Location::default());
-    term.replace_kind(IndexTermKind::Flow(plain("*New*")));
-    term.replace_relationship(Some(IndexTermRelationship::See { target: Vec::new() }));
-    let content = content(term);
-    let before = serde_json::to_value(&content)?;
-    let value = asg::export_inlines_with_profile((&content).into(), asg::Profile::Acdc)?;
-    assert_eq!(value.pointer("/0/term/0/value"), Some(&json!("*New*")));
-    assert_eq!(
-        value.pointer("/0/catalog/term/0/value"),
-        Some(&json!("*Old*"))
-    );
-    assert_eq!(value.pointer("/0/relationship/target"), Some(&json!([])));
-    assert!(value.pointer("/0/catalog/relationship").is_none());
-    assert_eq!(serde_json::to_value(&content)?, before);
-    Ok(())
-}
-
-#[test]
-fn absent_and_empty_hierarchy_and_relationship_targets_remain_distinct() -> Result<(), Error> {
-    let mut term = IndexTerm::new(
-        IndexTermKind::Concealed {
-            term: Vec::new(),
-            secondary: None,
-            tertiary: Some(Vec::new()),
-        },
-        Location::default(),
-    );
-    term.replace_relationship(Some(IndexTermRelationship::SeeAlso {
-        targets: vec![Vec::new()],
-    }));
-    let content = content(term);
-    let value = asg::export_inlines_with_profile((&content).into(), asg::Profile::Acdc)?;
-    assert_eq!(value.pointer("/0/term"), Some(&json!([])));
-    assert!(value.pointer("/0/secondary").is_none());
-    assert_eq!(value.pointer("/0/tertiary"), Some(&json!([])));
-    assert_eq!(value.pointer("/0/relationship/targets"), Some(&json!([[]])));
     Ok(())
 }
 

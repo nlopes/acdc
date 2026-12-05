@@ -1,12 +1,8 @@
 use std::path::Path;
 
 use acdc_parser::{
-    Anchor, Audio, Caption, CommentKind, CompatibilityMode, ContentAttribute, Location, Options,
-    SafeMode, Source, SourceUrl, ThematicBreak, Title, Video,
-    ast::{
-        AnchorRef, AttributeValueRef, AudioRef, BlockKind, ContentRef, InlineKind, SourceKind,
-        ThematicBreakRef, VideoRef,
-    },
+    CommentKind, CompatibilityMode, FormatKind, Options, SafeMode,
+    ast::{AnchorRef, AttributeValueRef, BlockKind, BlockRef, ContentRef, InlineKind, SourceKind},
     parse, parse_file,
 };
 
@@ -17,7 +13,9 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
     for inline in content.inlines() {
         if let InlineKind::Plain(node) = inline.kind() {
             result.push_str(node.text());
-        } else if let InlineKind::Bold(node) = inline.kind() {
+        } else if let InlineKind::Formatted(node) = inline.kind()
+            && node.kind() == FormatKind::Bold
+        {
             result.push_str(&text(node.content())?);
         } else if let InlineKind::Raw(node) = inline.kind() {
             result.push_str(node.text());
@@ -269,7 +267,7 @@ fn included_media_and_cell_blocks_keep_source_scope(
         (location.location.start.line, location.location.start.column),
         (2, 1)
     );
-    let BlockKind::Table(table) = blocks.next().ok_or("table")?.kind() else {
+    let BlockKind::DelimitedTable(table) = blocks.next().ok_or("table")?.kind() else {
         return Err("table".into());
     };
     let cell = table
@@ -288,55 +286,54 @@ fn included_media_and_cell_blocks_keep_source_scope(
 }
 
 #[test]
-fn constructed_owners_preserve_empty_content_and_scalar_controls() -> Result<(), Error> {
+fn untitled_media_and_rules_keep_empty_content_and_scalar_controls() -> Result<(), Error> {
     fn shared<T: Copy + Send + Sync>(_: T) {}
-    let mut audio = Audio::new(
-        Source::Url(SourceUrl::new("https://EXAMPLE.org:443/music")?),
-        Location::default(),
-    );
-    audio.set_title(Title::new(Vec::new()));
-    let mut metadata = audio.take_metadata();
-    metadata.caption = Some(Caption::CustomContent(ContentAttribute::default()));
-    metadata.attributes.set("custom".into(), false.into());
-    metadata
-        .attributes
-        .set("title".into(), "stale title".into());
-    metadata.id = Some(Anchor::new("primary", Location::default()));
-    metadata
-        .anchors
-        .push(Anchor::new("alias", Location::default()));
-    assert!(audio.set_metadata(metadata.clone()).is_err());
-    metadata.attributes.remove("title");
-    audio.set_metadata(metadata)?;
-    let read = AudioRef::from(&audio);
+    let parsed = parse(
+        "[[alias]]\n[#primary,caption='',custom=kept]\naudio::https://EXAMPLE.org:443/music[]\n\n\
+         video::clip[youtube]\n\n'''\n",
+        &Options::default(),
+    )?;
+    let mut blocks = parsed.document().blocks();
+    let BlockKind::Audio(read) = blocks.next().ok_or("audio")?.kind() else {
+        return Err("audio".into());
+    };
     assert_eq!(
         read.source().kind(),
         SourceKind::Url("https://EXAMPLE.org:443/music")
     );
-    assert!(read.title().ok_or("empty title")?.is_empty());
+    assert!(read.title().is_none());
     assert!(read.caption_content().ok_or("empty caption")?.is_empty());
     assert_eq!(
         read.attributes().get("custom"),
-        Some(AttributeValueRef::Bool(false))
+        Some(AttributeValueRef::Text("kept"))
     );
-    assert_eq!(
-        read.attributes().get("title"),
-        read.title().map(AttributeValueRef::Content)
-    );
+    assert_eq!(read.attributes().get("title"), None);
+    assert_eq!(read.id().ok_or("id")?.as_str(), "primary");
     shared(read);
     std::thread::scope(|scope| {
         let anchors = read.anchors();
         scope.spawn(move || assert_eq!(anchors.count(), 2));
     });
-    let video = Video::new(Source::Name(""), Location::default());
-    let video = VideoRef::from(&video);
-    assert_eq!(video.source().kind(), SourceKind::Name(""));
+    let BlockKind::Video(video) = blocks.next().ok_or("video")?.kind() else {
+        return Err("video".into());
+    };
+    assert_eq!(video.source().kind(), SourceKind::Name("clip"));
     assert!(video.title().is_none());
     shared(video);
-    let rule = ThematicBreak::default();
-    let rule = ThematicBreakRef::from(&rule);
+    let BlockKind::ThematicBreak(rule) = blocks.next().ok_or("thematic break")?.kind() else {
+        return Err("thematic break".into());
+    };
     assert!(rule.attributes().is_empty());
     assert!(rule.id().is_none());
     shared(rule);
+    let parsed = parse("[title=\"\"]\naudio::music.mp3[]", &Options::default())?;
+    let Some(BlockKind::Audio(read)) = parsed.document().blocks().next().map(BlockRef::kind) else {
+        return Err("audio".into());
+    };
+    assert!(read.title().ok_or("empty title")?.is_empty());
+    assert_eq!(
+        read.attributes().get("title"),
+        read.title().map(AttributeValueRef::Content)
+    );
     Ok(())
 }

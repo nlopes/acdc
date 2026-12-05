@@ -1,10 +1,6 @@
 use acdc_parser::{
-    CompatibilityMode, InlineMacro, InlineNode, Link, Location, Mailto, Options, SafeMode, Source,
-    UrlMacro,
-    ast::{
-        AutolinkRef, BlockKind, ElementIdRef, HyperlinkRef, InlineKind, InlineRef, LinkRef,
-        MailtoRef, UrlMacroRef,
-    },
+    CompatibilityMode, FormatKind, Options, SafeMode,
+    ast::{BlockKind, ElementIdRef, HyperlinkRef, InlineKind, InlineRef},
     parse, parse_file, parse_inline,
 };
 
@@ -39,12 +35,11 @@ fn common_reads_preserve_targets_labels_and_source_forms(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-    let before = serde_json::to_value(parsed_inlines.as_slice())?;
-    let [owner] = parsed_inlines.as_slice() else {
+    let before = serde_json::to_value(parsed.content())?;
+    let inlines = parsed.content().inlines().collect::<Vec<_>>();
+    let [inline] = inlines.as_slice() else {
         return Err("one hyperlink".into());
     };
-    let inline = InlineRef::from(owner);
     let link = inline.as_hyperlink().ok_or("hyperlink")?;
     shared(link);
     assert_eq!(link.target().to_string(), target);
@@ -52,7 +47,7 @@ fn common_reads_preserve_targets_labels_and_source_forms(
     if !automatic {
         assert!(matches!(
             link.text().inlines().next().ok_or("label")?.kind(),
-            InlineKind::Bold(_)
+            InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
         ));
     }
     let actual = if let HyperlinkRef::Link(concrete) = link {
@@ -86,7 +81,7 @@ fn common_reads_preserve_targets_labels_and_source_forms(
         source.get(link.location().absolute_start()..=link.location().absolute_end()),
         Some(source)
     );
-    assert_eq!(serde_json::to_value(parsed_inlines.as_slice())?, before);
+    assert_eq!(serde_json::to_value(parsed.content())?, before);
     Ok(())
 }
 
@@ -107,8 +102,11 @@ fn common_reads_keep_mail_payload_and_metadata_on_the_concrete_form(
             source,
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
-        let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-        let link = InlineRef::from(parsed_inlines.as_slice().first().ok_or("inline")?)
+        let link = parsed
+            .content()
+            .inlines()
+            .next()
+            .ok_or("inline")?
             .as_hyperlink()
             .ok_or("hyperlink")?;
         let HyperlinkRef::Mailto(mail) = link else {
@@ -174,24 +172,36 @@ fn display_policy_is_captured_per_occurrence_without_changing_the_target(
 
 #[test]
 fn typed_owner_conversions_and_xref_exclusion_keep_distinct_contracts() -> Result<(), Error> {
-    let link = Link::new(Source::Name("guide"), Location::default());
-    let url = UrlMacro::new(Source::Name("target"), Location::default());
-    let mail = Mailto::new(Source::Name("team"), Location::default());
-    for link in [
-        HyperlinkRef::from(LinkRef::from(&link)),
-        HyperlinkRef::from(UrlMacroRef::from(&url)),
-        HyperlinkRef::from(MailtoRef::from(&mail)),
-    ] {
+    let parsed = parse_inline(
+        "link:guide[] https://example.org[] mailto:team@example.org[]",
+        &Options::default(),
+    )?;
+    let mut links = Vec::new();
+    for inline in parsed.content().inlines() {
+        let kind = inline.kind();
+        if let InlineKind::Link(link) = kind {
+            links.push(HyperlinkRef::from(link));
+        } else if let InlineKind::UrlMacro(url) = kind {
+            links.push(HyperlinkRef::from(url));
+        } else if let InlineKind::Mailto(mail) = kind {
+            links.push(HyperlinkRef::from(mail));
+        }
+    }
+    assert_eq!(links.len(), 3);
+    for link in links {
         assert!(link.text().is_empty());
     }
     let parsed = parse_inline("<team@example.org>", &Options::default())?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-    let [InlineNode::Macro(InlineMacro::Autolink(owner))] = parsed_inlines.as_slice() else {
+    let inlines = parsed
+        .content()
+        .inlines()
+        .map(InlineRef::kind)
+        .collect::<Vec<_>>();
+    let [InlineKind::Autolink(concrete)] = inlines.as_slice() else {
         return Err("autolink".into());
     };
-    let concrete = AutolinkRef::from(owner);
     assert!(concrete.is_bracketed());
-    let link = HyperlinkRef::from(concrete);
+    let link = HyperlinkRef::from(*concrete);
     assert_eq!(link.target().to_string(), "mailto:team@example.org");
     let content = {
         let copy = link;
@@ -203,21 +213,17 @@ fn typed_owner_conversions_and_xref_exclusion_keep_distinct_contracts() -> Resul
         "xref:part[] xref:guide.adoc#part[] image:a.png[] text",
         &Options::default(),
     )?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
     assert!(
-        parsed_inlines
-            .as_slice()
-            .iter()
-            .all(|inline| InlineRef::from(inline).as_hyperlink().is_none())
+        parsed
+            .content()
+            .inlines()
+            .all(|inline| inline.as_hyperlink().is_none())
     );
     assert_eq!(
-        parsed_inlines
-            .as_slice()
-            .iter()
-            .filter(|inline| matches!(
-                InlineRef::from(*inline).kind(),
-                InlineKind::CrossReference(_)
-            ))
+        parsed
+            .content()
+            .inlines()
+            .filter(|inline| matches!(inline.kind(), InlineKind::CrossReference(_)))
             .count(),
         2
     );
@@ -256,7 +262,7 @@ fn shared_reads_keep_unicode_include_and_table_locations(
     assert_eq!(location.file, Some(include));
     assert_eq!(location.location.start.column, 3);
     assert_eq!(link.target().to_string(), "https://example.org");
-    let BlockKind::Table(table) = blocks.next().ok_or("table")?.kind() else {
+    let BlockKind::DelimitedTable(table) = blocks.next().ok_or("table")?.kind() else {
         return Err("table".into());
     };
     let cell = table

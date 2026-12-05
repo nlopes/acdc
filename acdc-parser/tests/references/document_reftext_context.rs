@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, ContentAttribute, Document, Location, Options,
+    CompatibilityMode, FormatKind, Location, Options,
     ast::{ContentRef, CrossReferenceRef, DocumentRef, InlineKind},
     parse, parse_file,
 };
@@ -26,7 +26,9 @@ fn text(content: ContentRef<'_>) -> String {
         .map(|node| {
             if let InlineKind::Plain(value) = node.kind() {
                 value.text().to_owned()
-            } else if let InlineKind::Bold(value) = node.kind() {
+            } else if let InlineKind::Formatted(value) = node.kind()
+                && value.kind() == FormatKind::Bold
+            {
                 text(value.content())
             } else {
                 String::new()
@@ -36,7 +38,7 @@ fn text(content: ContentRef<'_>) -> String {
 }
 
 #[rstest::rstest]
-fn body_context_is_ordered_and_survives_prepared_repair(
+fn body_context_is_ordered(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let source = "[[guide,Anchor label]]\n= Main: Subtitle\n:word: Header\n:reftext: {word} label\n\n<<guide>> xref:#[]\n\n:word: Body\n:reftext: *{word}* label\n:word: Later\n\n<<guide>> xref:#[] <<guide,Explicit>>\n\n:reftext:\n\n<<guide>>\n\n:reftext!:\n\n<<guide>>\n";
@@ -73,26 +75,11 @@ fn body_context_is_ordered_and_survives_prepared_repair(
             .and_then(acdc_parser::DocumentAttributeValue::as_str),
         Some("Header label")
     );
-    let before = serde_json::to_value(parsed.document())?;
-    let mut owned = Document::from(parsed.document());
-    owned.rebuild_references_and_toc()?;
-    assert_eq!(contexts(DocumentRef::from(&owned)), expected);
-    assert_eq!(serde_json::to_value(DocumentRef::from(&owned))?, before);
     let nodes = xrefs(parsed.document());
-    let mut copy = acdc_parser::CrossReference::from(*nodes.get(2).ok_or("body")?);
-    copy.set_document_reftext(Some(ContentAttribute::default()));
-    assert!(
-        CrossReferenceRef::from(&copy)
-            .document_reftext()
-            .ok_or("empty")?
-            .is_empty()
-    );
-    copy.set_document_reftext(None);
-    assert!(CrossReferenceRef::from(&copy).document_reftext().is_none());
     assert_eq!(
         nodes
             .get(2)
-            .ok_or("original")?
+            .ok_or("body")?
             .document_reftext()
             .map(text)
             .as_deref(),
@@ -280,15 +267,18 @@ fn named_asg_keeps_context_separate_from_authored_text(
             .pointer("/blocks/1/inlines/2/document_reftext")
             .is_none()
     );
-    let occurrence = ContentAttribute::new(vec![acdc_parser::InlineNode::from(
-        parsed
-            .document()
-            .content_occurrences()
-            .flat_map(|field| field.content().inlines())
-            .find(|node| matches!(node.kind(), InlineKind::CrossReference(_)))
-            .ok_or("xref")?,
-    )]);
-    assert!(matches!(asg::export_inlines(ContentRef::from(&occurrence)),
+    let occurrence = parsed
+        .document()
+        .content_occurrences()
+        .map(acdc_parser::ast::ContentFieldRef::content)
+        .find(|content| {
+            content
+                .inlines()
+                .next()
+                .is_some_and(|node| matches!(node.kind(), InlineKind::CrossReference(_)))
+        })
+        .ok_or("xref")?;
+    assert!(matches!(asg::export_inlines(occurrence),
         Err(asg::Error::Unsupported { path, .. }) if path == "/0/document_reftext"));
     assert!(matches!(
         asg::export_document(parsed.document()),
@@ -371,40 +361,6 @@ fn caller_label_export_has_no_fabricated_source_coordinates() -> Result<(), Erro
         value
             .pointer("/references/guide/reftext/0/location")
             .is_none()
-    );
-    Ok(())
-}
-
-#[rstest::rstest]
-fn prepared_reordering_does_not_replay_document_attributes(
-    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
-) -> Result<(), Error> {
-    let source = "[[guide]]\n= Main\n:reftext: Header\n\nBefore <<guide>>.\n\n:reftext: Body\n\nAfter <<guide>>.\n\n:reftext: Unused\n";
-    let parsed = parse(
-        source,
-        &Options::builder().with_compatibility_mode(mode).build()?,
-    )?;
-    let mut owned = Document::from(parsed.document());
-    let reversed = owned.take_blocks().rev();
-    owned.set_blocks(reversed);
-    owned.set_attributes(acdc_parser::DocumentAttributes::default());
-    owned.rebuild_references_and_toc()?;
-    let read = DocumentRef::from(&owned);
-    assert_eq!(
-        xrefs(read)
-            .iter()
-            .map(|xref| xref.document_reftext().map(text))
-            .collect::<Vec<_>>(),
-        [Some("Body".into()), None]
-    );
-    assert_eq!(
-        read.references()
-            .get("guide")
-            .ok_or("target")?
-            .xreflabel()
-            .map(text)
-            .as_deref(),
-        Some("Header")
     );
     Ok(())
 }

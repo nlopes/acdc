@@ -2,7 +2,7 @@ use std::convert::Infallible;
 
 use acdc_converters_core::{TraversalContext, visitor::BlockVisitor};
 use acdc_parser::{
-    ColumnStyle, Location,
+    ColumnStyle, FormatKind, Location,
     ast::{
         BlockKind, BlockRef, ColumnFormatRef, ContentRef, ContentRole, DocumentRef, InlineKind,
         SourceKind, SourceRef, StructuralRef, TableCellRef, TableRef,
@@ -62,24 +62,24 @@ fn collect_node<'doc>(
                 ));
             }
             BlockKind::Paragraph(_)
-            | BlockKind::Listing(_)
-            | BlockKind::Literal(_)
-            | BlockKind::Passthrough(_)
-            | BlockKind::Verse(_)
+            | BlockKind::DelimitedListing(_)
+            | BlockKind::DelimitedLiteral(_)
+            | BlockKind::DelimitedPassthrough(_)
+            | BlockKind::DelimitedVerse(_)
             | BlockKind::DelimitedComment(_) => {
                 collect_field(node, ContentRole::Body, context, sources);
             }
-            BlockKind::Table(table) => {
+            BlockKind::DelimitedTable(table) => {
                 collect_table(table, context, sources);
                 return;
             }
             BlockKind::DocumentAttribute(_)
             | BlockKind::Section(_)
             | BlockKind::Admonition(_)
-            | BlockKind::Example(_)
-            | BlockKind::Open(_)
-            | BlockKind::Sidebar(_)
-            | BlockKind::Quote(_)
+            | BlockKind::DelimitedExample(_)
+            | BlockKind::DelimitedOpen(_)
+            | BlockKind::DelimitedSidebar(_)
+            | BlockKind::DelimitedQuote(_)
             | BlockKind::OrderedList(_)
             | BlockKind::UnorderedList(_)
             | BlockKind::DescriptionList(_)
@@ -89,7 +89,7 @@ fn collect_node<'doc>(
             | BlockKind::ThematicBreak(_)
             | BlockKind::PageBreak(_)
             | BlockKind::Comment(_)
-            | BlockKind::Stem(_)
+            | BlockKind::DelimitedStem(_)
             | _ => return,
         },
         StructuralRef::ListItem(_)
@@ -168,12 +168,11 @@ fn collect_inlines(
     for inline in nodes.inlines() {
         let selected_span = matches!(
             inline.kind(),
-            InlineKind::Bold(_)
-                | InlineKind::Italic(_)
-                | InlineKind::Monospace(_)
-                | InlineKind::Highlight(_)
-                | InlineKind::Subscript(_)
-                | InlineKind::Superscript(_)
+            InlineKind::Formatted(span)
+                if !matches!(
+                    span.kind(),
+                    FormatKind::DoubleQuoted | FormatKind::SingleQuoted
+                )
         );
         for field in inline.content_fields() {
             if matches!(

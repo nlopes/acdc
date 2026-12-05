@@ -18,8 +18,7 @@ impl<'doc> BlockRef<'doc> {
     /// The primary ID, including a parser-assigned section or discrete heading ID.
     ///
     /// Blocks with metadata select the dedicated ID or last retained anchor.
-    /// Reads do not generate an ID for a caller-built section or discrete
-    /// heading without an assigned one.
+    /// Reads never generate an ID themselves.
     ///
     /// ```
     /// use acdc_parser::{Options, parse, ast::IdOrigin};
@@ -73,16 +72,16 @@ impl<'doc> BlockRef<'doc> {
             BlockKind::Audio(node) => Some(node.attributes()),
             BlockKind::Video(node) => Some(node.attributes()),
             BlockKind::DelimitedComment(node) => Some(node.attributes()),
-            BlockKind::Example(node) => Some(node.attributes()),
-            BlockKind::Listing(node) => Some(node.attributes()),
-            BlockKind::Literal(node) => Some(node.attributes()),
-            BlockKind::Open(node) => Some(node.attributes()),
-            BlockKind::Sidebar(node) => Some(node.attributes()),
-            BlockKind::Table(node) => Some(node.attributes()),
-            BlockKind::Passthrough(node) => Some(node.attributes()),
-            BlockKind::Quote(node) => Some(node.attributes()),
-            BlockKind::Verse(node) => Some(node.attributes()),
-            BlockKind::Stem(node) => Some(node.attributes()),
+            BlockKind::DelimitedExample(node) => Some(node.attributes()),
+            BlockKind::DelimitedListing(node) => Some(node.attributes()),
+            BlockKind::DelimitedLiteral(node) => Some(node.attributes()),
+            BlockKind::DelimitedOpen(node) => Some(node.attributes()),
+            BlockKind::DelimitedSidebar(node) => Some(node.attributes()),
+            BlockKind::DelimitedTable(node) => Some(node.attributes()),
+            BlockKind::DelimitedPassthrough(node) => Some(node.attributes()),
+            BlockKind::DelimitedQuote(node) => Some(node.attributes()),
+            BlockKind::DelimitedVerse(node) => Some(node.attributes()),
+            BlockKind::DelimitedStem(node) => Some(node.attributes()),
             BlockKind::DocumentAttribute(_) | BlockKind::Comment(_) => None,
         }
     }
@@ -191,14 +190,7 @@ impl<'doc> InlineRef<'doc> {
     pub fn id(self) -> Option<ElementIdRef<'doc>> {
         match self.kind() {
             InlineKind::Raw(node) => node.id(),
-            InlineKind::Bold(node) => node.id(),
-            InlineKind::Italic(node) => node.id(),
-            InlineKind::Monospace(node) => node.id(),
-            InlineKind::Highlight(node) => node.id(),
-            InlineKind::Subscript(node) => node.id(),
-            InlineKind::Superscript(node) => node.id(),
-            InlineKind::DoubleQuotedSpan(node) => node.id(),
-            InlineKind::SingleQuotedSpan(node) => node.id(),
+            InlineKind::Formatted(node) => node.id(),
             InlineKind::Image(node) => node.id(),
             InlineKind::Icon(node) => node.id(),
             InlineKind::Link(node) => node.id(),

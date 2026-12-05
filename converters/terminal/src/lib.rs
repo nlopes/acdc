@@ -1,6 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     io::Write,
     path::{Path, PathBuf},
     rc::Rc,
@@ -11,8 +11,8 @@ use acdc_converters_core::{
     section::contains_index_section, visitor::DocumentVisitor, xref::XrefGuard,
 };
 use acdc_parser::{
-    CaptionKind, DocumentAttributes, Options as ParserOptions, ReferenceTarget,
-    ast::{AttributesRef, CaptionRef, ContentRef, DocumentRef},
+    CaptionKind, DocumentAttributes, Options as ParserOptions,
+    ast::{AttributesRef, CaptionRef, ContentRef, DocumentRef, ReferencesRef},
 };
 
 pub(crate) use appearance::Appearance;
@@ -49,7 +49,8 @@ pub struct Converter<'a> {
     options: Options,
     parser_options: ParserOptions<'a>,
     document: Option<DocumentRef<'a>>,
-    references: Rc<HashMap<&'a str, ReferenceTarget<'a>>>,
+    /// The document's cross-reference targets; absent until a document is converted.
+    references: Option<ReferencesRef<'a>>,
     /// Keeps a cross-reference inside a resolved target's text from recursing.
     xref_guard: XrefGuard,
     /// Fallback counter for example captions the parser did not number.
@@ -94,7 +95,7 @@ fn create_test_converter_with(document_attributes: DocumentAttributes<'_>) -> Co
         options: Options::default(),
         parser_options: ParserOptions::default().with_document_attributes(document_attributes),
         document: None,
-        references: Rc::new(HashMap::new()),
+        references: None,
         xref_guard: XrefGuard::default(),
         example_counter: Rc::new(Cell::new(0)),
         figure_counter: Rc::new(Cell::new(0)),
@@ -144,7 +145,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
             options,
             parser_options,
             document: None,
-            references: Rc::new(HashMap::new()),
+            references: None,
             xref_guard: XrefGuard::default(),
             example_counter: Rc::new(Cell::new(0)),
             figure_counter: Rc::new(Cell::new(0)),
@@ -197,7 +198,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
             parser_options: ParserOptions::default()
                 .with_document_attributes(document.attributes().into()),
             document: Some(document),
-            references: Rc::new(document.references().into()),
+            references: Some(document.references()),
             xref_guard: XrefGuard::default(),
             options: self.options.clone(),
             example_counter: Rc::new(Cell::new(
@@ -626,12 +627,12 @@ impl Drop for ColorOutputGuard {
 
 fn extract_heading_content(
     nodes: Option<ContentRef<'_>>,
-    references: &HashMap<&str, ReferenceTarget<'_>>,
+    references: Option<ReferencesRef<'_>>,
 ) -> String {
     nodes.map_or_else(String::new, |content| {
-        InlineTextTransform::default()
-            .decode_char_refs(true)
-            .references(references.into())
+        let transform = InlineTextTransform::default().decode_char_refs(true);
+        references
+            .map_or(transform, |references| transform.references(references))
             .content_to_string(content)
     })
 }

@@ -1,8 +1,8 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    CompatibilityMode, ContentAttribute, InlineNode, Location, Options, Plain, asg,
-    ast::{BlockKind, ContentRef, InlineKind},
+    CompatibilityMode, Options, asg,
+    ast::{BlockKind, InlineKind},
     parse, parse_inline,
 };
 use serde_json::json;
@@ -124,30 +124,6 @@ fn absent_and_present_empty_image_content_remain_distinct() -> Result<(), Error>
                     present.then_some(&json!([]))
                 );
             }
-        }
-    }
-    Ok(())
-}
-
-#[test]
-fn caller_built_content_exports_literal_text_without_reparsing() -> Result<(), Error> {
-    for text in [None, Some("*literal* {name} α")] {
-        let content = ContentAttribute::new(
-            text.into_iter()
-                .map(|content| InlineNode::PlainText(Plain::new(content, Location::default())))
-                .collect(),
-        );
-        let before = serde_json::to_value(&content)?;
-        for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
-            let value = asg::export_inlines_with_profile(ContentRef::from(&content), profile)?;
-            if let Some(text) = text {
-                assert_eq!(value.pointer("/0/name"), Some(&json!("text")));
-                assert_eq!(value.pointer("/0/value"), Some(&json!(text)));
-                assert!(value.pointer("/0/inlines").is_none());
-            } else {
-                assert_eq!(value, json!([]));
-            }
-            assert_eq!(serde_json::to_value(&content)?, before);
         }
     }
     Ok(())

@@ -1,18 +1,9 @@
 //! Strict export identifies unsupported owner properties without changing the AST.
 #![cfg(feature = "asg")]
 
-use acdc_parser::{Block, Document, Header, Location, Paragraph, Title, asg};
+use acdc_parser::asg;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
-
-#[test]
-fn absent_header_title_reports_the_required_property() {
-    let mut document = Document::default();
-    document.set_header(Some(Header::new(Title::default(), Location::default())));
-    assert!(
-        matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, ..}) if path == "/header/title")
-    );
-}
 
 #[test]
 fn unsupported_nested_content_keeps_its_own_source() -> Result<(), Error> {
@@ -47,46 +38,6 @@ fn unsupported_nested_content_keeps_its_own_source() -> Result<(), Error> {
         assert_eq!(serde_json::to_value(parsed.document())?, before);
     }
     Ok(())
-}
-
-#[test]
-fn unknown_inline_source_does_not_borrow_the_parents_coordinates() {
-    let mut document = Document::default();
-    let mut location = Location::default();
-    location.start.line = 1;
-    location.end.line = 10;
-    document.set_location(location.clone());
-    let mut paragraph = Paragraph::new(
-        vec![acdc_parser::InlineNode::VerbatimText(
-            acdc_parser::Verbatim::new("code", Location::default()),
-        )],
-        location,
-    );
-    let mut location = Location::from(acdc_parser::ast::ParagraphRef::from(&paragraph).location());
-    location.end.line = 2;
-    paragraph.set_location(location);
-    document.push_block(Block::Paragraph(paragraph));
-    assert!(matches!(
-        asg::export_document((&document).into()),
-        Err(asg::Error::Unsupported {
-            construct: Some("verbatim text"),
-            location: None,
-            ..
-        })
-    ));
-}
-
-#[test]
-fn invalid_locations_are_distinct_from_unsupported_values() {
-    let mut location = Location::default();
-    location.start.line = 1;
-    let mut document = Document::default();
-    document.push_block(Block::Paragraph(Paragraph::new(Vec::new(), location)));
-    assert!(
-        matches!(asg::export_document((&document).into()), Err(asg::Error::InvalidLocation {
-        path, construct: Some("paragraph"), location: None, ..
-    }) if path == "/blocks/0/location/1")
-    );
 }
 
 #[test]

@@ -1,11 +1,9 @@
 use std::hint::black_box;
 
 use acdc_parser::{
-    Anchor, BlockMetadata, CompatibilityMode, Location, Options, Paragraph, SafeMode, Section,
-    Title,
+    CompatibilityMode, FormatKind, Options, SafeMode,
     ast::{
-        AnchorRef, AttributeValueRef, BlockKind, BlockRef, ElementIdRef, IdOrigin, InlineKind,
-        SectionRef, StructuralRef,
+        AnchorRef, AttributeValueRef, BlockKind, ElementIdRef, IdOrigin, InlineKind, StructuralRef,
     },
     parse, parse_file,
 };
@@ -250,7 +248,9 @@ fn inline_identity_is_separate_from_reference_targets_and_footnote_keys(
                 inline.id().map(ElementIdRef::as_str),
                 image.id().map(ElementIdRef::as_str)
             );
-        } else if let InlineKind::Bold(span) = inline.kind() {
+        } else if let InlineKind::Formatted(span) = inline.kind()
+            && span.kind() == FormatKind::Bold
+        {
             assert_eq!(
                 inline.id().map(ElementIdRef::as_str),
                 span.id().map(ElementIdRef::as_str)
@@ -275,30 +275,6 @@ fn inline_identity_is_separate_from_reference_targets_and_footnote_keys(
     for retained_only in ["image", "icon", "xref", "index", "key"] {
         assert!(!parsed.document().references().contains(retained_only));
     }
-    Ok(())
-}
-
-fn caller_built_empty_and_duplicate_ids_remain_explicit_without_generation() -> Result<(), Error> {
-    let mut metadata = BlockMetadata::default();
-    metadata.id = Some(Anchor::new("", Location::default()));
-    metadata.anchors = vec![
-        Anchor::new("same", Location::default()),
-        Anchor::new("same", Location::default()),
-    ];
-    let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    paragraph.set_metadata(metadata)?;
-    paragraph.set_title(Title::new(Vec::new()));
-    let owner = acdc_parser::Block::Paragraph(paragraph);
-    let read = BlockRef::from(&owner);
-    assert_eq!(read.id().ok_or("empty ID")?.as_str(), "");
-    assert_eq!(read.id().ok_or("empty ID")?.origin(), IdOrigin::Explicit);
-    assert!(read.title().ok_or("empty title")?.is_empty());
-    assert_eq!(
-        read.anchors().map(AnchorRef::id).collect::<Vec<_>>(),
-        ["", "same", "same"]
-    );
-    let section = Section::new(Title::new(Vec::new()), 1, Vec::new(), Location::default());
-    assert!(SectionRef::from(&section).id().is_none());
     Ok(())
 }
 
@@ -431,7 +407,7 @@ fn explicit_underscore_ids_are_not_mistaken_for_generated_ids() -> Result<(), Er
 
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     let mut trials = trials! {
-        tests: [restricted_and_absent_owners_do_not_synthesize_metadata, caller_built_empty_and_duplicate_ids_remain_explicit_without_generation, identity_and_title_reads_do_not_allocate_or_rebuild_catalogs, explicit_underscore_ids_are_not_mistaken_for_generated_ids],
+        tests: [restricted_and_absent_owners_do_not_synthesize_metadata, identity_and_title_reads_do_not_allocate_or_rebuild_catalogs, explicit_underscore_ids_are_not_mistaken_for_generated_ids],
         modes: [blocks_select_the_same_primary_id_as_reference_resolution, generated_section_ids_are_retained_collision_checked_and_not_authored_anchors, inline_identity_is_separate_from_reference_targets_and_footnote_keys, expanded_unicode_ids_keep_include_and_table_source_provenance],
     };
     let module = crate::module_name(module_path!());

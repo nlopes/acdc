@@ -1,8 +1,8 @@
 use acdc_parser::{
-    CompatibilityMode, Location, Options, Paragraph, SafeMode, Title,
+    CompatibilityMode, FormatKind, Location, Options, SafeMode,
     ast::{
-        BlockKind, BlockRef, BoldRef, ContentRef, DocumentRef, InlineKind, InlineRef, LocationRef,
-        ParagraphRef, SectionRef,
+        BlockKind, BlockRef, ContentRef, DocumentRef, FormattedRef, InlineKind, InlineRef,
+        LocationRef, ParagraphRef, SectionRef,
     },
     parse, parse_file,
 };
@@ -21,7 +21,7 @@ fn plain(content: ContentRef<'_>) -> Result<&str, Error> {
     Ok(text.text())
 }
 
-fn bold_word(bold: BoldRef<'_>) -> Result<&str, Error> {
+fn bold_word(bold: FormattedRef<'_>) -> Result<&str, Error> {
     plain(bold.content())
 }
 
@@ -49,9 +49,10 @@ fn read_sections_titles_and_bodies_after_the_input_is_dropped(
     };
     assert_eq!(first.level(), 1);
     let title = first.title().ok_or("missing section title")?;
-    let Some(InlineKind::Bold(bold)) = title.inlines().next().map(InlineRef::kind) else {
+    let Some(InlineKind::Formatted(bold)) = title.inlines().next().map(InlineRef::kind) else {
         return Err("expected bold title".into());
     };
+    assert_eq!(bold.kind(), FormatKind::Bold);
     assert_eq!(bold_word(bold)?, "One");
     let mut children = first.blocks();
     let Some(BlockKind::Paragraph(paragraph)) = children.next().map(BlockRef::kind) else {
@@ -66,9 +67,10 @@ fn read_sections_titles_and_bodies_after_the_input_is_dropped(
         return Err("missing paragraph text".into());
     };
     assert_eq!(text.text(), "Hello, ");
-    let Some(InlineKind::Bold(bold)) = body.next().map(InlineRef::kind) else {
+    let Some(InlineKind::Formatted(bold)) = body.next().map(InlineRef::kind) else {
         return Err("missing bold body text".into());
     };
+    assert_eq!(bold.kind(), FormatKind::Bold);
     assert_eq!(bold_word(bold)?, "world");
     let Some(BlockKind::Section(child)) = children.next().map(BlockRef::kind) else {
         return Err("missing child section".into());
@@ -86,22 +88,20 @@ fn read_sections_titles_and_bodies_after_the_input_is_dropped(
 }
 
 #[test]
-fn constructed_titles_keep_presence_without_copying_the_owner() {
-    let missing = Paragraph::new(Vec::new(), Location::default());
-    assert!(ParagraphRef::from(&missing).title().is_none());
-    let mut empty = missing.with_title(Title::new(Vec::new()));
-    assert!(
-        ParagraphRef::from(&empty)
-            .title()
-            .is_some_and(ContentRef::is_empty)
-    );
-    assert!(ParagraphRef::from(&empty).content().is_empty());
-    assert!(
-        empty
-            .take_title()
-            .content()
-            .is_some_and(ContentRef::is_empty)
-    );
+fn paragraph_titles_keep_absent_and_empty_presence() -> Result<(), Error> {
+    let parsed = parse("Missing.\n\n[title=\"\"]\nEmpty.", &Options::default())?;
+    let paragraphs = parsed
+        .document()
+        .blocks()
+        .map(BlockRef::kind)
+        .collect::<Vec<_>>();
+    let [BlockKind::Paragraph(missing), BlockKind::Paragraph(empty)] = paragraphs.as_slice() else {
+        return Err("expected two paragraphs".into());
+    };
+    assert!(missing.title().is_none());
+    assert!(empty.title().is_some_and(ContentRef::is_empty));
+    assert_eq!(plain(empty.content())?, "Empty.");
+    Ok(())
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn semantic_kinds_flatten_tables_and_macros() -> Result<(), Error> {
     )?;
     let mut blocks = parsed.document().blocks();
     let table = blocks.next().ok_or("missing table")?;
-    let BlockKind::Table(table_view) = table.kind() else {
+    let BlockKind::DelimitedTable(table_view) = table.kind() else {
         return Err("expected table kind".into());
     };
     assert_eq!(table_view.location().start().line(), 1);
@@ -171,10 +171,12 @@ fn locations_retain_unicode_coordinates() -> Result<(), Error> {
     else {
         return Err("missing paragraph".into());
     };
-    let Some(InlineKind::Bold(bold)) = paragraph.content().inlines().nth(1).map(InlineRef::kind)
+    let Some(InlineKind::Formatted(bold)) =
+        paragraph.content().inlines().nth(1).map(InlineRef::kind)
     else {
         return Err("missing bold span".into());
     };
+    assert_eq!(bold.kind(), FormatKind::Bold);
     assert_eq!(bold.location().start().column(), 3);
     assert_eq!(bold.location().end().column(), 5);
     assert_eq!(bold.location().absolute_start(), 3);

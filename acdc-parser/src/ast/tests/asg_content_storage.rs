@@ -1,7 +1,6 @@
 use crate::{
-    Block, Caption, CharacterReference, CharacterReferenceKind, CompatibilityMode,
-    ContentAttribute, Document, InlineNode, Location, Options, Paragraph, asg, ast::ContentRef,
-    parse,
+    Block, Caption, CharacterReference, CharacterReferenceKind, CompatibilityMode, Content,
+    Document, InlineNode, Location, Options, Paragraph, asg, ast::ContentRef, parse,
 };
 use serde_json::{Value, json};
 
@@ -95,7 +94,7 @@ fn nested_unsupported_content_keeps_its_property_path() -> Result<(), Error> {
     );
     for property in ["attribution", "citetitle", "caption"] {
         let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-        let content = ContentAttribute::new(vec![invalid.clone()]);
+        let content = Content::new(vec![invalid.clone()]);
         match property {
             "attribution" => paragraph.metadata.attribution = Some(content),
             "citetitle" => paragraph.metadata.citetitle = Some(content),

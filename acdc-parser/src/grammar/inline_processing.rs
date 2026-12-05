@@ -5,7 +5,7 @@ use crate::{
     SourceLocation,
     grammar::{
         inline_preprocessor::{ProcessedKind, SourceMap},
-        utf8_utils,
+        utf8_utils::RoundDirection,
     },
     inline_preprocessing,
     model::{BibliographyLabel, SourceRange, Substitution, substitution::SubstitutionPlan},
@@ -30,10 +30,7 @@ pub(super) fn process_attribute_inlines<'a>(
     state: &mut ParserState<'a>,
     source: &ResolvedContentAttribute<'a>,
 ) -> Result<Vec<InlineNode<'a>>, Error> {
-    let mut substitutions = SubstitutionPlan::default();
-    if state.options.compatibility_mode == crate::CompatibilityMode::Draft {
-        substitutions = substitutions.without(&Substitution::Attributes);
-    }
+    let substitutions = SubstitutionPlan::for_attribute(state.options.compatibility_mode);
     process_attribute_inlines_with_substitutions(
         state,
         source,
@@ -110,7 +107,7 @@ pub(super) fn process_mapped_inlines<'a>(
     }
     for node in &mut nodes {
         super::location_walk::walk_inline_nodes_mut(node, &mut |node| {
-            if let InlineNode::Macro(crate::InlineMacro::Footnote(note)) = node {
+            if let InlineNode::Footnote(note) = node {
                 state.finalize_footnote(note);
             }
         });
@@ -152,40 +149,24 @@ fn position_offset(input: &str, position: &Position) -> usize {
 /// This function converts those positions to the correct positions in the original document.
 fn adjust_peg_error_position(
     err: &peg::error::ParseError<peg::str::LineCol>,
-    parsed_text: &str,
     doc_start_offset: usize,
     state: &ParserState,
 ) -> Error {
-    // Calculate the byte offset within the substring where the error occurred
-    let mut byte_offset = 0;
-    for (line_idx, line) in parsed_text.lines().enumerate() {
-        if line_idx + 1 == err.location.line {
-            byte_offset += err.location.column - 1; // column is 1-indexed
-            break;
-        }
-        byte_offset += line.len() + 1; // +1 for newline
-    }
-
-    // Add the substring's starting position to get the absolute document position
-    let absolute_offset = doc_start_offset + byte_offset;
+    let absolute_offset = doc_start_offset + err.location.offset;
 
     // Resolve file and line from source ranges (for included content)
     let (file, position) =
         if let Some(range) = SourceRange::find_containing(&state.source_ranges, absolute_offset) {
-            let doc_position = state
-                .line_map
-                .offset_to_position(absolute_offset, state.input);
+            let doc_position = state.source_position(absolute_offset);
             (
                 range.file.clone(),
                 Position::new(
-                    state.line_map.source_line(range, absolute_offset),
+                    state.source_line(range, absolute_offset),
                     doc_position.column,
                 ),
             )
         } else {
-            let doc_position = state
-                .line_map
-                .offset_to_position(absolute_offset, state.input);
+            let doc_position = state.source_position(absolute_offset);
             (state.current_file.as_deref().cloned(), doc_position)
         };
 
@@ -205,22 +186,30 @@ fn adjust_peg_error_position(
 /// Records a content-recovery warning at the original source position.
 pub(super) fn adjust_and_log_parse_error(
     err: &peg::error::ParseError<peg::str::LineCol>,
-    parsed_text: &str,
     doc_start_offset: usize,
     state: &ParserState,
     context: &str,
 ) {
-    let adjusted_error = adjust_peg_error_position(err, parsed_text, doc_start_offset, state);
-    state.add_warning(crate::Warning::new(
-        crate::WarningKind::ContentRecovery {
-            message: format!("{context}: {adjusted_error}").into(),
-        },
-        adjusted_error.source_location().cloned(),
-    ));
+    state.add_warning(parse_error_warning(err, doc_start_offset, state, context));
     tracing::error!(
         doc_start_offset,
         "inline parse error; see returned diagnostics"
     );
+}
+
+pub(super) fn parse_error_warning(
+    err: &peg::error::ParseError<peg::str::LineCol>,
+    doc_start_offset: usize,
+    state: &ParserState,
+    context: &str,
+) -> crate::Warning {
+    let adjusted_error = adjust_peg_error_position(err, doc_start_offset, state);
+    crate::Warning::new(
+        crate::WarningKind::ContentRecovery {
+            message: format!("{context}: {adjusted_error}").into(),
+        },
+        adjusted_error.source_location().cloned(),
+    )
 }
 
 #[tracing::instrument(skip_all, fields(content_start = content_start, end = end, offset = offset))]
@@ -233,19 +222,13 @@ fn preprocess_inline_content<'a>(
     substitutions: SubstitutionPlan,
 ) -> Result<(Location, ProcessedContent<'a>), Error> {
     // First, ensure the end position is on a valid UTF-8 boundary
-    let mut adjusted_end = end + offset;
-    if adjusted_end > 0 && adjusted_end <= state.input.len() {
-        // If not on a boundary, round forward to the next valid boundary
-        while adjusted_end < state.input.len() && !state.input.is_char_boundary(adjusted_end) {
-            adjusted_end += 1;
-        }
-    }
+    let adjusted_end = state.source_snap(end + offset, RoundDirection::Forward);
 
     // We adjust the start and end positions to account for the content start offset
     let content_end_offset = if adjusted_end == 0 {
         0
     } else {
-        utf8_utils::safe_decrement_offset(state.input, adjusted_end)
+        state.source_step(adjusted_end, RoundDirection::Backward)
     };
     let location = state.create_location(content_start + offset, content_end_offset);
 
@@ -272,8 +255,7 @@ fn preprocess_inline_content<'a>(
 
     let mut inline_state = InlinePreprocessorParserState::new(
         content,
-        state.line_map.clone(),
-        state.input,
+        state.source_view(),
         state.arena,
         substitutions.enabled(&Substitution::Macros),
         substitutions.enabled(&Substitution::Attributes),
@@ -382,7 +364,7 @@ fn inline_context(
     rules.set(InlineRules::AUTOLINKS, autolinks);
     rules.set(
         InlineRules::PRESERVE_BLANK_LINES,
-        block_metadata.metadata.style == Some("verse")
+        block_metadata.metadata.style.as_deref() == Some("verse")
             || rules.contains(InlineRules::PRESERVE_BLANK_LINES),
     );
     rules.set(
@@ -421,8 +403,8 @@ fn parse_processed_inlines<'a>(
         })
         && !text.contains("...")
     {
-        return Ok(vec![InlineNode::PlainText(Plain {
-            content: text,
+        return Ok(vec![InlineNode::Plain(Plain {
+            content: text.into(),
             escaped: false,
             location: Location {
                 absolute_start: 0,
@@ -462,7 +444,7 @@ fn parse_inline_syntax<'a>(
         if text.contains("[[") || text.contains("anchor:") {
             inline_peg_state.reference_text_context =
                 Some(Rc::new(super::reference_text::ReferenceTextContext {
-                    input: state.input,
+                    source: state.source_view(),
                     passthroughs: processed.passthroughs.clone().into(),
                 }));
         }
@@ -522,7 +504,7 @@ fn parse_inline_syntax<'a>(
 
     let warnings = inline_peg_state.take_inline_warnings();
     let mut inlines = inlines
-        .map_err(|error| adjust_peg_error_position(&error, text, location.absolute_start, state))?;
+        .map_err(|error| adjust_peg_error_position(&error, location.absolute_start, state))?;
 
     inlines = super::inlines::typography::resolve_plain(
         inlines,
@@ -534,7 +516,7 @@ fn parse_inline_syntax<'a>(
     let labels = inlines
         .iter_mut()
         .try_for_each(|inline| -> Result<(), Error> {
-            if let InlineNode::InlineAnchor(anchor) = inline {
+            if let InlineNode::Anchor(anchor) = inline {
                 anchor.bibliography_label =
                     parse_bibliography_label(&inline_peg_state, &anchor.location)?;
             }
@@ -579,11 +561,11 @@ fn late_attribute_sources<'a>(
                 && pass.location.absolute_start == replacement.absolute_start
                 && pass.location.absolute_end == replacement.absolute_end
         });
-        if replacement.kind.is_attribute() || attribute_passthrough {
-            sources.push((
-                expanded..expanded + replacement.byte_len,
-                &state.input[replacement.absolute_start..replacement.absolute_end],
-            ));
+        if (replacement.kind.is_attribute() || attribute_passthrough)
+            && let Some(source) =
+                state.source_slice(replacement.absolute_start..replacement.absolute_end)
+        {
+            sources.push((expanded..expanded + replacement.byte_len, source));
         }
         expanded += replacement.byte_len;
         original = replacement.absolute_end;
@@ -620,7 +602,7 @@ fn parse_bibliography_label<'a>(
     let Some(start) = location.absolute_start.checked_sub(1) else {
         return Ok(None);
     };
-    let Some(anchor) = state.input.get(start..location.absolute_end + 2) else {
+    let Some(anchor) = state.source_slice(start..location.absolute_end + 2) else {
         return Ok(None);
     };
     let Some(body) = anchor
@@ -664,8 +646,7 @@ fn parse_bibliography_label<'a>(
         }
         state.add_warning(warning);
     }
-    let content =
-        parsed.map_err(|error| adjust_peg_error_position(&error, label, offset, state))?;
+    let content = parsed.map_err(|error| adjust_peg_error_position(&error, offset, state))?;
     let mut content = super::inlines::typography::resolve_plain(content, &child, false);
     for inline in &mut content {
         super::location_walk::walk_inline_locations_mut(inline, &mut |location| {
@@ -675,7 +656,7 @@ fn parse_bibliography_label<'a>(
     }
     Ok(Some(Box::new(BibliographyLabel {
         source: Some(label),
-        content,
+        content: content.into(),
     })))
 }
 
@@ -721,18 +702,18 @@ pub(super) fn process_verbatim_inlines<'a>(
     Ok(nodes
         .into_iter()
         .map(|node| {
-            let InlineNode::PlainText(text) = node else {
+            let InlineNode::Plain(text) = node else {
                 return node;
             };
             if text.escaped {
-                InlineNode::RawText(crate::Raw {
+                InlineNode::Raw(crate::Raw {
                     metadata: None,
                     content: text.content,
                     location: text.location,
                     subs: vec![Substitution::SpecialChars],
                 })
             } else {
-                InlineNode::VerbatimText(crate::Verbatim {
+                InlineNode::Verbatim(crate::Verbatim {
                     content: text.content,
                     location: text.location,
                 })

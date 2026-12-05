@@ -1,10 +1,6 @@
 #![cfg(feature = "asg")]
 
-use acdc_parser::{
-    Block, CompatibilityMode, Document, DoubleQuotedSpan, ElementId, FormattingForm, InlineNode,
-    Location, Options, Paragraph, Plain, Subscript, Superscript, Title, asg, parse_file,
-    parse_inline,
-};
+use acdc_parser::{CompatibilityMode, Options, asg, parse_file, parse_inline};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -79,50 +75,6 @@ fn resolved_text_and_nested_span_meaning_are_preserved() -> Result<(), Error> {
         );
         assert_eq!(serde_json::to_value(parsed.document())?, before);
     }
-    Ok(())
-}
-
-#[test]
-fn prepared_spans_keep_metadata_empty_content_and_unknown_locations() -> Result<(), Error> {
-    let mut quotation =
-        DoubleQuotedSpan::new(Vec::new(), FormattingForm::Constrained, Location::default());
-    quotation.replace_role(Some("one two"));
-    quotation.set_id(Some(ElementId::new("quoted", Location::default())));
-    let subscript = Subscript::new(
-        vec![InlineNode::PlainText(Plain::new("x", Location::default()))],
-        FormattingForm::Unconstrained,
-        Location::default(),
-    );
-    let superscript = Superscript::new(
-        vec![InlineNode::SubscriptText(subscript)],
-        FormattingForm::Constrained,
-        Location::default(),
-    );
-    let paragraph = Paragraph::new(
-        vec![InlineNode::DoubleQuotedSpan(quotation)],
-        Location::default(),
-    )
-    .with_title(Title::new(vec![InlineNode::SuperscriptText(superscript)]));
-    let mut document = Document::default();
-    document.push_block(Block::Paragraph(paragraph));
-    let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
-    assert_eq!(
-        value.pointer("/blocks/0/inlines/0"),
-        Some(&json!({
-            "name":"span","type":"inline","variant":"quotation","form":"constrained",
-            "quotes":["“","”"],"id":"quoted","metadata":{"roles":["one","two"]},"inlines":[],
-        }))
-    );
-    assert_eq!(
-        value.pointer("/blocks/0/title/0/inlines/0/variant"),
-        Some(&json!("subscript"))
-    );
-    assert_eq!(
-        value.pointer("/blocks/0/title/0/inlines/0/form"),
-        Some(&json!("unconstrained"))
-    );
-    assert!(value.pointer("/blocks/0/title/0/location").is_none());
-    assert!(value.get("references").is_none());
     Ok(())
 }
 

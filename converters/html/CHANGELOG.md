@@ -41,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   style. Regenerate the CSS with the HTML.
 - Source blocks in terminal previews use `highlight-style`, and default to
   `github-light` or `github-dark`, like the page's code.
+- Roles on formatted text are written to `class` with single spaces, so
+  `[one  two]#text#` renders `class="one two"`. Asciidoctor copies the role
+  text as written. Both apply the same classes.
 
 ### Fixed
 
@@ -62,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and program output use the default text color. Asciidoctor with Rouge gives
   prompts and output the `gp` and `go` classes. Rouge also accepts prompts
   such as `user@host:~$` and treats continuation lines as output.
+- Reusing a converter keeps index anchors and catalog links stable, and
+  restarts numbering for each conversion.
 
 ## [0.2.0] - 2026-11-28
 

@@ -1,101 +1,64 @@
 //! Source language controls preserve exact text and require source-style blocks.
 
-use crate::code::{detect_language, source_language};
-use acdc_parser::{
-    AttributeValue, BlockMetadata, CompatibilityMode, Location, Options, Paragraph,
-    ast::{BlockKind, ParagraphRef},
-    parse,
-};
+use crate::code::source_language;
+use acdc_parser::{CompatibilityMode, Options, ast::BlockKind, parse};
 
 type Error = Box<dyn std::error::Error>;
 
 #[test]
 fn source_languages_keep_exact_text_and_require_the_source_style() -> Result<(), Error> {
     let values = [
-        (None, None),
-        (Some(AttributeValue::Bool(false)), None),
-        (Some(AttributeValue::Bool(true)), None),
-        (Some(AttributeValue::None), None),
-        (Some(AttributeValue::from("")), Some("")),
-        (Some(AttributeValue::from("text")), Some("text")),
-        (
-            Some(AttributeValue::from("custom-language")),
-            Some("custom-language"),
-        ),
-        (Some(AttributeValue::from("'rust'")), Some("'rust'")),
-        (Some(AttributeValue::from("\"rust\"")), Some("\"rust\"")),
-        (
-            Some(AttributeValue::from("  α-language  ")),
-            Some("  α-language  "),
-        ),
+        ("", None),
+        (",language=\"\"", Some("")),
+        (",language=text", Some("text")),
+        (",language=custom-language", Some("custom-language")),
+        (",language=\"'rust'\"", Some("'rust'")),
+        (",language='\"rust\"'", Some("\"rust\"")),
+        (",language=\"  α-language  \"", Some("  α-language  ")),
     ];
     for style in [
         None,
-        Some(""),
         Some("source"),
         Some("Source"),
         Some("listing"),
         Some("literal"),
     ] {
-        for (value, language) in &values {
-            let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-            let mut metadata = BlockMetadata::default();
-            metadata.style = style;
-            metadata.attributes.set("style".into(), "source".into());
-            if let Some(value) = value {
-                metadata.attributes.set("language".into(), value.clone());
-            }
-            assert!(paragraph.set_metadata(metadata.clone()).is_err());
-            let mut prepared = metadata.clone();
-            prepared.attributes.remove("style");
-            paragraph.set_metadata(prepared)?;
+        for (attributes, language) in values {
+            let source = format!("[{}{attributes}]\ntext\n", style.unwrap_or_default());
+            let parsed = parse(&source, &Options::default())?;
+            let block = parsed.document().blocks().next().ok_or("block")?;
             let expected = if style == Some("source") {
-                *language
+                language
             } else {
                 None
             };
             assert_eq!(
-                source_language(ParagraphRef::from(&paragraph).attributes()),
+                source_language(block.attributes().ok_or("attributes")?),
                 expected,
-                "{style:?} {value:?}"
+                "{source}"
             );
-            assert_eq!(detect_language(&metadata), expected, "{style:?} {value:?}");
         }
     }
     Ok(())
 }
 
 #[test]
-fn language_text_borrows_the_current_owner_value() -> Result<(), Error> {
-    let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = BlockMetadata::default();
-    metadata.style = Some("source");
-    let language = String::from("owned language");
-    let pointer = language.as_ptr();
-    metadata.attributes.set("language".into(), language.into());
-    paragraph.set_metadata(metadata)?;
+fn language_text_borrows_the_document_not_the_attribute_view() -> Result<(), Error> {
+    let parsed = parse(
+        "[source,language=\"owned language\"]\ntext\n\n[listing,language=edited]\ntext\n",
+        &Options::default(),
+    )?;
+    let mut blocks = parsed.document().blocks();
     let text = {
-        let attributes = ParagraphRef::from(&paragraph).attributes();
-        source_language(attributes).ok_or("language")?
+        let attributes = blocks.next().ok_or("source block")?.attributes();
+        source_language(attributes.ok_or("attributes")?).ok_or("language")?
     };
-    assert_eq!(text.as_ptr(), pointer);
     assert_eq!(text, "owned language");
-    let mut metadata = paragraph.take_metadata();
-    metadata.attributes.set("language".into(), "edited".into());
-    paragraph.set_metadata(metadata)?;
+    let listing = blocks.next().ok_or("listing block")?;
     assert_eq!(
-        source_language(ParagraphRef::from(&paragraph).attributes()),
-        Some("edited")
-    );
-    assert_eq!(detect_language(&paragraph.clone_metadata()), Some("edited"));
-    let mut metadata = paragraph.take_metadata();
-    metadata.style = Some("listing");
-    paragraph.set_metadata(metadata)?;
-    assert_eq!(
-        source_language(ParagraphRef::from(&paragraph).attributes()),
+        source_language(listing.attributes().ok_or("attributes")?),
         None
     );
-    assert_eq!(detect_language(&paragraph.clone_metadata()), None);
     Ok(())
 }
 
@@ -116,20 +79,6 @@ fn parsed_paragraphs_and_delimited_blocks_keep_language_controls() -> Result<(),
         ] {
             let options = Options::builder().with_compatibility_mode(mode).build()?;
             let parsed = parse(source, &options)?;
-            let parsed_blocks: Vec<_> = parsed
-                .document()
-                .blocks()
-                .map(acdc_parser::Block::from)
-                .collect();
-            let block = parsed_blocks.first().ok_or("block")?;
-            let metadata = if let acdc_parser::Block::Paragraph(paragraph) = block {
-                paragraph.clone_metadata()
-            } else if let acdc_parser::Block::DelimitedBlock(block) = block {
-                block.clone_metadata()
-            } else {
-                return Err("expected source or listing block".into());
-            };
-            assert_eq!(detect_language(&metadata), expected, "{mode:?} {source}");
             let kind = parsed
                 .document()
                 .blocks()
@@ -138,7 +87,7 @@ fn parsed_paragraphs_and_delimited_blocks_keep_language_controls() -> Result<(),
                 .kind();
             let attributes = if let BlockKind::Paragraph(paragraph) = kind {
                 paragraph.attributes()
-            } else if let BlockKind::Listing(listing) = kind {
+            } else if let BlockKind::DelimitedListing(listing) = kind {
                 listing.attributes()
             } else {
                 return Err("expected typed paragraph or listing".into());

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Roles on formatted text are written to `class` with single spaces, so
+  `[one  two]#text#` renders `class="one two"`.
+
 ### Fixed
 
 - With `sectids` unset, headings without an explicit ID have no anchor, and

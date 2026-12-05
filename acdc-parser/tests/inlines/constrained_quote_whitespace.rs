@@ -1,5 +1,5 @@
 use acdc_parser::{
-    FormattingForm, Options,
+    FormatKind, FormattingForm, Options,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     parse,
 };
@@ -9,10 +9,10 @@ type Error = Box<dyn std::error::Error>;
 fn is_quote(node: InlineRef<'_>) -> bool {
     matches!(
         node.kind(),
-        InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Monospace(_)
+        InlineKind::Formatted(span) if matches!(
+            span.kind(),
+            FormatKind::Bold | FormatKind::Italic | FormatKind::Highlight | FormatKind::Monospace
+        )
     )
 }
 
@@ -133,13 +133,21 @@ fn unconstrained_quotes_keep_multiline_content_and_complete_source_spans() -> Re
                     .inlines()
                     .find(|node| is_quote(*node))
                     .ok_or_else(|| format!("expected an unconstrained span: {source:?}"))?;
-                let form = if let InlineKind::Bold(text) = quote.kind() {
+                let form = if let InlineKind::Formatted(text) = quote.kind()
+                    && text.kind() == FormatKind::Bold
+                {
                     text.form()
-                } else if let InlineKind::Italic(text) = quote.kind() {
+                } else if let InlineKind::Formatted(text) = quote.kind()
+                    && text.kind() == FormatKind::Italic
+                {
                     text.form()
-                } else if let InlineKind::Highlight(text) = quote.kind() {
+                } else if let InlineKind::Formatted(text) = quote.kind()
+                    && text.kind() == FormatKind::Highlight
+                {
                     text.form()
-                } else if let InlineKind::Monospace(text) = quote.kind() {
+                } else if let InlineKind::Formatted(text) = quote.kind()
+                    && text.kind() == FormatKind::Monospace
+                {
                     text.form()
                 } else {
                     return Err("expected formatting".into());

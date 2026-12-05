@@ -19,7 +19,7 @@ impl<'doc> From<&'doc IndexTermRelationship<'doc>> for IndexTermRelationshipRef<
     fn from(relationship: &'doc IndexTermRelationship<'doc>) -> Self {
         match relationship {
             IndexTermRelationship::See { target } => Self::See {
-                target: ContentRef::new(target),
+                target: ContentRef::new(target.inlines()),
             },
             IndexTermRelationship::SeeAlso { targets } => Self::SeeAlso {
                 targets: ContentListRef::new(targets),
@@ -124,17 +124,5 @@ impl<'doc> IndexTermRef<'doc> {
         IndexTermLabelsRef {
             node: self.node.catalog_entry(),
         }
-    }
-}
-
-impl<'doc> From<&'doc IndexTerm<'doc>> for IndexTermRef<'doc> {
-    fn from(owner: &'doc IndexTerm<'doc>) -> Self {
-        Self::new(owner)
-    }
-}
-
-impl<'doc> From<IndexTermRef<'doc>> for IndexTerm<'doc> {
-    fn from(read: IndexTermRef<'doc>) -> Self {
-        read.node.clone()
     }
 }

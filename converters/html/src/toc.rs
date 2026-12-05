@@ -223,11 +223,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             // toc::[] macro adds class="title" to the toctitle div
             let is_macro = placement == "macro";
 
-            let entries: Vec<_> = converter
-                .toc_entries
-                .iter()
-                .map(TocEntryRef::from)
-                .collect();
+            let entries = converter.toc_entries.as_slice();
             let section_numbers =
                 number_prefixes(entries.iter().copied(), &section_number_config(traversal));
 
@@ -282,7 +278,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             };
             render_entries(
                 traversal,
-                &entries,
+                entries,
                 self,
                 &render_config,
                 start_level,

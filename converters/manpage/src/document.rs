@@ -2,13 +2,10 @@
 //!
 //! Handles the `.TH` title header macro and document preamble.
 
-use std::{borrow::Cow, collections::HashMap, io::Write, rc::Rc};
+use std::{borrow::Cow, io::Write};
 
 use acdc_converters_core::{InlineTextTransform, TraversalContext, document_attribute_text};
-use acdc_parser::{
-    ReferenceTarget,
-    ast::{AuthorRef, ContentRef, DocumentRef, HeaderRef},
-};
+use acdc_parser::ast::{AuthorRef, ContentRef, DocumentRef, HeaderRef, ReferencesRef};
 
 use crate::{Error, ManpageVisitor, escape::escape_quoted};
 
@@ -86,14 +83,20 @@ pub(crate) fn extract_verbatim_text(nodes: ContentRef<'_>) -> String {
 /// `asciidoctor`.
 pub(crate) fn extract_heading_text(
     nodes: Option<ContentRef<'_>>,
-    references: &HashMap<&str, ReferenceTarget<'_>>,
+    references: Option<ReferencesRef<'_>>,
 ) -> String {
     nodes.map_or_else(String::new, |nodes| {
-        InlineTextTransform::default()
-            .decode_char_refs(true)
-            .references(references.into())
-            .content_to_string(nodes)
+        reference_text_transform(references).content_to_string(nodes)
     })
+}
+
+/// Plain-text extraction that decodes character references and, once a
+/// document is being converted, resolves cross-references through its catalog.
+pub(crate) fn reference_text_transform(
+    references: Option<ReferencesRef<'_>>,
+) -> InlineTextTransform<'static, '_> {
+    let transform = InlineTextTransform::default().decode_char_refs(true);
+    references.map_or(transform, |references| transform.references(references))
 }
 
 impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
@@ -158,7 +161,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         mansource: &str,
         manmanual: &str,
     ) -> Result<(), Error> {
-        let references = Rc::clone(&self.converter.references);
+        let references = self.converter.references;
         let generator = self.converter.options.generator_metadata();
         let w = self.writer_mut();
         writeln!(w, r#"'\" t"#)?;
@@ -166,7 +169,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         let title_for_comment = doc.header().map_or_else(
             || mantitle.to_string(),
             |h| {
-                let full_title = extract_heading_text(h.title(), &references);
+                let full_title = extract_heading_text(h.title(), references);
                 full_title
                     .rsplit_once('(')
                     .filter(|(_, vol)| vol.ends_with(')') && vol.len() <= 3)
