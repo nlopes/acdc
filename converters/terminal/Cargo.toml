@@ -35,7 +35,7 @@ giallo = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
 percent-encoding = { workspace = true, optional = true }
-resvg = { version = "0.47", optional = true }
+resvg = { version = "0.50", optional = true }
 ureq = { workspace = true, optional = true }
 url = { workspace = true, optional = true }
 
