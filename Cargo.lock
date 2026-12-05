@@ -324,6 +324,7 @@ name = "acdc-spec-site"
 version = "0.1.0"
 dependencies = [
  "acdc-converters-core",
+ "acdc-converters-html",
  "acdc-parser",
  "chrono",
  "clap",
