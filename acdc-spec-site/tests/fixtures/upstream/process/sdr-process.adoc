@@ -1,0 +1,7 @@
+= SDR process
+Ada Lovelace
+
+== Overview
+
+Decisions follow the xref:governance.adoc#decision-process[decision process] and start from the
+xref:../spec/sdrs/sdr-template.adoc[SDR template].

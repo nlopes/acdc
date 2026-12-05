@@ -1,0 +1,75 @@
+= SDR-095: <b>T</b>] trail\
+:docinfo: shared,private
+:docinfodir: @SECRET_DIR@
+:stylesheet: evil.css
+:linkcss!:
+:status: INJECTED
+:status-key: INJECTED
+:status-detail: <b>INJECTED</b>
+:review-opened: <b>INJECTED</b>
+:review-closes: <b>INJECTED</b>
+:review-window: <b>INJECTED</b>
+:proposed-by: <b>INJECTED</b>
+:merge-request: <b>INJECTED</b>
+:merge-request-iid: <b>INJECTED</b>
+:rendered-sha: <b>INJECTED</b>
+:rendered-on: <b>INJECTED</b>
+:docinfosubs: none
+:csp: x
+:noheader:
+:max-width: 1px}</style><script>PWNED_MAXWIDTH()</script><style>x{
+:lang: "><script>PWNED_LANG()</script><x a="
+:webfonts: x"><script>PWNED_WEBFONTS()</script><x y="
+:stem: latexmath
+:eqnums: all
+:copycss: @SECRET@
+
+== Context
+
+[source,rust]
+----
+fn main() {}
+----
+
+include::@SECRET@[]
+
+include::@CLIMB@[]
+
+image::evil.png[A symlink to the secret]
+
+image::missing.png[The merge request's own image]
+
+image::@SECRET@[]
+
+image::@CLIMB@[]
+
+image::@SECRET_DIR@/secret.svg[]
+
+image::@SECRET_DIR@/secret.svg[opts=inline]
+
+image::@CLIMB_DIR@/secret.svg[opts=inline]
+
+image::file://@SECRET_DIR@/secret.svg[opts=inline]
+
+An inline image:@SECRET_DIR@/secret.svg[opts=inline] and image:@SECRET@[] too.
+
+:imagesdir: @SECRET_DIR@
+
+image::secret.svg[opts=inline]
+
+image::secret.txt[]
+
+:imagesdir: file://@SECRET_DIR@
+
+image::secret.svg[opts=inline]
+
+image::secret.txt[]
+
+:imagesdir!:
+
+[stem]
+++++
+x^2
+++++
+
+Nothing else to see.

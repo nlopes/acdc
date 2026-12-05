@@ -1,0 +1,8 @@
+= SDR-1: An accepted decision
+
+== Context
+
+This one was accepted long ago.
+
+.The figure beside it
+image::sdr-001/figure.png[A two-by-two checkerboard]
