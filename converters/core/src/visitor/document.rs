@@ -166,10 +166,28 @@ pub trait DocumentVisitor<'doc>: BlockVisitor<'doc> {
     ) -> Result<(), Self::Error> {
         context.with_document(subtree.document(), |context| {
             subtree.apply_entries_before(context);
-            context.visit_blocks(self, subtree.blocks())?;
+            self.visit_subtree_blocks(context, subtree)?;
             subtree.apply_entries_after(context);
             self.visit_subtree_supplements(context, subtree)
         })
+    }
+
+    /// Visit a part's blocks, in source order.
+    ///
+    /// The default dispatches each of [`LocatedSubtree::blocks`] through
+    /// [`TraversalContext::visit_blocks`]. Override it to lay the blocks out
+    /// as the backend lays out a document's top-level blocks, for example to
+    /// separate them.
+    ///
+    /// # Errors
+    ///
+    /// Return an error to stop traversal.
+    fn visit_subtree_blocks(
+        &mut self,
+        context: &mut TraversalContext<'doc>,
+        subtree: &LocatedSubtree<'doc>,
+    ) -> Result<(), Self::Error> {
+        context.visit_blocks(self, subtree.blocks())
     }
 
     /// Handle a part's supplements, such as the definitions of the footnotes

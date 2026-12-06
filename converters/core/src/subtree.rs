@@ -348,6 +348,15 @@ Third.
             Ok(())
         }
 
+        fn visit_subtree_blocks(
+            &mut self,
+            context: &mut TraversalContext<'doc>,
+            subtree: &LocatedSubtree<'doc>,
+        ) -> Result<(), Self::Error> {
+            self.record("subtree-blocks", context);
+            context.visit_blocks(self, subtree.blocks())
+        }
+
         fn visit_subtree_supplements(
             &mut self,
             context: &mut TraversalContext<'doc>,
@@ -378,6 +387,7 @@ Third.
         assert_eq!(
             trace(&part),
             [
+                entry("subtree-blocks", "one-a"),
                 entry("paragraph", "one-a"),
                 entry("subtree-supplements", "two"),
             ]
@@ -393,6 +403,7 @@ Third.
         assert_eq!(
             trace(&part),
             [
+                entry("subtree-blocks", "header"),
                 entry("paragraph", "one"),
                 entry("paragraph", "one-a"),
                 entry("subtree-supplements", "two"),
@@ -402,6 +413,7 @@ Third.
         assert_eq!(
             trace(&part),
             [
+                entry("subtree-blocks", "header"),
                 entry("paragraph", "header"),
                 entry("subtree-supplements", "two"),
             ]
@@ -500,10 +512,17 @@ Third.
         let part = LocatedSubtree::find(document, Subtree::Section(section(document, "_two")?))?;
         assert_eq!(
             trace(&part),
-            [("paragraph", None), ("subtree-supplements", None)]
+            [
+                ("subtree-blocks", None),
+                ("paragraph", None),
+                ("subtree-supplements", None),
+            ]
         );
         let part = LocatedSubtree::find(document, Subtree::Blocks(0..1))?;
-        assert_eq!(trace(&part), [("subtree-supplements", None)]);
+        assert_eq!(
+            trace(&part),
+            [("subtree-blocks", None), ("subtree-supplements", None)]
+        );
         Ok(())
     }
 }
