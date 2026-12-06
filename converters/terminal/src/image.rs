@@ -35,11 +35,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         // A displayed image carries its link only as an OSC 8 hyperlink.
         if !displayed || (link.is_some() && !self.converter.appearance.capabilities.osc8_links) {
             let rendered_alt = match image.alt() {
-                Some(content) => inlines::render_content_with_styles_to_owned(
-                    content,
-                    self.converter,
-                    traversal,
-                )?,
+                Some(content) => self.render_content_with_styles_to_owned(traversal, content)?,
                 None => alt.clone(),
             };
             let text = format!("[Image: {rendered_alt}]");

@@ -18,8 +18,6 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         admon: AdmonitionRef<'a>,
     ) -> Result<(), Error> {
-        use std::io::BufWriter;
-
         let converter = self.converter;
 
         // Get icon, caption attribute, and theme color for this admonition type
@@ -55,10 +53,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             .to_string();
 
         let caption = if let Some(content) = admon.caption_content() {
-            let mut visitor =
-                TerminalVisitor::new(Vec::new(), converter, self.diagnostics.reborrow());
-            visitor.write_content(traversal, content)?;
-            String::from_utf8(visitor.into_writer())?
+            self.capture(|visitor| visitor.write_content(traversal, content))?
         } else {
             caption
         };
@@ -81,43 +76,20 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         QueueableCommand::queue(w, PrintStyledContent(styled_caption))?;
 
         // Title on same line if present
-        if admon.title().is_some() {
+        if let Some(title) = admon.title() {
             write!(w, " ")?;
-            let mut title_buffer = Vec::new();
-            let title_converter = converter;
-            let mut title_visitor = TerminalVisitor::new(
-                &mut title_buffer,
-                title_converter,
-                self.diagnostics.reborrow(),
-            );
-            if let Some(title) = admon.title() {
-                title_visitor.write_content(traversal, title)?;
-            }
-
-            let title_text = String::from_utf8_lossy(&title_buffer);
-            let w = self.writer_mut();
-            writeln!(w, "{}", title_text.trim())?;
+            let title = self.capture(|visitor| visitor.write_content(traversal, title))?;
+            writeln!(self.writer_mut(), "{}", title.trim())?;
         } else {
             writeln!(w)?;
         }
 
         // Render content blocks with left border
         for block in admon.blocks() {
-            let buffer = Vec::new();
-            let inner = BufWriter::new(buffer);
-            let mut temp_visitor =
-                TerminalVisitor::new(inner, converter, self.diagnostics.reborrow());
-            traversal.visit_block(&mut temp_visitor, block)?;
-
-            let buffer = temp_visitor
-                .into_writer()
-                .into_inner()
-                .map_err(std::io::IntoInnerError::into_error)?;
-
-            let content = String::from_utf8_lossy(&buffer);
+            let content = self.capture(|visitor| traversal.visit_block(visitor, block))?;
 
             // Word-wrap content to fit within the "│ " prefix
-            let available = converter.terminal_width.saturating_sub(2);
+            let available = converter.terminal_width().saturating_sub(2);
             let wrapped = crate::wrap::wrap_ansi_text(&content, available);
 
             let w = self.writer_mut();

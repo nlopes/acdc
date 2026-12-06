@@ -2,7 +2,7 @@
 //!
 //! Handles regular paragraphs and terminal presentations for styled paragraphs.
 
-use std::io::{BufWriter, Write};
+use std::io::Write;
 
 use acdc_converters_core::{InlineTextTransform, TraversalContext};
 use acdc_parser::{
@@ -73,19 +73,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         self.render_title_with_wrapper(traversal, para.title(), "", "\n")?;
 
         // Render content to temporary buffer for processing
-        let buffer = Vec::new();
-        let inner = BufWriter::new(buffer);
-        let mut temp_visitor =
-            TerminalVisitor::new(inner, self.converter, self.diagnostics.reborrow());
-
-        temp_visitor.write_content(traversal, para.content())?;
-
-        let buffer = temp_visitor
-            .into_writer()
-            .into_inner()
-            .map_err(std::io::IntoInnerError::into_error)?;
-
-        let content = String::from_utf8_lossy(&buffer);
+        let content = self.capture(|visitor| visitor.write_content(traversal, para.content()))?;
         let w = self.writer_mut();
         QueueableCommand::queue(w, PrintStyledContent(content.italic()))?;
         writeln!(w)?;
@@ -182,7 +170,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
 
         acdc_converters_core::index::visit_index_inlines(
             para.content().inlines(),
-            &mut |term, _| crate::inlines::register_index_term(term, self.converter, traversal),
+            &mut |term, _| self.register_index_term(traversal, term),
         )?;
 
         let separator = "─"

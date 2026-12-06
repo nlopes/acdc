@@ -63,7 +63,8 @@ pub struct Converter<'a> {
     /// Terminal appearance (theme, capabilities, colors)
     appearance: Appearance,
     /// Terminal width (read once at start, capped at `MAX_TERMINAL_WIDTH`).
-    terminal_width: usize,
+    /// Blocks indented inside a list item narrow it while they render.
+    terminal_width: Cell<usize>,
     /// Collected index terms for rendering in the index catalog.
     index_entries: Rc<RefCell<Vec<IndexTermEntry>>>,
     /// Whether the section hierarchy contains an `[index]` section.
@@ -101,7 +102,7 @@ fn create_test_converter_with(document_attributes: DocumentAttributes<'_>) -> Co
         listing_counter: Rc::new(Cell::new(0)),
         table_counter: Rc::new(Cell::new(0)),
         appearance,
-        terminal_width: FALLBACK_TERMINAL_WIDTH,
+        terminal_width: Cell::new(FALLBACK_TERMINAL_WIDTH),
         index_entries: Rc::new(RefCell::new(Vec::new())),
         has_valid_index_section: false,
         list_indent: Rc::new(Cell::new(0)),
@@ -151,7 +152,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
             listing_counter: Rc::new(Cell::new(0)),
             table_counter: Rc::new(Cell::new(0)),
             appearance,
-            terminal_width,
+            terminal_width: Cell::new(terminal_width),
             index_entries: Rc::new(RefCell::new(Vec::new())),
             has_valid_index_section: false,
             list_indent: Rc::new(Cell::new(0)),
@@ -213,7 +214,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
                 document.highest_caption_number(CaptionKind::Table),
             )),
             appearance,
-            terminal_width: self.terminal_width,
+            terminal_width: self.terminal_width.clone(),
             index_entries: Rc::new(RefCell::new(Vec::new())),
             has_valid_index_section: contains_index_section(document.blocks()),
             list_indent: Rc::new(Cell::new(0)),
@@ -250,6 +251,11 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
 }
 
 impl Converter<'_> {
+    /// Columns available to the block being rendered.
+    fn terminal_width(&self) -> usize {
+        self.terminal_width.get()
+    }
+
     /// Return the caption prefix for a titled block.
     fn caption_prefix(
         &self,
@@ -297,8 +303,8 @@ impl Converter<'_> {
     ///
     /// Useful for tests and fixture generation where a deterministic width is needed.
     #[must_use]
-    pub fn with_terminal_width(mut self, width: usize) -> Self {
-        self.terminal_width = width.min(MAX_TERMINAL_WIDTH);
+    pub fn with_terminal_width(self, width: usize) -> Self {
+        self.terminal_width.set(width.min(MAX_TERMINAL_WIDTH));
         self
     }
 

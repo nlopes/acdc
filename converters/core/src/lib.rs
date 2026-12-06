@@ -56,6 +56,7 @@ mod inline_text;
 pub mod link;
 pub mod list;
 pub mod media;
+pub mod output;
 pub mod section;
 pub mod substitutions;
 pub mod table;

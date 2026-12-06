@@ -209,6 +209,71 @@ fn nested_links_keep_roff_commands_outside_arguments() -> Result<(), Error> {
     Ok(())
 }
 
+#[test]
+fn index_terms_repeated_by_a_reference_keep_their_catalog_label() -> Result<(), Error> {
+    let input = "= tool(1)\n:doctype: manpage\n\n== Name\n\ntool - does things\n\n\
+                 == Synopsis\n\n*tool*\n\n[#widgets]\n== The ((Widget)) part\n\n\
+                 See <<widgets>>.\n\n[index]\n== Index\n";
+    let parsed = parse(input, &ParserOptions::default())?;
+    let doc = parsed.document();
+    let converter = Converter::new(
+        ConverterOptions::builder().embedded(true).build(),
+        ParserOptions::builder()
+            .with_attributes(acdc_parser::DocumentAttributes::from(doc.attributes()).into_inputs()),
+    )?;
+    let mut output = Vec::new();
+    let mut warnings = Vec::new();
+    let source = WarningSource::new("manpage");
+    converter.write_to(
+        doc,
+        &mut output,
+        None,
+        None,
+        &mut Diagnostics::new(&source, &mut warnings),
+    )?;
+    let output = String::from_utf8(output)?;
+
+    // The reference reads as the upper-case `.SH` heading it points to.
+    assert!(output.contains("See THE WIDGET PART"), "{output}");
+    let (_, catalog) = output
+        .split_once(".SH \"INDEX\"")
+        .ok_or("missing index section")?;
+    assert_eq!(
+        catalog, "\n.SS \"W\"\n.RS 4\nWidget\n.br\n.RE\n",
+        "{output}"
+    );
+    assert!(warnings.is_empty(), "{warnings:?}");
+    Ok(())
+}
+
+#[test]
+fn sections_in_asciidoc_table_cells_do_not_count_for_section_order() -> Result<(), Error> {
+    let input = "= tool(1)\n:doctype: manpage\n\n[cols=\"1a\"]\n|===\n|\n== Inner\n\nCell.\n|===\n\n\
+                 == Name\n\ntool - does things\n\n== Synopsis\n\n*tool*\n";
+    let parsed = parse(input, &ParserOptions::default())?;
+    let doc = parsed.document();
+    let converter = Converter::new(
+        ConverterOptions::default(),
+        ParserOptions::builder()
+            .with_attributes(acdc_parser::DocumentAttributes::from(doc.attributes()).into_inputs()),
+    )?;
+    let mut output = Vec::new();
+    let mut warnings = Vec::new();
+    let source = WarningSource::new("manpage");
+    converter.write_to(
+        doc,
+        &mut output,
+        None,
+        None,
+        &mut Diagnostics::new(&source, &mut warnings),
+    )?;
+    let output = String::from_utf8(output)?;
+
+    assert!(output.contains(".SH \"INNER\""), "{output}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+    Ok(())
+}
+
 fn temp_output_path(name: &str, extension: &str) -> PathBuf {
     std::env::temp_dir().join(format!("acdc-{name}-{}.{extension}", std::process::id()))
 }
