@@ -239,6 +239,17 @@ fn uri_directory(uri: &str) -> &str {
         })
 }
 
+/// Display a local path with `/` separators, as Asciidoctor does on every platform, so
+/// document text that names a source file does not depend on the host.
+fn slash_separated(path: &Path) -> String {
+    let text = path.display().to_string();
+    if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text
+    }
+}
+
 /// Location context for error reporting in include directives
 #[derive(Debug, Clone, Copy)]
 pub(super) struct LocationContext<'a> {
@@ -652,7 +663,7 @@ impl<'a> Include<'a> {
                         .strip_prefix(base_dir)
                         .unwrap_or(&absolute_path)
                 };
-                display_path.display().to_string()
+                slash_separated(display_path)
             }
             SourceOrigin::Memory { .. } => "<stdin>".to_string(),
             SourceOrigin::Uri(uri) => uri.clone(),
