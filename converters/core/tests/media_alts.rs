@@ -231,3 +231,16 @@ fn icon_alternatives_preserve_parser_selected_boundaries() -> Result<(), TestErr
     }
     Ok(())
 }
+
+/// Asciidoctor derives the default alt from the target as written, so a URL
+/// with a space gives `my file`, not the percent-encoded path segment.
+#[test]
+fn url_image_alt_keeps_spaces_from_the_target() -> Result<(), TestError> {
+    let source = Source::Url(SourceUrl::new("https://example.test/my file.png")?);
+    assert_eq!(media::image_alt(&source, None), "my file");
+    assert_eq!(
+        media::image_alt_from_content(SourceRef::from(&source), None),
+        "my file"
+    );
+    Ok(())
+}

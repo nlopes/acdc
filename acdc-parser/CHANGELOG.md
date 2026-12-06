@@ -114,6 +114,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unknown notation.
 - `link:` macros accept custom schemes. Image and audio filenames accept
   quotes.
+- Image and audio block macros, inline images and `icon:` accept the targets
+  Asciidoctor accepts, such as `image::photo (1).png[]`,
+  `image::C:/img/x.png[]`, `image:a+b.png[]` and `icon:my icon[]`. These used
+  to stay text. Block targets expand only attribute references, so
+  `image::a++b++.png[]` keeps its plus signs. As in Asciidoctor, an inline
+  target runs to the first `[` on its line, so `image:a.png and image:b.png[]`
+  is one image.
 - Tables now match Asciidoctor more closely, including `[cols=3]` and row
   spans. A table without an exact closing delimiter reports a warning. Column
   widths above 4,294,967,295 warn and use width 1.

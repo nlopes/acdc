@@ -29,8 +29,8 @@ use crate::{
                 catalog_macro_allowed, check_code_opening_boundary, code_followed_by_attribute,
                 formatting_link_prefix, formatting_text_end, has_at_sign_ahead,
                 has_inline_line_break_prefix, index_content_present, link_label_opening_ahead,
-                macro_token_allowed, plain_text_end, plain_text_start, record_url_boundary,
-                structural_token_allowed, url_opening_allowed,
+                macro_token_allowed, media_target_len, plain_text_end, plain_text_start,
+                record_url_boundary, structural_token_allowed, url_opening_allowed,
             },
             text::{
                 parse_bracket_label, parse_footnote_content, parse_shorthand_label,
@@ -1189,7 +1189,7 @@ peg::parser! {
         = " + \\" &eol()
 
         rule inline_icon() -> InlineNode<'input>
-        = "icon:" source:source() "[" start:position!() content:link_macro_content() "]"
+        = "icon:" source:media_source() "[" start:position!() content:link_macro_content() "]"
         {?
             let parsed = process_media_content(state, &content, start, true).map_err(|_| "invalid icon content")?;
             Ok(InlineNode::Macro(InlineMacro::Icon(Box::new(Icon {
@@ -1210,7 +1210,7 @@ peg::parser! {
 
         /// Match an icon without building its metadata.
         rule inline_icon_match()
-        = "icon:" source() "[" (!"]" [_])* "]"
+        = "icon:" media_source() "[" (!"]" [_])* "]"
 
         rule inline_stem() -> InlineNode<'input>
         = prefix:$("latexmath" / "asciimath" / "stem") ":[" content:escaped_bracket_content() "]"
@@ -2635,15 +2635,20 @@ peg::parser! {
             Ok(processed.text)
         }
 
-        /// Filesystem path for an inline media target.
-        /// Existing percent escapes and internal spaces are preserved.
-        rule media_path() -> Cow<'input, str> = path:$(media_path_char() (media_path_char() / internal_media_path_spaces())*)
-        {?
-            let inline_state = InlinePreprocessorParserState::new_all_enabled(
+        /// Inline `image:` or `icon:` target, following the target of Asciidoctor's
+        /// `InlineImageMacroRx`. Existing percent escapes and internal blanks are
+        /// preserved.
+        rule media_path() -> Cow<'input, str>
+        = path:media_target() {?
+            // The surrounding text already had its passthroughs extracted. Out of
+            // that context, `+name+` would become an unrestorable passthrough.
+            let inline_state = InlinePreprocessorParserState::new(
                 path,
                 state.line_map.clone(),
                 state.input,
                 state.arena,
+                false,
+                true,
             );
             let processed = inline_preprocessing::run(path, &state.document_attributes, &inline_state)
             .map_err(|_| {
@@ -2657,8 +2662,18 @@ peg::parser! {
         }
 
         rule path_char() = ['A'..='Z' | 'a'..='z' | '0'..='9' | '{' | '}' | '_' | '-' | '.' | '/' | '\\' | '\u{80}'..='\u{10FFFF}' ]
-        rule media_path_char() = path_char() / ['%' | '\'' | '"']
-        rule internal_media_path_spaces() = [' ']+ &media_path_char()
+
+        /// A media target that reaches its attribute list, without consuming the `[`.
+        rule media_target() -> &'input str
+        = #{|input, pos| {
+            let target = input.get(pos..).and_then(media_target_len).and_then(|len| {
+                Some((pos + len, input.get(pos..pos + len)?))
+            });
+            match target {
+                Some((end, target)) => peg::RuleResult::Matched(end, target),
+                None => peg::RuleResult::Failed,
+            }
+        }}
 
         rule source() -> Source<'input>
             = source:
@@ -2683,7 +2698,8 @@ peg::parser! {
             p:passthrough_placeholder() {
                 Source::Name(p)
             }
-            / u:media_url() {?
+            // A URL must reach the attribute list. Other URLs use the general target.
+            / u:media_url() &"[" {?
                 let interned = state.intern_cow(u);
                 Source::from_str_borrowed(interned).map_err(|_| "failed to parse media URL")
             }

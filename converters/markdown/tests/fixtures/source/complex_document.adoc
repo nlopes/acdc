@@ -74,7 +74,7 @@ TIP: Always write tests for your code!
 
 image::diagram.png[System Diagram,width=600]
 
-Inline image:image:icon.png[Icon] in text.
+Inline image:icon.png[Icon] in text.
 
 == Conclusion
 

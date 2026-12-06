@@ -4,7 +4,7 @@ use std::{borrow::Cow, path::Path};
 
 use acdc_parser::{
     ContentAttribute, Source,
-    ast::{AttributeValueRef, AttributesRef, ContentRef, SourceRef},
+    ast::{AttributeValueRef, AttributesRef, ContentRef, SourceKind, SourceRef},
 };
 use relative_path::RelativePath;
 
@@ -104,7 +104,9 @@ pub fn image_alt<'a>(source: &Source<'_>, alt: Option<&ContentAttribute<'_>>) ->
 /// Use typed alternative content, including an empty value, or the filename.
 ///
 /// Explicit content becomes plain text. Otherwise, the filename stem is used,
-/// with hyphens and underscores replaced by spaces. The result is always owned.
+/// with hyphens and underscores replaced by spaces. As in Asciidoctor, a URL
+/// filename keeps the target's spelling, so `my file.png` gives `my file` and
+/// `a%20b.png` gives `a%20b`. The result is always owned.
 #[must_use]
 pub fn image_alt_from_content(source: SourceRef<'_>, alt: Option<ContentRef<'_>>) -> String {
     if let Some(alt) = alt {
@@ -113,12 +115,27 @@ pub fn image_alt_from_content(source: SourceRef<'_>, alt: Option<ContentRef<'_>>
             .decode_char_refs(true)
             .content_to_string(alt);
     }
-    source
-        .file_name()
+    written_file_name(source)
         .and_then(|filename| Path::new(filename).file_stem())
         .and_then(std::ffi::OsStr::to_str)
         .unwrap_or_default()
         .replace(['-', '_'], " ")
+}
+
+/// The filename as the target spells it.
+///
+/// The parsed URL percent-encodes its path, so a URL's final segment comes from
+/// the original text, before any query or fragment.
+fn written_file_name(source: SourceRef<'_>) -> Option<&str> {
+    let file_name = source.file_name()?;
+    let SourceKind::Url(url) = source.kind() else {
+        return Some(file_name);
+    };
+    url.split(['?', '#'])
+        .next()
+        .and_then(|path| path.rsplit('/').next())
+        .filter(|segment| !segment.is_empty())
+        .or(Some(file_name))
 }
 
 /// Append the authored start/end playback range to a media URI.

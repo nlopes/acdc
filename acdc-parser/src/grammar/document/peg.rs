@@ -4171,18 +4171,22 @@ peg::parser! {
             format!("#{fragment}")
         }
 
-        /// Filesystem path accepted by block macros.
+        /// Block media target, following the target of Asciidoctor's
+        /// `BlockMediaMacroRx`, `(\S|\S.*?\S)`: text before the attribute list that
+        /// starts and ends with a non-blank character.
         ///
-        /// ASCII input uses a conservative filename set. Non-ASCII Unicode characters
-        /// are accepted unchanged, and `{`/`}` permit `AsciiDoc` attribute substitution.
-        /// Existing percent escapes and internal spaces are preserved.
+        /// As in Asciidoctor, only attribute references expand. Percent escapes,
+        /// internal blanks, and passthrough markup are kept as written.
         rule path() -> String = path:$(path_match())
         {?
-            let inline_state = InlinePreprocessorParserState::new_all_enabled(
+            // Passthroughs are macros, so this expands attribute references only.
+            let inline_state = InlinePreprocessorParserState::new(
                 path,
                 state.line_map.clone(),
                 state.input,
                 state.arena,
+                false,
+                true,
             );
             let processed = inline_preprocessing::run(path, &state.document_attributes, &inline_state)
             .map_err(|_| {
@@ -4198,15 +4202,16 @@ peg::parser! {
             Ok(result)
         }
 
-        rule path_char() = ['A'..='Z' | 'a'..='z' | '0'..='9' | '{' | '}' | '_' | '-' | '.' | '/' | '\\' | '%' | '\'' | '"' | '\u{80}'..='\u{10FFFF}' ]
-        rule internal_path_spaces() = [' ']+ &path_char()
+        /// Asciidoctor's `\S`, except the `[` that opens the attribute list.
+        rule path_char() = [^' ' | '\t' | '\u{0B}' | '\u{0C}' | '\n' | '\r' | '[']
+        rule internal_path_spaces() = [' ' | '\t' | '\u{0B}' | '\u{0C}']+ &path_char()
         rule path_match() = path_char() (path_char() / internal_path_spaces())*
-
 
         rule source() -> Source<'input>
             = source:
         (
-            u:url() {?
+            // A URL must reach the attribute list. Other URLs use the general target.
+            u:url() &"[" {?
                 let interned = state.intern_str(&u);
                 Source::from_str_borrowed(interned).map_err(|_| "failed to parse URL")
             }

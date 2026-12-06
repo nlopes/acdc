@@ -1,0 +1,24 @@
+= Media macro targets
+:host: example.com
+
+image::photo (1).png[]
+
+image::a+b,c~d&e#f.png[]
+
+image::C:/img/x.png[]
+
+image::https://example.com/my file.png[]
+
+image::https://example.com/a%20b_c.png[]
+
+image::https://{host}/x (1).png[]
+
+audio::song (1).mp3[]
+
+Inline image:photo (1).png[] and icon:heart (1)[].
+
+Escaped \image:photo (1).png[].
+
+image::photo (1).png []
+
+image::photo (1).png[] trailing

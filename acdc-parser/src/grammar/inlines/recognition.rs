@@ -203,6 +203,22 @@ pub(super) fn link_label_opening_ahead(state: &ParserState<'_>, position: usize)
     false
 }
 
+/// The byte length of an inline `image:` or `icon:` target at the start of `text`.
+///
+/// The target follows Asciidoctor's `InlineImageMacroRx` target,
+/// `[^:\s\[](?:[^\n\[]*[^\s\[])?`, and must be followed by the attribute
+/// list's `[`. A target can run to the end of its line, so this scans natively
+/// instead of matching each character in the grammar.
+pub(super) fn media_target_len(text: &str) -> Option<usize> {
+    let is_blank = |c: char| matches!(c, ' ' | '\t' | '\u{0B}' | '\u{0C}');
+    let len = text.find(['[', '\n', '\r'])?;
+    let target = text.get(..len)?;
+    (text.get(len..)?.starts_with('[')
+        && target.starts_with(|c: char| c != ':' && !is_blank(c))
+        && target.ends_with(|c: char| !is_blank(c)))
+    .then_some(len)
+}
+
 /// Check whether `@` appears within [`EMAIL_LOCAL_PART_MAX`] bytes from `pos`.
 pub(super) fn has_at_sign_ahead(state: &ParserState, pos: usize) -> bool {
     use crate::grammar::state::AtLookahead;

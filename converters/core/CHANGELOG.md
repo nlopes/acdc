@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Output that can't be fully written, for example on a full disk or to a
   closed pipe, now fails the conversion. It used to report success, leaving
   the output truncated.
+- The default alt text of a URL image keeps the target's spelling, as in
+  Asciidoctor. `https://example.com/my file.png` gives `my file`, not
+  `my%20file`, and `a%20b.png` still gives `a%20b`.
 
 ## [0.2.0] - 2026-11-28
 
