@@ -84,6 +84,7 @@ pub(super) fn project(
         | InlineNode::Formatted(_)
         | InlineNode::Callout(_)
         | InlineNode::CharacterReference(_)
+        | InlineNode::Extension(_)
         | InlineNode::LineBreak(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)
@@ -125,6 +126,7 @@ fn extension(value: &InlineNode<'_>, path: &str, settings: InlineContext) -> Res
         | InlineNode::Formatted(_)
         | InlineNode::Callout(_)
         | InlineNode::CharacterReference(_)
+        | InlineNode::Extension(_)
         | InlineNode::LineBreak(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)
@@ -149,6 +151,12 @@ fn cross_reference(
     path: &str,
     settings: InlineContext,
 ) -> Result<Node, Error> {
+    if xref.generated_display.is_some() {
+        return Err(unsupported(
+            &pointer(path, "generated_display"),
+            "resolve generated display content in a conversion context before ASG export",
+        ));
+    }
     for (present, property) in [
         (xref.xrefstyle != XrefStyle::Default, "xrefstyle"),
         (

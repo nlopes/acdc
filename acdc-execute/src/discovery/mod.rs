@@ -1174,8 +1174,12 @@ mod tests {
     }
 
     #[test]
-    fn nul_interpreters_are_rejected() -> Result<(), Box<dyn std::error::Error>> {
-        use acdc_parser::ast::AttributeValueRef;
+    fn non_string_and_nul_interpreters_are_rejected() -> Result<(), Box<dyn std::error::Error>> {
+        use acdc_parser::{
+            AttributeValue, ElementAttributes,
+            ast::AttributeValueRef,
+            extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
+        };
 
         let parsed =
             acdc_parser::parse("[interpreter=\"bad\0name\"]\nText.\n", &Options::default())?;
@@ -1184,6 +1188,28 @@ mod tests {
         assert_eq!(
             attributes.get("interpreter"),
             Some(AttributeValueRef::Text("bad\0name"))
+        );
+        assert!(super::source_interpreter(attributes).is_err());
+
+        // Only processor defaults supply a non-text value.
+        let mut defaults = ElementAttributes::default();
+        defaults.insert_if_absent("interpreter".into(), AttributeValue::Bool(true));
+        let mut registry = Registry::builder();
+        registry.register_block_style(
+            BlockStyle::raw("flagged", [RawBlockContext::Listing], || {
+                |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Text.")))
+            })
+            .with_defaults(defaults),
+        )?;
+        let parsed = registry
+            .build()
+            .parse("[flagged]\n----\nbody\n----\n", &Options::default())?
+            .finish()?;
+        let block = parsed.document().blocks().next().ok_or("paragraph")?;
+        let attributes = block.attributes().ok_or("attributes")?;
+        assert_eq!(
+            attributes.get("interpreter"),
+            Some(AttributeValueRef::Bool(true))
         );
         assert!(super::source_interpreter(attributes).is_err());
         Ok(())

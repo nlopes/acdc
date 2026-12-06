@@ -107,6 +107,7 @@ impl<'doc> StructuralRef<'doc> {
                 | BlockKind::DelimitedLiteral(_)
                 | BlockKind::DelimitedPassthrough(_)
                 | BlockKind::DelimitedVerse(_)
+                | BlockKind::Extension(_)
                 | BlockKind::DelimitedStem(_) => Children::Empty,
             },
             Self::ListItem(item) => Children::Blocks(item.node.blocks.iter()),

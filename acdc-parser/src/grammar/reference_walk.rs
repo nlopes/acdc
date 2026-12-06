@@ -205,6 +205,7 @@ pub(crate) fn blocks<'a, V: ReferenceVisitor<'a>>(
             | Block::Video(_)
             | Block::TableOfContents(_)
             | Block::DocumentAttribute(_)
+            | Block::Extension(_)
             | Block::Comment(_) => {}
             Block::ThematicBreak(rule) => {
                 if let Some(label) = rule
@@ -307,7 +308,8 @@ pub(crate) fn inlines<'a, V: ReferenceVisitor<'a>>(
                     visitor.untitled(&id.id, &node.location)?;
                 }
             }
-            InlineNode::Plain(_)
+            InlineNode::Extension(_)
+            | InlineNode::Plain(_)
             | InlineNode::Verbatim(_)
             | InlineNode::StandaloneCurvedApostrophe(_)
             | InlineNode::Symbol(_)

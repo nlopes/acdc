@@ -4,6 +4,7 @@ use acdc_parser::{
         AttributeValueRef, BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, StructuralRef,
         TocEntryRef,
     },
+    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
     parse, parse_file,
 };
 
@@ -322,6 +323,25 @@ fn empty_blocks_keep_empty_content_and_optional_source() -> Result<(), Error> {
     std::thread::scope(|scope| {
         scope.spawn(move || assert_eq!(children.count(), 0));
     });
+    // Generated blocks have no authored delimiter lines.
+    let mut registry = Registry::builder();
+    registry.register_block_style(BlockStyle::raw(
+        "generate",
+        [RawBlockContext::Listing],
+        || |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::listing("generated"))),
+    ))?;
+    let parsed = registry
+        .build()
+        .parse("[generate]\n----\nbody\n----\n", &Options::default())?
+        .finish()?;
+    let BlockKind::DelimitedListing(listing) =
+        parsed.document().blocks().next().ok_or("listing")?.kind()
+    else {
+        return Err("generated listing".into());
+    };
+    assert!(listing.open_delimiter_location().is_none());
+    assert!(listing.close_delimiter_location().is_none());
+    assert_eq!(listing.source_text(), Some("generated"));
     Ok(())
 }
 

@@ -42,6 +42,11 @@ macro_rules! delimited_ref {
     };
 }
 
+node_ref!(
+    ExtensionRef<'doc>,
+    crate::extensions::ExtensionBlock<'doc>,
+    "A pending extension block in a working session."
+);
 node_ref!(DocumentRef<'doc>, Document<'doc>, "A document.");
 node_ref!(
     SectionRef<'doc>,
@@ -135,6 +140,7 @@ pub struct BlockRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub enum BlockKind<'doc> {
+    Extension(ExtensionRef<'doc>),
     TableOfContents(TableOfContentsRef<'doc>),
     Admonition(AdmonitionRef<'doc>),
     DiscreteHeading(DiscreteHeadingRef<'doc>),
@@ -175,6 +181,7 @@ impl<'doc> BlockRef<'doc> {
     #[must_use]
     pub fn location(self) -> LocationRef<'doc> {
         match self.kind {
+            BlockKind::Extension(node) => node.location(),
             BlockKind::TableOfContents(node) => node.location(),
             BlockKind::Admonition(node) => node.location(),
             BlockKind::DiscreteHeading(node) => node.location(),
@@ -207,6 +214,17 @@ impl<'doc> BlockRef<'doc> {
 }
 
 impl<'doc> DocumentRef<'doc> {
+    /// Whether the parser retained an authored conversion-time inline macro.
+    #[must_use]
+    pub fn has_inline_macros(self) -> bool {
+        self.node.has_inline_macros
+    }
+
+    /// Whether the document contains deferred display requests.
+    #[must_use]
+    pub fn has_deferred_displays(self) -> bool {
+        self.node.generated_displays.is_active()
+    }
     /// The highest stored caption ordinal for this category, or zero if none is assigned.
     ///
     /// Scans the block tree, including nested lists and table cells, without
@@ -399,7 +417,7 @@ impl<'doc> ParagraphRef<'doc> {
 
     /// Body text after document preprocessing, before inline substitutions.
     ///
-    /// Absent when no source text was retained.
+    /// Absent when no source text was retained, including paragraphs an extension built.
     #[must_use]
     pub fn source_text(self) -> Option<&'doc str> {
         self.node.source_text()
@@ -467,6 +485,7 @@ impl<'doc> From<&'doc Block<'doc>> for BlockRef<'doc> {
             Block::DescriptionList(node) => {
                 BlockKind::DescriptionList(DescriptionListRef::new(node))
             }
+            Block::Extension(node) => BlockKind::Extension(ExtensionRef::new(node)),
             Block::Section(node) => BlockKind::Section(SectionRef::new(node)),
             Block::Paragraph(node) => BlockKind::Paragraph(ParagraphRef::new(node)),
             Block::Image(node) => BlockKind::Image(ImageRef::new(node)),
@@ -493,8 +512,7 @@ impl<'doc> From<&'doc Block<'doc>> for BlockRef<'doc> {
     }
 }
 
-// Tests edit a private copy of a parsed document.
-#[cfg(test)]
+// Prepared displays expand a private copy of the document.
 impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
     fn from(document: DocumentRef<'doc>) -> Self {
         let document = document.node;
@@ -517,6 +535,8 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
                 location: header.location.clone(),
             }),
             untitled_header_location: document.untitled_header_location.clone(),
+            has_inline_macros: document.has_inline_macros,
+            generated_displays: document.generated_displays.clone(),
             attributes: document.attributes.clone(),
             blocks: document.blocks.clone(),
             footnotes: document.footnotes.clone(),
@@ -548,6 +568,7 @@ impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
             BlockKind::OrderedList(node) => Self::OrderedList(node.node.clone()),
             BlockKind::CalloutList(node) => Self::CalloutList(node.node.clone()),
             BlockKind::DescriptionList(node) => Self::DescriptionList(node.node.clone()),
+            BlockKind::Extension(node) => Self::Extension(Box::new(node.node.clone())),
             BlockKind::Section(node) => Self::Section(node.node.clone()),
             BlockKind::Paragraph(node) => Self::Paragraph(node.node.clone()),
             BlockKind::Image(node) => Self::Image(node.node.clone()),

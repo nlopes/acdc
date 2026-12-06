@@ -1,6 +1,7 @@
 use acdc_parser::{
-    CompatibilityMode, Options, Substitution,
-    ast::{BlockKind, InlineKind},
+    AttributeValue, CompatibilityMode, ElementAttributes, Options, Substitution,
+    ast::{AttributeValueRef, BlockKind, InlineKind},
+    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
     parse,
 };
 use serde_json::{Value, json};
@@ -64,6 +65,35 @@ fn document_json_keeps_semantic_types_and_body_order(
             (Some(json!("custom-presence")), Some(json!(false))),
             (Some(json!("custom-presence")), Some(json!(true))),
         ]
+    );
+    Ok(())
+}
+
+#[test]
+fn scalar_metadata_does_not_apply_document_toc_encoding() -> Result<(), TestError> {
+    // No source spells a boolean block attribute; a style default supplies one.
+    let mut defaults = ElementAttributes::default();
+    defaults.set("toc".into(), AttributeValue::Bool(true));
+    let mut registry = Registry::builder();
+    registry.register_block_style(
+        BlockStyle::raw("carrier", [RawBlockContext::Listing], || {
+            |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Text.")))
+        })
+        .with_defaults(defaults),
+    )?;
+    let parsed = registry
+        .build()
+        .parse("[carrier]\n----\nbody\n----\n", &Options::default())?
+        .finish()?;
+    let block = parsed.document().blocks().next().ok_or("paragraph")?;
+    assert_eq!(
+        block.attributes().ok_or("attributes")?.get("toc"),
+        Some(AttributeValueRef::Bool(true))
+    );
+    let value = serde_json::to_value(parsed.document())?;
+    assert_eq!(
+        value.pointer("/blocks/0/metadata/attributes/toc"),
+        Some(&json!(true))
     );
     Ok(())
 }

@@ -3,8 +3,10 @@
 use std::{collections::HashMap, fmt::Write};
 
 use acdc_parser::{
-    CompatibilityMode, Options, TableFrame, TableGrid, TablePresentation, TableStripes,
+    AttributeValue, CompatibilityMode, ElementAttributes, Options, ParseResult, TableFrame,
+    TableGrid, TablePresentation, TableStripes,
     ast::{BlockKind, BlockRef, DocumentAttributesRef},
+    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
     parse,
 };
 
@@ -28,6 +30,28 @@ fn resolve(block: BlockRef<'_>, document: DocumentAttributesRef<'_>) -> TablePre
         actual
     );
     actual
+}
+
+/// Local declarations no source spells: a style default sets `frame`, `grid`
+/// and `stripes` on a generated paragraph.
+fn declaring(name: &str, value: &AttributeValue<'static>) -> BlockStyle {
+    let mut defaults = ElementAttributes::default();
+    for attribute in ["frame", "grid", "stripes"] {
+        defaults.set(attribute.into(), value.clone());
+    }
+    BlockStyle::raw(name, [RawBlockContext::Listing], || {
+        |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Text.")))
+    })
+    .with_defaults(defaults)
+}
+
+/// Parse `source` with styles that declare false, valueless and true locals.
+fn parse_with_declaring_styles(source: &str, options: &Options) -> Result<ParseResult, Error> {
+    let mut registry = Registry::builder();
+    registry.register_block_style(declaring("false", &AttributeValue::Bool(false)))?;
+    registry.register_block_style(declaring("valueless", &AttributeValue::None))?;
+    registry.register_block_style(declaring("true", &AttributeValue::Bool(true)))?;
+    Ok(registry.build().parse(source, options)?.finish()?)
 }
 
 /// Text declarations spelled in source, with their decoration over any defaults.
@@ -89,7 +113,10 @@ fn local_values_mask_defaults_without_changing_their_meaning(
             "[frame={value},grid={value},stripes={value}]\nText.\n\n"
         )?;
     }
-    let parsed = parse(
+    source.push_str(
+        "[false]\n----\nbody\n----\n\n[valueless]\n----\nbody\n----\n\n[true]\n----\nbody\n----\n",
+    );
+    let parsed = parse_with_declaring_styles(
         &source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
@@ -99,6 +126,11 @@ fn local_values_mask_defaults_without_changing_their_meaning(
         (TableFrame::Sides, TableGrid::Columns, TableStripes::Even),
     ))
     .chain(TEXT_DECLARATIONS)
+    .chain([
+        ("false", DEFAULTS),
+        ("valueless", DEFAULTS),
+        ("true", UNDECORATED),
+    ])
     .collect::<Vec<_>>();
     let blocks = parsed.document().blocks().collect::<Vec<_>>();
     assert_eq!(blocks.len(), expected.len());
@@ -198,14 +230,26 @@ fn lookup_resolution_uses_body_assignments_and_unsets_without_updating_tables(
 
 #[test]
 fn local_values_mask_lookup_defaults_without_requesting_them() -> Result<(), Error> {
-    let parsed = parse("[frame=,grid=,stripes=]\nText.\n", &Options::default())?;
-    let block = parsed.document().blocks().next().ok_or("declaring block")?;
-    let mut requested = Vec::new();
-    let resolved = TablePresentation::resolve_with(block.attributes(), |name| {
-        requested.push(name.to_owned());
-        None
-    });
-    assert_eq!(requested, [] as [String; 0]);
-    assert_eq!(decoration(resolved), UNDECORATED);
+    let parsed = parse_with_declaring_styles(
+        "[frame=,grid=,stripes=]\nText.\n\n[false]\n----\nbody\n----\n\n[valueless]\n----\nbody\n----\n",
+        &Options::default(),
+    )?;
+    let blocks = parsed.document().blocks().collect::<Vec<_>>();
+    let [empty, masked_false, valueless] = blocks.as_slice() else {
+        return Err("three declaring blocks".into());
+    };
+    for (block, expected) in [
+        (empty, UNDECORATED),
+        (masked_false, DEFAULTS),
+        (valueless, DEFAULTS),
+    ] {
+        let mut requested = Vec::new();
+        let resolved = TablePresentation::resolve_with(block.attributes(), |name| {
+            requested.push(name.to_owned());
+            None
+        });
+        assert_eq!(requested, [] as [String; 0]);
+        assert_eq!(decoration(resolved), expected);
+    }
     Ok(())
 }

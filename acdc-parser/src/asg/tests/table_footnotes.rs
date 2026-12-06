@@ -1,3 +1,5 @@
+use serde_json::json;
+
 use crate::{
     Block, Document, Footnote, InlineNode, Location, Options, Paragraph, Table, TableRow, asg,
     ast::StructuralRef, parse,
@@ -41,6 +43,16 @@ fn prepared_cells_reject_foreign_bindings_and_duplicate_global_numbers() -> Resu
     assert!(
         matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc),
         Err(asg::Error::Unsupported { path, .. }) if path.ends_with("/footnotes/0/number"))
+    );
+    document.repair_catalogs()?;
+    let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
+    assert_eq!(
+        value.pointer("/blocks/0/rows/0/cells/0/footnotes/0/number"),
+        Some(&json!(1))
+    );
+    assert_eq!(
+        value.pointer("/blocks/0/rows/0/cells/1/footnotes/0/number"),
+        Some(&json!(2))
     );
     Ok(())
 }

@@ -43,6 +43,12 @@ pub(crate) struct SectionOccurrence {
     ordinal: usize,
 }
 
+impl SectionOccurrence {
+    pub(crate) fn new(namespace: Arc<()>, ordinal: usize) -> Self {
+        Self { namespace, ordinal }
+    }
+}
+
 impl PartialEq for SectionOccurrence {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.namespace, &other.namespace) && self.ordinal == other.ordinal
