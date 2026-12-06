@@ -70,6 +70,10 @@
 //! HTML converter. The catalog follows authored index content and includes
 //! occurrences collected so far, not terms in later body content.
 //!
+//! [`Converter::convert_subtree_to_string`] renders one section, or a range of
+//! the document's top-level blocks, as it renders in the whole document, for
+//! splitting a document into pages.
+//!
 //! # Limitations
 //!
 //! `AsciiDoc` features that cannot be fully represented in Markdown:
@@ -111,7 +115,8 @@ use std::{
 
 use acdc_converters_core::{
     BackendProfile, Diagnostics, Options, TraversalContext, WarningSource,
-    section::contains_index_section, visitor::DocumentVisitor, xref::XrefGuard,
+    section::contains_index_section, subtree::LocatedSubtree, visitor::DocumentVisitor,
+    xref::XrefGuard,
 };
 use acdc_parser::{
     CaptionKind, Options as ParserOptions, ReferenceTarget,
@@ -122,6 +127,9 @@ mod error;
 mod index;
 mod markdown_visitor;
 
+/// The part of a document [`Converter::convert_subtree_to_writer`] renders, and
+/// why it isn't in its document.
+pub use acdc_converters_core::subtree::{Subtree, SubtreeError};
 pub use error::Error;
 use markdown_visitor::MarkdownVisitor;
 
@@ -230,6 +238,118 @@ impl Converter<'_> {
     #[must_use]
     pub fn variant(&self) -> MarkdownVariant {
         self.variant
+    }
+
+    /// Convert one part of a document to Markdown, writing to the provided
+    /// writer.
+    ///
+    /// The part renders as it does in the whole document's output, so pages
+    /// split from one document share its numbering and links:
+    ///
+    /// - Section, figure, table, example and listing numbers stay
+    ///   document-wide.
+    /// - Body attribute entries before the part apply first.
+    /// - Footnotes keep their document-wide numbers and labels. The output
+    ///   ends with the definitions of the footnotes the part references, and
+    ///   no others.
+    /// - Cross-references to targets outside the part link to `#id`, as in
+    ///   the whole document.
+    ///
+    /// The output has no document header or table of contents. With
+    /// `:acdc-index:`, index term anchors and an index section's catalog only
+    /// cover the part.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Subtree`] if the part isn't in the document, or an
+    /// error if conversion or writing fails.
+    pub fn convert_subtree_to_writer<'doc, W: Write>(
+        &self,
+        doc: DocumentRef<'doc>,
+        subtree: Subtree<'doc>,
+        writer: W,
+        diagnostics: &mut Diagnostics<'_>,
+    ) -> Result<(), Error> {
+        let subtree = LocatedSubtree::find(doc, subtree)?;
+        let converter = self.for_document(doc);
+        let mut traversal = TraversalContext::new(doc.attributes());
+        let mut visitor = MarkdownVisitor::new(writer, &converter, diagnostics.reborrow());
+        visitor.visit_subtree(&mut traversal, &subtree)
+    }
+
+    /// Convert one part of a document to a Markdown string.
+    ///
+    /// See [`Self::convert_subtree_to_writer`] for what the part keeps from the
+    /// whole document. Any warnings emitted during conversion are discarded.
+    ///
+    /// Split a book into one page per chapter:
+    ///
+    /// ```
+    /// use acdc_converters_core::{Converter as _, Options};
+    /// use acdc_converters_markdown::{Converter, Subtree};
+    /// use acdc_parser::{Options as ParserOptions, ast::BlockKind, parse};
+    ///
+    /// let parsed = parse(
+    ///     "= Book\n:sectnums:\n\n\
+    ///      == One\n\nFirst.footnote:[A note.]\n\n\
+    ///      == Two\n\nSecond.footnote:[Another note.]\n",
+    ///     &ParserOptions::default(),
+    /// )?;
+    /// let document = parsed.document();
+    /// let converter = Converter::new(Options::default(), ParserOptions::builder())?;
+    /// let mut pages = Vec::new();
+    /// for block in document.blocks() {
+    ///     if let BlockKind::Section(chapter) = block.kind() {
+    ///         pages.push(converter.convert_subtree_to_string(document, Subtree::Section(chapter))?);
+    ///     }
+    /// }
+    /// assert_eq!(pages.len(), 2);
+    /// // The second chapter keeps its number and its footnote's number, and
+    /// // only defines its own footnote.
+    /// assert!(pages[1].contains("## 2. Two\n"));
+    /// assert!(pages[1].ends_with("\n[^2]: Another note.\n"));
+    /// assert!(!pages[1].contains("[^1]"));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the part isn't in the document or conversion fails.
+    pub fn convert_subtree_to_string<'doc>(
+        &self,
+        doc: DocumentRef<'doc>,
+        subtree: Subtree<'doc>,
+    ) -> Result<String, Error> {
+        let mut output = Vec::new();
+        let source = WarningSource::new("markdown").with_variant(self.variant.as_str());
+        let mut warnings = Vec::new();
+        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+        self.convert_subtree_to_writer(doc, subtree, &mut output, &mut diagnostics)?;
+        Ok(String::from_utf8(output)?)
+    }
+
+    /// The converter for one conversion of `doc`, with its attributes,
+    /// reference targets, caption counters and index state.
+    fn for_document<'doc>(&self, doc: DocumentRef<'doc>) -> Converter<'doc> {
+        Converter {
+            options: self.options.clone(),
+            parser_options: ParserOptions::default()
+                .with_document_attributes(doc.attributes().into()),
+            references: Rc::new(doc.references().into()),
+            xref_guard: XrefGuard::default(),
+            document: Some(doc),
+            example_counter: Rc::new(Cell::new(doc.highest_caption_number(CaptionKind::Example))),
+            figure_counter: Rc::new(Cell::new(doc.highest_caption_number(CaptionKind::Figure))),
+            listing_counter: Rc::new(Cell::new(doc.highest_caption_number(CaptionKind::Listing))),
+            table_counter: Rc::new(Cell::new(doc.highest_caption_number(CaptionKind::Table))),
+            index_term_counter: Rc::new(Cell::new(0)),
+            index_catalog_counter: Rc::new(Cell::new(0)),
+            index_entries: Rc::new(RefCell::new(Vec::new())),
+            generate_index: index_generation_enabled(doc.attributes())
+                && contains_index_section(doc.blocks()),
+            warned_fallbacks: Rc::new(RefCell::new(HashSet::new())),
+            variant: self.variant,
+        }
     }
 
     #[must_use]
@@ -354,25 +474,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Self::Error> {
         // This converter borrows from `doc`; its lifetime is independent of `self`.
-        let converter = Converter {
-            options: self.options.clone(),
-            parser_options: ParserOptions::default()
-                .with_document_attributes(doc.attributes().into()),
-            references: Rc::new(doc.references().into()),
-            xref_guard: XrefGuard::default(),
-            document: Some(doc),
-            example_counter: Rc::new(Cell::new(doc.highest_caption_number(CaptionKind::Example))),
-            figure_counter: Rc::new(Cell::new(doc.highest_caption_number(CaptionKind::Figure))),
-            listing_counter: Rc::new(Cell::new(doc.highest_caption_number(CaptionKind::Listing))),
-            table_counter: Rc::new(Cell::new(doc.highest_caption_number(CaptionKind::Table))),
-            index_term_counter: Rc::new(Cell::new(0)),
-            index_catalog_counter: Rc::new(Cell::new(0)),
-            index_entries: Rc::new(RefCell::new(Vec::new())),
-            generate_index: index_generation_enabled(doc.attributes())
-                && contains_index_section(doc.blocks()),
-            warned_fallbacks: Rc::new(RefCell::new(HashSet::new())),
-            variant: self.variant,
-        };
+        let converter = self.for_document(doc);
         let mut traversal = TraversalContext::new(doc.attributes());
         let mut visitor = MarkdownVisitor::new(writer, &converter, diagnostics.reborrow());
         visitor.visit_document(&mut traversal, doc)

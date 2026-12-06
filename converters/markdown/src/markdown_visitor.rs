@@ -22,6 +22,7 @@ use acdc_converters_core::{
         part_number_prefix, section_number_prefix,
     },
     substitutions::{Replacements, TextBoundaries, apply_passthrough_replacements_iter},
+    subtree::LocatedSubtree,
     table::{CellKind, GridRow, column_count, grid_rows, has_spans},
     toc::{Config as TocConfig, NumberingConfig, entry_level, has_parts, number_prefixes},
     visitor::{BlockVisitor, DocumentVisitor},
@@ -323,6 +324,9 @@ pub(crate) struct MarkdownVisitor<'a, 'd, W: Write> {
     current_section_title: Option<String>,
     /// Footnotes collected for document-end output as `(id, number, rendered content)`.
     footnotes: Vec<(String, u32, String)>,
+    /// Whether a subtree's blocks wrote output, so its footnotes are
+    /// separated from them.
+    subtree_has_output: bool,
 }
 
 impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
@@ -344,6 +348,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
             collect_index_terms: true,
             current_section_title: None,
             footnotes: Vec::new(),
+            subtree_has_output: false,
         }
     }
 
@@ -1459,29 +1464,35 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         }
         has_output =
             self.visit_separated_blocks(traversal, doc.blocks().skip(split), has_output)?;
-        if !self.footnotes.is_empty() {
-            if has_output {
-                writeln!(self.writer)?;
-            }
-            let footnotes = take(&mut self.footnotes);
-            if self.variant() == MarkdownVariant::GitHubFlavored {
-                for (id, _, content) in footnotes {
-                    writeln!(self.writer, "[^{id}]: {content}")?;
-                }
-            } else {
-                writeln!(self.writer, "<strong>Footnotes</strong>\n")?;
-                for (id, number, content) in footnotes {
-                    write!(self.writer, "{number}. ")?;
-                    self.write_anchor(&format!("_footnote_{id}"))?;
-                    writeln!(self.writer, "{content}")?;
-                }
-            }
-            has_output = true;
-        }
-        if !has_output {
+        if !self.write_footnotes(has_output)? {
             writeln!(self.writer)?;
         }
         Ok(())
+    }
+
+    /// Write the definitions of the footnotes recorded so far, after a blank
+    /// line if `has_output`. Returns whether anything has been written.
+    fn write_footnotes(&mut self, has_output: bool) -> Result<bool, Error> {
+        if self.footnotes.is_empty() {
+            return Ok(has_output);
+        }
+        if has_output {
+            writeln!(self.writer)?;
+        }
+        let footnotes = take(&mut self.footnotes);
+        if self.variant() == MarkdownVariant::GitHubFlavored {
+            for (id, _, content) in footnotes {
+                writeln!(self.writer, "[^{id}]: {content}")?;
+            }
+        } else {
+            writeln!(self.writer, "<strong>Footnotes</strong>\n")?;
+            for (id, number, content) in footnotes {
+                write!(self.writer, "{number}. ")?;
+                self.write_anchor(&format!("_footnote_{id}"))?;
+                writeln!(self.writer, "{content}")?;
+            }
+        }
+        Ok(true)
     }
 
     fn visit_header(
@@ -3200,6 +3211,28 @@ impl<'a, W: Write> DocumentVisitor<'a> for MarkdownVisitor<'a, '_, W> {
         traversal.with_document(document, |traversal| {
             self.render_document(traversal, document)
         })
+    }
+
+    /// Separate the part's blocks as the document separates its top-level
+    /// blocks.
+    fn visit_subtree_blocks(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        subtree: &LocatedSubtree<'a>,
+    ) -> Result<(), Error> {
+        self.subtree_has_output =
+            self.visit_separated_blocks(traversal, subtree.blocks(), false)?;
+        Ok(())
+    }
+
+    /// The definitions of the footnotes the part references. Footnote text
+    /// renders where it's first referenced, so these are complete.
+    fn visit_subtree_supplements(
+        &mut self,
+        _traversal: &mut TraversalContext<'a>,
+        _subtree: &LocatedSubtree<'a>,
+    ) -> Result<(), Error> {
+        self.write_footnotes(self.subtree_has_output).map(drop)
     }
 }
 

@@ -24,4 +24,8 @@ pub enum Error {
     /// Parser error.
     #[error("Parser error: {0}")]
     Parser(#[from] acdc_parser::Error),
+
+    /// The part of the document to render isn't in the document.
+    #[error(transparent)]
+    Subtree(#[from] acdc_converters_core::subtree::SubtreeError),
 }

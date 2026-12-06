@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Converter::convert_subtree_to_writer` and `convert_subtree_to_string`
+  render one section, or a range of the document's top-level blocks, as
+  Markdown, for splitting a document into pages. The part renders as it does
+  in the whole document: section and caption numbers, attribute entries
+  earlier in the body and cross-reference links stay the same. Footnotes keep
+  their numbers and labels, and the part ends with only the definitions it
+  references. There's no document header or table of contents. Asciidoctor
+  has no equivalent. With `:acdc-index:`, index anchors and an index
+  section's catalog only cover the part.
+
 ### Fixed
 
 - With `sectids` unset, headings without an explicit ID have no anchor, and
