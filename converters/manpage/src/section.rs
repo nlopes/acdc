@@ -25,8 +25,9 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         }
         let title_text = extract_heading_text(section.title(), &self.converter.references);
 
-        // Track level-1 section titles for convention validation
-        if section.level() == 1 {
+        // Track level-1 section titles for convention validation. A section in
+        // an AsciiDoc table cell belongs to the cell's nested document.
+        if section.level() == 1 && !traversal.is_nested_document() {
             self.record_section_title(&title_text);
         }
 
