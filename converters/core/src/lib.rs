@@ -49,6 +49,7 @@ mod backend;
 pub mod code;
 mod color_scheme;
 pub mod display;
+pub mod docinfo;
 mod doctype;
 mod document_attributes;
 pub mod icon;
@@ -57,6 +58,8 @@ mod inline_text;
 pub mod link;
 pub mod list;
 pub mod media;
+pub mod pipeline;
+pub mod render;
 pub mod role;
 pub mod section;
 pub mod substitutions;
@@ -630,6 +633,38 @@ pub trait Converter<'a>: Sized {
         output_path: Option<&Path>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Self::Error>;
+
+    /// Whether this backend handles any selected hooks during its own traversal.
+    /// The pipeline preserves backend-specific destination routing for other selections.
+    fn uses_render_extensions(&self, _extensions: &pipeline::Extensions) -> bool {
+        false
+    }
+
+    /// Write with explicitly selected extensions. The document is prepared with
+    /// [`pipeline::Extensions::prepare`] first, so selected inline macros expand.
+    /// Backends without rendering hooks otherwise retain their ordinary output.
+    /// An override must prepare the document the same way.
+    ///
+    /// # Errors
+    /// Returns processor, conversion, or output errors.
+    fn write_to_with_extensions<W: std::io::Write>(
+        &self,
+        doc: DocumentRef<'_>,
+        writer: W,
+        source_file: Option<&Path>,
+        output_path: Option<&Path>,
+        extensions: &pipeline::Extensions,
+        diagnostics: &mut Diagnostics<'_>,
+    ) -> Result<(), Self::Error> {
+        let prepared = extensions.prepare(self, doc, diagnostics)?;
+        self.write_to(
+            prepared.document(),
+            writer,
+            source_file,
+            output_path,
+            diagnostics,
+        )
+    }
 
     /// Returns the converter's display name (e.g. `"html"`, `"html5s"`,
     /// `"manpage"`, `"markdown"`, `"terminal"`).

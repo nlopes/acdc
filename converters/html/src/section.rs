@@ -21,14 +21,20 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         section: SectionRef<'a>,
     ) -> Result<(), Error> {
-        let converter = self.converter.clone();
-        let data = section;
+        self.render_section_header(traversal, section)?;
+        self.render_section_body(traversal, section)?;
+        self.render_section_footer(section)?;
+        Ok(())
+    }
 
-        let is_index_section = data.kind() == SectionKind::Index;
-        let render_catalog = is_index_section && converter.generate_index();
-
-        self.render_section_header(traversal, data)?;
-
+    /// Render a section's blocks, then the generated catalog of an index section.
+    pub(crate) fn render_section_body(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        section: SectionRef<'a>,
+    ) -> Result<(), Error> {
+        let render_catalog =
+            section.kind() == SectionKind::Index && self.converter.generate_index();
         // Keep authored content before the generated catalog.
         for nested_block in section.blocks() {
             traversal.visit_block(self, nested_block)?;
@@ -36,8 +42,6 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         if render_catalog {
             crate::index::render(self)?;
         }
-
-        self.render_section_footer(data)?;
         Ok(())
     }
 

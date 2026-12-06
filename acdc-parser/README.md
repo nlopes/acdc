@@ -1875,11 +1875,16 @@ documentation for registration and processor examples. An empty registry runs no
 processors and uses the ordinary recognizers, but still records title sources for
 queries; call `parse` directly when you need neither.
 
-To convert, pass the `ParseResult` from `finish()` to a converter. The built-in
-converters resolve generated captions and titles. Registered inline macros expand
-when a conversion host calls `PreparedDocument::with_inline_macros` with its
-backend name and attributes. See the
-[converter guide](../converters/README.adoc).
+For backend-aware parsing through conversion, use converter core's
+`pipeline::Pipeline` with an already configured backend. `ExtensionCatalog`
+separates named availability from explicit activation and rejects unavailable
+selections before parsing. Selected `Extensions` can contain parser and native
+renderer registrations; `parser_registry()` exposes parser registrations when a
+working session is needed. Renderer-only selections retain ordinary parsing.
+Pipeline parse methods return finalized `ParseResult`
+values with structured warnings; conversion prepares fresh display content and
+leaves parsed storage unchanged. See the
+[converter guide](../converters/README.adoc) and its runnable library example.
 
 ## Parser fixtures
 

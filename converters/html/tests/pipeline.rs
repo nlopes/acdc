@@ -1,30 +1,30 @@
-//! A reusable backend starts each conversion with fresh render state.
+//! A reusable backend starts each pipeline conversion with fresh render state.
 
-use acdc_converters_core::{Converter as _, Diagnostics, Options};
+use acdc_converters_core::{Converter as _, Diagnostics, Options, pipeline::Pipeline};
 use acdc_converters_html::{Converter, HtmlVariant};
-use acdc_parser::{Options as ParserOptions, parse};
+use acdc_parser::Options as ParserOptions;
 
 #[test]
-fn repeated_html_conversions_start_fresh_index_counters() -> Result<(), Box<dyn std::error::Error>>
-{
+fn pipeline_repeated_html_conversions_start_fresh_index_counters()
+-> Result<(), Box<dyn std::error::Error>> {
     for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
-        let converter = Converter::new_with_variant(
+        let pipeline = Pipeline::new(Converter::new_with_variant(
             Options::builder().embedded(true).build(),
             ParserOptions::builder(),
             variant,
-        )?;
+        )?);
         let source = "= Document\n:acdc-index:\n\n((Term)). indexterm:[Alias,see=Term]\n\n[index]\n== Index\n\n[index]\n== Another Index";
-        let parsed = parse(source, converter.parser_options())?;
+        let parsed = pipeline.parse(source)?;
         let mut outputs = Vec::new();
         for document in [
             parsed.document(),
             parsed.document(),
-            parse(source, converter.parser_options())?.document(),
+            pipeline.parse(source)?.document(),
         ] {
             let mut output = Vec::new();
             let mut warnings = Vec::new();
-            let warning_source = converter.warning_source();
-            converter.write_to(
+            let warning_source = pipeline.converter().warning_source();
+            pipeline.write_to(
                 document,
                 &mut output,
                 None,
