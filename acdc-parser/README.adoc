@@ -2049,8 +2049,9 @@ to preserve their isolation. The fixture runner's case names are unchanged.
 [#registered-extensions]
 == Registered extensions
 
-Applications can register block macros, block styles, inline macros, and tree processors with
-`extensions::Registry`. Each parse creates fresh processor instances. Block-macro
+Applications can register block macros, block styles, inline macros, reference
+normalizers, and tree processors with `extensions::Registry`. Each parse creates
+fresh processor instances. Block-macro
 callbacks run once when their block commits. `MacroExecutionContext::set_attribute`
 and `unset_attribute` request changes before subsequent conditionals and includes,
 under normal document assignment policy. The invocation retains the original
@@ -2061,6 +2062,21 @@ In unsafe mode a block macro can read its relative local target with
 `MacroExecutionContext::read_local_target`. The caller's include loader supplies
 the bytes, decoded as UTF-8 or using a Unicode byte order mark. These reads share the include byte budget. Use `warn` to
 report a recoverable problem at the invocation.
+
+Use `RegistryBuilder::register_reference_normalizer` to rewrite the destination of
+a cross-reference before local or external resolution. Both xref forms pass a
+`ReferenceContext` to each normalizer in registration order. Its `target()` is the
+restored target, and its `location()` is the reference's original source location,
+in the included file for a reference inside an include. That's what a normalizer
+needs to rewrite a target relative to the file that holds the reference.
+Return `Ok(None)` to pass the target through, `Ok(Some(target))` to replace it,
+or an error message to stop parsing at the reference. URI schemes and network paths
+bypass normalization. The built-in `with_force_local_file_xrefs()` option applies
+to the resulting target. Explicit labels keep their authored text and formatting.
+Normalizers run once the whole document is parsed, so later anchors exist. They
+run before the reference catalog is built and before tree processors, and can't
+read the catalog: a normalizer can't decide whether a target such as `knuth84`
+resolves to a local anchor.
 
 A block macro can return an ordinary block directly. For example, a handler for
 `logo::acme[]` can return `Ok(BlockBuilder::image("acme.svg").into())`.
@@ -2099,7 +2115,7 @@ A further request reports an extension error at that invocation.
 `Registry::parse`, `parse_file`, and `parse_from_reader` share these stages.
 Reader input preserves ordinary reader attributes and include-origin policy.
 `RegistryBuilder::extend` composes immutable registries in order and rejects
-duplicate macro or tree-processor names before changing the builder.
+duplicate registrations within each family before changing the builder.
 
 Nested source ordering supports compound bodies and pipe/exclamation-delimited
 AsciiDoc cells. CSV, TSV, DSV, and custom table separators retain buffered

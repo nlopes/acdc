@@ -31,6 +31,7 @@ mod named_index_delimiters;
 mod named_title_content;
 mod reference_content;
 mod reference_identity;
+mod reference_normalizers;
 mod reference_typography;
 mod section_cross_references;
 mod section_id_controls;
