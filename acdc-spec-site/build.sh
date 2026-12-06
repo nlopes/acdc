@@ -59,6 +59,13 @@ for tool in "${tools[@]}"; do
   command -v "$tool" >/dev/null || { echo "build.sh: $tool not found" >&2; exit 1; }
 done
 
+if [[ $OSTYPE == msys* ]]; then
+  # The manifest is read one line at a time. Native Windows jq otherwise writes CRLF.
+  jq() { command jq --binary "$@"; }
+  # This attribute is a site URL. Git Bash converts the other filesystem arguments for acdc.exe.
+  export MSYS2_ARG_CONV_EXCL="stylesdir=${MSYS2_ARG_CONV_EXCL:+;$MSYS2_ARG_CONV_EXCL}"
+fi
+
 # 2. The output directory is ours to replace: absent, empty, or an earlier build (it holds the
 # sentinel). Never this script's own directory or one above it. Nothing has touched the disk yet.
 while [[ $out == */ && $out != / ]]; do out=${out%/}; done

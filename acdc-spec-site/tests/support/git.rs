@@ -53,6 +53,7 @@ impl FixtureRepo {
             dir: TempDir::new().expect("temp dir"),
         };
         repo.git(&["init", "-q", "-b", "main"], DEFAULT_DATE);
+        repo.git(&["config", "core.symlinks", "false"], DEFAULT_DATE);
         repo
     }
 
@@ -122,7 +123,22 @@ impl FixtureRepo {
                 Content::Text(text) => fs::write(full, text).expect("write file"),
                 Content::Bytes(bytes) => fs::write(full, bytes).expect("write file"),
                 Content::Symlink(target) => {
-                    std::os::unix::fs::symlink(target, full).expect("symlink");
+                    let blob = self.git_with_input(
+                        &["hash-object", "-w", "--stdin"],
+                        DEFAULT_DATE,
+                        target.as_bytes(),
+                    );
+                    self.git(
+                        &[
+                            "update-index",
+                            "--add",
+                            "--cacheinfo",
+                            &format!("120000,{blob},{path}"),
+                        ],
+                        DEFAULT_DATE,
+                    );
+                    // With core.symlinks=false, Git checks out the target as an ordinary file.
+                    self.git(&["checkout-index", "--force", "--", path], DEFAULT_DATE);
                 }
                 Content::Gitlink(sha) => {
                     // An empty directory reads as an unpopulated submodule, so later commits keep it.
@@ -222,14 +238,14 @@ impl FixtureRepo {
             DEFAULT_DATE,
         );
         let dir = TempDir::new().expect("temp dir");
-        let url = format!("file://{}", self.path().display());
         self.git(
             &[
                 "clone",
                 "-q",
                 &format!("--filter=blob:limit={blob_limit}"),
                 "--no-checkout",
-                &url,
+                "--no-local",
+                self.path().to_str().expect("utf-8 path"),
                 dir.path().to_str().expect("utf-8 path"),
             ],
             DEFAULT_DATE,

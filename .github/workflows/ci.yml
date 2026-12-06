@@ -261,6 +261,55 @@ jobs:
             cargo nextest run -p acdc-cli --no-default-features --features "$feature" --test json_output
           done
 
+  test-workspace-windows:
+    runs-on: windows-2022
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - name: Preserve fixture bytes and symlinks during checkout
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.symlinks true
+          git config --global core.longpaths true
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          env-vars: ImageOS
+      - uses: taiki-e/install-action@nextest
+      - name: Install manpage test renderers
+        id: cygwin
+        uses: cygwin/cygwin-install-action@5a1b0cd107181fa6bb6bf3f90d500f4fb3132f18 # v7
+        with:
+          packages: groff mandoc
+          add-to-path: false
+      - name: Build every workspace crate
+        run: cargo build --workspace --all-features --locked
+      - name: Convert a document with acdc.exe
+        run: |
+          $document = Join-Path $env:RUNNER_TEMP 'smoke.adoc'
+          $html = Join-Path $env:RUNNER_TEMP 'smoke.html'
+          Set-Content -LiteralPath $document -Value "= Windows smoke test`n`nWindows conversion succeeded."
+          & .\target\debug\acdc.exe convert -o $html $document
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Select-String -Quiet -SimpleMatch -Pattern 'Windows conversion succeeded.' -LiteralPath $html)) {
+            throw 'The HTML output is missing the document text.'
+          }
+      - name: Run workspace tests, including the offline spec site build
+        env:
+          ACDC_BIN: ${{ github.workspace }}/target/debug/acdc.exe
+          MANPAGE_TOOLS: ${{ steps.cygwin.outputs.root }}\bin
+        run: |
+          $env:PATH = "$env:ProgramFiles\Git\bin;$env:PATH;$env:MANPAGE_TOOLS"
+          cargo nextest run --workspace --all-features --locked --run-ignored all --no-fail-fast --test-threads 4
+      - name: Run workspace doctests
+        run: cargo test --doc --workspace --all-features --locked
+
   test-lsp:
     needs: changes
     if: needs.changes.outputs.lsp == 'true'

@@ -4,6 +4,6 @@
 
 ### Fixed
 
-- The Git integration tests now cover non-UTF-8 repository paths on macOS as
-  well as Linux. Both platforms check the displayed filename and the warning
-  for a skipped SDR.
+- The Git integration tests now cover non-UTF-8 repository paths on Linux, macOS,
+  and Windows. They check the displayed filename and the warning for a skipped
+  SDR.
