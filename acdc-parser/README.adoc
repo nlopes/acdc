@@ -2225,8 +2225,9 @@ renumbering. `finish()` consumes the working session and returns the ordinary
 located error. Checked ASG export also rejects pending blocks in either profile.
 Earlier successful edits and external callback effects remain if a later processor
 fails; a processor sequence is not a transaction. See the `extensions` module
-documentation for registration and processor examples. An empty registry uses the
-ordinary parser path.
+documentation for registration and processor examples. An empty registry runs no
+processors and uses the ordinary recognizers, but still records title sources for
+queries; call `parse` directly when you need neither.
 
 To convert, pass the `ParseResult` from `finish()` to a converter. The built-in
 converters resolve generated captions and titles. Registered inline macros expand

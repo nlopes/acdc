@@ -80,6 +80,35 @@ fn extensions_queries_visit_every_container_in_depth_first_order() -> TestResult
 }
 
 #[test]
+fn extensions_block_context_classifies_ordinary_reads_like_queries() -> TestResult {
+    use BlockContext::{Listing, Literal, Open, Paragraph, Quote, Sidebar, Verse};
+    let cases: &[(&str, BlockContext)] = &[
+        ("Plain.", Paragraph),
+        ("[quote]\nSaid.", Quote),
+        ("[verse]\nSung.", Verse),
+        ("[source]\ncode", Listing),
+        ("[literal]\ntext", Literal),
+        ("[sidebar]\nAside.", Sidebar),
+        ("--\nOpen.\n--", Open),
+        ("[sidebar]\n--\nAside.\n--", Sidebar),
+        ("[literal]\n----\ntext\n----", Literal),
+        ("[source]\n....\ntext\n....", Listing),
+    ];
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        for (source, expected) in cases {
+            let parsed = acdc_parser::parse(source, &options)?;
+            let ordinary: Vec<_> = parsed.document().blocks().map(BlockContext::of).collect();
+            let result = Registry::default().parse(source, &options)?;
+            let queried = result.query().blocks().next().map(|view| view.context());
+            assert_eq!(ordinary, [*expected], "{mode:?}: {source}");
+            assert_eq!(queried, Some(*expected), "{mode:?}: {source}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn extensions_queries_observe_edits_and_reject_foreign_or_removed_handles() -> TestResult {
     let source =
         "[#gone]\n== Gone\n\n.Pending title\ndefer::[]\n\n[#stay]\n== Stay\n\nSurviving paragraph.";

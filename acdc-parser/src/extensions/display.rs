@@ -25,6 +25,7 @@ pub use prepared::{DisplayLabel, PreparedDocument};
 /// Explicit link content, independently of a target's generic reference label.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum DisplayIntent {
     /// Link the finalized caption prefix.
     Caption,
