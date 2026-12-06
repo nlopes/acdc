@@ -52,6 +52,7 @@ mod paragraph;
 mod section;
 mod source;
 mod source_indent;
+mod subtree;
 mod syntax;
 mod table;
 #[cfg(feature = "terminal")]
@@ -68,6 +69,7 @@ pub use html_visitor::uses_stem;
 /// consumers can reproduce them: the inline configuration `<script>`, its CSP
 /// hash, and the loader URL.
 pub use html_visitor::{MATHJAX_CONFIG_CSP_HASH, MATHJAX_CONFIG_SCRIPT, MATHJAX_LOADER_URL};
+pub use subtree::Subtree;
 /// The inline terminal-replay player script and its CSP `script-src` hash, for
 /// embedded-mode consumers and hosts that allowlist it without `'unsafe-inline'`.
 #[cfg(feature = "terminal")]
@@ -285,20 +287,10 @@ impl<'a> Converter<'a> {
         anchor_id
     }
 
-    /// Convert a document to HTML, writing to the provided writer.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if document conversion or writing fails.
-    pub fn convert_to_writer<W: Write>(
-        &self,
-        doc: DocumentRef<'_>,
-        writer: W,
-        options: &RenderOptions,
-        diagnostics: &mut Diagnostics<'_>,
-    ) -> Result<(), Error> {
-        let document = doc;
-        let converter = Converter {
+    /// The converter for one conversion of `document`, with its attributes,
+    /// table of contents, reference targets and caption counters.
+    fn for_document<'doc>(&self, document: DocumentRef<'doc>) -> Converter<'doc> {
+        Converter {
             toc_entries: document.toc_entries().map(TocEntry::from).collect(),
             references: document.references().into(),
             xref_guard: XrefGuard::default(),
@@ -325,19 +317,78 @@ impl<'a> Converter<'a> {
             variant: self.variant,
             #[cfg(feature = "highlighting")]
             highlight_settings: std::cell::OnceCell::new(),
-        };
-        let mut traversal = TraversalContext::new(document.attributes());
+        }
+    }
+
+    /// Convert a document to HTML, writing to the provided writer.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if document conversion or writing fails.
+    pub fn convert_to_writer<W: Write>(
+        &self,
+        doc: DocumentRef<'_>,
+        writer: W,
+        options: &RenderOptions,
+        diagnostics: &mut Diagnostics<'_>,
+    ) -> Result<(), Error> {
+        let mut traversal = TraversalContext::new(doc.attributes());
         let mut visitor = HtmlVisitor::new(
             writer,
-            Rc::new(converter),
+            Rc::new(self.for_document(doc)),
             options.clone(),
             diagnostics.reborrow(),
         );
         acdc_converters_core::visitor::DocumentVisitor::visit_document(
             &mut visitor,
             &mut traversal,
-            document,
+            doc,
         )
+    }
+
+    /// Convert one part of a document to embedded HTML, writing to the
+    /// provided writer.
+    ///
+    /// The part renders as it does in the whole document's embedded output,
+    /// so pages split from one document share its numbering and links:
+    ///
+    /// - Section, figure, table, example and listing numbers stay
+    ///   document-wide.
+    /// - Body attribute entries before the part apply first.
+    /// - Footnotes keep their document-wide numbers. The output ends with the
+    ///   definitions of the footnotes the part links to, and no others.
+    /// - Cross-references to targets outside the part link to `#id`, as in
+    ///   the whole document.
+    ///
+    /// The output has no header, table of contents or preamble wrapper, and
+    /// `options.embedded` is ignored. With `:acdc-index:`, index term anchors
+    /// and an index section's catalog only cover the part.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::SectionNotFound`] if a section isn't in the document's
+    /// section tree, [`Error::IndexOutOfBounds`] if a block range is past the
+    /// end of its blocks, or an error if conversion or writing fails.
+    pub fn convert_subtree_to_writer<'doc, W: Write>(
+        &self,
+        doc: DocumentRef<'doc>,
+        subtree: Subtree<'doc>,
+        writer: W,
+        options: &RenderOptions,
+        diagnostics: &mut Diagnostics<'_>,
+    ) -> Result<(), Error> {
+        let located = subtree::Located::find(doc, subtree)?;
+        let mut traversal = TraversalContext::new(doc.attributes());
+        let mut visitor = HtmlVisitor::new(
+            writer,
+            Rc::new(self.for_document(doc)),
+            RenderOptions {
+                embedded: true,
+                ..options.clone()
+            },
+            diagnostics.reborrow(),
+        );
+        visitor.render_subtree(&mut traversal, doc, &located)
     }
 
     /// Convert a document to an HTML string.
@@ -362,6 +413,63 @@ impl<'a> Converter<'a> {
         let mut warnings = Vec::new();
         let mut diagnostics = Diagnostics::new(&source, &mut warnings);
         self.convert_to_writer(doc, &mut output, options, &mut diagnostics)?;
+        Ok(String::from_utf8(output)?)
+    }
+
+    /// Convert one part of a document to an embedded HTML string.
+    ///
+    /// See [`Self::convert_subtree_to_writer`] for what the part keeps from the
+    /// whole document. Any warnings emitted during conversion are discarded.
+    ///
+    /// Split a book into one page per chapter:
+    ///
+    /// ```
+    /// use acdc_converters_core::{Converter as _, Options};
+    /// use acdc_converters_html::{Converter, RenderOptions, Subtree};
+    /// use acdc_parser::{Options as ParserOptions, ast::BlockKind, parse};
+    ///
+    /// let parsed = parse(
+    ///     "= Book\n:sectnums:\n\n\
+    ///      == One\n\nFirst.footnote:[A note.]\n\n\
+    ///      == Two\n\nSecond.footnote:[Another note.]\n",
+    ///     &ParserOptions::default(),
+    /// )?;
+    /// let document = parsed.document();
+    /// let converter = Converter::new(Options::default(), ParserOptions::builder())?;
+    /// let mut pages = Vec::new();
+    /// for block in document.blocks() {
+    ///     if let BlockKind::Section(chapter) = block.kind() {
+    ///         let html = converter.convert_subtree_to_string(
+    ///             document,
+    ///             Subtree::Section(chapter),
+    ///             &RenderOptions::default(),
+    ///         )?;
+    ///         pages.push(html);
+    ///     }
+    /// }
+    /// assert_eq!(pages.len(), 2);
+    /// // The second chapter keeps its number and its footnote's number, and
+    /// // only defines its own footnote.
+    /// assert!(pages[1].contains(r#"<h2 id="_two">2. Two</h2>"#));
+    /// assert!(pages[1].contains(r#"<div class="footnote" id="_footnotedef_2">"#));
+    /// assert!(!pages[1].contains("_footnotedef_1"));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the part isn't in the document or conversion fails.
+    pub fn convert_subtree_to_string<'doc>(
+        &self,
+        doc: DocumentRef<'doc>,
+        subtree: Subtree<'doc>,
+        options: &RenderOptions,
+    ) -> Result<String, Error> {
+        let mut output = Vec::new();
+        let source = WarningSource::new("html").with_variant(self.variant.as_str());
+        let mut warnings = Vec::new();
+        let mut diagnostics = Diagnostics::new(&source, &mut warnings);
+        self.convert_subtree_to_writer(doc, subtree, &mut output, options, &mut diagnostics)?;
         Ok(String::from_utf8(output)?)
     }
 }
