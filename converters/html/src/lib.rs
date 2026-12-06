@@ -9,7 +9,8 @@ use std::{
 
 use acdc_converters_core::{
     BackendProfile, Converter as _, Diagnostics, Options, TraversalContext, WarningSource,
-    section::contains_index_section, xref::XrefGuard,
+    section::contains_index_section, subtree::LocatedSubtree, visitor::DocumentVisitor,
+    xref::XrefGuard,
 };
 #[cfg(feature = "highlighting")]
 use acdc_converters_core::{code::highlighting, substitutions::TextBoundaries};
@@ -51,7 +52,6 @@ mod paragraph;
 mod section;
 mod source;
 mod source_indent;
-mod subtree;
 mod syntax;
 mod table;
 #[cfg(feature = "terminal")]
@@ -60,6 +60,9 @@ mod toc;
 mod video;
 
 pub(crate) use acdc_converters_core::ColorScheme;
+/// The part of a document [`Converter::convert_subtree_to_writer`] renders, and
+/// why it isn't in its document.
+pub use acdc_converters_core::subtree::{Subtree, SubtreeError};
 pub(crate) use csp::CspFeatures;
 pub use error::Error;
 use html_visitor::HtmlVisitor;
@@ -68,7 +71,6 @@ pub use html_visitor::uses_stem;
 /// consumers can reproduce them: the inline configuration `<script>`, its CSP
 /// hash, and the loader URL.
 pub use html_visitor::{MATHJAX_CONFIG_CSP_HASH, MATHJAX_CONFIG_SCRIPT, MATHJAX_LOADER_URL};
-pub use subtree::Subtree;
 /// The inline terminal-replay player script and its CSP `script-src` hash, for
 /// embedded-mode consumers and hosts that allowlist it without `'unsafe-inline'`.
 #[cfg(feature = "terminal")]
@@ -338,11 +340,7 @@ impl<'a> Converter<'a> {
             options.clone(),
             diagnostics.reborrow(),
         );
-        acdc_converters_core::visitor::DocumentVisitor::visit_document(
-            &mut visitor,
-            &mut traversal,
-            doc,
-        )
+        DocumentVisitor::visit_document(&mut visitor, &mut traversal, doc)
     }
 
     /// Convert one part of a document to embedded HTML, writing to the
@@ -365,9 +363,8 @@ impl<'a> Converter<'a> {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::SectionNotFound`] if a section isn't in the document's
-    /// section tree, [`Error::IndexOutOfBounds`] if a block range is past the
-    /// end of its blocks, or an error if conversion or writing fails.
+    /// Returns [`Error::Subtree`] if the part isn't in the document, or an
+    /// error if conversion or writing fails.
     pub fn convert_subtree_to_writer<'doc, W: Write>(
         &self,
         doc: DocumentRef<'doc>,
@@ -376,7 +373,7 @@ impl<'a> Converter<'a> {
         options: &RenderOptions,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Error> {
-        let located = subtree::Located::find(doc, subtree)?;
+        let subtree = LocatedSubtree::find(doc, subtree)?;
         let mut traversal = TraversalContext::new(doc.attributes());
         let mut visitor = HtmlVisitor::new(
             writer,
@@ -387,7 +384,7 @@ impl<'a> Converter<'a> {
             },
             diagnostics.reborrow(),
         );
-        visitor.render_subtree(&mut traversal, doc, &located)
+        DocumentVisitor::visit_subtree(&mut visitor, &mut traversal, &subtree)
     }
 
     /// Convert a document to an HTML string.

@@ -6,6 +6,7 @@ use acdc_converters_core::{
     Diagnostics, TraversalContext, document_attribute_text,
     output::CaptureOutput,
     substitutions::{TextBoundaries, effective_subs},
+    subtree::LocatedSubtree,
     visitor::BlockVisitor,
 };
 
@@ -985,6 +986,24 @@ impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVi
             }
         }
         Ok(())
+    }
+
+    /// The definitions of the footnotes the part links to, keeping their
+    /// document-wide numbers.
+    fn visit_subtree_supplements(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        subtree: &LocatedSubtree<'a>,
+    ) -> Result<(), Self::Error> {
+        let referenced = std::mem::take(&mut self.referenced_footnotes);
+        self.render_footnotes(
+            traversal,
+            subtree
+                .document()
+                .footnotes()
+                .filter(|note| referenced.contains(&note.number())),
+            false,
+        )
     }
 
     fn visit_document_end(
