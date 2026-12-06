@@ -29,7 +29,7 @@ fn file_controls_preserve_ast_targets_and_local_anchors(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let source = format!(
-        "= File controls\n:stylesheet!:\n:webfonts!:\n{settings}{}\n[[local]]\n== Local\n\nxref:#local[Local label] xref:#local[]\n\nxref:guide.adoc[File] xref:guide.adoc[]\n\nxref:guide.adoc#part[Part] xref:guide.adoc#part[]\n\nxref:guide#part[Bare]\n\nxref:guide.pdf#part[PDF]\n\nxref:https://example.org/guide.adoc#part[Remote]\n\nxref://example.org/guide.adoc#part[Network]\n\nxref:mailto:a@example.org[Mail]\n",
+        "= File controls\n:stylesheet!:\n:webfonts!:\n{settings}{}\n[[local]]\n== Local\n\nxref:#local[Local label] xref:#local[]\n\nxref:guide.adoc[File] xref:guide.adoc[]\n\nxref:guide.adoc#part[Part] xref:guide.adoc#part[]\n\nxref:guide#part[Bare]\n\nxref:guide.pdf#part[PDF]\n\nxref:guide.asciidoc#part[] and <<guide.asciidoc#part,Shorthand>>\n\nxref:https://example.org/guide.adoc#part[Remote]\n\nxref://example.org/guide.adoc#part[Network]\n\nxref:mailto:a@example.org[Mail]\n",
         if force_local {
             ":force-local-file-xrefs:\n"
         } else {
@@ -65,6 +65,8 @@ fn file_controls_preserve_ast_targets_and_local_anchors(
         format!("href=\"{prefix}guide{suffix}#part\">{prefix}guide{suffix}</a>"),
         format!("href=\"{prefix}guide{suffix}#part\">Bare</a>"),
         format!("href=\"{prefix}guide.pdf#part\">PDF</a>"),
+        format!("href=\"{prefix}guide.asciidoc#part\">{prefix}guide.asciidoc</a>"),
+        format!("href=\"{prefix}guide{suffix}#part\">Shorthand</a>"),
         format!("href=\"https://example.org/guide{suffix}#part\">Remote</a>"),
         format!("href=\"//example.org/guide{suffix}#part\">Network</a>"),
         "href=\"mailto:a@example.org\">Mail</a>".to_string(),

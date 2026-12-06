@@ -1,6 +1,10 @@
 //! Code text, link destinations, and registered IDs inside source code.
 
-use acdc_converters_core::code::{CodeLinkTarget, code_inline_text, resolve_code_link};
+use acdc_converters_core::{
+    TraversalContext,
+    code::{CodeLinkTarget, code_inline_text, resolve_code_link},
+    xref::InterdocumentLinks,
+};
 use acdc_parser::{
     Block, CompatibilityMode, Options,
     ast::{BlockKind, InlineRef},
@@ -32,7 +36,13 @@ fn custom_caption_code_links_keep_text_punctuation_and_nested_reference_guards()
             let links = paragraph
                 .content()
                 .inlines()
-                .filter_map(|node| resolve_code_link(node, parsed.document().references(), "html"))
+                .filter_map(|node| {
+                    resolve_code_link(
+                        node,
+                        parsed.document().references(),
+                        InterdocumentLinks::new(".html"),
+                    )
+                })
                 .collect::<Vec<_>>();
             assert_eq!(
                 links
@@ -115,6 +125,18 @@ const LINK_CASES: &[(&str, &str, &str, Target<'_>)] = &[
     ("", "xref:missing[]", "[missing]", None),
     (
         "",
+        "xref:guide.asciidoc#setup[]",
+        "guide.asciidoc",
+        Some(("external", "guide.asciidoc#setup")),
+    ),
+    (
+        "",
+        "<<guide.asciidoc#setup>>",
+        "guide.html",
+        Some(("external", "guide.html#setup")),
+    ),
+    (
+        "",
         "link:https://example.org[Label &#169; and \\&#169;]",
         "Label © and &#169;",
         Some(("external", "https://example.org")),
@@ -183,11 +205,15 @@ fn check_code_link(
         .iter()
         .flat_map(|node| {
             [
-                resolve_code_link(node, parsed.document().references(), "html"),
+                resolve_code_link(
+                    node,
+                    parsed.document().references(),
+                    InterdocumentLinks::new(".html"),
+                ),
                 resolve_code_link(
                     InlineRef::from(node),
                     parsed.document().references(),
-                    "html",
+                    InterdocumentLinks::new(".html"),
                 ),
             ]
         })
@@ -233,11 +259,15 @@ fn check_registered_occurrence(mode: CompatibilityMode) -> Result<(), Error> {
         .iter()
         .flat_map(|node| {
             [
-                resolve_code_link(node, parsed.document().references(), "html"),
+                resolve_code_link(
+                    node,
+                    parsed.document().references(),
+                    InterdocumentLinks::new(".html"),
+                ),
                 resolve_code_link(
                     InlineRef::from(node),
                     parsed.document().references(),
-                    "html",
+                    InterdocumentLinks::new(".html"),
                 ),
             ]
         })
@@ -261,7 +291,12 @@ fn code_link_results_outlive_temporary_inline_inputs() -> Result<(), Error> {
         let input = String::from("xref:target[*Temporary*]");
         let parsed = parse_inline(&input, &Options::default())?;
         let node = parsed.content().inlines().next().ok_or("temporary xref")?;
-        resolve_code_link(node, document.document().references(), "pdf").ok_or("code link")?
+        resolve_code_link(
+            node,
+            document.document().references(),
+            InterdocumentLinks::new(".pdf"),
+        )
+        .ok_or("code link")?
     };
     assert_eq!(resolved.text, "Temporary");
     assert!(
@@ -300,14 +335,18 @@ fn code_text_keeps_displayed_content_and_required_markers() -> Result<(), Error>
         let document = parse("[[target]]\n== Destination\n", &options)?;
         let empty: &[acdc_parser::InlineNode<'_>] = &[];
         assert_eq!(
-            code_inline_text(empty, document.document().references(), "html"),
+            code_inline_text(
+                empty,
+                document.document().references(),
+                InterdocumentLinks::new(".html")
+            ),
             (String::new(), false)
         );
         assert_eq!(
             code_inline_text(
                 std::iter::empty::<InlineRef<'_>>(),
                 document.document().references(),
-                "html"
+                InterdocumentLinks::new(".html")
             ),
             (String::new(), false)
         );
@@ -317,13 +356,13 @@ fn code_text_keeps_displayed_content_and_required_markers() -> Result<(), Error>
             let result = code_inline_text(
                 input_inlines.as_slice(),
                 document.document().references(),
-                "html",
+                InterdocumentLinks::new(".html"),
             );
             assert_eq!(result, (expected.to_owned(), linked), "{source:?} {mode:?}");
             let typed = code_inline_text(
                 input.content().inlines(),
                 document.document().references(),
-                "html",
+                InterdocumentLinks::new(".html"),
             );
             assert_eq!(typed, result);
         }
@@ -340,7 +379,11 @@ fn code_text_consumes_temporary_typed_input_once() -> Result<(), Error> {
         let input_inlines = acdc_parser::ContentAttribute::from(input.content()).into_inlines();
         let mut visited = 0;
         let nodes = input.content().inlines().inspect(|_| visited += 1);
-        let result = code_inline_text(nodes, document.document().references(), "html");
+        let result = code_inline_text(
+            nodes,
+            document.document().references(),
+            InterdocumentLinks::new(".html"),
+        );
         assert_eq!(visited, input_inlines.as_slice().len());
         result
     };
@@ -366,11 +409,15 @@ fn code_link_anchors_keep_literal_quotes() -> Result<(), Error> {
         let content: Vec<_> = paragraph.clone().take_content().collect();
         let node = content.first().ok_or("link")?;
         for link in [
-            resolve_code_link(node, parsed.document().references(), "html"),
+            resolve_code_link(
+                node,
+                parsed.document().references(),
+                InterdocumentLinks::new(".html"),
+            ),
             resolve_code_link(
                 InlineRef::from(node),
                 parsed.document().references(),
-                "html",
+                InterdocumentLinks::new(".html"),
             ),
         ] {
             assert_eq!(link.ok_or("code link")?.anchor.as_deref(), Some("'code-π'"));
@@ -402,10 +449,55 @@ xref:target[]
         };
         let content: Vec<_> = paragraph.clone().take_content().collect();
         for node in content.iter().map(InlineRef::from) {
-            let link = resolve_code_link(node, parsed.document().references(), "pdf")
-                .ok_or("code link")?;
+            let link = resolve_code_link(
+                node,
+                parsed.document().references(),
+                InterdocumentLinks::new(".pdf"),
+            )
+            .ok_or("code link")?;
             assert_eq!(link.text, "Destination © and &#169;");
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn interdocument_code_links_apply_relfileprefix_and_relfilesuffix() -> Result<(), Error> {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let parsed = parse(
+            "= Files\n:relfileprefix: ../\n:relfilesuffix: /\n\nxref:other.adoc#sec[] xref:other.adoc[Label] <<other.adoc#sec,text>> xref:sub/other.adoc[]\n",
+            &Options::builder().with_compatibility_mode(mode).build()?,
+        )?;
+        let document = parsed.document();
+        let links = InterdocumentLinks::at(&TraversalContext::new(document.attributes()), ".html");
+        let block = document.blocks().next().ok_or("paragraph")?;
+        let BlockKind::Paragraph(paragraph) = block.kind() else {
+            return Err("expected paragraph".into());
+        };
+        let resolved = paragraph
+            .content()
+            .inlines()
+            .filter_map(|node| resolve_code_link(node, document.references(), links))
+            .map(|link| match link.target {
+                Some(CodeLinkTarget::External(target)) => Ok((link.text, target)),
+                other => Err(format!("expected an external target: {other:?}")),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(
+            resolved,
+            [
+                ("../other/".to_owned(), "../other/#sec".to_owned()),
+                ("Label".to_owned(), "../other/".to_owned()),
+                ("text".to_owned(), "../other/#sec".to_owned()),
+                ("../sub/other/".to_owned(), "../sub/other/".to_owned()),
+            ],
+            "{mode:?}"
+        );
+        assert_eq!(
+            code_inline_text(paragraph.content().inlines(), document.references(), links),
+            ("../other/ Label text ../sub/other/".to_owned(), true),
+            "{mode:?}"
+        );
     }
     Ok(())
 }

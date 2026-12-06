@@ -1220,6 +1220,47 @@ fn interdocument_xref_macros_link_to_other_markdown_documents() -> Result<(), Er
     Ok(())
 }
 
+/// Markdown follows the HTML backend's file paths, which match Asciidoctor.
+#[rstest::rstest]
+#[case::defaults("", "", ".md")]
+#[case::prefix(":relfileprefix: ../\n", "../", ".md")]
+#[case::suffix(":relfilesuffix: /\n", "", "/")]
+#[case::prefix_and_suffix(":relfileprefix: ../\n:relfilesuffix: /\n", "../", "/")]
+#[case::empty(":relfileprefix:\n:relfilesuffix:\n", "", "")]
+#[case::unset(
+    ":relfileprefix: ../\n:relfileprefix!:\n:relfilesuffix: /\n:relfilesuffix!:\n",
+    "",
+    ".md"
+)]
+fn interdocument_xrefs_apply_relfileprefix_and_relfilesuffix(
+    #[case] settings: &str,
+    #[case] prefix: &str,
+    #[case] suffix: &str,
+) -> Result<(), Error> {
+    let (output, warnings) = convert_str(&format!(
+        "= Files\n{settings}\nA: xref:other.adoc#sec[]\n\nB: xref:other.adoc[]\n\nC: <<other.adoc#sec,text>>\n\nD: xref:other.adoc#sec[Label]\n\nE: xref:sub/other.adoc[]\n\nF: xref:other.pdf#sec[PDF]\n\nG: xref:https://example.org/other.adoc#sec[Remote]\n\nI: xref:guide.asciidoc#setup[]\n\nJ: <<guide.asciidoc#setup,Shorthand>>\n"
+    ))?;
+
+    for expected in [
+        format!("A: [{prefix}other{suffix}]({prefix}other{suffix}#sec)"),
+        format!("B: [{prefix}other{suffix}]({prefix}other{suffix})"),
+        format!("C: [text]({prefix}other{suffix}#sec)"),
+        format!("D: [Label]({prefix}other{suffix}#sec)"),
+        format!("E: [{prefix}sub/other{suffix}]({prefix}sub/other{suffix})"),
+        format!("F: [PDF]({prefix}other.pdf#sec)"),
+        format!("I: [{prefix}guide.asciidoc]({prefix}guide.asciidoc#setup)"),
+        format!("J: [Shorthand]({prefix}guide{suffix}#setup)"),
+        format!("G: [Remote](https://example.org/other{suffix}#sec)"),
+    ] {
+        assert!(
+            output.contains(&expected),
+            "expected {expected:?} in {output}"
+        );
+    }
+    assert!(warnings.is_empty(), "{warnings:?}");
+    Ok(())
+}
+
 #[test]
 fn passthroughs_are_restored_before_natural_xref_resolution() -> Result<(), Error> {
     let (output, _warnings) = convert_str(

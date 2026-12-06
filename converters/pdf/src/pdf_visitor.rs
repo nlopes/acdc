@@ -18,7 +18,7 @@ use acdc_converters_core::{
     table::{CellKind, GridRow, column_count, grid_rows},
     toc::{Config as TocConfig, NumberingConfig, entry_level, has_parts, number_prefixes},
     visitor::InlineVisitor,
-    xref::{XrefDisplay, interdocument_xref, resolve_reference, with_caption_prefix},
+    xref::{InterdocumentLinks, XrefDisplay, resolve_reference, with_caption_prefix},
 };
 use acdc_parser::{
     CaptionKind, ColumnStyle, ColumnWidth, HorizontalAlignment, Location, SectionKind,
@@ -41,7 +41,7 @@ use acdc_pdf_typst::{PageOrientation, PageSize, Writer};
 use unicode_width::UnicodeWidthChar;
 
 use crate::{
-    Converter, Error, PageNumberingPlan, PageSetup, TypstSourceConfig,
+    Converter, Error, PDF_BACKEND, PageNumberingPlan, PageSetup, TypstSourceConfig,
     anchors::{self, Anchors, IndexIds, SectionKey},
     code_wrap_columns, encode_bibliography_reference_label, encode_footnote_label, encode_label,
     has_autofit_option,
@@ -1100,7 +1100,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             } else if let Some(link) = resolve_code_link(
                 node,
                 self.converter.references.as_ref().into(),
-                code_output_extension(traversal),
+                InterdocumentLinks::at(traversal, PDF_BACKEND.outfilesuffix()),
             ) {
                 let mut child = if let Some(children) =
                     code_link_content(node).filter(|nodes| !nodes.is_empty())
@@ -2125,7 +2125,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         attributes: Option<AttributesRef<'_>>,
         tab_size: usize,
     ) -> Result<CodeText, Error> {
-        let extension = code_output_extension(traversal).to_owned();
+        let links = InterdocumentLinks::at(traversal, PDF_BACKEND.outfilesuffix());
         let line_comment = attributes.and_then(|attributes| {
             attributes
                 .get("line-comment")
@@ -2138,7 +2138,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         } = self.collect_code_text(
             traversal,
             nodes,
-            &extension,
+            links,
             line_comment,
             false,
             TextBoundaries::BOTH,
@@ -2189,7 +2189,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         &mut self,
         traversal: &mut TraversalContext<'a>,
         nodes: impl DoubleEndedIterator<Item = InlineRef<'inline>> + ExactSizeIterator + Clone,
-        extension: &str,
+        links: InterdocumentLinks<'a>,
         line_comment: Option<&str>,
         suppress_indexes: bool,
         boundaries: TextBoundaries,
@@ -2223,14 +2223,14 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 let child = self.collect_code_text(
                     traversal,
                     children.inlines(),
-                    extension,
+                    links,
                     line_comment,
                     suppress_indexes || matches!(node.kind(), InlineKind::IndexTerm(_)),
                     boundaries,
                 )?;
                 code.append(self.format_code_text(node, child));
             } else if let Some(link) =
-                resolve_code_link(node, self.converter.references.as_ref().into(), extension)
+                resolve_code_link(node, self.converter.references.as_ref().into(), links)
             {
                 let mut child = if let Some(children) =
                     code_link_content(node).filter(|nodes| !nodes.is_empty())
@@ -2238,7 +2238,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                     self.collect_code_text(
                         traversal,
                         children.inlines(),
-                        extension,
+                        links,
                         line_comment,
                         suppress_indexes,
                         boundaries,
@@ -4539,7 +4539,8 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
 
         if !xref.text().is_empty() {
             if !xref.target_is_local()
-                && let Some((external_target, _)) = Self::interdocument_xref(traversal, target)
+                && let Some((external_target, _)) =
+                    InterdocumentLinks::at(traversal, PDF_BACKEND.outfilesuffix()).resolve(xref)
             {
                 self.write_external_link(&external_target, |visitor| {
                     visitor.write_content(traversal, xref.text())
@@ -4557,11 +4558,8 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         let previous = self.index_catalog.set_suspended(true);
         let previous_anchors = replace(&mut self.anchors.suspended, true);
         let reference = references.get(target).map(ReferenceTargetRef::from);
-        let result = self.write_xref_display(
-            traversal,
-            target,
-            resolve_reference(reference, xref, &guard),
-        );
+        let result =
+            self.write_xref_display(traversal, xref, resolve_reference(reference, xref, &guard));
         self.anchors.suspended = previous_anchors;
         self.index_catalog.set_suspended(previous);
         result
@@ -4570,9 +4568,10 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     fn write_xref_display(
         &mut self,
         traversal: &mut TraversalContext<'a>,
-        target: &str,
+        xref: CrossReferenceRef<'_>,
         display: XrefDisplay<'_, ContentRef<'_>>,
     ) -> Result<(), Error> {
+        let target = xref.target();
         match display {
             XrefDisplay::Title(inlines, _scope) | XrefDisplay::Label(inlines, _scope) => self
                 .write_labelled_link(target, |visitor| visitor.write_content(traversal, inlines)),
@@ -4628,7 +4627,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 Ok(())
             }
             XrefDisplay::External(target) => {
-                if let Some((target, text)) = Self::interdocument_xref(traversal, &target) {
+                if let Some((target, text)) =
+                    InterdocumentLinks::at(traversal, PDF_BACKEND.outfilesuffix()).resolve(xref)
+                {
                     self.write_external_link(&target, |visitor| {
                         visitor.write_text_expr(&text);
                         Ok(())
@@ -4677,23 +4678,6 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         }
         self.writer.write_raw_markup("]");
         Ok(())
-    }
-
-    fn interdocument_xref(
-        traversal: &TraversalContext<'a>,
-        target: &str,
-    ) -> Option<(String, String)> {
-        let attributes = &traversal;
-        let extension = attributes
-            .get("relfilesuffix")
-            .and_then(|value| value.text())
-            .or_else(|| {
-                attributes
-                    .get("outfilesuffix")
-                    .and_then(|value| value.text())
-            })
-            .unwrap_or("pdf");
-        interdocument_xref(target, extension.strip_prefix('.').unwrap_or(extension))
     }
 
     fn write_external_link(
@@ -5079,19 +5063,6 @@ fn code_link_content(node: InlineRef<'_>) -> Option<ContentRef<'_>> {
     } else {
         None
     }
-}
-
-fn code_output_extension<'ctx>(traversal: &'ctx TraversalContext<'_>) -> &'ctx str {
-    traversal
-        .get("relfilesuffix")
-        .and_then(|value| value.text())
-        .or_else(|| {
-            traversal
-                .get("outfilesuffix")
-                .and_then(|value| value.text())
-        })
-        .unwrap_or("pdf")
-        .trim_start_matches('.')
 }
 
 fn prose_whitespace(text: &str, pre_wrap: bool) -> Cow<'_, str> {

@@ -1687,6 +1687,60 @@ fn inline_verbatim_links_keep_pdf_uri_annotations_and_ids() -> Result<(), Error>
     Ok(())
 }
 
+/// Inter-document references link to the other document's PDF, as in
+/// Asciidoctor PDF. The file attributes apply to prose and code links alike.
+#[rstest::rstest]
+#[case::defaults("", "", ".pdf")]
+#[case::prefix(":relfileprefix: ../\n", "../", ".pdf")]
+#[case::suffix(":relfilesuffix: /\n", "", "/")]
+#[case::prefix_and_suffix(":relfileprefix: ../\n:relfilesuffix: /\n", "../", "/")]
+#[case::empty(":relfileprefix:\n:relfilesuffix:\n", "", "")]
+fn interdocument_xrefs_apply_relfileprefix_and_relfilesuffix(
+    #[case] settings: &str,
+    #[case] prefix: &str,
+    #[case] suffix: &str,
+) -> Result<(), Error> {
+    let pdf = render_input(&format!(
+        "= Files\n{settings}\nA: xref:other.adoc#sec[]\n\nB: xref:other.adoc[]\n\nC: <<other.adoc#sec,text>>\n\nD: xref:other.adoc#sec[Label]\n\nE: xref:sub/other.adoc[]\n\nF: xref:other.pdf#sec[PDF]\n\nG: `xref:other.adoc#code[]`\n\n[subs=+macros]\n----\nH: xref:other.adoc#listing[]\n----\n\nI: xref:guide.asciidoc#setup[]\n\nJ: <<guide.asciidoc#setup,Shorthand>>\n"
+    ))?;
+    let uris = external_link_rects(&pdf, 1)?
+        .into_iter()
+        .map(|(uri, _)| uri)
+        .collect::<std::collections::BTreeSet<_>>();
+    let expected = [
+        format!("{prefix}other{suffix}#sec"),
+        format!("{prefix}other{suffix}"),
+        format!("{prefix}sub/other{suffix}"),
+        format!("{prefix}other.pdf#sec"),
+        format!("{prefix}guide.asciidoc#setup"),
+        format!("{prefix}guide{suffix}#setup"),
+        format!("{prefix}other{suffix}#code"),
+        format!("{prefix}other{suffix}#listing"),
+    ]
+    .into_iter()
+    .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(uris, expected);
+
+    let text = pdf
+        .extract_text(&[1])?
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for expected in [
+        format!("A: {prefix}other{suffix} "),
+        format!("B: {prefix}other{suffix} "),
+        "C: text ".to_owned(),
+        "D: Label ".to_owned(),
+        format!("E: {prefix}sub/other{suffix} "),
+        "F: PDF ".to_owned(),
+        format!("G: {prefix}other{suffix} "),
+        format!("H: {prefix}other{suffix}"),
+    ] {
+        assert!(text.contains(&expected), "missing {expected:?}: {text}");
+    }
+    Ok(())
+}
+
 #[test]
 fn inline_verbatim_links_preserve_local_reference_navigation() -> Result<(), Error> {
     // Different fonts split the copied title into separate PDF annotations.

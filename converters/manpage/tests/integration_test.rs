@@ -534,10 +534,42 @@ Backward full: <<figure-target>> and <<table-target>>.
 }
 
 #[rstest::rstest]
-fn interdocument_xref_macros_use_file_keys_before_natural_titles(
+fn interdocument_xrefs_use_syntax_specific_file_keys(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
-    let input = "= xref-targets(1)\n:doctype: manpage\n\n== NAME\n\nxref-targets - verify xref targets\n\n== SYNOPSIS\n\nEmpty: xref:Other.adoc[].\n\nExplicit: xref:Other.adoc[Other].\n\nShorthand: <<Other.adoc>>.\n\nFragment: xref:Foo#Bar[].\n\n== Other.adoc\n\n== Foo#Bar\n";
+    let input = r#"= xref-targets(1)
+:doctype: manpage
+:relfileprefix: ../
+:relfilesuffix: /
+
+== NAME
+
+xref-targets - verify xref targets
+
+== SYNOPSIS
+
+Empty: xref:Other.adoc[].
+
+Explicit: xref:Other.adoc[Other].
+
+Shorthand: <<Other.adoc>>.
+
+Fragment: xref:Foo#Bar[].
+
+Missing: <<missing.asciidoc#setup>> and xref:missing.asciidoc#setup[].
+
+[id="guide#setup",reftext="Stem label"]
+First target.
+
+[id="guide.asciidoc#setup",reftext="Filename label"]
+Second target.
+
+Labels: <<guide.asciidoc#setup>> and xref:guide.asciidoc#setup[].
+
+== Other.adoc
+
+== Foo#Bar
+"#;
     let parsed = parse(
         input,
         &ParserOptions::builder()
@@ -562,6 +594,8 @@ fn interdocument_xref_macros_use_file_keys_before_natural_titles(
         "Explicit: Other\\&.",
         "Shorthand: OTHER.ADOC\\&.",
         "Fragment: [Foo#Bar]\\&.",
+        r"Missing: [missing#setup] and [missing.asciidoc#setup]\&.",
+        r"Labels: Stem label and Filename label\&.",
     ] {
         assert!(
             output.contains(expected),

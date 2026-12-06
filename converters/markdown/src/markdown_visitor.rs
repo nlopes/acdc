@@ -24,7 +24,7 @@ use acdc_converters_core::{
     table::{CellKind, GridRow, column_count, grid_rows, has_spans},
     toc::{Config as TocConfig, NumberingConfig, entry_level, has_parts, number_prefixes},
     visitor::{BlockVisitor, DocumentVisitor},
-    xref::{XrefDisplay, interdocument_xref, resolve_reference, with_caption_prefix},
+    xref::{InterdocumentLinks, XrefDisplay, resolve_reference, with_caption_prefix},
 };
 use acdc_parser::{
     AdmonitionVariant, CaptionKind, ColumnStyle, ColumnWidth, HorizontalAlignment,
@@ -2518,7 +2518,9 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         let target = xref.target();
         if !xref.text().is_empty() {
             if !xref.target_is_local()
-                && let Some((destination, _)) = Self::interdocument_xref(traversal, target)
+                && let Some((destination, _)) =
+                    InterdocumentLinks::at(traversal, MARKDOWN_BACKEND.outfilesuffix())
+                        .resolve(xref)
             {
                 return self.write_link(&destination, |visitor| {
                     visitor.write_content(traversal, xref.text())?;
@@ -2593,7 +2595,9 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                         Ok(())
                     }),
                 XrefDisplay::External(target) => {
-                    if let Some((destination, text)) = Self::interdocument_xref(traversal, &target)
+                    if let Some((destination, text)) =
+                        InterdocumentLinks::at(traversal, MARKDOWN_BACKEND.outfilesuffix())
+                            .resolve(xref)
                     {
                         visitor.write_link(&destination, |visitor| {
                             write!(visitor.writer, "{text}")?;
@@ -2724,23 +2728,6 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             "audio and video playback are not supported by the Markdown backend; rendering static links",
             "Use an HTML-capable backend when embedded playback controls are required.",
         );
-    }
-
-    fn interdocument_xref(
-        traversal: &TraversalContext<'a>,
-        target: &str,
-    ) -> Option<(String, String)> {
-        let attributes = &traversal;
-        let extension = attributes
-            .get("relfilesuffix")
-            .and_then(|value| value.text())
-            .or_else(|| {
-                attributes
-                    .get("outfilesuffix")
-                    .and_then(|value| value.text())
-            })
-            .unwrap_or_else(|| MARKDOWN_BACKEND.outfilesuffix());
-        interdocument_xref(target, extension.strip_prefix('.').unwrap_or(extension))
     }
 
     /// Markdown has no descending list numbers, so a reversed list counts up,

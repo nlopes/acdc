@@ -46,6 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Cross-references expose the external AsciiDoc source stem when their syntax
+  identifies a source document. The target still contains the original external
+  path and fragment for source navigation.
 - The `asg` feature adds checked ASG export through `asg::export_document()`
   and `asg::export_inlines()`. `Profile::Acdc` extends the pinned upstream
   profile under `urn:acdc:asg:1`. Select it with the `_with_profile` variants.

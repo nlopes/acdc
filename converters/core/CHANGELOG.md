@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Output that can't be fully written, for example on a full disk or to a
   closed pipe, now fails the conversion. It used to report success, leaving
   the output truncated.
+- Cross-references to other documents apply `relfileprefix`, `relfilesuffix`
+  and `outfilesuffix` the same way in every backend that links them, including
+  links in code. `xref:guide.asciidoc#part[]` keeps its filename.
+  `<<guide.asciidoc#part>>` uses the output suffix.
+- Text-only reference lookup uses `guide#part` for `<<guide.asciidoc#part>>`
+  and `guide.asciidoc#part` for `xref:guide.asciidoc#part[]`.
 
 ## [0.2.0] - 2026-11-28
 

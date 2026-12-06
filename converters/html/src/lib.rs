@@ -915,6 +915,15 @@ fn capture_code_inlines<'a, W: std::io::Write>(
             text_context.iter().copied().skip(index + 1),
         )
     };
+    // The highlighter only tokenizes these labels. Each linked label is then
+    // replaced by its captured link, which applies the file attributes, so the
+    // labels keep the plain output suffix and the existing token boundaries.
+    let suffix = visitor
+        .converter
+        .variant()
+        .backend_profile()
+        .outfilesuffix();
+    let links = acdc_converters_core::xref::InterdocumentLinks::new(suffix);
     let labels = highlight_inlines
         .iter()
         .copied()
@@ -923,7 +932,7 @@ fn capture_code_inlines<'a, W: std::io::Write>(
             let (mut text, linked) = acdc_converters_core::code::code_inline_text(
                 std::iter::once(node),
                 (&visitor.converter.references).into(),
-                "html",
+                links,
             );
             let formatted = is_formatted_code_inline(node);
             // Render a raw fragment's typography before highlighting discards its

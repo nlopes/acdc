@@ -314,10 +314,6 @@ pub(super) fn register_section_header<'a>(
 
 // Resolve against files that preprocessing already included. Cross-references never
 // load their targets, and xref paths are compared as written, as in Asciidoctor.
-#[allow(
-    clippy::case_sensitive_file_extension_comparisons,
-    reason = "Asciidoctor recognizes only the lowercase .adoc suffix in xref macros"
-)]
 pub(super) fn resolve_source_target<'a>(
     state: &ParserState<'_>,
     target: &'a str,
@@ -331,26 +327,10 @@ pub(super) fn resolve_source_target<'a>(
     ) {
         return None;
     }
-    let (path, fragment) = match target.split_once('#') {
-        Some(parts) => parts,
-        None if matches!(syntax, XrefSourceSyntax::Macro) && target.ends_with(".adoc") => {
-            (target, "")
-        }
-        None => return None,
-    };
-    if path.is_empty() {
+    if let Some(fragment) = target.strip_prefix('#') {
         return Some(fragment);
     }
-    let stem = match syntax {
-        XrefSourceSyntax::Shorthand => [".adoc", ".asciidoc", ".asc", ".ad", ".txt"]
-            .iter()
-            .find_map(|extension| path.strip_suffix(extension))
-            .unwrap_or(path),
-        XrefSourceSyntax::Macro => path
-            .strip_suffix(".adoc")
-            .or_else(|| (!path.rsplit('/').next().unwrap_or(path).contains('.')).then_some(path))?,
-        XrefSourceSyntax::Literal | XrefSourceSyntax::LocalFragment => return None,
-    };
+    let (stem, fragment) = syntax.source_target(target)?;
     (state.document_attributes.text("docname") == Some(stem) || state.included_files.contains(stem))
         .then_some(fragment)
 }
