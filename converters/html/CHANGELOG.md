@@ -33,6 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   highlighted-line fallback for themes without one.
 - Printed pages keep light code and terminal previews, whatever the reader
   prefers.
+- `Converter::convert_subtree_to_writer` and `convert_subtree_to_string`
+  render one section, or a range of the document's top-level blocks, as
+  embedded HTML, for splitting a document into pages. The part renders as it
+  does in the whole document: section and caption numbers, attribute entries
+  earlier in the body and cross-reference links stay the same. Footnotes keep their numbers, and the part ends with
+  only the definitions it links to. Asciidoctor has no equivalent, and
+  asciidoctor-multipage doesn't support footnotes. With `:acdc-index:`, index
+  anchors and an index section's catalog only cover the part.
 
 ### Changed
 

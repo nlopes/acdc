@@ -1120,8 +1120,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         // Reused notes and copies in reference text must not repeat the original IDs.
         let is_ref = self.converter.xref_guard.is_resolving() || f.content().is_none();
         let is_semantic = self.converter.variant() == HtmlVariant::Semantic;
-        let w = self.writer_mut();
         let number = f.number();
+        if !options.inlines_basic && !options.toc_mode {
+            self.referenced_footnotes.insert(number);
+        }
+        let w = self.writer_mut();
 
         if options.inlines_basic {
             write!(w, "[{number}]")?;
