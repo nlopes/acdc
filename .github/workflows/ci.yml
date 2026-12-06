@@ -289,9 +289,10 @@ jobs:
         with:
           packages: groff mandoc
           add-to-path: false
-      - name: Build every workspace crate
+      # The spec site is built and tested by its Linux job.
+      - name: Build the Windows workspace
         id: build
-        run: cargo build --workspace --all-features --locked
+        run: cargo build --workspace --exclude acdc-spec-site --all-features --locked
       - name: Convert a document with acdc.exe
         run: |
           $document = Join-Path $env:RUNNER_TEMP 'smoke.adoc'
@@ -308,16 +309,15 @@ jobs:
           if (!(Select-String -Quiet -SimpleMatch -Pattern "data:image/svg+xml;base64,$encoded" -LiteralPath $html)) {
             throw 'The HTML output is missing the image at the Windows drive path.'
           }
-      - name: Run workspace tests, including the offline spec site build
+      - name: Run Windows workspace tests
         env:
-          ACDC_BIN: ${{ github.workspace }}/target/debug/acdc.exe
           MANPAGE_TOOLS: ${{ steps.cygwin.outputs.root }}\bin
         run: |
-          $env:PATH = "$env:ProgramFiles\Git\bin;$env:PATH;$env:MANPAGE_TOOLS"
-          cargo nextest run --workspace --all-features --locked --run-ignored all --no-fail-fast --test-threads 4
+          $env:PATH = "$env:PATH;$env:MANPAGE_TOOLS"
+          cargo nextest run --workspace --exclude acdc-spec-site --all-features --locked --run-ignored all --no-fail-fast --test-threads 4
       - name: Run workspace doctests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: cargo test --doc --workspace --all-features --locked
+        run: cargo test --doc --workspace --exclude acdc-spec-site --all-features --locked
 
   test-lsp:
     needs: changes
