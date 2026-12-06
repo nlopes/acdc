@@ -305,3 +305,38 @@ fn inline_macros_read_document_values_before_backend_defaults()
     );
     Ok(())
 }
+
+#[test]
+fn direct_conversion_with_extensions_expands_registered_inline_macros()
+-> Result<(), Box<dyn std::error::Error>> {
+    let registry = registry()?;
+    let parsed = registry
+        .parse("Before tag:[short] after.", &ParserOptions::default())?
+        .finish()?;
+    assert!(parsed.document().has_inline_macros());
+    let converter = Converter::new_with_variant(
+        Options::builder().embedded(true).build(),
+        ParserOptions::builder(),
+        HtmlVariant::Standard,
+    )?;
+    let mut output = Vec::new();
+    let mut warnings = Vec::new();
+    converter.convert_to_writer_with_extensions(
+        parsed.document(),
+        &mut output,
+        &acdc_converters_html::RenderOptions {
+            embedded: true,
+            ..acdc_converters_html::RenderOptions::default()
+        },
+        &registry.into(),
+        &mut Diagnostics::new(&converter.warning_source(), &mut warnings),
+    )?;
+    let html = String::from_utf8(output)?;
+    assert!(
+        html.contains("<strong>html - - 1/1 short short &lt;1&gt;</strong>"),
+        "{html}"
+    );
+    assert!(!html.contains("tag:[short]"), "{html}");
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    Ok(())
+}

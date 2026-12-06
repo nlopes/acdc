@@ -141,12 +141,22 @@ by the caller. Processor errors stop later work. Checked edits are atomic, but
 earlier successful edits and external callback effects cannot be rolled back as
 a sequence.
 
-Native block renderers are also immutable registrations with fresh mutable
-handlers per conversion. `Extensions` combines parser and renderer capabilities;
-renderer-only selections retain ordinary parsing. Backends dispatch selected
-renderers in order and use ordinary rendering when every handler declines.
-An accepting renderer can replace the block or delegate once to wrap the output
-of the remaining renderers and the backend.
+Native block renderers are also immutable registrations with fresh handlers per
+conversion. `Extensions` combines parser and renderer capabilities;
+renderer-only selections retain ordinary parsing. Each renderer declares the
+`BlockContext` values it wants; without a declaration it gets paragraphs and
+delimited listing and literal blocks. Backends skip blocks no renderer declared,
+dispatch the rest to selected renderers in order, and use ordinary rendering when
+every handler declines. An accepting renderer can replace the block or delegate
+once to wrap the output of the remaining renderers and the backend.
+
+Dispatch is re-entrant, like Asciidoctor's `node.content`: blocks nested in a
+delegated or replaced block start again at the head of the chain. Handlers take
+`&self` and keep their state in cells. A renderer that replaces a container asks
+the host to render its children. While renderers write a section, the host keeps
+its state in effect, such as a bibliography style or the section that index terms
+belong to. The host traits are sealed, so new host services can be required
+methods.
 HTML supplies streaming output, diagnostics, metadata escaping, and caption/title
 services. Renderers read attributes from the active traversal so accepted body
 assignments apply in source order and cell-local values expire on exit. Selected

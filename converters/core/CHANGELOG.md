@@ -15,7 +15,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unchanged.
 - Extensions can add block renderers, docinfo fragments and inline macro
   rendering for a backend. A block renderer can decline with a warning, or
-  delegate once and wrap the result.
+  delegate once and wrap the result. Calling a backend's
+  `write_to_with_extensions()` directly expands the selected inline macros, as
+  the pipeline does. A custom converter that overrides it prepares the
+  document with `Extensions::prepare()`.
+- A block renderer chooses the blocks it's offered with
+  `BlockRenderer::with_contexts()`, such as admonitions, sidebars or sections.
+  Without it, a renderer gets paragraphs and listing and literal blocks.
+  Blocks inside a wrapped or replaced block go through the renderers again, as
+  in Asciidoctor, so renderers take `&self` and keep state in cells.
+  `HtmlRenderHost::render_children()` renders a replaced container's content.
+  Only acdc backends implement `RenderContext` and `HtmlRenderHost`, so new
+  host services aren't breaking changes.
+- Catalogs, selections, block renderers and docinfo hooks are `Send` and
+  `Sync`, so parallel conversions can share them.
 - Block renderers read the attributes in effect at the block, including body
   assignments and table cell settings.
 - Custom converters can resolve extension-generated caption and title links.

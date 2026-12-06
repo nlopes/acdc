@@ -50,6 +50,16 @@ Native block renderers use the same selection. They receive a fresh handler for
 each conversion and can use the backend's streaming output, title/caption, and
 metadata services. Declined blocks use ordinary rendering.
 
+A renderer declares the block contexts it wants with
+`BlockRenderer::with_contexts`, such as `BlockContext::Admonition` or
+`BlockContext::Section`. Without a declaration, it's offered paragraphs and
+delimited listing and literal blocks. Contexts follow block styles, so a
+`[quote]` paragraph is a quote. Blocks nested in a block a renderer wraps or
+replaces go through the renderers again, as in Asciidoctor. To replace a
+container's markup and keep its content, call `render_children` on the host.
+Handlers take `&self`, so keep their state in a `Cell` or `RefCell`, and don't
+hold a borrow across `Next::render` or `render_children`.
+
 == Development prerequisites
 
 Converter tests are run with `cargo nextest run --all-features`. The terminal

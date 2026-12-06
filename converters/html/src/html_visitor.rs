@@ -1180,19 +1180,30 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         section: SectionRef<'a>,
     ) -> Result<(), Error> {
-        let previous_style = self.section_style.clone();
-        let data = section;
-        self.section_style = data.style().map(str::to_owned);
+        self.with_section_state(section, |visitor| {
+            visitor.render_section(traversal, section)
+        })
+    }
+
+    /// Make the section's style and title current while it renders, as child
+    /// lists and index back-links read them, and restore the parent's on exit.
+    pub(crate) fn with_section_state<R>(
+        &mut self,
+        section: SectionRef<'_>,
+        render: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let previous_style =
+            std::mem::replace(&mut self.section_style, section.style().map(str::to_owned));
         // Set before rendering the header so index terms in the section's own
         // title attribute to this section; restore the parent (or None) on exit
         // so nested sections pop back correctly.
-        let previous_section_title = self.current_section_title.take();
-        self.current_section_title = Some(data.title().map_or_else(String::new, |content| {
+        let title = section.title().map_or_else(String::new, |content| {
             acdc_converters_core::InlineTextTransform::default()
                 .decode_char_refs(true)
                 .content_to_string(content)
-        }));
-        let result = self.render_section(traversal, section);
+        });
+        let previous_section_title = self.current_section_title.replace(title);
+        let result = render(self);
         self.current_section_title = previous_section_title;
         self.section_style = previous_style;
         result
@@ -1231,15 +1242,26 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         block: BlockRef<'a>,
     ) -> Result<(), Error> {
-        let data = block;
+        self.with_delimited_state(block, |visitor| {
+            visitor.render_delimited_block(traversal, block)
+        })
+    }
+
+    /// Apply a delimited block's substitutions and verbatim mode while it
+    /// renders, and restore the enclosing state on exit.
+    pub(crate) fn with_delimited_state<R>(
+        &mut self,
+        block: BlockRef<'_>,
+        render: impl FnOnce(&mut Self) -> R,
+    ) -> R {
         let is_verbatim = matches!(
-            data.kind(),
+            block.kind(),
             BlockKind::DelimitedListing(_) | BlockKind::DelimitedLiteral(_)
         );
 
         // Compute effective substitutions for this block
         let new_subs = effective_subs(
-            match data
+            match block
                 .attributes()
                 .and_then(|attributes| attributes.get("subs"))
             {
@@ -1256,7 +1278,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             self.render_options.inlines_verbatim = true;
         }
 
-        let result = self.render_delimited_block(traversal, block);
+        let result = render(self);
 
         // Restore state
         self.current_subs = original_subs;

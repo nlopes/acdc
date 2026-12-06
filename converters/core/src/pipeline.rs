@@ -46,12 +46,22 @@ use std::{
 
 use acdc_parser::{Error, ParseResult, ast::DocumentRef};
 
-use crate::{ConversionResult, Converter, Diagnostics, display};
+use crate::{ConversionResult, Converter, Diagnostics};
 
 mod extensions;
 mod registrations;
 pub use extensions::{ExtensionCatalog, ExtensionSelectionError};
 pub use registrations::Extensions;
+
+// Applications build catalogs and selections once and share them across
+// parallel conversions. Processors themselves stay per conversion.
+const _: () = {
+    const fn shared<T: Send + Sync>() {}
+    shared::<ExtensionCatalog>();
+    shared::<Extensions>();
+    shared::<crate::render::BlockRenderer>();
+    shared::<crate::docinfo::DocinfoHook>();
+};
 
 /// A configured backend and the registrations explicitly active for its documents.
 #[derive(Debug)]
@@ -130,24 +140,8 @@ impl<'options, C: Converter<'options>> Pipeline<C> {
         document: DocumentRef<'doc>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<acdc_parser::extensions::PreparedDocument<'doc>, Error> {
-        if let Some(registry) = self.extensions.parser_registry()
-            && document.has_inline_macros()
-        {
-            acdc_parser::extensions::PreparedDocument::with_inline_macros(
-                document,
-                display::resolve,
-                registry,
-                self.converter.name(),
-                self.converter.parser_options().document_attributes(),
-                |location, message| {
-                    diagnostics.emit(
-                        crate::Warning::new(diagnostics.source().clone(), message).at(location),
-                    );
-                },
-            )
-        } else {
-            display::prepare(document)
-        }
+        self.extensions
+            .prepare(&self.converter, document, diagnostics)
     }
 
     /// Resolve display content and write one conversion with structured diagnostics.

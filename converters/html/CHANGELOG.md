@@ -34,13 +34,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Printed pages keep light code and terminal previews, whatever the reader
   prefers.
 - Extensions can add block renderers and docinfo fragments for both variants.
-  Block renderers can decorate paragraphs, listings and literal blocks, and see
-  body attribute changes in source order. Docinfo fragments go at the end of the head, the start of the
+  Block renderers can decorate or replace any block they declare, including
+  sections and compound blocks such as admonitions and sidebars, and see body
+  attribute changes in source order. Nested blocks go through the renderers
+  again. Without a declaration, renderers get paragraphs, listings and literal
+  blocks. Docinfo fragments go at the end of the head, the start of the
   body and after the footer, in full documents only. Selected renderers add
   their CSP script hashes. A failing renderer stops the
   conversion with an extension error.
 - Applications can activate extensions together with HTML-specific render
-  options.
+  options. `Converter::convert_to_writer_with_extensions()` expands the
+  selected inline macros.
 - Extension-generated caption and title links keep their formatting and follow
   final captions and renamed targets.
 

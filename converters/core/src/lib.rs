@@ -640,8 +640,10 @@ pub trait Converter<'a>: Sized {
         false
     }
 
-    /// Write with explicitly selected native rendering extensions.
-    /// Backends without rendering hooks retain their ordinary output.
+    /// Write with explicitly selected extensions. The document is prepared with
+    /// [`pipeline::Extensions::prepare`] first, so selected inline macros expand.
+    /// Backends without rendering hooks otherwise retain their ordinary output.
+    /// An override must prepare the document the same way.
     ///
     /// # Errors
     /// Returns processor, conversion, or output errors.
@@ -651,10 +653,17 @@ pub trait Converter<'a>: Sized {
         writer: W,
         source_file: Option<&Path>,
         output_path: Option<&Path>,
-        _extensions: &pipeline::Extensions,
+        extensions: &pipeline::Extensions,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Self::Error> {
-        self.write_to(doc, writer, source_file, output_path, diagnostics)
+        let prepared = extensions.prepare(self, doc, diagnostics)?;
+        self.write_to(
+            prepared.document(),
+            writer,
+            source_file,
+            output_path,
+            diagnostics,
+        )
     }
 
     /// Returns the converter's display name (e.g. `"html"`, `"html5s"`,
