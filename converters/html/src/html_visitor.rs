@@ -4,6 +4,7 @@ use std::{convert::Infallible, io::Write, path::Path, rc::Rc};
 
 use acdc_converters_core::{
     Diagnostics, TraversalContext, document_attribute_text,
+    output::CaptureOutput,
     substitutions::{TextBoundaries, effective_subs},
     visitor::BlockVisitor,
 };
@@ -19,7 +20,6 @@ use acdc_parser::{
 
 use crate::{
     ColorScheme, Converter, Error, HtmlVariant, RenderOptions, STYLESDIR_DEFAULT, docinfo::DocInfo,
-    output::HtmlOutput,
 };
 
 fn displayed_attribute_text(attributes: DocumentAttributesRef<'_>, name: &str) -> Option<String> {
@@ -259,7 +259,7 @@ mod head_stylesheet_tests;
 
 /// HTML visitor that generates HTML from `AsciiDoc` AST
 pub(crate) struct HtmlVisitor<'a, 'd, W: Write> {
-    pub(crate) writer: HtmlOutput<W>,
+    pub(crate) writer: CaptureOutput<W>,
     pub(crate) converter: Rc<Converter<'a>>,
 
     pub(crate) render_options: RenderOptions,
@@ -302,7 +302,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             )
         };
         Self {
-            writer: HtmlOutput::new(writer),
+            writer: CaptureOutput::new(writer),
             converter,
 
             render_options,
