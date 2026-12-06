@@ -159,9 +159,12 @@ fn serve_response(
         // client's deadline. An idle timeout alone would accept this image.
         for byte in SVG.as_bytes() {
             if let Err(error) = stream.write_all(std::slice::from_ref(byte)) {
+                // Windows reports the client's close as an aborted connection.
                 if matches!(
                     error.kind(),
-                    io::ErrorKind::BrokenPipe | io::ErrorKind::ConnectionReset
+                    io::ErrorKind::BrokenPipe
+                        | io::ErrorKind::ConnectionReset
+                        | io::ErrorKind::ConnectionAborted
                 ) {
                     break;
                 }

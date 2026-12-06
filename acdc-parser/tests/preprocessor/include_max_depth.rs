@@ -491,6 +491,20 @@ fn depth_limit_bounds_a_self_include_cycle() -> TestResult {
 
 #[test]
 fn default_limit_bounds_a_self_include_cycle() -> TestResult {
+    // In a debug build, 64 nested includes take about 2 MiB of stack on Linux and more on
+    // Windows, past what libtest gives a test thread. This test checks where the limit stops
+    // the cycle, not what one level costs, so it runs with room to spare.
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(|| {
+            self_include_cycle_stops_at_the_default_limit().map_err(|error| error.to_string())
+        })?
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?;
+    Ok(())
+}
+
+fn self_include_cycle_stops_at_the_default_limit() -> TestResult {
     let tree = IncludeTree::main_only("SELF BODY\n\ninclude::main.adoc[]")?;
 
     let result = parse_file(

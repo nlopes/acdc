@@ -157,17 +157,21 @@ fn decoded_media_links_and_asset_names_reach_pdf() -> Result<(), Error> {
 
 #[test]
 fn caption_families_preserve_text_styles_links_and_numbering() -> Result<(), Error> {
-    let source = include_str!("fixtures/source/caption_families.adoc").replace(
-        "missing-caption-image.png",
-        concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/fixtures/source/inline-image-dimensions.svg"
-        ),
-    );
+    // A relative target keeps a Windows drive letter out of the block macro.
+    let source = include_str!("fixtures/source/caption_families.adoc")
+        .replace("missing-caption-image.png", "inline-image-dimensions.svg");
+    let images_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("source");
+    let images_dir = images_dir.to_str().ok_or("UTF-8 fixture directory")?;
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let parsed = parse(
             &source,
-            &Options::builder().with_compatibility_mode(mode).build()?,
+            &Options::builder()
+                .with_compatibility_mode(mode)
+                .with_attribute("imagesdir", images_dir)
+                .build()?,
         )?;
         let converter = cli_fixture_converter(
             Options::builder()
@@ -851,17 +855,27 @@ fn page_break_layout_changes_keep_layout_when_margins_do_not_fit() -> Result<(),
 
 #[test]
 fn page_break_layout_changes_update_image_widths_and_code_wrapping() -> Result<(), Error> {
-    let image = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures/source/inline-image-dimensions.svg");
+    // A relative target keeps a Windows drive letter out of the block macro.
+    let images_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("source");
     let line = "abcdefghij".repeat(11);
     let content = format!(
-        "[source]\n----\n{line}\n----\n\nimage::{}[Layout image,pdfwidth=50vw,opts=align-to-page]\n",
-        image.display(),
+        "[source]\n----\n{line}\n----\n\nimage::inline-image-dimensions.svg[Layout image,pdfwidth=50vw,opts=align-to-page]\n",
     );
     let input = format!(
         "= Layout sizing\n\n{content}\n[.landscape]\n<<<\n\n{content}\n[.portrait]\n<<<\n\n{content}"
     );
-    let parsed = parse(&input, &Options::default())?;
+    let parsed = parse(
+        &input,
+        &Options::builder()
+            .with_attribute(
+                "imagesdir",
+                images_dir.to_str().ok_or("UTF-8 fixture directory")?,
+            )
+            .build()?,
+    )?;
     let output_dir = tempfile::tempdir()?;
     let typst_path = output_dir.path().join("layout.typ");
     let converter = cli_fixture_converter(Options::builder().with_attributes(

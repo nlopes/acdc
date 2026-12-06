@@ -105,7 +105,12 @@ fn empty_bibliography_labels_survive_includes_and_table_cells(
                         prefix.rsplit('\n').next().ok_or("line")?.chars().count() + 1
                     );
                     assert_eq!(
-                        parsed.resolve_location(location).file,
+                        parsed
+                            .resolve_location(location)
+                            .file
+                            .as_ref()
+                            .map(|path| path.canonicalize())
+                            .transpose()?,
                         Some(included.canonicalize()?)
                     );
                 }

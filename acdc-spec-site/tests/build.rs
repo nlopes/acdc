@@ -163,8 +163,21 @@ fn shell_path(path: &Path) -> String {
         .replace(std::path::MAIN_SEPARATOR, "/")
 }
 
-fn build_command(fixture: &Fixture, out: &str, acdc: &Path) -> Command {
+/// `bash` as `PATH` finds it. On Windows, `Command` searches the system directory before the
+/// parent's `PATH`, and the `bash.exe` there is the WSL launcher. Setting the child's `PATH`
+/// makes the search start with it, so Git Bash wins.
+fn bash() -> Command {
     let mut command = Command::new("bash");
+    if cfg!(windows)
+        && let Some(path) = std::env::var_os("PATH")
+    {
+        command.env("PATH", path);
+    }
+    command
+}
+
+fn build_command(fixture: &Fixture, out: &str, acdc: &Path) -> Command {
+    let mut command = bash();
     command
         .arg(shell_path(&Path::new(CRATE).join("build.sh")))
         .arg("--offline")

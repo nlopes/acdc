@@ -174,7 +174,12 @@ fn catalog_typography_keeps_include_and_cell_snapshots_and_source_positions(
             + 1
     );
     assert_eq!(
-        parsed.resolve_location(first.location()).file,
+        parsed
+            .resolve_location(first.location())
+            .file
+            .as_ref()
+            .map(|path| path.canonicalize())
+            .transpose()?,
         Some(included_path.canonicalize()?)
     );
     assert_eq!(parsed.document().footnotes().count(), 1);

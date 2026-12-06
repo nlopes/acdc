@@ -3,7 +3,7 @@
 use std::{
     error::Error,
     fs,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf, Prefix},
 };
 
 use acdc_converters_core::Warning;
@@ -25,7 +25,22 @@ pub fn parse_fixture(path: &Path) -> Result<ParseResult, Box<dyn Error>> {
     let options = Options::builder()
         .with_safe_mode(SafeMode::Unsafe)
         .build()?;
-    Ok(parse_file(path, &options)?)
+    Ok(parse_file(without_verbatim_disk(path), &options)?)
+}
+
+/// rstest's `#[files]` canonicalizes fixture paths, which on Windows yields a
+/// verbatim `\\?\D:\...` path. Fixtures such as `:imagesdir: {docdir}/...`
+/// expect the ordinary `D:\...` spelling a user's path has, so drop the prefix.
+fn without_verbatim_disk(path: &Path) -> PathBuf {
+    let mut components = path.components();
+    if let Some(Component::Prefix(prefix)) = components.next()
+        && let Prefix::VerbatimDisk(disk) = prefix.kind()
+    {
+        let mut ordinary = PathBuf::from(format!("{}:", char::from(disk)));
+        ordinary.extend(components);
+        return ordinary;
+    }
+    path.to_path_buf()
 }
 
 /// Discover sorted `.adoc` files directly inside a fixture source directory.
@@ -47,4 +62,27 @@ pub fn source_files(directory: &Path) -> Result<Vec<PathBuf>, Box<dyn Error>> {
     }
     paths.sort();
     Ok(paths)
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use std::path::Path;
+
+    use super::without_verbatim_disk;
+
+    #[test]
+    fn verbatim_disk_paths_lose_only_their_prefix() {
+        assert_eq!(
+            without_verbatim_disk(Path::new(r"\\?\D:\fixtures\case.adoc")),
+            Path::new(r"D:\fixtures\case.adoc")
+        );
+        assert_eq!(
+            without_verbatim_disk(Path::new(r"D:\fixtures\case.adoc")),
+            Path::new(r"D:\fixtures\case.adoc")
+        );
+        assert_eq!(
+            without_verbatim_disk(Path::new(r"\\?\UNC\server\share\case.adoc")),
+            Path::new(r"\\?\UNC\server\share\case.adoc")
+        );
+    }
 }

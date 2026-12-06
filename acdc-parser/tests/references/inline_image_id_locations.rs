@@ -141,7 +141,10 @@ fn image_id_fixture_uses_original_source_locations(
             assert_eq!(
                 parsed
                     .resolve_location(id.location().ok_or("ID source location")?)
-                    .file,
+                    .file
+                    .as_ref()
+                    .map(|path| path.canonicalize())
+                    .transpose()?,
                 Some(child.canonicalize()?)
             );
         } else {
