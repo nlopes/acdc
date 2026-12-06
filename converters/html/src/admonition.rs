@@ -147,7 +147,7 @@ fn visit_admonition_semantic<'a, W: Write>(
     Ok(())
 }
 
-fn render_admonition_body<'a, W: Write>(
+pub(crate) fn render_admonition_body<'a, W: Write>(
     traversal: &mut TraversalContext<'a>,
     visitor: &mut HtmlVisitor<'a, '_, W>,
     admon: AdmonitionRef<'a>,

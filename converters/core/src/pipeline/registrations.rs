@@ -1,6 +1,11 @@
-use acdc_parser::extensions::Registry;
+use acdc_parser::{
+    Error,
+    ast::DocumentRef,
+    extensions::{PreparedDocument, Registry},
+};
 
 use crate::{
+    Converter, Diagnostics, Warning, display,
     docinfo::{DocinfoHook, DocinfoProcessor},
     render::{BlockRenderer, RenderSession},
 };
@@ -57,6 +62,41 @@ impl Extensions {
             .collect()
     }
 
+    /// Prepare one conversion's document for `converter`: resolve
+    /// extension-generated caption and title links, and expand the selected
+    /// inline macros. Processors read the backend name and its configured
+    /// attributes; their warnings go to `diagnostics`. The shared parsed
+    /// document is never changed, and a prepared document prepares again as is.
+    ///
+    /// Backends call this before traversal, so pipelines and direct calls to
+    /// [`Converter::write_to_with_extensions`] render the same output.
+    ///
+    /// # Errors
+    /// Returns a located error for a failing processor or an unresolved display.
+    pub fn prepare<'doc, 'options>(
+        &self,
+        converter: &impl Converter<'options>,
+        document: DocumentRef<'doc>,
+        diagnostics: &mut Diagnostics<'_>,
+    ) -> Result<PreparedDocument<'doc>, Error> {
+        let Some(registry) = self
+            .parser_registry()
+            .filter(|_| document.has_inline_macros())
+        else {
+            return display::prepare(document);
+        };
+        PreparedDocument::with_inline_macros(
+            document,
+            display::resolve,
+            registry,
+            converter.name(),
+            converter.parser_options().document_attributes(),
+            |location, message| {
+                diagnostics.emit(Warning::new(diagnostics.source().clone(), message).at(location));
+            },
+        )
+    }
+
     /// Parser registrations, for callers that need a working edit session.
     #[must_use]
     pub fn parser_registry(&self) -> Option<&Registry> {
@@ -85,7 +125,7 @@ impl Extensions {
             .renderers
             .iter()
             .filter(|registration| registration.backend == backend)
-            .map(|registration| (registration.factory)())
+            .map(BlockRenderer::instantiate)
             .collect();
         (!processors.is_empty()).then_some(RenderSession::new(processors))
     }

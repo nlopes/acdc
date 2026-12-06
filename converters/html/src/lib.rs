@@ -188,7 +188,9 @@ pub struct Converter<'a> {
     /// Whether the header opts into a catalog and the section hierarchy has a seed.
     generate_index: bool,
     extension_script_hashes: Vec<&'static str>,
-    render_session: Option<Rc<RefCell<acdc_converters_core::render::RenderSession>>>,
+    /// Selected block renderers. Dispatch is re-entrant: nested blocks borrow
+    /// the session again while an outer block is still rendering.
+    render_session: Option<Rc<acdc_converters_core::render::RenderSession>>,
     /// HTML output variant (Standard or Semantic).
     variant: HtmlVariant,
     /// Syntax highlighting settings, resolved on first use.
@@ -326,9 +328,7 @@ impl<'a> Converter<'a> {
             index_catalog_counter: Rc::new(Cell::new(0)),
             index_entries: Rc::new(RefCell::new(Vec::new())),
             extension_script_hashes: extensions.html_script_hashes().collect(),
-            render_session: extensions
-                .render_session("html")
-                .map(|session| Rc::new(RefCell::new(session))),
+            render_session: extensions.render_session("html").map(Rc::new),
             variant: self.variant,
             #[cfg(feature = "highlighting")]
             highlight_settings: std::cell::OnceCell::new(),
@@ -356,12 +356,13 @@ impl<'a> Converter<'a> {
         )
     }
 
-    /// Convert with explicit native renderers and HTML-specific render options.
+    /// Convert with explicit extensions and HTML-specific render options.
     /// Use a pipeline for source parsing and configured file/stdout routing.
-    /// Each call starts fresh render handlers and leaves parsed storage unchanged.
+    /// Each call expands the selected inline macros, starts fresh render
+    /// handlers and leaves parsed storage unchanged.
     ///
     /// # Errors
-    /// Returns display, native renderer, conversion, or output errors.
+    /// Returns display, inline macro, native renderer, conversion, or output errors.
     pub fn convert_to_writer_with_extensions<W: Write>(
         &self,
         doc: DocumentRef<'_>,
@@ -370,7 +371,7 @@ impl<'a> Converter<'a> {
         extensions: &acdc_converters_core::pipeline::Extensions,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Error> {
-        let prepared = acdc_converters_core::display::prepare(doc)?;
+        let prepared = extensions.prepare(self, doc, diagnostics)?;
         let doc = prepared.document();
         let mut traversal = TraversalContext::new(doc.attributes());
         let mut visitor = HtmlVisitor::new(

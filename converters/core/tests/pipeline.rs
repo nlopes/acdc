@@ -309,6 +309,43 @@ fn pipeline_finalizes_once_and_prepares_explicit_labels_for_custom_backends() ->
 }
 
 #[test]
+fn backend_write_with_extensions_expands_inline_macros_without_a_pipeline() -> TestResult {
+    use acdc_parser::extensions::{
+        InlineConversionContext, InlineInvocation, InlineMacroOutput, InlineMatcher,
+    };
+
+    let mut builder = Registry::builder();
+    builder.register_inline_macro("shout", InlineMatcher::Short, || {
+        |call: &InlineInvocation<'_>, context: &mut InlineConversionContext<'_>| {
+            Ok(InlineMacroOutput::Text(format!(
+                "{}:{}",
+                context.backend,
+                call.body.to_uppercase()
+            )))
+        }
+    })?;
+    let registry = builder.build();
+    let parsed = registry
+        .parse("Say shout:[quietly].", &ParserOptions::default())?
+        .finish()?;
+    let converter = JsonConverter::new(Options::default(), ParserOptions::builder())?;
+    let mut output = Vec::new();
+    let mut warnings = Vec::new();
+    converter.write_to_with_extensions(
+        parsed.document(),
+        &mut output,
+        None,
+        None,
+        &registry.into(),
+        &mut Diagnostics::new(&converter.warning_source(), &mut warnings),
+    )?;
+    let json = String::from_utf8(output)?;
+    assert!(json.contains("probe:QUIETLY"), "{json}");
+    assert!(!json.contains("shout:[quietly]"), "{json}");
+    Ok(())
+}
+
+#[test]
 fn pipeline_empty_registries_keep_the_direct_path_and_reader_errors() -> TestResult {
     struct Broken;
     impl Read for Broken {
@@ -399,14 +436,14 @@ fn pipeline_renderer_factories_wait_for_matching_backend_sessions() -> TestResul
     struct Decline;
     impl BlockRenderProcessor for Decline {
         fn accepts(
-            &mut self,
+            &self,
             _: acdc_parser::ast::BlockRef<'_>,
             _: &mut dyn RenderContext,
         ) -> Result<bool, RenderError> {
             Ok(false)
         }
         fn render(
-            &mut self,
+            &self,
             _: acdc_parser::ast::BlockRef<'_>,
             _: Next<'_, '_>,
         ) -> Result<(), RenderError> {
