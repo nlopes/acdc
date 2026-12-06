@@ -4,6 +4,7 @@ use std::{io::Write, mem::replace};
 
 use acdc_converters_core::{
     Diagnostics, TraversalContext, document_attribute_text,
+    output::CaptureOutput,
     substitutions::TextBoundaries,
     visitor::{BlockVisitor, DocumentVisitor},
 };
@@ -32,7 +33,7 @@ pub(crate) enum IndexCollection {
 
 /// Manpage visitor that generates roff/troff output from `AsciiDoc` AST.
 pub(crate) struct ManpageVisitor<'a, 'd, W: Write> {
-    pub(crate) writer: W,
+    pub(crate) writer: CaptureOutput<W>,
     pub(crate) converter: &'d Converter<'a>,
 
     /// Per-conversion diagnostics handle.
@@ -67,7 +68,7 @@ impl<'a, 'd, W: Write> ManpageVisitor<'a, 'd, W> {
         diagnostics: Diagnostics<'d>,
     ) -> Self {
         Self {
-            writer,
+            writer: CaptureOutput::new(writer),
             converter,
 
             diagnostics,
@@ -172,22 +173,41 @@ impl<'a, 'd, W: Write> ManpageVisitor<'a, 'd, W> {
         result
     }
 
-    /// Create a visitor that renders into `writer` with this visitor's inline
-    /// context.
+    /// Render through this visitor into a temporary buffer and return the roff.
     ///
-    /// Copied text retains its casing, whitespace and index-registration policy, but has
-    /// its own output and link-label state.
-    pub(crate) fn nested_visitor<'w, W2: Write>(
+    /// Document context stays live: diagnostics, index collection and the
+    /// section titles checked for order. State tied to the output position
+    /// starts fresh in the buffer and is restored afterward: the font,
+    /// casing, whitespace handling, text boundaries, inline-span and
+    /// hard-break state, whether paragraphs are the NAME line, and the link
+    /// label. The caller places the text, so a link inside it is written to
+    /// the buffer as its own command rather than into a label the caller has
+    /// open.
+    pub(crate) fn capture(
         &mut self,
-        writer: &'w mut W2,
-    ) -> ManpageVisitor<'a, '_, &'w mut W2> {
-        let converter = self.converter;
-        let mut visitor = ManpageVisitor::new(writer, converter, self.diagnostics.reborrow());
-        visitor.text_case = self.text_case;
-        visitor.text_escape_mode = self.text_escape_mode;
-        visitor.index_collection = self.index_collection;
-        visitor.current_font = self.current_font;
-        visitor
+        render: impl FnOnce(&mut Self) -> Result<(), Error>,
+    ) -> Result<String, Error> {
+        self.writer.push_capture();
+        let link_label = self.link_label.take();
+        let current_font = replace(&mut self.current_font, "\\fR");
+        let text_case = replace(&mut self.text_case, TextCase::Preserve);
+        let text_escape_mode = replace(&mut self.text_escape_mode, EscapeMode::Normalize);
+        let text_boundaries = replace(&mut self.text_boundaries, TextBoundaries::BOTH);
+        let in_inline_span = replace(&mut self.in_inline_span, false);
+        let strip_next_leading_space = replace(&mut self.strip_next_leading_space, false);
+        let in_name_section = replace(&mut self.in_name_section, false);
+        let result = render(self);
+        self.in_name_section = in_name_section;
+        self.strip_next_leading_space = strip_next_leading_space;
+        self.in_inline_span = in_inline_span;
+        self.text_boundaries = text_boundaries;
+        self.text_escape_mode = text_escape_mode;
+        self.text_case = text_case;
+        self.current_font = current_font;
+        self.link_label = link_label;
+        let output = self.writer.pop_capture();
+        result?;
+        Ok(String::from_utf8_lossy(&output).into_owned())
     }
 
     /// Record a level-1 section title for validation.

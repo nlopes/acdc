@@ -1,7 +1,7 @@
-use std::io::{self, BufWriter};
+use std::io::Write;
 
 use acdc_converters_core::{
-    Converter as _, Diagnostics, TraversalContext,
+    Converter as _, TraversalContext,
     table::{CellKind, GridRow, column_count, column_widths, grid_rows, has_spans},
 };
 
@@ -26,33 +26,26 @@ fn map_alignment(align: HorizontalAlignment) -> CellAlignment {
 }
 
 /// Render a cell's content to a string, applying column style formatting.
-fn render_cell_content<'a>(
+fn render_cell_content<'a, W: Write>(
     col: TableCellRef<'a>,
     column: Option<ColumnFormatRef<'_>>,
-    converter: &Converter<'a>,
+    visitor: &mut TerminalVisitor<'a, '_, W>,
     traversal: &mut TraversalContext<'a>,
-    diagnostics: &mut Diagnostics<'_>,
 ) -> Result<Cell, Error> {
-    let buffer = Vec::new();
-    let inner = BufWriter::new(buffer);
-    let mut temp_visitor = TerminalVisitor::new(inner, converter, diagnostics.reborrow());
+    let converter = visitor.converter;
     let scoped =
         col.style().or_else(|| column.map(ColumnFormatRef::style)) == Some(ColumnStyle::AsciiDoc);
     let mut render = |traversal: &mut TraversalContext<'a>| {
-        col.blocks()
-            .try_for_each(|block| traversal.visit_block(&mut temp_visitor, block))?;
-        temp_visitor.render_footnotes(traversal, col.footnotes())
+        visitor.capture(|visitor| {
+            traversal.visit_blocks(visitor, col.blocks())?;
+            visitor.render_footnotes(traversal, col.footnotes())
+        })
     };
-    if scoped {
+    let text = if scoped {
         traversal.with_table_cell(col, render)
     } else {
         render(traversal)
     }?;
-    let buffer = temp_visitor
-        .into_writer()
-        .into_inner()
-        .map_err(io::IntoInnerError::into_error)?;
-    let text = String::from_utf8(buffer).unwrap_or_default();
 
     Ok(apply_cell_format(Cell::new(text), col, column, converter))
 }
@@ -138,15 +131,15 @@ fn row_cells_with_columns<'doc>(
         .zip(table.columns().map(Some).chain(std::iter::repeat(None)))
 }
 
-fn render_row_cells<'a>(
+fn render_row_cells<'a, W: Write>(
     row: TableRowRef<'a>,
     table: TableRef<'a>,
-    converter: &Converter<'a>,
+    visitor: &mut TerminalVisitor<'a, '_, W>,
     traversal: &mut TraversalContext<'a>,
-    diagnostics: &mut Diagnostics<'_>,
 ) -> Result<Vec<Cell>, Error> {
+    let converter = visitor.converter;
     let cells = row_cells_with_columns(row, table)
-        .map(|(cell, column)| render_cell_content(cell, column, converter, traversal, diagnostics))
+        .map(|(cell, column)| render_cell_content(cell, column, visitor, traversal))
         .collect::<Result<Vec<_>, _>>()?;
     let max_lines = cells
         .iter()
@@ -609,13 +602,13 @@ fn apply_table_presentation(
 }
 
 /// Build `comfy_table` cells from a logical grid row.
-fn build_comfy_cells_from_grid<'a>(
+fn build_comfy_cells_from_grid<'a, W: Write>(
     grid_row: &GridRow<TableRowRef<'a>>,
     tbl: TableRef<'a>,
-    converter: &Converter<'a>,
+    visitor: &mut TerminalVisitor<'a, '_, W>,
     traversal: &mut TraversalContext<'a>,
-    diagnostics: &mut Diagnostics<'_>,
 ) -> Result<Vec<Cell>, Error> {
+    let converter = visitor.converter;
     let mut cells = Vec::with_capacity(grid_row.cells.len());
     let mut source_cells = row_cells_with_columns(grid_row.ast_row, tbl).enumerate();
     for kind in &grid_row.cells {
@@ -624,8 +617,7 @@ fn build_comfy_cells_from_grid<'a>(
                 if let Some((_, (col, column))) =
                     source_cells.find(|(index, _)| index == cell_index)
                 {
-                    let mut c =
-                        render_cell_content(col, column, converter, traversal, diagnostics)?;
+                    let mut c = render_cell_content(col, column, visitor, traversal)?;
                     if grid_row.is_header {
                         c = c
                             .fg(converter.appearance.colors.table_header)
@@ -715,19 +707,18 @@ fn render_table_without_spans<'a>(
     apply_column_widths(table_widget, tbl, tbl.columns().count());
 
     if let Some(header) = tbl.header() {
-        let header_cells: Vec<_> =
-            render_row_cells(header, tbl, converter, traversal, &mut visitor.diagnostics)?
-                .into_iter()
-                .map(|cell| {
-                    cell.fg(converter.appearance.colors.table_header)
-                        .add_attribute(Attribute::Bold)
-                })
-                .collect();
+        let header_cells: Vec<_> = render_row_cells(header, tbl, visitor, traversal)?
+            .into_iter()
+            .map(|cell| {
+                cell.fg(converter.appearance.colors.table_header)
+                    .add_attribute(Attribute::Bold)
+            })
+            .collect();
         table_widget.set_header(header_cells);
     }
 
     for (row_idx, row) in tbl.rows().enumerate() {
-        let cells = render_row_cells(row, tbl, converter, traversal, &mut visitor.diagnostics)?
+        let cells = render_row_cells(row, tbl, visitor, traversal)?
             .into_iter()
             .map(|mut cell| {
                 if stripe_row(presentation.stripes(), row_idx) {
@@ -740,14 +731,13 @@ fn render_table_without_spans<'a>(
     }
 
     if let Some(footer) = tbl.footer() {
-        let footer_cells: Vec<_> =
-            render_row_cells(footer, tbl, converter, traversal, &mut visitor.diagnostics)?
-                .into_iter()
-                .map(|cell| {
-                    cell.fg(converter.appearance.colors.table_footer)
-                        .add_attribute(Attribute::Bold)
-                })
-                .collect();
+        let footer_cells: Vec<_> = render_row_cells(footer, tbl, visitor, traversal)?
+            .into_iter()
+            .map(|cell| {
+                cell.fg(converter.appearance.colors.table_footer)
+                    .add_attribute(Attribute::Bold)
+            })
+            .collect();
         table_widget.add_row(footer_cells);
     }
 
@@ -772,7 +762,7 @@ pub(crate) fn visit_table<'a, W: std::io::Write>(
     visitor: &mut TerminalVisitor<'a, '_, W>,
     converter: &Converter<'a>,
 ) -> Result<(), Error> {
-    let terminal_width = converter.terminal_width;
+    let terminal_width = converter.terminal_width();
     let presentation = tbl.presentation().unwrap_or_else(|| {
         TablePresentation::resolve_with(Some(tbl.attributes()), |name| {
             (converter.document_attributes()).get(name)
@@ -798,13 +788,7 @@ pub(crate) fn visit_table<'a, W: std::io::Write>(
         let mut header_set = false;
         let mut body_row_idx = 0;
         for grid_row in &grid {
-            let cells = build_comfy_cells_from_grid(
-                grid_row,
-                tbl,
-                converter,
-                traversal,
-                &mut visitor.diagnostics,
-            )?;
+            let cells = build_comfy_cells_from_grid(grid_row, tbl, visitor, traversal)?;
 
             if grid_row.is_header && !header_set {
                 table_widget.set_header(cells);
@@ -903,7 +887,7 @@ fn align_table(output: &str, attributes: AttributesRef<'_>, terminal_width: usiz
 mod tests {
     use super::*;
     use crate::create_test_converter;
-    use acdc_converters_core::WarningSource;
+    use acdc_converters_core::{Diagnostics, WarningSource};
 
     /// Parse an `AsciiDoc` string and extract the first table from the document.
     ///

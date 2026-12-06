@@ -167,16 +167,15 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         nodes: ContentRef<'_>,
     ) -> Result<(), Error> {
-        let mut output = Vec::new();
-        let mut visitor = self.nested_visitor(&mut output);
-        visitor.text_escape_mode = EscapeMode::Preserve;
-        let result = visitor.write_content(traversal, nodes);
-        result?;
+        let output = self.capture(|visitor| {
+            visitor.text_escape_mode = EscapeMode::Preserve;
+            visitor.write_content(traversal, nodes)
+        })?;
         let w = self.writer_mut();
         writeln!(w, ".nf")?;
-        w.write_all(&output)?;
+        w.write_all(output.as_bytes())?;
         // Put the closing request on its own line without adding an empty verse line.
-        if !output.is_empty() && !output.ends_with(b"\n") {
+        if !output.is_empty() && !output.ends_with('\n') {
             writeln!(w)?;
         }
         writeln!(w, ".fi")?;

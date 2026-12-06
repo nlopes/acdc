@@ -90,7 +90,7 @@ impl crate::Converter<'_> {
     /// Columns available to an image at the current list depth.
     pub(crate) fn image_columns(&self) -> u32 {
         let columns = self
-            .terminal_width
+            .terminal_width()
             .saturating_sub(self.list_indent.get())
             .max(1);
         u32::try_from(columns).unwrap_or(kitty::MAX_CELLS)

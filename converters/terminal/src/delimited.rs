@@ -1,4 +1,4 @@
-use std::io::{BufWriter, IntoInnerError, Write};
+use std::io::Write;
 
 use acdc_converters_core::{
     InlineTextTransform, TraversalContext,
@@ -209,7 +209,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         )?;
 
         let converter = self.converter;
-        let tw = converter.terminal_width;
+        let tw = converter.terminal_width();
         let color = converter.appearance.colors.label_listing;
 
         // Top separator with optional language label
@@ -228,7 +228,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         writeln!(w, "{}", top_sep.clone().with(color))?;
 
         acdc_converters_core::index::visit_index_inlines(inlines.inlines(), &mut |term, _| {
-            crate::inlines::register_index_term(term, converter, traversal)
+            self.register_index_term(traversal, term)
         })?;
         // Render code content directly (no left border)
         let content = render_preformatted_content(
@@ -269,24 +269,14 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         };
 
         // Render content to buffer
-        let buffer = Vec::new();
-        let inner = BufWriter::new(buffer);
-        let mut temp_visitor = TerminalVisitor::new(inner, converter, self.diagnostics.reborrow());
-        for nested_block in blocks {
-            traversal.visit_block(&mut temp_visitor, nested_block)?;
-        }
-        let buffer = temp_visitor
-            .into_writer()
-            .into_inner()
-            .map_err(IntoInnerError::into_error)?;
-        let content = String::from_utf8_lossy(&buffer);
+        let content = self.capture(|visitor| traversal.visit_blocks(visitor, blocks))?;
 
         let color = Color::Cyan;
         render_boxed_content(
             self.writer_mut(),
             &label,
             content.trim_end(),
-            converter.terminal_width,
+            converter.terminal_width(),
             &SQUARE_BOX,
             color,
         )?;
@@ -308,24 +298,11 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         self.render_title_with_wrapper(traversal, title, "", "\n")?;
 
         // Render content to temporary buffer
-        let buffer = Vec::new();
-        let inner = BufWriter::new(buffer);
-        let mut temp_visitor = TerminalVisitor::new(inner, converter, self.diagnostics.reborrow());
-
-        for nested_block in blocks {
-            traversal.visit_block(&mut temp_visitor, nested_block)?;
-        }
-
-        let buffer = temp_visitor
-            .into_writer()
-            .into_inner()
-            .map_err(IntoInnerError::into_error)?;
-
-        let content = String::from_utf8_lossy(&buffer);
+        let content = self.capture(|visitor| traversal.visit_blocks(visitor, blocks))?;
         let color = converter.appearance.colors.admon_tip; // Green for quotes
 
         // Word-wrap content to fit within the "│ " prefix
-        let available = converter.terminal_width.saturating_sub(2);
+        let available = converter.terminal_width().saturating_sub(2);
         let wrapped = wrap_ansi_text(&content, available);
 
         // Left border with `│` on each line, content in italic
@@ -356,22 +333,12 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         let converter = self.converter;
         let label = extract_heading_content(title, &converter.references);
-        let buffer = Vec::new();
-        let inner = BufWriter::new(buffer);
-        let mut visitor = TerminalVisitor::new(inner, converter, self.diagnostics.reborrow());
-        for block in blocks {
-            traversal.visit_block(&mut visitor, block)?;
-        }
-        let buffer = visitor
-            .into_writer()
-            .into_inner()
-            .map_err(IntoInnerError::into_error)?;
-        let content = String::from_utf8_lossy(&buffer);
+        let content = self.capture(|visitor| traversal.visit_blocks(visitor, blocks))?;
         render_boxed_content(
             self.writer_mut(),
             &label,
             content.trim_end(),
-            converter.terminal_width,
+            converter.terminal_width(),
             &ROUNDED_BOX,
             Color::DarkYellow,
         )
@@ -393,10 +360,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         &mut self,
         traversal: &mut TraversalContext<'a>,
         title: Option<ContentRef<'_>>,
-        body: impl FnOnce(
-            &mut TerminalVisitor<'a, '_, BufWriter<Vec<u8>>>,
-            &mut TraversalContext<'a>,
-        ) -> Result<(), Error>,
+        body: impl FnOnce(&mut Self, &mut TraversalContext<'a>) -> Result<(), Error>,
     ) -> Result<(), Error> {
         let converter = self.converter;
 
@@ -407,22 +371,14 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         };
 
         // Render content to buffer
-        let buffer = Vec::new();
-        let inner = BufWriter::new(buffer);
-        let mut temp_visitor = TerminalVisitor::new(inner, converter, self.diagnostics.reborrow());
-        body(&mut temp_visitor, traversal)?;
-        let buffer = temp_visitor
-            .into_writer()
-            .into_inner()
-            .map_err(IntoInnerError::into_error)?;
-        let content = String::from_utf8_lossy(&buffer);
+        let content = self.capture(|visitor| body(visitor, traversal))?;
 
         let color = Color::Blue;
         render_boxed_content(
             self.writer_mut(),
             &label,
             content.trim_end(),
-            converter.terminal_width,
+            converter.terminal_width(),
             &ROUNDED_BOX,
             color,
         )?;
@@ -438,21 +394,10 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         inlines: ContentRef<'_>,
         attributes: AttributesRef<'_>,
     ) -> Result<(), Error> {
-        let converter = self.converter;
-
         self.render_title_with_wrapper(traversal, title, "", "\n")?;
 
         // Render verse content to buffer to process line by line
-        let buffer = Vec::new();
-        let inner = BufWriter::new(buffer);
-        let mut temp_visitor = TerminalVisitor::new(inner, converter, self.diagnostics.reborrow());
-        temp_visitor.write_content(traversal, inlines)?;
-        let buffer = temp_visitor
-            .into_writer()
-            .into_inner()
-            .map_err(IntoInnerError::into_error)?;
-
-        let content = String::from_utf8_lossy(&buffer);
+        let content = self.capture(|visitor| visitor.write_content(traversal, inlines))?;
         let color = Color::Magenta;
 
         let w = self.writer_mut();
@@ -481,7 +426,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         self.render_title_if_present(traversal, title)?;
 
         let converter = self.converter;
-        let tw = converter.terminal_width;
+        let tw = converter.terminal_width();
         let color = converter.appearance.colors.label_listing;
 
         // Top separator with notation label

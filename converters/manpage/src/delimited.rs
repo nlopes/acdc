@@ -2,7 +2,7 @@
 //!
 //! Handles listing, literal, example, sidebar, quote, and other delimited blocks.
 
-use std::io::Write;
+use std::{io::Write, mem::replace};
 
 use acdc_converters_core::{InlineTextTransform, TraversalContext};
 use acdc_parser::{
@@ -152,12 +152,12 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         nodes: ContentRef<'_>,
         attributes: AttributesRef<'_>,
     ) -> Result<String, Error> {
-        let mut output = Vec::new();
-        let mut visitor = self.nested_visitor(&mut output);
         // Block callers already collected terms; rendering link labels must not add them again.
-        visitor.index_collection = IndexCollection::Disabled;
-        visitor.write_verbatim_nodes(traversal, nodes, Some(attributes))?;
-        Ok(String::from_utf8_lossy(&output).into_owned())
+        let previous = replace(&mut self.index_collection, IndexCollection::Disabled);
+        let result = self
+            .capture(|visitor| visitor.write_verbatim_nodes(traversal, nodes, Some(attributes)));
+        self.index_collection = previous;
+        result
     }
 
     fn write_verbatim_nodes(

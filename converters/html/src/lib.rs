@@ -47,7 +47,6 @@ mod image_helpers;
 mod index;
 mod inlines;
 mod list;
-mod output;
 mod paragraph;
 mod section;
 mod source;

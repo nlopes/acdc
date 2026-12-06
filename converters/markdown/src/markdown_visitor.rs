@@ -16,6 +16,7 @@ use acdc_converters_core::{
     link::{autolink_fallback, link_fallback, mailto_fallback, mailto_target},
     list::OrderedListNumbering,
     media::{resolve_target, with_time_range_from_attributes},
+    output::CaptureOutput,
     section::{
         appendix_number_prefix, book_chapter_signifier, effective_section_level,
         part_number_prefix, section_number_prefix,
@@ -308,7 +309,7 @@ fn strip_callout_guard<'a>(text: &'a str, language_prefix: Option<&str>) -> Cow<
 
 /// Markdown visitor that generates Markdown output from `AsciiDoc` AST.
 pub(crate) struct MarkdownVisitor<'a, 'd, W: Write> {
-    writer: W,
+    writer: CaptureOutput<W>,
     pub(crate) converter: &'d Converter<'a>,
 
     /// Per-conversion diagnostics handle.
@@ -332,7 +333,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         diagnostics: Diagnostics<'d>,
     ) -> Self {
         Self {
-            writer,
+            writer: CaptureOutput::new(writer),
             converter,
 
             diagnostics,
@@ -875,34 +876,24 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
             .footnote_label(footnote.number())
             .or_else(|| footnote.id())
             .map_or_else(|| footnote.number().to_string(), str::to_owned);
-        let content = traversal
+        let Some(content) = traversal
             .footnote_definition(footnote.number())
             .map(FootnoteDefinitionRef::content)
-            .or_else(|| footnote.content());
-        if content.is_none()
-            || self
-                .footnotes
-                .iter()
-                .any(|(existing_id, _, _)| existing_id == &id)
+            .or_else(|| footnote.content())
+        else {
+            return Ok(id);
+        };
+        if self
+            .footnotes
+            .iter()
+            .any(|(existing_id, _, _)| existing_id == &id)
         {
             return Ok(id);
         }
 
-        let mut buffer = Vec::new();
-        {
-            let mut visitor =
-                MarkdownVisitor::new(&mut buffer, self.converter, self.diagnostics.reborrow());
-            visitor.heading_level = self.heading_level;
-            visitor.list_depth = self.list_depth;
-            visitor.collect_index_terms = self.collect_index_terms;
-            visitor
-                .current_section_title
-                .clone_from(&self.current_section_title);
-            if let Some(content) = content {
-                visitor.write_content(traversal, content)?;
-            }
-        }
-        let rendered = String::from_utf8(buffer).unwrap_or_default();
+        // The text goes to the end of the document. Footnotes it references
+        // are recorded before it, so their definitions are written too.
+        let rendered = self.capture(|visitor| visitor.write_content(traversal, content))?;
         self.footnotes
             .push((id.clone(), footnote.number(), rendered));
         Ok(id)
@@ -917,21 +908,14 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
             .decode_char_refs(true)
             .references(self.converter.references.as_ref().into())
             .content_to_string(inlines);
-        let mut output = Vec::new();
-        {
-            let mut visitor =
-                MarkdownVisitor::new(&mut output, self.converter, self.diagnostics.reborrow());
-            visitor.collect_index_terms = false;
-            visitor.in_link_text = true;
-            visitor
-                .current_section_title
-                .clone_from(&self.current_section_title);
-            visitor.write_content(traversal, inlines)?;
-        }
-        Ok(IndexTermLabel {
-            plain,
-            rendered: String::from_utf8(output)?,
-        })
+        // The catalog writes each label as the text of a link.
+        let rendered = self.with_index_collection(false, |visitor| {
+            visitor.capture(|visitor| {
+                visitor.in_link_text = true;
+                visitor.write_content(traversal, inlines)
+            })
+        })?;
+        Ok(IndexTermLabel { plain, rendered })
     }
 
     fn register_index_term(
@@ -2902,8 +2886,11 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         if blocks.peek().is_none() {
             return Ok(false);
         }
-        let (_, text) = self
-            .render_to_string(|visitor| visitor.visit_separated_blocks(traversal, blocks, false))?;
+        let text = self.capture(|visitor| {
+            visitor
+                .visit_separated_blocks(traversal, blocks, false)
+                .map(drop)
+        })?;
         if text.trim().is_empty() {
             return Ok(false);
         }
@@ -3083,31 +3070,26 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         Ok(())
     }
 
-    /// Run `render` on a visitor that writes to a buffer and shares this
-    /// visitor's anchors, footnotes, and section context, then return the
-    /// rendered text.
-    fn render_to_string<R>(
+    /// Render through this visitor into a temporary buffer and return the
+    /// Markdown.
+    ///
+    /// Document context stays live: the heading level, written anchors,
+    /// footnotes, index collection and section title. State tied to the
+    /// output position starts fresh in the buffer and is restored afterward:
+    /// link text and list depth, since the caller places the text itself.
+    fn capture(
         &mut self,
-        render: impl FnOnce(&mut MarkdownVisitor<'a, '_, &mut Vec<u8>>) -> Result<R, Error>,
-    ) -> Result<(R, String), Error> {
-        let mut buffer = Vec::new();
-        let (result, emitted_anchors, footnotes) = {
-            let mut visitor =
-                MarkdownVisitor::new(&mut buffer, self.converter, self.diagnostics.reborrow());
-            visitor.heading_level = self.heading_level;
-            visitor.emitted_anchors = take(&mut self.emitted_anchors);
-            visitor.collect_index_terms = self.collect_index_terms;
-            visitor
-                .current_section_title
-                .clone_from(&self.current_section_title);
-            visitor.footnotes = take(&mut self.footnotes);
-            let result = render(&mut visitor);
-            (result, visitor.emitted_anchors, visitor.footnotes)
-        };
-        self.emitted_anchors = emitted_anchors;
-        self.footnotes = footnotes;
-        let result = result?;
-        Ok((result, String::from_utf8(buffer)?))
+        render: impl FnOnce(&mut Self) -> Result<(), Error>,
+    ) -> Result<String, Error> {
+        self.writer.push_capture();
+        let in_link_text = replace(&mut self.in_link_text, false);
+        let list_depth = replace(&mut self.list_depth, 0);
+        let result = render(self);
+        self.list_depth = list_depth;
+        self.in_link_text = in_link_text;
+        let output = self.writer.pop_capture();
+        result?;
+        Ok(String::from_utf8(output)?)
     }
 
     fn write_gfm_table_cell(
@@ -3117,7 +3099,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         style: Option<ColumnStyle>,
     ) -> Result<(), Error> {
         let scoped = style == Some(ColumnStyle::AsciiDoc);
-        let (_, rendered) = self.render_to_string(|visitor| {
+        let rendered = self.capture(|visitor| {
             if scoped {
                 traversal.with_table_cell(cell, |traversal| {
                     visitor.visit_separated_blocks(traversal, cell.blocks(), false)
@@ -3125,6 +3107,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             } else {
                 visitor.visit_separated_blocks(traversal, cell.blocks(), false)
             }
+            .map(drop)
         })?;
         let content = flatten_table_cell(&rendered);
         match style {

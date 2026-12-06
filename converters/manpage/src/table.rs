@@ -19,7 +19,7 @@ use acdc_parser::{
     },
 };
 
-use crate::{Converter, Error, ManpageVisitor};
+use crate::{Error, ManpageVisitor};
 
 /// Map horizontal alignment to tbl format character.
 fn alignment_prefix(halign: HorizontalAlignment) -> &'static str {
@@ -304,12 +304,11 @@ fn has_rowspans(table: TableRef<'_>) -> bool {
 }
 
 /// Render a data row from the grid, producing a colon-separated string.
-fn render_grid_row<'a>(
+fn render_grid_row<'a, W: Write>(
     grid_row: &GridRow<TableRowRef<'a>>,
     table: TableRef<'_>,
-    converter: &Converter<'a>,
+    visitor: &mut ManpageVisitor<'a, '_, W>,
     traversal: &mut TraversalContext<'a>,
-    diagnostics: &mut Diagnostics<'_>,
 ) -> Result<String, Error> {
     let mut data_cells = Vec::with_capacity(grid_row.cells.len());
 
@@ -327,9 +326,8 @@ fn render_grid_row<'a>(
                         cell,
                         column,
                         grid_row.is_header,
-                        converter,
+                        visitor,
                         traversal,
-                        diagnostics,
                     )?);
                 } else {
                     data_cells.push(String::new());
@@ -402,7 +400,7 @@ pub(crate) fn visit_table<'a, W: Write>(
 
     let data_rows: Vec<String> = grid
         .iter()
-        .map(|row| render_grid_row(row, table, converter, traversal, &mut visitor.diagnostics))
+        .map(|row| render_grid_row(row, table, visitor, traversal))
         .collect::<Result<Vec<_>, _>>()?;
 
     let w = visitor.writer_mut();
@@ -449,20 +447,13 @@ pub(crate) fn visit_table<'a, W: Write>(
 }
 
 /// Format a table cell with inline formatting preserved.
-fn format_cell_with_inlines<'a>(
+fn format_cell_with_inlines<'a, W: Write>(
     cell: TableCellRef<'a>,
     column: Option<ColumnFormatRef<'_>>,
     is_header: bool,
-    converter: &Converter<'a>,
+    visitor: &mut ManpageVisitor<'a, '_, W>,
     traversal: &mut TraversalContext<'a>,
-    diagnostics: &mut Diagnostics<'_>,
 ) -> Result<String, Error> {
-    let mut buf = Vec::new();
-    let mut cell_visitor = ManpageVisitor::new(&mut buf, converter, diagnostics.reborrow());
-    if is_header {
-        // tbl selects bold for the header before it renders the cell's inlines.
-        cell_visitor.current_font = "\\fB";
-    }
     let style = effective_style(cell, column);
     let scoped = style == ColumnStyle::AsciiDoc;
     let font = match style {
@@ -476,7 +467,7 @@ fn format_cell_with_inlines<'a>(
         | _ => None,
     };
     let mut render = |traversal: &mut TraversalContext<'a>| {
-        let mut content = |visitor: &mut ManpageVisitor<'a, '_, _>| {
+        let mut content = |visitor: &mut ManpageVisitor<'a, '_, W>| {
             cell.blocks().enumerate().try_for_each(|(index, block)| {
                 if let BlockKind::Paragraph(para) = block.kind()
                     && !scoped
@@ -498,19 +489,24 @@ fn format_cell_with_inlines<'a>(
             }
             Ok(())
         };
-        if let Some(font) = font {
-            cell_visitor.render_font(font, false, content)
-        } else {
-            content(&mut cell_visitor)
-        }
+        visitor.capture(|visitor| {
+            if is_header {
+                // tbl selects bold for the header before it renders the cell's inlines.
+                visitor.current_font = "\\fB";
+            }
+            if let Some(font) = font {
+                visitor.render_font(font, false, content)
+            } else {
+                content(visitor)
+            }
+        })
     };
-    if scoped {
+    let text = if scoped {
         traversal.with_table_cell(cell, render)
     } else {
         render(traversal)
     }?;
 
-    let text = String::from_utf8_lossy(&buf).into_owned();
     let text = match style {
         ColumnStyle::Literal => format!(".nf\n{text}\n.fi"),
         ColumnStyle::AsciiDoc | ColumnStyle::Default | ColumnStyle::Header | _ => text,
