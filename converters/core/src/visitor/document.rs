@@ -1,6 +1,6 @@
 use acdc_parser::ast::{BlockKind, DocumentRef, HeaderRef};
 
-use crate::TraversalContext;
+use crate::{TraversalContext, subtree::LocatedSubtree};
 
 use super::BlockVisitor;
 
@@ -143,6 +143,45 @@ pub trait DocumentVisitor<'doc>: BlockVisitor<'doc> {
         &mut self,
         _context: &mut TraversalContext<'doc>,
         _document: DocumentRef<'doc>,
+    ) -> Result<(), Self::Error> {
+        Ok(())
+    }
+
+    /// Visit one part of the document as the whole document's traversal
+    /// visits it, then the part's supplements.
+    ///
+    /// Body attribute entries before the part apply first, except those
+    /// scoped to `AsciiDoc` table cells. Entries after it apply before
+    /// [`Self::visit_subtree_supplements`], as entries after the body apply
+    /// before [`Self::visit_document_supplements`]. The frame, header and
+    /// preamble hooks don't run.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first callback error without running later hooks.
+    fn visit_subtree(
+        &mut self,
+        context: &mut TraversalContext<'doc>,
+        subtree: &LocatedSubtree<'doc>,
+    ) -> Result<(), Self::Error> {
+        context.with_document(subtree.document(), |context| {
+            subtree.apply_entries_before(context);
+            context.visit_blocks(self, subtree.blocks())?;
+            subtree.apply_entries_after(context);
+            self.visit_subtree_supplements(context, subtree)
+        })
+    }
+
+    /// Handle a part's supplements, such as the definitions of the footnotes
+    /// it references, after its blocks.
+    ///
+    /// # Errors
+    ///
+    /// Return an error to stop traversal.
+    fn visit_subtree_supplements(
+        &mut self,
+        _context: &mut TraversalContext<'doc>,
+        _subtree: &LocatedSubtree<'doc>,
     ) -> Result<(), Self::Error> {
         Ok(())
     }

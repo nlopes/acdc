@@ -59,6 +59,7 @@ pub mod media;
 pub mod output;
 pub mod section;
 pub mod substitutions;
+pub mod subtree;
 pub mod table;
 pub mod toc;
 pub mod video;

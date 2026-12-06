@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Backends can render one section, or a range of the document's top-level
+  blocks, as it renders in the whole document. `subtree::LocatedSubtree::find`
+  checks that the part is in the document, and `DocumentVisitor::visit_subtree`
+  visits it with the body's attribute entries before it applied, skipping
+  entries scoped to an `AsciiDoc` table cell. Each backend writes the part's
+  own supplements, such as its footnotes, in `visit_subtree_supplements`.
+
 ### Fixed
 
 - Console commands continue after an odd number of trailing backslashes, even

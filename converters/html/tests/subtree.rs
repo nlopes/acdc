@@ -2,7 +2,9 @@
 //! output, with the definitions of the footnotes it links to.
 
 use acdc_converters_core::Options;
-use acdc_converters_html::{Converter, Error as HtmlError, HtmlVariant, RenderOptions, Subtree};
+use acdc_converters_html::{
+    Converter, Error as HtmlError, HtmlVariant, RenderOptions, Subtree, SubtreeError,
+};
 use acdc_parser::{
     Block, DelimitedBlockType, Document, Options as ParserOptions,
     ast::{BlockKind, DocumentRef, SectionRef},
@@ -395,12 +397,21 @@ fn parts_outside_the_document_are_rejected() -> Result<(), Error> {
     let result =
         converter.convert_subtree_to_string(document, Subtree::Section(foreign), &embedded());
     assert!(
-        matches!(result, Err(HtmlError::SectionNotFound)),
+        matches!(
+            result,
+            Err(HtmlError::Subtree(SubtreeError::SectionNotFound))
+        ),
         "{result:?}"
     );
     let result = converter.convert_subtree_to_string(document, Subtree::Blocks(0..2), &embedded());
     assert!(
-        matches!(result, Err(HtmlError::IndexOutOfBounds("blocks", 2))),
+        matches!(
+            result,
+            Err(HtmlError::Subtree(SubtreeError::BlocksOutOfRange {
+                len: 1,
+                ..
+            }))
+        ),
         "{result:?}"
     );
     Ok(())

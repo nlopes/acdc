@@ -39,10 +39,8 @@ pub enum Error {
     #[error("Index out of bounds for {0}: {1}")]
     IndexOutOfBounds(&'static str, usize),
 
-    #[error(
-        "The section to render is not in the document's section tree. Pass a section read from the same document."
-    )]
-    SectionNotFound,
+    #[error(transparent)]
+    Subtree(#[from] acdc_converters_core::subtree::SubtreeError),
 
     #[error(
         "The 'css-signature' attribute is not supported. Set an ID on your document title instead:\n\n  [[my-id]]\n  = Document Title\n\nThis will set id=\"my-id\" on the <body> element."
