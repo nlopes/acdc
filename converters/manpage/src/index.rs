@@ -3,6 +3,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::Write,
+    mem::replace,
 };
 
 use acdc_converters_core::{InlineTextTransform, TraversalContext};
@@ -130,17 +131,14 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
             .decode_char_refs(true)
             .references(self.converter.references.as_ref().into())
             .content_to_string(inlines);
-        let mut output = Vec::new();
-        {
-            let mut visitor = self.nested_visitor(&mut output);
-            visitor.index_collection = IndexCollection::Disabled;
-            // Catalog labels render outside the term's original formatting scope.
-            visitor.current_font = "\\fR";
-            visitor.write_content(traversal, inlines)?;
-        }
+        // Catalog labels render outside the term's original formatting scope,
+        // so they start with the capture's own font and casing.
+        let previous = replace(&mut self.index_collection, IndexCollection::Disabled);
+        let rendered = self.capture(|visitor| visitor.write_content(traversal, inlines));
+        self.index_collection = previous;
         Ok(IndexTermLabel {
             plain,
-            rendered: String::from_utf8_lossy(&output).into_owned(),
+            rendered: rendered?,
         })
     }
 
