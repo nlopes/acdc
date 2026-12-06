@@ -1,4 +1,4 @@
-use std::io::{self, BufWriter, Write};
+use std::io::Write;
 
 use crossterm::{
     QueueableCommand,
@@ -107,22 +107,14 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         title: Option<ContentRef<'_>>,
     ) -> Result<(), Error> {
         if let Some(title) = title {
-            let converter = self.converter;
-            let buffer = Vec::new();
-            let inner = BufWriter::new(buffer);
-            let mut temp_visitor =
-                TerminalVisitor::new(inner, converter, self.diagnostics.reborrow());
-            for node in title.inlines() {
-                temp_visitor.write_inline(traversal, node)?;
-            }
-            let buffer = temp_visitor
-                .into_writer()
-                .into_inner()
-                .map_err(io::IntoInnerError::into_error)?;
+            let title = self.capture(|visitor| {
+                for node in title.inlines() {
+                    visitor.write_inline(traversal, node)?;
+                }
+                Ok(())
+            })?;
             let w = self.writer_mut();
-            w.queue(PrintStyledContent(
-                String::from_utf8_lossy(&buffer).trim().to_string().italic(),
-            ))?;
+            w.queue(PrintStyledContent(title.trim().to_string().italic()))?;
         }
         Ok(())
     }
@@ -237,19 +229,16 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         // terminal first.
         #[cfg(feature = "images")]
         self.writer.flush()?;
-        let mut converter = self.converter.clone();
-        converter.terminal_width = converter.terminal_width.saturating_sub(indent);
+        let converter = self.converter;
+        let width = converter
+            .terminal_width
+            .replace(converter.terminal_width().saturating_sub(indent));
         // Lists inside the block indent relative to the block.
-        let previous = self.converter.list_indent.replace(0);
-        let mut buffer = Vec::new();
-        let result = {
-            let mut visitor =
-                TerminalVisitor::new(&mut buffer, &converter, self.diagnostics.reborrow());
-            traversal.visit_block(&mut visitor, block)
-        };
-        self.converter.list_indent.set(previous);
-        result?;
-        let rendered = String::from_utf8_lossy(&buffer);
+        let previous = converter.list_indent.replace(0);
+        let result = self.capture(|visitor| traversal.visit_block(visitor, block));
+        converter.list_indent.set(previous);
+        converter.terminal_width.set(width);
+        let rendered = result?;
         self.writer
             .write_all(indent_ansi_lines(&rendered, indent).as_bytes())?;
         Ok(())
@@ -454,6 +443,25 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         Ok(())
     }
 
+    /// Render an item's terms, separated by commas, for the caller to style.
+    fn render_description_terms(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        item: DescriptionListItemRef<'a>,
+    ) -> Result<String, Error> {
+        self.capture(|visitor| {
+            for (index, term) in item.terms().enumerate() {
+                if index > 0 {
+                    write!(visitor.writer, ", ")?;
+                }
+                for node in term.content().inlines() {
+                    visitor.write_inline(traversal, node)?;
+                }
+            }
+            Ok(())
+        })
+    }
+
     /// Renders a single description list item (term and definition) in default style.
     ///
     /// The term is rendered in bold, followed by the principal text (if present)
@@ -466,30 +474,13 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         let indent = self.converter.list_indent.get();
         // Render term in bold
-        let converter = self.converter;
-        let buffer = Vec::new();
-        let inner = BufWriter::new(buffer);
-        let mut temp_visitor = TerminalVisitor::new(inner, converter, self.diagnostics.reborrow());
-        for (index, term) in item.terms().enumerate() {
-            if index > 0 {
-                write!(temp_visitor.writer, ", ")?;
-            }
-            for node in term.content().inlines() {
-                temp_visitor.write_inline(traversal, node)?;
-            }
-        }
-        let buffer = temp_visitor
-            .into_writer()
-            .into_inner()
-            .map_err(io::IntoInnerError::into_error)?;
+        let terms = self.render_description_terms(traversal, item)?;
 
         write_indent(&mut self.writer, indent)?;
         if let Some(marker) = marker {
             write!(self.writer, "{marker} ")?;
         }
-        self.writer.queue(PrintStyledContent(
-            String::from_utf8_lossy(&buffer).to_string().bold(),
-        ))?;
+        self.writer.queue(PrintStyledContent(terms.bold()))?;
         writeln!(self.writer)?;
 
         // Render principal text with indentation if present
@@ -520,27 +511,10 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         let indent = self.converter.list_indent.get();
         // Render term in bold
-        let converter = self.converter;
-        let buffer = Vec::new();
-        let inner = BufWriter::new(buffer);
-        let mut temp_visitor = TerminalVisitor::new(inner, converter, self.diagnostics.reborrow());
-        for (index, term) in item.terms().enumerate() {
-            if index > 0 {
-                write!(temp_visitor.writer, ", ")?;
-            }
-            for node in term.content().inlines() {
-                temp_visitor.write_inline(traversal, node)?;
-            }
-        }
-        let buffer = temp_visitor
-            .into_writer()
-            .into_inner()
-            .map_err(io::IntoInnerError::into_error)?;
+        let terms = self.render_description_terms(traversal, item)?;
 
         write_indent(&mut self.writer, indent)?;
-        self.writer.queue(PrintStyledContent(
-            String::from_utf8_lossy(&buffer).to_string().bold(),
-        ))?;
+        self.writer.queue(PrintStyledContent(terms.bold()))?;
 
         // Same line: term :: definition
         if let Some(principal) = item
@@ -571,28 +545,11 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         let indent = self.converter.list_indent.get();
         // Render "Q: " prefix + term in bold
-        let converter = self.converter;
-        let buffer = Vec::new();
-        let inner = BufWriter::new(buffer);
-        let mut temp_visitor = TerminalVisitor::new(inner, converter, self.diagnostics.reborrow());
-        for (index, term) in item.terms().enumerate() {
-            if index > 0 {
-                write!(temp_visitor.writer, ", ")?;
-            }
-            for node in term.content().inlines() {
-                temp_visitor.write_inline(traversal, node)?;
-            }
-        }
-        let buffer = temp_visitor
-            .into_writer()
-            .into_inner()
-            .map_err(io::IntoInnerError::into_error)?;
+        let terms = self.render_description_terms(traversal, item)?;
 
         write_indent(&mut self.writer, indent)?;
         self.writer.queue(PrintStyledContent("Q: ".bold()))?;
-        self.writer.queue(PrintStyledContent(
-            String::from_utf8_lossy(&buffer).to_string().bold(),
-        ))?;
+        self.writer.queue(PrintStyledContent(terms.bold()))?;
         writeln!(self.writer)?;
 
         // Render "A: " prefix + principal text

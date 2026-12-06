@@ -1,9 +1,13 @@
 //! Visitor implementation for terminal output.
 
-use std::io::Write;
+use std::{
+    io::Write,
+    mem::{replace, take},
+};
 
 use acdc_converters_core::{
     Diagnostics, TraversalContext,
+    output::CaptureOutput,
     substitutions::TextBoundaries,
     visitor::{BlockVisitor, DocumentVisitor},
 };
@@ -27,7 +31,7 @@ pub(crate) fn has_token(attributes: AttributesRef<'_>, name: &str, token: &str) 
 
 /// Terminal visitor that generates terminal output from `AsciiDoc` AST
 pub(crate) struct TerminalVisitor<'a, 'd, W: Write> {
-    pub(crate) writer: W,
+    pub(crate) writer: CaptureOutput<W>,
     pub(crate) converter: &'d Converter<'a>,
 
     /// Per-conversion diagnostics handle.
@@ -80,7 +84,7 @@ impl<'a, 'd, W: Write> TerminalVisitor<'a, 'd, W> {
         diagnostics: Diagnostics<'d>,
     ) -> Self {
         Self {
-            writer,
+            writer: CaptureOutput::new(writer),
             converter,
 
             diagnostics,
@@ -93,6 +97,31 @@ impl<'a, 'd, W: Write> TerminalVisitor<'a, 'd, W> {
 
     pub(crate) fn writer_mut(&mut self) -> &mut dyn Write {
         &mut self.writer
+    }
+
+    /// Render through this visitor into a temporary buffer and return the text.
+    ///
+    /// The converter, diagnostics and traversal stay shared. State tied to the
+    /// output position starts fresh in the buffer and is restored afterward:
+    /// the text boundaries, inline-span state and span colors, since the
+    /// caller wraps, indents or styles the text before it places it.
+    pub(crate) fn capture(
+        &mut self,
+        render: impl FnOnce(&mut Self) -> Result<(), Error>,
+    ) -> Result<String, Error> {
+        self.writer.push_capture();
+        let in_inline_span = replace(&mut self.in_inline_span, false);
+        let text_boundaries = replace(&mut self.text_boundaries, TextBoundaries::BOTH);
+        let colors = take(&mut self.colors);
+        let applied_colors = take(&mut self.applied_colors);
+        let result = render(self);
+        self.applied_colors = applied_colors;
+        self.colors = colors;
+        self.text_boundaries = text_boundaries;
+        self.in_inline_span = in_inline_span;
+        let output = self.writer.pop_capture();
+        result?;
+        Ok(String::from_utf8(output)?)
     }
 
     /// Warn that a block could not be rendered.
@@ -232,8 +261,9 @@ impl<'a, 'd, W: Write> TerminalVisitor<'a, 'd, W> {
     }
 
     /// Consume the visitor and return the writer
+    #[cfg(any(test, feature = "images"))]
     pub(super) fn into_writer(self) -> W {
-        self.writer
+        self.writer.into_inner()
     }
 
     pub(crate) fn warn_unsupported_parser_variant(&mut self, kind: &str) {
@@ -275,14 +305,18 @@ impl<'a, W: Write> BlockVisitor<'a> for TerminalVisitor<'a, '_, W> {
             BlockKind::DiscreteHeading(node) => self.render_discrete_header(node),
             BlockKind::TableOfContents(node) => self.render_toc(traversal, Some(node), "macro"),
             BlockKind::ThematicBreak(_) => {
-                writeln!(self.writer, "{}", "─".repeat(self.converter.terminal_width))?;
+                writeln!(
+                    self.writer,
+                    "{}",
+                    "─".repeat(self.converter.terminal_width())
+                )?;
                 Ok(())
             }
             BlockKind::PageBreak(_) => {
                 writeln!(
                     self.writer,
                     "\n{}\n",
-                    "═".repeat(self.converter.terminal_width)
+                    "═".repeat(self.converter.terminal_width())
                 )?;
                 Ok(())
             }
