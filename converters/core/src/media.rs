@@ -61,6 +61,22 @@ fn join_target(start: &str, target: &str) -> String {
     format!("{prefix}{root}{target}")
 }
 
+fn drive_rooted(path: &str) -> bool {
+    match path.as_bytes() {
+        [_, b':', b'/', b'/', ..] => false,
+        [drive, b':', b'/' | b'\\', ..] => drive.is_ascii_alphabetic(),
+        _ => false,
+    }
+}
+
+fn local_uri_path(path: &str) -> String {
+    // A verbatim disk prefix belongs to the Windows filesystem API, not the media URI.
+    path.strip_prefix(r"\\?\")
+        .filter(|rest| drive_rooted(rest))
+        .unwrap_or(path)
+        .replace('\\', "/")
+}
+
 fn encode_spaces(target: &str) -> String {
     target.replace(' ', "%20")
 }
@@ -72,19 +88,19 @@ fn encode_spaces(target: &str) -> String {
 /// are normalized, while literal spaces are encoded as `%20`.
 #[must_use]
 pub fn resolve_target(target: &str, attributes: &TraversalContext<'_>) -> String {
-    if uri_prefix_end(target).is_some() {
+    if uri_prefix_end(target).is_some() && !drive_rooted(target) {
         return encode_spaces(target);
     }
 
-    let target = target.replace('\\', "/");
-    let target = if target.starts_with('/') {
+    let target = local_uri_path(target);
+    let target = if target.starts_with('/') || drive_rooted(&target) {
         normalize_target(&target)
     } else if let Some(images_dir) = attributes
         .get("imagesdir")
         .and_then(|value| value.text())
         .filter(|images_dir| !images_dir.is_empty())
     {
-        let images_dir = images_dir.replace('\\', "/");
+        let images_dir = local_uri_path(images_dir);
         join_target(&images_dir, &target)
     } else {
         normalize_target(&target)
@@ -183,6 +199,9 @@ mod tests {
     #[test]
     fn resolves_portable_media_targets() -> Result<(), Box<dyn std::error::Error>> {
         for (input, images_dir, expected) in [
+            ("x://example.net/a/../b", None, "x://example.net/a/../b"),
+            (r"D:\media\demo.png", Some("assets"), "D:/media/demo.png"),
+            ("demo.png", Some(r"\\?\D:\media"), "D:/media/demo.png"),
             ("./clips/../demo file.mp4", None, "./demo%20file.mp4"),
             (
                 "./clips/../demo file.mp4",

@@ -231,6 +231,7 @@ fn stage_repo(repo: FixtureRepo, mrs: &serde_json::Value) -> Staged {
     }
 }
 
+/// The files under `dir`, relative to it and spelled with `/` on every platform.
 fn files(dir: &Path) -> BTreeSet<String> {
     fn walk(root: &Path, dir: &Path, found: &mut BTreeSet<String>) {
         for entry in fs::read_dir(dir).unwrap() {
@@ -238,7 +239,14 @@ fn files(dir: &Path) -> BTreeSet<String> {
             if path.is_dir() {
                 walk(root, &path, found);
             } else {
-                found.insert(path.strip_prefix(root).unwrap().display().to_string());
+                let relative = path.strip_prefix(root).unwrap();
+                found.insert(
+                    relative
+                        .iter()
+                        .map(|part| part.to_string_lossy())
+                        .collect::<Vec<_>>()
+                        .join("/"),
+                );
             }
         }
     }

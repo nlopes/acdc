@@ -40,6 +40,15 @@ impl TempDocument {
         }
         fs::write(path, content)
     }
+
+    /// Plants the local file a URI target would name if it were read as a path. Windows
+    /// rejects `:` in a file name, so there the target cannot name a local file at all.
+    fn write_uri_decoy(&self, relative: &str) -> io::Result<()> {
+        if cfg!(windows) {
+            return Ok(());
+        }
+        self.write(relative, "LOCAL FILE MUST NOT BE READ")
+    }
 }
 
 impl Drop for TempDocument {
@@ -65,7 +74,7 @@ fn plain_text(paragraph: ParagraphRef<'_>) -> Result<String, Box<dyn Error>> {
 fn denied_non_http_uri_uses_link_fallback_instead_of_local_file_handling() -> TestResult {
     let target = "ftp://example.test/part.adoc";
     let document = TempDocument::new(&format!("BEFORE\n\ninclude::{target}[]\n\nAFTER"))?;
-    document.write("ftp:/example.test/part.adoc", "LOCAL FILE MUST NOT BE READ")?;
+    document.write_uri_decoy("ftp:/example.test/part.adoc")?;
 
     for compat_mode in [false, true] {
         let options = if compat_mode {
@@ -132,7 +141,7 @@ fn denied_non_http_uri_uses_link_fallback_instead_of_local_file_handling() -> Te
 fn authorized_unsupported_uri_recovers_without_reading_a_local_file() -> TestResult {
     let target = "ftp://example.test/part.adoc";
     let document = TempDocument::new(&format!("BEFORE\n\ninclude::{target}[]\n\nAFTER"))?;
-    document.write("ftp:/example.test/part.adoc", "LOCAL FILE MUST NOT BE READ")?;
+    document.write_uri_decoy("ftp:/example.test/part.adoc")?;
     let options = Options::builder()
         .with_safe_mode(acdc_parser::SafeMode::Unsafe)
         .with_attribute("allow-uri-read", true)

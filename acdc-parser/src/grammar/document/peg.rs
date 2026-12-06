@@ -4204,7 +4204,7 @@ peg::parser! {
 
         rule path_char() = ['A'..='Z' | 'a'..='z' | '0'..='9' | '{' | '}' | '_' | '-' | '.' | '/' | '\\' | '%' | '\'' | '"' | '\u{80}'..='\u{10FFFF}' ]
         rule internal_path_spaces() = [' ']+ &path_char()
-        rule path_match() = path_char() (path_char() / internal_path_spaces())*
+        rule path_match() = (['A'..='Z' | 'a'..='z'] ":" &['/' | '\\'])? path_char() (path_char() / internal_path_spaces())*
 
 
         rule source() -> Source<'input>

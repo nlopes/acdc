@@ -223,11 +223,21 @@ impl Case {
     }
 
     fn stable_text(&self, text: &str) -> String {
-        let text = text.replace(self.root.to_string_lossy().as_ref(), "<fixtures>");
+        let text = Self::replace_root(text, &self.root);
         match self.root.canonicalize() {
-            Ok(root) => text.replace(root.to_string_lossy().as_ref(), "<fixtures>"),
+            Ok(root) => Self::replace_root(&text, &root),
             Err(_) => text,
         }
+    }
+
+    /// Replaces `root` with `<fixtures>`, spelling the separator after it as `/` on every platform.
+    fn replace_root(text: &str, root: &Path) -> String {
+        let root = root.to_string_lossy();
+        text.replace(
+            &format!("{root}{}", std::path::MAIN_SEPARATOR),
+            "<fixtures>/",
+        )
+        .replace(root.as_ref(), "<fixtures>")
     }
 
     fn warning(&self, warning: &Warning) -> Value {

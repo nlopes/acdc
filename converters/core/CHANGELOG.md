@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Media URIs use forward slashes for Windows drive paths, including when
+  `imagesdir` contains a canonical Windows drive path.
 - Console commands continue after an odd number of trailing backslashes, even
   when the line ends with callouts. An escaped backslash leaves the next
   output line plain.

@@ -107,6 +107,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Safe and Server modes check the resolved local include path before reading it
+  on Windows. An include that still falls outside the base directory is skipped
+  with a warning.
+- Block and inline media macros accept Windows drive paths such as
+  `image::C:\media\cover.png[]`.
 - Attribute entries and references now match Asciidoctor more closely.
   `:foo:bar`, for example, is now text. An unset with trailing text, such as
   `:!foo: ignored`, now also unsets `foo` for `ifdef` and `ifndef`. It adds a
@@ -158,6 +163,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   headings, as in Asciidoctor. A discrete heading with reference text, from
   `reftext` or `[[id,text]]`, matches that text, not its title. The first
   matching section or heading wins.
+- On Windows, the `Unresolved directive in <file>` text left for a missing
+  nested include now names the file with `/` separators, as Asciidoctor does,
+  so the output no longer depends on the platform.
 
 ## [0.11.0] - 2026-10-10
 

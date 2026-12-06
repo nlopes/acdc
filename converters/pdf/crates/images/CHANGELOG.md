@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The streamed-image timeout test now passes on Windows when the client closes
+  the connection at its deadline.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

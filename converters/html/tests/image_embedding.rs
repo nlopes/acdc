@@ -223,6 +223,7 @@ fn remote_image_embedding_reads_authorized_bytes() -> Result<(), Error> {
                 Err(error) => return Err(error),
             }
         };
+        stream.set_nonblocking(false)?;
         stream.set_read_timeout(Some(std::time::Duration::from_secs(10)))?;
         let mut request = Vec::new();
         let mut reader = std::io::BufReader::new(&mut stream);

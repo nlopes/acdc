@@ -239,6 +239,17 @@ fn uri_directory(uri: &str) -> &str {
         })
 }
 
+/// Display a local path with `/` separators, as Asciidoctor does on every platform, so
+/// document text that names a source file does not depend on the host.
+fn slash_separated(path: &Path) -> String {
+    let text = path.display().to_string();
+    if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text
+    }
+}
+
 /// Location context for error reporting in include directives
 #[derive(Debug, Clone, Copy)]
 pub(super) struct LocationContext<'a> {
@@ -652,7 +663,7 @@ impl<'a> Include<'a> {
                         .strip_prefix(base_dir)
                         .unwrap_or(&absolute_path)
                 };
-                display_path.display().to_string()
+                slash_separated(display_path)
             }
             SourceOrigin::Memory { .. } => "<stdin>".to_string(),
             SourceOrigin::Uri(uri) => uri.clone(),
@@ -1355,7 +1366,13 @@ impl<'a> Include<'a> {
         };
         let path = self.resolve_file_target(parent, base_dir, target)?;
         let optional = self.opts.iter().any(|option| option == "optional");
-        let content = match self.read_local_content(&path, optional, source_provider)? {
+        let outcome = if self.options.safe_mode >= SafeMode::Safe && !path.starts_with(base_dir) {
+            self.warn_located("include file is outside of jail");
+            LocalIncludeOutcome::Unreadable
+        } else {
+            self.read_local_content(&path, optional, source_provider)?
+        };
+        let content = match outcome {
             LocalIncludeOutcome::Content(content) => content,
             LocalIncludeOutcome::Missing if optional => {
                 return Ok(TargetContentOutcome::Fallback(Box::new(

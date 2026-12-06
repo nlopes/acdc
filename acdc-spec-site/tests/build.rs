@@ -6,7 +6,6 @@
 use std::{
     collections::BTreeMap,
     fs,
-    os::unix::fs::PermissionsExt as _,
     path::{Path, PathBuf},
     process::{Command, Output},
 };
@@ -130,13 +129,7 @@ fn fixture(extra: impl FnOnce(&FixtureRepo, &mut Vec<Value>)) -> Fixture {
     let mut mrs = Vec::new();
     extra(&repo, &mut mrs);
     let dir = TempDir::new().unwrap();
-    let copied = Command::new("cp")
-        .arg("-R")
-        .arg(repo.path())
-        .arg(dir.path().join("repo"))
-        .status()
-        .unwrap();
-    assert!(copied.success());
+    fs::rename(repo.path(), dir.path().join("repo")).unwrap();
     fs::write(
         dir.path().join("mrs.json"),
         serde_json::to_string_pretty(&mrs).unwrap(),
@@ -164,15 +157,34 @@ fn ordinary_fixture() -> Fixture {
     })
 }
 
-fn build_command(fixture: &Fixture, out: &str, acdc: &Path) -> Command {
+fn shell_path(path: &Path) -> String {
+    path.to_str()
+        .unwrap()
+        .replace(std::path::MAIN_SEPARATOR, "/")
+}
+
+/// `bash` as `PATH` finds it. On Windows, `Command` searches the system directory before the
+/// parent's `PATH`, and the `bash.exe` there is the WSL launcher. Setting the child's `PATH`
+/// makes the search start with it, so Git Bash wins.
+fn bash() -> Command {
     let mut command = Command::new("bash");
+    if cfg!(windows)
+        && let Some(path) = std::env::var_os("PATH")
+    {
+        command.env("PATH", path);
+    }
     command
-        .arg(Path::new(CRATE).join("build.sh"))
+}
+
+fn build_command(fixture: &Fixture, out: &str, acdc: &Path) -> Command {
+    let mut command = bash();
+    command
+        .arg(shell_path(&Path::new(CRATE).join("build.sh")))
         .arg("--offline")
-        .arg(fixture.path())
-        .arg(out)
-        .env("ACDC", acdc)
-        .env("SPEC_SITE", SPEC_SITE)
+        .arg(shell_path(fixture.path()))
+        .arg(shell_path(Path::new(out)))
+        .env("ACDC", shell_path(acdc))
+        .env("SPEC_SITE", shell_path(Path::new(SPEC_SITE)))
         .env("TODAY", TODAY)
         .env_remove("GITHUB_ACTIONS");
     command
@@ -583,7 +595,7 @@ fn breakable_fixture() -> Fixture {
 
 fn wrapped_build(fixture: &Fixture, out: &Path, env: &[(&str, &str)]) -> Output {
     let mut command = build_command(fixture, out.to_str().unwrap(), &fail_wrapper());
-    command.env("REAL_ACDC", acdc_bin());
+    command.env("REAL_ACDC", shell_path(&acdc_bin()));
     command.envs(env.iter().copied());
     command.output().unwrap()
 }
@@ -700,6 +712,30 @@ fn refuses_a_foreign_output_directory() {
     assert_eq!(snapshot(cwd.path()), before);
 }
 
+#[cfg(unix)]
+fn set_list_permission(dir: &Path, allow: bool) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let mode = if allow { 0o755 } else { 0o000 };
+    fs::set_permissions(dir, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[cfg(windows)]
+fn set_list_permission(dir: &Path, allow: bool) {
+    let identity = Command::new("whoami").output().unwrap();
+    assert!(identity.status.success());
+    let account = std::str::from_utf8(&identity.stdout).unwrap().trim();
+    let mut command = Command::new("icacls");
+    command.arg(dir);
+    if allow {
+        command.args(["/remove:d", account]);
+    } else {
+        command.arg("/deny").arg(format!("{account}:(RD)"));
+    }
+    let output = command.output().unwrap();
+    assert!(output.status.success(), "{}", text(&output));
+}
+
 /// Lists the entries of `dir`, by name.
 fn entry_names(dir: &Path) -> Vec<String> {
     fs::read_dir(dir)
@@ -716,11 +752,11 @@ fn refuses_an_output_directory_it_cannot_list() {
     let locked = parent.path().join("locked");
     fs::create_dir_all(&locked).unwrap();
     fs::write(locked.join("keep.txt"), "keep me").unwrap();
-    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    set_list_permission(&locked, false);
     let output = build(&fixture, &locked);
     // Whatever the build did, make everything beside it removable again before asserting.
     for name in entry_names(parent.path()) {
-        fs::set_permissions(parent.path().join(name), fs::Permissions::from_mode(0o755)).unwrap();
+        set_list_permission(&parent.path().join(name), true);
     }
     assert_eq!(output.status.code(), Some(2), "{}", text(&output));
     assert_eq!(read(&locked, "keep.txt"), "keep me");
@@ -735,8 +771,8 @@ fn tamper_wrapper() -> PathBuf {
 fn tampered_build(fixture: &Fixture, out: &Path, tamper: &str) -> Output {
     let mut command = build_command(fixture, out.to_str().unwrap(), &acdc_bin());
     command
-        .env("SPEC_SITE", tamper_wrapper())
-        .env("REAL_SPEC_SITE", SPEC_SITE)
+        .env("SPEC_SITE", shell_path(&tamper_wrapper()))
+        .env("REAL_SPEC_SITE", shell_path(Path::new(SPEC_SITE)))
         .env("TAMPER", tamper);
     command.output().unwrap()
 }

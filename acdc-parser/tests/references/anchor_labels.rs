@@ -107,7 +107,12 @@ fn nested_anchor_labels_keep_source_coordinates_in_includes_and_cells(
         prefix.rsplit('\n').next().ok_or("line")?.chars().count() + 1
     );
     assert_eq!(
-        parsed.resolve_location(anchor.location()).file,
+        parsed
+            .resolve_location(anchor.location())
+            .file
+            .as_ref()
+            .map(|path| path.canonicalize())
+            .transpose()?,
         Some(included.canonicalize()?)
     );
     assert_eq!(parsed.document().footnotes().count(), 0);

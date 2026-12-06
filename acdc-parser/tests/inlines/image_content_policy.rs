@@ -198,7 +198,14 @@ fn included_and_nested_alt_locations_use_the_authored_value(
         let alt = image.alt().ok_or("missing alt")?;
         for node in alt.inlines() {
             let location = parsed.resolve_location(node.location());
-            assert_eq!(location.file, Some(file.canonicalize()?));
+            assert_eq!(
+                location
+                    .file
+                    .as_ref()
+                    .map(|path| path.canonicalize())
+                    .transpose()?,
+                Some(file.canonicalize()?)
+            );
             let start = source.find(authored).ok_or("missing reference")?;
             if file == &primary {
                 assert_eq!(
@@ -232,7 +239,14 @@ fn included_and_nested_alt_locations_use_the_authored_value(
     let alt = direct.alt().ok_or("missing direct include alt")?;
     let first = alt.inlines().next().ok_or("empty direct alt")?;
     let location = parsed.resolve_location(first.location());
-    assert_eq!(location.file, Some(direct_file.canonicalize()?));
+    assert_eq!(
+        location
+            .file
+            .as_ref()
+            .map(|path| path.canonicalize())
+            .transpose()?,
+        Some(direct_file.canonicalize()?)
+    );
     assert_eq!(
         location.location.absolute_start,
         direct_source.find("Direct").ok_or("missing direct value")?

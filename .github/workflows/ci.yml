@@ -261,6 +261,64 @@ jobs:
             cargo nextest run -p acdc-cli --no-default-features --features "$feature" --test json_output
           done
 
+  test-workspace-windows:
+    runs-on: windows-2022
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - name: Preserve fixture bytes and symlinks during checkout
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.symlinks true
+          git config --global core.longpaths true
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          env-vars: ImageOS
+          cache-on-failure: true
+      - uses: taiki-e/install-action@nextest
+      - name: Install manpage test renderers
+        id: cygwin
+        uses: cygwin/cygwin-install-action@5a1b0cd107181fa6bb6bf3f90d500f4fb3132f18 # v7
+        with:
+          packages: groff mandoc
+          add-to-path: false
+      # The spec site is built and tested by its Linux job.
+      - name: Build the Windows workspace
+        id: build
+        run: cargo build --workspace --exclude acdc-spec-site --all-features --locked
+      - name: Convert a document with acdc.exe
+        run: |
+          $document = Join-Path $env:RUNNER_TEMP 'smoke.adoc'
+          $html = Join-Path $env:RUNNER_TEMP 'smoke.html'
+          $image = Join-Path $env:RUNNER_TEMP 'smoke.svg'
+          Set-Content -LiteralPath $image -Value '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'
+          Set-Content -LiteralPath $document -Value '= Windows smoke test', ':data-uri:', '', 'Windows conversion succeeded.', '', "image::${image}[Square]"
+          & .\target\debug\acdc.exe convert -o $html $document
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Select-String -Quiet -SimpleMatch -Pattern 'Windows conversion succeeded.' -LiteralPath $html)) {
+            throw 'The HTML output is missing the document text.'
+          }
+          $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes($image))
+          if (!(Select-String -Quiet -SimpleMatch -Pattern "data:image/svg+xml;base64,$encoded" -LiteralPath $html)) {
+            throw 'The HTML output is missing the image at the Windows drive path.'
+          }
+      - name: Run Windows workspace tests
+        env:
+          MANPAGE_TOOLS: ${{ steps.cygwin.outputs.root }}\bin
+        run: |
+          $env:PATH = "$env:PATH;$env:MANPAGE_TOOLS"
+          cargo nextest run --workspace --exclude acdc-spec-site --all-features --locked --run-ignored all --no-fail-fast --test-threads 4
+      - name: Run workspace doctests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: cargo test --doc --workspace --exclude acdc-spec-site --all-features --locked
+
   test-lsp:
     needs: changes
     if: needs.changes.outputs.lsp == 'true'
@@ -350,6 +408,20 @@ jobs:
           # Tests run from the crate's directory, so the path must be absolute.
           ACDC_BIN: ${{ github.workspace }}/target/debug/acdc
         run: cargo nextest run -p acdc-spec-site --all-features --run-ignored all --verbose
+
+  test-spec-site-git-macos:
+    needs: changes
+    if: needs.changes.outputs.spec_site == 'true'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          env-vars: ImageOS
+      - uses: taiki-e/install-action@nextest
+      - name: Run spec site Git tests
+        run: cargo nextest run -p acdc-spec-site --test git --all-features
 
   proptests:
     needs: changes

@@ -31,7 +31,9 @@ fn paragraph_texts(result: &ParseResult) -> Result<Vec<&str>, Box<dyn Error>> {
 
 #[test]
 fn tag_selection_diagnostics_are_structured_and_located() -> TestResult {
-    let fixture_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/preprocessor");
+    let fixture_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join("preprocessor");
     let main = fixture_dir.join("include_tag_diagnostics_main.adoc");
     let outer = fixture_dir.join("include_tag_diagnostics_outer.adoc");
     let target = fixture_dir.join("include_tag_diagnostics_target.adoc");
@@ -86,7 +88,9 @@ fn tag_selection_diagnostics_are_structured_and_located() -> TestResult {
 
 #[test]
 fn tag_selection_happens_before_nested_preprocessing() -> TestResult {
-    let fixture_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/preprocessor");
+    let fixture_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join("preprocessor");
     let main = fixture_dir.join("include_selection_before_processing_main.adoc");
     let target = fixture_dir.join("include_selection_before_processing_target.adoc");
     let missing_inside = fixture_dir.join("missing-inside-selection.adoc");
@@ -155,7 +159,9 @@ fn tag_selection_happens_before_nested_preprocessing() -> TestResult {
 
 #[test]
 fn malformed_selected_tag_boundaries_are_structured_and_located() -> TestResult {
-    let fixture_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/preprocessor");
+    let fixture_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join("preprocessor");
     let main = fixture_dir.join("include_tag_state_main.adoc");
     let mismatch = fixture_dir.join("include_tag_state_mismatch.adoc");
     let unclosed = fixture_dir.join("include_tag_state_unclosed.adoc");

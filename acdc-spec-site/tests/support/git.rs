@@ -2,11 +2,10 @@
 #![allow(dead_code, unreachable_pub, clippy::expect_used)]
 
 use std::{
-    ffi::OsStr,
     fs,
-    os::unix::ffi::OsStrExt as _,
+    io::Write as _,
     path::Path,
-    process::{Command, Output},
+    process::{Command, Stdio},
 };
 
 use tempfile::TempDir;
@@ -54,6 +53,10 @@ impl FixtureRepo {
             dir: TempDir::new().expect("temp dir"),
         };
         repo.git(&["init", "-q", "-b", "main"], DEFAULT_DATE);
+        repo.git(&["config", "core.symlinks", "false"], DEFAULT_DATE);
+        // Git for Windows refuses paths over `MAX_PATH` unless asked, and the global setting is
+        // shut out above. Other platforms ignore the key.
+        repo.git(&["config", "core.longpaths", "true"], DEFAULT_DATE);
         repo
     }
 
@@ -62,7 +65,7 @@ impl FixtureRepo {
         self.dir.path()
     }
 
-    fn run(&self, args: &[&str], date: &str) -> Output {
+    fn command(&self, args: &[&str], date: &str) -> Command {
         let mut command = Command::new("git");
         for name in REPOSITORY_VARIABLES {
             command.env_remove(name);
@@ -79,13 +82,29 @@ impl FixtureRepo {
             .env("GIT_COMMITTER_NAME", "t")
             .env("GIT_COMMITTER_EMAIL", "t@t")
             .env("GIT_AUTHOR_DATE", date)
-            .env("GIT_COMMITTER_DATE", date)
-            .output()
-            .expect("run git")
+            .env("GIT_COMMITTER_DATE", date);
+        command
     }
 
     fn git(&self, args: &[&str], date: &str) -> String {
-        let out = self.run(args, date);
+        self.git_with_input(args, date, &[])
+    }
+
+    fn git_with_input(&self, args: &[&str], date: &str, input: &[u8]) -> String {
+        let mut child = self
+            .command(args, date)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("run git");
+        child
+            .stdin
+            .take()
+            .expect("git stdin")
+            .write_all(input)
+            .expect("write git input");
+        let out = child.wait_with_output().expect("wait for git");
         assert!(
             out.status.success(),
             "git {args:?} failed: {}",
@@ -107,7 +126,22 @@ impl FixtureRepo {
                 Content::Text(text) => fs::write(full, text).expect("write file"),
                 Content::Bytes(bytes) => fs::write(full, bytes).expect("write file"),
                 Content::Symlink(target) => {
-                    std::os::unix::fs::symlink(target, full).expect("symlink");
+                    let blob = self.git_with_input(
+                        &["hash-object", "-w", "--stdin"],
+                        DEFAULT_DATE,
+                        target.as_bytes(),
+                    );
+                    self.git(
+                        &[
+                            "update-index",
+                            "--add",
+                            "--cacheinfo",
+                            &format!("120000,{blob},{path}"),
+                        ],
+                        DEFAULT_DATE,
+                    );
+                    // With core.symlinks=false, Git checks out the target as an ordinary file.
+                    self.git(&["checkout-index", "--force", "--", path], DEFAULT_DATE);
                 }
                 Content::Gitlink(sha) => {
                     // An empty directory reads as an unpopulated submodule, so later commits keep it.
@@ -139,7 +173,9 @@ impl FixtureRepo {
     fn checkout_main(&self, date: &str) {
         // The first commit lands on the unborn `main`, so there is nothing to check out yet.
         if self
-            .run(&["rev-parse", "--verify", "-q", "main"], date)
+            .command(&["rev-parse", "--verify", "-q", "main"], date)
+            .output()
+            .expect("run git rev-parse")
             .status
             .success()
         {
@@ -162,10 +198,18 @@ impl FixtureRepo {
     /// Like [`Self::commit_on_main`] with one file, whose path is raw bytes that needn't be UTF-8.
     pub fn commit_raw_path_on_main(&self, path: &[u8], text: &str, date: &str) -> String {
         self.checkout_main(date);
-        let full = self.path().join(OsStr::from_bytes(path));
-        fs::create_dir_all(full.parent().expect("parent")).expect("mkdir");
-        fs::write(full, text).expect("write file");
-        self.commit_all(date, &[])
+        let blob = self.git_with_input(&["hash-object", "-w", "--stdin"], date, text.as_bytes());
+        let name = [path, b"\0"].concat();
+        let entry = [format!("100644 {blob}\t").as_bytes(), &name].concat();
+        self.git_with_input(&["update-index", "-z", "--index-info"], date, &entry);
+        // Keep later checkouts and `git add --all` from touching a name the filesystem may reject.
+        self.git_with_input(
+            &["update-index", "--skip-worktree", "-z", "--stdin"],
+            date,
+            &name,
+        );
+        self.git(&["commit", "-q", "-m", "commit"], date);
+        self.git(&["rev-parse", "HEAD"], date)
     }
 
     /// Commits `files` on a branch from `main`, points `refs/remotes/mr/<iid>` at it and
@@ -197,14 +241,14 @@ impl FixtureRepo {
             DEFAULT_DATE,
         );
         let dir = TempDir::new().expect("temp dir");
-        let url = format!("file://{}", self.path().display());
         self.git(
             &[
                 "clone",
                 "-q",
                 &format!("--filter=blob:limit={blob_limit}"),
                 "--no-checkout",
-                &url,
+                "--no-local",
+                self.path().to_str().expect("utf-8 path"),
                 dir.path().to_str().expect("utf-8 path"),
             ],
             DEFAULT_DATE,

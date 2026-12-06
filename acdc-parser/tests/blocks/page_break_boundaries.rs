@@ -107,7 +107,12 @@ fn page_break_contexts_keep_original_source_ranges(
     assert_eq!((location.start().line(), location.start().column()), (3, 5));
     assert_eq!((location.end().line(), location.end().column()), (3, 8));
     assert_eq!(
-        parsed.resolve_location(location).file,
+        parsed
+            .resolve_location(location)
+            .file
+            .as_ref()
+            .map(|path| path.canonicalize())
+            .transpose()?,
         Some(child.canonicalize()?)
     );
     assert!(source.contains("    <<<<"));
