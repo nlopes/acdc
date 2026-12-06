@@ -211,7 +211,12 @@ fn block_passthroughs_keep_snapshots_and_included_or_cell_locations(
         }
         if label == "Included" {
             assert_eq!(
-                parsed.resolve_location(bold.location()).file,
+                parsed
+                    .resolve_location(bold.location())
+                    .file
+                    .as_ref()
+                    .map(|path| path.canonicalize())
+                    .transpose()?,
                 Some(child.canonicalize()?)
             );
             assert!(content.inlines().any(

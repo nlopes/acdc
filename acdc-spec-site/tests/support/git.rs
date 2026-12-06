@@ -54,6 +54,9 @@ impl FixtureRepo {
         };
         repo.git(&["init", "-q", "-b", "main"], DEFAULT_DATE);
         repo.git(&["config", "core.symlinks", "false"], DEFAULT_DATE);
+        // Git for Windows refuses paths over `MAX_PATH` unless asked, and the global setting is
+        // shut out above. Other platforms ignore the key.
+        repo.git(&["config", "core.longpaths", "true"], DEFAULT_DATE);
         repo
     }
 

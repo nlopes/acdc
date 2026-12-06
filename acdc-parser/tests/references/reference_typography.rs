@@ -143,7 +143,12 @@ fn reference_labels_keep_declaration_snapshots_and_included_positions(
         prefix.rsplit('\n').next().ok_or("line")?.chars().count() + 1
     );
     assert_eq!(
-        parsed.resolve_location(authored.location()).file,
+        parsed
+            .resolve_location(authored.location())
+            .file
+            .as_ref()
+            .map(|path| path.canonicalize())
+            .transpose()?,
         Some(included.canonicalize()?)
     );
     let cell = references

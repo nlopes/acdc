@@ -3,11 +3,30 @@
 use acdc_converters_core::{Converter as _, Diagnostics, Options, WarningSource};
 use acdc_converters_terminal::{Capabilities, Converter};
 use acdc_parser::{Options as ParserOptions, SafeMode, parse};
+use std::path::Path;
 
 type Error = Box<dyn std::error::Error>;
 
+/// Renders `input` with `imagesdir` set to the book starter's images. A relative target keeps a
+/// Windows drive letter out of the block macro.
 fn render(input: &str) -> Result<String, Error> {
-    let parsed = parse(input, &ParserOptions::default())?;
+    let images_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("acdc-parser")
+        .join("fixtures")
+        .join("samples")
+        .join("book-starter")
+        .join("images");
+    let parsed = parse(
+        input,
+        &ParserOptions::builder()
+            .with_attribute(
+                "imagesdir",
+                images_dir.to_str().ok_or("UTF-8 fixture directory")?,
+            )
+            .build()?,
+    )?;
     let options = Options::builder().safe_mode(SafeMode::Unsafe).build();
     let converter = Converter::new(options, ParserOptions::builder())?
         .with_terminal_width(80)
@@ -33,12 +52,8 @@ fn render(input: &str) -> Result<String, Error> {
 
 #[test]
 fn index_section_does_not_display_images_twice() -> Result<(), Error> {
-    let image = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../acdc-parser/fixtures/samples/book-starter/images/cover.jpeg"
-    );
-    let input = format!("= Image\n\nimage::{image}[Cover,20,20]\n");
-    let control = render(&input)?;
+    let input = "= Image\n\nimage::cover.jpeg[Cover,20,20]\n";
+    let control = render(input)?;
     let indexed = render(&format!("{input}\n[index]\n== Index\n"))?;
 
     assert_eq!(
