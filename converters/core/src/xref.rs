@@ -140,7 +140,6 @@ pub fn resolve_reference<'doc, 'guard>(
 ///
 /// Manpages use matching local labels even for interdocument syntax. This keeps
 /// their display policy separate from the parser's retained target classification.
-/// External `.adoc` paths use their stem as the catalog key and fallback text.
 /// Empty reference labels use the target title or the ID fallback.
 /// Select the catalog entry with [`local_reference_id`].
 /// Label precedence, styles, fallbacks, and recursion guards follow
@@ -184,7 +183,8 @@ fn occurrence_label<'doc>(
 
 /// Catalog key for displaying a reference without an interdocument link.
 ///
-/// External `.adoc` paths omit the source suffix and retain nonempty fragments.
+/// Source-document references use their stem and retain nonempty fragments.
+/// Other external paths keep their extension.
 /// A trailing `#` does not contribute to the catalog key.
 /// Local IDs keep their spelling, including filename-like IDs. The occurrence's
 /// target and locality remain unchanged.
@@ -197,7 +197,7 @@ pub fn local_reference_id(xref: CrossReferenceRef<'_>) -> Cow<'_, str> {
     let (path, fragment) = target
         .split_once('#')
         .map_or((target, None), |(path, fragment)| (path, Some(fragment)));
-    let stem = path.strip_suffix(".adoc").unwrap_or(path);
+    let stem = xref.external_source_stem().unwrap_or(path);
     match fragment.filter(|fragment| !fragment.is_empty()) {
         None => Cow::Borrowed(stem),
         Some(_) if stem == path => Cow::Borrowed(target),

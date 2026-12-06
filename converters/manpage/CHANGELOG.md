@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `<<guide.asciidoc#setup>>` looks up the label for `guide#setup` and displays
+  `[guide#setup]` when the label is missing. `xref:guide.asciidoc#setup[]`
+  keeps the full filename, as in Asciidoctor.
 - References by title to discrete headings, such as `<<Heading Title>>`, now
   show the heading title instead of `[Heading Title]`.
 - Inline and link roles split only on spaces, tabs and line breaks. Words
