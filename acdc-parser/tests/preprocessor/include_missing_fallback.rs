@@ -213,7 +213,7 @@ fn missing_nested_include_is_attributed_to_its_including_source() -> TestResult 
             "MAIN AFTER",
         ]
     );
-    let missing = tree.directory.join("chapters/missing.adoc");
+    let missing = tree.directory.join("chapters").join("missing.adoc");
     assert_missing_warning(
         &result,
         &format!("include file not found: {}", missing.display()),
