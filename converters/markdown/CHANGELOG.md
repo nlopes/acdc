@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Asciidoctor can prepend it to them.
   `xref:guide.asciidoc#part[]` keeps its filename. `<<guide.asciidoc#part>>`
   uses the configured suffix.
+- A footnote inside another footnote's text now gets its own definition. Its
+  reference used to point at a definition that wasn't written.
 
 ## [0.2.0] - 2026-11-28
 
