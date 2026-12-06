@@ -1,6 +1,6 @@
 //! Visitor implementation for HTML conversion.
 
-use std::{convert::Infallible, io::Write, path::Path, rc::Rc};
+use std::{collections::BTreeSet, convert::Infallible, io::Write, path::Path, rc::Rc};
 
 use acdc_converters_core::{
     Diagnostics, TraversalContext, document_attribute_text,
@@ -277,6 +277,9 @@ pub(crate) struct HtmlVisitor<'a, 'd, W: Write> {
     /// Surrounding label link, suspended around child anchors and their formatting.
     pub(crate) inline_link: Option<crate::inlines::InlineLink>,
     pub(crate) captured_raw_fragments: Option<Vec<String>>,
+    /// Numbers of the footnotes the output links to, so a subtree render can
+    /// emit only their definitions.
+    pub(crate) referenced_footnotes: BTreeSet<u32>,
     /// Resolved docinfo content for injection at head, header, and footer positions.
     docinfo: DocInfo,
     pub(crate) text_boundaries: TextBoundaries,
@@ -311,6 +314,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             section_style: None,
             current_section_title: None,
             captured_raw_fragments: None,
+            referenced_footnotes: BTreeSet::new(),
             inline_link: None,
             docinfo,
             text_boundaries: TextBoundaries::BOTH,

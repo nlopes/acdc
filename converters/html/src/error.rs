@@ -40,6 +40,11 @@ pub enum Error {
     IndexOutOfBounds(&'static str, usize),
 
     #[error(
+        "The section to render is not in the document's section tree. Pass a section read from the same document."
+    )]
+    SectionNotFound,
+
+    #[error(
         "The 'css-signature' attribute is not supported. Set an ID on your document title instead:\n\n  [[my-id]]\n  = Document Title\n\nThis will set id=\"my-id\" on the <body> element."
     )]
     UnsupportedCssSignature,
