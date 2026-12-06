@@ -107,6 +107,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Block and inline media macros accept Windows drive paths such as
+  `image::C:\media\cover.png[]`.
 - Attribute entries and references now match Asciidoctor more closely.
   `:foo:bar`, for example, is now text. An unset with trailing text, such as
   `:!foo: ignored`, now also unsets `foo` for `ifdef` and `ifndef`. It adds a

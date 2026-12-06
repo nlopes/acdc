@@ -281,6 +281,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           env-vars: ImageOS
+          cache-on-failure: true
       - uses: taiki-e/install-action@nextest
       - name: Install manpage test renderers
         id: cygwin
@@ -289,16 +290,23 @@ jobs:
           packages: groff mandoc
           add-to-path: false
       - name: Build every workspace crate
+        id: build
         run: cargo build --workspace --all-features --locked
       - name: Convert a document with acdc.exe
         run: |
           $document = Join-Path $env:RUNNER_TEMP 'smoke.adoc'
           $html = Join-Path $env:RUNNER_TEMP 'smoke.html'
-          Set-Content -LiteralPath $document -Value "= Windows smoke test`n`nWindows conversion succeeded."
+          $image = Join-Path $env:RUNNER_TEMP 'smoke.svg'
+          Set-Content -LiteralPath $image -Value '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'
+          Set-Content -LiteralPath $document -Value '= Windows smoke test', ':data-uri:', '', 'Windows conversion succeeded.', '', "image::${image}[Square]"
           & .\target\debug\acdc.exe convert -o $html $document
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Select-String -Quiet -SimpleMatch -Pattern 'Windows conversion succeeded.' -LiteralPath $html)) {
             throw 'The HTML output is missing the document text.'
+          }
+          $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes($image))
+          if (!(Select-String -Quiet -SimpleMatch -Pattern "data:image/svg+xml;base64,$encoded" -LiteralPath $html)) {
+            throw 'The HTML output is missing the image at the Windows drive path.'
           }
       - name: Run workspace tests, including the offline spec site build
         env:
@@ -308,6 +316,7 @@ jobs:
           $env:PATH = "$env:ProgramFiles\Git\bin;$env:PATH;$env:MANPAGE_TOOLS"
           cargo nextest run --workspace --all-features --locked --run-ignored all --no-fail-fast --test-threads 4
       - name: Run workspace doctests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: cargo test --doc --workspace --all-features --locked
 
   test-lsp:

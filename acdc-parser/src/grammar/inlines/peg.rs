@@ -2637,7 +2637,7 @@ peg::parser! {
 
         /// Filesystem path for an inline media target.
         /// Existing percent escapes and internal spaces are preserved.
-        rule media_path() -> Cow<'input, str> = path:$(media_path_char() (media_path_char() / internal_media_path_spaces())*)
+        rule media_path() -> Cow<'input, str> = path:$((['A'..='Z' | 'a'..='z'] ":" &['/' | '\\'])? media_path_char() (media_path_char() / internal_media_path_spaces())*)
         {?
             let inline_state = InlinePreprocessorParserState::new_all_enabled(
                 path,

@@ -44,7 +44,7 @@ fn block_media_macros_accept_spaced_local_targets() -> TestResult {
 #[test]
 fn inline_images_accept_spaced_encoded_and_attribute_expanded_targets() -> TestResult {
     let parsed = parse(
-        ":asset: attribute file.png\n\nInline image:inline image.png[], image:already%20encoded.png[], image:https://example.com/remote image.png[], and image:{asset}[].\n",
+        ":asset: attribute file.png\n\nInline image:inline image.png[], image:already%20encoded.png[], image:https://example.com/remote image.png[], image:D:/media/photo.png[], and image:{asset}[].\n",
         &Options::default(),
     )?;
     let [BlockKind::Paragraph(paragraph)] = &*parsed
@@ -75,6 +75,7 @@ fn inline_images_accept_spaced_encoded_and_attribute_expanded_targets() -> TestR
             "inline image.png",
             "already%20encoded.png",
             "https://example.com/remote image.png",
+            "D:/media/photo.png",
             "attribute file.png"
         ]
     );
