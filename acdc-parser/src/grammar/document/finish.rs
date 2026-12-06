@@ -57,7 +57,7 @@ pub(super) fn finish<'a>(
         toc_entries: state.toc_entries.clone(),
         references: HashMap::new(),
     };
-    crate::grammar::reference_normalization::normalize_document(state, &mut document);
+    crate::grammar::reference_normalization::normalize_document(state, &mut document)?;
     let mut xrefs = Vec::new();
     if let Some(header) = &document.header {
         collect_header_references(

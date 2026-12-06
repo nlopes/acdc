@@ -90,7 +90,8 @@ It handles document structure (header, sections, blocks), block-level elements (
 
 The parser owns an optional extension registry. Block styles receive a
 preprocessed listing or literal body and can emit an ordinary block, consume the
-input, or ask the parser to read child blocks. The link:acdc-parser/README.adoc#registered-extensions[parser guide] describes
+input, or ask the parser to read child blocks. Reference normalizers can rewrite
+a cross-reference target before resolution. The link:acdc-parser/README.adoc#registered-extensions[parser guide] describes
 the ordering and limits of these callbacks.
 
 Block-macro recognition records invocations and their source-position attributes without
