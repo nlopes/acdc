@@ -44,6 +44,9 @@ use crate::{
 
 type RawAttributes<'a> = std::collections::HashMap<Cow<'a, str>, AttributeValue<'a>>;
 
+mod extensions;
+use extensions::{AssetBase, Selection};
+
 #[cfg(test)]
 #[path = "convert/pipeline_tests.rs"]
 mod pipeline_tests;
@@ -82,6 +85,10 @@ pub(crate) struct Args {
         hide = extension_flag_hidden()
     )]
     extensions: Vec<String>,
+
+    #[cfg(feature = "diagram")]
+    #[command(flatten)]
+    diagram: Box<extensions::DiagramArgs>,
 
     /// Backend output format
     ///
@@ -321,7 +328,10 @@ const BUILT_IN_EXTENSIONS: &[BuiltInExtension] = &[
 
 /// `--extension` names handled outside the catalog, for packages configured per
 /// input from their own options.
-const CONFIGURED_EXTENSIONS: &[&str] = &[];
+const CONFIGURED_EXTENSIONS: &[&str] = &[
+    #[cfg(feature = "diagram")]
+    "diagram",
+];
 
 /// Keep `--extension` out of `--help` until the build accepts a package name.
 const fn extension_flag_hidden() -> bool {
@@ -348,9 +358,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
     #[cfg(not(any(feature = "html", feature = "markdown")))]
     let backend = args.backend.resolve();
 
-    let extensions = available
-        .select(&args.extensions)
-        .map_err(|error| error::display(&error))?;
+    let extensions = Selection::new(args, available, backend.asset_base())?;
 
     #[cfg(feature = "pdf")]
     validate_pdf_options(args, backend)?;
@@ -382,7 +390,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
             args,
             &options,
             document_attributes,
-            extensions.as_ref(),
+            &extensions,
             move |opts, attrs| {
                 acdc_converters_html::Converter::new_with_variant(opts, attrs, variant)
             },
@@ -391,7 +399,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
         #[cfg(feature = "terminal")]
         Backend::Terminal => {
             // Terminal outputs to stdout with optional pager support
-            run_terminal_with_pager(args, &options, document_attributes, extensions.as_ref())
+            run_terminal_with_pager(args, &options, document_attributes, &extensions)
                 .map_err(|e| error::display(&e))
         }
 
@@ -400,7 +408,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
             args,
             &options,
             document_attributes,
-            extensions.as_ref(),
+            &extensions,
             acdc_converters_manpage::Converter::new,
         ),
 
@@ -409,7 +417,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
             args,
             &options,
             document_attributes,
-            extensions.as_ref(),
+            &extensions,
             move |opts, attrs| {
                 acdc_converters_markdown::Converter::new(opts, attrs)
                     .map(|converter| converter.with_variant(variant))
@@ -423,7 +431,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
                 args,
                 &options,
                 document_attributes,
-                extensions.as_ref(),
+                &extensions,
                 move |opts, attrs| {
                     acdc_converters_pdf::Converter::new(opts, attrs)
                         .map(|converter| converter.with_pdf_options(pdf_options.clone()))
@@ -596,7 +604,7 @@ fn run_converter<P, F>(
     args: &Args,
     base_options: &Options,
     document_attributes: OptionsBuilder<'static>,
-    extensions: Option<&Extensions>,
+    extensions: &Selection,
     make_converter: F,
 ) -> MietteResult<ConversionSummary>
 where
@@ -609,7 +617,7 @@ where
         let converter = configure_pipeline(
             make_converter(base_options.clone(), document_attributes)
                 .map_err(|e| error::display(&e))?,
-            extensions,
+            extensions.for_input(None),
         );
         let stdin = std::io::stdin();
         let mut reader = BufReader::new(stdin.lock());
@@ -625,7 +633,7 @@ where
         let converter = configure_pipeline(
             make_converter(base_options.clone(), document_attributes)
                 .map_err(|e| error::display(&e))?,
-            extensions,
+            extensions.for_input(Some(file)),
         );
         let parse_result = if base_options.timings() {
             let now = Instant::now();
@@ -691,7 +699,7 @@ fn run_multi_file<P, F>(
     base_options: &Options,
     document_attributes: &OptionsBuilder<'static>,
     files_to_process: &[PathBuf],
-    extensions: Option<&Extensions>,
+    extensions: &Selection,
     make_converter: F,
 ) -> MietteResult<ConversionSummary>
 where
@@ -726,7 +734,7 @@ where
         .map(|file| -> Result<_, P::Error> {
             let converter = configure_pipeline(
                 make_converter(converter_options.clone(), document_attributes.clone())?,
-                extensions,
+                extensions.for_input(Some(file)),
             );
             let entry = if show_timings {
                 let now = Instant::now();
@@ -921,7 +929,7 @@ mod tests {
         let cli = crate::Cli::try_parse_from(raw).map_err(|error| miette::miette!(error))?;
         match cli.command {
             Commands::Parse(_) => Err(miette::miette!("test command selected parse")),
-            Commands::Convert(args) => Ok(args),
+            Commands::Convert(args) => Ok(*args),
             #[cfg(feature = "execute")]
             Commands::Execute(_) => Err(miette::miette!("test command selected execute")),
             #[cfg(feature = "inspect")]
@@ -1221,10 +1229,9 @@ mod tests {
             .safe_mode(SafeMode::Unsafe)
             .output_destination(OutputDestination::Stdout)
             .build();
-        let converter = Pipeline::new(acdc_converters_terminal::Converter::new(
-            options.clone(),
-            ParserOptions::builder(),
-        )?);
+        let converter =
+            acdc_converters_terminal::Converter::new(options.clone(), ParserOptions::builder())?;
+        let extensions = Selection::Shared(None);
         let mut pager = Command::new("/bin/sh");
         pager
             .args([
@@ -1236,8 +1243,13 @@ mod tests {
             .stdin(Stdio::piped())
             .stdout(Stdio::null());
 
-        let warning_count =
-            run_terminal_through_pager(&converter, &options, &[warning, clean], pager)?;
+        let warning_count = run_terminal_through_pager(
+            &converter,
+            &extensions,
+            &options,
+            &[warning, clean],
+            pager,
+        )?;
 
         assert_eq!(warning_count, 2);
         let rendered = std::fs::read_to_string(captured)?;
@@ -1608,7 +1620,8 @@ fn run_terminal_reader(
 /// image commands can reach the terminal first.
 #[cfg(feature = "terminal")]
 fn run_terminal_through_pager(
-    converter: &Pipeline<acdc_converters_terminal::Converter<'static>>,
+    converter: &acdc_converters_terminal::Converter<'static>,
+    extensions: &Selection,
     base_options: &Options,
     files: &[PathBuf],
     pager: std::process::Command,
@@ -1616,15 +1629,16 @@ fn run_terminal_through_pager(
     let mut deferred: Vec<(Vec<Warning>, PathBuf)> = Vec::new();
     let mut converter_warnings = Vec::new();
     let mut text = Vec::new();
-    let source = converter.converter().warning_source();
+    let source = converter.warning_source();
     let mut diagnostics = acdc_converters_core::Diagnostics::new(&source, &mut converter_warnings);
     // Show what was rendered before reporting an input that failed.
     let rendered = files
         .iter()
         .try_for_each(|file| -> Result<(), TerminalError> {
-            let mut parsed = parse_terminal_file(base_options, converter, file)?;
+            let pipeline = terminal_pipeline(converter, extensions, file);
+            let mut parsed = parse_terminal_file(base_options, &pipeline, file)?;
             let parser_warnings = parsed.take_warnings();
-            converter.write_to(
+            pipeline.write_to(
                 parsed.document(),
                 &mut text,
                 Some(file),
@@ -1634,7 +1648,7 @@ fn run_terminal_through_pager(
             deferred.push((parser_warnings, file.clone()));
             Ok(())
         });
-    show_in_pager(pager, &converter.converter().take_graphics(), &text)?;
+    show_in_pager(pager, &converter.take_graphics(), &text)?;
     rendered?;
     let mut warning_count = 0;
     for (warnings, file) in &deferred {
@@ -1644,12 +1658,26 @@ fn run_terminal_through_pager(
     Ok(warning_count)
 }
 
+/// Pair `converter` with the registrations selected for `file`, which may
+/// differ by source directory.
+///
+/// Clones of the terminal converter share its images and counters, so every
+/// input still adds to the one set of images the terminal receives.
+#[cfg(feature = "terminal")]
+fn terminal_pipeline(
+    converter: &acdc_converters_terminal::Converter<'static>,
+    extensions: &Selection,
+    file: &Path,
+) -> Pipeline<acdc_converters_terminal::Converter<'static>> {
+    configure_pipeline(converter.clone(), extensions.for_input(Some(file)))
+}
+
 #[cfg(feature = "terminal")]
 fn run_terminal_with_pager(
     args: &Args,
     base_options: &Options,
     document_attributes: OptionsBuilder<'static>,
-    extensions: Option<&Extensions>,
+    extensions: &Selection,
 ) -> Result<ConversionSummary, TerminalError> {
     // Check if --out-file specifies a file (not stdout)
     // If so, write directly to file without pager
@@ -1663,31 +1691,34 @@ fn run_terminal_with_pager(
             args,
             base_options,
             document_attributes,
-            extensions,
+            extensions.for_input(None),
             output_to_file,
         );
     }
 
     let files_to_process = selected_input_files(args);
     let pager = pager_command(args.no_pager || output_to_file);
-    let converter = configure_pipeline(
-        terminal_converter(args, base_options, document_attributes, output_to_file)?
-            .with_deferred_graphics(pager.is_some()),
-        extensions,
-    );
+    let converter = terminal_converter(args, base_options, document_attributes, output_to_file)?
+        .with_deferred_graphics(pager.is_some());
     let mut summary = ConversionSummary::default();
 
     if let Some(pager) = pager {
-        summary.warning_count =
-            run_terminal_through_pager(&converter, base_options, files_to_process, pager)?;
+        summary.warning_count = run_terminal_through_pager(
+            &converter,
+            extensions,
+            base_options,
+            files_to_process,
+            pager,
+        )?;
     } else {
         for file in files_to_process {
-            let parsed = parse_terminal_file(base_options, &converter, file)?;
+            let pipeline = terminal_pipeline(&converter, extensions, file);
+            let parsed = parse_terminal_file(base_options, &pipeline, file)?;
             summary.warning_count += parsed
                 .warnings()
                 .render(WarningRenderContext::new().with_file(file));
             summary.record(
-                converter.convert(parsed.document(), Some(file))?,
+                pipeline.convert(parsed.document(), Some(file))?,
                 WarningRenderContext::new().with_file(file),
             );
         }
@@ -1859,6 +1890,24 @@ enum Backend {
     Markdown(MarkdownVariant),
     #[cfg(feature = "pdf")]
     Pdf,
+}
+
+impl Backend {
+    /// Directory this backend resolves linked images from.
+    fn asset_base(self) -> AssetBase {
+        match self {
+            #[cfg(feature = "html")]
+            Self::Html(_) => AssetBase::Output,
+            #[cfg(feature = "manpage")]
+            Self::Manpage => AssetBase::Output,
+            #[cfg(feature = "markdown")]
+            Self::Markdown(_) => AssetBase::Output,
+            #[cfg(feature = "terminal")]
+            Self::Terminal => AssetBase::Source,
+            #[cfg(feature = "pdf")]
+            Self::Pdf => AssetBase::Source,
+        }
+    }
 }
 
 /// Reject a `--variant` for a backend that doesn't define any. Interpolating

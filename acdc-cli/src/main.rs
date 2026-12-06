@@ -41,7 +41,7 @@ enum Commands {
         feature = "terminal"
     ))]
     /// Convert `AsciiDoc` documents to various output formats
-    Convert(subcommands::convert::Args),
+    Convert(Box<subcommands::convert::Args>),
 
     #[cfg(feature = "execute")]
     /// Execute command blocks defined in `AsciiDoc` documents
