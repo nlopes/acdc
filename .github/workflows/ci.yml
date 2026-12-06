@@ -351,6 +351,20 @@ jobs:
           ACDC_BIN: ${{ github.workspace }}/target/debug/acdc
         run: cargo nextest run -p acdc-spec-site --all-features --run-ignored all --verbose
 
+  test-spec-site-git-macos:
+    needs: changes
+    if: needs.changes.outputs.spec_site == 'true'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          env-vars: ImageOS
+      - uses: taiki-e/install-action@nextest
+      - name: Run spec site Git tests
+        run: cargo nextest run -p acdc-spec-site --test git --all-features
+
   proptests:
     needs: changes
     if: needs.changes.outputs.parser == 'true'
