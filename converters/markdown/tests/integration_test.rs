@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 use acdc_converters_core::{
     Converter as _, Diagnostics, GeneratorMetadata, Options as ConverterOptions, Warning,
@@ -479,6 +482,49 @@ fn index_catalog_links_resolve_to_unique_occurrences() -> Result<(), Error> {
         }
         assert!(links > 0, "the fixture must contain catalog links");
     }
+    Ok(())
+}
+
+#[test]
+fn footnotes_in_footnote_text_keep_their_definitions() -> Result<(), Error> {
+    let input = "= Doc\n\nOuter.footnote:[Outer text footnote:[Inner text]]\n";
+
+    let (gfm, _) = convert_str(input)?;
+    let events = parse_markdown(&gfm, MarkdownVariant::GitHubFlavored);
+    let references = events
+        .iter()
+        .filter_map(|event| {
+            if let Event::FootnoteReference(label) = event {
+                Some(label.as_ref())
+            } else {
+                None
+            }
+        })
+        .collect::<BTreeSet<_>>();
+    let definitions = events
+        .iter()
+        .filter_map(|event| {
+            if let Event::Start(Tag::FootnoteDefinition(label)) = event {
+                Some(label.as_ref())
+            } else {
+                None
+            }
+        })
+        .collect::<BTreeSet<_>>();
+    assert_eq!(references, BTreeSet::from(["1", "2"]), "{gfm}");
+    assert_eq!(definitions, references, "{gfm}");
+    assert!(gfm.contains("Inner text"), "{gfm}");
+
+    let (commonmark, _) = convert_str_with_variant(input, MarkdownVariant::CommonMark)?;
+    for number in [1, 2] {
+        assert!(
+            commonmark.contains(&format!("](#_footnote_{number})")),
+            "{commonmark}"
+        );
+        let anchor = format!("<a id=\"_footnote_{number}\"></a>");
+        assert_eq!(commonmark.matches(&anchor).count(), 1, "{commonmark}");
+    }
+    assert!(commonmark.contains("Inner text"), "{commonmark}");
     Ok(())
 }
 
