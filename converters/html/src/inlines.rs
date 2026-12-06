@@ -10,13 +10,10 @@ use std::{
 };
 
 use acdc_converters_core::{
-    InlineTextTransform, TraversalContext, document_attribute_text,
+    InlineTextTransform, TraversalContext,
     link::{autolink_fallback, link_fallback, mailto_fallback, mailto_target},
     substitutions::{Replacements, TextBoundaries, apply_passthrough_replacements_iter},
-    xref::{
-        XrefDisplay, interdocument_xref, interdocument_xref_with_suffix, resolve_reference,
-        with_caption_prefix,
-    },
+    xref::{InterdocumentLinks, XrefDisplay, resolve_reference, with_caption_prefix},
 };
 use acdc_parser::{
     StemNotation, Substitution,
@@ -1235,7 +1232,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             );
 
             if let XrefDisplay::External(target) = &display {
-                let Some((target, text)) = Self::interdocument_xref(traversal, target) else {
+                let Some((target, text)) = InterdocumentLinks::at(
+                    traversal,
+                    self.converter.variant().backend_profile().outfilesuffix(),
+                )
+                .resolve(target) else {
                     write!(self.writer_mut(), "{}", escape_pcdata(target))?;
                     return Ok(());
                 };
@@ -1278,7 +1279,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         }
 
         let href = if !xref.target_is_local()
-            && let Some((external_target, _)) = Self::interdocument_xref(traversal, target)
+            && let Some((external_target, _)) = InterdocumentLinks::at(
+                traversal,
+                self.converter.variant().backend_profile().outfilesuffix(),
+            )
+            .resolve(target)
         {
             escape_href(&external_target)
         } else {
@@ -1387,31 +1392,6 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             }
             Ok(())
         })
-    }
-
-    fn interdocument_xref(
-        traversal: &TraversalContext<'a>,
-        target: &str,
-    ) -> Option<(String, String)> {
-        let (mut destination, mut text) =
-            if let Some(suffix) = document_attribute_text(traversal.get("relfilesuffix")) {
-                interdocument_xref_with_suffix(target, suffix)
-            } else {
-                let extension = traversal
-                    .get("outfilesuffix")
-                    .and_then(|value| value.text())
-                    .unwrap_or("html");
-                interdocument_xref(target, extension.strip_prefix('.').unwrap_or(extension))
-            }?;
-        if let Some(prefix) = document_attribute_text(traversal.get("relfileprefix"))
-            && !prefix.is_empty()
-            && !target.starts_with("//")
-            && url::Url::parse(target).is_err()
-        {
-            destination.insert_str(0, prefix);
-            text.insert_str(0, prefix);
-        }
-        Some((destination, text))
     }
 
     fn render_stem(

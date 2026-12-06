@@ -47,7 +47,9 @@ Supported constructs:
 - **Cross-reference destinations**: section and discrete-heading IDs, explicit
   block IDs, block and standalone inline anchors, and IDs on formatted spans
   render as portable HTML anchors in both variants. Bibliography entries keep
-  their destinations and visible bracketed labels.
+  their destinations and visible bracketed labels. References to other
+  documents link to their `.md` output, with `relfileprefix` and
+  `relfilesuffix` applied as in the HTML backend.
 - **Table of contents**: rendered as a nested Markdown list of section links at
   the configured automatic, preamble, or macro position. Custom titles and
   depth limits are preserved.

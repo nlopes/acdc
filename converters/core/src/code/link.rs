@@ -7,7 +7,7 @@ use acdc_parser::ast::{ContentRef, InlineKind, InlineRef, ReferencesRef};
 use crate::{
     InlineTextTransform,
     link::{autolink_fallback, link_fallback, mailto_fallback, mailto_target},
-    xref::{XrefDisplay, XrefGuard, interdocument_xref, resolve_reference, with_caption_prefix},
+    xref::{InterdocumentLinks, XrefDisplay, XrefGuard, resolve_reference, with_caption_prefix},
 };
 
 /// A destination for a link embedded in source code.
@@ -36,11 +36,13 @@ pub struct CodeLink {
 ///
 /// Accepts typed inline handles and existing owner references. The result owns
 /// its text, destination, and ID, so it can outlive the inline input.
+/// Inter-document cross-references map their paths through `links`, read at the
+/// code's position.
 #[must_use]
 pub fn resolve_code_link<'inline>(
     node: impl Into<InlineRef<'inline>>,
     references: ReferencesRef<'_>,
-    output_extension: &str,
+    links: InterdocumentLinks<'_>,
 ) -> Option<CodeLink> {
     let node = node.into();
     let kind = node.kind();
@@ -76,7 +78,7 @@ pub fn resolve_code_link<'inline>(
         });
     } else if let InlineKind::CrossReference(xref) = kind {
         let external = (!xref.target_is_local())
-            .then(|| interdocument_xref(xref.target(), output_extension))
+            .then(|| links.resolve(xref.target()))
             .flatten();
         let target = if xref.target_is_local() && xref.target().is_empty() {
             Some(CodeLinkTarget::DocumentTop)
@@ -196,12 +198,13 @@ pub fn code_inline_content(node: InlineRef<'_>) -> Option<ContentRef<'_>> {
 
 /// Resolve code text and report whether it needs links, anchors, or footnote markers.
 ///
-/// Accepts typed inline iterators and existing owner slices.
+/// Accepts typed inline iterators and existing owner slices. Inter-document
+/// cross-references map their paths through `links`.
 #[must_use]
 pub fn code_inline_text<'inline>(
     nodes: impl IntoIterator<Item = impl Into<InlineRef<'inline>>>,
     references: ReferencesRef<'_>,
-    output_extension: &str,
+    links: InterdocumentLinks<'_>,
 ) -> (String, bool) {
     let mut text = String::new();
     let mut linked = false;
@@ -212,12 +215,11 @@ pub fn code_inline_text<'inline>(
         } else if let InlineKind::Footnote(note) = node.kind() {
             let _ = write!(text, "[{}]", note.number());
             linked = true;
-        } else if let Some(link) = resolve_code_link(node, references, output_extension) {
+        } else if let Some(link) = resolve_code_link(node, references, links) {
             text.push_str(&link.text);
             linked = true;
         } else if let Some(children) = code_inline_content(node) {
-            let (child, has_links) =
-                code_inline_text(children.inlines(), references, output_extension);
+            let (child, has_links) = code_inline_text(children.inlines(), references, links);
             text.push_str(&child);
             linked |= has_links;
         } else {

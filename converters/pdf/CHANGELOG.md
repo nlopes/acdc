@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Inline and link roles split only on spaces, tabs and line breaks. Words
   joined by a no-break or other Unicode space no longer add underline,
   strikethrough, size or color styling.
+- Cross-references to other documents, such as `xref:guide/install.adoc[]`,
+  now apply `relfileprefix`, as in Asciidoctor PDF, in text and in code. The
+  prefix also appears in automatic link text. `relfilesuffix` is used as
+  written: `:relfilesuffix: /` links to `guide/install/` instead of
+  `guide/install./`, and an empty value links to `guide/install` instead of
+  `guide/install.pdf`. Absolute and scheme-relative URIs never get the prefix;
+  Asciidoctor PDF can prepend it to them.
 
 ## [0.2.0] - 2026-11-28
 
