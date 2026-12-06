@@ -19,6 +19,7 @@ use acdc_parser::{
 
 use crate::{
     ColorScheme, Converter, Error, HtmlVariant, RenderOptions, STYLESDIR_DEFAULT, docinfo::DocInfo,
+    output::HtmlOutput,
 };
 
 fn displayed_attribute_text(attributes: DocumentAttributesRef<'_>, name: &str) -> Option<String> {
@@ -258,7 +259,7 @@ mod head_stylesheet_tests;
 
 /// HTML visitor that generates HTML from `AsciiDoc` AST
 pub(crate) struct HtmlVisitor<'a, 'd, W: Write> {
-    pub(crate) writer: W,
+    pub(crate) writer: HtmlOutput<W>,
     pub(crate) converter: Rc<Converter<'a>>,
 
     pub(crate) render_options: RenderOptions,
@@ -301,7 +302,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             )
         };
         Self {
-            writer,
+            writer: HtmlOutput::new(writer),
             converter,
 
             render_options,
@@ -396,8 +397,47 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
     }
 
     /// Consume the visitor and return the writer
+    #[cfg(test)]
     pub(super) fn into_writer(self) -> W {
-        self.writer
+        self.writer.into_inner()
+    }
+
+    /// Render through this visitor into a temporary buffer and return the HTML.
+    ///
+    /// Document context stays live: substitutions, render options, section
+    /// state and diagnostics. State tied to the output position starts fresh in
+    /// the buffer and is restored afterward: an open label link, the text
+    /// boundaries and raw-fragment placeholders.
+    pub(crate) fn capture(
+        &mut self,
+        render: impl FnOnce(&mut Self) -> Result<(), Error>,
+    ) -> Result<String, Error> {
+        self.writer.push_capture();
+        let inline_link = self.inline_link.take();
+        let raw_fragments = self.captured_raw_fragments.take();
+        let text_boundaries = std::mem::replace(&mut self.text_boundaries, TextBoundaries::BOTH);
+        let result = render(self);
+        self.text_boundaries = text_boundaries;
+        self.captured_raw_fragments = raw_fragments;
+        self.inline_link = inline_link;
+        let html = self.writer.pop_capture();
+        result?;
+        Ok(String::from_utf8(html)?)
+    }
+
+    /// [`Self::capture`] with `options` and `subs` in effect for the buffer.
+    pub(crate) fn capture_with(
+        &mut self,
+        options: RenderOptions,
+        subs: &[Substitution],
+        render: impl FnOnce(&mut Self) -> Result<(), Error>,
+    ) -> Result<String, Error> {
+        let options = std::mem::replace(&mut self.render_options, options);
+        let subs = std::mem::replace(&mut self.current_subs, subs.to_vec());
+        let result = self.capture(render);
+        self.current_subs = subs;
+        self.render_options = options;
+        result
     }
 
     pub(crate) const fn text_boundaries(&self) -> TextBoundaries {
@@ -1698,7 +1738,7 @@ mod title_media_tests {
             "</caption>",
         )?;
         assert_eq!(converter.figure_counter.get(), 0);
-        assert_eq!(visitor.writer, [] as [u8; 0]);
+        assert_eq!(visitor.writer.get_ref(), &[] as &[u8]);
         visitor.render_captioned_title_with_wrapper(
             &mut context,
             Title::new(Vec::new()).content(),
@@ -1954,9 +1994,9 @@ mod title_media_tests {
                 "",
                 "",
             )?;
-            assert_eq!(std::str::from_utf8(&visitor.writer)?, expected);
+            assert_eq!(std::str::from_utf8(visitor.writer.get_ref())?, expected);
             assert_eq!(converter.figure_counter.get(), counter);
-            visitor.writer.clear();
+            visitor.writer.get_mut().clear();
         }
         let mut metadata = paragraph.take_metadata();
         metadata.caption = None;
@@ -1969,7 +2009,7 @@ mod title_media_tests {
             "",
             "",
         )?;
-        assert_eq!(std::str::from_utf8(&visitor.writer)?, "Figure 2. ");
+        assert_eq!(std::str::from_utf8(visitor.writer.get_ref())?, "Figure 2. ");
         assert_eq!(converter.figure_counter.get(), 2);
         Ok(())
     }

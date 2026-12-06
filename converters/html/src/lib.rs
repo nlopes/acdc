@@ -47,6 +47,7 @@ mod image_helpers;
 mod index;
 mod inlines;
 mod list;
+mod output;
 mod paragraph;
 mod section;
 mod source;
@@ -949,21 +950,13 @@ fn capture_code_inlines<'a, W: std::io::Write>(
             let mut options = visitor.render_options.clone();
             options.embedded = true;
             options.inlines_verbatim = true;
-            let mut capture = HtmlVisitor::new(
-                Vec::new(),
-                visitor.converter.clone(),
-                options,
-                visitor.diagnostics.reborrow(),
-            );
-            capture.current_subs = subs.to_vec();
-            capture.text_boundaries = boundaries(index);
-            capture
-                .current_section_title
-                .clone_from(&visitor.current_section_title);
-            capture.visit_inline_refs(traversal, std::iter::once(node))?;
+            let html = visitor.capture_with(options, subs, |capture| {
+                capture.text_boundaries = boundaries(index);
+                capture.visit_inline_refs(traversal, std::iter::once(node))
+            })?;
             links.push(syntax::HighlightedLink {
                 range: offset..offset + label.len(),
-                html: String::from_utf8_lossy(&capture.into_writer()).into_owned(),
+                html,
                 outside_spans: matches!(node.kind(), InlineKind::Raw(raw) if raw.substitutions().next().is_none()),
             });
             offset += label.len();

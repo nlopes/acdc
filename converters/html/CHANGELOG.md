@@ -62,6 +62,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and program output use the default text color. Asciidoctor with Rouge gives
   prompts and output the `gp` and `go` classes. Rouge also accepts prompts
   such as `user@host:~$` and treats continuation lines as output.
+- With `:acdc-index:`, index terms in button, keyboard and menu labels,
+  admonition captions, image and icon alt text, and bibliography labels link
+  back to their section in the index. They used to get the label for terms
+  outside any section.
+- Standalone output reports each `docinfo` and `docinfosubs` warning once.
+  Button, keyboard and menu macros, custom admonition captions and index terms
+  used to repeat them.
 
 ## [0.2.0] - 2026-11-28
 
