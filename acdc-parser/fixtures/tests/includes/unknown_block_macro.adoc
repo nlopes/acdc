@@ -1,0 +1,12 @@
+== Archive
+
+Every post, newest first.
+
+pagelsit::archive[sort=date]
+
+Only the first line of a paragraph can start a block macro.
+pagelsit::archive[]
+
+\pagelsit::archive[]
+
+image::cover.png[]

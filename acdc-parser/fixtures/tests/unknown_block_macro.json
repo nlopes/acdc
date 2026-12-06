@@ -1,0 +1,323 @@
+{
+  "name": "document",
+  "type": "block",
+  "header": {
+    "title": [
+      {
+        "name": "text",
+        "type": "string",
+        "value": "Site index",
+        "location": [
+          {
+            "line": 1,
+            "col": 3
+          },
+          {
+            "line": 1,
+            "col": 12
+          }
+        ]
+      }
+    ],
+    "location": [
+      {
+        "line": 1,
+        "col": 1
+      },
+      {
+        "line": 1,
+        "col": 12
+      }
+    ]
+  },
+  "attributes": {},
+  "blocks": [
+    {
+      "name": "paragraph",
+      "type": "block",
+      "inlines": [
+        {
+          "name": "text",
+          "type": "string",
+          "value": "pagelsit::posts[]",
+          "location": [
+            {
+              "line": 3,
+              "col": 1
+            },
+            {
+              "line": 3,
+              "col": 17
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 3,
+          "col": 1
+        },
+        {
+          "line": 3,
+          "col": 17
+        }
+      ]
+    },
+    {
+      "name": "section",
+      "type": "block",
+      "title": [
+        {
+          "name": "text",
+          "type": "string",
+          "value": "Archive",
+          "location": [
+            {
+              "line": 1,
+              "col": 4,
+              "file": [
+                "includes/unknown_block_macro.adoc"
+              ]
+            },
+            {
+              "line": 1,
+              "col": 10,
+              "file": [
+                "includes/unknown_block_macro.adoc"
+              ]
+            }
+          ]
+        }
+      ],
+      "level": 1,
+      "blocks": [
+        {
+          "name": "paragraph",
+          "type": "block",
+          "inlines": [
+            {
+              "name": "text",
+              "type": "string",
+              "value": "Every post, newest first.",
+              "location": [
+                {
+                  "line": 3,
+                  "col": 1,
+                  "file": [
+                    "includes/unknown_block_macro.adoc"
+                  ]
+                },
+                {
+                  "line": 3,
+                  "col": 25,
+                  "file": [
+                    "includes/unknown_block_macro.adoc"
+                  ]
+                }
+              ]
+            }
+          ],
+          "location": [
+            {
+              "line": 3,
+              "col": 1,
+              "file": [
+                "includes/unknown_block_macro.adoc"
+              ]
+            },
+            {
+              "line": 3,
+              "col": 25,
+              "file": [
+                "includes/unknown_block_macro.adoc"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "paragraph",
+          "type": "block",
+          "inlines": [
+            {
+              "name": "text",
+              "type": "string",
+              "value": "pagelsit::archive[sort=date]",
+              "location": [
+                {
+                  "line": 5,
+                  "col": 1,
+                  "file": [
+                    "includes/unknown_block_macro.adoc"
+                  ]
+                },
+                {
+                  "line": 5,
+                  "col": 28,
+                  "file": [
+                    "includes/unknown_block_macro.adoc"
+                  ]
+                }
+              ]
+            }
+          ],
+          "location": [
+            {
+              "line": 5,
+              "col": 1,
+              "file": [
+                "includes/unknown_block_macro.adoc"
+              ]
+            },
+            {
+              "line": 5,
+              "col": 28,
+              "file": [
+                "includes/unknown_block_macro.adoc"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "paragraph",
+          "type": "block",
+          "inlines": [
+            {
+              "name": "text",
+              "type": "string",
+              "value": "Only the first line of a paragraph can start a block macro.\npagelsit::archive[]",
+              "location": [
+                {
+                  "line": 7,
+                  "col": 1,
+                  "file": [
+                    "includes/unknown_block_macro.adoc"
+                  ]
+                },
+                {
+                  "line": 8,
+                  "col": 19,
+                  "file": [
+                    "includes/unknown_block_macro.adoc"
+                  ]
+                }
+              ]
+            }
+          ],
+          "location": [
+            {
+              "line": 7,
+              "col": 1,
+              "file": [
+                "includes/unknown_block_macro.adoc"
+              ]
+            },
+            {
+              "line": 8,
+              "col": 19,
+              "file": [
+                "includes/unknown_block_macro.adoc"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "paragraph",
+          "type": "block",
+          "inlines": [
+            {
+              "name": "text",
+              "type": "string",
+              "value": "\\pagelsit::archive[]",
+              "location": [
+                {
+                  "line": 10,
+                  "col": 1,
+                  "file": [
+                    "includes/unknown_block_macro.adoc"
+                  ]
+                },
+                {
+                  "line": 10,
+                  "col": 20,
+                  "file": [
+                    "includes/unknown_block_macro.adoc"
+                  ]
+                }
+              ]
+            }
+          ],
+          "location": [
+            {
+              "line": 10,
+              "col": 1,
+              "file": [
+                "includes/unknown_block_macro.adoc"
+              ]
+            },
+            {
+              "line": 10,
+              "col": 20,
+              "file": [
+                "includes/unknown_block_macro.adoc"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "image",
+          "type": "block",
+          "form": "macro",
+          "source": {
+            "type": "path",
+            "value": "cover.png"
+          },
+          "location": [
+            {
+              "line": 12,
+              "col": 1,
+              "file": [
+                "includes/unknown_block_macro.adoc"
+              ]
+            },
+            {
+              "line": 12,
+              "col": 18,
+              "file": [
+                "includes/unknown_block_macro.adoc"
+              ]
+            }
+          ]
+        }
+      ],
+      "location": [
+        {
+          "line": 1,
+          "col": 1,
+          "file": [
+            "includes/unknown_block_macro.adoc"
+          ]
+        },
+        {
+          "line": 12,
+          "col": 18,
+          "file": [
+            "includes/unknown_block_macro.adoc"
+          ]
+        }
+      ]
+    }
+  ],
+  "location": [
+    {
+      "line": 1,
+      "col": 1
+    },
+    {
+      "line": 12,
+      "col": 18,
+      "file": [
+        "includes/unknown_block_macro.adoc"
+      ]
+    }
+  ]
+}

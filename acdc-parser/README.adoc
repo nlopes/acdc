@@ -1706,6 +1706,18 @@ A section directly nested in a `++[++bibliography++]++` section remains in the A
 adds a located warning to `ParseResult::warnings()`. Parsing and conversion
 continue. Asciidoctor keeps the same content but reports the condition at error
 severity.
+
+`OptionsBuilder::with_unknown_block_macro_warnings()` reports a paragraph whose
+first line has Asciidoctor's custom block macro form, `+name::target[attributes]+`,
+with a name that isn't `image`, `video`, `audio`, `toc`, or a preprocessor
+directive. A typo such as `+pagelsit::posts[]+` adds a located
+`WarningKind::UnknownBlockMacro` warning, also in included files, and the line
+still renders as paragraph text. Escaped lines, later lines of a paragraph,
+verbatim and comment blocks, list item text, and normal table cells don't warn.
+Paragraphs inside Markdown-style `>` quotes aren't checked. The check is off by
+default. Asciidoctor reads the line the same way and logs it only at debug
+level.
+
 == Include attribute lists
 
 Include directives accept quoted values, whitespace around assignments, unknown

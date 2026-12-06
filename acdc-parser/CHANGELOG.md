@@ -67,6 +67,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `WarningKind::HeaderOnlyAttribute` warning. Asciidoctor doesn't warn.
 - `SectionRef::effective_id()` and `DiscreteHeadingRef::effective_id()` return
   a heading's ID, or `None` when it has none.
+- `OptionsBuilder::with_unknown_block_macro_warnings()` adds a
+  `WarningKind::UnknownBlockMacro` warning for a paragraph that starts with a
+  block macro line whose name acdc doesn't know, such as `pagelsit::posts[]`.
+  The warning points at the line, also in included files, and the line still
+  renders as text. It's off by default. Asciidoctor logs these lines only at
+  debug level.
 
 ### Changed
 
