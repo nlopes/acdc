@@ -107,6 +107,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Safe and Server modes check the resolved local include path before reading it
+  on Windows. An include that still falls outside the base directory is skipped
+  with a warning.
 - Block and inline media macros accept Windows drive paths such as
   `image::C:\media\cover.png[]`.
 - Attribute entries and references now match Asciidoctor more closely.

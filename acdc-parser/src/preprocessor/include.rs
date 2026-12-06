@@ -1366,7 +1366,13 @@ impl<'a> Include<'a> {
         };
         let path = self.resolve_file_target(parent, base_dir, target)?;
         let optional = self.opts.iter().any(|option| option == "optional");
-        let content = match self.read_local_content(&path, optional, source_provider)? {
+        let outcome = if self.options.safe_mode >= SafeMode::Safe && !path.starts_with(base_dir) {
+            self.warn_located("include file is outside of jail");
+            LocalIncludeOutcome::Unreadable
+        } else {
+            self.read_local_content(&path, optional, source_provider)?
+        };
+        let content = match outcome {
             LocalIncludeOutcome::Content(content) => content,
             LocalIncludeOutcome::Missing if optional => {
                 return Ok(TargetContentOutcome::Fallback(Box::new(
