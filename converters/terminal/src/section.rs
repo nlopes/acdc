@@ -51,7 +51,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         let raw_title = crate::extract_heading_content(section.title(), &converter.references);
         let title = format!("{prefix}{raw_title}");
 
-        let tw = converter.terminal_width;
+        let tw = converter.terminal_width();
         let w = self.writer_mut();
         writeln!(w)?;
 

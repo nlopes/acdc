@@ -1,4 +1,4 @@
-use std::io::{self, BufWriter, Write};
+use std::io::{self, Write};
 
 use acdc_converters_core::{Converter as _, TraversalContext};
 use acdc_parser::ast::{AuthorRef, ContentRef, HeaderRef};
@@ -15,34 +15,19 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         header: HeaderRef<'_>,
     ) -> Result<(), Error> {
-        let cloned_converter = self.converter;
-        let buffer = Vec::new();
-        let inner = BufWriter::new(buffer);
-        let mut temp_visitor =
-            TerminalVisitor::new(inner, cloned_converter, self.diagnostics.reborrow());
-
-        for node in header.title().into_iter().flat_map(ContentRef::inlines) {
-            temp_visitor.write_inline(traversal, node)?;
-        }
-        if let Some(subtitle) = header.subtitle() {
-            write!(temp_visitor.writer, ": ")?;
-            for node in subtitle.inlines() {
-                temp_visitor.write_inline(traversal, node)?;
+        let title_content = self.capture(|visitor| {
+            for node in header.title().into_iter().flat_map(ContentRef::inlines) {
+                visitor.write_inline(traversal, node)?;
             }
-        }
-
-        let buffer = temp_visitor
-            .into_writer()
-            .into_inner()
-            .map_err(io::IntoInnerError::into_error)?;
-        let title_content = String::from_utf8(buffer)
-            .map_err(|e| {
-                tracing::debug!(?e, "failed to convert document title to UTF-8 string");
-                e
-            })
-            .unwrap_or_default()
-            .trim()
-            .to_string();
+            if let Some(subtitle) = header.subtitle() {
+                write!(visitor.writer, ": ")?;
+                for node in subtitle.inlines() {
+                    visitor.write_inline(traversal, node)?;
+                }
+            }
+            Ok(())
+        })?;
+        let title_content = title_content.trim().to_string();
 
         let converter = self.converter;
         let w = self.writer_mut();

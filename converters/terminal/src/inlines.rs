@@ -4,7 +4,7 @@ use std::{
 };
 
 use acdc_converters_core::{
-    Diagnostics, InlineTextTransform, TraversalContext, WarningSource, decode_numeric_char_refs,
+    InlineTextTransform, TraversalContext, decode_numeric_char_refs,
     link::{autolink_fallback, link_fallback, mailto_fallback, mailto_target},
     substitutions::{Replacements, TextBoundaries, apply_passthrough_replacements_iter},
     xref::{XrefDisplay, resolve_reference, with_caption_prefix},
@@ -85,89 +85,6 @@ fn try_to_unicode_subscript(text: &str) -> Option<String> {
     text.chars().map(to_subscript).collect()
 }
 
-/// Render super/subscript content: try Unicode conversion first, fall back to
-/// dim-styled text to subtly indicate super/subscript.
-fn render_script_text<'a, W: Write + ?Sized>(
-    nodes: ContentRef<'_>,
-    w: &mut W,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-    to_unicode: fn(&str) -> Option<String>,
-) -> Result<(), Error> {
-    // Collect plain text to attempt Unicode conversion
-    let plain: Option<String> = nodes
-        .inlines()
-        .map(|node| {
-            if let InlineKind::Plain(text) = node.kind() {
-                Some(text.text())
-            } else {
-                None
-            }
-        })
-        .collect::<Option<Vec<_>>>()
-        .map(|parts| parts.join(""));
-
-    if let Some(ref text) = plain
-        && let Some(converted) = to_unicode(text)
-    {
-        write!(w, "{converted}")?;
-        return Ok(());
-    }
-
-    // Fall back to dim-styled text
-    w.queue(SetAttribute(Attribute::Dim))?;
-    for node in nodes.inlines() {
-        render_inline_node_to_writer(node, w, converter, traversal)?;
-    }
-    w.queue(SetAttribute(Attribute::NormalIntensity))?;
-    Ok(())
-}
-
-/// Render a link label or script fallback, trimming surrounding whitespace.
-fn render_inline_nodes_to_string<'a, 'inline>(
-    nodes: impl Iterator<Item = InlineRef<'inline>>,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-) -> Result<String, Error> {
-    Ok(render_inline_nodes_to_owned(nodes, converter, traversal)?
-        .trim()
-        .to_string())
-}
-
-/// Render inline nodes to a string, keeping surrounding whitespace.
-///
-/// Reference text is rendered with this variant: the space in `.A title` or
-/// around a formatted span belongs to the text.
-fn render_inline_nodes_to_owned<'a, 'inline>(
-    nodes: impl Iterator<Item = InlineRef<'inline>>,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-) -> Result<String, Error> {
-    let mut buffer = std::io::BufWriter::new(Vec::new());
-    for node in nodes {
-        render_inline_node_to_writer(node, &mut buffer, converter, traversal)?;
-    }
-    buffer.flush()?;
-    Ok(String::from_utf8(buffer.into_inner()?)?)
-}
-
-pub(crate) fn render_content_with_styles_to_owned<'a>(
-    nodes: ContentRef<'_>,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-) -> Result<String, Error> {
-    let source = WarningSource::new("terminal");
-    let mut warnings = Vec::new();
-    let mut visitor = crate::TerminalVisitor::new(
-        Vec::new(),
-        converter,
-        Diagnostics::new(&source, &mut warnings),
-    );
-    visitor.text_boundaries = TextBoundaries::NONE;
-    visitor.write_content(traversal, nodes)?;
-    Ok(String::from_utf8(visitor.into_writer())?)
-}
-
 fn write_raw_text<W: Write + ?Sized>(
     w: &mut W,
     raw: RawRef<'_>,
@@ -202,118 +119,184 @@ fn write_raw_text<W: Write + ?Sized>(
     Ok(())
 }
 
-/// Render one node inside a span, where text edges are not paragraph edges.
-fn render_inline_node_to_writer<'a, W: Write + ?Sized>(
-    node: InlineRef<'_>,
-    w: &mut W,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-) -> Result<(), Error> {
-    match node.kind() {
-        InlineKind::Plain(p) => write!(w, "{}", p.text())?,
-        InlineKind::CharacterReference(reference) => write!(
-            w,
-            "{}",
-            acdc_converters_core::character_reference_text(reference.kind())
-        )?,
-        InlineKind::Raw(r) => {
-            write_raw_text(w, r, TextBoundaries::NONE)?;
-        }
-        InlineKind::Verbatim(v) => write!(w, "{}", v.text())?,
-        InlineKind::Italic(i) => {
-            for inner in i.content().inlines() {
-                render_inline_node_to_writer(inner, w, converter, traversal)?;
-            }
-        }
-        InlineKind::Bold(b) => {
-            for inner in b.content().inlines() {
-                render_inline_node_to_writer(inner, w, converter, traversal)?;
-            }
-        }
-        InlineKind::Highlight(h) => {
-            for inner in h.content().inlines() {
-                render_inline_node_to_writer(inner, w, converter, traversal)?;
-            }
-        }
-        InlineKind::Monospace(m) => {
-            for inner in m.content().inlines() {
-                render_inline_node_to_writer(inner, w, converter, traversal)?;
-            }
-        }
-        InlineKind::UrlMacro(_)
-        | InlineKind::Link(_)
-        | InlineKind::Mailto(_)
-        | InlineKind::Autolink(_)
-        | InlineKind::Footnote(_)
-        | InlineKind::Button(_)
-        | InlineKind::CrossReference(_)
-        | InlineKind::Passthrough(_)
-        | InlineKind::Image(_)
-        | InlineKind::Icon(_)
-        | InlineKind::KeyboardShortcut(_)
-        | InlineKind::MenuPath(_)
-        | InlineKind::Stem(_)
-        | InlineKind::IndexTerm(_) => {
-            render_inline_macro_to_writer(node, w, converter, traversal)?;
-        }
-        InlineKind::Superscript(s) => {
-            render_script_text(
-                s.content(),
-                w,
-                converter,
-                traversal,
-                try_to_unicode_superscript,
-            )?;
-        }
-        InlineKind::Subscript(s) => {
-            render_script_text(
-                s.content(),
-                w,
-                converter,
-                traversal,
-                try_to_unicode_subscript,
-            )?;
-        }
-        InlineKind::DoubleQuotedSpan(c) => {
-            write!(w, "\u{201C}")?;
-            for inner in c.content().inlines() {
-                render_inline_node_to_writer(inner, w, converter, traversal)?;
-            }
-            write!(w, "\u{201D}")?;
-        }
-        InlineKind::SingleQuotedSpan(c) => {
-            write!(w, "\u{2018}")?;
-            for inner in c.content().inlines() {
-                render_inline_node_to_writer(inner, w, converter, traversal)?;
-            }
-            write!(w, "\u{2019}")?;
-        }
-        InlineKind::Symbol(symbol) => write!(w, "{}", symbol.text())?,
-        InlineKind::StandaloneCurvedApostrophe(_) => {
-            write!(w, "\u{2019}")?;
-        }
-        InlineKind::LineBreak(_) => {
-            writeln!(w)?;
-        }
-        InlineKind::Anchor(_) => {
-            // Anchors are invisible
-        }
-        InlineKind::Callout(callout) => {
-            // Render callout reference as (N)
-            write!(w, "({})", callout.number())?;
-        }
-        _ => {
-            return Err(IoError::new(
-                ErrorKind::Unsupported,
-                format!("Unsupported inline node in buffer: {node:?}"),
-            )
-            .into());
-        }
-    }
-    Ok(())
-}
-
 impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
+    /// Render super/subscript content: try Unicode conversion first, fall back to
+    /// dim-styled text to subtly indicate super/subscript.
+    fn render_script_text(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        nodes: ContentRef<'_>,
+        to_unicode: fn(&str) -> Option<String>,
+    ) -> Result<(), Error> {
+        // Collect plain text to attempt Unicode conversion
+        let plain: Option<String> = nodes
+            .inlines()
+            .map(|node| {
+                if let InlineKind::Plain(text) = node.kind() {
+                    Some(text.text())
+                } else {
+                    None
+                }
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(|parts| parts.join(""));
+
+        if let Some(ref text) = plain
+            && let Some(converted) = to_unicode(text)
+        {
+            write!(self.writer, "{converted}")?;
+            return Ok(());
+        }
+
+        // Fall back to dim-styled text
+        self.writer.queue(SetAttribute(Attribute::Dim))?;
+        for node in nodes.inlines() {
+            self.render_span_inline_node(traversal, node)?;
+        }
+        self.writer
+            .queue(SetAttribute(Attribute::NormalIntensity))?;
+        Ok(())
+    }
+
+    /// Render a link label or script fallback, trimming surrounding whitespace.
+    fn render_inline_nodes_to_string<'inline>(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        nodes: impl Iterator<Item = InlineRef<'inline>>,
+    ) -> Result<String, Error> {
+        Ok(self
+            .render_inline_nodes_to_owned(traversal, nodes)?
+            .trim()
+            .to_string())
+    }
+
+    /// Render inline nodes to a string, keeping surrounding whitespace.
+    ///
+    /// Reference text is rendered with this variant: the space in `.A title` or
+    /// around a formatted span belongs to the text.
+    fn render_inline_nodes_to_owned<'inline>(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        nodes: impl Iterator<Item = InlineRef<'inline>>,
+    ) -> Result<String, Error> {
+        self.capture(|visitor| {
+            for node in nodes {
+                visitor.render_span_inline_node(traversal, node)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Render content with its styles to a string, as text inside a span.
+    pub(crate) fn render_content_with_styles_to_owned(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        nodes: ContentRef<'_>,
+    ) -> Result<String, Error> {
+        self.capture(|visitor| {
+            visitor.text_boundaries = TextBoundaries::NONE;
+            visitor.write_content(traversal, nodes)
+        })
+    }
+
+    /// Render one node inside a span, where text edges are not paragraph edges.
+    fn render_span_inline_node(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        node: InlineRef<'_>,
+    ) -> Result<(), Error> {
+        match node.kind() {
+            InlineKind::Plain(p) => write!(self.writer, "{}", p.text())?,
+            InlineKind::CharacterReference(reference) => write!(
+                self.writer,
+                "{}",
+                acdc_converters_core::character_reference_text(reference.kind())
+            )?,
+            InlineKind::Raw(r) => {
+                write_raw_text(&mut self.writer, r, TextBoundaries::NONE)?;
+            }
+            InlineKind::Verbatim(v) => write!(self.writer, "{}", v.text())?,
+            InlineKind::Italic(i) => {
+                for inner in i.content().inlines() {
+                    self.render_span_inline_node(traversal, inner)?;
+                }
+            }
+            InlineKind::Bold(b) => {
+                for inner in b.content().inlines() {
+                    self.render_span_inline_node(traversal, inner)?;
+                }
+            }
+            InlineKind::Highlight(h) => {
+                for inner in h.content().inlines() {
+                    self.render_span_inline_node(traversal, inner)?;
+                }
+            }
+            InlineKind::Monospace(m) => {
+                for inner in m.content().inlines() {
+                    self.render_span_inline_node(traversal, inner)?;
+                }
+            }
+            InlineKind::UrlMacro(_)
+            | InlineKind::Link(_)
+            | InlineKind::Mailto(_)
+            | InlineKind::Autolink(_)
+            | InlineKind::Footnote(_)
+            | InlineKind::Button(_)
+            | InlineKind::CrossReference(_)
+            | InlineKind::Passthrough(_)
+            | InlineKind::Image(_)
+            | InlineKind::Icon(_)
+            | InlineKind::KeyboardShortcut(_)
+            | InlineKind::MenuPath(_)
+            | InlineKind::Stem(_)
+            | InlineKind::IndexTerm(_) => {
+                self.render_inline_macro(traversal, node)?;
+            }
+            InlineKind::Superscript(s) => {
+                self.render_script_text(traversal, s.content(), try_to_unicode_superscript)?;
+            }
+            InlineKind::Subscript(s) => {
+                self.render_script_text(traversal, s.content(), try_to_unicode_subscript)?;
+            }
+            InlineKind::DoubleQuotedSpan(c) => {
+                write!(self.writer, "\u{201C}")?;
+                for inner in c.content().inlines() {
+                    self.render_span_inline_node(traversal, inner)?;
+                }
+                write!(self.writer, "\u{201D}")?;
+            }
+            InlineKind::SingleQuotedSpan(c) => {
+                write!(self.writer, "\u{2018}")?;
+                for inner in c.content().inlines() {
+                    self.render_span_inline_node(traversal, inner)?;
+                }
+                write!(self.writer, "\u{2019}")?;
+            }
+            InlineKind::Symbol(symbol) => write!(self.writer, "{}", symbol.text())?,
+            InlineKind::StandaloneCurvedApostrophe(_) => {
+                write!(self.writer, "\u{2019}")?;
+            }
+            InlineKind::LineBreak(_) => {
+                writeln!(self.writer)?;
+            }
+            InlineKind::Anchor(_) => {
+                // Anchors are invisible
+            }
+            InlineKind::Callout(callout) => {
+                // Render callout reference as (N)
+                write!(self.writer, "({})", callout.number())?;
+            }
+            _ => {
+                return Err(IoError::new(
+                    ErrorKind::Unsupported,
+                    format!("Unsupported inline node in buffer: {node:?}"),
+                )
+                .into());
+            }
+        }
+        Ok(())
+    }
+
     /// Internal implementation for visiting inline nodes
     pub(crate) fn render_inline_node(
         &mut self,
@@ -337,17 +320,14 @@ impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
                 self.render_formatted_inline_node(traversal, node, converter)?;
             }
             InlineKind::Superscript(_) | InlineKind::Subscript(_) => {
-                self.render_script_inline_node(traversal, node, converter)?;
+                self.render_script_inline_node(traversal, node)?;
             }
             InlineKind::CrossReference(xref) => {
                 self.render_cross_reference(traversal, xref, converter)?;
             }
-            InlineKind::Button(button) => {
-                let w = self.writer_mut();
-                render_button(button, w, converter, traversal)?;
-            }
+            InlineKind::Button(button) => self.render_button(traversal, button)?,
             InlineKind::IndexTerm(term) => {
-                register_index_term(term, converter, traversal)?;
+                self.register_index_term(traversal, term)?;
                 if term.is_visible() {
                     self.write_content(traversal, term.term())?;
                 }
@@ -363,7 +343,7 @@ impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
             | InlineKind::KeyboardShortcut(_)
             | InlineKind::MenuPath(_)
             | InlineKind::Stem(_) => {
-                render_inline_macro_to_writer(node, &mut self.writer, converter, traversal)?;
+                self.render_inline_macro(traversal, node)?;
             }
             InlineKind::Anchor(_) => {
                 // Anchors are invisible in terminal output
@@ -603,12 +583,10 @@ impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
         &mut self,
         traversal: &mut TraversalContext<'a>,
         node: InlineRef<'_>,
-        converter: &crate::Converter<'a>,
     ) -> Result<(), Error> {
         match node.kind() {
             InlineKind::Superscript(s) => {
-                let text =
-                    render_inline_nodes_to_string(s.content().inlines(), converter, traversal)?;
+                let text = self.render_inline_nodes_to_string(traversal, s.content().inlines())?;
                 let w = self.writer_mut();
                 if let Some(converted) = try_to_unicode_superscript(&text) {
                     write!(w, "{converted}")?;
@@ -619,8 +597,7 @@ impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
                 }
             }
             InlineKind::Subscript(s) => {
-                let text =
-                    render_inline_nodes_to_string(s.content().inlines(), converter, traversal)?;
+                let text = self.render_inline_nodes_to_string(traversal, s.content().inlines())?;
                 let w = self.writer_mut();
                 if let Some(converted) = try_to_unicode_subscript(&text) {
                     write!(w, "{converted}")?;
@@ -688,357 +665,363 @@ pub(crate) fn maybe_render_osc8_link<W: Write + ?Sized>(
     Ok(())
 }
 
-fn render_link_to_writer<'a, W: Write + ?Sized>(
-    l: LinkRef<'_>,
-    w: &mut W,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-) -> Result<(), Error> {
-    let target = l.target().to_string();
-    if l.text().inlines().any(is_self_linked_image) {
-        for node in l.text().inlines() {
-            if is_self_linked_image(node) {
-                render_inline_node_to_writer(node, w, converter, traversal)?;
-            } else {
-                let text =
-                    render_inline_nodes_to_string(std::iter::once(node), converter, traversal)?;
-                maybe_render_osc8_link(&target, &text, w, converter)?;
-            }
-        }
-    } else {
-        let text = if l.text().is_empty() {
-            link_fallback(&target, l.hides_uri_scheme()).to_string()
-        } else {
-            render_inline_nodes_to_string(l.text().inlines(), converter, traversal)?
-        };
-        maybe_render_osc8_link(&target, &text, w, converter)?;
-    }
-    Ok(())
-}
-
-fn render_inline_macro_to_writer<'a, W: Write + ?Sized>(
-    node: InlineRef<'_>,
-    w: &mut W,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-) -> Result<(), Error> {
-    match node.kind() {
-        InlineKind::Link(link) => render_link_to_writer(link, w, converter, traversal)?,
-        InlineKind::UrlMacro(u) => {
-            let target = u.target().to_string();
-            let text = if u.text().is_empty() {
-                link_fallback(&target, u.hides_uri_scheme()).to_string()
-            } else {
-                render_inline_nodes_to_string(u.text().inlines(), converter, traversal)?
-            };
-            maybe_render_osc8_link(&target, &text, w, converter)?;
-        }
-        InlineKind::Mailto(m) => {
-            let target = m.target().to_string();
-            let text = if m.text().is_empty() {
-                mailto_fallback(&target).to_string()
-            } else {
-                render_inline_nodes_to_string(m.text().inlines(), converter, traversal)?
-            };
-            maybe_render_osc8_link(&mailto_target(m), &text, w, converter)?;
-        }
-        InlineKind::Autolink(a) => {
-            let target = a.target().to_string();
-            let (text, bracketed) =
-                autolink_fallback(&target, a.is_bracketed(), a.hides_uri_scheme());
-            let text = if bracketed {
-                format!("<{text}>")
-            } else {
-                text.to_string()
-            };
-            maybe_render_osc8_link(&target, &text, w, converter)?;
-        }
-        InlineKind::Footnote(footnote) => {
-            // Render footnote as superscript number in terminal
-            // For terminal output, we'll show [n] format since true superscript is limited
-            w.queue(PrintStyledContent(
-                format!("[{}]", footnote.number()).cyan().bold(),
-            ))?;
-        }
-        InlineKind::Button(b) => render_button(b, w, converter, traversal)?,
-        InlineKind::CrossReference(xref) => {
-            render_cross_reference_to_writer(xref, w, converter, traversal)?;
-        }
-        InlineKind::Passthrough(p) => {
-            // Pass content through as-is
-            if let Some(text) = p.text() {
-                write!(w, "{text}")?;
-            }
-        }
-        InlineKind::Image(img) => {
-            render_inline_image(img, w, converter, traversal)?;
-        }
-        InlineKind::Icon(icon) => render_icon_to_writer(icon, w, converter, traversal)?,
-        InlineKind::KeyboardShortcut(kbd) => {
-            render_keyboard_to_writer(kbd, w, converter, traversal)?;
-        }
-        InlineKind::MenuPath(menu) => {
-            // Show menu path
-            write!(
-                w,
-                "{}",
-                render_content_with_styles_to_owned(menu.target(), converter, traversal)?
-            )?;
-            for item in menu.items() {
-                write!(
-                    w,
-                    " > {}",
-                    render_content_with_styles_to_owned(item, converter, traversal)?
-                )?;
-            }
-        }
-        InlineKind::Stem(stem) => {
-            // Show stem content as-is (terminal can't render math)
-            write!(w, "[{}]", stem.text())?;
-        }
-        InlineKind::IndexTerm(term) => {
-            render_index_term_to_writer(term, w, converter, traversal)?;
-        }
-        InlineKind::Plain(_)
-        | InlineKind::Raw(_)
-        | InlineKind::CharacterReference(_)
-        | InlineKind::Symbol(_)
-        | InlineKind::Verbatim(_)
-        | InlineKind::Italic(_)
-        | InlineKind::Bold(_)
-        | InlineKind::Highlight(_)
-        | InlineKind::Monospace(_)
-        | InlineKind::Superscript(_)
-        | InlineKind::Subscript(_)
-        | InlineKind::DoubleQuotedSpan(_)
-        | InlineKind::SingleQuotedSpan(_)
-        | InlineKind::StandaloneCurvedApostrophe(_)
-        | InlineKind::LineBreak(_)
-        | InlineKind::Anchor(_)
-        | InlineKind::Callout(_)
-        | _ => {
-            return Err(unsupported_inline_macro(node));
-        }
-    }
-    Ok(())
-}
-
-fn render_icon_to_writer<'a, W: Write + ?Sized>(
-    icon: IconRef<'_>,
-    w: &mut W,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-) -> Result<(), Error> {
-    let alt = match icon.alt() {
-        Some(content) => render_content_with_styles_to_owned(content, converter, traversal)?,
-        None => acdc_converters_core::icon::alt_from_content(icon.target(), None).into_owned(),
-    };
-    let label = format!("[Icon: {alt}]");
-    if let Some(target) = icon
-        .attributes()
-        .get("link")
-        .and_then(AttributeValueRef::as_str)
-    {
-        maybe_render_osc8_link(target, &label, w, converter)?;
-    } else {
-        write!(w, "{label}")?;
-    }
-    Ok(())
-}
-
-fn render_keyboard_to_writer<'a, W: Write + ?Sized>(
-    keyboard: KeyboardShortcutRef<'_>,
-    w: &mut W,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-) -> Result<(), Error> {
-    write!(w, "[")?;
-    for (index, key) in keyboard.keys().enumerate() {
-        if index > 0 {
-            write!(w, "+")?;
-        }
-        write!(
-            w,
-            "{}",
-            render_content_with_styles_to_owned(key, converter, traversal)?
-        )?;
-    }
-    write!(w, "]")?;
-    Ok(())
-}
-
 fn is_self_linked_image(node: InlineRef<'_>) -> bool {
     matches!(node.kind(), InlineKind::Image(image) if image.attributes().get("link").and_then(AttributeValueRef::as_str).is_some())
 }
 
-fn render_inline_image<'a, W: Write + ?Sized>(
-    image: InlineImageRef<'_>,
-    w: &mut W,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-) -> Result<(), Error> {
-    let link = image
-        .attributes()
-        .get("link")
-        .and_then(AttributeValueRef::as_str);
-    #[cfg(feature = "images")]
-    {
-        // One text row of placeholders flows with the surrounding text.
-        let source =
-            acdc_converters_core::media::resolve_target(&image.source().to_string(), traversal);
-        let fit = crate::graphics::Fit::Inline {
-            max_cols: converter.image_columns(),
-        };
-        if let Some(placement) = converter.place_image(&source, traversal, fit) {
-            let cells = placement.row(0);
-            if let Some(target) = link {
-                return maybe_render_osc8_link(target, &cells, w, converter);
+impl<'a, W: Write> crate::TerminalVisitor<'a, '_, W> {
+    fn render_link(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        l: LinkRef<'_>,
+    ) -> Result<(), Error> {
+        let converter = self.converter;
+        let target = l.target().to_string();
+        if l.text().inlines().any(is_self_linked_image) {
+            for node in l.text().inlines() {
+                if is_self_linked_image(node) {
+                    self.render_span_inline_node(traversal, node)?;
+                } else {
+                    let text =
+                        self.render_inline_nodes_to_string(traversal, std::iter::once(node))?;
+                    maybe_render_osc8_link(&target, &text, &mut self.writer, converter)?;
+                }
             }
-            write!(w, "{cells}")?;
-            return Ok(());
+        } else {
+            let text = if l.text().is_empty() {
+                link_fallback(&target, l.hides_uri_scheme()).to_string()
+            } else {
+                self.render_inline_nodes_to_string(traversal, l.text().inlines())?
+            };
+            maybe_render_osc8_link(&target, &text, &mut self.writer, converter)?;
         }
-    }
-    let alt = match image.alt() {
-        Some(content) => render_content_with_styles_to_owned(content, converter, traversal)?,
-        None => acdc_converters_core::media::image_alt_from_content(image.source(), image.alt()),
-    };
-    let text = format!("[Image: {alt}]");
-    if let Some(target) = link {
-        maybe_render_osc8_link(target, &text, w, converter)
-    } else {
-        write!(w, "{text}")?;
         Ok(())
     }
-}
 
-pub(crate) fn register_index_term<'a>(
-    term: IndexTermRef<'_>,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-) -> Result<(), Error> {
-    let term = term.catalog();
-    let mut render_label = |inlines: ContentRef<'_>| -> Result<IndexTermLabel, Error> {
+    fn render_inline_macro(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        node: InlineRef<'_>,
+    ) -> Result<(), Error> {
+        let converter = self.converter;
+        match node.kind() {
+            InlineKind::Link(link) => self.render_link(traversal, link)?,
+            InlineKind::UrlMacro(u) => {
+                let target = u.target().to_string();
+                let text = if u.text().is_empty() {
+                    link_fallback(&target, u.hides_uri_scheme()).to_string()
+                } else {
+                    self.render_inline_nodes_to_string(traversal, u.text().inlines())?
+                };
+                maybe_render_osc8_link(&target, &text, &mut self.writer, converter)?;
+            }
+            InlineKind::Mailto(m) => {
+                let target = m.target().to_string();
+                let text = if m.text().is_empty() {
+                    mailto_fallback(&target).to_string()
+                } else {
+                    self.render_inline_nodes_to_string(traversal, m.text().inlines())?
+                };
+                maybe_render_osc8_link(&mailto_target(m), &text, &mut self.writer, converter)?;
+            }
+            InlineKind::Autolink(a) => {
+                let target = a.target().to_string();
+                let (text, bracketed) =
+                    autolink_fallback(&target, a.is_bracketed(), a.hides_uri_scheme());
+                let text = if bracketed {
+                    format!("<{text}>")
+                } else {
+                    text.to_string()
+                };
+                maybe_render_osc8_link(&target, &text, &mut self.writer, converter)?;
+            }
+            InlineKind::Footnote(footnote) => {
+                // Render footnote as superscript number in terminal
+                // For terminal output, we'll show [n] format since true superscript is limited
+                self.writer.queue(PrintStyledContent(
+                    format!("[{}]", footnote.number()).cyan().bold(),
+                ))?;
+            }
+            InlineKind::Button(b) => self.render_button(traversal, b)?,
+            InlineKind::CrossReference(xref) => {
+                self.render_span_cross_reference(traversal, xref)?;
+            }
+            InlineKind::Passthrough(p) => {
+                // Pass content through as-is
+                if let Some(text) = p.text() {
+                    write!(self.writer, "{text}")?;
+                }
+            }
+            InlineKind::Image(img) => {
+                self.render_inline_image(traversal, img)?;
+            }
+            InlineKind::Icon(icon) => self.render_icon(traversal, icon)?,
+            InlineKind::KeyboardShortcut(kbd) => {
+                self.render_keyboard(traversal, kbd)?;
+            }
+            InlineKind::MenuPath(menu) => {
+                // Show menu path
+                let target = self.render_content_with_styles_to_owned(traversal, menu.target())?;
+                write!(self.writer, "{target}")?;
+                for item in menu.items() {
+                    let item = self.render_content_with_styles_to_owned(traversal, item)?;
+                    write!(self.writer, " > {item}")?;
+                }
+            }
+            InlineKind::Stem(stem) => {
+                // Show stem content as-is (terminal can't render math)
+                write!(self.writer, "[{}]", stem.text())?;
+            }
+            InlineKind::IndexTerm(term) => {
+                self.render_span_index_term(traversal, term)?;
+            }
+            InlineKind::Plain(_)
+            | InlineKind::Raw(_)
+            | InlineKind::CharacterReference(_)
+            | InlineKind::Symbol(_)
+            | InlineKind::Verbatim(_)
+            | InlineKind::Italic(_)
+            | InlineKind::Bold(_)
+            | InlineKind::Highlight(_)
+            | InlineKind::Monospace(_)
+            | InlineKind::Superscript(_)
+            | InlineKind::Subscript(_)
+            | InlineKind::DoubleQuotedSpan(_)
+            | InlineKind::SingleQuotedSpan(_)
+            | InlineKind::StandaloneCurvedApostrophe(_)
+            | InlineKind::LineBreak(_)
+            | InlineKind::Anchor(_)
+            | InlineKind::Callout(_)
+            | _ => {
+                return Err(unsupported_inline_macro(node));
+            }
+        }
+        Ok(())
+    }
+
+    fn render_icon(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        icon: IconRef<'_>,
+    ) -> Result<(), Error> {
+        let alt = match icon.alt() {
+            Some(content) => self.render_content_with_styles_to_owned(traversal, content)?,
+            None => acdc_converters_core::icon::alt_from_content(icon.target(), None).into_owned(),
+        };
+        let label = format!("[Icon: {alt}]");
+        if let Some(target) = icon
+            .attributes()
+            .get("link")
+            .and_then(AttributeValueRef::as_str)
+        {
+            maybe_render_osc8_link(target, &label, &mut self.writer, self.converter)?;
+        } else {
+            write!(self.writer, "{label}")?;
+        }
+        Ok(())
+    }
+
+    fn render_keyboard(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        keyboard: KeyboardShortcutRef<'_>,
+    ) -> Result<(), Error> {
+        write!(self.writer, "[")?;
+        for (index, key) in keyboard.keys().enumerate() {
+            if index > 0 {
+                write!(self.writer, "+")?;
+            }
+            let key = self.render_content_with_styles_to_owned(traversal, key)?;
+            write!(self.writer, "{key}")?;
+        }
+        write!(self.writer, "]")?;
+        Ok(())
+    }
+
+    fn render_inline_image(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        image: InlineImageRef<'_>,
+    ) -> Result<(), Error> {
+        let converter = self.converter;
+        let link = image
+            .attributes()
+            .get("link")
+            .and_then(AttributeValueRef::as_str);
+        #[cfg(feature = "images")]
+        {
+            // One text row of placeholders flows with the surrounding text.
+            let source =
+                acdc_converters_core::media::resolve_target(&image.source().to_string(), traversal);
+            let fit = crate::graphics::Fit::Inline {
+                max_cols: converter.image_columns(),
+            };
+            if let Some(placement) = converter.place_image(&source, traversal, fit) {
+                let cells = placement.row(0);
+                if let Some(target) = link {
+                    return maybe_render_osc8_link(target, &cells, &mut self.writer, converter);
+                }
+                write!(self.writer, "{cells}")?;
+                return Ok(());
+            }
+        }
+        let alt = match image.alt() {
+            Some(content) => self.render_content_with_styles_to_owned(traversal, content)?,
+            None => {
+                acdc_converters_core::media::image_alt_from_content(image.source(), image.alt())
+            }
+        };
+        let text = format!("[Image: {alt}]");
+        if let Some(target) = link {
+            maybe_render_osc8_link(target, &text, &mut self.writer, converter)
+        } else {
+            write!(self.writer, "{text}")?;
+            Ok(())
+        }
+    }
+
+    fn render_index_term_label(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        inlines: ContentRef<'_>,
+    ) -> Result<IndexTermLabel, Error> {
         Ok(IndexTermLabel {
             plain: InlineTextTransform::default()
                 .decode_char_refs(true)
                 .content_to_string(inlines),
-            rendered: render_content_with_styles_to_owned(inlines, converter, traversal)?,
+            rendered: self.render_content_with_styles_to_owned(traversal, inlines)?,
         })
-    };
-    converter.add_index_entry(IndexTermEntry {
-        primary: render_label(term.term())?,
-        secondary: term.secondary().map(&mut render_label).transpose()?,
-        tertiary: term.tertiary().map(&mut render_label).transpose()?,
-        relationship: match term.relationship() {
+    }
+
+    pub(crate) fn register_index_term(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        term: IndexTermRef<'_>,
+    ) -> Result<(), Error> {
+        let term = term.catalog();
+        let primary = self.render_index_term_label(traversal, term.term())?;
+        let secondary = term
+            .secondary()
+            .map(|inlines| self.render_index_term_label(traversal, inlines))
+            .transpose()?;
+        let tertiary = term
+            .tertiary()
+            .map(|inlines| self.render_index_term_label(traversal, inlines))
+            .transpose()?;
+        let relationship = match term.relationship() {
             Some(IndexTermRelationshipRef::See { target }) => {
-                IndexCatalogRelationship::See(render_label(target)?)
+                IndexCatalogRelationship::See(self.render_index_term_label(traversal, target)?)
             }
             Some(IndexTermRelationshipRef::SeeAlso { targets }) => {
                 IndexCatalogRelationship::SeeAlso(
-                    targets.iter().map(render_label).collect::<Result<_, _>>()?,
+                    targets
+                        .iter()
+                        .map(|target| self.render_index_term_label(traversal, target))
+                        .collect::<Result<_, _>>()?,
                 )
             }
             None | Some(_) => IndexCatalogRelationship::None,
-        },
-    });
+        };
+        self.converter.add_index_entry(IndexTermEntry {
+            primary,
+            secondary,
+            tertiary,
+            relationship,
+        });
 
-    Ok(())
-}
-
-fn render_index_term_to_writer<'a, W: Write + ?Sized>(
-    term: IndexTermRef<'_>,
-    w: &mut W,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-) -> Result<(), Error> {
-    register_index_term(term, converter, traversal)?;
-    if term.is_visible() {
-        write!(
-            w,
-            "{}",
-            render_content_with_styles_to_owned(term.term(), converter, traversal)?
-        )?;
+        Ok(())
     }
-    Ok(())
-}
 
-fn render_button<'a, W: Write + ?Sized>(
-    button: ButtonRef<'_>,
-    w: &mut W,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-) -> Result<(), Error> {
-    let label = render_content_with_styles_to_owned(button.label(), converter, traversal)?;
-    w.queue(PrintStyledContent(format!("[{label}]").white().bold()))?;
-    Ok(())
-}
-
-/// Render a cross-reference into a buffer.
-///
-/// Used inside buffered inline spans, such as superscripts and subscripts.
-fn render_cross_reference_to_writer<'a, W: Write + ?Sized>(
-    xref: CrossReferenceRef<'_>,
-    w: &mut W,
-    converter: &Converter<'a>,
-    traversal: &mut TraversalContext<'a>,
-) -> Result<(), Error> {
-    let text = if xref.text().is_empty() {
-        match resolve_reference(
-            converter
-                .references
-                .get(xref.target())
-                .map(ReferenceTargetRef::from),
-            xref,
-            &converter.xref_guard,
-        ) {
-            XrefDisplay::Title(inlines, _scope) | XrefDisplay::Label(inlines, _scope) => {
-                render_inline_nodes_to_owned(inlines.inlines(), converter, traversal)?
-            }
-            XrefDisplay::ShortCaption(prefix) => prefix,
-            XrefDisplay::FullCaption(prefix, inlines, _scope) => format!(
-                "{prefix}, “{}”",
-                render_inline_nodes_to_owned(inlines.inlines(), converter, traversal)?
-            ),
-            XrefDisplay::ShortCustomCaption(prefix, _scope) => {
-                with_caption_prefix(prefix, |prefix| {
-                    render_content_with_styles_to_owned(prefix, converter, traversal)
-                })?
-            }
-            XrefDisplay::FullCustomCaption(prefix, inlines, _scope) => {
-                let prefix = with_caption_prefix(prefix, |prefix| {
-                    render_content_with_styles_to_owned(prefix, converter, traversal)
-                })?;
-                format!(
-                    "{prefix}, “{}”",
-                    render_inline_nodes_to_owned(inlines.inlines(), converter, traversal)?
-                )
-            }
-            XrefDisplay::Emphasized(prefix, inlines, _scope) => {
-                let prefix = prefix.map_or_else(String::new, |mut prefix| {
-                    prefix.push_str(", ");
-                    prefix
-                });
-                let title = render_content_with_styles_to_owned(inlines, converter, traversal)?;
-                format!(
-                    "{prefix}{}{title}{}",
-                    SetAttribute(Attribute::Italic),
-                    SetAttribute(Attribute::NoItalic),
-                )
-            }
-            XrefDisplay::Fallback(text)
-            | XrefDisplay::Unresolved(text)
-            | XrefDisplay::Nested(text) => text,
-            XrefDisplay::External(target) => format!("[{target}]"),
+    fn render_span_index_term(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        term: IndexTermRef<'_>,
+    ) -> Result<(), Error> {
+        self.register_index_term(traversal, term)?;
+        if term.is_visible() {
+            let text = self.render_content_with_styles_to_owned(traversal, term.term())?;
+            write!(self.writer, "{text}")?;
         }
-    } else {
-        InlineTextTransform::default()
-            .decode_char_refs(true)
-            .content_to_string(xref.text())
-    };
-    w.queue(PrintStyledContent(
-        text.with(converter.appearance.colors.link).underlined(),
-    ))?;
-    Ok(())
+        Ok(())
+    }
+
+    fn render_button(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        button: ButtonRef<'_>,
+    ) -> Result<(), Error> {
+        let label = self.render_content_with_styles_to_owned(traversal, button.label())?;
+        self.writer
+            .queue(PrintStyledContent(format!("[{label}]").white().bold()))?;
+        Ok(())
+    }
+
+    /// Render a cross-reference inside a buffered inline span, such as a
+    /// superscript or subscript.
+    fn render_span_cross_reference(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        xref: CrossReferenceRef<'_>,
+    ) -> Result<(), Error> {
+        let converter = self.converter;
+        let text = if xref.text().is_empty() {
+            match resolve_reference(
+                converter
+                    .references
+                    .get(xref.target())
+                    .map(ReferenceTargetRef::from),
+                xref,
+                &converter.xref_guard,
+            ) {
+                XrefDisplay::Title(inlines, _scope) | XrefDisplay::Label(inlines, _scope) => {
+                    self.render_inline_nodes_to_owned(traversal, inlines.inlines())?
+                }
+                XrefDisplay::ShortCaption(prefix) => prefix,
+                XrefDisplay::FullCaption(prefix, inlines, _scope) => format!(
+                    "{prefix}, “{}”",
+                    self.render_inline_nodes_to_owned(traversal, inlines.inlines())?
+                ),
+                XrefDisplay::ShortCustomCaption(prefix, _scope) => {
+                    with_caption_prefix(prefix, |prefix| {
+                        self.render_content_with_styles_to_owned(traversal, prefix)
+                    })?
+                }
+                XrefDisplay::FullCustomCaption(prefix, inlines, _scope) => {
+                    let prefix = with_caption_prefix(prefix, |prefix| {
+                        self.render_content_with_styles_to_owned(traversal, prefix)
+                    })?;
+                    format!(
+                        "{prefix}, “{}”",
+                        self.render_inline_nodes_to_owned(traversal, inlines.inlines())?
+                    )
+                }
+                XrefDisplay::Emphasized(prefix, inlines, _scope) => {
+                    let prefix = prefix.map_or_else(String::new, |mut prefix| {
+                        prefix.push_str(", ");
+                        prefix
+                    });
+                    let title = self.render_content_with_styles_to_owned(traversal, inlines)?;
+                    format!(
+                        "{prefix}{}{title}{}",
+                        SetAttribute(Attribute::Italic),
+                        SetAttribute(Attribute::NoItalic),
+                    )
+                }
+                XrefDisplay::Fallback(text)
+                | XrefDisplay::Unresolved(text)
+                | XrefDisplay::Nested(text) => text,
+                XrefDisplay::External(target) => format!("[{target}]"),
+            }
+        } else {
+            InlineTextTransform::default()
+                .decode_char_refs(true)
+                .content_to_string(xref.text())
+        };
+        self.writer.queue(PrintStyledContent(
+            text.with(converter.appearance.colors.link).underlined(),
+        ))?;
+        Ok(())
+    }
 }
 
 fn unsupported_inline_macro(node: InlineRef<'_>) -> Error {
