@@ -11,6 +11,7 @@ use super::{DisplayState, GeneratedDisplay, GeneratedDisplayRef, display_copy, f
 
 /// A converter's label decision, lowered by parser-owned constructors.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub enum DisplayLabel {
     /// Use the captured title's ordinary inline nodes.
     Title,

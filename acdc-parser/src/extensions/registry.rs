@@ -366,7 +366,12 @@ impl Registry {
     /// follow normal document assignment policy. Tree processors then run once
     /// in registration order, with catalog repair after each edit. Effects from
     /// completed callbacks are not rolled back if a later block fails.
-    /// An empty registry uses the ordinary parser path.
+    ///
+    /// An empty registry runs no processors and reads the source with the
+    /// ordinary recognizers. It still records each heading and block title's
+    /// raw source and the attributes in effect there, for
+    /// [`BlockView::title_source`](super::BlockView::title_source). Use
+    /// [`crate::parse`] when you need neither queries nor title sources.
     ///
     /// # Errors
     /// Returns preprocessing, parsing, or processor errors with source locations.
@@ -412,7 +417,8 @@ impl Registry {
     ) -> Result<ExtensionParseResult, Error> {
         let mut session = self.session();
         let mut options = options.clone();
-        // Retain query input even when there are no registered macros. The
+        // Retain title sources for queries even when nothing is registered, so
+        // an empty registry still snapshots attributes at each title. The
         // ordinary recognizers and inactive source-reader path remain shared.
         options.extensions = Some(self.clone());
         let parsed = parse(

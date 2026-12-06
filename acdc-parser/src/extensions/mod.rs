@@ -213,5 +213,43 @@ pub use tree_processor::{TreeProcessor, TreeProcessorRegistration};
 pub(crate) use recognition::recognize;
 pub(crate) use session::Session;
 
+// Registries, their builders and descriptors, and the values processors
+// exchange can be shared across threads. Per-parse sessions, editors,
+// queries, and prepared documents can't: they borrow single-threaded storage.
+const _: () = {
+    const fn shared<T: Send + Sync>() {}
+    shared::<Registry>();
+    shared::<RegistryBuilder>();
+    shared::<RegistrationError>();
+    shared::<BlockMacro>();
+    shared::<BlockStyle>();
+    shared::<TreeProcessorRegistration>();
+    shared::<InlineMatcher>();
+    shared::<MacroContext>();
+    shared::<MacroTarget>();
+    shared::<RawBlockContext>();
+    shared::<BlockContext>();
+    shared::<MacroInvocation<'static>>();
+    shared::<RawBlockInput<'static>>();
+    shared::<InlineInvocation<'static>>();
+    shared::<RetainedInline<'static>>();
+    shared::<BlockMacroOutput>();
+    shared::<BlockStyleOutput>();
+    shared::<InlineMacroOutput>();
+    shared::<BlockBuilder>();
+    shared::<InlineSpec>();
+    shared::<TargetId>();
+    shared::<TargetError>();
+    shared::<PlaceholderId>();
+    shared::<DeferredBlock>();
+    shared::<ExtensionBlock<'static>>();
+    shared::<TitleSource<'static>>();
+    shared::<CapturedTarget>();
+    shared::<DisplayIntent>();
+    shared::<DisplayRequest>();
+    shared::<DisplayLabel>();
+    shared::<GeneratedDisplayRef<'static>>();
+};
+
 #[cfg(test)]
 mod tests;

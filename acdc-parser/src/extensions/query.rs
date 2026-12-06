@@ -6,6 +6,7 @@ use std::{
 
 use crate::{
     Block, CaptionKind, Document, InlineNode, ParseResult, SourceLocation, WarningKind,
+    ast::{BlockKind, BlockRef},
     model::SectionReference,
 };
 
@@ -49,45 +50,57 @@ pub enum BlockContext {
 }
 
 impl BlockContext {
-    fn of(block: &Block<'_>) -> Self {
-        match block {
-            Block::Section(_) => Self::Section,
-            Block::Paragraph(block) => {
-                Self::styled(block.metadata.style.as_deref(), Self::Paragraph)
-            }
-            Block::DelimitedExample(_) => Self::Example,
-            Block::DelimitedOpen(block) => {
-                Self::styled(block.0.metadata.style.as_deref(), Self::Open)
-            }
-            Block::DelimitedSidebar(_) => Self::Sidebar,
-            Block::DelimitedQuote(_) => Self::Quote,
-            Block::DelimitedVerse(_) => Self::Verse,
-            Block::DelimitedListing(block) => match block.0.metadata.style.as_deref() {
+    /// The context [`DocumentQuery::select`] matches for this block.
+    ///
+    /// Styled paragraphs and open blocks take their style's context, so a
+    /// `[quote]` paragraph is a [`Self::Quote`] and a `[source]` open block a
+    /// [`Self::Listing`]. A `[literal]` listing block is a [`Self::Literal`], and
+    /// a `[listing]` or `[source]` literal block a [`Self::Listing`].
+    ///
+    /// ```
+    /// use acdc_parser::{Options, extensions::BlockContext, parse};
+    ///
+    /// let parsed = parse("[quote]\nSaid.\n\n----\ncode\n----", &Options::default())?;
+    /// let contexts: Vec<_> = parsed.document().blocks().map(BlockContext::of).collect();
+    /// assert_eq!(contexts, [BlockContext::Quote, BlockContext::Listing]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn of(block: BlockRef<'_>) -> Self {
+        match block.kind() {
+            BlockKind::Section(_) => Self::Section,
+            BlockKind::Paragraph(block) => Self::styled(block.style(), Self::Paragraph),
+            BlockKind::DelimitedExample(_) => Self::Example,
+            BlockKind::DelimitedOpen(block) => Self::styled(block.style(), Self::Open),
+            BlockKind::DelimitedSidebar(_) => Self::Sidebar,
+            BlockKind::DelimitedQuote(_) => Self::Quote,
+            BlockKind::DelimitedVerse(_) => Self::Verse,
+            BlockKind::DelimitedListing(block) => match block.style() {
                 Some("literal") => Self::Literal,
                 _ => Self::Listing,
             },
-            Block::DelimitedLiteral(block) => match block.0.metadata.style.as_deref() {
+            BlockKind::DelimitedLiteral(block) => match block.style() {
                 Some("listing" | "source") => Self::Listing,
                 _ => Self::Literal,
             },
-            Block::DelimitedPassthrough(_) => Self::Passthrough,
-            Block::DelimitedStem(_) => Self::Stem,
-            Block::DelimitedTable(_) => Self::Table,
-            Block::DelimitedComment(_) | Block::Comment(_) => Self::Comment,
-            Block::Image(_) => Self::Image,
-            Block::Audio(_) => Self::Audio,
-            Block::Video(_) => Self::Video,
-            Block::Admonition(_) => Self::Admonition,
-            Block::UnorderedList(_) => Self::UnorderedList,
-            Block::OrderedList(_) => Self::OrderedList,
-            Block::DescriptionList(_) => Self::DescriptionList,
-            Block::CalloutList(_) => Self::CalloutList,
-            Block::DiscreteHeading(_) => Self::DiscreteHeading,
-            Block::ThematicBreak(_) => Self::ThematicBreak,
-            Block::PageBreak(_) => Self::PageBreak,
-            Block::TableOfContents(_) => Self::TableOfContents,
-            Block::DocumentAttribute(_) => Self::DocumentAttribute,
-            Block::Extension(_) => Self::Extension,
+            BlockKind::DelimitedPassthrough(_) => Self::Passthrough,
+            BlockKind::DelimitedStem(_) => Self::Stem,
+            BlockKind::DelimitedTable(_) => Self::Table,
+            BlockKind::DelimitedComment(_) | BlockKind::Comment(_) => Self::Comment,
+            BlockKind::Image(_) => Self::Image,
+            BlockKind::Audio(_) => Self::Audio,
+            BlockKind::Video(_) => Self::Video,
+            BlockKind::Admonition(_) => Self::Admonition,
+            BlockKind::UnorderedList(_) => Self::UnorderedList,
+            BlockKind::OrderedList(_) => Self::OrderedList,
+            BlockKind::DescriptionList(_) => Self::DescriptionList,
+            BlockKind::CalloutList(_) => Self::CalloutList,
+            BlockKind::DiscreteHeading(_) => Self::DiscreteHeading,
+            BlockKind::ThematicBreak(_) => Self::ThematicBreak,
+            BlockKind::PageBreak(_) => Self::PageBreak,
+            BlockKind::TableOfContents(_) => Self::TableOfContents,
+            BlockKind::DocumentAttribute(_) => Self::DocumentAttribute,
+            BlockKind::Extension(_) => Self::Extension,
         }
     }
 
@@ -425,12 +438,12 @@ impl<'doc> BlockView<'doc> {
 
     #[must_use]
     pub fn context(&self) -> BlockContext {
-        BlockContext::of(self.block)
+        BlockContext::of(self.block())
     }
 
     #[must_use]
-    pub fn block(&self) -> crate::ast::BlockRef<'doc> {
-        crate::ast::BlockRef::from(self.block)
+    pub fn block(&self) -> BlockRef<'doc> {
+        BlockRef::from(self.block)
     }
 
     pub(super) const fn storage(&self) -> &'doc Block<'doc> {

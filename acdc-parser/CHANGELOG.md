@@ -103,7 +103,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inline macros, styles for listing and literal blocks, and tree processors.
   Each document gets fresh processor state. Call `ExtensionParseResult::finish()`
   before conversion or checked ASG export. Parsing without extensions is
-  unchanged.
+  unchanged. A registry, its builder and its registrations are `Send` and
+  `Sync`, so parallel parses can share one registry.
 - Block macros run as their blocks commit, so attribute changes they make
   apply to later conditionals, includes and substitutions. They follow
   Asciidoctor's line rules. In unsafe mode, they can read relative local
@@ -114,7 +115,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   references, the TOC, footnotes and captions. `DocumentEditor::capture()` and
   `DisplayIntent` build caption and title links that follow renamed targets.
   Unlike Asciidoctor extensions, later attribute edits don't refresh captured
-  titles.
+  titles. `DisplayIntent` and `DisplayLabel` can gain variants, so match them
+  with a wildcard arm.
+- `BlockContext::of()` classifies any block, so code that reads a parsed
+  document can filter blocks as queries select them. A `[quote]` paragraph,
+  for example, is a quote.
 - If recovery would drop content in which an extension already ran, parsing
   fails with a located extension error instead.
 
