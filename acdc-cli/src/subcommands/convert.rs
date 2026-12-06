@@ -226,6 +226,15 @@ pub(crate) struct Args {
     #[arg(long)]
     fail_on_warnings: bool,
 
+    /// Warn about paragraphs that start with an unknown block macro
+    ///
+    /// A line such as `pagelsit::posts[]` has the block macro form, but acdc has
+    /// no block macro with that name, so it renders as paragraph text. This
+    /// reports the line's file and line. Built-in macros, escaped lines, and
+    /// verbatim content don't warn.
+    #[arg(long)]
+    warn_unknown_block_macros: bool,
+
     /// Suppress enclosing document structure and output an embedded document
     ///
     /// The exact wrapper content omitted depends on the selected backend.
@@ -1933,6 +1942,10 @@ fn build_parser_options(args: &Args, base_options: &Options) -> OptionsBuilder<'
 
     if args.force_local_file_xrefs {
         builder = builder.with_force_local_file_xrefs();
+    }
+
+    if args.warn_unknown_block_macros {
+        builder = builder.with_unknown_block_macro_warnings();
     }
 
     builder

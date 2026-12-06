@@ -1,6 +1,7 @@
 //! Document grammar and its supporting modules.
 
 mod author;
+mod block_macros;
 mod callouts;
 mod delimited;
 mod doctype;

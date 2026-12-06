@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `network` feature also enables remote images in terminal output.
 - Terminal output has clickable links in Rex, and in Ghostty and kitty when
   `TERM` is generic, such as `xterm-256color`.
+- `convert --warn-unknown-block-macros` warns about a paragraph that starts
+  with a block macro line whose name acdc doesn't know, such as a typo like
+  `pagelsit::posts[]`, at its file and line. The line still renders as text.
+  Add `--fail-on-warnings` to fail the conversion. Asciidoctor logs these
+  lines only at debug level.
 
 ### Changed
 

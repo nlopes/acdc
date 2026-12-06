@@ -29,5 +29,6 @@ mod table_column_values;
 mod table_plain_paragraphs;
 mod table_presentation;
 mod table_resource_limits;
+mod unknown_block_macros;
 mod unterminated_tables;
 mod verse_inline_content;

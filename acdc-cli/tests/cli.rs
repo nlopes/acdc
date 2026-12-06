@@ -647,6 +647,38 @@ fn fail_on_warnings_allows_clean_conversion() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[cfg(feature = "html")]
+#[test]
+fn warn_unknown_block_macros_reports_macro_lines_with_unknown_names() -> Result<(), Box<dyn Error>>
+{
+    for flags in [
+        vec![],
+        vec!["--warn-unknown-block-macros"],
+        vec!["--warn-unknown-block-macros", "--fail-on-warnings"],
+    ] {
+        let mut args = vec!["convert", "--stdin", "--embedded", "--out-file", "-"];
+        args.extend(&flags);
+        let output = run_acdc(&args, Some("image::cover.png[]\n\npagelsit::posts[]\n"))?;
+        let stderr = output_text(&output.stderr);
+        let warned = flags.contains(&"--warn-unknown-block-macros");
+        let failed = flags.contains(&"--fail-on-warnings");
+
+        assert_eq!(output.status.code(), Some(i32::from(failed)), "{stderr}");
+        assert!(output_text(&output.stdout).contains("pagelsit::posts[]"));
+        assert_eq!(
+            stderr.matches("unknown name for block macro").count(),
+            usize::from(warned),
+            "{stderr}"
+        );
+        assert_eq!(
+            stderr.contains("unknown name for block macro: pagelsit"),
+            warned,
+            "{stderr}"
+        );
+    }
+    Ok(())
+}
+
 #[cfg(feature = "manpage")]
 #[test]
 fn fail_on_warnings_accepts_literal_name_with_custom_manname_title() -> Result<(), Box<dyn Error>> {

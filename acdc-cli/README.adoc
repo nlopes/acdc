@@ -558,6 +558,12 @@ acdc convert --fail-on-warnings guide.adoc
 acdc convert --strict --fail-on-warnings -o - guide.adoc
 ....
 
+`--warn-unknown-block-macros` also warns about a paragraph that starts with a
+block macro line whose name acdc doesn't know, such as a typo like
+`+pagelsit::posts[]+`. The line still renders as paragraph text, as it does in
+Asciidoctor, which logs it only at debug level. Use it with
+`--fail-on-warnings` to stop a build on these typos.
+
 Lint diagnostics use the selected output style.
 Command-line usage errors exit with status 2; processing failures and denied lint diagnostics exit with status 1; successful commands exit with status 0.
 

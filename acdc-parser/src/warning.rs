@@ -53,6 +53,7 @@ impl Warning {
             WarningKind::HeaderOnlyAttribute { .. } => "header-only-attribute",
             WarningKind::UnsetAttributeValue { .. } => "unset-attribute-value",
             WarningKind::AttributeNameNotNormalized { .. } => "attribute-name-not-normalized",
+            WarningKind::UnknownBlockMacro { .. } => "unknown-block-macro",
             WarningKind::ContentRecovery { .. } => "content-recovery",
             WarningKind::Other(_) => "other",
         };
@@ -144,6 +145,9 @@ impl Warning {
             ),
             WarningKind::AttributeNameNotNormalized { .. } => Some(
                 "Start attribute names with a letter, a digit, or `_`, and write them in lowercase using only letters, digits, `_`, and `-`. Asciidoctor mode removes other characters and lowercases the rest, as Asciidoctor does; Draft mode keeps names as written.",
+            ),
+            WarningKind::UnknownBlockMacro { .. } => Some(
+                "Check the macro name for a typo. acdc's block macros are `image`, `video`, `audio`, and `toc`; any other `name::target[]` line renders as paragraph text.",
             ),
             WarningKind::ContentRecovery { .. }
             | WarningKind::UnsupportedCounter { .. }
@@ -385,6 +389,19 @@ pub enum WarningKind {
         normalized: Option<String>,
         /// Whether the entry sets `normalized`, as in Asciidoctor mode.
         applied: bool,
+    },
+
+    /// A paragraph starts with a line in Asciidoctor's custom block macro
+    /// form, `name::target[attributes]`, but acdc has no block macro called
+    /// `name`, so the line is paragraph text. Only reported with
+    /// [`OptionsBuilder::with_unknown_block_macro_warnings`]. Asciidoctor
+    /// reads the line the same way and logs it only at debug level.
+    ///
+    /// [`OptionsBuilder::with_unknown_block_macro_warnings`]: crate::OptionsBuilder::with_unknown_block_macro_warnings
+    #[error("unknown name for block macro: {name}")]
+    UnknownBlockMacro {
+        /// The macro name as written.
+        name: String,
     },
 
     /// An unsupported counter reference was omitted from the output.

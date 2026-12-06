@@ -130,6 +130,11 @@ pub struct Options<'a> {
     /// This does not promote all warnings to errors. Use
     /// [`crate::ParseResult::source_recovery`] to detect recovered content.
     pub strict: bool,
+    /// Warn about paragraphs that start with a block macro line whose name
+    /// acdc doesn't know. Disabled by default.
+    ///
+    /// See [`OptionsBuilder::with_unknown_block_macro_warnings`].
+    pub unknown_block_macro_warnings: bool,
     pub(crate) file_xref_mode: FileXrefMode,
 }
 
@@ -225,6 +230,7 @@ impl<'a> Options<'a> {
             max_total_include_bytes: self.max_total_include_bytes,
             base_dir: self.base_dir,
             strict: self.strict,
+            unknown_block_macro_warnings: self.unknown_block_macro_warnings,
             file_xref_mode: self.file_xref_mode,
         }
     }
@@ -252,6 +258,7 @@ impl<'a> Options<'a> {
             max_total_include_bytes: self.max_total_include_bytes,
             base_dir: self.base_dir,
             strict: self.strict,
+            unknown_block_macro_warnings: self.unknown_block_macro_warnings,
             file_xref_mode: self.file_xref_mode,
         }
     }
@@ -286,6 +293,7 @@ pub struct OptionsBuilder<'a> {
     max_total_include_bytes: Option<usize>,
     base_dir: Option<PathBuf>,
     strict: bool,
+    unknown_block_macro_warnings: bool,
     file_xref_mode: FileXrefMode,
 }
 
@@ -413,6 +421,44 @@ impl<'a> OptionsBuilder<'a> {
     #[must_use]
     pub fn with_strict(mut self) -> Self {
         self.strict = true;
+        self
+    }
+
+    /// Warn about paragraphs that start with a block macro line whose name
+    /// acdc doesn't know.
+    ///
+    /// A first line in the form `name::target[attributes]`, such as the typo
+    /// `pagelsit::posts[]`, adds a [`WarningKind::UnknownBlockMacro`] warning at
+    /// that line. The line is still paragraph text, as in Asciidoctor, which
+    /// logs it only at debug level. The name follows Asciidoctor's custom block
+    /// macro form: a word character, then word characters and `-`.
+    ///
+    /// Known names are `image`, `video`, `audio`, `toc`, and the preprocessor
+    /// directives, which an escape leaves as text. Escaped lines, later lines of
+    /// a paragraph, verbatim paragraphs and blocks, comments, list item text,
+    /// and normal table cells don't warn. Paragraphs inside Markdown-style `>`
+    /// quotes aren't checked. Disabled by default.
+    ///
+    /// [`WarningKind::UnknownBlockMacro`]: crate::WarningKind::UnknownBlockMacro
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use acdc_parser::{Options, WarningKind, parse};
+    ///
+    /// let options = Options::builder()
+    ///     .with_unknown_block_macro_warnings()
+    ///     .build()?;
+    /// let parsed = parse("pagelsit::posts[]\n", &options)?;
+    /// assert!(matches!(
+    ///     parsed.warnings().first().map(|warning| &warning.kind),
+    ///     Some(WarningKind::UnknownBlockMacro { name }) if name == "pagelsit"
+    /// ));
+    /// # Ok::<(), acdc_parser::Error>(())
+    /// ```
+    #[must_use]
+    pub fn with_unknown_block_macro_warnings(mut self) -> Self {
+        self.unknown_block_macro_warnings = true;
         self
     }
 
@@ -556,6 +602,7 @@ impl<'a> OptionsBuilder<'a> {
             max_total_include_bytes: self.max_total_include_bytes,
             base_dir: self.base_dir,
             strict: self.strict,
+            unknown_block_macro_warnings: self.unknown_block_macro_warnings,
             file_xref_mode: self.file_xref_mode,
         })
     }

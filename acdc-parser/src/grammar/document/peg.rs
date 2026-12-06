@@ -21,6 +21,7 @@ use crate::{
         },
         document::{
             author::{derive_author_attrs, register_author_attrs},
+            block_macros::warn_unknown_block_macros,
             delimited::{DelimitedKind, DelimitedParams, build_delimited_block},
             doctype::{is_book_doctype, is_manpage_doctype},
             header::{ParsedHeader, header_span, merge_header_metadata},
@@ -269,6 +270,9 @@ peg::parser! {
                 &reference_ids,
                 &references.natural_targets,
             )?;
+            if state.options.unknown_block_macro_warnings {
+                warn_unknown_block_macros(state, &document.blocks);
+            }
             Ok(document)
         }
 
