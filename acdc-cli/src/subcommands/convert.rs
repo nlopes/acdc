@@ -317,6 +317,11 @@ type BuiltInExtension = (&'static str, fn() -> MietteResult<Extensions>);
 /// Packages `run` registers in the extension catalog.
 const BUILT_IN_EXTENSIONS: &[BuiltInExtension] = &[
     // One `#[cfg(feature = "...")]` entry per package.
+    #[cfg(feature = "html-terminal")]
+    (
+        "terminal",
+        || Ok(acdc_converters_html::terminal_extension()),
+    ),
 ];
 
 /// `--extension` names handled outside the catalog, for packages configured per
