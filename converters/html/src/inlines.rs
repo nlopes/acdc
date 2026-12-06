@@ -523,17 +523,13 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         options: &RenderOptions,
         subs: &[Substitution],
     ) -> Result<String, Error> {
-        let mut visitor = HtmlVisitor::new(
-            Vec::new(),
-            Rc::clone(&self.converter),
-            options.clone(),
-            self.diagnostics.reborrow(),
-        );
-        visitor.current_subs = subs.to_vec();
-        visitor.captured_raw_fragments = Some(Vec::new());
-        visitor.visit_content(traversal, inlines)?;
-        let captured = visitor.captured_raw_fragments.take().unwrap_or_default();
-        let html = String::from_utf8(visitor.into_writer()).map_err(io::Error::other)?;
+        let mut captured = Vec::new();
+        let html = self.capture_with(options.clone(), subs, |visitor| {
+            visitor.captured_raw_fragments = Some(Vec::new());
+            visitor.visit_content(traversal, inlines)?;
+            captured = visitor.captured_raw_fragments.take().unwrap_or_default();
+            Ok(())
+        })?;
         let mut html = html.replace('<', "&lt;").replace('>', "&gt;");
         for (index, raw) in captured.iter().enumerate() {
             html = html.replace(&raw_fragment_placeholder(index), raw);
@@ -818,15 +814,9 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         subs: &[Substitution],
     ) -> Result<(), Error> {
         if self.captured_raw_fragments.is_some() {
-            let mut visitor = HtmlVisitor::new(
-                Vec::new(),
-                Rc::clone(&self.converter),
-                options.clone(),
-                self.diagnostics.reborrow(),
-            );
-            visitor.current_subs = subs.to_vec();
-            visitor.render_inline_macro(traversal, m, options, subs)?;
-            let html = String::from_utf8(visitor.into_writer()).map_err(io::Error::other)?;
+            let html = self.capture_with(options.clone(), subs, |visitor| {
+                visitor.render_inline_macro(traversal, m, options, subs)
+            })?;
             if let Some(captured) = self.captured_raw_fragments.as_mut() {
                 let index = captured.len();
                 captured.push(html);
@@ -1551,15 +1541,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         content: ContentRef<'_>,
     ) -> Result<String, Error> {
-        let mut visitor = HtmlVisitor::new(
-            Vec::new(),
-            Rc::clone(&self.converter),
-            self.render_options.clone(),
-            self.diagnostics.reborrow(),
-        );
-        visitor.current_subs.clone_from(&self.current_subs);
-        visitor.visit_content(traversal, content)?;
-        Ok(String::from_utf8(visitor.into_writer()).map_err(io::Error::other)?)
+        self.capture(|visitor| visitor.visit_content(traversal, content))
     }
 
     pub(crate) fn register_indexterm(
@@ -1659,15 +1641,9 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         let mut catalog_options = options.clone();
         catalog_options.toc_mode = true;
         catalog_options.inlines_verbatim = false;
-        let mut visitor = HtmlVisitor::new(
-            Vec::new(),
-            Rc::clone(&self.converter),
-            catalog_options,
-            self.diagnostics.reborrow(),
-        );
-        visitor.current_subs = subs.to_vec();
-        visitor.visit_content(traversal, inlines)?;
-        let html = String::from_utf8(visitor.into_writer()).map_err(io::Error::other)?;
+        let html = self.capture_with(catalog_options, subs, |visitor| {
+            visitor.visit_content(traversal, inlines)
+        })?;
         Ok(IndexTermLabel {
             plain: InlineTextTransform::default()
                 .decode_char_refs(true)
