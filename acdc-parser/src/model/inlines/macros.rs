@@ -600,6 +600,15 @@ impl<'a> CrossReference<'a> {
         }
     }
 
+    pub(crate) fn external_source_stem(&self) -> Option<&'a str> {
+        if self.target_is_local {
+            return None;
+        }
+        self.source_syntax
+            .source_target(self.target)
+            .map(|(stem, _)| stem)
+    }
+
     pub(crate) fn is_local_target(target: &str) -> bool {
         match target.split_once('#') {
             Some((path, _)) => path.is_empty(),
@@ -666,6 +675,7 @@ impl PartialEq for CrossReference<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.target == other.target
             && self.target_is_local == other.target_is_local
+            && self.external_source_stem() == other.external_source_stem()
             && self.text == other.text
             && self.location == other.location
             && self.xrefstyle == other.xrefstyle
@@ -695,6 +705,27 @@ pub(crate) enum XrefSourceSyntax {
 }
 
 impl XrefSourceSyntax {
+    pub(crate) fn source_target(self, target: &str) -> Option<(&str, &str)> {
+        let Some((path, fragment)) = target.split_once('#') else {
+            return match self {
+                Self::Macro | Self::Literal => target.strip_suffix(".adoc").map(|stem| (stem, "")),
+                Self::Shorthand | Self::LocalFragment => None,
+            };
+        };
+        let stem = match self {
+            Self::Macro => path.strip_suffix(".adoc"),
+            Self::Shorthand | Self::Literal => [".adoc", ".asciidoc", ".asc", ".ad", ".txt"]
+                .iter()
+                .find_map(|suffix| path.strip_suffix(suffix)),
+            Self::LocalFragment => return None,
+        };
+        let stem = stem.or_else(|| {
+            let filename = path.rsplit('/').next().unwrap_or(path);
+            (matches!(self, Self::Shorthand) || !filename.contains('.')).then_some(path)
+        })?;
+        Some((stem, fragment))
+    }
+
     pub(crate) fn target_is_local(self, target: &str) -> bool {
         // Compatibility mode and forced fragments treat the entire target as an ID.
         // Otherwise a colon is ID punctuation; only a path before # or a macro

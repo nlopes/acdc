@@ -77,9 +77,7 @@ pub fn resolve_code_link<'inline>(
             anchor,
         });
     } else if let InlineKind::CrossReference(xref) = kind {
-        let external = (!xref.target_is_local())
-            .then(|| links.resolve(xref.target()))
-            .flatten();
+        let external = links.resolve(xref);
         let target = if xref.target_is_local() && xref.target().is_empty() {
             Some(CodeLinkTarget::DocumentTop)
         } else if let Some((target, _)) = &external {

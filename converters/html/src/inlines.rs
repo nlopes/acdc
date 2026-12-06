@@ -1236,7 +1236,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                     traversal,
                     self.converter.variant().backend_profile().outfilesuffix(),
                 )
-                .resolve(target) else {
+                .resolve(xref) else {
                     write!(self.writer_mut(), "{}", escape_pcdata(target))?;
                     return Ok(());
                 };
@@ -1283,7 +1283,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                 traversal,
                 self.converter.variant().backend_profile().outfilesuffix(),
             )
-            .resolve(target)
+            .resolve(xref)
         {
             escape_href(&external_target)
         } else {

@@ -125,6 +125,18 @@ const LINK_CASES: &[(&str, &str, &str, Target<'_>)] = &[
     ("", "xref:missing[]", "[missing]", None),
     (
         "",
+        "xref:guide.asciidoc#setup[]",
+        "guide.asciidoc",
+        Some(("external", "guide.asciidoc#setup")),
+    ),
+    (
+        "",
+        "<<guide.asciidoc#setup>>",
+        "guide.html",
+        Some(("external", "guide.html#setup")),
+    ),
+    (
+        "",
         "link:https://example.org[Label &#169; and \\&#169;]",
         "Label © and &#169;",
         Some(("external", "https://example.org")),

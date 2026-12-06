@@ -18,6 +18,14 @@ impl<'doc> CrossReferenceRef<'doc> {
         self.node.target_is_local
     }
 
+    /// External source document path without its source extension or fragment.
+    /// For `<<guide.asciidoc#part>>` this is `Some("guide")`. For
+    /// `xref:guide.asciidoc#part[]` and local targets it is `None`.
+    #[must_use]
+    pub fn external_source_stem(self) -> Option<&'doc str> {
+        self.node.external_source_stem()
+    }
+
     /// Explicit label content. Empty content uses the target's reference text or title.
     #[must_use]
     pub fn text(self) -> ContentRef<'doc> {

@@ -4540,7 +4540,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         if !xref.text().is_empty() {
             if !xref.target_is_local()
                 && let Some((external_target, _)) =
-                    InterdocumentLinks::at(traversal, PDF_BACKEND.outfilesuffix()).resolve(target)
+                    InterdocumentLinks::at(traversal, PDF_BACKEND.outfilesuffix()).resolve(xref)
             {
                 self.write_external_link(&external_target, |visitor| {
                     visitor.write_content(traversal, xref.text())
@@ -4558,11 +4558,8 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         let previous = self.index_catalog.set_suspended(true);
         let previous_anchors = replace(&mut self.anchors.suspended, true);
         let reference = references.get(target).map(ReferenceTargetRef::from);
-        let result = self.write_xref_display(
-            traversal,
-            target,
-            resolve_reference(reference, xref, &guard),
-        );
+        let result =
+            self.write_xref_display(traversal, xref, resolve_reference(reference, xref, &guard));
         self.anchors.suspended = previous_anchors;
         self.index_catalog.set_suspended(previous);
         result
@@ -4571,9 +4568,10 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     fn write_xref_display(
         &mut self,
         traversal: &mut TraversalContext<'a>,
-        target: &str,
+        xref: CrossReferenceRef<'_>,
         display: XrefDisplay<'_, ContentRef<'_>>,
     ) -> Result<(), Error> {
+        let target = xref.target();
         match display {
             XrefDisplay::Title(inlines, _scope) | XrefDisplay::Label(inlines, _scope) => self
                 .write_labelled_link(target, |visitor| visitor.write_content(traversal, inlines)),
@@ -4630,7 +4628,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             }
             XrefDisplay::External(target) => {
                 if let Some((target, text)) =
-                    InterdocumentLinks::at(traversal, PDF_BACKEND.outfilesuffix()).resolve(&target)
+                    InterdocumentLinks::at(traversal, PDF_BACKEND.outfilesuffix()).resolve(xref)
                 {
                     self.write_external_link(&target, |visitor| {
                         visitor.write_text_expr(&text);

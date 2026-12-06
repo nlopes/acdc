@@ -399,19 +399,22 @@ fn caption_suffix_start(content: ContentRef<'_>) -> Option<(usize, &str)> {
 ///
 /// ```
 /// use acdc_converters_core::{TraversalContext, xref::InterdocumentLinks};
-/// use acdc_parser::{Options, parse};
+/// use acdc_parser::{Options, ast::{BlockKind, InlineKind}, parse};
 ///
 /// let parsed = parse(
 ///     "= Guide\n:relfileprefix: ../\n:relfilesuffix: /\n\nxref:install.adoc#setup[]\n",
 ///     &Options::default(),
 /// )?;
-/// let context = TraversalContext::new(parsed.document().attributes());
+/// let doc = parsed.document();
+/// let context = TraversalContext::new(doc.attributes());
 /// let links = InterdocumentLinks::at(&context, ".html");
+/// let BlockKind::Paragraph(paragraph) = doc.blocks().next().unwrap().kind() else { unreachable!() };
+/// let inline = paragraph.content().inlines().next().unwrap();
+/// let InlineKind::CrossReference(xref) = inline.kind() else { unreachable!() };
 /// assert_eq!(
-///     links.resolve("install.adoc#setup"),
+///     links.resolve(xref),
 ///     Some(("../install/#setup".to_string(), "../install/".to_string()))
 /// );
-/// assert_eq!(links.resolve("setup"), None);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -461,64 +464,34 @@ impl<'a> InterdocumentLinks<'a> {
         links
     }
 
-    /// The destination and automatic link text for a cross-reference target.
-    ///
-    /// Returns `None` for a local ID. A fragment stays in the destination and is
-    /// omitted from the text. Paths with another extension, such as
-    /// `guide.pdf#part`, keep it.
+    /// The published destination and automatic link text. Local references return `None`.
+    /// Only the destination includes the fragment.
     #[must_use]
-    pub fn resolve(self, target: &str) -> Option<(String, String)> {
-        let (mut destination, mut text) =
-            map_interdocument_xref(target, |stem| match self.suffix {
-                OutputSuffix::Exact(suffix) => format!("{stem}{suffix}"),
-                OutputSuffix::Extension(extension) => format!("{stem}.{extension}"),
-            })?;
-        if !self.prefix.is_empty() && !target.starts_with("//") && url::Url::parse(target).is_err()
-        {
-            destination.insert_str(0, self.prefix);
-            text.insert_str(0, self.prefix);
+    pub fn resolve<'doc>(
+        self,
+        xref: impl Into<CrossReferenceRef<'doc>>,
+    ) -> Option<(String, String)> {
+        let xref = xref.into();
+        if xref.target_is_local() {
+            return None;
         }
-        Some((destination, text))
+        let target = xref.target();
+        let (path, fragment) = target.split_at(target.find('#').unwrap_or(target.len()));
+        let prefix = if !self.prefix.is_empty()
+            && !target.starts_with("//")
+            && url::Url::parse(target).is_err()
+        {
+            self.prefix
+        } else {
+            ""
+        };
+        let text = match (xref.external_source_stem(), self.suffix) {
+            (Some(stem), OutputSuffix::Exact(suffix)) => format!("{prefix}{stem}{suffix}"),
+            (Some(stem), OutputSuffix::Extension(ext)) => format!("{prefix}{stem}.{ext}"),
+            (None, _) => format!("{prefix}{path}"),
+        };
+        Some((format!("{text}{fragment}"), text))
     }
-}
-
-fn map_interdocument_xref(
-    target: &str,
-    convert_stem: impl FnOnce(&str) -> String,
-) -> Option<(String, String)> {
-    if !is_interdocument_target(target) {
-        return None;
-    }
-
-    let (path, fragment) = match target.split_once('#') {
-        Some((path, fragment)) => (path, Some(fragment)),
-        None => (target, None),
-    };
-    let stem = source_document_stem(path, fragment.is_some());
-    let display = stem.map_or_else(|| path.to_string(), convert_stem);
-    let destination = fragment.map_or_else(
-        || display.clone(),
-        |fragment| format!("{display}#{fragment}"),
-    );
-    Some((destination, display))
-}
-
-fn is_interdocument_target(target: &str) -> bool {
-    match target.split_once('#') {
-        Some((path, _)) => !path.is_empty(),
-        None => target.contains(['.', ':']),
-    }
-}
-
-fn source_document_stem(path: &str, has_fragment: bool) -> Option<&str> {
-    const EXTENSIONS: [&str; 5] = [".adoc", ".asciidoc", ".asc", ".ad", ".txt"];
-    if !has_fragment {
-        return path.strip_suffix(".adoc");
-    }
-    EXTENSIONS
-        .iter()
-        .find_map(|extension| path.strip_suffix(extension))
-        .or_else(|| (!path.rsplit('/').next().unwrap_or(path).contains('.')).then_some(path))
 }
 
 #[cfg(test)]
@@ -1243,14 +1216,20 @@ mod tests {
     #[test]
     fn interdocument_target_uses_backend_suffix_and_hides_fragment() {
         assert_eq!(
-            InterdocumentLinks::new("pdf").resolve("other.adoc#part"),
+            InterdocumentLinks::new("pdf")
+                .resolve(&CrossReference::new("other.adoc#part", Location::default())),
             Some(("other.pdf#part".to_string(), "other.pdf".to_string()))
         );
         assert_eq!(
-            InterdocumentLinks::new("html").resolve("manual.pdf#part"),
+            InterdocumentLinks::new("html")
+                .resolve(&CrossReference::new("manual.pdf#part", Location::default())),
             Some(("manual.pdf#part".to_string(), "manual.pdf".to_string()))
         );
-        assert_eq!(InterdocumentLinks::new("html").resolve("local-id"), None);
+        assert_eq!(
+            InterdocumentLinks::new("html")
+                .resolve(&CrossReference::new("local-id", Location::default())),
+            None
+        );
     }
 
     #[test]
@@ -1266,16 +1245,16 @@ mod tests {
             };
             for target in ["guide.adoc#part", "guide.asciidoc#part", "guide#part"] {
                 assert_eq!(
-                    links.resolve(target),
+                    links.resolve(&CrossReference::new(target, Location::default())),
                     Some((format!("{file}#part"), file.to_string()))
                 );
             }
             assert_eq!(
-                links.resolve("guide.adoc"),
+                links.resolve(&CrossReference::new("guide.adoc", Location::default())),
                 Some((file.to_string(), file.to_string()))
             );
             assert_eq!(
-                links.resolve("guide.pdf#part"),
+                links.resolve(&CrossReference::new("guide.pdf#part", Location::default())),
                 Some(("guide.pdf#part".to_string(), "guide.pdf".to_string()))
             );
         }
@@ -1283,12 +1262,18 @@ mod tests {
             prefix: "",
             suffix: OutputSuffix::Exact(""),
         };
-        assert_eq!(links.resolve("#part"), None);
-        assert_eq!(links.resolve("part"), None);
+        assert_eq!(
+            links.resolve(&CrossReference::new("#part", Location::default())),
+            None
+        );
+        assert_eq!(
+            links.resolve(&CrossReference::new("part", Location::default())),
+            None
+        );
     }
 
     #[test]
-    fn interdocument_links_apply_file_attributes() -> Result<(), Error> {
+    fn interdocument_links_apply_file_attributes() -> Result<(), Box<dyn std::error::Error>> {
         let cases = [
             (
                 "",
@@ -1355,10 +1340,22 @@ mod tests {
             ),
         ];
         for (header, target, default_suffix, expected) in cases {
-            let parsed = parse(&format!("= Files\n{header}\nText.\n"), &Options::default())?;
-            let context = TraversalContext::new(parsed.document().attributes());
+            let input = format!("= Files\n{header}\nxref:{target}[]\n");
+            let parsed = parse(&input, &Options::default())?;
+            let document = parsed.document();
+            let Some(BlockKind::Paragraph(paragraph)) =
+                document.blocks().next().map(BlockRef::kind)
+            else {
+                return Err(format!("expected paragraph for {input}").into());
+            };
+            let Some(InlineKind::CrossReference(xref)) =
+                paragraph.content().inlines().next().map(InlineRef::kind)
+            else {
+                return Err(format!("expected cross-reference for {input}").into());
+            };
+            let context = TraversalContext::new(document.attributes());
             assert_eq!(
-                InterdocumentLinks::at(&context, default_suffix).resolve(target),
+                InterdocumentLinks::at(&context, default_suffix).resolve(xref),
                 expected.map(|(destination, text)| (destination.to_owned(), text.to_owned())),
                 "{header:?} {target:?}"
             );

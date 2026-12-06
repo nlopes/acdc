@@ -1238,7 +1238,7 @@ fn interdocument_xrefs_apply_relfileprefix_and_relfilesuffix(
     #[case] suffix: &str,
 ) -> Result<(), Error> {
     let (output, warnings) = convert_str(&format!(
-        "= Files\n{settings}\nA: xref:other.adoc#sec[]\n\nB: xref:other.adoc[]\n\nC: <<other.adoc#sec,text>>\n\nD: xref:other.adoc#sec[Label]\n\nE: xref:sub/other.adoc[]\n\nF: xref:other.pdf#sec[PDF]\n\nG: xref:https://example.org/other.adoc#sec[Remote]\n"
+        "= Files\n{settings}\nA: xref:other.adoc#sec[]\n\nB: xref:other.adoc[]\n\nC: <<other.adoc#sec,text>>\n\nD: xref:other.adoc#sec[Label]\n\nE: xref:sub/other.adoc[]\n\nF: xref:other.pdf#sec[PDF]\n\nG: xref:https://example.org/other.adoc#sec[Remote]\n\nI: xref:guide.asciidoc#setup[]\n\nJ: <<guide.asciidoc#setup,Shorthand>>\n"
     ))?;
 
     for expected in [
@@ -1248,6 +1248,8 @@ fn interdocument_xrefs_apply_relfileprefix_and_relfilesuffix(
         format!("D: [Label]({prefix}other{suffix}#sec)"),
         format!("E: [{prefix}sub/other{suffix}]({prefix}sub/other{suffix})"),
         format!("F: [PDF]({prefix}other.pdf#sec)"),
+        format!("I: [{prefix}guide.asciidoc]({prefix}guide.asciidoc#setup)"),
+        format!("J: [Shorthand]({prefix}guide{suffix}#setup)"),
         format!("G: [Remote](https://example.org/other{suffix}#sec)"),
     ] {
         assert!(

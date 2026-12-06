@@ -1701,7 +1701,7 @@ fn interdocument_xrefs_apply_relfileprefix_and_relfilesuffix(
     #[case] suffix: &str,
 ) -> Result<(), Error> {
     let pdf = render_input(&format!(
-        "= Files\n{settings}\nA: xref:other.adoc#sec[]\n\nB: xref:other.adoc[]\n\nC: <<other.adoc#sec,text>>\n\nD: xref:other.adoc#sec[Label]\n\nE: xref:sub/other.adoc[]\n\nF: xref:other.pdf#sec[PDF]\n\nG: `xref:other.adoc#code[]`\n\n[subs=+macros]\n----\nH: xref:other.adoc#listing[]\n----\n"
+        "= Files\n{settings}\nA: xref:other.adoc#sec[]\n\nB: xref:other.adoc[]\n\nC: <<other.adoc#sec,text>>\n\nD: xref:other.adoc#sec[Label]\n\nE: xref:sub/other.adoc[]\n\nF: xref:other.pdf#sec[PDF]\n\nG: `xref:other.adoc#code[]`\n\n[subs=+macros]\n----\nH: xref:other.adoc#listing[]\n----\n\nI: xref:guide.asciidoc#setup[]\n\nJ: <<guide.asciidoc#setup,Shorthand>>\n"
     ))?;
     let uris = external_link_rects(&pdf, 1)?
         .into_iter()
@@ -1712,6 +1712,8 @@ fn interdocument_xrefs_apply_relfileprefix_and_relfilesuffix(
         format!("{prefix}other{suffix}"),
         format!("{prefix}sub/other{suffix}"),
         format!("{prefix}other.pdf#sec"),
+        format!("{prefix}guide.asciidoc#setup"),
+        format!("{prefix}guide{suffix}#setup"),
         format!("{prefix}other{suffix}#code"),
         format!("{prefix}other{suffix}#listing"),
     ]

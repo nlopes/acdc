@@ -9,6 +9,36 @@ type Error = Box<dyn std::error::Error>;
 
 fn shared<T: Copy + Send + Sync>(_: T) {}
 
+#[test]
+fn external_source_stems_follow_the_xref_syntax() -> Result<(), Error> {
+    for (input, target, stem) in [
+        ("xref:guide.asciidoc#setup[]", "guide.asciidoc#setup", None),
+        (
+            "<<guide.asciidoc#setup>>",
+            "guide.asciidoc#setup",
+            Some("guide"),
+        ),
+        ("xref:guide.pdf#setup[]", "guide.pdf#setup", None),
+        ("<<guide.pdf#setup>>", "guide.pdf#setup", Some("guide.pdf")),
+        (
+            "xref:dir.with.dot/guide#setup[]",
+            "dir.with.dot/guide#setup",
+            Some("dir.with.dot/guide"),
+        ),
+        ("xref:guide.adoc[]", "guide.adoc", Some("guide")),
+        ("<<guide.adoc>>", "guide.adoc", None),
+    ] {
+        let parsed = parse_inline(input, &Options::default())?;
+        let inline = parsed.content().inlines().next().ok_or("missing xref")?;
+        let InlineKind::CrossReference(xref) = inline.kind() else {
+            return Err(format!("expected xref for {input}").into());
+        };
+        assert_eq!(xref.target(), target, "{input}");
+        assert_eq!(xref.external_source_stem(), stem, "{input}");
+    }
+    Ok(())
+}
+
 #[rstest::rstest]
 fn cross_reference_reads_keep_labels_and_controls_separate(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,

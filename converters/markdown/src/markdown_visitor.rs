@@ -2520,7 +2520,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             if !xref.target_is_local()
                 && let Some((destination, _)) =
                     InterdocumentLinks::at(traversal, MARKDOWN_BACKEND.outfilesuffix())
-                        .resolve(target)
+                        .resolve(xref)
             {
                 return self.write_link(&destination, |visitor| {
                     visitor.write_content(traversal, xref.text())?;
@@ -2597,7 +2597,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 XrefDisplay::External(target) => {
                     if let Some((destination, text)) =
                         InterdocumentLinks::at(traversal, MARKDOWN_BACKEND.outfilesuffix())
-                            .resolve(&target)
+                            .resolve(xref)
                     {
                         visitor.write_link(&destination, |visitor| {
                             write!(visitor.writer, "{text}")?;
