@@ -110,6 +110,14 @@ Parsed index terms in code blocks join an opted-in catalog.
 Their links point to the code block because Markdown fences cannot contain HTML anchors.
 Use `subs=+macros` when parsing the AsciiDoc source to enable these terms.
 
+== Splitting a document into pages
+
+`Converter::convert_subtree_to_string` renders one section, or a range of the
+document's top-level blocks, as it renders in the whole document. Section and
+caption numbers, earlier attribute entries and cross-reference links stay the
+same. Footnotes keep their numbers and labels, and each page defines only the
+footnotes it references. A page has no document header or table of contents.
+
 == Limitations
 
 Some `AsciiDoc` features have no faithful Markdown equivalent. When the
