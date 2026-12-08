@@ -1,7 +1,7 @@
 use acdc_converters_core::TraversalContext;
 use acdc_parser::ast::{AttributeValueRef, AttributesRef, InlineKind};
 
-use crate::source::{SourceInline, SourceText, TextKind};
+use crate::source::{SourceInline, SourceInlines, SourceText, TextKind};
 
 pub(crate) fn font_icons(attributes: &TraversalContext<'_>) -> bool {
     attributes.get("icons").and_then(|value| value.text()) == Some("font")
@@ -26,7 +26,7 @@ pub(crate) fn marker_html(number: usize, font_icons: bool, style: Option<&str>) 
 /// Returns `None` when no guard changes. Otherwise returns the guarded
 /// sequence without empty plain or verbatim text.
 pub(crate) fn strip_guards<'a>(
-    inlines: &[SourceInline<'a>],
+    inlines: SourceInlines<'a>,
     attributes: Option<AttributesRef<'_>>,
     font_icons: bool,
 ) -> Option<Vec<SourceInline<'a>>> {
@@ -37,14 +37,9 @@ pub(crate) fn strip_guards<'a>(
         Some(AttributeValueRef::Text(value)) => Some(value),
         _ => None,
     };
-    let mut changed = false;
-    let guarded = inlines
-        .iter()
-        .enumerate()
-        .map(|(index, &inline)| {
-            let Some(original) = text(Some(inline)) else {
-                return inline;
-            };
+    let mut guarded = None;
+    for (index, inline) in inlines.iter().enumerate() {
+        let replacement = text(Some(inline)).and_then(|original| {
             let mut content = original;
             if index
                 .checked_sub(1)
@@ -52,25 +47,32 @@ pub(crate) fn strip_guards<'a>(
             {
                 content = content.strip_prefix("-->").unwrap_or(content);
             }
-            if inlines.get(index + 1).is_some_and(|&node| is_callout(node)) {
+            if inlines.get(index + 1).is_some_and(is_callout) {
                 if is_xml_callout(inlines, index + 1) {
                     content = content.strip_suffix("<!--").unwrap_or(content);
                 }
                 content = strip_line_guard(content, prefix);
             }
             if content.len() == original.len() {
-                return inline;
+                return None;
             }
-            changed = true;
-            inline.with_text(content).unwrap_or(inline)
-        })
-        .collect::<Vec<_>>();
-    changed.then(|| {
-        guarded
-            .into_iter()
-            .filter(|&inline| text(Some(inline)) != Some(""))
-            .collect()
-    })
+            inline.with_text(content)
+        });
+        if let Some(changed) = replacement {
+            let pieces = guarded.get_or_insert_with(|| {
+                let mut pieces = Vec::with_capacity(inlines.len());
+                pieces.extend(inlines.iter().take(index));
+                pieces
+            });
+            pieces.push(changed);
+        } else if let Some(pieces) = &mut guarded {
+            pieces.push(inline);
+        }
+    }
+    if let Some(pieces) = &mut guarded {
+        pieces.retain(|&inline| text(Some(inline)) != Some(""));
+    }
+    guarded
 }
 
 /// The text of a plain or verbatim piece, which a guard can surround.
@@ -99,13 +101,13 @@ fn is_callout(inline: SourceInline<'_>) -> bool {
         .is_some_and(|node| matches!(node.kind(), InlineKind::Callout(_)))
 }
 
-fn is_xml_callout(inlines: &[SourceInline<'_>], index: usize) -> bool {
-    inlines.get(index).copied().is_some_and(is_callout)
+fn is_xml_callout(inlines: SourceInlines<'_>, index: usize) -> bool {
+    inlines.get(index).is_some_and(is_callout)
         && index
             .checked_sub(1)
-            .and_then(|previous| text(inlines.get(previous).copied()))
+            .and_then(|previous| text(inlines.get(previous)))
             .is_some_and(|text| text.ends_with("<!--"))
-        && text(inlines.get(index + 1).copied()).is_some_and(|text| text.starts_with("-->"))
+        && text(inlines.get(index + 1)).is_some_and(|text| text.starts_with("-->"))
 }
 
 fn strip_line_guard<'text>(text: &'text str, prefix: Option<&str>) -> &'text str {
@@ -143,10 +145,7 @@ mod tests {
     fn callout_guards_preserve_nontext_empty_quoted_and_disabled_controls() -> Result<(), TestError>
     {
         let content = parse("[source]\n----\nvalue # <1>\n----\n")?;
-        let original = first_content(&content)?
-            .inlines()
-            .map(SourceInline::Parsed)
-            .collect::<Vec<_>>();
+        let original = SourceInlines::Parsed(first_content(&content)?);
         for (block, prefix, expected) in [
             (listing("source")?, None, "value "),
             (
@@ -178,15 +177,13 @@ mod tests {
             let attributes = first_attributes(&block)?;
             assert_eq!(attributes.get("line-comment"), prefix);
             let attributes = Some(attributes);
-            let guarded = strip_guards(&original, attributes, true);
-            let output = guarded.as_deref().unwrap_or(&original);
-            assert_eq!(text(output.first().copied()), Some(expected));
+            let guarded = strip_guards(original, attributes, true);
+            let output = guarded.as_deref().map_or(original, SourceInlines::pieces);
+            assert_eq!(text(output.get(0)), Some(expected));
             assert_eq!(guarded.is_none(), expected == "value # ");
-            assert!(strip_guards(&original, attributes, false).is_none());
-            let [_, callout] = output else {
-                return Err("expected text and its callout".into());
-            };
-            assert!(is_callout(*callout));
+            assert!(strip_guards(original, attributes, false).is_none());
+            assert_eq!(output.len(), 2);
+            assert!(output.get(1).is_some_and(is_callout));
         }
         Ok(())
     }

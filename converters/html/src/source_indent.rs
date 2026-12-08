@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::{borrow::Borrow, io::Write};
 
 use acdc_converters_core::{Diagnostics, TraversalContext};
 use acdc_parser::ast::{AttributeValueRef, AttributesRef, ContentRef};
@@ -148,9 +148,13 @@ impl IndentedSource {
 
     /// Each piece with its indented text. Text pieces render their new text;
     /// a structured piece at a line start follows its indentation as verbatim text.
-    pub(crate) fn apply<'s>(&'s self, inlines: &[SourceInline<'s>]) -> Vec<SourceInline<'s>> {
-        let mut output = Vec::with_capacity(inlines.len());
-        for (&inline, text) in inlines.iter().zip(&self.text) {
+    pub(crate) fn apply<'s>(
+        &'s self,
+        inlines: impl IntoIterator<Item = impl Borrow<SourceInline<'s>>>,
+    ) -> Vec<SourceInline<'s>> {
+        let mut output = Vec::with_capacity(self.text.len());
+        for (inline, text) in inlines.into_iter().zip(&self.text) {
+            let &inline = inline.borrow();
             let Some(text) = text.as_deref() else {
                 output.push(inline);
                 continue;

@@ -32,7 +32,7 @@ use crate::{
     constants::{encode_html_entities, escape_ampersands},
     image::image_link_control_attributes,
     image_helpers::attribute_scalar,
-    source::{SourceInline, SourceText, TextContext, TextKind},
+    source::{SourceInline, SourceInlines, SourceText, TextKind},
 };
 
 #[cfg(test)]
@@ -366,17 +366,12 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
     pub(crate) fn visit_source_inlines(
         &mut self,
         traversal: &mut TraversalContext<'a>,
-        inlines: &[SourceInline<'_>],
+        inlines: SourceInlines<'_>,
     ) -> Result<(), Error> {
-        if let Some(nodes) = inlines
-            .iter()
-            .map(|inline| inline.parsed())
-            .collect::<Option<Vec<_>>>()
-        {
-            return self.visit_inline_refs(traversal, nodes.into_iter());
+        if let SourceInlines::Parsed(content) = inlines {
+            return self.visit_content(traversal, content);
         }
         let previous_boundaries = self.text_boundaries;
-        let context = TextContext::new(inlines);
         let result = (|| {
             for (index, inline) in inlines.iter().enumerate() {
                 let boundaries = if self.render_options.in_inline_span {
@@ -384,8 +379,8 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                 } else {
                     previous_boundaries
                 };
-                self.text_boundaries = context.boundaries(boundaries, index);
-                match *inline {
+                self.text_boundaries = inlines.boundaries(boundaries, index);
+                match inline {
                     SourceInline::Parsed(node) => self.visit_inline_ref(traversal, node)?,
                     SourceInline::Text(text) => self.render_source_text(text)?,
                 }

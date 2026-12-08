@@ -39,7 +39,7 @@ use std::{
 #[cfg(feature = "highlighting")]
 use crate::{
     ColorScheme, Error,
-    source::{SourceInline, SourceText, TextContext, TextKind},
+    source::{SourceInline, SourceInlines, SourceText, TextKind},
 };
 
 #[cfg(feature = "highlighting")]
@@ -110,7 +110,15 @@ pub(crate) struct HighlightOptions<'a> {
     pub(crate) mode: HighlightMode,
     pub(crate) contrast: Contrast,
     pub(crate) font_icons: bool,
-    pub(crate) text_context: Option<&'a [SourceInline<'a>]>,
+}
+
+/// Resolved labels for tokenization and their HTML for insertion into the highlighted output.
+#[cfg(feature = "highlighting")]
+#[derive(Default)]
+pub(crate) struct CapturedInlines {
+    /// Inline indices in source order.
+    pub(crate) labels: Vec<(usize, String)>,
+    pub(crate) links: Vec<HighlightedLink>,
 }
 
 /// Whether light text reads better than dark text on the theme's
@@ -269,10 +277,10 @@ pub(crate) fn write_pre_open<W: Write + ?Sized>(
 #[cfg(feature = "highlighting")]
 pub(crate) fn highlight_code<W: Write + ?Sized>(
     writer: &mut W,
-    inlines: &[SourceInline<'_>],
+    inlines: SourceInlines<'_>,
     attributes: Option<AttributesRef<'_>>,
     options: HighlightOptions<'_>,
-    links: &[HighlightedLink],
+    captured: &CapturedInlines,
     diagnostics: Option<&mut Diagnostics<'_>>,
 ) -> Result<(), Error> {
     let HighlightOptions {
@@ -282,17 +290,23 @@ pub(crate) fn highlight_code<W: Write + ?Sized>(
         mode,
         contrast,
         font_icons,
-        text_context,
     } = options;
     let mut diagnostics = diagnostics;
+    let mut labels = captured.labels.iter().peekable();
+    let projected = inlines.iter().enumerate().map(|(index, inline)| {
+        labels
+            .next_if(|(position, _)| *position == index)
+            .map_or(inline, |(_, label)| SourceInline::verbatim(label))
+    });
     let (code, callouts) = extract_text_and_callouts(
-        inlines.iter().copied(),
+        projected,
         TextBoundaries::BOTH,
-        TextContext::new(text_context.unwrap_or(inlines)),
+        inlines,
         diagnostics.as_deref_mut(),
     );
     let options = attributes
         .map_or_default(|attributes| SourceLineOptions::from_attributes(attributes, &code));
+    let links = &captured.links;
     if options.is_empty() && links.is_empty() && callouts.is_empty() {
         return highlight_source(
             writer,
@@ -919,7 +933,7 @@ fn html_escape(s: &str) -> String {
 pub(crate) fn extract_text_and_callouts<'inline>(
     inlines: impl Iterator<Item = SourceInline<'inline>>,
     boundaries: TextBoundaries,
-    text_context: TextContext<'_, '_>,
+    text_context: SourceInlines<'_>,
     mut diagnostics: Option<&mut Diagnostics<'_>>,
 ) -> (String, Vec<(usize, usize)>) {
     let mut result = String::new();
@@ -1059,7 +1073,7 @@ mod tests {
         let mut output = Vec::new();
         highlight_code(
             &mut output,
-            &verbatim(source),
+            SourceInlines::pieces(&verbatim(source)),
             None,
             HighlightOptions {
                 language: "plain",
@@ -1068,9 +1082,8 @@ mod tests {
                 mode,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
         let html = String::from_utf8(output)?;
@@ -1105,7 +1118,7 @@ mod tests {
             let mut output = Vec::new();
             highlight_code(
                 &mut output,
-                &inlines,
+                SourceInlines::pieces(&inlines),
                 None,
                 HighlightOptions {
                     language: "rust",
@@ -1114,9 +1127,8 @@ mod tests {
                     mode,
                     contrast: Contrast::Page,
                     font_icons: true,
-                    text_context: None,
                 },
-                &[],
+                &CapturedInlines::default(),
                 Some(&mut Diagnostics::new(&source, &mut warnings)),
             )?;
             let html = String::from_utf8(output)?;
@@ -1140,7 +1152,7 @@ mod tests {
         let (text, callouts) = extract_text_and_callouts(
             inlines.iter().copied(),
             TextBoundaries::BOTH,
-            TextContext::new(&inlines),
+            SourceInlines::pieces(&inlines),
             None,
         );
         assert_eq!(text, "fn main() {\n    println!(\"Hello\");\n}");
@@ -1157,7 +1169,7 @@ mod tests {
         let (text, callouts) = extract_text_and_callouts(
             inlines.iter().copied(),
             TextBoundaries::BOTH,
-            TextContext::new(&inlines),
+            SourceInlines::pieces(&inlines),
             None,
         );
         assert_eq!(text, "let x = 1;  \nlet y = 2;  \n");
@@ -1201,7 +1213,7 @@ mod tests {
         let (text, callouts) = extract_text_and_callouts(
             inlines.iter().copied(),
             TextBoundaries::BOTH,
-            TextContext::new(&inlines),
+            SourceInlines::pieces(&inlines),
             None,
         );
         assert_eq!(text, "(C)日本語\n  ");
@@ -1222,7 +1234,7 @@ mod tests {
             let (text, callouts) = extract_text_and_callouts(
                 prepared.iter().copied(),
                 TextBoundaries::BOTH,
-                TextContext::new(&content),
+                SourceInlines::pieces(&content),
                 None,
             );
             assert_eq!(text, " —\u{200b}tail", "{mode:?}");
@@ -1240,7 +1252,7 @@ mod tests {
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &inlines,
+            SourceInlines::pieces(&inlines),
             None,
             HighlightOptions {
                 language: "rust",
@@ -1249,9 +1261,8 @@ mod tests {
                 mode: HighlightMode::Inline,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
 
@@ -1281,7 +1292,7 @@ mod tests {
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &inlines,
+            SourceInlines::pieces(&inlines),
             None,
             HighlightOptions {
                 language: "rust",
@@ -1290,9 +1301,8 @@ mod tests {
                 mode: HighlightMode::Inline,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
 
@@ -1314,7 +1324,7 @@ mod tests {
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &inlines,
+            SourceInlines::pieces(&inlines),
             None,
             HighlightOptions {
                 language: "unknown_lang_xyz",
@@ -1323,9 +1333,8 @@ mod tests {
                 mode: HighlightMode::Inline,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
 
@@ -1349,7 +1358,7 @@ mod tests {
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &inlines,
+            SourceInlines::pieces(&inlines),
             None,
             HighlightOptions {
                 language: "rust",
@@ -1358,9 +1367,8 @@ mod tests {
                 mode: HighlightMode::Class,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
 
@@ -1385,7 +1393,7 @@ mod tests {
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &inlines,
+            SourceInlines::pieces(&inlines),
             None,
             HighlightOptions {
                 language: "rust",
@@ -1394,9 +1402,8 @@ mod tests {
                 mode: HighlightMode::Class,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
 
@@ -1441,7 +1448,7 @@ mod tests {
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &verbatim(code),
+            SourceInlines::pieces(&verbatim(code)),
             None,
             HighlightOptions {
                 language,
@@ -1450,9 +1457,8 @@ mod tests {
                 mode,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
         Ok(String::from_utf8_lossy(&buffer).into_owned())
@@ -1574,7 +1580,7 @@ mod tests {
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &inlines,
+            SourceInlines::pieces(&inlines),
             None,
             HighlightOptions {
                 language: "console",
@@ -1583,9 +1589,8 @@ mod tests {
                 mode,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
         let html = String::from_utf8(buffer)?;
@@ -1835,7 +1840,7 @@ mod character_reference_tests {
     };
 
     use crate::{
-        source::{SourceInline, TextContext},
+        source::{SourceInline, SourceInlines},
         test_support::{TestError, first_inlines, parse},
     };
 
@@ -1862,7 +1867,7 @@ mod character_reference_tests {
         let (text, callouts) = extract_text_and_callouts(
             inlines.iter().copied(),
             TextBoundaries::NONE,
-            TextContext::new(&inlines),
+            SourceInlines::pieces(&inlines),
             None,
         );
         assert_eq!(text, "A≂̸");

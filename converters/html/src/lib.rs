@@ -29,7 +29,7 @@ use acdc_parser::{
 use acdc_parser::ast::{InlineKind, InlineRef, RawRef};
 
 #[cfg(feature = "highlighting")]
-use crate::source::{SourceInline, TextContext};
+use crate::source::{SourceInline, SourceInlines};
 
 mod admonition;
 mod audio;
@@ -1052,14 +1052,12 @@ fn code_label(
 #[cfg(feature = "highlighting")]
 fn capture_code_inlines<'a, W: std::io::Write>(
     traversal: &mut TraversalContext<'a>,
-    inlines: &[SourceInline<'_>],
+    inlines: SourceInlines<'_>,
     visitor: &mut HtmlVisitor<'a, '_, W>,
     subs: &[Substitution],
     references: ReferencesRef<'_>,
-) -> Result<(Vec<Option<String>>, Vec<syntax::HighlightedLink>), Error> {
-    let context = TextContext::new(inlines);
+) -> Result<syntax::CapturedInlines, Error> {
     let text_boundaries = TextBoundaries::BOTH.with_ordinary_replacements(false);
-    let boundaries = |index| context.boundaries(text_boundaries, index);
     // The highlighter only tokenizes these labels. Each linked label is then
     // replaced by its captured link, which applies the file attributes, so the
     // labels keep the plain output suffix and the existing token boundaries.
@@ -1068,25 +1066,21 @@ fn capture_code_inlines<'a, W: std::io::Write>(
         .variant()
         .backend_profile()
         .outfilesuffix();
-    let links = acdc_converters_core::xref::InterdocumentLinks::new(suffix);
-    let labels = inlines
-        .iter()
-        .enumerate()
-        .map(|(index, &inline)| code_label(inline, boundaries(index), references, links))
-        .collect::<Vec<_>>();
-    let mut links = Vec::new();
+    let interdocument_links = acdc_converters_core::xref::InterdocumentLinks::new(suffix);
+    let mut captured = syntax::CapturedInlines::default();
     let mut offset = 0;
-    for (index, (piece, label)) in inlines.iter().zip(&labels).enumerate() {
-        let single = std::slice::from_ref(piece);
-        if let Some(label) = label {
+    for (index, piece) in inlines.iter().enumerate() {
+        let single = SourceInlines::pieces(std::slice::from_ref(&piece));
+        let boundaries = inlines.boundaries(text_boundaries, index);
+        if let Some(label) = code_label(piece, boundaries, references, interdocument_links) {
             let mut options = visitor.render_options.clone();
             options.embedded = true;
             options.inlines_verbatim = true;
             let html = visitor.capture_with(options, subs, |capture| {
-                capture.text_boundaries = boundaries(index);
+                capture.text_boundaries = boundaries;
                 capture.visit_source_inlines(traversal, single)
             })?;
-            links.push(syntax::HighlightedLink {
+            captured.links.push(syntax::HighlightedLink {
                 range: offset..offset + label.len(),
                 html,
                 outside_spans: piece
@@ -1094,14 +1088,9 @@ fn capture_code_inlines<'a, W: std::io::Write>(
                     .is_some_and(|(raw, _)| raw.substitutions().next().is_none()),
             });
             offset += label.len();
+            captured.labels.push((index, label));
         } else {
-            let text = syntax::extract_text_and_callouts(
-                single.iter().copied(),
-                boundaries(index),
-                TextContext::new(single),
-                None,
-            )
-            .0;
+            let text = syntax::extract_text_and_callouts(single.iter(), boundaries, single, None).0;
             // Captured labels register their own terms during rendering. Register
             // ordinary terms in the same pass, at their displayed byte offsets;
             // inserting anchors after line decoration can target the line gutter
@@ -1116,7 +1105,7 @@ fn capture_code_inlines<'a, W: std::io::Write>(
                         subs,
                     )? {
                         let start = offset + term_offset;
-                        links.push(syntax::HighlightedLink {
+                        captured.links.push(syntax::HighlightedLink {
                             range: start..start,
                             html: format!("<a id=\"{}\"></a>", inlines::escape_attribute(&id)),
                             outside_spans: false,
@@ -1128,37 +1117,28 @@ fn capture_code_inlines<'a, W: std::io::Write>(
             offset += text.len();
         }
     }
-    Ok((labels, links))
+    Ok(captured)
 }
 
 #[cfg(feature = "highlighting")]
 fn render_highlighted_code<'a, W: std::io::Write>(
     traversal: &mut TraversalContext<'a>,
-    inlines: &[SourceInline<'_>],
+    inlines: SourceInlines<'_>,
     attributes: Option<AttributesRef<'_>>,
     visitor: &mut HtmlVisitor<'a, '_, W>,
     subs: &[Substitution],
     references: ReferencesRef<'_>,
     options: syntax::HighlightOptions<'_>,
 ) -> Result<(), Error> {
-    let (labels, links) = capture_code_inlines(traversal, inlines, visitor, subs, references)?;
-    // Captured pieces reach the highlighter as their resolved text.
-    let projected = inlines
-        .iter()
-        .zip(&labels)
-        .map(|(&inline, label)| label.as_deref().map_or(inline, SourceInline::verbatim))
-        .collect::<Vec<_>>();
+    let captured = capture_code_inlines(traversal, inlines, visitor, subs, references)?;
     // Split-borrow writer and diagnostics so highlight_code can have both
     // without overlapping &mut self calls on the visitor.
     syntax::highlight_code(
         &mut visitor.writer,
-        &projected,
+        inlines,
         attributes,
-        syntax::HighlightOptions {
-            text_context: Some(inlines),
-            ..options
-        },
-        &links,
+        options,
+        &captured,
         Some(&mut visitor.diagnostics),
     )
 }
@@ -1227,7 +1207,6 @@ fn render_pre_code<'a, W: std::io::Write>(
                         mode,
                         contrast,
                         font_icons: callouts::font_icons(traversal),
-                        text_context: None,
                     },
                 )?;
                 writeln!(visitor.writer, "</code></pre>")?;

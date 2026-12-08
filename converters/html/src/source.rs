@@ -148,34 +148,59 @@ pub(crate) fn with_source_inlines<R>(
     attributes: Option<AttributesRef<'_>>,
     font_icons: bool,
     width: Option<u16>,
-    render: impl FnOnce(&[SourceInline<'_>]) -> R,
+    render: impl FnOnce(SourceInlines<'_>) -> R,
 ) -> R {
-    let original = content
-        .inlines()
-        .map(SourceInline::Parsed)
-        .collect::<Vec<_>>();
-    let guarded = callouts::strip_guards(&original, attributes, font_icons);
-    let inlines = guarded.as_deref().unwrap_or(&original);
-    let indentation = IndentedSource::new(inlines.iter().copied(), width);
-    let indented = indentation.as_ref().map(|source| source.apply(inlines));
-    render(indented.as_deref().unwrap_or(inlines))
+    let original = SourceInlines::Parsed(content);
+    let guarded = callouts::strip_guards(original, attributes, font_icons);
+    let inlines = guarded.as_deref().map_or(original, SourceInlines::pieces);
+    let indentation = IndentedSource::new(inlines.iter(), width);
+    let indented = indentation
+        .as_ref()
+        .map(|source| source.apply(inlines.iter()));
+    render(indented.as_deref().map_or(inlines, SourceInlines::pieces))
 }
 
-/// Neighboring text that typography reads around each piece of one sequence.
+/// A source block borrows its parsed content until an edit changes its pieces.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct TextContext<'s, 'a> {
-    inlines: &'s [SourceInline<'a>],
-    /// Every piece is parsed, so the parsed nodes supply all context.
-    parsed: bool,
+pub(crate) enum SourceInlines<'a> {
+    Parsed(ContentRef<'a>),
+    Pieces {
+        inlines: &'a [SourceInline<'a>],
+        all_parsed: bool,
+    },
 }
 
-impl<'s, 'a> TextContext<'s, 'a> {
-    pub(crate) fn new(inlines: &'s [SourceInline<'a>]) -> Self {
-        Self {
+impl<'a> SourceInlines<'a> {
+    pub(crate) fn pieces(inlines: &'a [SourceInline<'a>]) -> Self {
+        Self::Pieces {
             inlines,
-            parsed: inlines
-                .iter()
-                .all(|inline| matches!(inline, SourceInline::Parsed(_))),
+            all_parsed: inlines.iter().all(|inline| inline.parsed().is_some()),
+        }
+    }
+
+    pub(crate) fn iter(self) -> impl Iterator<Item = SourceInline<'a>> + Clone {
+        let (content, pieces) = match self {
+            Self::Parsed(content) => (Some(content), [].as_slice()),
+            Self::Pieces { inlines, .. } => (None, inlines),
+        };
+        content
+            .into_iter()
+            .flat_map(ContentRef::inlines)
+            .map(SourceInline::Parsed)
+            .chain(pieces.iter().copied())
+    }
+
+    pub(crate) fn get(self, index: usize) -> Option<SourceInline<'a>> {
+        match self {
+            Self::Parsed(content) => content.inlines().nth(index).map(SourceInline::Parsed),
+            Self::Pieces { inlines, .. } => inlines.get(index).copied(),
+        }
+    }
+
+    pub(crate) fn len(self) -> usize {
+        match self {
+            Self::Parsed(content) => content.inlines().len(),
+            Self::Pieces { inlines, .. } => inlines.len(),
         }
     }
 
@@ -190,14 +215,29 @@ impl<'s, 'a> TextContext<'s, 'a> {
     /// `outer` has none.
     pub(crate) fn boundaries(self, outer: TextBoundaries, index: usize) -> TextBoundaries {
         let outer = outer.with_ordinary_replacements(false);
-        let Some(&inline) = self.inlines.get(index) else {
+        let (inlines, all_parsed) = match self {
+            Self::Parsed(content) => {
+                let mut after = content.inlines();
+                let Some(node) = after.nth(index) else {
+                    return outer;
+                };
+                return outer.for_inline_refs(
+                    Some(node),
+                    content.inlines().take(index).rev(),
+                    after,
+                );
+            }
+            Self::Pieces {
+                inlines,
+                all_parsed,
+            } => (inlines, all_parsed),
+        };
+        let Some(&inline) = inlines.get(index) else {
             return outer;
         };
-        let before = self.inlines.get(..index).unwrap_or_default().iter().rev();
-        let after = self.inlines.get(index + 1..).unwrap_or_default().iter();
-        if self.parsed
-            && let SourceInline::Parsed(node) = inline
-        {
+        let before = inlines.get(..index).unwrap_or_default().iter().rev();
+        let after = inlines.get(index + 1..).unwrap_or_default().iter();
+        if all_parsed && let SourceInline::Parsed(node) = inline {
             return outer.for_inline_refs(
                 Some(node),
                 before.copied().filter_map(SourceInline::parsed),
@@ -334,8 +374,8 @@ mod tests {
     use super::*;
     use crate::test_support::{TestError, first_content, first_inlines, parse};
 
-    fn texts<'a>(inlines: &[SourceInline<'a>]) -> Vec<Option<&'a str>> {
-        inlines.iter().map(|inline| inline.text()).collect()
+    fn texts(inlines: SourceInlines<'_>) -> Vec<Option<&str>> {
+        inlines.iter().map(SourceInline::text).collect()
     }
 
     fn is_callout(inline: SourceInline<'_>) -> bool {
@@ -353,7 +393,11 @@ mod tests {
                 if font_icons {
                     // Both guards empty their text, which goes; the empty raw stays.
                     assert_eq!(texts(inlines), [None, Some("\n"), Some("")]);
-                    let [callout, line_end, raw] = inlines else {
+                    let SourceInlines::Pieces {
+                        inlines: [callout, line_end, raw],
+                        ..
+                    } = inlines
+                    else {
                         return Err("expected a callout, a line end, and a raw piece");
                     };
                     assert!(is_callout(*callout));
@@ -381,6 +425,22 @@ mod tests {
                 assert!(inlines.iter().all(|inline| inline.parsed().is_some()));
                 assert!(callouts::strip_guards(inlines, None, font_icons).is_none());
             });
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn unchanged_source_renders_from_parsed_content() -> Result<(), TestError> {
+        let listing = parse("[source]\n----\n  text <1>\n----\n")?;
+        let content = first_content(&listing)?;
+        for font_icons in [false, true] {
+            for width in [None, Some(2)] {
+                with_source_inlines(content, None, font_icons, width, |inlines| {
+                    assert!(
+                        matches!(inlines, SourceInlines::Parsed(original) if original == content)
+                    );
+                });
+            }
         }
         Ok(())
     }
@@ -476,6 +536,7 @@ mod tests {
         ];
         let probes = ["--", "-- ", " --", "x--y", "'", "it's", "...", "->", "(C)"];
         for document in &documents {
+            let content = SourceInlines::Parsed(first_content(document)?);
             let parsed = first_inlines(document)?
                 .into_iter()
                 .map(SourceInline::Parsed)
@@ -504,7 +565,7 @@ mod tests {
             );
             for outer in [TextBoundaries::BOTH, TextBoundaries::NONE] {
                 for (index, piece) in parsed.iter().enumerate() {
-                    let expected = TextContext::new(&parsed).boundaries(outer, index);
+                    let expected = content.boundaries(outer, index);
                     // A raw label reads its boundaries again as a lone node.
                     let relabeled = piece
                         .parsed()
@@ -516,8 +577,8 @@ mod tests {
                                 std::iter::empty(),
                             )
                         });
-                    for sequence in [&replaced, &first_replaced] {
-                        let actual = TextContext::new(sequence).boundaries(outer, index);
+                    for sequence in [&parsed, &replaced, &first_replaced] {
+                        let actual = SourceInlines::pieces(sequence).boundaries(outer, index);
                         for probe in probes {
                             for expected in std::iter::once(expected).chain(relabeled) {
                                 assert_eq!(
