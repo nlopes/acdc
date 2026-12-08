@@ -1,9 +1,10 @@
 use acdc_parser::{
-    CompatibilityMode, FormatKind, Location, Options,
+    AttributeValue, CompatibilityMode, ElementAttributes, FormatKind, Location, Options,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef, InlineImageRef,
         InlineKind, InlineRef, TokensRef,
     },
+    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
     parse,
 };
 
@@ -115,10 +116,24 @@ fn nested_callers_read_typed_and_generic_content_consistently(
 #[test]
 fn scalar_values_and_owned_names_are_read_without_cloning_or_stripping_quotes() -> Result<(), Error>
 {
-    let parsed = parse(
-        "[custom=\"\\\"literal quotes\\\"\",empty=]\nText.\n",
-        &Options::default(),
+    // No source spells false or valueless block attributes; style defaults supply them.
+    let mut defaults = ElementAttributes::default();
+    defaults.set("false".into(), false.into());
+    defaults.set("none".into(), AttributeValue::None);
+    let mut registry = Registry::builder();
+    registry.register_block_style(
+        BlockStyle::raw("carrier", [RawBlockContext::Listing], || {
+            |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Text.")))
+        })
+        .with_defaults(defaults),
     )?;
+    let parsed = registry
+        .build()
+        .parse(
+            "[carrier,custom=\"\\\"literal quotes\\\"\",empty=]\n----\nbody\n----\n",
+            &Options::default(),
+        )?
+        .finish()?;
     let attributes = parsed
         .document()
         .blocks()
@@ -144,7 +159,12 @@ fn scalar_values_and_owned_names_are_read_without_cloning_or_stripping_quotes() 
         .ok_or("missing custom entry")?;
     assert_eq!(again.as_ptr(), name.as_ptr());
     assert_eq!(attributes.get("empty"), Some(AttributeValueRef::Text("")));
-    assert_eq!(attributes.iter().count(), 2);
+    assert_eq!(
+        attributes.get("false"),
+        Some(AttributeValueRef::Bool(false))
+    );
+    assert_eq!(attributes.get("none"), Some(AttributeValueRef::None));
+    assert_eq!(attributes.iter().count(), 4);
     Ok(())
 }
 

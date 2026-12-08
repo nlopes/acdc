@@ -1,13 +1,14 @@
 use acdc_parser::{
-    Options, ParseInlineResult, ParseResult,
+    AttributeValue, ElementAttributes, Options, ParseInlineResult, ParseResult,
     ast::{AttributeValueRef, BlockKind, BlockRef, ImageRef, InlineKind, InlineRef, LinkRef},
+    extensions::BlockBuilder,
     parse_inline,
 };
 
 use super::{link_class_attr, link_control_attributes, link_id_attr, tooltip_attribute};
 use crate::{
     image::image_link_control_attributes,
-    test_support::{TestError, parse},
+    test_support::{TestError, defaulted_block, defaulted_listing, first_attributes, parse},
 };
 
 fn link(attributes: &str) -> Result<ParseInlineResult, TestError> {
@@ -33,20 +34,65 @@ fn first_image(parsed: &ParseResult) -> Result<ImageRef<'_>, TestError> {
     Ok(image)
 }
 
+fn defaults(
+    attributes: [(&'static str, AttributeValue<'static>); 2],
+) -> ElementAttributes<'static> {
+    let mut defaults = ElementAttributes::default();
+    for (name, value) in attributes {
+        defaults.insert_if_absent(name.into(), value);
+    }
+    defaults
+}
+
+/// A `window` value that a link or image attribute list spells, or one that
+/// only block style defaults supply.
+enum Window {
+    Written(&'static str),
+    Unset(AttributeValue<'static>),
+}
+
 #[test]
 fn link_attributes_keep_empty_nontext_and_quoted_values() -> Result<(), TestError> {
     for (window, expected) in [
-        ("window=\"\"", " target=\"'alias'\""),
-        ("window=\"''\"", " target=\"''\""),
-        ("window='\"_blank\"'", " target=\"&quot;_blank&quot;\""),
-        ("window=\"'review'\"", " target=\"'review'\""),
-        ("window=\" \"", " target=\" \""),
+        (
+            Window::Unset(AttributeValue::Bool(false)),
+            " target=\"'alias'\"",
+        ),
+        (
+            Window::Unset(AttributeValue::Bool(true)),
+            " target=\"'alias'\"",
+        ),
+        (Window::Unset(AttributeValue::None), " target=\"'alias'\""),
+        (Window::Written("window=\"\""), " target=\"'alias'\""),
+        (Window::Written("window=\"''\""), " target=\"''\""),
+        (
+            Window::Written("window='\"_blank\"'"),
+            " target=\"&quot;_blank&quot;\"",
+        ),
+        (
+            Window::Written("window=\"'review'\""),
+            " target=\"'review'\"",
+        ),
+        (Window::Written("window=\" \""), " target=\" \""),
     ] {
-        let parsed = link(&format!("{window},target=\"'alias'\""))?;
-        assert_eq!(
-            link_control_attributes(first_link(&parsed)?.attributes()),
-            expected
-        );
+        // Links take text values only; block attributes carry the others to the same read.
+        let controls = match &window {
+            Window::Written(window) => {
+                let parsed = link(&format!("{window},target=\"'alias'\""))?;
+                link_control_attributes(first_link(&parsed)?.attributes())
+            }
+            Window::Unset(value) => {
+                let parsed = defaulted_listing(
+                    defaults([
+                        ("window", value.clone()),
+                        ("target", AttributeValue::from("'alias'")),
+                    ]),
+                    None,
+                )?;
+                link_control_attributes(first_attributes(&parsed)?)
+            }
+        };
+        assert_eq!(controls, expected);
     }
 
     let identified = link("id=\"'explicit'\",role=\"'first second'\"")?;
@@ -71,32 +117,47 @@ fn link_attributes_keep_empty_nontext_and_quoted_values() -> Result<(), TestErro
 
 #[test]
 fn media_link_controls_keep_their_own_window_and_option_rules() -> Result<(), TestError> {
-    let image = |window: Option<&str>, options: &str| {
+    let image = |window: &Option<Window>, options: &str| {
         let options = format!("opts=\"{options}\"");
         match window {
             None => parse(&format!("image::sample.png[target=alias,{options}]\n")),
-            Some(window) => parse(&format!(
+            Some(Window::Written(window)) => parse(&format!(
                 "image::sample.png[{window},target=alias,{options}]\n"
             )),
+            Some(Window::Unset(value)) => defaulted_block(
+                defaults([
+                    ("window", value.clone()),
+                    ("target", AttributeValue::from("alias")),
+                ]),
+                move || BlockBuilder::image("sample.png").with_attributes(options.clone()),
+            ),
         }
     };
     for (window, expected) in [
         (None, " rel=\"nofollow\""),
-        (Some("window=\"\""), " rel=\"nofollow\""),
         (
-            Some("window=\"''\""),
+            Some(Window::Unset(AttributeValue::Bool(false))),
+            " rel=\"nofollow\"",
+        ),
+        (
+            Some(Window::Unset(AttributeValue::None)),
+            " rel=\"nofollow\"",
+        ),
+        (Some(Window::Written("window=\"\"")), " rel=\"nofollow\""),
+        (
+            Some(Window::Written("window=\"''\"")),
             " target=\"''\" rel=\"nofollow noopener\"",
         ),
         (
-            Some("window=\"'_blank'\""),
+            Some(Window::Written("window=\"'_blank'\"")),
             " target=\"'_blank'\" rel=\"nofollow noopener\"",
         ),
         (
-            Some("window=\"'review'\""),
+            Some(Window::Written("window=\"'review'\"")),
             " target=\"'review'\" rel=\"nofollow noopener\"",
         ),
     ] {
-        let both = image(window, "nofollow,noopener")?;
+        let both = image(&window, "nofollow,noopener")?;
         let both = first_image(&both)?;
         assert_eq!(
             both.options().iter().collect::<Vec<_>>(),
@@ -106,7 +167,7 @@ fn media_link_controls_keep_their_own_window_and_option_rules() -> Result<(), Te
             image_link_control_attributes(both.attributes(), both.options()),
             expected
         );
-        let noopener = image(window, "noopener")?;
+        let noopener = image(&window, "noopener")?;
         let noopener = first_image(&noopener)?;
         assert_eq!(noopener.options().iter().collect::<Vec<_>>(), ["noopener"]);
         if expected == " rel=\"nofollow\"" {

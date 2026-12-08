@@ -89,6 +89,7 @@ fn visit_block(state: &ParserState<'_>, block: &Block<'_>) {
         | Block::DelimitedVerse(_)
         | Block::DelimitedComment(_)
         | Block::DelimitedStem(_)
+        | Block::Extension(_)
         | Block::DiscreteHeading(_)
         | Block::ThematicBreak(_)
         | Block::PageBreak(_)
@@ -121,7 +122,13 @@ fn check_paragraph(state: &ParserState<'_>, paragraph: &Paragraph<'_>, starts_ce
     let Some(name) = custom_block_macro_name(line) else {
         return;
     };
-    if KNOWN_NAMES.contains(&name) {
+    if KNOWN_NAMES.contains(&name)
+        || state
+            .options
+            .extensions
+            .as_ref()
+            .is_some_and(|registry| registry.find(name).is_some())
+    {
         return;
     }
     let Some(start) = source_start(state.input, &paragraph.location, source) else {

@@ -3,8 +3,8 @@ use std::{collections::HashMap, fmt, path::Path, sync::Arc};
 use crate::{Error, Options, ParseResult};
 
 use super::{
-    DocumentEditor, ExtensionParseResult, InlineMacroProcessor, InlineMatcher, Session,
-    TreeProcessorRegistration, late_inline::Registration,
+    BlockMacro, BlockStyle, DocumentEditor, ExtensionParseResult, InlineMacroProcessor,
+    InlineMatcher, RawBlockContext, Session, TreeProcessorRegistration, late_inline::Registration,
 };
 
 pub(super) struct ProcessorFactory<P: ?Sized> {
@@ -33,35 +33,69 @@ impl<P: ?Sized> fmt::Debug for ProcessorFactory<P> {
 pub enum RegistrationError {
     #[error("invalid extension name: {0}")]
     InvalidName(String),
+    #[error("block macro name is reserved: {0}")]
+    ReservedName(String),
+    #[error("block macro is already registered: {0}")]
+    DuplicateName(String),
+    #[error("block macro is not registered: {0}")]
+    UnknownName(String),
+    #[error("block style is already registered: {0}")]
+    DuplicateBlockStyle(String),
     #[error("tree processor is already registered: {0}")]
     DuplicateTreeProcessor(String),
     #[error("inline macro is already registered: {0}")]
     DuplicateInlineMacro(String),
     #[error("inline macro delimiters must be nonempty")]
     EmptyInlineDelimiter,
+    #[error("deferred processor already registered for block macro: {0}")]
+    DuplicateDeferredProcessor(String),
 }
 
 /// Builds a registry without modifying existing registry snapshots.
 #[derive(Debug, Default)]
 pub struct RegistryBuilder {
+    styles: Vec<BlockStyle>,
+    macros: Vec<BlockMacro>,
+    names: HashMap<String, usize>,
     trees: Vec<TreeProcessorRegistration>,
     inlines: Vec<Registration>,
+    source_order_reader: bool,
 }
 
 impl RegistryBuilder {
-    /// Append registrations in their original order.
+    /// Append another immutable registry in its registration order.
     ///
     /// # Errors
-    /// Returns a duplicate-name error before adding any registrations.
+    /// Rejects duplicate registrations without changing this builder.
     pub fn extend(&mut self, registry: &Registry) -> Result<&mut Self, RegistrationError> {
-        for entry in &registry.0.trees {
-            self.check_tree_name(entry)?;
+        for style in &registry.0.styles {
+            self.check_style_name(&style.handler.name)?;
         }
-        for entry in &registry.0.inlines {
-            self.check_inline_name(entry.name())?;
+        for descriptor in &registry.0.macros {
+            if self.names.contains_key(&descriptor.name) {
+                return Err(RegistrationError::DuplicateName(descriptor.name.clone()));
+            }
         }
-        self.trees.extend_from_slice(&registry.0.trees);
+        for descriptor in &registry.0.trees {
+            self.check_tree_name(descriptor)?;
+        }
+        for registration in &registry.0.inlines {
+            self.check_inline_name(&registration.handler.name)?;
+        }
         self.inlines.extend_from_slice(&registry.0.inlines);
+        self.source_order_reader |= registry.0.source_order_reader;
+        self.styles.extend_from_slice(&registry.0.styles);
+        let offset = self.macros.len();
+        self.names.extend(
+            registry
+                .0
+                .macros
+                .iter()
+                .enumerate()
+                .map(|(index, entry)| (entry.name.clone(), offset + index)),
+        );
+        self.macros.extend(registry.0.macros.iter().cloned());
+        self.trees.extend(registry.0.trees.iter().cloned());
         Ok(self)
     }
 
@@ -123,15 +157,53 @@ impl RegistryBuilder {
         Ok(self)
     }
 
-    /// Register a tree processor after the existing processors.
+    /// Register a style for the selected raw delimited block contexts.
+    /// Each document gets a fresh processor. Style names are independent of macro names.
     ///
     /// # Errors
-    /// Returns an error for an invalid or duplicate name.
+    /// Rejects invalid identifiers and duplicate style names.
+    pub fn register_block_style(
+        &mut self,
+        style: BlockStyle,
+    ) -> Result<&mut Self, RegistrationError> {
+        self.check_style_name(&style.handler.name)?;
+        self.styles.push(style);
+        Ok(self)
+    }
+
+    fn check_style_name(&self, name: &str) -> Result<(), RegistrationError> {
+        validate_identifier(name)?;
+        if self.styles.iter().any(|style| style.handler.name == name) {
+            return Err(RegistrationError::DuplicateBlockStyle(name.to_owned()));
+        }
+        Ok(())
+    }
+
+    /// Read every document through the source-order reader, even when no
+    /// registered processor can run. Parity tests use it to compare that reader
+    /// with the ordinary parser. Not part of the supported API.
+    #[doc(hidden)]
+    pub fn always_read_in_source_order(&mut self) -> &mut Self {
+        self.source_order_reader = true;
+        self
+    }
+
+    /// Register a tree processor after the existing tree processors.
+    ///
+    /// General tree processor names are independent of macro names.
+    /// Use [`TreeProcessorRegistration::for_macro`] for deferred requests.
+    ///
+    /// # Errors
+    /// Rejects invalid or duplicate registrations. A macro must be registered
+    /// before its deferred processor and can have only one such processor.
     pub fn register_tree_processor(
         &mut self,
         registration: TreeProcessorRegistration,
     ) -> Result<&mut Self, RegistrationError> {
         validate_identifier(&registration.name)?;
+        if registration.handles_deferred && !self.names.contains_key(&registration.name) {
+            return Err(RegistrationError::UnknownName(registration.name));
+        }
         self.check_tree_name(&registration)?;
         self.trees.push(registration);
         Ok(self)
@@ -141,16 +213,49 @@ impl RegistryBuilder {
         &self,
         registration: &TreeProcessorRegistration,
     ) -> Result<(), RegistrationError> {
-        if self
-            .trees
-            .iter()
-            .any(|entry| entry.name == registration.name)
-        {
-            return Err(RegistrationError::DuplicateTreeProcessor(
-                registration.name.clone(),
-            ));
+        if self.trees.iter().any(|entry| {
+            entry.name == registration.name
+                && entry.handles_deferred == registration.handles_deferred
+        }) {
+            return Err(if registration.handles_deferred {
+                RegistrationError::DuplicateDeferredProcessor(registration.name.clone())
+            } else {
+                RegistrationError::DuplicateTreeProcessor(registration.name.clone())
+            });
         }
         Ok(())
+    }
+
+    /// Register a macro after the existing registrations.
+    ///
+    /// Names match `[A-Za-z][A-Za-z0-9_-]*`. Built-in macro names are reserved.
+    ///
+    /// # Errors
+    /// Rejects invalid names, built-in names, and duplicate registrations.
+    pub fn register(&mut self, descriptor: BlockMacro) -> Result<&mut Self, RegistrationError> {
+        validate_name(&descriptor.name)?;
+        if self.names.contains_key(&descriptor.name) {
+            return Err(RegistrationError::DuplicateName(descriptor.name));
+        }
+        self.names
+            .insert(descriptor.name.clone(), self.macros.len());
+        self.macros.push(descriptor);
+        Ok(self)
+    }
+
+    /// Replace a macro explicitly, preserving its registration position and deferred processor.
+    ///
+    /// # Errors
+    /// Rejects names that have not been registered.
+    pub fn replace(&mut self, descriptor: BlockMacro) -> Result<&mut Self, RegistrationError> {
+        let index = *self
+            .names
+            .get(&descriptor.name)
+            .ok_or_else(|| RegistrationError::UnknownName(descriptor.name.clone()))?;
+        if let Some(entry) = self.macros.get_mut(index) {
+            *entry = descriptor;
+        }
+        Ok(self)
     }
 
     #[must_use]
@@ -166,10 +271,25 @@ impl RegistryBuilder {
         Registry(Arc::new(RegistryData {
             inline_names,
             custom_inlines,
+            styles: self.styles,
+            macros: self.macros,
+            names: self.names,
             trees: self.trees,
             inlines: self.inlines,
+            source_order_reader: self.source_order_reader,
         }))
     }
+}
+
+fn validate_name(name: &str) -> Result<(), RegistrationError> {
+    validate_identifier(name)?;
+    if matches!(
+        name,
+        "image" | "audio" | "video" | "toc" | "include" | "ifdef" | "ifndef" | "ifeval" | "endif"
+    ) {
+        return Err(RegistrationError::ReservedName(name.to_owned()));
+    }
+    Ok(())
 }
 
 fn validate_identifier(name: &str) -> Result<(), RegistrationError> {
@@ -186,8 +306,12 @@ fn validate_identifier(name: &str) -> Result<(), RegistrationError> {
 struct RegistryData {
     inline_names: HashMap<String, usize>,
     custom_inlines: Vec<usize>,
+    styles: Vec<BlockStyle>,
+    macros: Vec<BlockMacro>,
+    names: HashMap<String, usize>,
     trees: Vec<TreeProcessorRegistration>,
     inlines: Vec<Registration>,
+    source_order_reader: bool,
 }
 
 /// A cheap-to-clone, immutable collection of extension factories.
@@ -202,7 +326,7 @@ impl Registry {
 
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.0.trees.is_empty() && self.0.inlines.is_empty()
+        !self.has_input_processors() && self.0.trees.is_empty() && self.0.inlines.is_empty()
     }
 
     pub(crate) fn inline_macros(&self) -> &[Registration] {
@@ -227,18 +351,36 @@ impl Registry {
             .filter_map(|&i| self.0.inlines.get(i).map(|r| (i, r)))
     }
 
+    fn has_input_processors(&self) -> bool {
+        self.0.source_order_reader || !(self.0.styles.is_empty() && self.0.macros.is_empty())
+    }
+
     pub(crate) fn has_tree_processors(&self) -> bool {
         !self.0.trees.is_empty()
     }
 
-    /// Parse with fresh tree processors, applied once in registration order.
-    /// The registry retains the source and attributes of each heading and block title.
+    /// Parse with fresh processors and retain this document's deferred requests.
+    ///
+    /// Macro processors run once at committed block boundaries, before the
+    /// reader advances to later conditionals and includes. Attribute changes
+    /// follow normal document assignment policy. Tree processors then run once
+    /// in registration order, with catalog repair after each edit. Effects from
+    /// completed callbacks are not rolled back if a later block fails.
+    ///
+    /// An empty registry runs no processors and reads the source with the
+    /// ordinary recognizers. It still records each heading and block title's
+    /// raw source and the attributes in effect there, for
+    /// [`BlockView::title_source`](super::BlockView::title_source). Use
+    /// [`crate::parse`] when you need neither queries nor title sources.
     ///
     /// # Errors
-    /// Returns preprocessing, parsing, or processor errors.
+    /// Returns preprocessing, parsing, or processor errors with source locations.
     pub fn parse(&self, input: &str, options: &Options<'_>) -> Result<ExtensionParseResult, Error> {
-        self.parse_using(options, |options| crate::parse(input, options))
+        self.parse_using(options, |options, session| {
+            crate::parse_with_session(input, options, session)
+        })
     }
+
     /// Parse a file with the same session contract as [`Self::parse`].
     ///
     /// # Errors
@@ -248,9 +390,12 @@ impl Registry {
         path: impl AsRef<Path>,
         options: &Options<'_>,
     ) -> Result<ExtensionParseResult, Error> {
-        self.parse_using(options, |options| crate::parse_file(path, options))
+        self.parse_using(options, |options, session| {
+            crate::parse_file_with_session(path.as_ref(), options, session)
+        })
     }
-    /// Parse a reader with the same session contract as [`Self::parse`].
+
+    /// Parse a reader with the same session and source-order contract as [`Self::parse`].
     /// Reader input keeps the ordinary reader attribute and include-origin policy.
     ///
     /// # Errors
@@ -260,24 +405,89 @@ impl Registry {
         reader: R,
         options: &Options<'_>,
     ) -> Result<ExtensionParseResult, Error> {
-        self.parse_using(options, |options| crate::parse_from_reader(reader, options))
+        self.parse_using(options, |options, session| {
+            crate::parse_reader_with_session(reader, options, session)
+        })
     }
 
     fn parse_using(
         &self,
         options: &Options<'_>,
-        parse: impl FnOnce(&Options<'_>) -> Result<ParseResult, Error>,
+        parse: impl FnOnce(&Options<'_>, Option<&mut Session>) -> Result<ParseResult, Error>,
     ) -> Result<ExtensionParseResult, Error> {
+        let mut session = self.session();
         let mut options = options.clone();
+        // Retain title sources for queries even when nothing is registered, so
+        // an empty registry still snapshots attributes at each title. The
+        // ordinary recognizers and inactive source-reader path remain shared.
         options.extensions = Some(self.clone());
-        let mut processors: Vec<_> = self.0.trees.iter().map(|entry| (entry.factory)()).collect();
-        let parsed = parse(&options)?;
-        let mut result =
-            ExtensionParseResult::new(parsed, Session::default(), options.compatibility_mode);
-        for processor in &mut processors {
-            processor.process(&mut DocumentEditor::new(&mut result))?;
+        let parsed = parse(
+            &options,
+            self.has_input_processors().then_some(&mut session),
+        )?;
+        let mut result = ExtensionParseResult::new(parsed, session, options.compatibility_mode);
+        if result.session.processed_blocks {
+            result.repair_after_edit()?;
+        }
+        let mut processors = std::mem::take(&mut result.session.tree_processors);
+        for (processor, registration) in processors.iter_mut().zip(&self.0.trees) {
+            let owner = registration
+                .handles_deferred
+                .then_some(registration.name.as_str());
+            processor.process(&mut DocumentEditor::new(&mut result, owner))?;
         }
         result.session.tree_processors = processors;
         Ok(result)
+    }
+
+    pub(crate) fn find(&self, name: &str) -> Option<(usize, &BlockMacro)> {
+        let index = *self.0.names.get(name)?;
+        self.0
+            .macros
+            .get(index)
+            .map(|descriptor| (index, descriptor))
+    }
+
+    pub(crate) fn raw_style(
+        &self,
+        name: &str,
+        context: RawBlockContext,
+    ) -> Option<(usize, &BlockStyle)> {
+        self.0
+            .styles
+            .iter()
+            .enumerate()
+            .find(|(_, style)| style.handler.name == name && style.contexts.contains(&context))
+    }
+
+    /// A conservative dispatch filter, not a syntax recognizer. Includes can
+    /// introduce registered names that are absent from the entry source.
+    pub(crate) fn may_execute(&self, source: &str) -> bool {
+        self.0.source_order_reader
+            || (!self.0.styles.is_empty()
+                && (source.contains("----") || source.contains("....") || source.contains("```")))
+            || source.match_indices("::").any(|(end, _)| {
+                let name = source[..end]
+                    .rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-')
+                    .next()
+                    .unwrap_or_default();
+                name == "include" || self.0.names.contains_key(name)
+            })
+    }
+
+    pub(crate) fn session(&self) -> Session {
+        Session::new(
+            self.0
+                .macros
+                .iter()
+                .map(|entry| (entry.factory)())
+                .collect(),
+            self.0
+                .styles
+                .iter()
+                .map(|entry| (entry.handler.factory)())
+                .collect(),
+            self.0.trees.iter().map(|entry| (entry.factory)()).collect(),
+        )
     }
 }

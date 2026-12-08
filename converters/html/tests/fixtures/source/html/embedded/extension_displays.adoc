@@ -47,12 +47,12 @@ disabled
 
 :label: Late
 
-Display target: edited
+fixture-display::edited[]
 
-Display target: attribute
+fixture-display::attribute[]
 
-Display target: literal
+fixture-display::literal[]
 
-Display target: empty
+fixture-display::empty[]
 
-Display target: disabled
+fixture-display::disabled[]

@@ -2,7 +2,7 @@ use serde_json::json;
 
 use crate::{
     Anchor, Block, DescriptionList, DescriptionListDefinition, DescriptionListItem,
-    DescriptionListTerm, Document, Location, ReferenceTarget, asg,
+    DescriptionListTerm, Document, Location, asg,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -25,14 +25,7 @@ fn constructed_empty_definitions_and_term_identities_need_named_export() -> Resu
         ))],
         ..Document::default()
     };
-    // Register the term anchors as the parser would.
-    for id in ["first", "second"] {
-        let anchor = Anchor::new(id, Location::default());
-        document.references.insert(
-            id.into(),
-            ReferenceTarget::for_anchor(&anchor, None, None, None),
-        );
-    }
+    document.rebuild_extension_references()?;
     assert!(asg::export_document((&document).into()).is_err());
     let value = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc)?;
     for (index, id) in ["first", "second"].into_iter().enumerate() {

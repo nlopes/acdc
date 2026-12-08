@@ -2,18 +2,32 @@
 
 use acdc_parser::{
     Error,
-    ast::BlockKind,
     extensions::{
-        BlockBuilder, BlockContext, DisplayIntent, DocumentEditor, RegistrationError,
-        RegistryBuilder, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DisplayIntent,
+        DocumentEditor, MacroExecutionContext, MacroInvocation, RegistrationError, RegistryBuilder,
+        TreeProcessor, TreeProcessorRegistration,
     },
 };
 
 pub(super) fn register(builder: &mut RegistryBuilder) -> Result<(), RegistrationError> {
-    builder.register_tree_processor(TreeProcessorRegistration::new("fixture-display", || {
-        Display
-    }))?;
+    builder.register(BlockMacro::new("fixture-display", || Defer))?;
+    builder.register_tree_processor(TreeProcessorRegistration::for_macro(
+        "fixture-display",
+        || Display,
+    ))?;
     Ok(())
+}
+
+struct Defer;
+
+impl BlockMacroProcessor for Defer {
+    fn process(
+        &mut self,
+        _: &MacroInvocation<'_>,
+        _: &mut MacroExecutionContext,
+    ) -> Result<BlockMacroOutput, String> {
+        Ok(BlockMacroOutput::Deferred)
+    }
 }
 
 struct Display;
@@ -21,18 +35,13 @@ struct Display;
 impl TreeProcessor for Display {
     fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
         let requests: Vec<_> = editor
-            .query()
-            .select(BlockContext::Paragraph)
-            .filter_map(|view| {
-                let BlockKind::Paragraph(paragraph) = view.block().kind() else {
-                    return None;
-                };
-                let id = paragraph.source_text()?.strip_prefix("Display target: ")?;
-                Some((
-                    view.target().clone(),
-                    id.trim_end().to_owned(),
-                    view.source_location(),
-                ))
+            .deferred_blocks()
+            .map(|request| {
+                (
+                    request.target().clone(),
+                    request.invocation.target.to_string(),
+                    request.invocation.location.clone(),
+                )
             })
             .collect();
         // Capture the full membership before constructing output or editing targets.
@@ -52,7 +61,7 @@ impl TreeProcessor for Display {
             selected.push((output, target.clone(), editor.capture(&target)?));
         }
         for (output, _, target) in &selected {
-            editor.replace_block(
+            editor.replace_placeholder(
                 output,
                 BlockBuilder::unordered_list([
                     vec![target.display(DisplayIntent::Caption)],
@@ -75,6 +84,13 @@ impl TreeProcessor for Display {
                         "id=renamed,title='Changed *later*',caption='*Updated* <&> '",
                     ),
                 )?;
+            }
+            if editor
+                .query()
+                .get(&target)
+                .is_some_and(|view| view.output_id() == Some("removed"))
+            {
+                editor.remove_section(&target)?;
             }
         }
         Ok(())

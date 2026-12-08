@@ -64,6 +64,21 @@ impl WarningCollection {
         removed
     }
 
+    /// Order `earlier` before this collection's diagnostics, as if they had
+    /// been collected first. Later duplicates are dropped as a top-level
+    /// [`Self::push_unique_from`] would drop them.
+    pub(crate) fn prepend(&mut self, earlier: Self) {
+        let later = std::mem::replace(self, earlier);
+        for warning in later.entries {
+            if matches!(warning.kind, WarningKind::DeprecatedToc2Attribute)
+                && self.contains_deprecated_toc2()
+            {
+                continue;
+            }
+            self.push_unique_from(warning, 0);
+        }
+    }
+
     pub(crate) fn into_vec(self) -> Vec<Warning> {
         self.entries
     }
@@ -84,6 +99,21 @@ mod tests {
 
     fn warning(message: &'static str) -> Warning {
         Warning::new(WarningKind::Other(message.into()), None)
+    }
+
+    #[test]
+    fn prepended_diagnostics_come_first_and_absorb_later_duplicates() {
+        let mut later = WarningCollection::default();
+        later.push(warning("grammar"));
+        later.push(warning("shared"));
+        let mut earlier = WarningCollection::default();
+        earlier.push(warning("reader"));
+        earlier.push(warning("shared"));
+        later.prepend(earlier);
+        assert_eq!(
+            later.into_vec(),
+            [warning("reader"), warning("shared"), warning("grammar")]
+        );
     }
 
     #[test]

@@ -732,6 +732,7 @@ fn renumber_blocks<'a, F>(
             | Block::Image(_)
             | Block::Audio(_)
             | Block::Video(_)
+            | Block::Extension(_)
             | Block::Comment(_) => {}
             Block::DocumentAttribute(attribute) => {
                 if attribute.is_accepted() && attribute.name == "doctype" {

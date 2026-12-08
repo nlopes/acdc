@@ -50,6 +50,24 @@ pub fn parse_fixture_with_options(
     }
 }
 
+/// Parse a fixture like [`parse_fixture_with_options`] through the source-order reader.
+///
+/// # Errors
+/// Returns an error when registration, parsing, or a fixture's extension
+/// request fails.
+pub fn parse_fixture_streamed(
+    path: &Path,
+    options: &Options,
+) -> Result<ParseResult, Box<dyn Error>> {
+    let mut builder = Registry::builder();
+    let path = without_verbatim_disk(path);
+    if is_display_fixture(&path) {
+        display::register(&mut builder)?;
+    }
+    builder.always_read_in_source_order();
+    Ok(builder.build().parse_file(path, options)?.finish()?)
+}
+
 fn is_display_fixture(path: &Path) -> bool {
     path.file_stem()
         .and_then(|name| name.to_str())

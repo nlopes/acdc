@@ -46,6 +46,7 @@ pub enum BlockContext {
     TableOfContents,
     Comment,
     DocumentAttribute,
+    Extension,
 }
 
 impl BlockContext {
@@ -99,6 +100,7 @@ impl BlockContext {
             BlockKind::PageBreak(_) => Self::PageBreak,
             BlockKind::TableOfContents(_) => Self::TableOfContents,
             BlockKind::DocumentAttribute(_) => Self::DocumentAttribute,
+            BlockKind::Extension(_) => Self::Extension,
         }
     }
 
@@ -285,13 +287,13 @@ impl TargetIndex {
         let mut index = Self {
             document: session.identity().clone(),
             entries: Vec::new(),
-            slots: Vec::new(),
+            slots: vec![None; session.deferred.len()],
             unresolved_targets,
             caption_high_water: None,
             section_references: HashMap::new(),
         };
         for (position, block) in parsed.document_storage().blocks.iter().enumerate() {
-            index.visit(block, &BlockPath::root(position), None);
+            index.visit(block, &BlockPath::root(position), None, session);
         }
         index
     }
@@ -300,12 +302,34 @@ impl TargetIndex {
         self.unresolved_targets.contains(id)
     }
 
-    fn visit(&mut self, block: &Block<'_>, path: &BlockPath, section: Option<&TargetId>) {
-        let target = TargetId {
-            document: self.document.clone(),
-            slot: self.slots.len(),
+    fn visit(
+        &mut self,
+        block: &Block<'_>,
+        path: &BlockPath,
+        section: Option<&TargetId>,
+        session: &Session,
+    ) {
+        let deferred = if let Block::Extension(block) = block {
+            block
+                .placeholder()
+                .and_then(|placeholder| session.deferred.get(placeholder.0))
+        } else {
+            None
         };
-        self.slots.push(Some(self.entries.len()));
+        let target = if let Some(request) = deferred {
+            let target = request.target().clone();
+            if let Some(slot) = self.slots.get_mut(target.slot) {
+                *slot = Some(self.entries.len());
+            }
+            target
+        } else {
+            let target = TargetId {
+                document: self.document.clone(),
+                slot: self.slots.len(),
+            };
+            self.slots.push(Some(self.entries.len()));
+            target
+        };
         self.entries.push(Entry {
             target: target.clone(),
             path: path.clone(),
@@ -323,7 +347,7 @@ impl TargetIndex {
                 section
             };
             for (position, child) in blocks.iter().enumerate() {
-                self.visit(child, &path.child(children, position), section);
+                self.visit(child, &path.child(children, position), section, session);
             }
         });
     }

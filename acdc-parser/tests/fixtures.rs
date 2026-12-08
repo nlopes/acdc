@@ -4,6 +4,7 @@ mod support;
 
 use std::process::ExitCode;
 
+use acdc_parser::CompatibilityMode;
 use libtest_mimic::{Arguments, Trial};
 use support::{Case, Error, discover_sources, fixture_root};
 
@@ -12,6 +13,20 @@ fn trials() -> Result<Vec<Trial>, Error> {
     let mut tests = Vec::new();
     for source in discover_sources(&root)? {
         let case = Case::load(&root, &source, false)?;
+        if !case.uses_extensions() {
+            for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+                let name = format!(
+                    "parity::{}::{}",
+                    case.name,
+                    format!("{mode:?}").to_lowercase()
+                );
+                let case = case.clone();
+                tests.push(Trial::test(name, move || {
+                    case.verify_streamed_parity(mode)
+                        .map_err(|error| error.to_string().into())
+                }));
+            }
+        }
         for expected in &case.expectations {
             for mode in expected.variant.modes() {
                 let name = format!("{}::{}", case.name, format!("{mode:?}").to_lowercase());

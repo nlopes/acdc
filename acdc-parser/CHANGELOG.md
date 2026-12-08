@@ -97,12 +97,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   block macro line whose name acdc doesn't know, such as `pagelsit::posts[]`.
   The warning points at the line, also in included files, and the line still
   renders as text. It's off by default. Asciidoctor logs these lines only at
-  debug level.
-
-- Register tree processors and inline macros with `extensions::Registry`. Tree processors
-  edit parsed documents through checked builders. Each parse gets fresh processors.
-  Use `finish()` before conversion and `PreparedDocument::with_inline_macros` to
-  expand registered inline macros for a backend.
+  debug level. Registered macro names are recognized even outside the
+  contexts where they run.
+- Applications can register extensions with `extensions::Registry`: block and
+  inline macros, styles for listing and literal blocks, and tree processors.
+  Each document gets fresh processor state. Call `ExtensionParseResult::finish()`
+  before conversion or checked ASG export. Parsing without extensions is
+  unchanged. A registry, its builder and its registrations are `Send` and
+  `Sync`, so parallel parses can share one registry.
+- Block macros run as their blocks commit, so attribute changes they make
+  apply to later conditionals, includes and substitutions. They follow
+  Asciidoctor's line rules. In unsafe mode, they can read relative local
+  targets through the include loader, within the include byte limit.
+  Asciidoctor 2.0.26 buffers compound bodies before it runs their macros.
 - Tree processors query the document through typed views and stable target
   handles, and edit it with `BlockBuilder` and `InlineSpec`. Edits repair
   references, the TOC, footnotes and captions. `DocumentEditor::capture()` and
@@ -113,6 +120,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `BlockContext::of()` classifies any block, so code that reads a parsed
   document can filter blocks as queries select them. A `[quote]` paragraph,
   for example, is a quote.
+- If recovery would drop content in which an extension already ran, parsing
+  fails with a located extension error instead.
 
 ### Changed
 
@@ -136,9 +145,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TableCellRef::footnotes()` for a cell's.
 - References to the document use the `reftext` in effect at their position.
   Read it with `CrossReferenceRef::document_reftext()`.
-- Parsing is faster for includes, author headers, documents with many
-  warnings, inline formatting and repeated table cells. Includes and short
-  `lines=` and `tag=` selections allocate less.
+- Parsing is faster for includes, nested blocks, author headers, documents
+  with many warnings, inline formatting and repeated table cells. Includes and
+  short `lines=` and `tag=` selections allocate less.
 - Parsing a book with many includes uses less peak memory when conditionals
   exclude most of each included file.
 

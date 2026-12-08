@@ -10,7 +10,7 @@
 
 Configure the backend before parsing, then parse with the parser's extension
 `Registry` and the backend's `parser_options()`, so the backend's attributes
-govern preprocessing. The registry runs its tree processors and
+govern preprocessing. The registry runs its macros, ordered tree processors, and
 structural finalization. The built-in backends' `write_to` and `convert` resolve
 deferred display labels before traversal. A custom backend gets the same labels
 from `acdc_converters_core::display::prepare`.
@@ -19,7 +19,7 @@ The registry's working session allows checked edits. Queries observe repairs
 when issued again; copied selections remain snapshots. Document-local handles
 survive insertion and replacement, and removed handles cannot select another
 block. Normalization repeats without callbacks or renumbering. Finishing consumes
-the session and returns the finalized, ordinary
+the session, rejects unresolved requests, and returns the finalized, ordinary
 `ParseResult` for conversion.
 
 Each document gets fresh handlers, including when factories are shared across
