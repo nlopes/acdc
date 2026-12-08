@@ -154,21 +154,19 @@ impl<'options, C: Converter<'options>> Pipeline<C> {
     pub fn write_to(
         &self,
         document: DocumentRef<'_>,
-        mut writer: impl Write,
+        writer: impl Write,
         source_file: Option<&Path>,
         output_path: Option<&Path>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), C::Error> {
-        let prepared = self.prepare(document, diagnostics)?;
-        self.converter.write_to_with_extensions(
-            prepared.document(),
-            &mut writer,
+        self.write_to_with_extensions(
+            document,
+            writer,
             source_file,
             output_path,
             &self.extensions,
             diagnostics,
-        )?;
-        Ok(writer.flush()?)
+        )
     }
 
     /// Resolve displays and use the backend's configured output destination.
@@ -265,6 +263,26 @@ impl<'options, C: Converter<'options>> Converter<'options> for Pipeline<C> {
         source: Option<&Path>,
     ) -> Result<ConversionResult, C::Error> {
         self.convert_prepared(doc, |doc| self.converter.convert_to_stdout(doc, source))
+    }
+
+    fn write_to_with_extensions<W: Write>(
+        &self,
+        document: DocumentRef<'_>,
+        mut writer: W,
+        source: Option<&Path>,
+        output: Option<&Path>,
+        extensions: &Extensions,
+        diagnostics: &mut Diagnostics<'_>,
+    ) -> Result<(), Self::Error> {
+        self.converter.write_to_with_extensions(
+            document,
+            &mut writer,
+            source,
+            output,
+            extensions,
+            diagnostics,
+        )?;
+        Ok(writer.flush()?)
     }
 
     fn write_to<W: Write>(

@@ -89,6 +89,41 @@ fn render(
 }
 
 #[test]
+fn pipeline_writer_uses_the_explicit_render_and_docinfo_selection() -> TestResult {
+    let pipeline = Pipeline::new(Converter::new(
+        Options::default(),
+        ParserOptions::builder(),
+    )?);
+    let doc = pipeline.parse("Ordinary.")?;
+    let selected = Extensions::default()
+        .with_renderer(paragraphs())
+        .with_docinfo(DocinfoHook::new("html", || {
+            |ctx: DocinfoContext<'_>, _: &mut Diagnostics<'_>| {
+                Ok((ctx.position == DocinfoPosition::Footer)
+                    .then(|| "<!-- supplied footer -->".to_owned()))
+            }
+        }));
+    let mut output = Vec::new();
+    pipeline.write_to_with_extensions(
+        doc.document(),
+        &mut output,
+        None,
+        None,
+        &selected,
+        &mut Diagnostics::new(&pipeline.warning_source(), &mut Vec::new()),
+    )?;
+    let html = String::from_utf8(output)?;
+    assert!(html.contains("<p>native:1</p>"));
+    assert!(html.contains("<!-- supplied footer -->"));
+    let directory = tempfile::tempdir()?;
+    let output = directory.path().join("rendered.html");
+    let outer = Pipeline::new(pipeline).with_extensions(selected);
+    outer.convert_to_file(doc.document(), None, &output)?;
+    assert_eq!(std::fs::read_to_string(output)?, html);
+    Ok(())
+}
+
+#[test]
 fn native_renderers_are_explicit_and_fresh_across_nested_and_parallel_conversions() -> TestResult {
     let created = Arc::new(AtomicUsize::new(0));
     let available = available(&created)?;

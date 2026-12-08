@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rendering for a backend. A block renderer can decline with a warning, or
   delegate once and wrap the result. Calling a backend's
   `write_to_with_extensions()` directly expands the selected inline macros, as
-  the pipeline does. A custom converter that overrides it prepares the
+  the pipeline does. An explicit selection on the pipeline writer also supplies
+  its renderers and docinfo hooks for that call. A custom converter that overrides it prepares the
   document with `Extensions::prepare()`.
 - A block renderer chooses the blocks it's offered with
   `BlockRenderer::with_contexts()`, such as admonitions, sidebars or sections.
