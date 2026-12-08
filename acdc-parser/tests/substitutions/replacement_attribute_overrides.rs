@@ -1,5 +1,5 @@
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, Options, SymbolKind,
+    AttributeValue, CompatibilityMode, FormatKind, Options, SymbolKind,
     ast::{BlockKind, ContentRef, DocumentRef, InlineKind, StructuralRef},
     parse,
 };
@@ -156,7 +156,7 @@ fn built_in_replacements_remain_literal_and_explicit_values_follow_quote_order(
             assert_eq!(
                 paragraph(parsed.document())?
                     .inlines()
-                    .any(|inline| matches!(inline.kind(), InlineKind::Bold(_))),
+                    .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)),
                 explicit && explicit_bold,
                 "{subs}: {explicit}"
             );

@@ -1,6 +1,6 @@
 use acdc_parser::{
-    Bold, CompatibilityMode, FormattingForm, Highlight, Location, Options, Paragraph, SafeMode,
-    ast::{AttributeValueRef, BlockKind, BoldRef, HighlightRef, InlineKind, ParagraphRef},
+    CompatibilityMode, FormatKind, FormattingForm, Options, SafeMode,
+    ast::{AttributeValueRef, BlockKind, FormattedRef, InlineKind},
     parse, parse_file,
 };
 
@@ -60,7 +60,6 @@ fn concrete_spans_keep_content_form_identity_and_tokens(
                 node.roles().iter().collect::<Vec<_>>(),
                 ["one", "two", "one"]
             );
-            assert_eq!(node.role(), Some("one two one"));
             assert!(node.roles().contains("two"));
             assert!(!node.roles().contains("one two"));
             let attributes = node.attributes();
@@ -87,22 +86,38 @@ fn concrete_spans_keep_content_form_identity_and_tokens(
             });
         }};
     }
-    if let InlineKind::Bold(node) = span.kind() {
+    if let InlineKind::Formatted(node) = span.kind()
+        && node.kind() == FormatKind::Bold
+    {
         check!(node, "bold");
-    } else if let InlineKind::Italic(node) = span.kind() {
+    } else if let InlineKind::Formatted(node) = span.kind()
+        && node.kind() == FormatKind::Italic
+    {
         check!(node, "italic");
-    } else if let InlineKind::Monospace(node) = span.kind() {
+    } else if let InlineKind::Formatted(node) = span.kind()
+        && node.kind() == FormatKind::Monospace
+    {
         check!(node, "monospace");
-    } else if let InlineKind::Highlight(node) = span.kind() {
+    } else if let InlineKind::Formatted(node) = span.kind()
+        && node.kind() == FormatKind::Highlight
+    {
         assert!(!node.is_marked());
         check!(node, "highlight");
-    } else if let InlineKind::Subscript(node) = span.kind() {
+    } else if let InlineKind::Formatted(node) = span.kind()
+        && node.kind() == FormatKind::Subscript
+    {
         check!(node, "subscript");
-    } else if let InlineKind::Superscript(node) = span.kind() {
+    } else if let InlineKind::Formatted(node) = span.kind()
+        && node.kind() == FormatKind::Superscript
+    {
         check!(node, "superscript");
-    } else if let InlineKind::DoubleQuotedSpan(node) = span.kind() {
+    } else if let InlineKind::Formatted(node) = span.kind()
+        && node.kind() == FormatKind::DoubleQuoted
+    {
         check!(node, "quotation");
-    } else if let InlineKind::SingleQuotedSpan(node) = span.kind() {
+    } else if let InlineKind::Formatted(node) = span.kind()
+        && node.kind() == FormatKind::SingleQuoted
+    {
         check!(node, "apostrophe");
     } else {
         return Err(format!("unexpected inline: {:?}", span.kind()).into());
@@ -128,7 +143,9 @@ fn marks_and_generic_spans_keep_their_meaning(
         .content()
         .inlines()
         .filter_map(|inline| {
-            if let InlineKind::Highlight(span) = inline.kind() {
+            if let InlineKind::Formatted(span) = inline.kind()
+                && span.kind() == FormatKind::Highlight
+            {
                 Some(span)
             } else {
                 None
@@ -158,12 +175,13 @@ fn marks_and_generic_spans_keep_their_meaning(
 fn nested_spans_keep_concrete_children_and_unicode_locations(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
-    fn read_bold(span: BoldRef<'_>) -> Result<(), Error> {
+    fn read_bold(span: FormattedRef<'_>) -> Result<(), Error> {
         let children = span.content().inlines().collect::<Vec<_>>();
         assert_eq!(children.len(), 3);
-        let InlineKind::Italic(italic) = children.get(1).ok_or("italic")?.kind() else {
+        let InlineKind::Formatted(italic) = children.get(1).ok_or("italic")?.kind() else {
             return Err("italic".into());
         };
+        assert_eq!(italic.kind(), FormatKind::Italic);
         assert_eq!(italic.form(), FormattingForm::Constrained);
         assert!(italic.roles().is_empty());
         assert!(italic.id().is_none());
@@ -184,9 +202,11 @@ fn nested_spans_keep_concrete_children_and_unicode_locations(
     else {
         return Err("paragraph".into());
     };
-    let InlineKind::Bold(bold) = paragraph.content().inlines().nth(1).ok_or("bold")?.kind() else {
+    let InlineKind::Formatted(bold) = paragraph.content().inlines().nth(1).ok_or("bold")?.kind()
+    else {
         return Err("bold".into());
     };
+    assert_eq!(bold.kind(), FormatKind::Bold);
     assert_eq!(
         (
             bold.location().start().line(),
@@ -221,17 +241,19 @@ fn included_and_table_cell_spans_keep_original_source_context(
     let BlockKind::Paragraph(paragraph) = blocks.next().ok_or("paragraph")?.kind() else {
         return Err("paragraph".into());
     };
-    let InlineKind::Italic(italic) = paragraph.content().inlines().nth(1).ok_or("italic")?.kind()
+    let InlineKind::Formatted(italic) =
+        paragraph.content().inlines().nth(1).ok_or("italic")?.kind()
     else {
         return Err("italic".into());
     };
+    assert_eq!(italic.kind(), FormatKind::Italic);
     assert_eq!(italic.id().ok_or("id")?.as_str(), "inner");
     assert_eq!(
         parsed.resolve_location(italic.location()).file,
         Some(include)
     );
     assert_eq!(italic.location().start().line(), 1);
-    let BlockKind::Table(table) = blocks.next().ok_or("table")?.kind() else {
+    let BlockKind::DelimitedTable(table) = blocks.next().ok_or("table")?.kind() else {
         return Err("table".into());
     };
     let cell = table
@@ -245,9 +267,11 @@ fn included_and_table_cell_spans_keep_original_source_context(
     else {
         return Err("cell paragraph".into());
     };
-    let InlineKind::Bold(bold) = paragraph.content().inlines().next().ok_or("bold")?.kind() else {
+    let InlineKind::Formatted(bold) = paragraph.content().inlines().next().ok_or("bold")?.kind()
+    else {
         return Err("bold".into());
     };
+    assert_eq!(bold.kind(), FormatKind::Bold);
     assert_eq!(bold.id().ok_or("id")?.as_str(), "cell");
     assert!(bold.roles().contains("one"));
     assert_eq!(bold.location().start().line(), 5);
@@ -255,45 +279,32 @@ fn included_and_table_cell_spans_keep_original_source_context(
 }
 
 #[test]
-fn constructed_spans_keep_empty_identity_and_semantic_token_equality() -> Result<(), Error> {
-    let mut bold = {
-        let mut span = Bold::new(
-            Vec::new(),
-            FormattingForm::Unconstrained,
-            Location::default(),
-        );
-        span.replace_role(Some("one\ttwo\u{2003}one"));
-        span.set_id(Some(acdc_parser::ElementId::new("", Location::default())));
-        span
+fn span_and_block_roles_keep_semantic_token_equality() -> Result<(), Error> {
+    let parsed = parse(
+        "[role=\"one two\u{2003}one\"]\n[one\ttwo\u{2003}one]**x**\n\n[role=\" \"]\nText.\n",
+        &Options::default(),
+    )?;
+    let mut blocks = parsed.document().blocks();
+    let BlockKind::Paragraph(paragraph) = blocks.next().ok_or("paragraph")?.kind() else {
+        return Err("paragraph".into());
     };
-    let mut paragraph = Paragraph::new(Vec::new(), Location::default());
-    let mut metadata = paragraph.take_metadata();
-    metadata.roles = vec!["one", "two\u{2003}one"].into();
-    paragraph.set_metadata(metadata)?;
-    let span = BoldRef::from(&bold);
-    assert_eq!(span.id().ok_or("empty id")?.as_str(), "");
-    assert!(span.content().is_empty());
-    assert_eq!(span.roles(), ParagraphRef::from(&paragraph).roles());
+    let InlineKind::Formatted(span) = paragraph.content().inlines().next().ok_or("span")?.kind()
+    else {
+        return Err("span".into());
+    };
+    assert_eq!(span.kind(), FormatKind::Bold);
+    assert!(span.id().is_none());
+    // Span roles keep their authored text; block roles are a token list.
+    assert_eq!(span.roles(), paragraph.roles());
     assert_eq!(
         span.attributes().get("role"),
-        ParagraphRef::from(&paragraph).attributes().get("role")
+        paragraph.attributes().get("role")
     );
-    bold.replace_role(Some(" \t\r\n"));
-    let span = BoldRef::from(&bold);
-    assert!(span.roles().is_empty());
-    assert!(span.roles().is_present());
-    assert!(span.attributes().contains("role"));
-    let mut highlight =
-        Highlight::new(Vec::new(), FormattingForm::Constrained, Location::default());
-    assert!(HighlightRef::from(&highlight).is_marked());
-    highlight.replace_role(Some(""));
-    assert!(!HighlightRef::from(&highlight).is_marked());
-    highlight.replace_role(None);
-    highlight.set_id(Some(acdc_parser::ElementId::new("", Location::default())));
-    assert!(!HighlightRef::from(&highlight).is_marked());
-    assert_eq!(
-        HighlightRef::from(&highlight).attributes().get("id"),
-        Some(AttributeValueRef::Text(""))
-    );
+    let BlockKind::Paragraph(blank) = blocks.next().ok_or("blank roles")?.kind() else {
+        return Err("blank roles".into());
+    };
+    assert!(blank.roles().is_empty());
+    assert!(blank.roles().is_present());
+    assert!(blank.attributes().contains("role"));
     Ok(())
 }

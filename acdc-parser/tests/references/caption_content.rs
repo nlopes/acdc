@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CaptionKind, CompatibilityMode, Options, SafeMode,
+    CaptionKind, CompatibilityMode, FormatKind, Options, SafeMode,
     ast::{
         AttributeValueRef, AttributesRef, BlockRef, CaptionRef, ContentRef, FootnoteDefinitionRef,
         InlineKind, InlineRef,
@@ -70,9 +70,10 @@ fn introduced_caption_markup_is_parsed_independently_of_body_substitutions(
         .and_then(caption_content)
         .and_then(|content| content.inlines().next())
         .ok_or("missing caption")?;
-    let InlineKind::Bold(bold) = node.kind() else {
+    let InlineKind::Formatted(bold) = node.kind() else {
         return Err(format!("expected bold caption: {node:?}").into());
     };
+    assert_eq!(bold.kind(), FormatKind::Bold);
     assert_eq!(
         text(bold.content().inlines().next().ok_or("missing bold text")?)?,
         "Prefix"
@@ -131,9 +132,10 @@ fn included_caption_nodes_keep_the_authored_reference_and_file(
                 .is_some_and(|file| file.ends_with("includes/compatibility_caption_locations.adoc"))
         })
         .ok_or("missing included caption")?;
-    let InlineKind::Bold(bold) = node.kind() else {
+    let InlineKind::Formatted(bold) = node.kind() else {
         return Err("expected bold included caption".into());
     };
+    assert_eq!(bold.kind(), FormatKind::Bold);
     for node in std::iter::once(node).chain(bold.content().inlines()) {
         let source = parsed.resolve_location(node.location());
         assert_eq!(
@@ -270,7 +272,7 @@ fn cross_reference_targets_retain_the_selected_caption_content(
     };
     assert!(matches!(
         content.inlines().next().map(InlineRef::kind),
-        Some(InlineKind::Bold(_))
+        Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
     ));
     assert!(
         serde_json::to_value(document)?

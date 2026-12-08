@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options, WarningKind,
+    CompatibilityMode, FormatKind, Options, WarningKind,
     ast::{BlockKind, BlockRef, ContentRef, InlineKind, InlineRef},
     parse, parse_inline,
 };
@@ -7,11 +7,14 @@ use acdc_parser::{
 type Error = Box<dyn std::error::Error>;
 
 fn formatted_content<'doc>(node: InlineRef<'doc>, marker: &str) -> Option<ContentRef<'doc>> {
-    match (marker, node.kind()) {
-        ("``" | "`", InlineKind::Monospace(span)) => Some(span.content()),
-        ("**" | "*", InlineKind::Bold(span)) => Some(span.content()),
-        ("__" | "_", InlineKind::Italic(span)) => Some(span.content()),
-        ("##" | "#", InlineKind::Highlight(span)) => Some(span.content()),
+    let InlineKind::Formatted(span) = node.kind() else {
+        return None;
+    };
+    match (marker, span.kind()) {
+        ("``" | "`", FormatKind::Monospace)
+        | ("**" | "*", FormatKind::Bold)
+        | ("__" | "_", FormatKind::Italic)
+        | ("##" | "#", FormatKind::Highlight) => Some(span.content()),
         _ => None,
     }
 }

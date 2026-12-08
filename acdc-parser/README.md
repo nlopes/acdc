@@ -40,14 +40,16 @@ and recovered content. See [Source text and diagnostics](#source-text-and-diagno
 concrete elements without depending on how the parser stores them:
 
 ```rust
-use acdc_parser::{Options, parse, ast::{BlockKind, InlineKind}};
+use acdc_parser::{FormatKind, Options, parse, ast::{BlockKind, InlineKind}};
 
 let parsed = parse("Hello, *world*.", &Options::default())?;
 for block in parsed.document().blocks() {
     if let BlockKind::Paragraph(paragraph) = block.kind() {
         for inline in paragraph.content().inlines() {
-            if let InlineKind::Bold(bold) = inline.kind() {
-                assert!(!bold.content().is_empty());
+            if let InlineKind::Formatted(span) = inline.kind()
+                && span.kind() == FormatKind::Bold
+            {
+                assert!(!span.content().is_empty());
             }
         }
     }
@@ -57,15 +59,15 @@ for block in parsed.document().blocks() {
 
 Keep the parse result alive while using its handles. Copying a handle does not
 copy a node. A constructed node uses the same reads through `ParagraphRef::from`
-or the corresponding concrete `*Ref` type. Formatting types such as `BoldRef`
-and `ItalicRef` remain distinct.
+or the corresponding concrete `*Ref` type. Formatting spans share
+`FormattedRef`; its `kind()` returns a `FormatKind` such as `FormatKind::Bold`.
 
 | What you need | Where to read it |
 | --- | --- |
 | Direct document or container blocks | `blocks()` |
 | Structural children, including list items and table cells | `children()`; `descendants()` for a depth-first walk |
 | Paragraph, span, or label content | `content().inlines()`; hyperlink labels use `text()` |
-| Every owned inline-content field | `content_occurrences()`; `content_fields()` for direct fields |
+| Every inline-content field | `content_occurrences()`; `content_fields()` for direct fields |
 | Ordinary list principal text and attached blocks | `item.principal()` and `item.blocks()` |
 | Table rows, cells, and resolved decoration | Typed table reads; authored column settings remain separate from presentation |
 | Image alt or inline tooltip | `alt()` or `tooltip()`, each returning optional content |
@@ -97,17 +99,14 @@ the selected identity without changing the document or its reference catalog.
 
 Native JSON retains metadata declarations. Read `metadata.id` when present;
 otherwise, select the final `metadata.anchors` entry. The named acdc ASG profile
-writes the selected identity as `id`. For caller-built `BlockMetadata`, an
-explicit `id` takes precedence over the anchor list. After editing a prepared
-document, call `rebuild_references_and_toc()` to update registrations. Reads and
-exports do not register anchors or invent source locations.
+writes the selected identity as `id`. Reads and exports do not register anchors
+or invent source locations.
 
 Thematic breaks also select the last authored ID. Their native JSON keeps IDs
 in the `anchors` array, including a surviving named `id`. The selected anchor
 owns its reference text; read it through `AnchorRef::reftext()`. Inherited labels
-keep their original source locations. The same selection applies to caller-built
-thematic breaks. Earlier declarations do not
-register aliases. HTML keeps an ID on the horizontal rule so links have a target;
+keep their original source locations. Earlier declarations do not register
+aliases. HTML keeps an ID on the horizontal rule so links have a target;
 Asciidoctor omits that ID.
 
 ### Attributes and content
@@ -131,13 +130,8 @@ An explicit empty assignment remains in the attribute inventory and native JSON.
 Token equality compares presence and token order. An empty role on a formatting
 highlight makes it a generic span rather than marked text.
 
-Use `TokenAssignment::default()` for absent prepared roles/options and
-`TokenAssignment::new(Vec::new())` for explicit emptiness. Convert prepared
-vectors with `.into()`. Transfers retain presence; `into_tokens()` returns
-`None` for absence and `Some(Vec::new())` for an empty assignment.
-
 Missing content is `None`; explicitly empty content is `Some` with no inlines.
-`Title::default()` is absent; `Title::new(Vec::new())` is present and empty.
+A `None` title is absent; a title with no inlines is present and empty.
 An image's alt stays separate from its caption and tooltip. Converters choose
 filename fallbacks and escape output attributes. The parser resolves supported
 content substitutions using the selected compatibility mode and declaration
@@ -155,58 +149,24 @@ references do not create definitions or bind to a later declaration.
 Native JSON marks a cell owner with `footnote_scope: true` and retains each body
 in its defining occurrence. Named ASG puts canonical bodies in the owning cell's
 `footnotes` array, including an empty array for an owner without definitions.
-Prepared edits can select an owner with `TableCell::set_footnotes()`; changing
-a cell's style does not change ownership. `rebuild_footnotes()` repairs each
-owner separately and can reuse its retained catalog after a definition is removed.
 Index terms keep display labels separate from registration-time labels.
 
 Locations identify recorded source ranges. Expanded text may point to the
 authored attribute reference rather than an editable literal. IDs have their own
 ranges and distinguish authored from generated section IDs. `ElementIdRef::location()`
-returns `None` for generated IDs and caller-built IDs without a recorded range;
+returns `None` for IDs without a recorded range, such as generated ones;
 use the owning node's location for navigation. Changing a location does not move
 child locations. Use the original source before offering an edit.
 
-### Construction and editing
+### Changing documents
 
-Copy only what you need with `Document::from(document_ref)`, `Block::from(block_ref)`,
-or a concrete owner's `From` conversion. Copies are independent trees but can
-still borrow text from the parse result. Use constructors, setters, and `take_*`
-methods to transfer prepared values. `ContentAttribute::from(content_ref)` copies
-selected content; `into_inlines()` transfers it without copying.
-
-Owned fields are private. Use checked metadata/scalar setters so controls cannot
-shadow a dedicated content field. A rejected replacement leaves the owner
-unchanged. Setters accept prepared values: they do not parse markup, replay
-document assignments, encode destinations, or fetch resources.
-
-Catalogs remain snapshots after an edit. Reparse changed source to recompute
-declaration-order substitutions and registrations. For prepared tree edits, choose
-the explicit operation you need:
-
-| Operation | What it updates |
-| --- | --- |
-| `rebuild_references_and_toc()` | Target/TOC membership, labels, aliases, and section numbers; keeps assigned IDs |
-| `rebuild_captions()` | Caption ordinals and caption snapshots on existing references; keeps stored prefixes |
-| `rebuild_footnotes()` | Bindings, registered definitions, and note numbers; keeps definition provenance |
-| `rebuild_author_attributes()` | Author-derived document values; keeps explicit assignments and caller policy |
-| `renumber_sections()` / `renumber_captions()` | Existing numbers only; no membership discovery or complete catalog repair |
-
-These operations do not reinterpret source. Reference, caption, and footnote
-rebuilds return an error without partial changes when required prepared context
-is missing or a binding is ambiguous. When composing repairs after structural edits,
-run them in this order:
-
-1. `rebuild_footnotes()` can restore a retained definition body into a surviving
-   occurrence, including anchors in that body.
-2. `rebuild_references_and_toc()` discovers those anchors and repairs target and
-   TOC membership.
-3. `rebuild_captions()` refreshes caption ordinals and their snapshots on the
-   rebuilt references.
-
-Each call is atomic on error; the sequence is not a transaction. If a later repair
-fails, earlier successful repairs remain applied. There is no general source-level
-attribute editor.
+Documents are read-only, and the tree behind them is internal: read it through
+the `ast` views. Footnote definitions, references, table of contents
+entries, section and caption numbers, and author attributes are derived while
+parsing, and nothing outside the parser can leave them stale. Read them with
+`footnotes()`, `toc_entries()`, `references()`, and `reference(id)` on
+`DocumentRef`. To change a document, edit the source and parse it again.
+There is no general source-level attribute editor.
 
 ### Choosing reads for a consumer
 
@@ -218,7 +178,7 @@ walks. None of these consumers need access to the backing vectors or scalar maps
 
 Run `cargo run -p acdc-parser --example read_document --all-features` from
 the workspace root for a complete example of nested reads, attributes, image
-content, source coordinates, and a prepared copy.
+content, and source coordinates.
 
 ## Cargo features
 
@@ -325,8 +285,7 @@ shared acdc extensions; Asciidoctor can leave them literal or capture adjacent
 macros. UI availability still follows the selected mode and `experimental`.
 `kbd:[]` has no keys; `kbd:[ ]` has one empty key. `menu:File[]` has no items;
 `menu:File[ ]` has one empty item, which Asciidoctor omits. Empty and
-whitespace-only button labels both remain empty labels. Caller-built empty
-formulas and UI components also remain valid.
+whitespace-only button labels both remain empty labels.
 Ordinary attributes can introduce key and menu separators. When `subs=` puts
 macros before attributes, introduced separators stay inside the existing label.
 Explicit attribute profiles keep their parsed content together as one label;
@@ -443,8 +402,7 @@ one that was authored but expands to empty. Blank lines and line comments keep a
 pending term group; a delimited comment block ends the list.
 
 Structural traversal visits the group, its terms in order, then the definition
-and its blocks once. Owned edits use `DescriptionListTerm` and
-`DescriptionListDefinition`; moving a definition does not copy it into each term.
+and its blocks once.
 Native JSON stores `terms` records and an optional `definition`, with optional
 `principal` and one `blocks` collection. An empty principal is an empty array;
 a retained empty passthrough still has its raw node.
@@ -514,10 +472,10 @@ from the workspace root for an offline shape audit against the pinned upstream
 schema. It does not rewrite fixtures or export native JSON as ASG. The report
 separates schema failures from invalid or unavailable source locations.
 
-An inline macro uses the same node shape when serialized directly, through its
-concrete owner, or inside an `InlineNode`. Mail links retain unencoded `subject`
-and `body` values, including explicit empty strings. An angle-bracketed autolink
-sets `bracketed` to `true`; omission means `false`.
+An inline macro has the same node shape wherever it appears in native JSON. Mail
+links retain unencoded `subject` and `body` values, including explicit empty
+strings. An angle-bracketed autolink sets `bracketed` to `true`; omission means
+`false`.
 
 Standalone passthrough nodes use `name: "pass"`, their optional text, and any
 requested substitutions. Document parsing normally resolves passthroughs into
@@ -539,75 +497,68 @@ this text.
 
 ## Migrating from 0.11
 
-The public tree API now separates reads from construction and editing. This
-migration describes the last released API, 0.11.0.
+The public tree is now read-only: typed views in `acdc_parser::ast` replace
+public fields. This migration describes the last released API, 0.11.0.
 
 | In 0.11 | Now |
 | --- | --- |
 | `parsed.document().blocks` and other public storage fields | `parsed.document().blocks()` and typed `ast::*Ref` reads; match `BlockKind` / `InlineKind` |
-| Borrowed slices and `Deref` on content/title | `ContentRef::from(&content)` or `title.content()`, then `inlines()` |
+| Borrowed slices and `Deref` on content/title | `ContentRef` from typed reads, such as `ParagraphRef::content()`, then `inlines()` |
 | Inline-result backing slices | `parsed.content()` |
-| Struct literals or field writes | Constructors and prepared setters/transfers; use `From` to copy a selected typed read |
+| Struct literals or field writes | No owned tree is public. Edit the source and parse it again |
 | Common metadata maps for all values | `attributes()` for one typed inventory; dedicated content retains its semantic owner |
-| Scalar image alt and title/tooltip handling | `InlineImage` for inline images, `Image` for blocks; optional alt/tooltip content stays separate from caption titles |
+| Scalar image alt and title/tooltip handling | `InlineImageRef` for inline images, `ImageRef` for blocks; optional alt/tooltip content stays separate from caption titles |
 | String UI labels | Content values for button labels, keyboard keys, and menu targets/items |
 | Scalar reference labels | Optional parsed content on anchors and registered targets |
 | `Video::sources` | One complete source, including provider playlists; the provider stays in `poster` |
+| Owned tree types at the crate root, such as `acdc_parser::Block` | Typed reads in `acdc_parser::ast`, such as `BlockRef` and `BlockKind`; the owned tree is no longer public |
+| `Block::DelimitedBlock` with a `DelimitedBlockType` body | One `BlockKind` variant per kind: `BlockKind::DelimitedExample(..)`, `BlockKind::DelimitedListing(..)`, `BlockKind::DelimitedTable(..)`, `BlockKind::DelimitedStem(..)`, and so on |
+| `InlineNode::Macro(InlineMacro::Link(..))` | One `InlineKind` variant per kind: `InlineKind::Link(..)` |
+| `InlineNode::BoldText(..)` and the other formatting variants, including curved quotations | `InlineKind::Formatted`; branch on `FormatKind` |
+| The `role` field on formatting spans | `FormattedRef::roles()` tokens, split on spaces, tabs, and line breaks |
+| `Title`, `Subtitle`, `Attribution`, and `CiteTitle` | `Option<ContentRef>` reads: `None` is absent, and content with no inlines is present but empty |
+| `Vec<InlineNode>` content, such as paragraph bodies, link text, span content, list principals, footnote bodies, and index terms | `ContentRef`; `inlines()` reads the nodes |
+| Writes to `BlockMetadata::attributes` | `attributes()` returns an `AttributesRef` to read; set attributes in the source |
+| `Author::from_parts()` | No replacement: authors and headers come only from parsing; read them through `AuthorRef` and `HeaderRef` |
+| Building a `Document`, writing its fields, `renumber_sections()`, and `renumber_captions()` | Documents are read-only. Edit the source and parse it again. Read the catalogs with `DocumentRef::footnotes()`, `toc_entries()`, `references()`, and `reference(id)` |
+| The `Role` and `AttributeName` aliases | Removed; reads return `&str`, and roles read as `TokensRef` |
+| `Table` (rows only) and `StemContent` | `TableRef` and `StemBlockRef`, which also read metadata, title, and delimiter |
 | Feature-controlled language behavior | `CompatibilityMode`; remove `pre-spec-subs` and `setext` from dependency feature lists |
 
-Public names now identify cells, reference targets, formatting spans, and the
-scope of text operations explicitly. Update imports and calls as follows:
+Public names now identify cells, reference targets, and the scope of text
+operations explicitly. Update imports and calls as follows:
 
 | Previous name | Current name |
 | --- | --- |
-| `TableColumn` | `TableCell` |
-| `CurvedApostrophe` / `CurvedQuotation` | `SingleQuotedSpan` / `DoubleQuotedSpan` |
-| `Reference` | `ReferenceTarget` |
+| `TableColumn` | `TableCellRef` |
+| `Reference` | `ReferenceTargetRef` |
 | `Form` | `FormattingForm` |
-| `Pass` | `Passthrough` |
-| `DiscreteHeader` | `DiscreteHeading` |
-| `Keyboard` / `Menu` / `Url` | `KeyboardShortcut` / `MenuPath` / `UrlMacro` |
-| `CalloutRef` / `CalloutRefKind` | `CalloutMarker` / `CalloutMarkerKind` |
+| `Pass` | `InlinePassthroughRef` |
+| `DiscreteHeader` | `DiscreteHeadingRef` |
+| `Keyboard` / `Menu` / `Url` | `KeyboardShortcutRef` / `MenuPathRef` / `UrlMacroRef` |
+| `CalloutRef` / `CalloutRefKind` | `CalloutMarkerRef` / `CalloutMarkerKind` |
 | `ParseResult::source()` / `ParseInlineResult::source()` | `preprocessed_source()` on both owners |
 | `ElementAttributes::insert()` / `merge()` | `insert_if_absent()` / `merge_defaults()` |
-| `BlockMetadata::is_default()` | `is_empty_for_serialization()` |
-| `Reference::section_name()` | `ReferenceTarget::section_category()` |
-| `Source::get_filename()` | `Source::file_name()` |
-| `Anchor::with_xreflabel()` | `Anchor::with_reftext()` |
+| `BlockMetadata::is_default()` | `AttributesRef::is_empty()` |
+| `Reference::section_name()` | `ReferenceTargetRef::section_category()` |
+| `Source::get_filename()` | `SourceRef::file_name()` |
+| `Anchor::with_xreflabel()` | Removed; read the label with `AnchorRef::reftext()` |
 | `substitute()` | `apply_attribute_substitutions()` |
 | `parse_text_for_quotes()` | `parse_inline_formatting()` |
 
-The corresponding typed handles and enum variants use the same names. The inline
-passthrough handle is `InlinePassthroughRef`; `PassthroughRef` still reads a
-passthrough block. A callout marker is read through `CalloutMarkerRef`.
+`BlockKind` and `InlineKind` variants use the same names. `PassthroughRef` is the
+passthrough block, and `InlinePassthroughRef` the inline passthrough.
 `OptionsBuilder::with_strict()` remains the general strictness switch.
 ASG exports use `export_document()` / `export_inlines()` and their
 `_with_profile` variants. These name changes preserve parsing, rendered output,
 and serialized node names.
 
-Keep `ParseResult` alive for text borrowed by reads and selected copies.
-Use `DocumentRef::from(&document)` to read a constructed document. To edit a
-parsed tree independently:
-
-```rust
-use acdc_parser::{Document, Options, parse, ast::DocumentRef};
-
-let parsed = parse("First paragraph.", &Options::default())?;
-let mut edited = Document::from(parsed.document());
-let blocks = edited.take_blocks();
-edited.set_blocks(blocks);
-assert_eq!(DocumentRef::from(&edited).blocks().count(), 1);
-# Ok::<(), acdc_parser::Error>(())
-```
-
-Prepared edits leave catalogs unchanged until an explicit rebuild. See
-[Construction and editing](#construction-and-editing) for each operation's scope.
+Keep `ParseResult` alive for text borrowed by reads. Documents are read-only;
+see [Changing documents](#changing-documents).
 The default safe mode remains Secure, as in 0.11.0.
 
 Read an admonition's source form with `AdmonitionRef::form()`. It distinguishes
-paragraphs, indented paragraphs, and the actual opening delimiter. Library-built
-compound admonitions start with `AdmonitionForm::Unspecified`; use `with_form`
-when the source form is known. Prepared copies and body edits retain it.
+paragraphs, indented paragraphs, and the actual opening delimiter.
 
 Native JSON is a separate migration from the Rust layout:
 
@@ -705,7 +656,7 @@ earlier application inputs; `with_defaults()` replaces earlier defaults.
 changing its assignment precedence.
 
 `DocumentRef::attributes()` stops at the end of the header. Read later
-`Block::DocumentAttribute` nodes in source order and match `assignment()` on
+`BlockKind::DocumentAttribute` nodes in source order and match `assignment()` on
 `Set(value)` or `Unset`. Attribute maps no longer expose mutation methods or
 `get_string()`. Use `as_str()` for text, `as_integer()` for validated numbers,
 `is_presence()` for a value set without text, and `text()` or `write_text()` for
@@ -719,7 +670,7 @@ Other API and JSON changes:
 | `SourceLocation::positioning` and `Positioning` | `SourceLocation::location`; use `at_position()` or `at_location()`. |
 | `Location::shift`, `shift_inline`, `shift_line_column` | Removed. Locations identify original source; use `ParseResult::source_location()` to resolve files. |
 | `TocEntry::numbered` and `style` | `kind: SectionKind` and `number()`. |
-| Index labels as strings | Inline-node slices from `term()`, `secondary()`, and `tertiary()`; JSON labels are arrays. `InlineMacro::IndexTerm` contains a `Box`. |
+| Index labels as strings | Inline-node slices from `term()`, `secondary()`, and `tertiary()`; JSON labels are arrays. `InlineNode::IndexTerm` contains a `Box`. |
 | Only `Explicit` and `Modifiers` substitution specifications | Also handle `SubstitutionSpec::Source`; parsed lists and JSON retain source entries. |
 | `macros_disabled()` and `attributes_disabled()` | `BlockMetadata::uses_substitution()` or `SubstitutionSpec::resolve()`, with the block's defaults. |
 | Unconditional substitution configuration types | `SubstitutionSpec`, `SubstitutionOp`, and `BlockMetadata::substitutions` require `pre-spec-subs`. |
@@ -1109,16 +1060,14 @@ attribute-introduced formatting remain separate migration work. See the
 
 ## Source text and diagnostics
 
-`Paragraph::source_text()` and `DelimitedBlock::source_text()` return the body
+`ParagraphRef::source_text()` and each delimited kind's `source_text()` return the body
 after preprocessing and before inline substitutions. Preprocessing normalizes
 line endings, removes trailing whitespace, and processes includes and conditionals.
 Delimited text excludes metadata and delimiters but retains the newline before
-the closing delimiter. Programmatically constructed blocks return `None` unless
-they have retained text. This text does not change JSON or semantic equality.
+the closing delimiter. This text does not change JSON or semantic equality.
 
-Use `Block::metadata()` and `Block::location()` without matching each block
-variant. `BlockMetadata::uses_substitution()` checks enabled substitutions against
-the defaults for that block. `DocumentAttributesRef::substitute_attributes()`
+`BlockRef::location()` reads any block's location without matching its kind.
+`DocumentAttributesRef::substitute_attributes()`
 performs one text-only attribute pass with values from a lookup you supply; it
 does not apply other inline substitutions or shell quoting. It reads names as
 the document's compatibility mode does, and
@@ -1236,12 +1185,13 @@ both the document and conversion timestamps deterministic and formats them in UT
 
 Cross-references do not load source files. After explicit includes are expanded,
 references to the current file or fully included sources resolve within the same
-document. By default, partial includes remain external, as in Asciidoctor. `CrossReference::target`
-contains the effective fragment ID, and `target_is_local` distinguishes it from an
+document. By default, partial includes remain external, as in Asciidoctor.
+`CrossReferenceRef::target()` reads the effective fragment ID, and
+`target_is_local()` distinguishes it from an
 external resource even when the ID contains punctuation. An empty local target
 addresses the document top; the empty entry in `DocumentRef::references()` supplies its
 reference text. Converters must check the local flag before treating a target as
-a filename. When changing a destination, update both fields.
+a filename.
 
 Document `reftext` at the end of the header takes precedence over the label
 on the header's explicit ID. Both targets use the document title when that
@@ -1258,8 +1208,7 @@ Asciidoctor's alias cache can instead depend on which reference is resolved firs
 
 `CrossReferenceRef::document_reftext()` reads the retained body context. `None`
 uses the header snapshot, while present empty content selects the title.
-`CrossReference::set_document_reftext()` replaces or clears that context on an
-owned reference. Native JSON and the named ASG profile expose `document_reftext`
+Native JSON and the named ASG profile expose `document_reftext`
 separately from explicit inline text; the pinned upstream ASG profile rejects it.
 Known label locations identify the winning attribute value, including its include
 chain. Caller values have no source location.
@@ -1285,7 +1234,7 @@ does not need this override. The option is disabled by default.
 
 The parser records the effective attributes at the end of the document header in
 `DocumentRef::attributes()`. Later accepted set and unset entries appear as ordered
-`Block::DocumentAttribute` nodes and do not change that header snapshot. Each node
+`BlockKind::DocumentAttribute` nodes and do not change that header snapshot. Each node
 exposes `assignment()`, which returns `DocumentAttributeAssignment::Set` or `Unset`.
 A set value provides `as_str()`, `as_integer()`, and `is_presence()` for semantic
 reads, and `text()` or `write_text()` to retain its written representation.

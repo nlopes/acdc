@@ -1,10 +1,6 @@
 use acdc_parser::{
-    CompatibilityMode, InlineMacro, InlineNode, LineBreak, Location, Options, PassthroughKind,
-    Plain, Raw, SafeMode, StandaloneCurvedApostrophe, Substitution, Verbatim,
-    ast::{
-        BlockKind, ContentRef, DocumentRef, InlineKind, InlinePassthroughRef, InlineRef,
-        LineBreakRef, PlainRef, RawRef, StandaloneCurvedApostropheRef, VerbatimRef,
-    },
+    CompatibilityMode, FormatKind, Options, PassthroughKind, SafeMode, Substitution,
+    ast::{BlockKind, ContentRef, DocumentRef, InlineKind, InlineRef},
     parse, parse_file, parse_inline,
 };
 
@@ -129,9 +125,10 @@ fn document_passthrough_substitutions_can_produce_structure(
         .inlines()
         .next()
         .ok_or("bold")?;
-    let InlineKind::Bold(bold) = inline.kind() else {
+    let InlineKind::Formatted(bold) = inline.kind() else {
         return Err("expected parsed bold content, not a pass macro".into());
     };
+    assert_eq!(bold.kind(), FormatKind::Bold);
     assert_eq!(
         source.get(bold.location().absolute_start()..=bold.location().absolute_end()),
         Some("*bold*")
@@ -149,21 +146,20 @@ fn retained_pass_reads_preserve_content_and_empty_values(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
+    let inlines = parsed
+        .content()
+        .inlines()
+        .map(InlineRef::kind)
+        .collect::<Vec<_>>();
     let [
-        InlineNode::Macro(InlineMacro::Passthrough(owner)),
+        InlineKind::Passthrough(pass),
         _,
-        InlineNode::Macro(InlineMacro::Passthrough(empty)),
-    ] = parsed_inlines.as_slice()
+        InlineKind::Passthrough(empty),
+    ] = inlines.as_slice()
     else {
         return Err("expected retained pass macros".into());
     };
-    let InlineKind::Passthrough(pass) =
-        InlineRef::from(parsed_inlines.as_slice().first().ok_or("pass macro")?).kind()
-    else {
-        return Err("pass kind".into());
-    };
-    shared(pass);
+    shared(*pass);
     shared(pass.substitutions());
     assert_eq!(pass.text(), Some("*bold*"));
     assert_eq!(pass.kind(), PassthroughKind::Macro);
@@ -175,47 +171,18 @@ fn retained_pass_reads_preserve_content_and_empty_values(
         source.get(pass.location().absolute_start()..=pass.location().absolute_end()),
         Some(r"pass:q[*bold*\]")
     );
-    assert_eq!(InlinePassthroughRef::from(empty).text(), Some(""));
-    assert!(
-        InlinePassthroughRef::from(empty)
-            .substitutions()
-            .next()
-            .is_none()
-    );
-    let mut absent = owner.clone();
-    absent.replace_text(None);
-    absent.set_kind(PassthroughKind::AttributeRef);
-    let substitutions = vec![
-        Substitution::Replacements,
-        Substitution::SpecialChars,
-        Substitution::Replacements,
-    ];
-    absent.replace_substitutions(substitutions.clone());
-    assert_eq!(InlinePassthroughRef::from(&absent).text(), None);
+    assert_eq!(empty.text(), Some(""));
+    assert!(empty.substitutions().next().is_none());
+    let serialized = serde_json::to_value(parsed.content())?;
+    let pass_json = serialized.get(0).ok_or("pass JSON")?;
+    let empty_json = serialized.get(2).ok_or("empty pass JSON")?;
+    assert_eq!(pass_json.get("name"), Some(&serde_json::json!("pass")));
+    assert_eq!(pass_json.get("text"), Some(&serde_json::json!("*bold*")));
     assert_eq!(
-        InlinePassthroughRef::from(&absent).kind(),
-        PassthroughKind::AttributeRef
+        pass_json.get("substitutions"),
+        Some(&serde_json::to_value([Substitution::Quotes])?)
     );
-    assert_eq!(
-        InlinePassthroughRef::from(&absent)
-            .substitutions()
-            .collect::<Vec<_>>(),
-        substitutions
-    );
-    let serialized = serde_json::to_value(parsed_inlines.as_slice())?;
-    let owner_json = serde_json::to_value(owner)?;
-    let empty_json = serde_json::to_value(empty)?;
-    assert_eq!(serialized.get(0), Some(&owner_json));
-    assert_eq!(serialized.get(2), Some(&empty_json));
-    assert_eq!(owner_json.get("name"), Some(&serde_json::json!("pass")));
-    assert_eq!(owner_json.get("text"), Some(&serde_json::json!("*bold*")));
     assert_eq!(empty_json.get("text"), Some(&serde_json::json!("")));
-    let absent_json = serde_json::to_value(&absent)?;
-    assert!(absent_json.get("text").is_none());
-    assert_eq!(
-        absent_json.get("substitutions"),
-        Some(&serde_json::to_value(&substitutions)?)
-    );
     Ok(())
 }
 
@@ -230,10 +197,14 @@ fn typography_and_breaks_keep_semantic_kinds_and_authored_locations(
     )?;
     let mut spans = Vec::new();
     for inline in paragraph(parsed.document())?.inlines() {
-        if let InlineKind::DoubleQuotedSpan(span) = inline.kind() {
+        if let InlineKind::Formatted(span) = inline.kind()
+            && span.kind() == FormatKind::DoubleQuoted
+        {
             assert_eq!(span.content().inlines().count(), 1);
             spans.push("\"`double`\"");
-        } else if let InlineKind::SingleQuotedSpan(span) = inline.kind() {
+        } else if let InlineKind::Formatted(span) = inline.kind()
+            && span.kind() == FormatKind::SingleQuoted
+        {
             assert_eq!(span.content().inlines().count(), 1);
             spans.push("'`single`'");
         } else if let InlineKind::StandaloneCurvedApostrophe(marker) = inline.kind() {
@@ -256,52 +227,52 @@ fn typography_and_breaks_keep_semantic_kinds_and_authored_locations(
 }
 
 #[test]
-fn owner_reads_keep_distinct_text_policies_and_ordered_substitutions() {
-    let location = Location::default();
-    let plain = Plain::new("*x*", location.clone()).with_escaped(true);
-    let mut raw = Raw::new(
-        "*x*",
-        vec![
-            Substitution::SpecialChars,
-            Substitution::Replacements,
-            Substitution::SpecialChars,
-        ],
-        location.clone(),
-    );
-    let verbatim = Verbatim::new("  *x*\n", location.clone());
-    assert!(PlainRef::from(&plain).is_escaped());
-    assert_eq!(PlainRef::from(&plain).text(), RawRef::from(&raw).text());
+fn text_kinds_keep_distinct_text_policies_and_ordered_substitutions() -> Result<(), Error> {
+    let parsed = parse(
+        "\\^x^ pass:c,r[*x*]\n\n----\n  *x*\n----\n",
+        &Options::default(),
+    )?;
+    let mut blocks = parsed.document().blocks();
+    let BlockKind::Paragraph(paragraph) = blocks.next().ok_or("paragraph")?.kind() else {
+        return Err("paragraph".into());
+    };
+    let mut escaped = None;
+    let mut raw = None;
+    for inline in paragraph.content().inlines() {
+        let kind = inline.kind();
+        if let InlineKind::Plain(plain) = kind
+            && plain.is_escaped()
+        {
+            escaped = Some(plain);
+        } else if let InlineKind::Raw(node) = kind {
+            raw = Some(node);
+        }
+    }
+    let (escaped, raw) = (escaped.ok_or("escaped text")?, raw.ok_or("raw text")?);
+    assert!(escaped.text().contains('^'));
+    assert_eq!(raw.text(), "*x*");
+    let ordered = [Substitution::SpecialChars, Substitution::Replacements];
     let part_substitutions = {
-        let part = RawRef::from(&raw).text_part();
+        let part = raw.text_part();
         assert_eq!(part.text(), "*x*");
         part.substitutions()
     };
-    assert_eq!(
-        part_substitutions.collect::<Vec<_>>(),
-        [
-            Substitution::SpecialChars,
-            Substitution::Replacements,
-            Substitution::SpecialChars,
-        ]
-    );
+    assert_eq!(part_substitutions.collect::<Vec<_>>(), ordered);
     let substitutions = {
-        let read = RawRef::from(&raw);
+        let read = raw;
         read.substitutions()
     };
-    assert_eq!(substitutions.collect::<Vec<_>>(), raw.take_substitutions());
-    assert_eq!(VerbatimRef::from(&verbatim).text(), "  *x*\n");
-    let apostrophe = StandaloneCurvedApostrophe::new(location.clone());
-    let line_break = LineBreak::new(location.clone());
-    assert_eq!(
-        StandaloneCurvedApostropheRef::from(&apostrophe)
-            .location()
-            .absolute_start(),
-        location.absolute_start
-    );
-    assert_eq!(
-        LineBreakRef::from(&line_break).location().absolute_start(),
-        location.absolute_start
-    );
+    assert_eq!(substitutions.collect::<Vec<_>>(), ordered);
+    let BlockKind::DelimitedListing(listing) = blocks.next().ok_or("listing")?.kind() else {
+        return Err("listing".into());
+    };
+    let InlineKind::Verbatim(verbatim) =
+        listing.content().inlines().next().ok_or("verbatim")?.kind()
+    else {
+        return Err("verbatim".into());
+    };
+    assert_eq!(verbatim.text(), "  *x*");
+    Ok(())
 }
 
 #[rstest::rstest]
@@ -339,7 +310,7 @@ fn text_reads_preserve_includes_table_cells_and_listing_whitespace(
     assert_eq!(location.file, Some(include));
     assert_eq!(location.location.start.column, 4);
     let mut blocks = parsed.document().blocks().skip(1);
-    let BlockKind::Table(table) = blocks.next().ok_or("table")?.kind() else {
+    let BlockKind::DelimitedTable(table) = blocks.next().ok_or("table")?.kind() else {
         return Err("table".into());
     };
     let cell = table
@@ -366,7 +337,7 @@ fn text_reads_preserve_includes_table_cells_and_listing_whitespace(
         .ok_or("cell raw text")?;
     assert_eq!(raw.text(), "<cell>");
     assert_eq!(parsed.resolve_location(raw.location()).file, Some(main));
-    let BlockKind::Listing(listing) = blocks.next().ok_or("listing")?.kind() else {
+    let BlockKind::DelimitedListing(listing) = blocks.next().ok_or("listing")?.kind() else {
         return Err("listing".into());
     };
     let text = listing

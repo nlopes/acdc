@@ -1,4 +1,4 @@
-use crate::{ColumnStyle, HorizontalAlignment, Table, VerticalAlignment};
+use crate::{ColumnStyle, HorizontalAlignment, VerticalAlignment, model::TableContent};
 
 pub(crate) const MAX_TABLE_COLUMNS: usize = 100;
 const MAX_TABLE_ROWS: usize = 1_000;
@@ -706,35 +706,30 @@ fn first_line_column_count(text: &str, separator: &str) -> usize {
     }
 }
 
+impl CellSpecifier {
+    pub(crate) fn validate(self, start: usize, end: usize) -> Result<(), TableLimitViolation> {
+        for (resource, requested, limit) in [
+            ("column span", self.colspan, MAX_TABLE_COLUMNS),
+            ("row span", self.rowspan, MAX_TABLE_ROWS),
+            (
+                "cell duplication",
+                self.duplication_count,
+                MAX_TABLE_COLUMNS,
+            ),
+        ] {
+            if requested > limit {
+                return Err(TableLimitViolation::new(
+                    resource, requested, limit, start, end,
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 fn validate_cell_specifiers(cells: &[ParsedCell]) -> Result<(), TableLimitViolation> {
     for cell in cells {
-        if cell.spec.colspan > MAX_TABLE_COLUMNS {
-            return Err(TableLimitViolation::new(
-                "column span",
-                cell.spec.colspan,
-                MAX_TABLE_COLUMNS,
-                cell.start,
-                cell.end,
-            ));
-        }
-        if cell.spec.rowspan > MAX_TABLE_ROWS {
-            return Err(TableLimitViolation::new(
-                "row span",
-                cell.spec.rowspan,
-                MAX_TABLE_ROWS,
-                cell.start,
-                cell.end,
-            ));
-        }
-        if cell.spec.duplication_count > MAX_TABLE_COLUMNS {
-            return Err(TableLimitViolation::new(
-                "cell duplication",
-                cell.spec.duplication_count,
-                MAX_TABLE_COLUMNS,
-                cell.start,
-                cell.end,
-            ));
-        }
+        cell.spec.validate(cell.start, cell.end)?;
     }
     Ok(())
 }
@@ -771,6 +766,86 @@ fn validate_row_widths(rows: &[Vec<ParsedCell>]) -> Result<(), TableLimitViolati
     Ok(())
 }
 
+/// Column placement for table rows, aware of spans and duplication.
+pub(crate) struct CellPlacement {
+    columns: usize,
+    column: usize,
+    active: Vec<(usize, usize, usize)>,
+    new_spans: Vec<(usize, usize, usize)>,
+    filled: bool,
+    rows: usize,
+}
+
+impl CellPlacement {
+    pub(crate) fn new(columns: usize) -> Self {
+        Self {
+            columns: columns.max(1),
+            column: 0,
+            active: Vec::new(),
+            new_spans: Vec::new(),
+            filled: false,
+            rows: 0,
+        }
+    }
+    pub(crate) fn at_row_end(&mut self) -> bool {
+        // Each pass skips at least one column, so `columns` passes always
+        // suffice, and the loop ends even if the step is wrong.
+        for _ in 0..self.columns {
+            if self.column >= self.columns {
+                break;
+            }
+            let Some(&(_, _, width)) = self
+                .active
+                .iter()
+                .find(|(pos, _, width)| self.column >= *pos && self.column < pos + width)
+            else {
+                break;
+            };
+            self.column += width;
+        }
+        self.filled = self.column >= self.columns;
+        self.filled
+    }
+    pub(crate) fn place(&mut self, spec: CellSpecifier) {
+        let count = if spec.is_duplication {
+            spec.duplication_count
+        } else {
+            1
+        };
+        let occupied = count.max(1) * spec.colspan.max(1);
+        if spec.rowspan > 1 {
+            self.new_spans
+                .push((self.column, spec.rowspan - 1, occupied));
+        }
+        self.column += occupied;
+        self.filled = self.column >= self.columns;
+    }
+    pub(crate) fn finish_row(
+        &mut self,
+        start: usize,
+        end: usize,
+    ) -> Result<(), TableLimitViolation> {
+        if self.rows == MAX_TABLE_ROWS {
+            return Err(TableLimitViolation::new(
+                "row count",
+                self.rows + 1,
+                MAX_TABLE_ROWS,
+                start,
+                end,
+            ));
+        }
+        self.rows += 1;
+        self.active.retain_mut(|(_, remaining, _)| {
+            *remaining -= 1;
+            *remaining > 0
+        });
+        self.active.append(&mut self.new_spans);
+        self.column = 0;
+        self.filled = false;
+        Ok(())
+    }
+}
+
 /// Group a flat cell stream into rows of `ncols` columns.
 ///
 /// Placement is colspan-, duplication-, and rowspan-aware: a cell spanning
@@ -785,87 +860,36 @@ fn group_cells_into_rows(
     ncols: usize,
     dropped: &mut Option<(usize, usize)>,
 ) -> Result<Vec<Vec<ParsedCell>>, TableLimitViolation> {
-    let ncols = ncols.max(1);
     let mut rows = Vec::new();
-    // Columns occupied by rowspans carried down from earlier rows.
-    let mut active: Vec<(usize, usize, usize)> = Vec::new(); // (col, remaining_rows, width)
+    let mut placement = CellPlacement::new(ncols);
     let mut iter = cells.into_iter();
     let mut next = iter.next();
-
     while next.is_some() {
         let mut row = Vec::new();
-        let mut new_spans: Vec<(usize, usize, usize)> = Vec::new();
-
-        // Columns still covered by the previous rowspan or cell. Visiting every
-        // column exactly once keeps the loop bounded by `ncols`.
-        let mut covered = 0;
-        let mut complete = true;
-
-        for col in 0..ncols {
-            if covered > 0 {
-                covered -= 1;
-                continue;
-            }
-            // Skip columns occupied by an active rowspan from a previous row.
-            if let Some(&(_, _, width)) = active
-                .iter()
-                .find(|(pos, _, width)| col >= *pos && col < pos + width)
-            {
-                covered = width - 1;
-                continue;
-            }
+        while !placement.at_row_end() {
             let Some(cell) = next.take() else {
-                complete = false;
                 break;
             };
             next = iter.next();
-
-            let occupied = if cell.spec.is_duplication {
-                cell.spec.duplication_count.max(1) * cell.spec.colspan.max(1)
-            } else {
-                cell.spec.colspan.max(1)
-            };
-            if cell.spec.rowspan > 1 {
-                new_spans.push((col, cell.spec.rowspan - 1, occupied));
-            }
+            placement.place(cell.spec);
             row.push(cell);
-            covered = occupied - 1;
         }
-
-        if !complete {
-            // Incomplete final row — asciidoctor drops it and warns. Capture
-            // the span of the dropped cells for the warning location.
-            if let (Some(first), Some(last)) = (row.first(), row.last()) {
-                *dropped = Some((first.start, last.end));
-            }
+        let span = row
+            .first()
+            .zip(row.last())
+            .map(|(first, last)| (first.start, last.end));
+        if !placement.filled && next.is_none() {
+            *dropped = span;
             break;
         }
-        if rows.len() == MAX_TABLE_ROWS {
-            let (start, end) = row
-                .first()
-                .zip(row.last())
-                .map_or((0, 0), |(first, last)| (first.start, last.end));
-            return Err(TableLimitViolation::new(
-                "row count",
-                rows.len() + 1,
-                MAX_TABLE_ROWS,
-                start,
-                end,
-            ));
-        }
+        let (start, end) = span.unwrap_or((0, 0));
+        placement.finish_row(start, end)?;
         rows.push(row);
-        // Age existing rowspans, then add the ones introduced by this row.
-        active.retain_mut(|(_, remaining, _)| {
-            *remaining -= 1;
-            *remaining > 0
-        });
-        active.extend(new_spans);
     }
-
     Ok(rows)
 }
 
-impl Table<'_> {
+impl TableContent<'_> {
     pub(crate) fn parse_rows_with_positions(
         text: &str,
         separator: &str,
@@ -1038,7 +1062,9 @@ mod tests {
         has_header: &mut bool,
         ncols: Option<usize>,
     ) -> Vec<Vec<ParsedCell>> {
-        match Table::parse_rows_with_positions(input, separator, has_header, 0, ncols, &mut None) {
+        match TableContent::parse_rows_with_positions(
+            input, separator, has_header, 0, ncols, &mut None,
+        ) {
             Ok(rows) => rows,
             Err(error) => panic!("table should parse: {error:?}"),
         }

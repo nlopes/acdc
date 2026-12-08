@@ -1,6 +1,6 @@
 use acdc_parser::{
-    CompatibilityMode, InlineMetadata, Link, Location, Options, Source, TokenAssignment,
-    ast::{AttributeValueRef, AttributesRef, BlockKind, InlineKind, LinkRef},
+    CompatibilityMode, Options,
+    ast::{AttributeValueRef, AttributesRef, BlockKind, InlineKind},
     parse,
 };
 
@@ -140,27 +140,6 @@ fn inline_macro_token_presence_survives_parsing(
     Ok(())
 }
 
-#[test]
-fn prepared_transfers_keep_empty_assignments_and_reset_the_previous_owner() {
-    let mut node = Link::new(Source::Name("target"), Location::default());
-    assert!(node.replace_options(Vec::new()).is_absent());
-    let mut metadata = InlineMetadata::default();
-    metadata.roles = TokenAssignment::new(Vec::new());
-    node.set_metadata(metadata);
-    let read = LinkRef::from(&node);
-    check(read.attributes(), "role", Some(&[]));
-    check(read.attributes(), "opts", Some(&[]));
-    let copied = node.clone_metadata();
-    assert_eq!(copied, node.take_metadata());
-    let options = node.take_options();
-    assert_eq!(options.into_tokens(), Some(Vec::new()));
-    let read = LinkRef::from(&node);
-    check(read.attributes(), "role", None);
-    check(read.attributes(), "opts", None);
-    assert!(!read.roles().is_present());
-    assert!(!read.options().is_present());
-}
-
 #[cfg(feature = "asg")]
 #[rstest::rstest]
 fn asg_keeps_block_token_presence_in_both_profiles(
@@ -217,48 +196,4 @@ fn asg_preserves_empty_inline_tokens_or_reports_the_unsupported_path(
     );
     assert_eq!(serde_json::to_value(parsed.document())?, before);
     Ok(())
-}
-
-#[cfg(feature = "asg")]
-#[test]
-fn empty_span_roles_stay_distinct_from_absence_in_asg() -> Result<(), Error> {
-    use acdc_parser::{
-        Bold, ContentAttribute, FormattingForm, InlineNode,
-        asg::{self, Profile},
-        ast::ContentRef,
-    };
-
-    let mut span = Bold::new(Vec::new(), FormattingForm::Constrained, Location::default());
-    span.replace_role(Some(""));
-    let content = ContentAttribute::new(vec![InlineNode::BoldText(span)]);
-    let value = asg::export_inlines_with_profile(ContentRef::from(&content), Profile::Acdc)?;
-    assert_eq!(
-        value.pointer("/0/metadata/roles"),
-        Some(&serde_json::json!([]))
-    );
-    assert!(
-        matches!(asg::export_inlines(ContentRef::from(&content)), Err(asg::Error::Unsupported { path, .. }) if path == "/0/role")
-    );
-    Ok(())
-}
-
-#[cfg(feature = "asg")]
-#[test]
-fn asg_rejects_empty_passthrough_roles_without_a_mapping() {
-    use acdc_parser::{
-        ContentAttribute, InlineNode, Raw,
-        asg::{self, Profile},
-        ast::ContentRef,
-    };
-
-    let mut raw = Raw::new("text", Vec::new(), Location::default());
-    let mut metadata = InlineMetadata::default();
-    metadata.roles = Vec::new().into();
-    raw.set_metadata(Some(metadata));
-    let content = ContentAttribute::new(vec![InlineNode::RawText(raw)]);
-    for profile in [Profile::Upstream, Profile::Acdc] {
-        assert!(
-            matches!(asg::export_inlines_with_profile(ContentRef::from(&content), profile), Err(asg::Error::Unsupported { path, .. }) if path == "/0/metadata/roles")
-        );
-    }
 }

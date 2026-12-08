@@ -1,10 +1,6 @@
 use acdc_parser::{
-    Anchor, CalloutMarkerKind, CompatibilityMode, ContentAttribute, InlineMacro, InlineNode,
-    Location, Options, SafeMode,
-    ast::{
-        AnchorRef, BlockKind, CalloutMarkerRef, ContentRef, DocumentRef, FootnoteRef, InlineKind,
-        LocationRef,
-    },
+    CalloutMarkerKind, CompatibilityMode, FormatKind, Options, SafeMode,
+    ast::{AnchorRef, BlockKind, ContentRef, DocumentRef, FootnoteRef, InlineKind, LocationRef},
     parse, parse_file, parse_inline,
 };
 
@@ -20,7 +16,9 @@ fn text(content: ContentRef<'_>) -> Result<String, Error> {
                 Ok(node.text().to_owned())
             } else if let InlineKind::Raw(node) = inline.kind() {
                 Ok(node.text().to_owned())
-            } else if let InlineKind::Bold(node) = inline.kind() {
+            } else if let InlineKind::Formatted(node) = inline.kind()
+                && node.kind() == FormatKind::Bold
+            {
                 text(node.content())
             } else {
                 Err("expected text or bold content".into())
@@ -83,23 +81,18 @@ fn footnote_catalog_reads_preserve_registration_snapshots() -> Result<(), Error>
 #[test]
 fn footnote_owner_reads_do_not_resolve_or_register_content() -> Result<(), Error> {
     let parsed = parse_inline("footnote:n[Body] footnote:n[]", &Options::default())?;
-    let parsed_inlines = acdc_parser::ContentAttribute::from(parsed.content()).into_inlines();
-    let [
-        InlineNode::Macro(InlineMacro::Footnote(owner)),
-        _,
-        InlineNode::Macro(InlineMacro::Footnote(reference)),
-    ] = parsed_inlines.as_slice()
-    else {
+    let [definition, reference] = notes(parsed.content()).collect::<Vec<_>>()[..] else {
         return Err("definition and reference".into());
     };
-    let mut owner = owner.clone();
-    owner.take_content();
-    owner.set_number(17);
-    let read = FootnoteRef::from(&owner);
-    assert_eq!(read.number(), 17);
-    assert_eq!(read.id(), Some("n"));
-    assert!(read.content().is_none());
-    assert!(FootnoteRef::from(reference).content().is_none());
+    shared(definition);
+    assert_eq!(definition.id(), Some("n"));
+    assert_eq!(
+        text(definition.content().ok_or("definition body")?)?,
+        "Body"
+    );
+    assert_eq!(reference.id(), Some("n"));
+    assert!(reference.content().is_none());
+    assert_eq!(reference.number(), definition.number());
     assert!(
         parse("No notes.", &Options::default())?
             .document()
@@ -147,7 +140,7 @@ fn bibliography_reads_separate_citation_from_display_content(
     assert_eq!(text(display)?, "Bold");
     assert!(matches!(
         display.inlines().next().ok_or("bold")?.kind(),
-        InlineKind::Bold(_)
+        InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
     ));
     assert_eq!(
         slice(source, display.inlines().next().ok_or("bold")?.location()),
@@ -162,25 +155,25 @@ fn bibliography_reads_separate_citation_from_display_content(
 
 #[test]
 fn ordinary_anchor_reads_preserve_absent_and_empty_labels() -> Result<(), Error> {
-    let mut owner = Anchor::new("entry", Location::default());
-    assert!(AnchorRef::from(&owner).reftext().is_none());
-    owner.set_reftext(Some(ContentAttribute::default()));
-    let read = AnchorRef::from(&owner);
-    assert!(read.reftext().ok_or("present empty")?.is_empty());
-    assert!(!read.is_bibliography());
-    assert!(read.bibliography_label().is_none());
-    let source = "é [[inline,Label]] here.";
+    let source = "é [[entry]] [[inline,Label]] here.";
     let parsed = parse(source, &Options::default())?;
-    let anchor = paragraph(parsed.document())?
+    let anchors = paragraph(parsed.document())?
         .inlines()
-        .find_map(|inline| {
+        .filter_map(|inline| {
             if let InlineKind::Anchor(anchor) = inline.kind() {
                 Some(anchor)
             } else {
                 None
             }
         })
-        .ok_or("inline anchor")?;
+        .collect::<Vec<AnchorRef<'_>>>();
+    let [read, anchor] = anchors.as_slice() else {
+        return Err("inline anchors".into());
+    };
+    assert_eq!(read.id(), "entry");
+    assert!(read.reftext().is_none());
+    assert!(!read.is_bibliography());
+    assert!(read.bibliography_label().is_none());
     assert_eq!(anchor.id(), "inline");
     assert_eq!(text(anchor.reftext().ok_or("label")?)?, "Label");
     assert!(!anchor.is_bibliography());
@@ -230,7 +223,7 @@ fn callout_leaves_keep_local_numbers_and_marker_locations() -> Result<(), Error>
     let before = serde_json::to_value(parsed.document())?;
     let mut found = Vec::new();
     for block in parsed.document().blocks() {
-        if let BlockKind::Listing(listing) = block.kind() {
+        if let BlockKind::DelimitedListing(listing) = block.kind() {
             for inline in listing.content().inlines() {
                 if let InlineKind::Callout(callout) = inline.kind() {
                     shared(callout);
@@ -251,8 +244,6 @@ fn callout_leaves_keep_local_numbers_and_marker_locations() -> Result<(), Error>
             (CalloutMarkerKind::Auto, 1, Some("<.>"))
         ]
     );
-    let owner = acdc_parser::CalloutMarker::explicit(9, Location::default());
-    assert_eq!(CalloutMarkerRef::from(&owner).number(), 9);
     assert_eq!(serde_json::to_value(parsed.document())?, before);
     Ok(())
 }
@@ -293,7 +284,8 @@ fn footnote_reads_preserve_included_and_table_cell_locations(
         parsed.resolve_location(definition.location()).file,
         Some(include)
     );
-    let BlockKind::Table(table) = parsed.document().blocks().nth(1).ok_or("table")?.kind() else {
+    let BlockKind::DelimitedTable(table) = parsed.document().blocks().nth(1).ok_or("table")?.kind()
+    else {
         return Err("table".into());
     };
     let cell = table

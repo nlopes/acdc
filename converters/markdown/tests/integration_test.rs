@@ -390,7 +390,7 @@ fn roles_split_only_on_spaces_tabs_and_line_breaks() -> Result<(), Error> {
             "<span class=\"red\u{a0}underline\">R01</span>",
             "<span class=\"big\u{2003}note\">R02</span>",
             "<span class=\"line-through\u{a0}x\">R03</span>",
-            "<u class=\"red\tunderline\">R04</u>",
+            "<u class=\"red underline\">R04</u>",
         ] {
             assert!(output.contains(expected), "missing {expected:?}: {output}");
         }
@@ -1584,32 +1584,11 @@ fn document_wide_fallback_warnings_are_deduplicated_across_subvisitors() -> Resu
 }
 
 #[test]
-fn constructed_character_references_render_in_plain_and_formatted_content() -> Result<(), Error> {
-    use acdc_parser::{
-        Block, Bold, CharacterReference, CharacterReferenceKind, Document, FormattingForm,
-        InlineNode, Location, Paragraph,
-    };
-    let mut content = Vec::new();
-    for kind in [
-        CharacterReferenceKind::Numeric(169),
-        CharacterReferenceKind::Named("amp"),
-        CharacterReferenceKind::Named("unknown"),
-    ] {
-        content.push(InlineNode::CharacterReference(
-            CharacterReference::new(kind, Location::default()).ok_or("invalid reference")?,
-        ));
-    }
-    let bold = InlineNode::BoldText(Bold::new(
-        content.clone(),
-        FormattingForm::Constrained,
-        Location::default(),
-    ));
-    content.push(bold);
-    let mut doc = Document::default();
-    doc.push_block(Block::Paragraph(Paragraph::new(
-        content,
-        Location::default(),
-    )));
+fn character_references_render_in_plain_and_formatted_content() -> Result<(), Error> {
+    let parsed = parse(
+        "&#169;&amp;&unknown; *&#169;&amp;&unknown;*\n",
+        &ParserOptions::default(),
+    )?;
     let converter = Converter::new(
         ConverterOptions::builder().embedded(true).build(),
         ParserOptions::builder(),
@@ -1618,7 +1597,7 @@ fn constructed_character_references_render_in_plain_and_formatted_content() -> R
     let mut warnings = Vec::new();
     let warning_source = WarningSource::new("markdown");
     converter.write_to(
-        (&doc).into(),
+        parsed.document(),
         &mut output,
         None,
         None,

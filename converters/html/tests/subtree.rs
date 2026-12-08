@@ -6,7 +6,7 @@ use acdc_converters_html::{
     Converter, Error as HtmlError, HtmlVariant, RenderOptions, Subtree, SubtreeError,
 };
 use acdc_parser::{
-    Block, DelimitedBlockType, Document, Options as ParserOptions,
+    Options as ParserOptions,
     ast::{BlockKind, DocumentRef, SectionRef},
     parse,
 };
@@ -234,49 +234,29 @@ fn attribute_entries_before_the_part_apply() -> Result<(), Error> {
     assert_top_level_blocks_partition(document)
 }
 
-/// Move the first section's attribute entry into its table's first cell, as
-/// an edit could. The parser keeps entries in a cell as the cell's initial
-/// attributes instead.
-fn move_entry_into_cell(blocks: &mut [Block<'_>]) -> Result<(), Error> {
-    let Some(Block::Section(section)) = blocks.first_mut() else {
-        return Err("no section".into());
-    };
-    let mut content: Vec<_> = section.take_blocks().collect();
-    let entry = content
-        .iter()
-        .position(|block| matches!(block, Block::DocumentAttribute(_)))
-        .ok_or("no attribute entry")?;
-    let entry = content.remove(entry);
-    for block in &mut content {
-        let Block::DelimitedBlock(delimited) = block else {
-            continue;
-        };
-        let DelimitedBlockType::DelimitedTable(mut table) = delimited.clone_body() else {
-            continue;
-        };
-        let mut rows: Vec<_> = table.take_rows().collect();
-        let row = rows.first_mut().ok_or("no row")?;
-        let mut cells: Vec<_> = row.take_cells().collect();
-        cells
-            .first_mut()
-            .ok_or("no cell")?
-            .push_block(entry.clone());
-        row.set_cells(cells);
-        table.set_rows(rows);
-        delimited.replace_body(DelimitedBlockType::DelimitedTable(table));
-    }
-    section.set_blocks(content);
-    Ok(())
-}
-
 #[test]
 fn attribute_entries_in_a_cell_stay_in_the_cell() -> Result<(), Error> {
-    let parsed = parse(SECTANCHORS, &ParserOptions::default())?;
-    let mut owned = Document::from(parsed.document());
-    let mut blocks: Vec<_> = owned.take_blocks().collect();
-    move_entry_into_cell(&mut blocks)?;
-    owned.set_blocks(blocks);
-    let document = DocumentRef::from(&owned);
+    let parsed = parse(
+        "= Doc
+
+== One
+
+[cols=1a]
+|===
+|Cell.
+
+:sectanchors:
+
+Cell text.
+|===
+
+== Two
+
+Text.
+",
+        &ParserOptions::default(),
+    )?;
+    let document = parsed.document();
     let two = assert_slice(document, Subtree::Section(section(document, "_two")?), &[])?;
     assert!(two.contains("<h2 id=\"_two\">Two</h2>"), "{two}");
     assert_top_level_blocks_partition(document)

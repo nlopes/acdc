@@ -1,8 +1,16 @@
 //! Parse results must release temporary buffers as well as the retained AST.
 //! Allocation regions measure requested bytes still live after each result drops.
 
-use acdc_parser::{Options, parse, parse_file};
-use std::{alloc::System, error::Error, path::Path};
+use acdc_parser::{
+    IncludeLoader, IncludeSource, IncludeSourceTarget, Options, SafeMode, ast::BlockKind, parse,
+    parse_file,
+};
+use std::{
+    alloc::System,
+    error::Error,
+    path::Path,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use stats_alloc::Region;
 
@@ -179,8 +187,56 @@ fn included_content_does_not_leak_across_iterations() -> TestResult {
     Ok(())
 }
 
+fn completed_include_sources_are_released_before_reading_siblings() -> TestResult {
+    const HIDDEN_BYTES: usize = 128 * 1024;
+    let part = format!(
+        "ifdef::hidden[]\n{}\nendif::[]\n\nKept.",
+        "x".repeat(HIDDEN_BYTES)
+    );
+    let chapter = "include::part.adoc[leveloffset=+1]\n\ninclude::part.adoc[]";
+    let book = "include::chapter.adoc[leveloffset=+1]\n\n".repeat(3);
+    let samples = Arc::new(Mutex::new(Vec::with_capacity(6)));
+    let at_open = Arc::clone(&samples);
+    let region = Region::new(ALLOCATOR);
+    let loader = IncludeLoader::custom(move |target: &IncludeSourceTarget| {
+        if matches!(target, IncludeSourceTarget::File(path) if path.ends_with("chapter.adoc")) {
+            return Ok(IncludeSource::from_string(chapter));
+        }
+        assert!(matches!(target, IncludeSourceTarget::File(path) if path.ends_with("part.adoc")));
+        at_open
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(net_bytes_delta(&region));
+        Ok(IncludeSource::from_string(part.clone()))
+    });
+    let directory = tempfile::tempdir()?;
+    let options = Options::builder()
+        .with_base_dir(directory.path())
+        .with_safe_mode(SafeMode::Safe)
+        .with_include_loader(loader)
+        .build()?;
+    let result = parse(&book, &options)?;
+    assert!(result.warnings().is_empty(), "{:?}", result.warnings());
+    let kept = result.document().blocks().filter(
+        |block| matches!(block.kind(), BlockKind::Paragraph(p) if p.source_text() == Some("Kept.")),
+    );
+    assert_eq!(kept.count(), 6);
+
+    let samples = samples.lock().unwrap_or_else(PoisonError::into_inner);
+    assert_eq!(samples.len(), 6);
+    let (first, siblings) = samples.split_first().ok_or("missing include opens")?;
+    // Each part adds a short paragraph and its source map. Retaining a single
+    // completed input would add its entire skipped conditional body.
+    let hidden_bytes = i64::try_from(HIDDEN_BYTES)?;
+    assert!(
+        siblings.iter().all(|sample| sample - first < hidden_bytes),
+        "live allocated bytes at successive sibling opens were {samples:?}"
+    );
+    Ok(())
+}
+
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     trials! {
-        tests: [parse_file_does_not_leak_across_iterations, parse_inline_does_not_leak_across_iterations, document_inline_temporaries_are_released, parse_file_returns_static_document, included_content_does_not_leak_across_iterations],
+        tests: [parse_file_does_not_leak_across_iterations, parse_inline_does_not_leak_across_iterations, document_inline_temporaries_are_released, parse_file_returns_static_document, included_content_does_not_leak_across_iterations, completed_include_sources_are_released_before_reading_siblings],
     }
 }

@@ -1,7 +1,7 @@
 use std::{fs, path::Path};
 
 use acdc_parser::{
-    CompatibilityMode, Options, SafeMode,
+    CompatibilityMode, FormatKind, Options, SafeMode,
     ast::{BlockKind, BlockRef, FootnoteDefinitionRef, InlineKind, InlineRef, StructuralRef},
     parse, parse_file,
 };
@@ -31,7 +31,7 @@ fn draft_block_alt_is_literal_and_does_not_register_macros(
     } else {
         assert!(matches!(
             alt.inlines().next().map(InlineRef::kind),
-            Some(InlineKind::Bold(_))
+            Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
         ));
         assert_eq!(parsed.document().footnotes().count(), 1);
     }
@@ -96,10 +96,12 @@ fn image_alt_snapshots_and_selected_macro_registration(
             matches!(&*alt.inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(text)] if text.text() == "*Early*")
         );
     } else {
-        let [InlineKind::Bold(bold)] = &*alt.inlines().map(InlineRef::kind).collect::<Vec<_>>()
+        let [InlineKind::Formatted(bold)] =
+            &*alt.inlines().map(InlineRef::kind).collect::<Vec<_>>()
         else {
             return Err("expected early bold alt".into());
         };
+        assert_eq!(bold.kind(), FormatKind::Bold);
         assert!(
             matches!(&*bold.content().inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Plain(text)] if text.text() == "Early")
         );

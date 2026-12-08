@@ -12,18 +12,18 @@ use std::{
 use acdc_converters_core::{
     InlineTextTransform, TraversalContext,
     link::{autolink_fallback, link_fallback, mailto_fallback, mailto_target},
+    role::role_text,
     substitutions::{Replacements, TextBoundaries, apply_passthrough_replacements_iter},
-    xref::{InterdocumentLinks, XrefDisplay, resolve_reference, with_caption_prefix},
+    xref::{CaptionPrefix, CaptionTail, InterdocumentLinks, XrefDisplay, resolve_reference},
 };
 use acdc_parser::{
-    StemNotation, Substitution,
+    FormatKind, StemNotation, Substitution,
     ast::{
-        AnchorRef, AttributeValueRef, AttributesRef, AutolinkRef, BoldRef, ButtonRef,
-        CalloutMarkerRef, ContentRef, CrossReferenceRef, DoubleQuotedSpanRef, ElementIdRef,
-        FootnoteRef, HighlightRef, IconRef, IndexTermRef, IndexTermRelationshipRef, InlineImageRef,
-        InlineKind, InlinePassthroughRef, InlineRef, ItalicRef, KeyboardShortcutRef, LinkRef,
-        MailtoRef, MenuPathRef, MonospaceRef, PlainRef, RawRef, SingleQuotedSpanRef, StemRef,
-        SubscriptRef, SuperscriptRef, TextPartRef, TokensRef, UrlMacroRef, VerbatimRef,
+        AnchorRef, AttributeValueRef, AttributesRef, AutolinkRef, ButtonRef, CalloutMarkerRef,
+        ContentRef, CrossReferenceRef, ElementIdRef, FootnoteRef, FormattedRef, IconRef,
+        IndexTermRef, IndexTermRelationshipRef, InlineImageRef, InlineKind, InlinePassthroughRef,
+        InlineRef, KeyboardShortcutRef, LinkRef, MailtoRef, MenuPathRef, RawRef, StemRef,
+        TokensRef, UrlMacroRef,
     },
 };
 
@@ -32,6 +32,7 @@ use crate::{
     constants::{encode_html_entities, escape_ampersands},
     image::image_link_control_attributes,
     image_helpers::attribute_scalar,
+    source::{SourceInline, SourceInlines, SourceText, TextKind},
 };
 
 #[cfg(test)]
@@ -55,8 +56,13 @@ fn replacements() -> Replacements<'static> {
     replacements
 }
 
-fn passthrough_substitution_text(raw: TextPartRef<'_>, text_boundaries: TextBoundaries) -> String {
-    let mut text = raw.text().to_owned();
+/// Apply a raw node's remaining substitutions to `text`, its current text.
+fn passthrough_substitution_text(
+    raw: RawRef<'_>,
+    text: &str,
+    text_boundaries: TextBoundaries,
+) -> String {
+    let mut text = text.to_owned();
     let mut applied_special_chars = false;
 
     for substitution in raw.substitutions() {
@@ -277,14 +283,7 @@ fn link_label_needs_split(node: InlineRef<'_>, in_reference: bool, index: bool) 
         InlineKind::CrossReference(n) if !n.text().is_empty() || !in_reference => return true,
         InlineKind::Image(n) => return n.attributes().contains("link"),
         InlineKind::CrossReference(n) => n.text(),
-        InlineKind::Bold(n) => n.content(),
-        InlineKind::Italic(n) => n.content(),
-        InlineKind::Monospace(n) => n.content(),
-        InlineKind::Highlight(n) => n.content(),
-        InlineKind::Subscript(n) => n.content(),
-        InlineKind::Superscript(n) => n.content(),
-        InlineKind::DoubleQuotedSpan(n) => n.content(),
-        InlineKind::SingleQuotedSpan(n) => n.content(),
+        InlineKind::Formatted(n) => n.content(),
         InlineKind::IndexTerm(_) if index && !in_reference => return true,
         InlineKind::IndexTerm(n) if n.is_visible() => n.term(),
         InlineKind::Plain(_)
@@ -363,6 +362,35 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         result
     }
 
+    /// Visit source-block pieces, reading typography context from their current text.
+    pub(crate) fn visit_source_inlines(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        inlines: SourceInlines<'_>,
+    ) -> Result<(), Error> {
+        if let SourceInlines::Parsed(content) = inlines {
+            return self.visit_content(traversal, content);
+        }
+        let previous_boundaries = self.text_boundaries;
+        let result = (|| {
+            for (index, inline) in inlines.iter().enumerate() {
+                let boundaries = if self.render_options.in_inline_span {
+                    TextBoundaries::NONE
+                } else {
+                    previous_boundaries
+                };
+                self.text_boundaries = inlines.boundaries(boundaries, index);
+                match inline {
+                    SourceInline::Parsed(node) => self.visit_inline_ref(traversal, node)?,
+                    SourceInline::Text(text) => self.render_source_text(text)?,
+                }
+            }
+            self.close_inline_link()
+        })();
+        self.text_boundaries = previous_boundaries;
+        result
+    }
+
     /// Render inline content without nesting generated anchors inside label links.
     fn render_inline_node(
         &mut self,
@@ -427,7 +455,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         subs: &[Substitution],
     ) -> Result<(), Error> {
         match node.kind() {
-            InlineKind::Plain(p) => self.render_plain(p, options, subs),
+            InlineKind::Plain(p) => self.render_plain(p.text(), options, subs),
             InlineKind::CharacterReference(reference) => {
                 write!(self.writer_mut(), "{}", reference.kind())?;
                 Ok(())
@@ -440,18 +468,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                 )?;
                 Ok(())
             }
-            InlineKind::Raw(r) => self.render_raw(r),
-            InlineKind::Verbatim(v) => self.render_verbatim(v, subs),
+            InlineKind::Raw(r) => self.render_raw(r, r.text()),
+            InlineKind::Verbatim(v) => self.render_verbatim(v.text(), subs),
             InlineKind::Callout(c) => self.render_callout_ref(traversal, c),
-            InlineKind::Bold(b) => self.render_bold(traversal, b, options),
-            InlineKind::Italic(i) => self.render_italic(traversal, i, options),
-            InlineKind::Highlight(h) => self.render_highlight(traversal, h, options),
-            InlineKind::Monospace(m) => self.render_monospace(traversal, m, options),
-            InlineKind::DoubleQuotedSpan(c) => self.render_curved_quotation(traversal, c),
-            InlineKind::SingleQuotedSpan(c) => self.render_curved_apostrophe(traversal, c),
+            InlineKind::Formatted(span) => self.render_formatted(traversal, span, options),
             InlineKind::StandaloneCurvedApostrophe(_) => self.render_standalone_apostrophe(),
-            InlineKind::Superscript(s) => self.render_superscript(traversal, s),
-            InlineKind::Subscript(s) => self.render_subscript(traversal, s),
             InlineKind::LineBreak(_) => {
                 writeln!(self.writer_mut(), "<br>")?;
                 Ok(())
@@ -584,14 +605,14 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
 
     fn render_plain(
         &mut self,
-        p: PlainRef<'_>,
+        text: &str,
         options: &RenderOptions,
         subs: &[Substitution],
     ) -> Result<(), Error> {
-        if p.text().is_empty() {
+        if text.is_empty() {
             return Ok(());
         }
-        let text = escape_inline_text(p.text(), subs);
+        let text = escape_inline_text(text, subs);
         let w = self.writer_mut();
         if options.hardbreaks {
             write!(w, "{}", text.replace('\n', "<br>"))?;
@@ -601,8 +622,9 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         Ok(())
     }
 
-    fn render_raw(&mut self, r: RawRef<'_>) -> Result<(), Error> {
-        let mut text = passthrough_substitution_text(r.text_part(), self.text_boundaries());
+    /// Render a raw node with `text`, its current text.
+    fn render_raw(&mut self, r: RawRef<'_>, text: &str) -> Result<(), Error> {
+        let mut text = passthrough_substitution_text(r, text, self.text_boundaries());
         let id = r.id().filter(|_| !self.converter.xref_guard.is_resolving());
         if id.is_some() || !r.roles().is_empty() {
             text = format!(
@@ -621,9 +643,31 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         Ok(())
     }
 
-    fn render_verbatim(&mut self, v: VerbatimRef<'_>, subs: &[Substitution]) -> Result<(), Error> {
-        write!(self.writer_mut(), "{}", escape_inline_text(v.text(), subs))?;
+    fn render_verbatim(&mut self, text: &str, subs: &[Substitution]) -> Result<(), Error> {
+        write!(self.writer_mut(), "{}", escape_inline_text(text, subs))?;
         Ok(())
+    }
+
+    /// Render source text like the parsed inline it replaces, inside any
+    /// open link label.
+    fn render_source_text(&mut self, text: SourceText<'_>) -> Result<(), Error> {
+        if let Some(mut link) = self.inline_link.take() {
+            link.open(self.writer_mut())?;
+            let result = self.render_source_text_content(text);
+            self.inline_link = Some(link);
+            return result;
+        }
+        self.render_source_text_content(text)
+    }
+
+    fn render_source_text_content(&mut self, text: SourceText<'_>) -> Result<(), Error> {
+        let options = self.render_options.clone();
+        let subs = self.current_subs.clone();
+        match text.kind {
+            TextKind::Plain => self.render_plain(text.text, &options, &subs),
+            TextKind::Verbatim => self.render_verbatim(text.text, &subs),
+            TextKind::Raw(raw) => self.render_raw(raw, text.text),
+        }
     }
 
     fn render_callout_ref(
@@ -640,58 +684,48 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         Ok(())
     }
 
-    fn render_bold(
+    fn render_formatted(
         &mut self,
         traversal: &mut TraversalContext<'a>,
-        span: BoldRef<'_>,
+        span: FormattedRef<'_>,
         options: &RenderOptions,
     ) -> Result<(), Error> {
-        self.render_simple_quote(
-            traversal,
-            "strong",
-            span.id().map(ElementIdRef::as_str),
-            span.role(),
-            span.content(),
-            options.inlines_basic,
-        )
-    }
-
-    fn render_italic(
-        &mut self,
-        traversal: &mut TraversalContext<'a>,
-        span: ItalicRef<'_>,
-        options: &RenderOptions,
-    ) -> Result<(), Error> {
-        self.render_simple_quote(
-            traversal,
-            "em",
-            span.id().map(ElementIdRef::as_str),
-            span.role(),
-            span.content(),
-            options.inlines_basic,
-        )
-    }
-
-    fn render_monospace(
-        &mut self,
-        traversal: &mut TraversalContext<'a>,
-        span: MonospaceRef<'_>,
-        options: &RenderOptions,
-    ) -> Result<(), Error> {
-        self.render_simple_quote(
-            traversal,
-            "code",
-            span.id().map(ElementIdRef::as_str),
-            span.role(),
-            span.content(),
-            options.inlines_basic,
-        )
+        let id = span.id().map(ElementIdRef::as_str);
+        let role = role_text(span.roles());
+        let role = role.as_deref();
+        let basic = options.inlines_basic;
+        match span.kind() {
+            FormatKind::Bold => {
+                self.render_simple_quote(traversal, "strong", id, role, span.content(), basic)
+            }
+            FormatKind::Italic => {
+                self.render_simple_quote(traversal, "em", id, role, span.content(), basic)
+            }
+            FormatKind::Monospace => {
+                self.render_simple_quote(traversal, "code", id, role, span.content(), basic)
+            }
+            FormatKind::Highlight => self.render_highlight(traversal, span, role, options),
+            FormatKind::DoubleQuoted => {
+                self.render_curved(traversal, ("&ldquo;", "&rdquo;"), id, role, span.content())
+            }
+            FormatKind::SingleQuoted => {
+                self.render_curved(traversal, ("&lsquo;", "&rsquo;"), id, role, span.content())
+            }
+            // Superscript and subscript ignore `inlines_basic`.
+            FormatKind::Superscript => {
+                self.render_simple_quote(traversal, "sup", id, role, span.content(), false)
+            }
+            FormatKind::Subscript | _ => {
+                self.render_simple_quote(traversal, "sub", id, role, span.content(), false)
+            }
+        }
     }
 
     fn render_highlight(
         &mut self,
         traversal: &mut TraversalContext<'a>,
-        span: HighlightRef<'_>,
+        span: FormattedRef<'_>,
+        role: Option<&str>,
         options: &RenderOptions,
     ) -> Result<(), Error> {
         // Warn about deprecated built-in roles.
@@ -707,17 +741,17 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         }
 
         let is_semantic = self.converter.variant() == HtmlVariant::Semantic;
-        let use_s_tag = is_semantic && span.role() == Some("line-through");
+        let use_s_tag = is_semantic && span.roles().iter().eq(["line-through"]);
         // Asciidoctor treats an ID or role as an attributed span rather than a mark.
         let tag = if use_s_tag {
             "s"
-        } else if span.id().is_some() || span.role().is_some() {
+        } else if span.id().is_some() || role.is_some() {
             "span"
         } else {
             "mark"
         };
         // The semantic <s> tag replaces the line-through role.
-        let tag_role = if use_s_tag { None } else { span.role() };
+        let tag_role = if use_s_tag { None } else { role };
 
         if !options.inlines_basic {
             let id = span
@@ -737,69 +771,9 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         Ok(())
     }
 
-    fn render_curved_quotation(
-        &mut self,
-        traversal: &mut TraversalContext<'a>,
-        span: DoubleQuotedSpanRef<'_>,
-    ) -> Result<(), Error> {
-        self.render_curved(
-            traversal,
-            ("&ldquo;", "&rdquo;"),
-            span.id().map(ElementIdRef::as_str),
-            span.role(),
-            span.content(),
-        )
-    }
-
-    fn render_curved_apostrophe(
-        &mut self,
-        traversal: &mut TraversalContext<'a>,
-        span: SingleQuotedSpanRef<'_>,
-    ) -> Result<(), Error> {
-        self.render_curved(
-            traversal,
-            ("&lsquo;", "&rsquo;"),
-            span.id().map(ElementIdRef::as_str),
-            span.role(),
-            span.content(),
-        )
-    }
-
     fn render_standalone_apostrophe(&mut self) -> Result<(), Error> {
         write!(self.writer_mut(), "&rsquo;")?;
         Ok(())
-    }
-
-    fn render_superscript(
-        &mut self,
-        traversal: &mut TraversalContext<'a>,
-        span: SuperscriptRef<'_>,
-    ) -> Result<(), Error> {
-        // Note: superscript doesn't check inlines_basic (pass false to preserve behavior).
-        self.render_simple_quote(
-            traversal,
-            "sup",
-            span.id().map(ElementIdRef::as_str),
-            span.role(),
-            span.content(),
-            false,
-        )
-    }
-
-    fn render_subscript(
-        &mut self,
-        traversal: &mut TraversalContext<'a>,
-        span: SubscriptRef<'_>,
-    ) -> Result<(), Error> {
-        // Note: subscript doesn't check inlines_basic (pass false to preserve behavior).
-        self.render_simple_quote(
-            traversal,
-            "sub",
-            span.id().map(ElementIdRef::as_str),
-            span.role(),
-            span.content(),
-            false,
-        )
     }
 
     /// Render an inline macro by dispatching to the per-variant renderer.
@@ -839,14 +813,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             InlineKind::Plain(_)
             | InlineKind::Raw(_)
             | InlineKind::Verbatim(_)
-            | InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
+            | InlineKind::Formatted(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::CharacterReference(_)
             | InlineKind::Symbol(_)
@@ -1228,8 +1195,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             let display = resolve_reference(
                 converter
                     .references
-                    .get(target)
-                    .map(acdc_parser::ast::ReferenceTargetRef::from),
+                    .and_then(|references| references.get(target)),
                 xref,
                 &converter.xref_guard,
             );
@@ -1386,15 +1352,22 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         options: &RenderOptions,
         subs: &[Substitution],
     ) -> Result<(), Error> {
-        with_caption_prefix(prefix, |prefix| {
-            if prefix.is_empty() {
-                return self.open_inline_link();
-            }
-            for inline in prefix.inlines() {
-                self.render_inline_node(traversal, inline, options, subs)?;
-            }
-            Ok(())
-        })
+        let prefix = CaptionPrefix::new(prefix);
+        if prefix.is_empty() {
+            return self.open_inline_link();
+        }
+        for inline in prefix.leading() {
+            self.render_inline_node(traversal, inline, options, subs)?;
+        }
+        let Some(tail) = prefix.tail() else {
+            return Ok(());
+        };
+        // Text never splits a link label; it renders inside the open one.
+        self.open_inline_link()?;
+        match tail {
+            CaptionTail::Plain { text, .. } => self.render_plain(text, options, subs),
+            CaptionTail::Raw { node, text } => self.render_raw(node, text.text()),
+        }
     }
 
     fn render_stem(

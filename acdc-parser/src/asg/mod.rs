@@ -47,6 +47,17 @@ pub enum Profile {
     Upstream,
     /// The closed acdc extension schema identified by [`ACDC_SCHEMA_ID`].
     Acdc,
+    /// The upstream subset compared by the `AsciiDoc` TCK. Like [`Self::Upstream`],
+    /// except that a caption the parser generated is omitted instead of rejected.
+    /// An authored caption prefix is still rejected.
+    Tck,
+}
+
+impl Profile {
+    /// Whether output follows the upstream schema.
+    fn is_upstream(self) -> bool {
+        matches!(self, Self::Upstream | Self::Tck)
+    }
 }
 
 static ACDC_VALIDATOR: OnceLock<Result<jsonschema::Validator, String>> = OnceLock::new();
@@ -209,7 +220,7 @@ fn target(source: &Source<'_>, path: &str) -> Result<String, Error> {
             )
         }),
         Source::Url(value) => Ok(value.to_string()),
-        Source::Name(value) => Ok((*value).into()),
+        Source::Name(value) => Ok(value.to_string()),
     }
 }
 
@@ -219,7 +230,9 @@ fn pointer(path: &str, key: &str) -> String {
 
 fn validate(value: &Value, prefix: &str, profile: Profile) -> Result<(), Error> {
     let (cache, bytes): (_, &[u8]) = match profile {
-        Profile::Upstream => (&VALIDATOR, include_bytes!("../../schemas/asg/schema.json")),
+        Profile::Upstream | Profile::Tck => {
+            (&VALIDATOR, include_bytes!("../../schemas/asg/schema.json"))
+        }
         Profile::Acdc => (
             &ACDC_VALIDATOR,
             include_bytes!("../../schemas/asg/acdc-v1.json"),
@@ -242,16 +255,4 @@ fn validate(value: &Value, prefix: &str, profile: Profile) -> Result<(), Error> 
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Error, Profile, validate};
-
-    #[test]
-    fn invalid_projection_is_not_reported_as_unsupported_source() {
-        let value = serde_json::json!({"name":"document", "type":"block", "blocks":[{
-            "name":"paragraph", "type":"block", "inlines":"wrong shape"
-        }]});
-        assert!(
-            matches!(validate(&value, "", Profile::Upstream), Err(Error::Projection { path, .. }) if path == "/blocks/0")
-        );
-    }
-}
+mod tests;

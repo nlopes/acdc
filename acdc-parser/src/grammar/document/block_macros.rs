@@ -1,7 +1,7 @@
 //! Opt-in warnings for paragraphs shaped like unknown block macros.
 
 use crate::{
-    Block, ColumnStyle, DelimitedBlockType, Location, Paragraph, Warning, WarningKind,
+    Block, ColumnStyle, Location, Paragraph, Warning, WarningKind,
     document_attribute::is_name_word_char, grammar::ParserState,
 };
 
@@ -52,45 +52,44 @@ fn visit_block(state: &ParserState<'_>, block: &Block<'_>) {
                 warn_unknown_block_macros(state, &definition.blocks);
             }
         }
-        Block::DelimitedBlock(delimited) => match &delimited.inner {
-            DelimitedBlockType::DelimitedExample(blocks)
-            | DelimitedBlockType::DelimitedOpen(blocks)
-            | DelimitedBlockType::DelimitedSidebar(blocks) => {
-                warn_unknown_block_macros(state, blocks);
+        Block::DelimitedExample(crate::Example(block))
+        | Block::DelimitedOpen(crate::Open(block))
+        | Block::DelimitedSidebar(crate::Sidebar(block)) => {
+            warn_unknown_block_macros(state, &block.body);
+        }
+        // A quoted paragraph's text is a single paragraph in Asciidoctor.
+        Block::DelimitedQuote(crate::Quote(block)) => {
+            if block.delimiter != "\"" {
+                warn_unknown_block_macros(state, &block.body);
             }
-            // A quoted paragraph's text is a single paragraph in Asciidoctor.
-            DelimitedBlockType::DelimitedQuote(blocks) => {
-                if delimited.delimiter != "\"" {
-                    warn_unknown_block_macros(state, blocks);
+        }
+        Block::DelimitedTable(crate::Table(block)) => {
+            let table = &block.body;
+            let cells = table
+                .header
+                .iter()
+                .chain(&table.rows)
+                .chain(&table.footer)
+                .flat_map(|row| &row.columns)
+                .filter(|cell| cell.style == Some(ColumnStyle::AsciiDoc));
+            for cell in cells {
+                // The nested document starts with the cell text, on the
+                // line of the cell separator.
+                if let [Block::Paragraph(first), rest @ ..] = cell.content.as_slice() {
+                    check_paragraph(state, first, true);
+                    warn_unknown_block_macros(state, rest);
+                } else {
+                    warn_unknown_block_macros(state, &cell.content);
                 }
             }
-            DelimitedBlockType::DelimitedTable(table) => {
-                let cells = table
-                    .header
-                    .iter()
-                    .chain(&table.rows)
-                    .chain(&table.footer)
-                    .flat_map(|row| &row.columns)
-                    .filter(|cell| cell.style == Some(ColumnStyle::AsciiDoc));
-                for cell in cells {
-                    // The nested document starts with the cell text, on the
-                    // line of the cell separator.
-                    if let [Block::Paragraph(first), rest @ ..] = cell.content.as_slice() {
-                        check_paragraph(state, first, true);
-                        warn_unknown_block_macros(state, rest);
-                    } else {
-                        warn_unknown_block_macros(state, &cell.content);
-                    }
-                }
-            }
-            DelimitedBlockType::DelimitedListing(_)
-            | DelimitedBlockType::DelimitedLiteral(_)
-            | DelimitedBlockType::DelimitedPass(_)
-            | DelimitedBlockType::DelimitedVerse(_)
-            | DelimitedBlockType::DelimitedComment(_)
-            | DelimitedBlockType::DelimitedStem(_) => {}
-        },
-        Block::DiscreteHeading(_)
+        }
+        Block::DelimitedListing(_)
+        | Block::DelimitedLiteral(_)
+        | Block::DelimitedPassthrough(_)
+        | Block::DelimitedVerse(_)
+        | Block::DelimitedComment(_)
+        | Block::DelimitedStem(_)
+        | Block::DiscreteHeading(_)
         | Block::ThematicBreak(_)
         | Block::PageBreak(_)
         | Block::Image(_)
@@ -109,7 +108,7 @@ fn check_paragraph(state: &ParserState<'_>, paragraph: &Paragraph<'_>, starts_ce
     };
     // Asciidoctor reads verbatim paragraphs before block macros.
     if matches!(
-        paragraph.metadata.style,
+        paragraph.metadata.style.as_deref(),
         Some("source" | "listing" | "literal" | "verse")
     ) {
         return;

@@ -1,7 +1,6 @@
 use std::{
     borrow::Cow,
     cell::{Cell, RefCell},
-    collections::HashMap,
     io::Write,
     path::{Path, PathBuf},
     rc::Rc,
@@ -13,22 +12,24 @@ use acdc_converters_core::{
     xref::XrefGuard,
 };
 #[cfg(feature = "highlighting")]
-use acdc_converters_core::{code::highlighting, substitutions::TextBoundaries};
+use acdc_converters_core::{
+    code::highlighting,
+    substitutions::{Replacements, TextBoundaries, apply_passthrough_replacements_iter},
+};
 
 use acdc_parser::{
-    AttributeValue, CaptionKind, DocumentAttributes, Options as ParserOptions, ReferenceTarget,
-    Substitution, TocEntry,
+    AttributeValue, CaptionKind, DocumentAttributes, Options as ParserOptions, Substitution,
     ast::{
         AttributeValueRef, AttributesRef, ContentRef, DocumentAttributesRef, DocumentRef,
-        ElementIdRef,
+        ElementIdRef, ReferencesRef, TocEntryRef,
     },
 };
 
 #[cfg(feature = "highlighting")]
-use acdc_parser::{
-    InlineNode,
-    ast::{InlineKind, InlineRef},
-};
+use acdc_parser::ast::{InlineKind, InlineRef, RawRef};
+
+#[cfg(feature = "highlighting")]
+use crate::source::{SourceInline, SourceInlines};
 
 mod admonition;
 mod audio;
@@ -56,6 +57,8 @@ mod syntax;
 mod table;
 #[cfg(feature = "terminal")]
 mod terminal;
+#[cfg(test)]
+mod test_support;
 mod toc;
 mod video;
 
@@ -161,11 +164,11 @@ enum IndexCatalogRelationship {
 pub struct Converter<'a> {
     options: Options,
     parser_options: ParserOptions<'a>,
-    toc_entries: Vec<TocEntry<'a>>,
-    /// Cross-reference targets keyed by id (sections + titled blocks), cloned
-    /// from `Document::references`, for O(1) `<<id>>` resolution. `toc_entries`
-    /// is kept separately for rendering the (ordered) table of contents.
-    references: HashMap<&'a str, ReferenceTarget<'a>>,
+    toc_entries: Vec<TocEntryRef<'a>>,
+    /// The document's cross-reference targets keyed by ID (sections and titled
+    /// blocks), for `<<id>>` resolution. `None` until a document is bound.
+    /// `toc_entries` keeps the table of contents in document order.
+    references: Option<ReferencesRef<'a>>,
     /// Keeps a cross-reference inside a resolved target's text from recursing.
     xref_guard: XrefGuard,
     /// Fallback counter for example captions the parser did not number.
@@ -292,8 +295,8 @@ impl<'a> Converter<'a> {
     /// table of contents, reference targets and caption counters.
     fn for_document<'doc>(&self, document: DocumentRef<'doc>) -> Converter<'doc> {
         Converter {
-            toc_entries: document.toc_entries().map(TocEntry::from).collect(),
-            references: document.references().into(),
+            toc_entries: document.toc_entries().collect(),
+            references: Some(document.references()),
             xref_guard: XrefGuard::default(),
             parser_options: ParserOptions::default()
                 .with_document_attributes(document.attributes().into()),
@@ -312,8 +315,8 @@ impl<'a> Converter<'a> {
             listing_counter: Rc::new(Cell::new(
                 document.highest_caption_number(CaptionKind::Listing),
             )),
-            index_term_counter: self.index_term_counter.clone(),
-            index_catalog_counter: self.index_catalog_counter.clone(),
+            index_term_counter: Rc::new(Cell::new(0)),
+            index_catalog_counter: Rc::new(Cell::new(0)),
             index_entries: Rc::new(RefCell::new(Vec::new())),
             variant: self.variant,
             #[cfg(feature = "highlighting")]
@@ -746,7 +749,7 @@ impl<'a> Converter<'a> {
             options,
             parser_options,
             toc_entries: vec![],
-            references: HashMap::new(),
+            references: None,
             xref_guard: XrefGuard::default(),
             example_counter: Rc::new(Cell::new(0)),
             table_counter: Rc::new(Cell::new(0)),
@@ -988,37 +991,73 @@ fn build_class(base: &str, roles: impl IntoIterator<Item = impl AsRef<str>>) -> 
 fn is_formatted_code_inline(node: InlineRef<'_>) -> bool {
     matches!(
         node.kind(),
-        InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
+        InlineKind::Formatted(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::CharacterReference(_)
             | InlineKind::Symbol(_)
     )
 }
 
+/// Whether raw text renders its typography or markup before highlighting
+/// discards its profile. A lone bracket still uses escaping to avoid broken tags.
+#[cfg(feature = "highlighting")]
+fn renders_raw_label(raw: RawRef<'_>, text: &str) -> bool {
+    raw.substitutions()
+        .any(|sub| sub == Substitution::Replacements)
+        || (raw.substitutions().next().is_none()
+            && text.contains(['<', '>', '&'])
+            && !matches!(text, "<" | ">"))
+}
+
+/// The resolved text of a piece rendered outside the highlighter, or `None`
+/// when the highlighter handles it.
+#[cfg(feature = "highlighting")]
+fn code_label(
+    inline: SourceInline<'_>,
+    boundaries: TextBoundaries,
+    references: ReferencesRef<'_>,
+    links: acdc_converters_core::xref::InterdocumentLinks<'_>,
+) -> Option<String> {
+    let raw = inline
+        .raw()
+        .is_some_and(|(raw, text)| renders_raw_label(raw, text));
+    let Some(node) = inline.parsed() else {
+        // Replacement text has no links to resolve.
+        let (raw_node, text) = inline.raw().filter(|_| raw)?;
+        return Some(
+            apply_passthrough_replacements_iter(
+                text,
+                raw_node.substitutions(),
+                &Replacements::unicode(),
+                boundaries,
+            )
+            .into_owned(),
+        );
+    };
+    let (mut text, linked) =
+        acdc_converters_core::code::code_inline_text(std::iter::once(node), references, links);
+    let formatted = is_formatted_code_inline(node);
+    if raw {
+        text.clear();
+        let _ = acdc_converters_core::InlineTextTransform::default()
+            .line_break("\n")
+            .rendered()
+            .text_boundaries(boundaries)
+            .write_inlines(&mut text, std::iter::once(node));
+    }
+    (linked || formatted || raw).then_some(text)
+}
+
 /// Preserve parsed formatting and macros while the surrounding code is highlighted.
 #[cfg(feature = "highlighting")]
 fn capture_code_inlines<'a, W: std::io::Write>(
     traversal: &mut TraversalContext<'a>,
-    highlight_inlines: &[InlineRef<'_>],
-    text_context: &[InlineRef<'_>],
+    inlines: SourceInlines<'_>,
     visitor: &mut HtmlVisitor<'a, '_, W>,
     subs: &[Substitution],
-) -> Result<(Vec<Option<String>>, Vec<syntax::HighlightedLink>), Error> {
+    references: ReferencesRef<'_>,
+) -> Result<syntax::CapturedInlines, Error> {
     let text_boundaries = TextBoundaries::BOTH.with_ordinary_replacements(false);
-    let boundaries = |index| {
-        text_boundaries.for_inline_refs(
-            text_context.get(index).copied(),
-            text_context.iter().copied().take(index).rev(),
-            text_context.iter().copied().skip(index + 1),
-        )
-    };
     // The highlighter only tokenizes these labels. Each linked label is then
     // replaced by its captured link, which applies the file attributes, so the
     // labels keep the plain output suffix and the existing token boundaries.
@@ -1027,67 +1066,37 @@ fn capture_code_inlines<'a, W: std::io::Write>(
         .variant()
         .backend_profile()
         .outfilesuffix();
-    let links = acdc_converters_core::xref::InterdocumentLinks::new(suffix);
-    let labels = highlight_inlines
-        .iter()
-        .copied()
-        .enumerate()
-        .map(|(index, node)| {
-            let (mut text, linked) = acdc_converters_core::code::code_inline_text(
-                std::iter::once(node),
-                (&visitor.converter.references).into(),
-                links,
-            );
-            let formatted = is_formatted_code_inline(node);
-            // Render a raw fragment's typography before highlighting discards its
-            // profile. A lone bracket still uses escaping to avoid broken tags.
-            let raw = matches!(node.kind(), InlineKind::Raw(raw)
-                if raw.substitutions().any(|sub| sub == Substitution::Replacements)
-                    || (raw.substitutions().next().is_none() && raw.text().contains(['<', '>', '&'])
-                        && !matches!(raw.text(), "<" | ">")));
-            if raw {
-                text.clear();
-                let _ = acdc_converters_core::InlineTextTransform::default()
-                    .line_break("\n")
-                    .rendered()
-                    .text_boundaries(boundaries(index))
-                    .write_inlines(&mut text, std::iter::once(node));
-            }
-            (linked || formatted || raw).then_some(text)
-        })
-        .collect::<Vec<_>>();
-    let mut links = Vec::new();
+    let interdocument_links = acdc_converters_core::xref::InterdocumentLinks::new(suffix);
+    let mut captured = syntax::CapturedInlines::default();
     let mut offset = 0;
-    for (index, (node, label)) in highlight_inlines.iter().copied().zip(&labels).enumerate() {
-        if let Some(label) = label {
+    for (index, piece) in inlines.iter().enumerate() {
+        let single = SourceInlines::pieces(std::slice::from_ref(&piece));
+        let boundaries = inlines.boundaries(text_boundaries, index);
+        if let Some(label) = code_label(piece, boundaries, references, interdocument_links) {
             let mut options = visitor.render_options.clone();
             options.embedded = true;
             options.inlines_verbatim = true;
             let html = visitor.capture_with(options, subs, |capture| {
-                capture.text_boundaries = boundaries(index);
-                capture.visit_inline_refs(traversal, std::iter::once(node))
+                capture.text_boundaries = boundaries;
+                capture.visit_source_inlines(traversal, single)
             })?;
-            links.push(syntax::HighlightedLink {
+            captured.links.push(syntax::HighlightedLink {
                 range: offset..offset + label.len(),
                 html,
-                outside_spans: matches!(node.kind(), InlineKind::Raw(raw) if raw.substitutions().next().is_none()),
+                outside_spans: piece
+                    .raw()
+                    .is_some_and(|(raw, _)| raw.substitutions().next().is_none()),
             });
             offset += label.len();
+            captured.labels.push((index, label));
         } else {
-            let inline = node;
-            let text = syntax::extract_text_and_callouts(
-                std::iter::once(inline),
-                boundaries(index),
-                &std::iter::once(inline),
-                None,
-            )
-            .0;
+            let text = syntax::extract_text_and_callouts(single.iter(), boundaries, single, None).0;
             // Captured labels register their own terms during rendering. Register
             // ordinary terms in the same pass, at their displayed byte offsets;
             // inserting anchors after line decoration can target the line gutter
             // or split a multiline link.
             acdc_converters_core::index::visit_index_inlines(
-                std::iter::once(node),
+                piece.parsed().into_iter(),
                 &mut |term, term_offset| {
                     if let Some(id) = visitor.register_indexterm(
                         traversal,
@@ -1096,7 +1105,7 @@ fn capture_code_inlines<'a, W: std::io::Write>(
                         subs,
                     )? {
                         let start = offset + term_offset;
-                        links.push(syntax::HighlightedLink {
+                        captured.links.push(syntax::HighlightedLink {
                             range: start..start,
                             html: format!("<a id=\"{}\"></a>", inlines::escape_attribute(&id)),
                             outside_spans: false,
@@ -1108,54 +1117,28 @@ fn capture_code_inlines<'a, W: std::io::Write>(
             offset += text.len();
         }
     }
-    Ok((labels, links))
-}
-
-#[cfg(feature = "highlighting")]
-fn code_nodes_with_text<'inline>(
-    inlines: &[InlineRef<'inline>],
-    text: &'inline [Option<String>],
-) -> Vec<Option<InlineNode<'inline>>> {
-    inlines
-        .iter()
-        .zip(text)
-        .map(|(node, text)| {
-            text.as_ref().map(|text| {
-                InlineNode::VerbatimText(acdc_parser::Verbatim::new(
-                    text,
-                    acdc_parser::Location::from(node.location()),
-                ))
-            })
-        })
-        .collect()
+    Ok(captured)
 }
 
 #[cfg(feature = "highlighting")]
 fn render_highlighted_code<'a, W: std::io::Write>(
     traversal: &mut TraversalContext<'a>,
-    highlight_inlines: &[InlineRef<'_>],
+    inlines: SourceInlines<'_>,
     attributes: Option<AttributesRef<'_>>,
     visitor: &mut HtmlVisitor<'a, '_, W>,
     subs: &[Substitution],
+    references: ReferencesRef<'_>,
     options: syntax::HighlightOptions<'_>,
 ) -> Result<(), Error> {
-    let text_context = highlight_inlines;
-    let (labels, links) =
-        capture_code_inlines(traversal, highlight_inlines, text_context, visitor, subs)?;
-    let resolved = code_nodes_with_text(highlight_inlines, &labels);
-    let projected = source::replaced_inlines(highlight_inlines, &resolved).collect::<Vec<_>>();
-    let highlight_inlines = &projected;
+    let captured = capture_code_inlines(traversal, inlines, visitor, subs, references)?;
     // Split-borrow writer and diagnostics so highlight_code can have both
     // without overlapping &mut self calls on the visitor.
     syntax::highlight_code(
         &mut visitor.writer,
-        highlight_inlines,
+        inlines,
         attributes,
-        syntax::HighlightOptions {
-            text_context: Some(text_context),
-            ..options
-        },
-        &links,
+        options,
+        &captured,
         Some(&mut visitor.diagnostics),
     )
 }
@@ -1179,17 +1162,20 @@ fn render_pre_code<'a, W: std::io::Write>(
         callouts::font_icons(traversal),
         source_indent,
         |inlines| {
+            // Code links resolve against the bound document's references.
             #[cfg(feature = "highlighting")]
-            let highlighting_enabled = visitor
-                .converter
-                .document_attributes()
-                .get("source-highlighter")
-                .is_some();
+            let highlight_references = visitor.converter.references.filter(|_| {
+                visitor
+                    .converter
+                    .document_attributes()
+                    .get("source-highlighter")
+                    .is_some()
+            });
             let nowrap = matches!(attributes.and_then(|attributes| attributes.get("options")), Some(AttributeValueRef::Tokens(tokens)) if tokens.contains("nowrap"));
             let nowrap_class = if nowrap { " nowrap" } else { "" };
 
             #[cfg(feature = "highlighting")]
-            if highlighting_enabled {
+            if let Some(references) = highlight_references {
                 let lang = language.unwrap_or("text");
                 let converter = visitor.converter.clone();
                 let &HighlightSettings {
@@ -1207,13 +1193,13 @@ fn render_pre_code<'a, W: std::io::Write>(
                 } else {
                     write!(visitor.writer, "<code>")?;
                 }
-                let highlight_inlines = inlines;
                 render_highlighted_code(
                     traversal,
-                    highlight_inlines,
+                    inlines,
                     attributes,
                     visitor,
                     subs,
+                    references,
                     syntax::HighlightOptions {
                         language: lang,
                         themes: highlighting::theme_refs(themes),
@@ -1221,7 +1207,6 @@ fn render_pre_code<'a, W: std::io::Write>(
                         mode,
                         contrast,
                         font_icons: callouts::font_icons(traversal),
-                        text_context: None,
                     },
                 )?;
                 writeln!(visitor.writer, "</code></pre>")?;
@@ -1230,7 +1215,7 @@ fn render_pre_code<'a, W: std::io::Write>(
                     visitor.writer,
                     "<pre class=\"highlight{nowrap_class}\"><code class=\"language-{lang}\" data-lang=\"{lang}\">"
                 )?;
-                visitor.visit_inline_refs(traversal, inlines.iter().copied())?;
+                visitor.visit_source_inlines(traversal, inlines)?;
                 writeln!(visitor.writer, "</code></pre>")?;
             } else {
                 if nowrap {
@@ -1238,7 +1223,7 @@ fn render_pre_code<'a, W: std::io::Write>(
                 } else {
                     write!(visitor.writer, "<pre>")?;
                 }
-                visitor.visit_inline_refs(traversal, inlines.iter().copied())?;
+                visitor.visit_source_inlines(traversal, inlines)?;
                 writeln!(visitor.writer, "</pre>")?;
             }
 
@@ -1250,7 +1235,7 @@ fn render_pre_code<'a, W: std::io::Write>(
                         visitor.writer,
                         "<pre class=\"highlight{nowrap_class}\"><code class=\"language-{lang}\" data-lang=\"{lang}\">"
                     )?;
-                    visitor.visit_inline_refs(traversal, inlines.iter().copied())?;
+                    visitor.visit_source_inlines(traversal, inlines)?;
                     writeln!(visitor.writer, "</code></pre>")?;
                 } else {
                     if nowrap {
@@ -1258,7 +1243,7 @@ fn render_pre_code<'a, W: std::io::Write>(
                     } else {
                         write!(visitor.writer, "<pre>")?;
                     }
-                    visitor.visit_inline_refs(traversal, inlines.iter().copied())?;
+                    visitor.visit_source_inlines(traversal, inlines)?;
                     writeln!(visitor.writer, "</pre>")?;
                 }
             }

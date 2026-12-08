@@ -92,7 +92,7 @@ impl<'doc> BlockVisitor<'doc> for CommandCollector<'doc> {
             let result = traversal.visit_blocks(self, section.blocks());
             self.section_title = parent;
             result
-        } else if let BlockKind::Table(table) = block.kind() {
+        } else if let BlockKind::DelimitedTable(table) = block.kind() {
             self.visit_table(traversal, table)
         } else {
             self.visit_children(traversal, StructuralRef::Block(block))
@@ -158,7 +158,7 @@ fn parse_command_block(
             location: Box::new(location.clone()),
         })?;
     let command_id = anchor.id();
-    let source_text = if let BlockKind::Listing(listing) = block.kind() {
+    let source_text = if let BlockKind::DelimitedListing(listing) = block.kind() {
         listing.source_text()
     } else if let BlockKind::Paragraph(paragraph) = block.kind()
         && matches!(paragraph.style(), Some("source" | "listing"))
@@ -1174,23 +1174,19 @@ mod tests {
     }
 
     #[test]
-    fn non_string_and_nul_interpreters_are_rejected() {
-        for value in [
-            acdc_parser::AttributeValue::Bool(true),
-            acdc_parser::AttributeValue::String("bad\0name".into()),
-        ] {
-            let mut attributes = acdc_parser::ElementAttributes::default();
-            attributes.insert_if_absent("interpreter".into(), value);
-            let metadata = acdc_parser::BlockMetadata::default()
-                .with_attributes(attributes)
-                .unwrap();
-            let paragraph =
-                acdc_parser::Paragraph::new(Vec::new(), acdc_parser::Location::default())
-                    .with_metadata(metadata)
-                    .unwrap();
-            let attributes = acdc_parser::ast::ParagraphRef::from(&paragraph).attributes();
-            assert!(super::source_interpreter(attributes).is_err());
-        }
+    fn nul_interpreters_are_rejected() -> Result<(), Box<dyn std::error::Error>> {
+        use acdc_parser::ast::AttributeValueRef;
+
+        let parsed =
+            acdc_parser::parse("[interpreter=\"bad\0name\"]\nText.\n", &Options::default())?;
+        let block = parsed.document().blocks().next().ok_or("paragraph")?;
+        let attributes = block.attributes().ok_or("attributes")?;
+        assert_eq!(
+            attributes.get("interpreter"),
+            Some(AttributeValueRef::Text("bad\0name"))
+        );
+        assert!(super::source_interpreter(attributes).is_err());
+        Ok(())
     }
 
     #[test]

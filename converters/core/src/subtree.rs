@@ -242,8 +242,8 @@ mod tests {
     use std::{convert::Infallible, ops::Range};
 
     use acdc_parser::{
-        Block, DelimitedBlockType, Document, Options,
-        ast::{BlockKind, BlockRef, DocumentRef, SectionRef},
+        Options,
+        ast::{BlockKind, BlockRef, DocumentRef, SectionRef, StructuralRef},
         parse,
     };
 
@@ -468,47 +468,16 @@ Third.
         Ok(())
     }
 
-    /// Move the first section's attribute entry into the first cell of its
-    /// table, as an edit could. The parser keeps entries in a cell as the
-    /// cell's initial attributes instead.
-    fn move_entry_into_cell(document: &mut Document<'_>) -> Result<(), Error> {
-        let mut blocks: Vec<_> = document.take_blocks().collect();
-        let Some(Block::Section(section)) = blocks.first_mut() else {
-            return Err("no section".into());
-        };
-        let mut content: Vec<_> = section.take_blocks().collect();
-        let entry = content
-            .iter()
-            .position(|block| matches!(block, Block::DocumentAttribute(_)))
-            .ok_or("no attribute entry")?;
-        let entry = content.remove(entry);
-        let Some(Block::DelimitedBlock(delimited)) = content.first_mut() else {
-            return Err("no table".into());
-        };
-        let DelimitedBlockType::DelimitedTable(mut table) = delimited.clone_body() else {
-            return Err("no table".into());
-        };
-        let mut rows: Vec<_> = table.take_rows().collect();
-        let row = rows.first_mut().ok_or("no row")?;
-        let mut cells: Vec<_> = row.take_cells().collect();
-        cells.first_mut().ok_or("no cell")?.push_block(entry);
-        row.set_cells(cells);
-        table.set_rows(rows);
-        delimited.replace_body(DelimitedBlockType::DelimitedTable(table));
-        section.set_blocks(content);
-        document.set_blocks(blocks);
-        Ok(())
-    }
-
     #[test]
     fn entries_in_a_table_cell_stay_in_the_cell() -> Result<(), Error> {
         let parsed = parse(
-            "= Doc\n\n== One\n\n:value: one\n\n|===\n|Cell\n|===\n\n== Two\n\nText.\n",
+            "= Doc\n\n== One\n\n[cols=1a]\n|===\n|Cell.\n\n:value: one\n\nMore.\n|===\n\n== Two\n\nText.\n",
             &Options::default(),
         )?;
-        let mut owned = Document::from(parsed.document());
-        move_entry_into_cell(&mut owned)?;
-        let document = DocumentRef::from(&owned);
+        let document = parsed.document();
+        assert!(document.descendants().any(|node| matches!(node,
+            StructuralRef::TableCell(cell) if cell.blocks().any(|block| matches!(block.kind(), BlockKind::DocumentAttribute(_)))
+        )));
         let part = LocatedSubtree::find(document, Subtree::Section(section(document, "_two")?))?;
         assert_eq!(
             trace(&part),

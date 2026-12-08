@@ -101,6 +101,15 @@ impl SubstitutionPlan {
         Self::from_substitutions(Self::defaults(mode))
     }
 
+    pub(crate) fn for_attribute(mode: CompatibilityMode) -> Self {
+        let plan = Self::default();
+        if mode == CompatibilityMode::Draft {
+            plan.without(&Substitution::Attributes)
+        } else {
+            plan
+        }
+    }
+
     pub(crate) fn for_block_spec(spec: &SubstitutionSpec, mode: CompatibilityMode) -> Self {
         // Parser defaults include callout discovery for verbatim blocks. Resolve once:
         // filling missing stages afterwards would restore removed group members.
@@ -414,6 +423,7 @@ impl SubstitutionSpec {
         })
     }
 
+    #[cfg(any(test, feature = "asg"))]
     pub(crate) fn contains(&self, substitution: &Substitution, defaults: &[Substitution]) -> bool {
         match self {
             Self::Source(entries) => entries

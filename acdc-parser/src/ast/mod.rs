@@ -23,16 +23,6 @@
 //! # Ok::<(), acdc_parser::Error>(())
 //! ```
 //!
-//! To read a constructed node:
-//!
-//! ```
-//! use acdc_parser::{Location, Paragraph, ast::ParagraphRef};
-//!
-//! let paragraph = Paragraph::new(Vec::new(), Location::default());
-//! let node = ParagraphRef::from(&paragraph);
-//! assert!(node.content().is_empty());
-//! ```
-//!
 //! Kind matching covers every supported block and inline kind. Detailed reads
 //! currently cover headers and authors, document attributes, document/section
 //! children and titles, block bodies and metadata, lists and their items, tables,
@@ -40,25 +30,32 @@
 //! plain/raw/verbatim text, formatting spans, images, icons, hyperlinks,
 //! cross-references, index labels and relationships, footnotes, anchors, callouts,
 //! UI labels, inline formulas, and locations.
-//! The owner API remains available for other reads and for construction and editing.
+//! Documents are read-only: to change one, edit the source and parse it again.
 //!
-//! Formatting spans keep distinct types, with `content()`, `form()`, `id()`,
-//! `roles()`, and `attributes()`. Span IDs retain the source range that supplied
-//! the ID, including the authored reference when an attribute was expanded.
+//! Bold, italic, monospace, highlight, subscript, superscript, and quoted text
+//! share one [`FormattedRef`] type. [`FormattedRef::kind`] says which formatting
+//! applies, alongside `content()`, `form()`, `id()`, `roles()`, and
+//! `attributes()`. Span IDs retain the source range that supplied the ID,
+//! including the authored reference when an attribute was expanded.
 //!
 //! ```
-//! use acdc_parser::{FormattingForm, Options, parse, ast::{BlockKind, BoldRef, InlineKind}};
+//! use acdc_parser::{
+//!     FormatKind, FormattingForm, Options, parse,
+//!     ast::{BlockKind, FormattedRef, InlineKind},
+//! };
 //!
-//! fn has_warning_role(span: BoldRef<'_>) -> bool {
-//!     span.form() == FormattingForm::Constrained && span.roles().contains("warning")
+//! fn is_warning_bold(span: FormattedRef<'_>) -> bool {
+//!     span.kind() == FormatKind::Bold
+//!         && span.form() == FormattingForm::Constrained
+//!         && span.roles().contains("warning")
 //! }
 //!
 //! let parsed = parse("A [.warning]*bold* word.", &Options::default())?;
 //! let block = parsed.document().blocks().next().unwrap();
 //! if let BlockKind::Paragraph(paragraph) = block.kind() {
 //!     for inline in paragraph.content().inlines() {
-//!         if let InlineKind::Bold(span) = inline.kind() {
-//!             assert!(has_warning_role(span));
+//!         if let InlineKind::Formatted(span) = inline.kind() {
+//!             assert!(is_warning_bold(span));
 //!             assert!(!span.content().is_empty());
 //!         }
 //!     }
@@ -75,7 +72,7 @@
 //!
 //! let parsed = parse("----\n*literal code*\n----\n", &Options::default())?;
 //! let block = parsed.document().blocks().next().unwrap();
-//! if let BlockKind::Listing(listing) = block.kind() {
+//! if let BlockKind::DelimitedListing(listing) = block.kind() {
 //!     assert_eq!(listing.source_text(), Some("*literal code*\n"));
 //!     for inline in listing.content().inlines() {
 //!         if let InlineKind::Verbatim(code) = inline.kind() {

@@ -57,8 +57,7 @@
             "0"
           ],
           "Indented": [],
-          "Paragraph": [],
-          "Unspecified": []
+          "Paragraph": []
         }
       },
       "representation": {
@@ -66,9 +65,6 @@
         "upstream": "#/$defs/parentBlock"
       },
       "properties": {
-        "variant:Unspecified": {
-          "policy": "authored-admonition-form"
-        },
         "variant:Paragraph": {
           "policy": "authored-admonition-form"
         },
@@ -398,19 +394,6 @@
         }
       },
       "strict_export_group": "pending-content"
-    },
-    "src/model/attributes.rs::AttributeName": {
-      "shape": {
-        "kind": "alias",
-        "fields": [],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "candidate",
-        "upstream": "#/$defs/blockMetadata/properties/attributes"
-      },
-      "properties": {},
-      "strict_export_group": "block-metadata"
     },
     "src/model/attributes.rs::AttributeTextFragment": {
       "shape": {
@@ -781,30 +764,6 @@
       },
       "strict_export_group": "document-values"
     },
-    "src/model/attribution.rs::Attribution": {
-      "shape": {
-        "kind": "alias",
-        "fields": [],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "parsed-caption-attribution-citation-content-has-no"
-      },
-      "properties": {},
-      "strict_export_group": "decorations"
-    },
-    "src/model/attribution.rs::CiteTitle": {
-      "shape": {
-        "kind": "alias",
-        "fields": [],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "parsed-caption-attribution-citation-content-has-no"
-      },
-      "properties": {},
-      "strict_export_group": "decorations"
-    },
     "src/model/caption.rs::Caption": {
       "shape": {
         "kind": "enum",
@@ -954,7 +913,7 @@
       },
       "strict_export_group": "decorations"
     },
-    "src/model/content_attribute.rs::ContentAttribute": {
+    "src/model/content.rs::Content": {
       "shape": {
         "kind": "struct",
         "fields": [
@@ -974,7 +933,7 @@
       },
       "strict_export_group": "core"
     },
-    "src/model/content_attribute.rs::PendingContentAttribute": {
+    "src/model/content.rs::PendingContentAttribute": {
       "shape": {
         "kind": "struct",
         "fields": [
@@ -1665,7 +1624,7 @@
       },
       "strict_export_group": "references"
     },
-    "src/model/inlines/macros.rs::Passthrough": {
+    "src/model/inlines/macros.rs::InlinePassthrough": {
       "shape": {
         "kind": "struct",
         "fields": [
@@ -1909,21 +1868,33 @@
       },
       "strict_export_group": "unsupported-owners"
     },
-    "src/model/inlines/mod.rs::InlineMacro": {
+    "src/model/inlines/mod.rs::InlineNode": {
       "shape": {
         "kind": "enum",
         "fields": [],
         "variants": {
+          "Anchor": [
+            "0"
+          ],
           "Autolink": [
             "0"
           ],
           "Button": [
             "0"
           ],
+          "Callout": [
+            "0"
+          ],
+          "CharacterReference": [
+            "0"
+          ],
           "CrossReference": [
             "0"
           ],
           "Footnote": [
+            "0"
+          ],
+          "Formatted": [
             "0"
           ],
           "Icon": [
@@ -1938,6 +1909,9 @@
           "KeyboardShortcut": [
             "0"
           ],
+          "LineBreak": [
+            "0"
+          ],
           "Link": [
             "0"
           ],
@@ -1950,10 +1924,25 @@
           "Passthrough": [
             "0"
           ],
+          "Plain": [
+            "0"
+          ],
+          "Raw": [
+            "0"
+          ],
+          "StandaloneCurvedApostrophe": [
+            "0"
+          ],
           "Stem": [
             "0"
           ],
+          "Symbol": [
+            "0"
+          ],
           "UrlMacro": [
+            "0"
+          ],
+          "Verbatim": [
             "0"
           ]
         }
@@ -1963,330 +1952,197 @@
         "upstream": "#/$defs/inline"
       },
       "properties": {
-        "variant:Autolink": {
-          "policy": "candidate",
+        "Anchor.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
         "Autolink.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:Button": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
         "Button.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:CrossReference": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "CrossReference.0": {
+        "Callout.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:Footnote": {
-          "policy": "candidate",
+        "CharacterReference.0": {
+          "policy": "preserve-the-resolved-scalar-value-as-text",
+          "upstream": "#/$defs/inlineLiteral/properties/value"
+        },
+        "CrossReference.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
         "Footnote.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:Icon": {
-          "policy": "candidate",
+        "Formatted.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
         "Icon.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:Image": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
         "Image.0": {
           "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:IndexTerm": {
-          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "IndexTerm.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:KeyboardShortcut": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
         "KeyboardShortcut.0": {
           "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Link": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "Link.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Mailto": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "Mailto.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:MenuPath": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "MenuPath.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Passthrough": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "Passthrough.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Stem": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "Stem.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:UrlMacro": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "UrlMacro.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        }
-      },
-      "strict_export_group": "dispatch"
-    },
-    "src/model/inlines/mod.rs::InlineNode": {
-      "shape": {
-        "kind": "enum",
-        "fields": [],
-        "variants": {
-          "BoldText": [
-            "0"
-          ],
-          "CalloutMarker": [
-            "0"
-          ],
-          "CharacterReference": [
-            "0"
-          ],
-          "SingleQuotedSpan": [
-            "0"
-          ],
-          "DoubleQuotedSpan": [
-            "0"
-          ],
-          "HighlightText": [
-            "0"
-          ],
-          "InlineAnchor": [
-            "0"
-          ],
-          "ItalicText": [
-            "0"
-          ],
-          "LineBreak": [
-            "0"
-          ],
-          "Macro": [
-            "0"
-          ],
-          "MonospaceText": [
-            "0"
-          ],
-          "PlainText": [
-            "0"
-          ],
-          "RawText": [
-            "0"
-          ],
-          "StandaloneCurvedApostrophe": [
-            "0"
-          ],
-          "SubscriptText": [
-            "0"
-          ],
-          "SuperscriptText": [
-            "0"
-          ],
-          "Symbol": [
-            "0"
-          ],
-          "VerbatimText": [
-            "0"
-          ]
-        }
-      },
-      "representation": {
-        "policy": "candidate",
-        "upstream": "#/$defs/inline"
-      },
-      "properties": {
-        "variant:BoldText": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "BoldText.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:CalloutMarker": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "CalloutMarker.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:SingleQuotedSpan": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "SingleQuotedSpan.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:DoubleQuotedSpan": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "DoubleQuotedSpan.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:HighlightText": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "HighlightText.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:InlineAnchor": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "InlineAnchor.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:ItalicText": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "ItalicText.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:LineBreak": {
-          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "LineBreak.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:Macro": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "Macro.0": {
+        "Link.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:MonospaceText": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "MonospaceText.0": {
+        "Mailto.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:PlainText": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "PlainText.0": {
+        "MenuPath.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:RawText": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "RawText.0": {
+        "Passthrough.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:StandaloneCurvedApostrophe": {
-          "policy": "candidate",
+        "Plain.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/inline"
+        },
+        "Raw.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
         "StandaloneCurvedApostrophe.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:SubscriptText": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "SubscriptText.0": {
+        "Stem.0": {
           "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:SuperscriptText": {
-          "policy": "candidate",
-          "upstream": "#/$defs/inline"
-        },
-        "SuperscriptText.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inline"
-        },
-        "variant:Symbol": {
-          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "Symbol.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inline"
         },
-        "variant:VerbatimText": {
+        "UrlMacro.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/inline"
+        },
+        "Verbatim.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Anchor": {
           "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
-        "VerbatimText.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
+        "variant:Autolink": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Button": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Callout": {
+          "policy": "candidate",
           "upstream": "#/$defs/inline"
         },
         "variant:CharacterReference": {
           "policy": "candidate",
           "upstream": "#/$defs/inlineLiteral"
         },
-        "CharacterReference.0": {
-          "policy": "preserve-the-resolved-scalar-value-as-text",
-          "upstream": "#/$defs/inlineLiteral/properties/value"
+        "variant:CrossReference": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Footnote": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Formatted": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Icon": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Image": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:IndexTerm": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:KeyboardShortcut": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:LineBreak": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Link": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Mailto": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:MenuPath": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Passthrough": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Plain": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Raw": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:StandaloneCurvedApostrophe": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Stem": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Symbol": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:UrlMacro": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
+        },
+        "variant:Verbatim": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inline"
         }
       },
       "strict_export_group": "dispatch"
@@ -2386,10 +2242,62 @@
       },
       "strict_export_group": "literal-content"
     },
-    "src/model/inlines/text.rs::Bold": {
+    "src/model/inlines/text.rs::FormatKind": {
+      "shape": {
+        "kind": "enum",
+        "fields": [],
+        "variants": {
+          "Bold": [],
+          "DoubleQuoted": [],
+          "Highlight": [],
+          "Italic": [],
+          "Monospace": [],
+          "SingleQuoted": [],
+          "Subscript": [],
+          "Superscript": []
+        }
+      },
+      "representation": {
+        "policy": "formatted-span-kind",
+        "upstream": "#/$defs/inlineSpan/properties/variant"
+      },
+      "properties": {
+        "variant:Bold": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inlineSpan/properties/variant"
+        },
+        "variant:DoubleQuoted": {
+          "policy": "named-typographic-spans"
+        },
+        "variant:Highlight": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inlineSpan/properties/variant"
+        },
+        "variant:Italic": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inlineSpan/properties/variant"
+        },
+        "variant:Monospace": {
+          "policy": "candidate",
+          "upstream": "#/$defs/inlineSpan/properties/variant"
+        },
+        "variant:SingleQuoted": {
+          "policy": "named-typographic-spans"
+        },
+        "variant:Subscript": {
+          "policy": "named-typographic-spans"
+        },
+        "variant:Superscript": {
+          "policy": "named-typographic-spans"
+        }
+      },
+      "strict_export_group": "literal-content"
+    },
+    "src/model/inlines/text.rs::Formatted": {
       "shape": {
         "kind": "struct",
         "fields": [
+          "kind",
           "role",
           "id",
           "form",
@@ -2403,6 +2311,10 @@
         "upstream": "#/$defs/inlineSpan"
       },
       "properties": {
+        "kind": {
+          "policy": "formatted-span-kind",
+          "upstream": "#/$defs/inlineSpan/properties/variant"
+        },
         "role": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inlineSpan"
@@ -2475,80 +2387,6 @@
       },
       "strict_export_group": "lists"
     },
-    "src/model/inlines/text.rs::SingleQuotedSpan": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "named-typographic-spans"
-      },
-      "properties": {
-        "role": {
-          "policy": "named-typographic-spans"
-        },
-        "id": {
-          "policy": "named-typographic-spans"
-        },
-        "form": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "unsupported-owners"
-    },
-    "src/model/inlines/text.rs::DoubleQuotedSpan": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "named-typographic-spans"
-      },
-      "properties": {
-        "role": {
-          "policy": "named-typographic-spans"
-        },
-        "id": {
-          "policy": "named-typographic-spans"
-        },
-        "form": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "unsupported-owners"
-    },
     "src/model/inlines/text.rs::FormattingForm": {
       "shape": {
         "kind": "enum",
@@ -2574,86 +2412,6 @@
       },
       "strict_export_group": "literal-content"
     },
-    "src/model/inlines/text.rs::Highlight": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "candidate",
-        "upstream": "#/$defs/inlineSpan"
-      },
-      "properties": {
-        "role": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
-        },
-        "id": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
-        },
-        "form": {
-          "policy": "preserve-constrained-unconstrained-form-without-re-reading",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "visit-supported-child-inlines-directly-a-supported",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "use-authored-endpoint-coordinates-omit-an-unavailable",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "literal-content"
-    },
-    "src/model/inlines/text.rs::Italic": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "candidate",
-        "upstream": "#/$defs/inlineSpan"
-      },
-      "properties": {
-        "role": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
-        },
-        "id": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
-        },
-        "form": {
-          "policy": "preserve-constrained-unconstrained-form-without-re-reading",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "visit-supported-child-inlines-directly-a-supported",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "use-authored-endpoint-coordinates-omit-an-unavailable",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "literal-content"
-    },
     "src/model/inlines/text.rs::LineBreak": {
       "shape": {
         "kind": "struct",
@@ -2672,46 +2430,6 @@
         }
       },
       "strict_export_group": "unsupported-owners"
-    },
-    "src/model/inlines/text.rs::Monospace": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "candidate",
-        "upstream": "#/$defs/inlineSpan"
-      },
-      "properties": {
-        "role": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
-        },
-        "id": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
-        },
-        "form": {
-          "policy": "preserve-constrained-unconstrained-form-without-re-reading",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "visit-supported-child-inlines-directly-a-supported",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "use-authored-endpoint-coordinates-omit-an-unavailable",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "literal-content"
     },
     "src/model/inlines/text.rs::Plain": {
       "shape": {
@@ -2797,80 +2515,6 @@
         }
       },
       "strict_export_group": "literal-content"
-    },
-    "src/model/inlines/text.rs::Subscript": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "named-typographic-spans"
-      },
-      "properties": {
-        "role": {
-          "policy": "named-typographic-spans"
-        },
-        "id": {
-          "policy": "named-typographic-spans"
-        },
-        "form": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "unsupported-owners"
-    },
-    "src/model/inlines/text.rs::Superscript": {
-      "shape": {
-        "kind": "struct",
-        "fields": [
-          "role",
-          "id",
-          "form",
-          "content",
-          "location"
-        ],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "named-typographic-spans"
-      },
-      "properties": {
-        "role": {
-          "policy": "named-typographic-spans"
-        },
-        "id": {
-          "policy": "named-typographic-spans"
-        },
-        "form": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlineSpan/properties/form"
-        },
-        "content": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/inlines"
-        },
-        "location": {
-          "policy": "named-typographic-spans",
-          "upstream": "#/$defs/location"
-        }
-      },
-      "strict_export_group": "unsupported-owners"
     },
     "src/model/inlines/text.rs::Verbatim": {
       "shape": {
@@ -3920,19 +3564,6 @@
       },
       "strict_export_group": "source-state"
     },
-    "src/model/metadata.rs::Role": {
-      "shape": {
-        "kind": "alias",
-        "fields": [],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "candidate",
-        "upstream": "#/$defs/blockMetadata/properties/roles"
-      },
-      "properties": {},
-      "strict_export_group": "block-metadata"
-    },
     "src/model/mod.rs::Author": {
       "shape": {
         "kind": "struct",
@@ -3990,7 +3621,37 @@
           "Comment": [
             "0"
           ],
-          "DelimitedBlock": [
+          "DelimitedComment": [
+            "0"
+          ],
+          "DelimitedExample": [
+            "0"
+          ],
+          "DelimitedListing": [
+            "0"
+          ],
+          "DelimitedLiteral": [
+            "0"
+          ],
+          "DelimitedOpen": [
+            "0"
+          ],
+          "DelimitedPassthrough": [
+            "0"
+          ],
+          "DelimitedQuote": [
+            "0"
+          ],
+          "DelimitedSidebar": [
+            "0"
+          ],
+          "DelimitedStem": [
+            "0"
+          ],
+          "DelimitedTable": [
+            "0"
+          ],
+          "DelimitedVerse": [
             "0"
           ],
           "DescriptionList": [
@@ -4068,11 +3729,91 @@
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/block"
         },
-        "variant:DelimitedBlock": {
+        "variant:DelimitedComment": {
           "policy": "candidate",
           "upstream": "#/$defs/block"
         },
-        "DelimitedBlock.0": {
+        "DelimitedComment.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        },
+        "variant:DelimitedExample": {
+          "policy": "candidate",
+          "upstream": "#/$defs/block"
+        },
+        "DelimitedExample.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        },
+        "variant:DelimitedListing": {
+          "policy": "candidate",
+          "upstream": "#/$defs/block"
+        },
+        "DelimitedListing.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        },
+        "variant:DelimitedLiteral": {
+          "policy": "candidate",
+          "upstream": "#/$defs/block"
+        },
+        "DelimitedLiteral.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        },
+        "variant:DelimitedOpen": {
+          "policy": "candidate",
+          "upstream": "#/$defs/block"
+        },
+        "DelimitedOpen.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        },
+        "variant:DelimitedPassthrough": {
+          "policy": "candidate",
+          "upstream": "#/$defs/block"
+        },
+        "DelimitedPassthrough.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        },
+        "variant:DelimitedQuote": {
+          "policy": "candidate",
+          "upstream": "#/$defs/block"
+        },
+        "DelimitedQuote.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        },
+        "variant:DelimitedSidebar": {
+          "policy": "candidate",
+          "upstream": "#/$defs/block"
+        },
+        "DelimitedSidebar.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        },
+        "variant:DelimitedStem": {
+          "policy": "candidate",
+          "upstream": "#/$defs/block"
+        },
+        "DelimitedStem.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        },
+        "variant:DelimitedTable": {
+          "policy": "candidate",
+          "upstream": "#/$defs/block"
+        },
+        "DelimitedTable.0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        },
+        "variant:DelimitedVerse": {
+          "policy": "candidate",
+          "upstream": "#/$defs/block"
+        },
+        "DelimitedVerse.0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/block"
         },
@@ -4227,12 +3968,12 @@
       },
       "strict_export_group": "source-state"
     },
-    "src/model/mod.rs::DelimitedBlock": {
+    "src/model/delimited.rs::Delimited": {
       "shape": {
         "kind": "struct",
         "fields": [
           "metadata",
-          "inner",
+          "body",
           "delimiter",
           "title",
           "location",
@@ -4251,7 +3992,7 @@
           "policy": "use-block-metadata-only-where-the-owning",
           "upstream": "#/$defs/blockMetadata"
         },
-        "inner": {
+        "body": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/block"
         },
@@ -4282,141 +4023,225 @@
       },
       "strict_export_group": "blocks"
     },
-    "src/model/mod.rs::DelimitedBlockType": {
+    "src/model/delimited.rs::DelimitedComment": {
       "shape": {
-        "kind": "enum",
-        "fields": [],
-        "variants": {
-          "DelimitedComment": [
-            "0"
-          ],
-          "DelimitedExample": [
-            "0"
-          ],
-          "DelimitedListing": [
-            "0"
-          ],
-          "DelimitedLiteral": [
-            "0"
-          ],
-          "DelimitedOpen": [
-            "0"
-          ],
-          "DelimitedPass": [
-            "0"
-          ],
-          "DelimitedQuote": [
-            "0"
-          ],
-          "DelimitedSidebar": [
-            "0"
-          ],
-          "DelimitedStem": [
-            "0"
-          ],
-          "DelimitedTable": [
-            "0"
-          ],
-          "DelimitedVerse": [
-            "0"
-          ]
-        }
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
       },
       "representation": {
         "policy": "candidate",
         "upstream": "#/$defs/block"
       },
       "properties": {
-        "variant:DelimitedComment": {
-          "policy": "candidate",
-          "upstream": "#/$defs/block"
-        },
-        "DelimitedComment.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/block"
-        },
-        "variant:DelimitedExample": {
-          "policy": "candidate",
-          "upstream": "#/$defs/block"
-        },
-        "DelimitedExample.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/block"
-        },
-        "variant:DelimitedListing": {
-          "policy": "candidate",
-          "upstream": "#/$defs/block"
-        },
-        "DelimitedListing.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/block"
-        },
-        "variant:DelimitedLiteral": {
-          "policy": "candidate",
-          "upstream": "#/$defs/block"
-        },
-        "DelimitedLiteral.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/block"
-        },
-        "variant:DelimitedOpen": {
-          "policy": "candidate",
-          "upstream": "#/$defs/block"
-        },
-        "DelimitedOpen.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/block"
-        },
-        "variant:DelimitedPass": {
-          "policy": "candidate",
-          "upstream": "#/$defs/block"
-        },
-        "DelimitedPass.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/block"
-        },
-        "variant:DelimitedQuote": {
-          "policy": "candidate",
-          "upstream": "#/$defs/block"
-        },
-        "DelimitedQuote.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/block"
-        },
-        "variant:DelimitedSidebar": {
-          "policy": "candidate",
-          "upstream": "#/$defs/block"
-        },
-        "DelimitedSidebar.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/block"
-        },
-        "variant:DelimitedStem": {
-          "policy": "candidate",
-          "upstream": "#/$defs/block"
-        },
-        "DelimitedStem.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/block"
-        },
-        "variant:DelimitedTable": {
-          "policy": "candidate",
-          "upstream": "#/$defs/block"
-        },
-        "DelimitedTable.0": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/block"
-        },
-        "variant:DelimitedVerse": {
-          "policy": "candidate",
-          "upstream": "#/$defs/block"
-        },
-        "DelimitedVerse.0": {
+        "0": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/block"
         }
       },
-      "strict_export_group": "dispatch"
+      "strict_export_group": "blocks"
+    },
+    "src/model/delimited.rs::Example": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/block"
+      },
+      "properties": {
+        "0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        }
+      },
+      "strict_export_group": "blocks"
+    },
+    "src/model/delimited.rs::Listing": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/block"
+      },
+      "properties": {
+        "0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        }
+      },
+      "strict_export_group": "blocks"
+    },
+    "src/model/delimited.rs::Literal": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/block"
+      },
+      "properties": {
+        "0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        }
+      },
+      "strict_export_group": "blocks"
+    },
+    "src/model/delimited.rs::Open": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/block"
+      },
+      "properties": {
+        "0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        }
+      },
+      "strict_export_group": "blocks"
+    },
+    "src/model/delimited.rs::Passthrough": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/block"
+      },
+      "properties": {
+        "0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        }
+      },
+      "strict_export_group": "blocks"
+    },
+    "src/model/delimited.rs::Quote": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/block"
+      },
+      "properties": {
+        "0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        }
+      },
+      "strict_export_group": "blocks"
+    },
+    "src/model/delimited.rs::Sidebar": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/block"
+      },
+      "properties": {
+        "0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        }
+      },
+      "strict_export_group": "blocks"
+    },
+    "src/model/delimited.rs::StemBlock": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/block"
+      },
+      "properties": {
+        "0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        }
+      },
+      "strict_export_group": "blocks"
+    },
+    "src/model/delimited.rs::Table": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/block"
+      },
+      "properties": {
+        "0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        }
+      },
+      "strict_export_group": "blocks"
+    },
+    "src/model/delimited.rs::Verse": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/block"
+      },
+      "properties": {
+        "0": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/block"
+        }
+      },
+      "strict_export_group": "blocks"
     },
     "src/model/mod.rs::DiscreteHeading": {
       "shape": {
@@ -5453,7 +5278,7 @@
       },
       "strict_export_group": "unsupported-owners"
     },
-    "src/model/tables.rs::Table": {
+    "src/model/tables.rs::TableContent": {
       "shape": {
         "kind": "struct",
         "fields": [
@@ -5701,24 +5526,11 @@
       },
       "strict_export_group": "tables"
     },
-    "src/model/title.rs::Subtitle": {
-      "shape": {
-        "kind": "alias",
-        "fields": [],
-        "variants": {}
-      },
-      "representation": {
-        "policy": "candidate",
-        "upstream": "#/$defs/inlines"
-      },
-      "properties": {},
-      "strict_export_group": "unsupported-owners"
-    },
-    "src/model/title.rs::Title": {
+    "src/model/title.rs::TitleSlot": {
       "shape": {
         "kind": "struct",
         "fields": [
-          "0"
+          "content"
         ],
         "variants": {}
       },
@@ -5727,7 +5539,7 @@
         "upstream": "#/$defs/inlines"
       },
       "properties": {
-        "0": {
+        "content": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/inlines"
         }
@@ -5760,7 +5572,7 @@
     },
     "authored-admonition-form": {
       "handling": "context-dependent",
-      "reason": "Retain the actual source form and delimiter. Only delimited forms have an upstream parent-block counterpart; unspecified source provenance is not inferred."
+      "reason": "Retain the actual source form and delimiter. Only delimited forms have an upstream parent-block counterpart."
     },
     "block-id-reftext-promotion-does-not-cover": {
       "handling": "context-dependent",
@@ -5941,6 +5753,10 @@
     "named-document-label-context": {
       "handling": "context-dependent",
       "reason": "The named profile retains the document label selected at an automatic reference, including empty content for title fallback and known declaration locations. Strict upstream export rejects this context. Authored inline text remains separate."
+    },
+    "formatted-span-kind": {
+      "handling": "context-dependent",
+      "reason": "The kind selects the span variant. Bold, italic, monospace and highlight map to the pinned schema's strong, emphasis, code and mark variants. Subscript, superscript and curved quotations exist only in the named profile; strict export rejects them."
     }
   },
   "strict_export_groups": {
@@ -5952,13 +5768,13 @@
           "name": "asg_preserves_formatted_titles_reftext_and_ids"
         },
         {
-          "file": "tests/asg/asg_diagnostics.rs",
+          "file": "src/asg/tests/diagnostics.rs",
           "name": "absent_header_title_reports_the_required_property"
         }
       ]
     },
     "literal-content": {
-      "handling": "Resolved text, references and strong/emphasis/code/mark spans are supported. Verbatim leaves map to text only inside supported literal/listing/verse bodies; other verbatim context, invalid XML references and span controls are rejected.",
+      "handling": "Resolved text, references and strong/emphasis/code/mark spans are supported; other formatting kinds are rejected. Verbatim leaves map to text only inside supported literal/listing/verse bodies; other verbatim context, invalid XML references and span controls are rejected.",
       "tests": [
         {
           "file": "tests/asg/asg.rs",
@@ -5969,7 +5785,7 @@
           "name": "asg_reads_classified_references_and_literal_ampersands"
         },
         {
-          "file": "tests/asg/asg.rs",
+          "file": "src/asg/tests/document.rs",
           "name": "asg_rejects_verbatim_without_a_literal_block_mapping"
         },
         {
@@ -5977,7 +5793,7 @@
           "name": "unsupported_inline_owners_are_rejected_inside_supported_paragraphs"
         },
         {
-          "file": "tests/asg/asg_blocks.rs",
+          "file": "src/asg/tests/blocks.rs",
           "name": "uncaptioned_library_listing_forms_are_supported"
         }
       ]
@@ -5990,7 +5806,7 @@
           "name": "asg_reads_retained_positional_slots"
         },
         {
-          "file": "tests/asg/asg_support.rs",
+          "file": "src/asg/tests/support.rs",
           "name": "supported_metadata_preserves_presence_and_rejects_extra_meaning"
         },
         {
@@ -6029,11 +5845,11 @@
       "handling": "Known line/column endpoints and include chains are preserved. Unknown optional locations are omitted; partial or invalid locations fail. Byte offsets and remap history have no ASG field.",
       "tests": [
         {
-          "file": "tests/asg/asg.rs",
+          "file": "src/asg/tests/caller_inlines.rs",
           "name": "asg_preserves_endpoint_include_chains_and_unicode_columns"
         },
         {
-          "file": "tests/asg/asg.rs",
+          "file": "src/asg/tests/document.rs",
           "name": "asg_omits_unknown_optional_locations_and_rejects_partial_ones"
         }
       ]
@@ -6105,11 +5921,11 @@
           "name": "asg_preserves_literal_text_raw_text_and_resolved_typography"
         },
         {
-          "file": "tests/asg/asg.rs",
+          "file": "src/asg/tests/caller_inlines.rs",
           "name": "asg_does_not_run_pending_passthrough_operations"
         },
         {
-          "file": "tests/asg/asg_support.rs",
+          "file": "src/asg/tests/support.rs",
           "name": "supported_metadata_preserves_presence_and_rejects_extra_meaning"
         },
         {
@@ -6125,7 +5941,7 @@
           "name": "unresolved_substitution_instructions_are_not_silently_omitted"
         },
         {
-          "file": "tests/asg/asg_substitutions.rs",
+          "file": "src/asg/tests/substitutions.rs",
           "name": "typed_and_source_settings_share_the_same_output_semantics"
         }
       ]
@@ -6138,7 +5954,7 @@
           "name": "section_policy_errors_identify_the_native_property"
         },
         {
-          "file": "tests/asg/asg_support.rs",
+          "file": "src/asg/tests/support.rs",
           "name": "supported_metadata_preserves_presence_and_rejects_extra_meaning"
         }
       ]
@@ -6226,7 +6042,7 @@
           "name": "unsupported_reference_properties_fail_at_the_property"
         },
         {
-          "file": "tests/asg/asg_references.rs",
+          "file": "src/asg/tests/caller_references.rs",
           "name": "target_classification_cannot_be_silently_changed"
         }
       ]
@@ -6280,7 +6096,7 @@
           "name": "paragraph_and_indented_leaf_forms_have_no_delimiters"
         },
         {
-          "file": "tests/asg/asg_blocks.rs",
+          "file": "src/asg/tests/blocks.rs",
           "name": "media_targets_and_retained_slots_are_read_from_owners"
         },
         {
@@ -6288,7 +6104,7 @@
           "name": "toc_discrete_heading_and_breaks_use_their_schema_forms"
         },
         {
-          "file": "tests/asg/asg_blocks.rs",
+          "file": "src/asg/tests/blocks.rs",
           "name": "missing_forms_and_unsupported_semantics_fail_explicitly"
         },
         {
@@ -6296,7 +6112,7 @@
           "name": "nested_block_failures_keep_their_paths_and_owner"
         },
         {
-          "file": "tests/asg/asg_blocks.rs",
+          "file": "src/asg/tests/blocks.rs",
           "name": "uncaptioned_library_listing_forms_are_supported"
         },
         {
@@ -6308,11 +6124,11 @@
           "name": "complete_video_targets_and_provider_controls_survive_both_profiles"
         },
         {
-          "file": "tests/asg/asg_video.rs",
+          "file": "src/asg/tests/video.rs",
           "name": "video_source_variants_preserve_original_target_text"
         },
         {
-          "file": "tests/asg/asg_video.rs",
+          "file": "src/asg/tests/video.rs",
           "name": "non_utf8_video_paths_are_rejected_without_replacement_characters"
         }
       ]
@@ -6325,19 +6141,19 @@
           "name": "basic_tables_preserve_sections_cells_and_formatting"
         },
         {
-          "file": "tests/asg/asg_tables.rs",
+          "file": "src/asg/tests/tables.rs",
           "name": "empty_table_parts_keep_presence_and_prepared_column_values"
         },
         {
-          "file": "tests/asg/asg_tables.rs",
+          "file": "src/asg/tests/tables.rs",
           "name": "literal_column_context_preserves_prepared_verbatim_paragraphs"
         },
         {
-          "file": "tests/asg/asg_tables.rs",
+          "file": "src/asg/tests/tables.rs",
           "name": "table_decoration_keeps_source_defaults_after_prepared_metadata_edits"
         },
         {
-          "file": "tests/asg/asg_tables.rs",
+          "file": "src/asg/tests/tables.rs",
           "name": "strict_tables_and_invalid_ordinary_cell_blocks_reject"
         },
         {
@@ -6354,11 +6170,11 @@
           "name": "registered_bodies_have_one_owner_and_occurrences_keep_identity"
         },
         {
-          "file": "tests/asg/asg_footnotes.rs",
+          "file": "src/ast/tests/asg_catalog_validation.rs",
           "name": "empty_and_catalog_only_definitions_keep_number_and_presence"
         },
         {
-          "file": "tests/asg/asg_footnotes.rs",
+          "file": "src/ast/tests/asg_catalog_validation.rs",
           "name": "stale_and_duplicate_registrations_reject_without_repair"
         },
         {
@@ -6383,11 +6199,7 @@
           "name": "labels_hierarchy_relationships_and_controls_keep_their_own_fields"
         },
         {
-          "file": "tests/asg/asg_index_terms.rs",
-          "name": "prepared_display_edits_keep_catalog_labels_without_reparsing"
-        },
-        {
-          "file": "tests/asg/asg_index_terms.rs",
+          "file": "src/asg/tests/caller_inlines.rs",
           "name": "absent_and_empty_hierarchy_and_relationship_targets_remain_distinct"
         },
         {
@@ -6416,11 +6228,11 @@
           "name": "header_primary_uses_the_heading_anchor_selection"
         },
         {
-          "file": "tests/asg/asg_anchors.rs",
+          "file": "src/asg/tests/anchors.rs",
           "name": "prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_spans"
         },
         {
-          "file": "tests/asg/asg_anchors.rs",
+          "file": "src/asg/tests/anchors.rs",
           "name": "anchor_children_and_bibliography_keep_explicit_boundaries"
         },
         {
@@ -6428,7 +6240,7 @@
           "name": "anchor_schema_closes_declarations_and_inline_owners"
         },
         {
-          "file": "tests/asg/asg_anchors.rs",
+          "file": "src/asg/tests/anchors.rs",
           "name": "unused_primary_anchor_label_does_not_replace_effective_reference_text"
         }
       ]
@@ -6455,10 +6267,10 @@
           "handling": "Preserve resolved caption state and content arrays directly. Titles/reftext retain upstream arrays; reject unsupported nested semantics and stale derived catalogs. Other strict rejection rules remain unchanged.",
           "tests": [
             "../src/ast/tests/asg_content_storage.rs::resolved_content_fields_preserve_their_inline_trees",
-            "asg/asg_content.rs::content_presence_and_caption_variants_do_not_collapse",
+            "src/asg/tests/content.rs::content_presence_and_caption_variants_do_not_collapse",
             "../src/ast/tests/asg_content_storage.rs::captioned_targets_are_reconstructible_but_stale_catalogs_fail",
             "../src/ast/tests/asg_content_storage.rs::nested_unsupported_content_keeps_its_property_path",
-            "asg/asg_content.rs::programmatic_literal_content_is_not_parsed_again",
+            "src/asg/tests/content.rs::programmatic_literal_content_is_not_parsed_again",
             "asg/asg_content.rs::strict_export_is_unchanged_and_profiles_are_explicit",
             "asg/asg_content.rs::extension_schema_rejects_unknown_content_properties",
             "asg/asg_content.rs::extension_schema_only_changes_documented_properties"
@@ -6500,25 +6312,8 @@
         },
         "inline-metadata": {
           "owners": {
-            "Bold": [
-              "id",
-              "role",
-              "form",
-              "content"
-            ],
-            "Italic": [
-              "id",
-              "role",
-              "form",
-              "content"
-            ],
-            "Monospace": [
-              "id",
-              "role",
-              "form",
-              "content"
-            ],
-            "Highlight": [
+            "Formatted": [
+              "kind",
               "id",
               "role",
               "form",
@@ -6554,9 +6349,11 @@
           "tests": [
             "asg/asg_inline_metadata.rs::source_metadata_survives_checked_export_without_changing_native_values",
             "asg/asg_inline_metadata.rs::empty_span_roles_preserve_generic_highlights_without_inventing_controls",
+            "src/asg/tests/caller_inlines.rs::blank_span_roles_preserve_generic_highlights",
+            "src/asg/tests/caller_inlines.rs::empty_span_ids_keep_their_presence",
             "asg/asg_inline_metadata.rs::nested_unsupported_values_still_report_their_own_path",
             "asg/asg_inline_metadata.rs::inline_metadata_schema_rejects_block_only_and_unknown_fields",
-            "asg/asg_inline_metadata.rs::inline_id_catalogs_keep_duplicate_and_stale_checks"
+            "src/asg/tests/inline_metadata.rs::inline_id_catalogs_keep_duplicate_and_stale_checks"
           ]
         },
         "body-attributes": {
@@ -6600,9 +6397,9 @@
               "metadata",
               "title"
             ],
-            "DelimitedBlock": [
+            "Delimited": [
               "delimiter",
-              "inner",
+              "body",
               "metadata",
               "title"
             ]
@@ -6616,7 +6413,7 @@
           "tests": [
             "asg/asg_block_forms.rs::block_forms_keep_actual_markers_and_native_body_owners",
             "asg/asg_block_forms.rs::strict_export_accepts_real_admonition_delimiters_only",
-            "asg/asg_block_forms.rs::unknown_forms_and_nested_unsupported_content_remain_explicit_errors",
+            "src/asg/tests/block_forms.rs::unknown_forms_and_nested_unsupported_content_remain_explicit_errors",
             "asg/asg_block_forms.rs::block_form_schema_rejects_invented_delimiters_and_wrong_body_shapes"
           ]
         },
@@ -6639,10 +6436,10 @@
           "handling": "Preserve main title and optional subtitle as separate inline arrays, including present-empty subtitle. Reuse shared metadata/content projection and reconcile header ID and document-top references with the existing combined catalog title. Author/header-attribute reconciliation remains unchanged. Strict header restrictions, independent document-level labels, aliases, stale/duplicate catalogs and unsupported nested content still reject.",
           "tests": [
             "asg/asg_header.rs::header_fields_remain_separate_and_references_are_reconstructible",
-            "asg/asg_header.rs::subtitle_presence_and_prepared_content_are_not_combined_or_reparsed",
-            "asg/asg_header.rs::strict_headers_and_unsupported_nested_content_keep_explicit_errors",
+            "src/asg/tests/header.rs::subtitle_presence_and_prepared_content_are_not_combined_or_reparsed",
+            "src/asg/tests/header.rs::strict_headers_and_unsupported_nested_content_keep_explicit_errors",
             "asg/asg_header.rs::header_extension_is_closed_and_keeps_content_arrays",
-            "asg/asg_header.rs::header_catalogs_keep_stale_duplicate_and_independent_label_checks"
+            "src/asg/tests/header.rs::header_catalogs_keep_stale_duplicate_and_independent_label_checks"
           ]
         },
         "checklists": {
@@ -6661,28 +6458,13 @@
           "handling": "An omitted checked property is an ordinary item; false is unchecked and true is checked. State stays separate from marker, principal and attachments, including nested lists and prepared ordered-list values. Callout items cannot acquire checkboxes. Original checkbox spelling is not retained in the native owner; export does not invent it. Strict export continues to reject checklist state.",
           "tests": [
             "asg/asg_checklists.rs::checklists_preserve_state_separately_from_item_content",
-            "asg/asg_checklists.rs::prepared_item_state_is_independent_of_marker_and_principal",
+            "src/asg/tests/checklists.rs::prepared_item_state_is_independent_of_marker_and_principal",
             "asg/asg_checklists.rs::strict_checklists_reject_while_nested_icons_are_preserved",
             "asg/asg_checklists.rs::checklist_schema_rejects_wrong_states_and_callout_checkboxes"
           ]
         },
         "tables": {
           "owners": {
-            "DelimitedBlock": [
-              "delimiter",
-              "inner",
-              "metadata",
-              "title",
-              "location"
-            ],
-            "Table": [
-              "header",
-              "footer",
-              "rows",
-              "columns",
-              "presentation",
-              "location"
-            ],
             "TableRow": [
               "columns"
             ],
@@ -6706,6 +6488,21 @@
               "frame",
               "grid",
               "stripes"
+            ],
+            "Delimited": [
+              "delimiter",
+              "body",
+              "metadata",
+              "title",
+              "location"
+            ],
+            "TableContent": [
+              "header",
+              "footer",
+              "rows",
+              "columns",
+              "presentation",
+              "location"
             ]
           },
           "schema_pointers": [
@@ -6719,14 +6516,14 @@
           "handling": "Preserve actual delimiter, complete/delimited spans, table sections, column formats, cell block owners and literal context. Optional resolved presentation is a source-position snapshot, distinct from explicit metadata controls. Original edit defaults are not another graph value. Empty/present parts remain distinct. Positive cell spans retain original cell order across sections; inconsistent grids reject. AsciiDoc cells retain native nested blocks and ordered initial set/unset assignments. Each cell overlays inherited state locally; body events stay nested and do not leak into siblings or outer content. An owning cell has a footnotes array, including an empty one. Native JSON uses footnote_scope to mark ownership without copying definition bodies. Names are local to an owner; numbers are unique across all owners.",
           "tests": [
             "asg/asg_tables.rs::basic_tables_preserve_sections_cells_and_formatting",
-            "asg/asg_tables.rs::empty_table_parts_keep_presence_and_prepared_column_values",
-            "asg/asg_tables.rs::literal_column_context_preserves_prepared_verbatim_paragraphs",
-            "asg/asg_tables.rs::table_decoration_keeps_source_defaults_after_prepared_metadata_edits",
-            "asg/asg_tables.rs::strict_tables_and_invalid_ordinary_cell_blocks_reject",
+            "src/asg/tests/tables.rs::empty_table_parts_keep_presence_and_prepared_column_values",
+            "src/asg/tests/tables.rs::literal_column_context_preserves_prepared_verbatim_paragraphs",
+            "src/asg/tests/tables.rs::table_decoration_keeps_source_defaults_after_prepared_metadata_edits",
+            "src/asg/tests/tables.rs::strict_tables_and_invalid_ordinary_cell_blocks_reject",
             "asg/asg_tables.rs::table_schema_rejects_unknown_fields_wrong_types_and_zero_spans",
             "asg/asg_table_spans.rs::spans_preserve_order_and_header_body_footer_transitions",
-            "asg/asg_table_spans.rs::invalid_prepared_spans_reject_at_the_owning_dimension",
-            "asg/asg_table_spans.rs::unspecified_width_does_not_allocate_by_span_size_or_invent_cells",
+            "src/asg/tests/table_spans.rs::invalid_prepared_spans_reject_at_the_owning_dimension",
+            "src/asg/tests/table_spans.rs::unspecified_width_does_not_allocate_by_span_size_or_invent_cells",
             "asg/asg_table_spans.rs::span_schema_is_positive_and_closed_inside_parent_blocks",
             "asg/asg_table_cells.rs::nested_cell_blocks_and_media_events_stay_in_their_scope",
             "asg/asg_table_cells.rs::initial_assignments_keep_native_order_and_distinct_normalized_snapshots",
@@ -6760,8 +6557,8 @@
           "handling": "Strict export rejects footnotes. The named profile keeps canonical bodies once in native catalog order and links definition/reference occurrences by number and optional ID. Zero remains unresolved; stale, duplicate, cyclic and pending registrations reject without repair. Discarded definition source is diagnostic history. Standalone inline export requires document registration context.",
           "tests": [
             "asg/asg_footnotes.rs::registered_bodies_have_one_owner_and_occurrences_keep_identity",
-            "asg/asg_footnotes.rs::empty_and_catalog_only_definitions_keep_number_and_presence",
-            "asg/asg_footnotes.rs::stale_and_duplicate_registrations_reject_without_repair",
+            "src/ast/tests/asg_catalog_validation.rs::empty_and_catalog_only_definitions_keep_number_and_presence",
+            "src/ast/tests/asg_catalog_validation.rs::stale_and_duplicate_registrations_reject_without_repair",
             "asg/asg_footnotes.rs::selected_titles_and_nested_cells_preserve_existing_registration_order",
             "asg/asg_footnotes.rs::canonical_body_icons_and_standalone_context_are_explicit",
             "asg/asg_footnotes.rs::footnote_schema_keeps_closed_bodies_and_linked_occurrences"
@@ -6800,8 +6597,7 @@
           "handling": "Strict export rejects index terms. The named profile retains visible/hidden labels, absent/empty hierarchy, typed relationships and common inline controls. A distinct catalog label/location snapshot remains separate from display labels; equal captures are implicit. Captured controls are history, not a second indexing value. Export never registers or reparses labels; pending substitution plans reject.",
           "tests": [
             "asg/asg_index_terms.rs::labels_hierarchy_relationships_and_controls_keep_their_own_fields",
-            "asg/asg_index_terms.rs::prepared_display_edits_keep_catalog_labels_without_reparsing",
-            "asg/asg_index_terms.rs::absent_and_empty_hierarchy_and_relationship_targets_remain_distinct",
+            "src/asg/tests/caller_inlines.rs::absent_and_empty_hierarchy_and_relationship_targets_remain_distinct",
             "asg/asg_index_terms.rs::selected_titles_and_cells_keep_index_owners_and_footnote_registration",
             "asg/asg_index_terms.rs::icon_label_children_keep_the_nested_owner_path",
             "asg/asg_index_terms.rs::index_schema_closes_labels_snapshots_and_relationship_variants"
@@ -6830,10 +6626,10 @@
           "tests": [
             "asg/asg_anchors.rs::retained_declarations_preserve_primary_selection_labels_and_locations",
             "asg/asg_anchors.rs::header_primary_uses_the_heading_anchor_selection",
-            "asg/asg_anchors.rs::prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_spans",
-            "asg/asg_anchors.rs::anchor_children_and_bibliography_keep_explicit_boundaries",
+            "src/asg/tests/anchors.rs::prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_spans",
+            "src/asg/tests/anchors.rs::anchor_children_and_bibliography_keep_explicit_boundaries",
             "asg/asg_anchors.rs::anchor_schema_closes_declarations_and_inline_owners",
-            "asg/asg_anchors.rs::unused_primary_anchor_label_does_not_replace_effective_reference_text"
+            "src/asg/tests/anchors.rs::unused_primary_anchor_label_does_not_replace_effective_reference_text"
           ]
         },
         "reference-registrations": {
@@ -6854,10 +6650,10 @@
           "handling": "The named profile preserves actual registration keys, canonical targets, exported-owner pointers and known target spans. Independent alias and document-attribute labels retain resolved inlines, including absent/empty distinctions. Ordinary titles, labels and captions stay owned by tree nodes. Strict reconstructible-catalog checks remain; dangling aliases and stale owners reject.",
           "tests": [
             "asg/asg_reference_graph.rs::registrations_preserve_membership_and_point_to_exported_owners",
-            "asg/asg_reference_graph.rs::prepared_alias_labels_keep_absent_empty_and_formatted_meanings",
-            "asg/asg_reference_graph.rs::description_item_declarations_keep_separate_registered_labels",
+            "src/ast/tests/asg_catalog_validation.rs::prepared_alias_labels_keep_absent_empty_and_formatted_meanings",
+            "src/ast/tests/asg_catalog_validation.rs::description_item_declarations_keep_separate_registered_labels",
             "asg/asg_reference_graph.rs::document_top_uses_resolved_labels_and_first_section_fallback",
-            "asg/asg_reference_graph.rs::dangling_aliases_and_stale_primary_labels_are_rejected",
+            "src/ast/tests/asg_catalog_validation.rs::dangling_aliases_and_stale_primary_labels_are_rejected",
             "asg/asg_reference_graph.rs::registration_schema_is_closed_and_validates_label_and_pointer_types"
           ]
         },
@@ -6881,7 +6677,7 @@
           "tests": [
             "asg/asg_callouts.rs::source_markers_numbers_locations_and_literal_code_are_preserved",
             "asg/asg_callouts.rs::scoped_numbers_keep_repeated_and_unmatched_associations",
-            "asg/asg_callouts.rs::prepared_markers_do_not_renumber_or_invent_locations",
+            "src/asg/tests/callouts.rs::prepared_markers_do_not_renumber_or_invent_locations",
             "asg/asg_callouts.rs::callout_schema_closes_markers_and_scopes_item_numbers"
           ]
         },
@@ -6897,35 +6693,15 @@
           "handling": "The named profile exports semantic inline hard breaks with known provenance, distinct from plain wrapping and literal code. Configured and explicit break source forms share the native node. Content attributes recurse through the same mapping; strict upstream export rejects.",
           "tests": [
             "asg/asg_line_breaks.rs::semantic_breaks_keep_wrapping_literal_text_and_nested_locations",
-            "asg/asg_line_breaks.rs::prepared_content_attributes_keep_breaks_without_markup_or_fake_locations",
+            "src/asg/tests/line_breaks.rs::prepared_content_attributes_keep_breaks_without_markup_or_fake_locations",
             "asg/asg_line_breaks.rs::soft_wrapping_and_literal_plus_signs_do_not_become_breaks",
             "asg/asg_line_breaks.rs::inline_break_schema_is_closed_and_distinct_from_page_breaks"
           ]
         },
         "typography-spans": {
           "owners": {
-            "Subscript": [
-              "content",
-              "form",
-              "role",
-              "id",
-              "location"
-            ],
-            "Superscript": [
-              "content",
-              "form",
-              "role",
-              "id",
-              "location"
-            ],
-            "DoubleQuotedSpan": [
-              "content",
-              "form",
-              "role",
-              "id",
-              "location"
-            ],
-            "SingleQuotedSpan": [
+            "Formatted": [
+              "kind",
               "content",
               "form",
               "role",
@@ -6940,7 +6716,7 @@
           "handling": "The named profile keeps subscript/superscript spans and one quotation variant with explicit resolved Unicode opening/closing characters. Nested content/form/identity/roles/locations use the existing span contract. Standalone apostrophe remains canonical text; protected literal content is never reinterpreted. Strict rejects unsupported span variants.",
           "tests": [
             "asg/asg_typography.rs::resolved_text_and_nested_span_meaning_are_preserved",
-            "asg/asg_typography.rs::prepared_spans_keep_metadata_empty_content_and_unknown_locations",
+            "src/asg/tests/typography.rs::prepared_spans_keep_metadata_empty_content_and_unknown_locations",
             "asg/asg_typography.rs::literal_protection_and_strict_boundaries_stay_explicit",
             "asg/asg_typography.rs::quotation_schema_requires_bounded_pairs_only_on_quotations"
           ]
@@ -6960,8 +6736,8 @@
           "handling": "The named profile reuses the stem leaf/delimited form and keeps explicit resolved notation plus exact protected formula text. Empty text is an empty body; escaping is represented by text/raw. Known block provenance and metadata remain; no formula-child span is invented. Undelimited styled paragraphs remain ordinary. Strict rejects loss of notation.",
           "tests": [
             "asg/asg_block_stem.rs::notation_literal_formula_and_escaping_stay_resolved",
-            "asg/asg_block_stem.rs::prepared_formula_text_and_empty_presence_are_not_reparsed",
-            "asg/asg_block_stem.rs::undelimited_styles_stay_paragraphs_and_strict_notation_rejects",
+            "src/asg/tests/block_stem.rs::prepared_formula_text_and_empty_presence_are_not_reparsed",
+            "src/asg/tests/block_stem.rs::undelimited_styles_stay_paragraphs_and_strict_notation_rejects",
             "asg/asg_block_stem.rs::mathematical_schema_is_closed_and_rejects_prose_in_formula_bodies"
           ]
         },
@@ -6979,7 +6755,7 @@
           "handling": "The named profile keeps inline STEM placement, resolved notation, protected literal formula text and known location, reusing the block formula contract. Empty bodies stay explicit; nested formatting and content attributes recurse normally. Inline math owns normal escaping. No formula parsing, rendering or source-child spans; strict export rejects.",
           "tests": [
             "asg/asg_inline_stem.rs::inline_formulas_keep_placement_notation_and_literal_content",
-            "asg/asg_inline_stem.rs::prepared_empty_and_literal_formulas_share_the_block_content_policy",
+            "src/asg/tests/inline_stem.rs::prepared_empty_and_literal_formulas_share_the_block_content_policy",
             "asg/asg_inline_stem.rs::nested_formulas_keep_surrounding_formatting_and_strict_rejection",
             "asg/asg_inline_stem.rs::inline_math_schema_rejects_block_fields_and_prose_content"
           ]
@@ -7008,8 +6784,9 @@
           "handling": "The named profile keeps ordered shortcut components, button content and menu target/steps as inline arrays, including empty components and resolved nesting. Source enablement and delimiter interpretation are already resolved. Export emits no backend UI markup and invents no component spans. Strict upstream export rejects.",
           "tests": [
             "asg/asg_ui.rs::source_interface_labels_keep_component_order_and_nested_content",
-            "asg/asg_ui.rs::prepared_labels_preserve_empty_components_and_inline_structure",
+            "src/asg/tests/ui.rs::prepared_labels_preserve_empty_components_and_inline_structure",
             "asg/asg_ui.rs::nested_label_errors_and_footnotes_keep_their_owners",
+            "src/asg/tests/caller_inlines.rs::nested_label_errors_keep_their_owners",
             "asg/asg_ui.rs::disabled_source_macros_and_strict_export_stay_literal_or_rejected",
             "asg/asg_ui.rs::interface_schema_is_closed_and_rejects_flattened_labels"
           ]
@@ -7031,9 +6808,9 @@
           "handling": "The named profile keeps the icon target, separate alt/tooltip inline content, identity, roles, options and scalar controls. Document icon mode/settings remain in attributes and ordered events, including cell snapshots. Empty versus absent content survives. No asset resolution or backend markup; strict export rejects.",
           "tests": [
             "asg/asg_icons.rs::source_icon_modes_controls_and_content_are_preserved",
-            "asg/asg_icons.rs::prepared_icons_keep_absent_empty_and_literal_values",
-            "asg/asg_icons.rs::invalid_icon_children_and_controls_keep_exact_paths",
-            "asg/asg_icons.rs::canonical_note_icon_errors_and_strict_rejection_remain_explicit",
+            "src/asg/tests/icons.rs::prepared_icons_keep_absent_empty_and_literal_values",
+            "src/asg/tests/icons.rs::invalid_icon_children_and_controls_keep_exact_paths",
+            "src/ast/tests/asg_catalog_validation.rs::canonical_note_icon_errors_and_strict_rejection_remain_explicit",
             "asg/asg_icons.rs::icon_schema_is_closed_and_uses_content_and_metadata_contracts"
           ]
         },
@@ -7059,9 +6836,9 @@
           "tests": [
             "asg/asg_integration.rs::combined_constructs_export_deterministically_without_mutation",
             "asg/asg_integration.rs::scalar_attributes_cannot_impersonate_identities_or_footnotes",
-            "asg/asg_integration.rs::captured_footnotes_require_matching_canonical_links",
-            "asg/asg_integration.rs::historical_bodies_do_not_replace_canonical_bodies_or_resolve_zero",
-            "asg/asg_integration.rs::independent_labels_and_extra_anchors_cannot_hide_dangling_notes",
+            "src/ast/tests/asg_catalog_validation.rs::captured_footnotes_require_matching_canonical_links",
+            "src/ast/tests/asg_catalog_validation.rs::historical_bodies_do_not_replace_canonical_bodies_or_resolve_zero",
+            "src/ast/tests/asg_catalog_validation.rs::independent_labels_and_extra_anchors_cannot_hide_dangling_notes",
             "asg/asg_integration.rs::standalone_catalog_notes_still_require_document_context",
             "asg/asg_integration.rs::strict_and_extension_controls_distinguish_shape_from_meaning"
           ]
@@ -7095,7 +6872,7 @@
           "handling": "Retain ordered term content once, paired term metadata with independent identities, optional principal presence, and one shared block collection. Known source locations are retained; unknown constructed locations follow the existing omission policy. Upstream retains terms/principal/blocks and rejects per-term identities, differing markers, and an explicitly empty definition.",
           "tests": [
             "asg/asg_description_groups.rs::description_exports_keep_term_order_and_definition_presence",
-            "asg/asg_description_groups.rs::constructed_empty_definitions_and_term_identities_need_named_export",
+            "src/asg/tests/description_groups.rs::constructed_empty_definitions_and_term_identities_need_named_export",
             "asg/asg_description_groups.rs::named_description_metadata_is_closed_and_checks_definition_presence"
           ]
         }

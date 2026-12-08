@@ -27,7 +27,7 @@ use acdc_converters_core::{
     substitutions::TextBoundaries,
 };
 #[cfg(feature = "highlighting")]
-use acdc_parser::ast::{AttributesRef, InlineKind, InlineRef};
+use acdc_parser::ast::{AttributesRef, InlineKind};
 #[cfg(feature = "highlighting")]
 use giallo::{CompiledTheme, Style, ThemeVariant};
 #[cfg(feature = "highlighting")]
@@ -37,7 +37,10 @@ use std::{
 };
 
 #[cfg(feature = "highlighting")]
-use crate::{ColorScheme, Error};
+use crate::{
+    ColorScheme, Error,
+    source::{SourceInline, SourceInlines, SourceText, TextKind},
+};
 
 #[cfg(feature = "highlighting")]
 const SYNTAX_CLASS_PREFIX: &str = "syntax-";
@@ -107,7 +110,15 @@ pub(crate) struct HighlightOptions<'a> {
     pub(crate) mode: HighlightMode,
     pub(crate) contrast: Contrast,
     pub(crate) font_icons: bool,
-    pub(crate) text_context: Option<&'a [InlineRef<'a>]>,
+}
+
+/// Resolved labels for tokenization and their HTML for insertion into the highlighted output.
+#[cfg(feature = "highlighting")]
+#[derive(Default)]
+pub(crate) struct CapturedInlines {
+    /// Inline indices in source order.
+    pub(crate) labels: Vec<(usize, String)>,
+    pub(crate) links: Vec<HighlightedLink>,
 }
 
 /// Whether light text reads better than dark text on the theme's
@@ -266,10 +277,10 @@ pub(crate) fn write_pre_open<W: Write + ?Sized>(
 #[cfg(feature = "highlighting")]
 pub(crate) fn highlight_code<W: Write + ?Sized>(
     writer: &mut W,
-    inlines: &[InlineRef<'_>],
+    inlines: SourceInlines<'_>,
     attributes: Option<AttributesRef<'_>>,
     options: HighlightOptions<'_>,
-    links: &[HighlightedLink],
+    captured: &CapturedInlines,
     diagnostics: Option<&mut Diagnostics<'_>>,
 ) -> Result<(), Error> {
     let HighlightOptions {
@@ -279,17 +290,23 @@ pub(crate) fn highlight_code<W: Write + ?Sized>(
         mode,
         contrast,
         font_icons,
-        text_context,
     } = options;
     let mut diagnostics = diagnostics;
+    let mut labels = captured.labels.iter().peekable();
+    let projected = inlines.iter().enumerate().map(|(index, inline)| {
+        labels
+            .next_if(|(position, _)| *position == index)
+            .map_or(inline, |(_, label)| SourceInline::verbatim(label))
+    });
     let (code, callouts) = extract_text_and_callouts(
-        inlines.iter().copied(),
+        projected,
         TextBoundaries::BOTH,
-        &text_context.unwrap_or(inlines).iter().copied(),
+        inlines,
         diagnostics.as_deref_mut(),
     );
     let options = attributes
         .map_or_default(|attributes| SourceLineOptions::from_attributes(attributes, &code));
+    let links = &captured.links;
     if options.is_empty() && links.is_empty() && callouts.is_empty() {
         return highlight_source(
             writer,
@@ -906,7 +923,7 @@ fn html_escape(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-/// Extract text content and callout positions from inline nodes for highlighting.
+/// Extract text content and callout positions from source pieces for highlighting.
 ///
 /// Returns the code text with a space standing in for each callout, plus the
 /// placeholders' byte offsets and callout numbers in source order.
@@ -914,32 +931,38 @@ fn html_escape(s: &str) -> String {
 /// Visible index labels retain their own raw-text profiles.
 #[cfg(feature = "highlighting")]
 pub(crate) fn extract_text_and_callouts<'inline>(
-    inlines: impl Iterator<Item = InlineRef<'inline>>,
+    inlines: impl Iterator<Item = SourceInline<'inline>>,
     boundaries: TextBoundaries,
-    text_context: &(impl DoubleEndedIterator<Item = InlineRef<'inline>> + ExactSizeIterator + Clone),
+    text_context: SourceInlines<'_>,
     mut diagnostics: Option<&mut Diagnostics<'_>>,
 ) -> (String, Vec<(usize, usize)>) {
     let mut result = String::new();
     let mut callouts = Vec::new();
 
-    for (index, node) in inlines.enumerate() {
+    for (index, inline) in inlines.enumerate() {
+        let node = match inline {
+            SourceInline::Text(SourceText {
+                kind: TextKind::Plain | TextKind::Verbatim,
+                text,
+            }) => {
+                result.push_str(text);
+                continue;
+            }
+            SourceInline::Text(SourceText {
+                kind: TextKind::Raw(raw),
+                text,
+            }) => {
+                push_raw_text(&mut result, raw, text);
+                continue;
+            }
+            SourceInline::Parsed(node) => node,
+        };
         #[allow(clippy::match_same_arms)]
         match node.kind() {
             InlineKind::Verbatim(verbatim) => {
                 result.push_str(verbatim.text());
             }
-            InlineKind::Raw(raw) => {
-                let mut text = raw.text().to_owned();
-                // The highlighter supplies the final HTML escaping stage.
-                for _ in raw
-                    .substitutions()
-                    .filter(|stage| *stage == acdc_parser::Substitution::SpecialChars)
-                    .skip(1)
-                {
-                    text = crate::inlines::escape_pcdata(&text);
-                }
-                result.push_str(&text);
-            }
+            InlineKind::Raw(raw) => push_raw_text(&mut result, raw, raw.text()),
             InlineKind::Plain(plain) => {
                 result.push_str(plain.text());
             }
@@ -962,26 +985,11 @@ pub(crate) fn extract_text_and_callouts<'inline>(
                         .line_break("\n")
                         .decode_char_refs(true)
                         .rendered()
-                        .text_boundaries(
-                            boundaries
-                                .with_ordinary_replacements(false)
-                                .for_inline_refs(
-                                    text_context.clone().nth(index),
-                                    text_context.clone().take(index).rev(),
-                                    text_context.clone().skip(index + 1),
-                                ),
-                        )
+                        .text_boundaries(text_context.boundaries(boundaries, index))
                         .write_inlines(&mut result, std::iter::once(node));
                 }
             }
-            InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
+            InlineKind::Formatted(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::Anchor(_)
             | InlineKind::Footnote(_)
@@ -1012,14 +1020,42 @@ pub(crate) fn extract_text_and_callouts<'inline>(
     (result, callouts)
 }
 
+/// Raw text for the highlighter, which supplies the final HTML escaping stage.
+#[cfg(feature = "highlighting")]
+fn push_raw_text(result: &mut String, raw: acdc_parser::ast::RawRef<'_>, text: &str) {
+    let mut text = text.to_owned();
+    for _ in raw
+        .substitutions()
+        .filter(|stage| *stage == acdc_parser::Substitution::SpecialChars)
+        .skip(1)
+    {
+        text = crate::inlines::escape_pcdata(&text);
+    }
+    result.push_str(&text);
+}
+
 #[cfg(all(test, feature = "highlighting"))]
 mod tests {
     use super::*;
     use acdc_converters_core::code::highlighting::DEFAULT_THEME_LIGHT;
-    use acdc_parser::{
-        CalloutMarker, CompatibilityMode, InlineNode, LineBreak, Location, Options, Plain, Raw,
-        Substitution, Verbatim,
-    };
+    use acdc_parser::{CompatibilityMode, Options, ParseResult, ast::InlineRef};
+
+    use crate::test_support::{TestError, first_inlines, parse};
+
+    /// Two lines of code, each ending in a callout.
+    const CALLOUT_LISTING: &str = "[source]\n----\nlet x = 1; <1>\nlet y = 2; <2>\n----\n";
+
+    fn verbatim(content: &str) -> [SourceInline<'_>; 1] {
+        [SourceInline::verbatim(content)]
+    }
+
+    /// The first block's inlines, as parsed.
+    fn parsed(document: &ParseResult) -> Result<Vec<SourceInline<'_>>, TestError> {
+        Ok(first_inlines(document)?
+            .into_iter()
+            .map(SourceInline::Parsed)
+            .collect())
+    }
 
     #[rstest::rstest]
     #[case::empty("")]
@@ -1037,10 +1073,7 @@ mod tests {
         let mut output = Vec::new();
         highlight_code(
             &mut output,
-            &create_verbatim_inlines(source)
-                .iter()
-                .map(InlineRef::from)
-                .collect::<Vec<_>>(),
+            SourceInlines::pieces(&verbatim(source)),
             None,
             HighlightOptions {
                 language: "plain",
@@ -1049,9 +1082,8 @@ mod tests {
                 mode,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
         let html = String::from_utf8(output)?;
@@ -1077,18 +1109,16 @@ mod tests {
     #[rstest::rstest]
     fn highlighting_failure_reports_warning_and_preserves_callouts(
         #[values(HighlightMode::Inline, HighlightMode::Class)] mode: HighlightMode,
-    ) -> Result<(), Error> {
-        let inlines = [
-            InlineNode::VerbatimText(Verbatim::new("<&> ", Location::default())),
-            create_callout_ref(1),
-        ];
+    ) -> Result<(), TestError> {
+        let document = parse("[source]\n----\n<&> <1>\n----\n")?;
+        let inlines = parsed(&document)?;
         let source = acdc_converters_core::WarningSource::new("html");
         let mut warnings = Vec::new();
         for _ in 0..2 {
             let mut output = Vec::new();
             highlight_code(
                 &mut output,
-                &inlines.iter().map(InlineRef::from).collect::<Vec<_>>(),
+                SourceInlines::pieces(&inlines),
                 None,
                 HighlightOptions {
                     language: "rust",
@@ -1097,9 +1127,8 @@ mod tests {
                     mode,
                     contrast: Contrast::Page,
                     font_icons: true,
-                    text_context: None,
                 },
-                &[],
+                &CapturedInlines::default(),
                 Some(&mut Diagnostics::new(&source, &mut warnings)),
             )?;
             let html = String::from_utf8(output)?;
@@ -1116,98 +1145,96 @@ mod tests {
         Ok(())
     }
 
-    fn create_verbatim_inlines(content: &str) -> Vec<InlineNode<'_>> {
-        vec![InlineNode::VerbatimText(Verbatim::new(
-            content,
-            Location::default(),
-        ))]
-    }
-
-    fn create_callout_ref(number: usize) -> InlineNode<'static> {
-        InlineNode::CalloutMarker(CalloutMarker::explicit(number, Location::default()))
-    }
-
     #[test]
-    fn test_extract_text_and_callouts_from_verbatim() {
-        let inlines = create_verbatim_inlines("fn main() {\n    println!(\"Hello\");\n}");
+    fn test_extract_text_and_callouts_from_verbatim() -> Result<(), TestError> {
+        let document = parse("----\nfn main() {\n    println!(\"Hello\");\n}\n----\n")?;
+        let inlines = parsed(&document)?;
         let (text, callouts) = extract_text_and_callouts(
-            inlines.iter().map(InlineRef::from),
+            inlines.iter().copied(),
             TextBoundaries::BOTH,
-            &inlines.iter().map(InlineRef::from),
+            SourceInlines::pieces(&inlines),
             None,
         );
         assert_eq!(text, "fn main() {\n    println!(\"Hello\");\n}");
         assert_eq!(callouts, []);
+        Ok(())
     }
 
     #[test]
-    fn test_extract_text_and_callouts_with_callouts() {
-        let inlines = [
-            InlineNode::VerbatimText(Verbatim::new("let x = 1; ", Location::default())),
-            create_callout_ref(1),
-            InlineNode::VerbatimText(Verbatim::new("\nlet y = 2; ", Location::default())),
-            create_callout_ref(2),
-            InlineNode::VerbatimText(Verbatim::new("\n", Location::default())),
-        ];
+    fn test_extract_text_and_callouts_with_callouts() -> Result<(), TestError> {
+        let document = parse(CALLOUT_LISTING)?;
+        let mut inlines = parsed(&document)?;
+        inlines.push(SourceInline::verbatim("\n"));
 
         let (text, callouts) = extract_text_and_callouts(
-            inlines.iter().map(InlineRef::from),
+            inlines.iter().copied(),
             TextBoundaries::BOTH,
-            &inlines.iter().map(InlineRef::from),
+            SourceInlines::pieces(&inlines),
             None,
         );
         assert_eq!(text, "let x = 1;  \nlet y = 2;  \n");
         assert_eq!(callouts, [(11, 1), (24, 2)]);
+        Ok(())
     }
 
     #[test]
-    fn extraction_preserves_prepared_text_and_unicode_callout_offsets() {
+    fn extraction_preserves_unicode_callout_offsets() -> Result<(), TestError> {
+        let raw = parse("pass:[(C)]\n")?;
+        let verbatim = parse("----\n日本語\n----\n")?;
+        let line_break = parse("a +\nb\n")?;
+        let callouts = parse("[source]\n----\nx <7><2>\n----\n")?;
         let inlines = [
-            InlineNode::PlainText(Plain::new("été -- ", Location::default())),
-            InlineNode::RawText(Raw::new(
-                "(C)",
-                vec![Substitution::Replacements],
-                Location::default(),
-            )),
-            InlineNode::VerbatimText(Verbatim::new("日本語", Location::default())),
-            InlineNode::LineBreak(LineBreak::new(Location::default())),
-            create_callout_ref(7),
-            create_callout_ref(2),
-        ];
+            parsed(&raw)?,
+            parsed(&verbatim)?,
+            parsed(&line_break)?.into_iter().skip(1).take(1).collect(),
+            parsed(&callouts)?.into_iter().skip(1).collect(),
+        ]
+        .concat();
+        let [raw, verbatim, line_break, seven, two] = inlines.as_slice() else {
+            return Err("expected five pieces".into());
+        };
+        assert!(
+            matches!(raw.parsed().map(InlineRef::kind), Some(InlineKind::Raw(raw)) if raw.text() == "(C)")
+        );
+        assert!(matches!(
+            verbatim.parsed().map(InlineRef::kind),
+            Some(InlineKind::Verbatim(_))
+        ));
+        assert!(matches!(
+            line_break.parsed().map(InlineRef::kind),
+            Some(InlineKind::LineBreak(_))
+        ));
+        for callout in [seven, two] {
+            assert!(matches!(
+                callout.parsed().map(InlineRef::kind),
+                Some(InlineKind::Callout(_))
+            ));
+        }
         let (text, callouts) = extract_text_and_callouts(
-            inlines.iter().map(InlineRef::from),
+            inlines.iter().copied(),
             TextBoundaries::BOTH,
-            &inlines.iter().map(InlineRef::from),
+            SourceInlines::pieces(&inlines),
             None,
         );
-        assert_eq!(text, "été -- (C)日本語\n  ");
-        assert_eq!(callouts, [(22, 7), (23, 2)]);
+        assert_eq!(text, "(C)日本語\n  ");
+        assert_eq!(callouts, [(13, 7), (14, 2)]);
+        Ok(())
     }
 
     #[test]
-    fn extraction_keeps_resolved_index_typography_after_text_projection()
-    -> Result<(), Box<dyn std::error::Error>> {
+    fn extraction_keeps_resolved_index_typography_after_text_projection() -> Result<(), TestError> {
         for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
             let options = Options::builder().with_compatibility_mode(mode).build()?;
-            let parsed = acdc_parser::parse("prefixindexterm2:[--]tail", &options)?;
-            let mut parsed_stored = acdc_parser::Document::from(parsed.document());
-            let parsed_blocks: Vec<_> = parsed_stored.take_blocks().collect();
-            let Some(acdc_parser::Block::Paragraph(paragraph)) = parsed_blocks.first() else {
-                return Err("expected paragraph".into());
-            };
-            let content: Vec<_> = paragraph.clone().take_content().collect();
+            let document = acdc_parser::parse("prefixindexterm2:[--]tail", &options)?;
+            let content = parsed(&document)?;
             let [_, term, tail] = content.as_slice() else {
                 return Err("expected three inline fragments".into());
             };
-            let prepared = [
-                InlineNode::VerbatimText(Verbatim::new(" ", Location::default())),
-                term.clone(),
-                tail.clone(),
-            ];
+            let prepared = [SourceInline::verbatim(" "), *term, *tail];
             let (text, callouts) = extract_text_and_callouts(
-                prepared.iter().map(InlineRef::from),
+                prepared.iter().copied(),
                 TextBoundaries::BOTH,
-                &content.iter().map(InlineRef::from),
+                SourceInlines::pieces(&content),
                 None,
             );
             assert_eq!(text, " —\u{200b}tail", "{mode:?}");
@@ -1218,18 +1245,14 @@ mod tests {
 
     #[test]
     #[allow(clippy::expect_used)]
-    fn test_highlight_code_with_callouts() -> Result<(), Error> {
-        let inlines = [
-            InlineNode::VerbatimText(Verbatim::new("let x = 1; ", Location::default())),
-            create_callout_ref(1),
-            InlineNode::VerbatimText(Verbatim::new("\nlet y = 2; ", Location::default())),
-            create_callout_ref(2),
-        ];
+    fn test_highlight_code_with_callouts() -> Result<(), TestError> {
+        let document = parse(CALLOUT_LISTING)?;
+        let inlines = parsed(&document)?;
 
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &inlines.iter().map(InlineRef::from).collect::<Vec<_>>(),
+            SourceInlines::pieces(&inlines),
             None,
             HighlightOptions {
                 language: "rust",
@@ -1238,9 +1261,8 @@ mod tests {
                 mode: HighlightMode::Inline,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
 
@@ -1265,12 +1287,12 @@ mod tests {
     #[allow(clippy::expect_used)]
     fn test_highlight_rust_code() -> Result<(), Error> {
         let code = "fn main() {\n    println!(\"Hello, world!\");\n}";
-        let inlines = create_verbatim_inlines(code);
+        let inlines = verbatim(code);
 
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &inlines.iter().map(InlineRef::from).collect::<Vec<_>>(),
+            SourceInlines::pieces(&inlines),
             None,
             HighlightOptions {
                 language: "rust",
@@ -1279,9 +1301,8 @@ mod tests {
                 mode: HighlightMode::Inline,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
 
@@ -1298,12 +1319,12 @@ mod tests {
     #[allow(clippy::expect_used)]
     fn test_highlight_unknown_language_fallback() -> Result<(), Error> {
         let code = "some code here";
-        let inlines = create_verbatim_inlines(code);
+        let inlines = verbatim(code);
 
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &inlines.iter().map(InlineRef::from).collect::<Vec<_>>(),
+            SourceInlines::pieces(&inlines),
             None,
             HighlightOptions {
                 language: "unknown_lang_xyz",
@@ -1312,9 +1333,8 @@ mod tests {
                 mode: HighlightMode::Inline,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
 
@@ -1333,12 +1353,12 @@ mod tests {
     #[allow(clippy::expect_used)]
     fn test_highlight_class_mode_produces_class_spans() -> Result<(), Error> {
         let code = "fn main() {}";
-        let inlines = create_verbatim_inlines(code);
+        let inlines = verbatim(code);
 
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &inlines.iter().map(InlineRef::from).collect::<Vec<_>>(),
+            SourceInlines::pieces(&inlines),
             None,
             HighlightOptions {
                 language: "rust",
@@ -1347,9 +1367,8 @@ mod tests {
                 mode: HighlightMode::Class,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
 
@@ -1367,18 +1386,14 @@ mod tests {
 
     #[test]
     #[allow(clippy::expect_used)]
-    fn test_highlight_class_mode_with_callouts() -> Result<(), Error> {
-        let inlines = [
-            InlineNode::VerbatimText(Verbatim::new("let x = 1; ", Location::default())),
-            create_callout_ref(1),
-            InlineNode::VerbatimText(Verbatim::new("\nlet y = 2; ", Location::default())),
-            create_callout_ref(2),
-        ];
+    fn test_highlight_class_mode_with_callouts() -> Result<(), TestError> {
+        let document = parse(CALLOUT_LISTING)?;
+        let inlines = parsed(&document)?;
 
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &inlines.iter().map(InlineRef::from).collect::<Vec<_>>(),
+            SourceInlines::pieces(&inlines),
             None,
             HighlightOptions {
                 language: "rust",
@@ -1387,9 +1402,8 @@ mod tests {
                 mode: HighlightMode::Class,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
 
@@ -1431,11 +1445,10 @@ mod tests {
 
     /// Highlight `code` as `language` through the path a source block takes.
     fn highlight_block(code: &str, language: &str, mode: HighlightMode) -> Result<String, Error> {
-        let inlines = create_verbatim_inlines(code);
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &inlines.iter().map(InlineRef::from).collect::<Vec<_>>(),
+            SourceInlines::pieces(&verbatim(code)),
             None,
             HighlightOptions {
                 language,
@@ -1444,9 +1457,8 @@ mod tests {
                 mode,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
         Ok(String::from_utf8_lossy(&buffer).into_owned())
@@ -1562,17 +1574,13 @@ mod tests {
     #[rstest::rstest]
     fn console_callouts_render_on_commands_and_output(
         #[values(HighlightMode::Inline, HighlightMode::Class)] mode: HighlightMode,
-    ) -> Result<(), Error> {
-        let inlines = [
-            InlineNode::VerbatimText(Verbatim::new("$ echo hi \\ ", Location::default())),
-            create_callout_ref(1),
-            InlineNode::VerbatimText(Verbatim::new("\n  && printf two\nhi ", Location::default())),
-            create_callout_ref(2),
-        ];
+    ) -> Result<(), TestError> {
+        let document = parse("[source]\n----\n$ echo hi \\ <1>\n  && printf two\nhi <2>\n----\n")?;
+        let inlines = parsed(&document)?;
         let mut buffer = Vec::new();
         highlight_code(
             &mut buffer,
-            &inlines.iter().map(InlineRef::from).collect::<Vec<_>>(),
+            SourceInlines::pieces(&inlines),
             None,
             HighlightOptions {
                 language: "console",
@@ -1581,15 +1589,14 @@ mod tests {
                 mode,
                 contrast: Contrast::Page,
                 font_icons: true,
-                text_context: None,
             },
-            &[],
+            &CapturedInlines::default(),
             None,
         )?;
         let html = String::from_utf8(buffer)?;
         let lines = html.lines().collect::<Vec<_>>();
         let [command, continuation, output] = lines.as_slice() else {
-            return Err(unexpected_lines(&html));
+            return Err(unexpected_lines(&html).into());
         };
         let shell = highlight_block("echo hi \\\n  && printf two", "bash", mode)?;
         assert_eq!(Some(*continuation), shell.lines().nth(1));
@@ -1828,27 +1835,41 @@ fn decoded_entity(entity: &str) -> Option<char> {
 mod character_reference_tests {
     use super::{TextBoundaries, extract_text_and_callouts};
     use acdc_parser::{
-        CharacterReference, CharacterReferenceKind, InlineNode, Location, ast::InlineRef,
+        CharacterReferenceKind,
+        ast::{InlineKind, InlineRef},
+    };
+
+    use crate::{
+        source::{SourceInline, SourceInlines},
+        test_support::{TestError, first_inlines, parse},
     };
 
     #[test]
-    fn character_references_reach_highlighted_code_as_characters() -> Result<(), &'static str> {
-        let nodes = [
-            InlineNode::CharacterReference(
-                CharacterReference::new(CharacterReferenceKind::Numeric(65), Location::default())
-                    .ok_or("invalid reference")?,
-            ),
-            InlineNode::CharacterReference(
-                CharacterReference::new(
-                    CharacterReferenceKind::Named("NotEqualTilde"),
-                    Location::default(),
-                )
-                .ok_or("invalid reference")?,
-            ),
-        ];
-        let inlines = nodes.iter().map(InlineRef::from);
-        let (text, callouts) =
-            extract_text_and_callouts(inlines.clone(), TextBoundaries::NONE, &inlines, None);
+    fn character_references_reach_highlighted_code_as_characters() -> Result<(), TestError> {
+        let document = parse("[subs=normal]\n----\n&#65;&NotEqualTilde;\n----\n")?;
+        let inlines = first_inlines(&document)?
+            .into_iter()
+            .map(SourceInline::Parsed)
+            .collect::<Vec<_>>();
+        let kinds = inlines
+            .iter()
+            .filter_map(|inline| inline.parsed().map(InlineRef::kind))
+            .collect::<Vec<_>>();
+        let [
+            InlineKind::CharacterReference(numeric),
+            InlineKind::CharacterReference(named),
+        ] = kinds.as_slice()
+        else {
+            return Err("expected two character references".into());
+        };
+        assert_eq!(numeric.kind(), CharacterReferenceKind::Numeric(65));
+        assert_eq!(named.kind(), CharacterReferenceKind::Named("NotEqualTilde"));
+        let (text, callouts) = extract_text_and_callouts(
+            inlines.iter().copied(),
+            TextBoundaries::NONE,
+            SourceInlines::pieces(&inlines),
+            None,
+        );
         assert_eq!(text, "A≂̸");
         assert_eq!(callouts, []);
         Ok(())

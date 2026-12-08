@@ -1,62 +1,79 @@
 use acdc_parser::{
-    Bold, DoubleQuotedSpan, FormattingForm, Highlight, Italic, Location, Monospace,
-    SingleQuotedSpan, Subscript, Superscript,
-    ast::{
-        BoldRef, DoubleQuotedSpanRef, HighlightRef, ItalicRef, MonospaceRef, SingleQuotedSpanRef,
-        SubscriptRef, SuperscriptRef,
-    },
+    FormatKind, Options, ParseResult,
+    ast::{BlockKind, FormattedRef, InlineKind},
+    parse,
 };
 
-#[test]
-fn exact_span_roles_keep_optional_presence_and_token_reads() {
-    for (role, expected) in [
-        (None, &[][..]),
-        (Some(""), &[]),
-        (Some(" \t\u{2003}"), &["\u{2003}"]),
-        (Some("one\ttwo\u{2003}one"), &["one", "two\u{2003}one"]),
-        (Some("\"one\" &amp; <two>"), &["\"one\"", "&amp;", "<two>"]),
-    ] {
-        macro_rules! check {
-            ($owner:ident, $read:ident) => {{
-                let mut owner =
-                    $owner::new(Vec::new(), FormattingForm::Constrained, Location::default());
-                owner.replace_role(role);
-                let span = $read::from(&owner);
-                assert_eq!(span.role(), role);
-                if let Some(text) = role {
-                    assert_eq!(span.role().map(str::as_ptr), Some(text.as_ptr()));
-                }
-                let tokens = span.roles().iter().collect::<Vec<_>>();
-                assert_eq!(tokens, expected);
-                assert_eq!(span.roles().is_present(), role.is_some());
-                assert_eq!(span.attributes().contains("role"), role.is_some());
-                owner.replace_role(Some("updated\trole"));
-                assert_eq!($read::from(&owner).role(), Some("updated\trole"));
-            }};
-        }
-        check!(Bold, BoldRef);
-        check!(Italic, ItalicRef);
-        check!(Monospace, MonospaceRef);
-        check!(Highlight, HighlightRef);
-        check!(Subscript, SubscriptRef);
-        check!(Superscript, SuperscriptRef);
-        check!(DoubleQuotedSpan, DoubleQuotedSpanRef);
-        check!(SingleQuotedSpan, SingleQuotedSpanRef);
-    }
+type Error = Box<dyn std::error::Error>;
+
+/// Each span kind with its markup, in source order.
+const KINDS: [(FormatKind, &str); 8] = [
+    (FormatKind::Bold, "*x*"),
+    (FormatKind::Italic, "_x_"),
+    (FormatKind::Monospace, "`x`"),
+    (FormatKind::Highlight, "#x#"),
+    (FormatKind::Subscript, "~x~"),
+    (FormatKind::Superscript, "^x^"),
+    (FormatKind::DoubleQuoted, "\"`x`\""),
+    (FormatKind::SingleQuoted, "'`x`'"),
+];
+
+fn spans(parsed: &ParseResult) -> Result<Vec<FormattedRef<'_>>, Error> {
+    let BlockKind::Paragraph(paragraph) =
+        parsed.document().blocks().next().ok_or("paragraph")?.kind()
+    else {
+        return Err("paragraph".into());
+    };
+    Ok(paragraph
+        .content()
+        .inlines()
+        .filter_map(|inline| {
+            if let InlineKind::Formatted(span) = inline.kind() {
+                Some(span)
+            } else {
+                None
+            }
+        })
+        .collect())
 }
 
 #[test]
-fn role_text_keeps_the_owner_lifetime_after_the_handle_is_dropped() {
-    let text = String::from("one\ttwo\u{2003}one");
-    let owner = {
-        let mut span = Bold::new(Vec::new(), FormattingForm::Constrained, Location::default());
-        span.replace_role(Some(&text));
-        span
+fn span_roles_read_as_tokens_with_optional_presence() -> Result<(), Error> {
+    for (role, expected) in [
+        (None, &[][..]),
+        (Some("one\ttwo\u{2003}one"), &["one", "two\u{2003}one"]),
+        (Some("\"one\" &amp; <two>"), &["\"one\"", "&amp;", "<two>"]),
+    ] {
+        let source = KINDS
+            .map(|(_, markup)| {
+                role.map_or_else(|| markup.to_owned(), |role| format!("[{role}]{markup}"))
+            })
+            .join(" ");
+        let parsed = parse(&source, &Options::default())?;
+        let spans = spans(&parsed)?;
+        assert_eq!(spans.len(), KINDS.len(), "{source}");
+        for (span, (kind, _)) in spans.into_iter().zip(KINDS) {
+            assert_eq!(span.kind(), kind);
+            assert_eq!(span.roles().iter().collect::<Vec<_>>(), expected);
+            assert_eq!(span.roles().is_present(), role.is_some());
+            assert_eq!(span.attributes().contains("role"), role.is_some());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn role_tokens_borrow_the_document_after_the_handle_is_dropped() -> Result<(), Error> {
+    let parsed = parse("[one\ttwo\u{2003}one]*x*", &Options::default())?;
+    let tokens = {
+        let span = *spans(&parsed)?.first().ok_or("span")?;
+        span.roles().iter().collect::<Vec<_>>()
     };
-    let role = {
-        let span = BoldRef::from(&owner);
-        span.role()
-    };
-    assert_eq!(role, Some(text.as_str()));
-    assert_eq!(role.map(str::as_ptr), Some(text.as_ptr()));
+    assert_eq!(tokens, ["one", "two\u{2003}one"]);
+    let span = *spans(&parsed)?.first().ok_or("span")?;
+    assert_eq!(
+        tokens.first().map(|token| token.as_ptr()),
+        span.roles().iter().next().map(str::as_ptr)
+    );
+    Ok(())
 }

@@ -10,10 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking changes
 
 - Read parsed trees through `ParseResult::document()` and typed `ast::*Ref`
-  handles, not public fields. Match `BlockKind` and `InlineKind`. Read content
-  with `ContentRef::from(&content)` or `title.content()`. Edit owned values
-  with constructors and checked setters. See "Migrating from 0.11" in the
-  README.
+  handles, not public fields. Match `BlockKind` and `InlineKind`, and read
+  content through `ContentRef`. See "Migrating from 0.11" in the README.
 - Many public types, methods and enum variants are renamed. For example,
   `TableColumn` is now `TableCell`. The README migration table lists every
   rename.
@@ -24,25 +22,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `substitute_attributes()` is no longer public. Use
   `DocumentAttributesRef::substitute_attributes()` instead.
 - `strip_quotes` is removed. Attribute lists already remove their delimiters.
-- Role and option metadata uses `TokenAssignment`. Convert vectors with
-  `.into()`. `TokensRef::is_present()` tells absent from explicitly empty.
+- Read role and option tokens through `TokensRef`. `is_present()` tells absent
+  from explicitly empty.
 - `ElementIdRef::location()` returns `None` for generated section IDs.
-- Read an admonition's source form with `AdmonitionRef::form()`. Library-built
-  compound admonitions need `with_form` to set a known form.
+- Admonition native JSON records the source form, `paragraph`, `indented` or
+  `delimited`, and a delimited block's actual opening delimiter. Read it with
+  `AdmonitionRef::form()`.
 - Image alt text, tooltips, UI labels, credits, custom captions and reference
-  labels are now parsed inline content. Use `InlineImage` for inline images and
-  `Image` for block images.
+  labels are now parsed inline content. Read inline images through
+  `InlineImageRef` and block images through `ImageRef`.
 - Typography replacements now produce symbol nodes. Character references
-  produce `InlineNode::CharacterReference`. Render them without applying the
+  produce `InlineKind::CharacterReference`. Render them without applying the
   replacements again.
-- `Video::source` replaces `sources`, in Rust and native JSON. Read the
-  provider from `poster`, not the `youtube` and `vimeo` booleans.
+- A video has one `source` instead of `sources`, read with `VideoRef::source()`
+  and written as `source` in native JSON. Read the provider from `poster`, not
+  the `youtube` and `vimeo` booleans.
 - `pass:c[...]` attribute text and raw inline text now stay unencoded. Apply
   their kept substitutions in the converter, through
   `DocumentAttributeValue::parts()` and `RawRef::text_part()`.
 - Native JSON changes shape. Content fields are inline arrays, and attribute
   presence and unsets are `true` and `false`. See the README's native JSON
   migration.
+- The owned tree is no longer public: `Block`, `InlineNode`, `Paragraph` and
+  the other node types, with their constructors and setters. Read documents
+  through the `ast` views. `BlockKind` and `InlineKind` have one variant per
+  kind, such as `BlockKind::DelimitedListing`. Shared values, such as
+  `Location` and the enums that `ast` reads, stay at the crate root. Native
+  JSON is unchanged.
+- The eight formatting span types read as one `InlineKind::Formatted`. Branch
+  on its `FormatKind`, and read span roles as tokens with
+  `FormattedRef::roles()`.
+- Inline content reads as one `ContentRef` type. It replaces `Title`,
+  `Subtitle`, `Attribution`, `CiteTitle` and `Vec<InlineNode>` fields.
+  Optional content reads as `Option<ContentRef>`, so absent stays distinct from
+  empty. The `Role` and `AttributeName` aliases are removed.
+- `Author::from_parts()` is removed: authors come only from parsing. Read them
+  with `AuthorRef`.
+- Documents are read-only. You can no longer build a `Document` or edit a
+  parsed one, and `renumber_sections()` and `renumber_captions()` are removed.
+  To change a document, edit the source and parse it again. Read footnote
+  definitions, references and TOC entries with `DocumentRef::footnotes()`,
+  `toc_entries()`, `references()` and `reference(id)`.
 
 ### Added
 
@@ -52,13 +72,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `asg` feature adds checked ASG export through `asg::export_document()`
   and `asg::export_inlines()`. `Profile::Acdc` extends the pinned upstream
   profile under `urn:acdc:asg:1`. Select it with the `_with_profile` variants.
-  Unsupported content returns a typed error.
+  Unsupported content returns a typed error. `Profile::Tck` is the subset the
+  AsciiDoc TCK compares: like the upstream profile, but it leaves out captions
+  the parser generated instead of rejecting them.
 - New reads include `ParseResult::conditionals()`,
   `DocumentRef::header_location()` and
   `DocumentAttributesRef::compatibility_mode()`.
-- Prepared documents can rebuild references and the TOC, captions, footnotes
-  and author attributes. After structural edits, call `rebuild_footnotes()`,
-  `rebuild_references_and_toc()`, then `rebuild_captions()`.
 - `OptionsBuilder::with_force_local_file_xrefs()` resolves file-qualified
   anchors locally in combined documents.
 - The caller attribute `max-attribute-value-size` caps document-defined
@@ -79,6 +98,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The parser depends on `serde_json` only with the `asg` feature.
 - The end of the document header depends on the compatibility mode.
   Asciidoctor mode ignores empty lines before the title, as Asciidoctor does.
   In Draft mode, the first empty line ends the header. This rule may change.
@@ -98,8 +118,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TableCellRef::footnotes()` for a cell's.
 - References to the document use the `reftext` in effect at their position.
   Read it with `CrossReferenceRef::document_reftext()`.
-- Parsing is faster for includes, documents with many warnings, inline
-  formatting and repeated table cells.
+- Parsing is faster for includes, author headers, documents with many
+  warnings, inline formatting and repeated table cells. Includes and short
+  `lines=` and `tag=` selections allocate less.
+- Parsing a book with many includes uses less peak memory when conditionals
+  exclude most of each included file.
 
 ### Deprecated
 
@@ -107,6 +130,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Blocks and inline text inside Markdown-style quotes report their positions
+  on the marked lines. If a heading interrupts a quote, the warning points
+  to that heading. Nested description lists inside these quotes keep their
+  list structure, as in Asciidoctor.
 - Safe and Server modes check the resolved local include path before reading it
   on Windows. An include that still falls outside the base directory is skipped
   with a warning.
@@ -133,7 +160,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   widths above 4,294,967,295 warn and use width 1.
 - Keyboard macros with deeply nested brackets no longer overflow the stack.
 - Source locations and warnings now point at the authored source, including
-  includes, table cells and callout markers.
+  includes, table cells and callout markers. Nested list IDs set with
+  `[id=...]` keep their locations inside compound blocks.
 - The warning for an anchor ID with whitespace, such as `[[not an anchor]]`,
   now points at the ID inside delimited blocks and AsciiDoc table cells.
 - Roles split only on spaces, tabs and line breaks, as in Asciidoctor. Other
@@ -141,6 +169,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   applies to passthroughs such as `[red underline]++text++`. acdc trims
   surrounding whitespace on bare inline roles and trailing whitespace on
   unquoted `role=` values, where Asciidoctor preserves no-break spaces.
+- Adjacent matching table delimiters produce an empty table without a warning,
+  as in Asciidoctor.
 - An escaped `endif` directive, such as `\endif::[]`, now stays as text
   without its backslash, as in Asciidoctor.
 - `SectionRef` handles can be compared and hashed by node identity, including

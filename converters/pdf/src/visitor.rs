@@ -9,39 +9,21 @@ use acdc_converters_core::{
     visitor::{BlockVisitor, DocumentVisitor, InlineVisitor, is_formatting_span},
 };
 use acdc_parser::{
-    AdmonitionVariant, Caption, Image, SectionKind, Source, Video,
+    AdmonitionVariant, FormatKind, SectionKind,
     ast::{
         AdmonitionRef, AttributeValueRef, AudioRef, BlockKind, BlockRef, CalloutListRef,
-        ContentRef, DescriptionListRef, DiscreteHeadingRef, DocumentRef, HeaderRef, ImageRef,
-        InlineKind, InlineRef, OrderedListRef, PageBreakRef, ParagraphRef, SectionRef,
+        ContentRef, DescriptionListRef, DiscreteHeadingRef, DocumentRef, FormattedRef, HeaderRef,
+        ImageRef, InlineKind, InlineRef, OrderedListRef, PageBreakRef, ParagraphRef, SectionRef,
         TableOfContentsRef, ThematicBreakRef, UnorderedListRef, VideoRef,
     },
 };
 
 use crate::{
-    Error, PdfVisitor, admonition_icon_source, is_page_breakable_table,
-    is_unbreakable_delimited_block, is_unbreakable_paragraph,
+    Error, PdfVisitor, admonition_icon_source,
+    block_image::BlockImage,
+    is_page_breakable_table, is_unbreakable_delimited_block, is_unbreakable_paragraph,
     pdf_visitor::{AutomaticPreambleLeadState, ExplicitPageBreakState},
 };
-
-fn poster_image<'a>(
-    video: VideoRef<'a>,
-    poster: &'a str,
-    target: &str,
-) -> Result<Image<'a>, Error> {
-    let location = acdc_parser::Location::from(video.location());
-    let mut video = Video::from(video);
-    let mut metadata = video.take_metadata();
-    metadata.caption = Some(Caption::Unnumbered);
-    // Video alt is an extension value, not parsed image alternative content.
-    metadata.attributes.remove("alt");
-    metadata
-        .attributes
-        .set("link".into(), target.to_owned().into());
-    Ok(Image::new(Source::from_str_borrowed(poster)?, location)
-        .with_title(video.take_title())
-        .with_metadata(metadata)?)
-}
 
 fn revision_text(attributes: &TraversalContext<'_>) -> Option<String> {
     let revnumber = document_attribute_text((attributes).get("revnumber"));
@@ -227,16 +209,16 @@ impl<'a> BlockVisitor<'a> for PdfVisitor<'a, '_, '_> {
             BlockKind::TableOfContents(node) => self.visit_table_of_contents(traversal, node),
             BlockKind::DiscreteHeading(node) => self.visit_discrete_header(traversal, node),
             BlockKind::DocumentAttribute(_) | BlockKind::Comment(_) => Ok(()),
-            BlockKind::Example(_)
-            | BlockKind::Open(_)
-            | BlockKind::Sidebar(_)
-            | BlockKind::Quote(_)
-            | BlockKind::Verse(_)
-            | BlockKind::Listing(_)
-            | BlockKind::Literal(_)
-            | BlockKind::Passthrough(_)
-            | BlockKind::Table(_)
-            | BlockKind::Stem(_)
+            BlockKind::DelimitedExample(_)
+            | BlockKind::DelimitedOpen(_)
+            | BlockKind::DelimitedSidebar(_)
+            | BlockKind::DelimitedQuote(_)
+            | BlockKind::DelimitedVerse(_)
+            | BlockKind::DelimitedListing(_)
+            | BlockKind::DelimitedLiteral(_)
+            | BlockKind::DelimitedPassthrough(_)
+            | BlockKind::DelimitedTable(_)
+            | BlockKind::DelimitedStem(_)
             | BlockKind::DelimitedComment(_) => self.visit_delimited_block(traversal, block),
             _ => {
                 self.warn_unsupported_parser_variant("block", None);
@@ -556,7 +538,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         img: ImageRef<'_>,
     ) -> Result<(), Error> {
         self.write_block_anchor(img.primary_anchor());
-        self.write_block_image(traversal, img)
+        self.write_block_image(traversal, &BlockImage::from_image(img))
     }
 
     fn visit_video(
@@ -589,8 +571,8 @@ impl<'a> PdfVisitor<'a, '_, '_> {
             (poster, poster_target.as_deref(), sources.first())
             && self.has_asset(poster_target)
         {
-            let image = poster_image(video, poster, target)?;
-            self.write_block_image(traversal, ImageRef::from(&image))?;
+            let image = BlockImage::poster(video, poster, target)?;
+            self.write_block_image(traversal, &image)?;
             true
         } else {
             false
@@ -709,84 +691,58 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         traversal: &mut TraversalContext<'a>,
         node: InlineRef<'_>,
     ) -> Result<(), Error> {
-        if let InlineKind::Bold(bold) = node.kind() {
-            self.write_quoted_span(
-                traversal,
-                bold.id(),
-                bold.roles().iter(),
-                "#strong[",
-                bold.content().inlines(),
-                "]",
-            )?;
-        } else if let InlineKind::Italic(italic) = node.kind() {
-            self.write_quoted_span(
-                traversal,
-                italic.id(),
-                italic.roles().iter(),
-                "#emph[",
-                italic.content().inlines(),
-                "]",
-            )?;
-        } else if let InlineKind::Monospace(mono) = node.kind() {
-            let state = self.write_inline_span_start(
-                mono.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                mono.roles().iter(),
-            );
-            self.write_inline_verbatim_nodes(traversal, mono.content())?;
-            self.write_inline_span_end(state);
-        } else if let InlineKind::Highlight(highlight) = node.kind() {
-            let (prefix, suffix) = if highlight.id().is_some() || highlight.role().is_some() {
-                ("", "")
-            } else {
-                ("#highlight[", "]")
-            };
-            self.write_quoted_span(
-                traversal,
-                highlight.id(),
-                highlight.roles().iter(),
-                prefix,
-                highlight.content().inlines(),
-                suffix,
-            )?;
-        } else if let InlineKind::Subscript(sub) = node.kind() {
-            self.write_quoted_span(
-                traversal,
-                sub.id(),
-                sub.roles().iter(),
-                "#sub[",
-                sub.content().inlines(),
-                "]",
-            )?;
-        } else if let InlineKind::Superscript(sup) = node.kind() {
-            self.write_quoted_span(
-                traversal,
-                sup.id(),
-                sup.roles().iter(),
-                "#super[",
-                sup.content().inlines(),
-                "]",
-            )?;
-        } else if let InlineKind::DoubleQuotedSpan(quoted) = node.kind() {
-            let state = self.write_inline_span_start(
-                quoted.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                quoted.roles().iter(),
-            );
-            self.write_text_expr("\u{201C}");
-            self.write_inline_refs(traversal, quoted.content().inlines())?;
-            self.write_text_expr("\u{201D}");
-            self.write_inline_span_end(state);
-        } else if let InlineKind::SingleQuotedSpan(quoted) = node.kind() {
-            let state = self.write_inline_span_start(
-                quoted.id().map(acdc_parser::ast::ElementIdRef::as_str),
-                quoted.roles().iter(),
-            );
-            self.write_text_expr("\u{2018}");
-            self.write_inline_refs(traversal, quoted.content().inlines())?;
-            self.write_text_expr("\u{2019}");
-            self.write_inline_span_end(state);
-        } else {
+        let InlineKind::Formatted(span) = node.kind() else {
             self.warn_unsupported_parser_variant("formatting span", Some(&node.location().into()));
-        }
+            return Ok(());
+        };
+        let (prefix, suffix) = match span.kind() {
+            FormatKind::Monospace => {
+                let state = self.write_inline_span_start(
+                    span.id().map(acdc_parser::ast::ElementIdRef::as_str),
+                    span.roles().iter(),
+                );
+                self.write_inline_verbatim_nodes(traversal, span.content())?;
+                self.write_inline_span_end(state);
+                return Ok(());
+            }
+            FormatKind::DoubleQuoted => {
+                return self.write_curved_quotes(traversal, span, "\u{201C}", "\u{201D}");
+            }
+            FormatKind::SingleQuoted => {
+                return self.write_curved_quotes(traversal, span, "\u{2018}", "\u{2019}");
+            }
+            FormatKind::Highlight if span.id().is_some() || span.roles().is_present() => ("", ""),
+            FormatKind::Highlight => ("#highlight[", "]"),
+            FormatKind::Bold => ("#strong[", "]"),
+            FormatKind::Italic => ("#emph[", "]"),
+            FormatKind::Subscript => ("#sub[", "]"),
+            FormatKind::Superscript | _ => ("#super[", "]"),
+        };
+        self.write_quoted_span(
+            traversal,
+            span.id(),
+            span.roles().iter(),
+            prefix,
+            span.content().inlines(),
+            suffix,
+        )
+    }
+
+    fn write_curved_quotes(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        span: FormattedRef<'_>,
+        open: &str,
+        close: &str,
+    ) -> Result<(), Error> {
+        let state = self.write_inline_span_start(
+            span.id().map(acdc_parser::ast::ElementIdRef::as_str),
+            span.roles().iter(),
+        );
+        self.write_text_expr(open);
+        self.write_inline_refs(traversal, span.content().inlines())?;
+        self.write_text_expr(close);
+        self.write_inline_span_end(state);
         Ok(())
     }
 
@@ -801,7 +757,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
                 &acdc_converters_core::character_reference_text(reference.kind()),
             ),
             InlineKind::Symbol(symbol) => self.write_text_expr(symbol.text()),
-            InlineKind::Raw(raw) => self.write_raw(raw),
+            InlineKind::Raw(raw) => self.write_raw(raw, raw.text_part()),
             InlineKind::Verbatim(verbatim) => self.write_text_expr(verbatim.text()),
             InlineKind::StandaloneCurvedApostrophe(_) => self.write_text_expr("\u{2019}"),
             InlineKind::LineBreak(_) => self.writer.write_raw_markup("#linebreak()"),
@@ -823,15 +779,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
             | InlineKind::Passthrough(_)
             | InlineKind::Stem(_)
             | InlineKind::IndexTerm(_) => self.write_inline_macro(traversal, node)?,
-            InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
-            | _ => {
+            InlineKind::Formatted(_) | _ => {
                 self.warn_unsupported_parser_variant("inline node", Some(&node.location().into()));
             }
         }
@@ -863,69 +811,87 @@ fn part_signifier<'doc>(attributes: &TraversalContext<'doc>) -> Option<&'doc str
 
 #[cfg(test)]
 mod poster_tests {
-    use super::*;
-    use acdc_parser::{
-        Anchor, BlockMetadata, ContentAttribute, ElementAttributes, Location, Title,
-    };
+    use acdc_converters_core::{Converter as _, Diagnostics, Options, WarningSource};
+
+    const POSTER_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#334155"/></svg>"##;
+
+    /// Render `source` beside a `poster.svg` asset and return the emitted Typst.
+    fn poster_typst(source: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let directory = tempfile::tempdir()?;
+        std::fs::write(directory.path().join("poster.svg"), POSTER_SVG)?;
+        let parser_options =
+            || acdc_parser::Options::builder().with_safe_mode(acdc_parser::SafeMode::Unsafe);
+        let parsed = acdc_parser::parse(source, &parser_options().build()?)?;
+        let typst_path = directory.path().join("poster.typ");
+        let converter = crate::Converter::new(
+            Options::builder()
+                .safe_mode(acdc_parser::SafeMode::Unsafe)
+                .build(),
+            parser_options(),
+        )?
+        .with_pdf_options(crate::PdfOptions {
+            emit_typst: Some(typst_path.clone()),
+            ..crate::PdfOptions::default()
+        });
+        let warning_source = WarningSource::new("pdf");
+        let mut warnings = Vec::new();
+        let mut diagnostics = Diagnostics::new(&warning_source, &mut warnings);
+        converter.render_document(
+            parsed.document(),
+            Some(&directory.path().join("document.adoc")),
+            &mut diagnostics,
+        )?;
+        Ok(std::fs::read_to_string(typst_path)?)
+    }
 
     #[test]
-    fn poster_transfer_keeps_compatible_metadata_and_the_original_video()
+    fn poster_renders_the_video_metadata_with_its_own_alt_link_and_caption()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut attributes = ElementAttributes::default();
-        attributes.set("alt".into(), "opaque video extension".into());
-        attributes.set("width".into(), "120".into());
-        attributes.set("link".into(), "old".into());
-        attributes.set("custom".into(), "".into());
-        let mut metadata = BlockMetadata::new().with_attributes(attributes)?;
-        metadata.caption = Some(Caption::CustomContent(ContentAttribute::default()));
-        metadata.id = Some(Anchor::new("clip", Location::default()));
-        metadata.roles.push("wide");
-        metadata.options.push("loop");
-        let video = Video::new(Source::Name("clip"), Location::default())
-            .with_title(Title::new(Vec::new()))
-            .with_metadata(metadata)?;
-        let before = video.clone();
-        let image = poster_image(VideoRef::from(&video), "poster.svg", "clip.mp4#t=2")?;
-        assert_eq!(video, before);
-        assert_eq!(image.clone().take_title(), video.clone().take_title());
-        let image_metadata = image.clone_metadata();
-        let video_metadata = video.clone_metadata();
-        assert_eq!(image_metadata.id, video_metadata.id);
-        assert_eq!(image_metadata.roles, video_metadata.roles);
-        assert_eq!(image_metadata.options, video_metadata.options);
-        assert_eq!(image_metadata.caption, Some(Caption::Unnumbered));
-        assert_eq!(
-            image_metadata.attributes.get_string("link").as_deref(),
-            Some("clip.mp4#t=2")
+        let typst = poster_typst(
+            "= Posters\n\n.Poster title\n[#clip.wide%loop,caption=\"Custom caption \",reftext=Clip,attribution=Someone,citetitle=Work,subs=normal]\nvideo::clip.mp4[poster=poster.svg,start=2,alt=opaque video extension,width=120,link=old,custom=]\n",
+        )?;
+        // Width carries over; the link is the video target; alt comes from the poster.
+        assert!(
+            typst.contains("alt: \"poster\", width: 90pt, destination: \"clip.mp4#t=2\")\n"),
+            "{typst}"
         );
-        assert_eq!(
-            image_metadata.attributes.get_string("width").as_deref(),
-            Some("120")
+        // The title is the poster caption, without the video's numbered or custom label.
+        assert!(
+            typst.contains("#imagecaption[#text(\"Poster title\")]\n"),
+            "{typst}"
         );
-        assert_eq!(
-            image_metadata.attributes.get_string("custom").as_deref(),
-            Some("")
+        assert!(!typst.contains("Custom caption"), "{typst}");
+        assert!(!typst.contains("Figure 1."), "{typst}");
+        assert!(!typst.contains("opaque video extension"), "{typst}");
+        assert!(!typst.contains("\"old\""), "{typst}");
+        assert!(
+            typst.contains(&format!(
+                "#metadata(none) <{}>\n#block(width: 100%, breakable: false)[\n#docimage(",
+                crate::encode_label("clip")
+            )),
+            "{typst}"
         );
-        assert!(ImageRef::from(&image).alt().is_none());
-        assert!(!image_metadata.attributes.contains_key("alt"));
         Ok(())
     }
 
     #[test]
-    fn poster_input_rejects_conflicting_caller_metadata() -> Result<(), Box<dyn std::error::Error>>
-    {
-        let mut video = Video::new(Source::Name("clip"), Location::default());
-        let mut metadata = video.clone_metadata();
-        metadata.attributes.set("roles".into(), "shadow".into());
-        let before = video.clone();
-        let error = video
-            .set_metadata(metadata)
-            .map_err(Error::from)
-            .err()
-            .ok_or("invalid metadata accepted")?;
-        assert!(matches!(error, Error::ReservedAttribute(error) if error.name == "roles"));
-        assert_eq!(video, before);
-        poster_image(VideoRef::from(&video), "poster.svg", "clip.mp4")?;
+    fn poster_follows_the_video_alignment_roles_and_options()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let typst = poster_typst(
+            "[.left.unrelated.right]\nvideo::aligned.mp4[poster=poster.svg]\n\n[%align-to-page]\nvideo::page.mp4[poster=poster.svg]\n",
+        )?;
+        assert!(
+            typst.contains("#align(right)[#link(\"aligned.mp4\")[#image("),
+            "{typst}"
+        );
+        assert!(
+            typst.contains("#context layout(available => move(dx: -here().position().x, block("),
+            "{typst}"
+        );
+        assert!(
+            typst.contains("clip: false)[#link(\"page.mp4\")[#image("),
+            "{typst}"
+        );
         Ok(())
     }
 }

@@ -1,6 +1,6 @@
 use super::{plain_text_end, plain_text_start};
 use crate::{
-    Location, Passthrough, PassthroughKind, Substitution, grammar::ParserState,
+    InlinePassthrough, Location, PassthroughKind, Substitution, grammar::ParserState,
     model::AttributeInlineFragment,
 };
 
@@ -28,12 +28,9 @@ fn ordinary_runs_preserve_complete_and_incomplete_placeholders() {
 
 #[test]
 fn ordinary_runs_leave_profiled_attribute_effects_to_the_grammar() {
-    let mut pass = Passthrough::new(
-        Some("footnote:[note]"),
-        vec![Substitution::Macros],
-        PassthroughKind::AttributeRef,
-        Location::default(),
-    );
+    let mut pass = InlinePassthrough::new(PassthroughKind::AttributeRef, Location::default())
+        .with_text("footnote:[note]")
+        .with_substitutions(vec![Substitution::Macros]);
     pass.attribute_fragments = vec![AttributeInlineFragment {
         range: 0.."footnote:[note]".len(),
         substitutions: vec![Substitution::Macros].into_boxed_slice(),

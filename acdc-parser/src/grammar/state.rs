@@ -14,8 +14,8 @@ use bumpalo::Bump;
 
 use crate::{
     CalloutMarker, CaptionKind, DocumentAttribute, DocumentAttributes, Error, Footnote,
-    FootnoteDefinition, Location, Options, Passthrough, SourceLocation, TocEntry, Warning,
-    WarningKind, XrefCaptionLabel, XrefSignifier,
+    FootnoteDefinition, InlinePassthrough, Location, Options, Position, SourceLocation, TocEntry,
+    Warning, WarningKind, XrefCaptionLabel, XrefSignifier,
     document_attribute::{
         AttributeDeclaration, RawAttributeValue, is_header_only, normalize_toc_attributes,
         normalized_entry_name, starts_like_entry_name,
@@ -23,6 +23,8 @@ use crate::{
     grammar::{
         LineMap,
         document::lists::{DescriptionListScope, OrdinaryListScope},
+        source::{QuoteOrigin, SourceView},
+        utf8_utils::{self, RoundDirection},
     },
     model::{
         DocumentAttributeStatus, LeveloffsetRange, REFSIG_ATTRIBUTES, SourceRange,
@@ -99,6 +101,7 @@ pub(crate) struct ParserState<'a> {
     /// model nodes can hold `Cow::Borrowed` references into it without
     /// allocating per-token strings.
     pub(crate) input: &'a str,
+    pub(super) quote_origin: Option<Rc<QuoteOrigin<'a>>>,
     /// Bump arena for transient strings that downstream inline parsing must
     /// borrow from with lifetime `'a`. Used for substitution buffers, escape
     /// unwrapping, and other grammar sites that historically built local
@@ -165,7 +168,7 @@ pub(crate) struct ParserState<'a> {
     pub(super) quotes_only: bool,
     /// Profiled attribute placeholders available to this inline grammar. Consume
     /// them in source order so their notes precede later literal references.
-    pub(super) attribute_passthroughs: Rc<[Passthrough<'a>]>,
+    pub(super) attribute_passthroughs: Rc<[InlinePassthrough<'a>]>,
     // Resolved references cannot contribute syntax to a later stage.
     pub(super) resolved_reference_ranges: Vec<Range<usize>>,
     /// When parsing content extracted from a constrained formatting rule, holds
@@ -267,7 +270,7 @@ pub(crate) enum BlockContext {
 #[derive(Debug, Clone)]
 struct NamedFootnote<'a> {
     number: u32,
-    definition: Option<(&'a str, Location)>,
+    definition: Option<(&'a str, SourceLocation)>,
 }
 
 #[derive(Debug, Clone)]
@@ -277,7 +280,7 @@ pub(super) struct FootnoteTracker<'a> {
     next_number: u32,
     // Ordinary documents need no shared counter allocation.
     shared_next_number: Option<Rc<Cell<u32>>>,
-    named_footnotes: HashMap<&'a str, NamedFootnote<'a>>,
+    named_footnotes: HashMap<Cow<'a, str>, NamedFootnote<'a>>,
     /// Footnote numbers whose stored entry has already had its location/content
     /// finalized to document-absolute coordinates (see [`Self::finalize`]). The first
     /// occurrence of a number wins, so a later bare reference of a named footnote does
@@ -329,13 +332,20 @@ impl<'a> FootnoteTracker<'a> {
     /// Update the first definition after its locations become document-absolute.
     /// Later occurrences keep that body and location. Return the first location
     /// when a repeated definition has different captured text.
-    fn finalize(&mut self, footnote: &mut Footnote<'a>) -> Option<Location> {
+    fn finalize(
+        &mut self,
+        footnote: &mut Footnote<'a>,
+        state: &ParserState<'a>,
+    ) -> Option<SourceLocation> {
         let conflict = footnote.definition_source.take().and_then(|body| {
-            let entry = self.named_footnotes.get_mut(footnote.id?)?;
+            let entry = self.named_footnotes.get_mut(footnote.id.as_deref()?)?;
             if let Some((original, location)) = &entry.definition {
                 (body != *original).then(|| location.clone())
             } else {
-                entry.definition = Some((body, footnote.location.clone()));
+                entry.definition = Some((
+                    body,
+                    state.create_error_source_location(footnote.location.clone()),
+                ));
                 None
             }
         });
@@ -358,9 +368,9 @@ impl<'a> FootnoteTracker<'a> {
     }
 
     /// Assign a number, reusing named definitions. Return false for an undefined reference.
-    #[tracing::instrument(skip_all, fields(node_count = footnote.content.as_ref().map_or(0, Vec::len), named = footnote.id.is_some()))]
+    #[tracing::instrument(skip_all, fields(node_count = footnote.content.as_ref().map_or(0, crate::Content::len), named = footnote.id.is_some()))]
     pub(crate) fn push(&mut self, footnote: &mut Footnote<'a>) -> bool {
-        if let Some(id) = footnote.id
+        if let Some(id) = footnote.id.as_deref()
             && let Some(existing) = self.named_footnotes.get(id)
         {
             footnote.number = existing.number;
@@ -374,9 +384,9 @@ impl<'a> FootnoteTracker<'a> {
             return false;
         }
         footnote.number = self.next_number();
-        if let Some(id) = footnote.id {
+        if let Some(id) = &footnote.id {
             self.named_footnotes.insert(
-                id,
+                id.clone(),
                 NamedFootnote {
                     number: footnote.number,
                     definition: None,
@@ -385,7 +395,7 @@ impl<'a> FootnoteTracker<'a> {
         }
         self.footnotes.push(FootnoteDefinition {
             registration_substitutions: footnote.registration_substitutions,
-            id: footnote.id,
+            id: footnote.id.clone(),
             content: content.clone(),
             number: footnote.number,
             location: footnote.location.clone(),
@@ -399,13 +409,13 @@ impl<'a> ParserState<'a> {
     /// Finalize a footnote only after its locations are document-absolute.
     pub(crate) fn finalize_footnote(&self, footnote: &mut Footnote<'a>) {
         if self.scope == ParserScope::Document
-            && let Some(first) = self.footnote_tracker.borrow_mut().finalize(footnote)
-            && let Some(id) = footnote.id
+            && let Some(first) = self.footnote_tracker.borrow_mut().finalize(footnote, self)
+            && let Some(id) = &footnote.id
         {
             self.add_warning(Warning::new(
                 WarningKind::ConflictingFootnote {
-                    id: id.to_owned(),
-                    first: Box::new(self.create_error_source_location(first)),
+                    id: id.to_string(),
+                    first: Box::new(first),
                 },
                 Some(self.create_error_source_location(footnote.location.clone())),
             ));
@@ -417,15 +427,26 @@ impl<'a> ParserState<'a> {
     /// (attribute substitution, escape unwrapping, …) and need to hand the
     /// result to the inline parser with the outer `'a` lifetime so that the
     /// resulting `InlineNode`s can be returned.
-    pub(super) fn intern_str(&self, s: &str) -> &'a str {
+    pub(crate) fn intern_str(&self, s: &str) -> &'a str {
         self.arena.alloc_str(s)
+    }
+
+    /// Read owned-tree text with the arena lifetime.
+    ///
+    /// Parsed nodes hold borrowed text, which passes through without a copy.
+    /// Caller-supplied owned text is interned into the arena.
+    pub(crate) fn intern_text(&self, text: &Cow<'a, str>) -> &'a str {
+        match text {
+            Cow::Borrowed(text) => text,
+            Cow::Owned(text) => self.arena.alloc_str(text),
+        }
     }
 
     /// Promote a `Cow<'b, str>` to `&'a str`. `Owned` variants are interned
     /// into the arena; `Borrowed` values pass through unchanged (no copy)
     /// when their lifetime already outlives `'a`, which is the common case
     /// for substitution results that borrowed from the grammar input.
-    pub(super) fn intern_cow<'b>(&self, cow: Cow<'b, str>) -> &'a str
+    pub(crate) fn intern_cow<'b>(&self, cow: Cow<'b, str>) -> &'a str
     where
         'b: 'a,
     {
@@ -612,7 +633,7 @@ impl<'a> ParserState<'a> {
     pub(super) fn is_untitled_header_entry(&self, offset: usize) -> bool {
         self.untitled_header_entries
             .as_ref()
-            .is_some_and(|entries| entries.range.contains(&offset))
+            .is_some_and(|entries| entries.range.contains(&self.document_offset(offset)))
     }
 
     /// Apply an entry among the first block's metadata as a header attribute,
@@ -622,7 +643,7 @@ impl<'a> ParserState<'a> {
         declaration: &AttributeDeclaration<'a>,
         location: Location,
     ) {
-        let start = location.absolute_start;
+        let start = self.document_offset(location.absolute_start);
         self.apply_document_attribute(declaration, true, location);
         if let Some(entries) = self.untitled_header_entries.as_mut()
             && entries.last_start == start
@@ -666,12 +687,13 @@ impl<'a> ParserState<'a> {
         self.warn_unnormalized_name(declaration, &location);
         let key = declaration.attribute_name(self.options.compatibility_mode);
         if key == "leveloffset"
+            && let offset = self.document_offset(location.absolute_start)
             && let Some(scope) = self
                 .leveloffset_scopes
-                .partition_point(|scope| scope.range.start <= location.absolute_start)
+                .partition_point(|scope| scope.range.start <= offset)
                 .checked_sub(1)
                 .and_then(|index| self.leveloffset_scopes.get(index))
-            && scope.range.contains(&location.absolute_start)
+            && scope.range.contains(&offset)
         {
             Rc::make_mut(&mut self.document_attributes)
                 .normalize_assignment("leveloffset".into(), scope.assignment.clone());
@@ -806,6 +828,7 @@ impl<'a> ParserState<'a> {
             last_url_boundary: None,
             line_map: Rc::new(LineMap::new(input)),
             input,
+            quote_origin: None,
             arena,
             footnote_tracker: Rc::new(RefCell::new(FootnoteTracker::new())),
             xref_caption_label_snapshots: Rc::default(),
@@ -864,6 +887,7 @@ impl<'a> ParserState<'a> {
             last_url_boundary: None,
             line_map: Rc::new(LineMap::new(input)),
             input,
+            quote_origin: None,
             arena,
             footnote_tracker: Rc::new(RefCell::new(FootnoteTracker::new())),
             xref_caption_label_snapshots: Rc::default(),
@@ -923,6 +947,7 @@ impl<'a> ParserState<'a> {
             },
             input,
             arena: parent.arena,
+            quote_origin: None,
             footnote_tracker: Rc::clone(&parent.footnote_tracker),
             xref_caption_label_snapshots: Rc::clone(&parent.xref_caption_label_snapshots),
             toc_entries: Vec::new(),
@@ -1026,8 +1051,80 @@ impl<'a> ParserState<'a> {
         }
     }
 
+    #[inline]
+    pub(super) fn set_source_view(&mut self, view: SourceView<'a>) {
+        self.input = view.input;
+        self.line_map = view.line_map;
+    }
+
+    #[inline]
+    pub(super) fn source_view(&self) -> SourceView<'a> {
+        SourceView {
+            input: self.input,
+            line_map: Rc::clone(&self.line_map),
+        }
+    }
+
+    #[inline]
+    pub(crate) fn source_len(&self) -> usize {
+        self.input.len()
+    }
+
+    #[inline]
+    pub(super) fn source_slice(&self, range: Range<usize>) -> Option<&'a str> {
+        self.input.get(range)
+    }
+
+    #[inline]
+    pub(super) fn source_tail(&self, offset: usize) -> Option<&'a str> {
+        self.input.get(offset..)
+    }
+
+    #[inline]
+    pub(super) fn source_byte(&self, offset: usize) -> Option<u8> {
+        self.input.as_bytes().get(offset).copied()
+    }
+
+    #[inline]
+    pub(crate) fn source_position(&self, offset: usize) -> Position {
+        self.line_map.offset_to_position(offset, self.input)
+    }
+
+    #[inline]
+    pub(super) fn source_snap(&self, offset: usize, direction: RoundDirection) -> usize {
+        utf8_utils::snap_to_boundary(self.input, offset, direction)
+    }
+
+    #[inline]
+    pub(super) fn source_step(&self, offset: usize, direction: RoundDirection) -> usize {
+        utf8_utils::step_char(self.input, offset, direction)
+    }
+
+    #[inline]
+    pub(crate) fn source_line(&self, range: &SourceRange, offset: usize) -> u32 {
+        self.line_map.source_line(range, offset)
+    }
+
     /// Map a diagnostic's endpoints to their original source coordinates.
     pub(crate) fn create_error_source_location(&self, mut location: Location) -> SourceLocation {
+        let original = self
+            .quote_origin
+            .as_ref()
+            .map(|origin| origin.document_location(&mut location));
+        self.error_source_location(location, original)
+    }
+
+    pub(super) fn document_offset(&self, offset: usize) -> usize {
+        self.quote_origin
+            .as_ref()
+            .map_or(offset, |origin| origin.document_offset(offset))
+    }
+
+    fn error_source_location(
+        &self,
+        mut location: Location,
+        original: Option<&SourceView<'_>>,
+    ) -> SourceLocation {
         let Some(start_range) =
             SourceRange::find_containing(&self.source_ranges, location.absolute_start)
         else {
@@ -1036,22 +1133,27 @@ impl<'a> ParserState<'a> {
                 location,
             };
         };
+        let source_len = original.map_or_else(|| self.source_len(), SourceView::len);
+        let source_line = |range: &SourceRange, offset| {
+            original.map_or_else(
+                || self.source_line(range, offset),
+                |source| source.source_line(range, offset),
+            )
+        };
         let end_probe = location
             .absolute_end
-            .min(self.input.len().saturating_sub(1))
+            .min(source_len.saturating_sub(1))
             .max(location.absolute_start);
         let end_range =
             SourceRange::find_containing(&self.source_ranges, end_probe).unwrap_or(start_range);
         let start = (
             start_range.source_offset(location.absolute_start),
-            self.line_map
-                .source_line(start_range, location.absolute_start),
+            source_line(start_range, location.absolute_start),
             start_range,
         );
         let end = (
             end_range.source_offset(location.absolute_end),
-            self.line_map
-                .source_line(end_range, location.absolute_end.min(self.input.len())),
+            source_line(end_range, location.absolute_end.min(source_len)),
             end_range,
         );
         super::source_remap::remap_endpoints(&mut location, start, end);
@@ -1078,19 +1180,9 @@ impl<'a> ParserState<'a> {
     /// semantics - it represents the last byte of the range, not one past it.
     /// When a byte lands mid-character, rounding backward includes that character.
     pub(crate) fn create_location(&self, start: usize, end: usize) -> Location {
-        use crate::grammar::utf8_utils::ensure_char_boundary;
-
-        // Clamp to input bounds first
-        let clamped_start = start.min(self.input.len());
-        let clamped_end = end.min(self.input.len());
-
-        // Ensure UTF-8 boundaries (both round backward for inclusive semantics)
-        let safe_start = ensure_char_boundary(self.input, clamped_start);
-        let safe_end = ensure_char_boundary(self.input, clamped_end);
-
-        // Ensure start <= end
-        let safe_end = safe_end.max(safe_start);
-
+        let safe_start = utf8_utils::snap_to_boundary(self.input, start, RoundDirection::Backward);
+        let safe_end =
+            utf8_utils::snap_to_boundary(self.input, end, RoundDirection::Backward).max(safe_start);
         let start_pos = self.line_map.offset_to_position(safe_start, self.input);
         let end_pos = self.line_map.offset_to_position(safe_end, self.input);
 
@@ -1117,8 +1209,6 @@ impl<'a> ParserState<'a> {
         end: usize,
         offset: usize,
     ) -> Location {
-        use crate::grammar::utf8_utils::safe_decrement_offset;
-
         let adjusted_start = start + offset;
         let adjusted_end = end + offset;
 
@@ -1126,7 +1216,7 @@ impl<'a> ParserState<'a> {
         let final_end = if adjusted_end == 0 {
             0
         } else {
-            safe_decrement_offset(self.input, adjusted_end)
+            self.source_step(adjusted_end, RoundDirection::Backward)
         };
 
         // create_location handles all UTF-8 boundary enforcement

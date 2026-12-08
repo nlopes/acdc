@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use serde::Serialize;
 
 /// Whether `c` separates role or option tokens: a space, tab, or line break.
@@ -5,6 +7,20 @@ use serde::Serialize;
 /// Other invisible characters, such as a no-break space, are ordinary text.
 pub(crate) const fn is_token_separator(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\r')
+}
+
+/// A substring of owned-tree text that keeps a borrowed value's source lifetime.
+///
+/// Parser passes split borrowed text without allocating; caller-supplied owned
+/// text is copied.
+pub(crate) fn sub_text<'a, R>(text: &Cow<'a, str>, range: R) -> Cow<'a, str>
+where
+    R: std::slice::SliceIndex<str, Output = str>,
+{
+    match text {
+        Cow::Borrowed(text) => Cow::Borrowed(&text[range]),
+        Cow::Owned(text) => Cow::Owned(text[range].to_owned()),
+    }
 }
 
 /// Split role text into tokens. A run of separators counts as one.
@@ -19,56 +35,51 @@ pub(crate) fn split_tokens(text: &str) -> impl Iterator<Item = &str> {
 /// split or interpret text. Read an owner's tokens through its typed AST view.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 #[serde(transparent)]
-pub struct TokenAssignment<'a>(Option<Vec<&'a str>>);
+pub(crate) struct TokenAssignment<'a>(Option<Vec<Cow<'a, str>>>);
 
 impl<'a> TokenAssignment<'a> {
     /// Create a present assignment, including an explicitly empty one.
     #[must_use]
-    pub fn new(tokens: Vec<&'a str>) -> Self {
+    pub(crate) fn new(tokens: Vec<Cow<'a, str>>) -> Self {
         Self(Some(tokens))
     }
 
     /// Whether no assignment is present.
     #[must_use]
-    pub const fn is_absent(&self) -> bool {
+    pub(crate) const fn is_absent(&self) -> bool {
         self.0.is_none()
     }
 
     /// Whether there are no tokens. Absence and explicit emptiness both qualify.
+    #[cfg(test)]
     #[must_use]
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.as_slice().is_empty()
     }
 
-    /// Consume the assignment without losing its presence.
-    #[must_use]
-    pub fn into_tokens(self) -> Option<Vec<&'a str>> {
-        self.0
-    }
-
     /// Append one prepared token, making the assignment present.
-    pub fn push(&mut self, token: &'a str) {
-        self.0.get_or_insert_with(Vec::new).push(token);
+    pub(crate) fn push(&mut self, token: impl Into<Cow<'a, str>>) {
+        self.0.get_or_insert_with(Vec::new).push(token.into());
     }
 
     /// Clear the tokens while retaining an explicit empty assignment.
-    pub fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.0.get_or_insert_with(Vec::new).clear();
     }
 
-    pub(crate) fn as_slice(&self) -> &[&'a str] {
+    pub(crate) fn as_slice(&self) -> &[Cow<'a, str>] {
         self.0.as_deref().unwrap_or_default()
     }
 
-    pub(crate) fn iter(&self) -> std::slice::Iter<'_, &'a str> {
+    pub(crate) fn iter(&self) -> std::slice::Iter<'_, Cow<'a, str>> {
         self.as_slice().iter()
     }
 
-    pub(crate) fn contains(&self, token: &&str) -> bool {
-        self.as_slice().contains(token)
+    pub(crate) fn contains(&self, token: &str) -> bool {
+        self.as_slice().iter().any(|value| value == token)
     }
 
-    pub(crate) fn retain(&mut self, keep: impl FnMut(&&'a str) -> bool) {
+    pub(crate) fn retain(&mut self, keep: impl FnMut(&Cow<'a, str>) -> bool) {
         if let Some(tokens) = &mut self.0 {
             tokens.retain(keep);
         }
@@ -83,24 +94,26 @@ impl<'a> TokenAssignment<'a> {
 
 impl<'a> From<Vec<&'a str>> for TokenAssignment<'a> {
     fn from(tokens: Vec<&'a str>) -> Self {
-        Self::new(tokens)
+        Self::new(tokens.into_iter().map(Cow::Borrowed).collect())
     }
 }
 
-impl<'a> FromIterator<&'a str> for TokenAssignment<'a> {
-    fn from_iter<T: IntoIterator<Item = &'a str>>(tokens: T) -> Self {
-        Self::new(tokens.into_iter().collect())
+impl<'a, S: Into<Cow<'a, str>>> FromIterator<S> for TokenAssignment<'a> {
+    fn from_iter<T: IntoIterator<Item = S>>(tokens: T) -> Self {
+        Self::new(tokens.into_iter().map(Into::into).collect())
     }
 }
 
-impl<'a> Extend<&'a str> for TokenAssignment<'a> {
-    fn extend<T: IntoIterator<Item = &'a str>>(&mut self, tokens: T) {
-        self.0.get_or_insert_with(Vec::new).extend(tokens);
+impl<'a, S: Into<Cow<'a, str>>> Extend<S> for TokenAssignment<'a> {
+    fn extend<T: IntoIterator<Item = S>>(&mut self, tokens: T) {
+        self.0
+            .get_or_insert_with(Vec::new)
+            .extend(tokens.into_iter().map(Into::into));
     }
 }
 
 impl<'a> IntoIterator for TokenAssignment<'a> {
-    type Item = &'a str;
+    type Item = Cow<'a, str>;
     type IntoIter = std::vec::IntoIter<Self::Item>;
 
     fn into_iter(self) -> Self::IntoIter {
@@ -109,8 +122,8 @@ impl<'a> IntoIterator for TokenAssignment<'a> {
 }
 
 impl<'node, 'a> IntoIterator for &'node TokenAssignment<'a> {
-    type Item = &'node &'a str;
-    type IntoIter = std::slice::Iter<'node, &'a str>;
+    type Item = &'node Cow<'a, str>;
+    type IntoIter = std::slice::Iter<'node, Cow<'a, str>>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter()

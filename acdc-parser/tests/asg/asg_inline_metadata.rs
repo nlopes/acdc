@@ -1,17 +1,11 @@
 #![cfg(feature = "asg")]
 
 use acdc_parser::{
-    Bold, CompatibilityMode, ContentAttribute, Document, ElementId, FormattingForm, Highlight,
-    InlineMacro, InlineNode, Link, Location, Options, Source, asg, ast::ContentRef, parse,
-    parse_file, parse_inline,
+    CompatibilityMode, Options, asg, ast::BlockKind, parse, parse_file, parse_inline,
 };
 use serde_json::{Value, json};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
-
-fn extended(content: &ContentAttribute<'_>) -> Result<Value, asg::Error> {
-    asg::export_inlines_with_profile(ContentRef::from(content), asg::Profile::Acdc)
-}
 
 #[test]
 fn source_metadata_survives_checked_export_without_changing_native_values() -> Result<(), Error> {
@@ -50,50 +44,34 @@ fn source_metadata_survives_checked_export_without_changing_native_values() -> R
     Ok(())
 }
 
+/// Empty and blank role assignments have no source spelling; see
+/// `src/asg/tests/caller_inlines.rs::blank_span_roles_preserve_generic_highlights`.
 #[test]
 fn empty_span_roles_preserve_generic_highlights_without_inventing_controls() -> Result<(), Error> {
-    for (role, tokens) in [
-        (None, &[][..]),
-        (Some(""), &[]),
-        (Some(" \t"), &[]),
-        (Some("one one\u{a0}two"), &["one", "one\u{a0}two"]),
-    ] {
-        let mut span = Highlight::new(Vec::new(), FormattingForm::Constrained, Location::default());
-        span.replace_role(role);
-        let content = ContentAttribute::new(vec![InlineNode::HighlightText(span)]);
-        let value = extended(&content)?;
-        assert_eq!(
-            value.pointer("/0/variant"),
-            Some(&json!(if role.is_some() { "generic" } else { "mark" }))
-        );
-        assert_eq!(
-            value
-                .get(0)
-                .ok_or("inline node")?
-                .pointer("/metadata/roles"),
-            role.map(|_| json!(tokens)).as_ref()
-        );
-        assert!(
-            value
-                .get(0)
-                .ok_or("inline node")?
-                .pointer("/metadata/options")
-                .is_none()
-        );
-        assert_eq!(
-            asg::export_inlines(ContentRef::from(&content)).is_err(),
-            role.is_some()
-        );
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        for (source, tokens) in [
+            ("#Span#", None),
+            ("[one one\u{a0}two]#Span#", Some(["one", "one\u{a0}two"])),
+        ] {
+            let parsed = parse_inline(source, &options)?;
+            let value = asg::export_inlines_with_profile(parsed.content(), asg::Profile::Acdc)?;
+            let node = value.get(0).ok_or("inline node")?;
+            assert_eq!(
+                node.get("variant"),
+                Some(&json!(if tokens.is_some() { "generic" } else { "mark" }))
+            );
+            assert_eq!(
+                node.pointer("/metadata/roles"),
+                tokens.map(|tokens| json!(tokens)).as_ref()
+            );
+            assert!(node.pointer("/metadata/options").is_none());
+            assert_eq!(
+                asg::export_inlines(parsed.content()).is_err(),
+                tokens.is_some()
+            );
+        }
     }
-    let mut span = Bold::new(
-        Vec::new(),
-        FormattingForm::Unconstrained,
-        Location::default(),
-    );
-    span.set_id(Some(ElementId::new("", Location::default())));
-    let value = extended(&ContentAttribute::new(vec![InlineNode::BoldText(span)]))?;
-    assert_eq!(value.pointer("/0/id"), Some(&json!("")));
-    assert_eq!(value.pointer("/0/form"), Some(&json!("unconstrained")));
     Ok(())
 }
 
@@ -108,23 +86,17 @@ fn nested_unsupported_values_still_report_their_own_path() -> Result<(), Error> 
         value.pointer("/blocks/0/inlines/0/tooltip/0/name"),
         Some(&json!("stem"))
     );
-    let mut link = Link::new(Source::Name("target"), Location::default());
-    let invalid = acdc_parser::CharacterReference::new(
-        acdc_parser::CharacterReferenceKind::Numeric(0),
-        Location::default(),
-    )
-    .ok_or("numeric reference")?;
-    link.set_tooltip(Some(ContentAttribute::new(vec![
-        InlineNode::CharacterReference(invalid),
-    ])));
+    let parsed = parse("link:target[Label,title='[.r]+x+']", &Options::default())?;
+    let BlockKind::Paragraph(paragraph) =
+        parsed.document().blocks().next().ok_or("paragraph")?.kind()
+    else {
+        return Err("paragraph".into());
+    };
     assert!(
-        matches!(extended(&ContentAttribute::new(vec![InlineNode::Macro(InlineMacro::Link(Box::new(link)))])), Err(asg::Error::Unsupported{path,..}) if path == "/0/tooltip/0")
+        matches!(asg::export_inlines_with_profile(paragraph.content(), asg::Profile::Acdc), Err(asg::Error::Unsupported { path, .. }) if path == "/0/tooltip/0/metadata/roles")
     );
-    let mut link = Link::new(Source::Name("target"), Location::default());
-    link.set_attribute("literal".into(), "\"keep\"".to_owned().into())?;
-    let value = extended(&ContentAttribute::new(vec![InlineNode::Macro(
-        InlineMacro::Link(Box::new(link)),
-    )]))?;
+    let parsed = parse_inline("link:target[Label,literal='\"keep\"']", &Options::default())?;
+    let value = asg::export_inlines_with_profile(parsed.content(), asg::Profile::Acdc)?;
     assert_eq!(
         value
             .get(0)
@@ -172,27 +144,6 @@ fn inline_metadata_schema_rejects_block_only_and_unknown_fields() -> Result<(), 
     ] {
         assert!(!validator.is_valid(&wrapper(json!({"name":"span","type":"inline","variant":"generic","form":"constrained","inlines":[],"metadata":metadata}))));
     }
-    Ok(())
-}
-
-#[test]
-fn inline_id_catalogs_keep_duplicate_and_stale_checks() -> Result<(), Error> {
-    for source in [
-        "[#duplicate]*First* and [#duplicate]_Second_",
-        "link:one[One,id=duplicate] link:two[Two,id=duplicate]",
-        "[#duplicate]\n== Section\n\nlink:one[One,id=duplicate]",
-    ] {
-        let parsed = parse(source, &Options::default())?;
-        assert!(
-            matches!(asg::export_document_with_profile(parsed.document(), asg::Profile::Acdc), Err(asg::Error::Unsupported { message, .. }) if message.contains("duplicate"))
-        );
-    }
-    let parsed = parse("link:one[One,id=target]", &Options::default())?;
-    let mut document = Document::from(parsed.document());
-    document.set_blocks(Vec::new());
-    assert!(
-        matches!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc), Err(asg::Error::Unsupported { path, .. }) if path == "/references/target")
-    );
     Ok(())
 }
 

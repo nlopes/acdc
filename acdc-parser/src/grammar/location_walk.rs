@@ -6,8 +6,7 @@
 use std::{collections::HashMap, convert::Infallible, marker::PhantomData, sync::Arc};
 
 use crate::model::{
-    Anchor, Block, BlockMetadata, ContentAttribute, DelimitedBlock, DelimitedBlockType, Document,
-    Header, InlineMacro, InlineNode, Location, TableCell,
+    Anchor, Block, BlockMetadata, Content, Document, Header, InlineNode, Location, TableCell,
 };
 
 /// Visit every location in a whole document.
@@ -26,6 +25,29 @@ pub(super) fn walk_document_locations_mut<F: FnMut(&mut Location)>(
     )
     .document(doc)
     .unwrap_or_else(|never: Infallible| match never {});
+}
+
+/// Visit locations emitted by one child block sequence, including its copied TOC entries.
+pub(super) fn walk_block_locations_mut<'a>(
+    blocks: &mut [Block<'a>],
+    entries: &mut [crate::TocEntry<'a>],
+    footnotes: &mut [crate::FootnoteDefinition<'a>],
+    visit: &mut impl FnMut(&mut Location),
+) {
+    let mut walker = AstWalker::new(
+        |loc| {
+            visit(loc);
+            Ok(())
+        },
+        |_| Ok(()),
+        |_, _| Ok(()),
+        |_| Ok(true),
+    );
+    walker
+        .blocks(blocks)
+        .and_then(|()| walker.toc_entries(entries))
+        .and_then(|()| walker.footnotes(footnotes))
+        .unwrap_or_else(|never: Infallible| match never {});
 }
 
 /// Visit every inline node in a whole document.
@@ -88,7 +110,7 @@ pub(crate) fn walk_inline_nodes_mut<'a, F: FnMut(&mut InlineNode<'a>)>(
 pub(super) fn walk_reference_texts_mut<'a, E>(
     header: &mut Option<Header<'a>>,
     blocks: &mut [Block<'a>],
-    visit: &mut impl FnMut(&mut Option<ContentAttribute<'a>>, &mut Option<usize>) -> Result<(), E>,
+    visit: &mut impl FnMut(&mut Option<Content<'a>>, &mut Option<usize>) -> Result<(), E>,
 ) -> Result<(), E> {
     let mut walker = AstWalker::new(|_| Ok(()), |_| Ok(()), visit, |_| Ok(true));
     if let Some(header) = header {
@@ -99,71 +121,16 @@ pub(super) fn walk_reference_texts_mut<'a, E>(
 
 pub(super) fn walk_document_reference_texts_mut<'a, E>(
     document: &mut Document<'a>,
-    visit: &mut impl FnMut(&mut Option<ContentAttribute<'a>>, &mut Option<usize>) -> Result<(), E>,
+    visit: &mut impl FnMut(&mut Option<Content<'a>>, &mut Option<usize>) -> Result<(), E>,
 ) -> Result<(), E> {
     AstWalker::new(|_| Ok(()), |_| Ok(()), visit, |_| Ok(true)).document(document)
 }
 
 pub(super) fn walk_inline_reference_texts_mut<'a, E>(
     inlines: &mut [InlineNode<'a>],
-    visit: &mut impl FnMut(&mut Option<ContentAttribute<'a>>, &mut Option<usize>) -> Result<(), E>,
+    visit: &mut impl FnMut(&mut Option<Content<'a>>, &mut Option<usize>) -> Result<(), E>,
 ) -> Result<(), E> {
     AstWalker::new(|_| Ok(()), |_| Ok(()), visit, |_| Ok(true)).inlines(inlines)
-}
-
-/// Visit selected footnote roots; the callback owns traversal into note bodies.
-pub(super) fn try_walk_footnote_roots_mut<'a, E>(
-    header: &mut Option<Header<'a>>,
-    blocks: &mut [Block<'a>],
-    visit: &mut impl FnMut(&mut crate::Footnote<'a>) -> Result<(), E>,
-) -> Result<(), E> {
-    let mut walker = AstWalker::new(
-        |_| Ok(()),
-        |node| {
-            if let InlineNode::Macro(InlineMacro::Footnote(note)) = node {
-                visit(note)?;
-            }
-            Ok(())
-        },
-        |_, _| Ok(()),
-        |cell| Ok(cell.footnotes.is_none()),
-    );
-    walker.include_derived = false;
-    walker.footnote_bodies = false;
-    if let Some(header) = header {
-        walker.header(header)?;
-    }
-    walker.blocks(blocks)
-}
-
-pub(super) fn try_walk_content_footnote_roots_mut<'a, E>(
-    nodes: &mut [InlineNode<'a>],
-    visit: &mut impl FnMut(&mut crate::Footnote<'a>) -> Result<(), E>,
-) -> Result<(), E> {
-    let mut walker = AstWalker::new(
-        |_| Ok(()),
-        |node| {
-            if let InlineNode::Macro(InlineMacro::Footnote(note)) = node {
-                visit(note)?;
-            }
-            Ok(())
-        },
-        |_, _| Ok(()),
-        |_| Ok(true),
-    );
-    walker.include_derived = false;
-    walker.footnote_bodies = false;
-    walker.inlines(nodes)
-}
-
-/// Visit inline nodes inside captured document reference labels.
-pub(super) fn try_walk_document_reftext_inlines_mut<'a, E>(
-    document: &mut Document<'a>,
-    visit: &mut impl FnMut(&mut InlineNode<'a>) -> Result<(), E>,
-) -> Result<(), E> {
-    let mut walker = AstWalker::new(|_| Ok(()), visit, |_, _| Ok(()), |_| Ok(true));
-    walker.visit_inline_enabled = false;
-    walker.document(document)
 }
 
 /// Visit owned inline content without entering nested catalog copies.
@@ -192,84 +159,26 @@ pub(super) fn try_walk_table_cells_mut<'a, E>(
     walker.blocks(blocks)
 }
 
-pub(super) fn try_walk_scoped_footnote_roots_mut<'a, E>(
-    header: &mut Option<Header<'a>>,
-    blocks: &mut [Block<'a>],
-    visit: &mut impl FnMut(&mut crate::Footnote<'a>) -> Result<(), E>,
-    visit_owner: &mut impl FnMut(&mut TableCell<'a>) -> Result<(), E>,
-) -> Result<(), E> {
-    let mut walker = AstWalker::new(
-        |_| Ok(()),
-        |node| {
-            if let InlineNode::Macro(InlineMacro::Footnote(note)) = node {
-                visit(note)?;
-            }
-            Ok(())
-        },
-        |_, _| Ok(()),
-        |cell| {
-            if cell.footnotes.is_some() {
-                visit_owner(cell)?;
-                Ok(false)
-            } else {
-                Ok(true)
-            }
-        },
-    );
-    walker.include_derived = false;
-    walker.footnote_bodies = false;
-    if let Some(header) = header {
-        walker.header(header)?;
-    }
-    walker.blocks(blocks)
-}
-
-pub(super) fn try_walk_scoped_inline_nodes_mut<'a, E>(
-    header: &mut Option<Header<'a>>,
-    blocks: &mut [Block<'a>],
-    footnotes: &mut [crate::FootnoteDefinition<'a>],
-    visit: &mut impl FnMut(&mut InlineNode<'a>) -> Result<(), E>,
-) -> Result<(), E> {
-    let mut walker = AstWalker::new(
-        |_| Ok(()),
-        visit,
-        |_, _| Ok(()),
-        |cell| Ok(cell.footnotes.is_none()),
-    );
-    if let Some(header) = header {
-        walker.header(header)?;
-    }
-    walker.blocks(blocks)?;
-    for definition in footnotes {
-        walker.inlines(&mut definition.content)?;
-    }
-    Ok(())
-}
-
 struct AstWalker<'a, FL, FI, FR, FC> {
     include_derived: bool,
-    footnote_bodies: bool,
-    visit_inline_enabled: bool,
     visit_location: FL,
     visit_inline: FI,
     visit_reference_text: FR,
     visit_cell: FC,
     inline_lifetime: PhantomData<fn(&mut InlineNode<'a>)>,
-    document_labels: HashMap<*const ContentAttribute<'a>, Arc<ContentAttribute<'a>>>,
+    document_labels: HashMap<*const Content<'a>, Arc<Content<'a>>>,
 }
 
 impl<'a, FL, FI, FR, FC, E> AstWalker<'a, FL, FI, FR, FC>
 where
     FL: FnMut(&mut Location) -> Result<(), E>,
     FI: FnMut(&mut InlineNode<'a>) -> Result<(), E>,
-    FR: FnMut(&mut Option<ContentAttribute<'a>>, &mut Option<usize>) -> Result<(), E>,
+    FR: FnMut(&mut Option<Content<'a>>, &mut Option<usize>) -> Result<(), E>,
     FC: FnMut(&mut TableCell<'a>) -> Result<bool, E>,
 {
     fn new(visit_location: FL, visit_inline: FI, visit_reference_text: FR, visit_cell: FC) -> Self {
         Self {
             include_derived: true,
-            footnote_bodies: true,
-            visit_inline_enabled: true,
             visit_location,
             visit_inline,
             visit_reference_text,
@@ -295,17 +204,8 @@ where
         // go-to-definition on `references` — which must land in the originating file. (The
         // footnote tracker finalizes its entries to document-absolute coordinates during
         // parsing, so they are safe to remap here like the rest.)
-        for footnote in &mut doc.footnotes {
-            (self.visit_location)(&mut footnote.location)?;
-            self.inlines(&mut footnote.content)?;
-        }
-        for entry in &mut doc.toc_entries {
-            (self.visit_location)(&mut entry.location)?;
-            self.inlines(entry.title.inlines_mut())?;
-            if let Some(label) = &mut entry.xreflabel {
-                self.inlines(label.inlines_mut())?;
-            }
-        }
+        self.footnotes(&mut doc.footnotes)?;
+        self.toc_entries(&mut doc.toc_entries)?;
         for reference in doc.references.values_mut() {
             (self.visit_location)(&mut reference.location)?;
             if let Some(label) = &mut reference.xreflabel {
@@ -317,6 +217,25 @@ where
             if let Some(crate::Caption::CustomContent(caption)) = &mut reference.caption {
                 self.inlines(caption.inlines_mut())?;
             }
+        }
+        Ok(())
+    }
+
+    fn toc_entries(&mut self, entries: &mut [crate::TocEntry<'a>]) -> Result<(), E> {
+        for entry in entries {
+            (self.visit_location)(&mut entry.location)?;
+            self.inlines(entry.title.inlines_mut())?;
+            if let Some(label) = &mut entry.xreflabel {
+                self.inlines(label.inlines_mut())?;
+            }
+        }
+        Ok(())
+    }
+
+    fn footnotes(&mut self, footnotes: &mut [crate::FootnoteDefinition<'a>]) -> Result<(), E> {
+        for footnote in footnotes {
+            (self.visit_location)(&mut footnote.location)?;
+            self.inlines(footnote.content.inlines_mut())?;
         }
         Ok(())
     }
@@ -337,14 +256,14 @@ where
         if self.include_derived
             && let Some(label) = &mut anchor.bibliography_label
         {
-            self.inlines(&mut label.content)?;
+            self.inlines(label.content.inlines_mut())?;
         }
         Ok(())
     }
 
     fn reference_text(
         &mut self,
-        content: &mut Option<ContentAttribute<'a>>,
+        content: &mut Option<Content<'a>>,
         source: &mut Option<usize>,
     ) -> Result<(), E> {
         (self.visit_reference_text)(content, source)?;
@@ -373,14 +292,14 @@ where
             Block::Paragraph(p) => {
                 self.metadata(&mut p.metadata)?;
                 self.inlines(p.title.inlines_mut())?;
-                self.inlines(&mut p.content)?;
+                self.inlines(p.content.inlines_mut())?;
             }
             Block::UnorderedList(l) => {
                 self.metadata(&mut l.metadata)?;
                 self.inlines(l.title.inlines_mut())?;
                 for item in &mut l.items {
                     (self.visit_location)(&mut item.location)?;
-                    self.inlines(&mut item.principal)?;
+                    self.inlines(item.principal.inlines_mut())?;
                     self.blocks(&mut item.blocks)?;
                 }
             }
@@ -389,7 +308,7 @@ where
                 self.inlines(l.title.inlines_mut())?;
                 for item in &mut l.items {
                     (self.visit_location)(&mut item.location)?;
-                    self.inlines(&mut item.principal)?;
+                    self.inlines(item.principal.inlines_mut())?;
                     self.blocks(&mut item.blocks)?;
                 }
             }
@@ -404,7 +323,7 @@ where
                 for item in &mut l.items {
                     (self.visit_location)(&mut item.location)?;
                     (self.visit_location)(&mut item.callout.location)?;
-                    self.inlines(&mut item.principal)?;
+                    self.inlines(item.principal.inlines_mut())?;
                     self.blocks(&mut item.blocks)?;
                 }
             }
@@ -417,7 +336,13 @@ where
                 self.metadata(&mut h.metadata)?;
                 self.inlines(h.title.inlines_mut())?;
             }
-            Block::DelimitedBlock(d) => self.delimited_block(d)?,
+            crate::model::compound_block!(d) => self.compound(d)?,
+            crate::model::verbatim_block!(d) => self.inline_body(d, true)?,
+            Block::DelimitedComment(crate::DelimitedComment(d)) => {
+                self.inline_body(d, self.include_derived)?;
+            }
+            Block::DelimitedStem(crate::StemBlock(d)) => self.delimited_fields(d)?,
+            Block::DelimitedTable(crate::Table(d)) => self.delimited_table(d)?,
             Block::ThematicBreak(tb) => {
                 self.inlines(tb.title.inlines_mut())?;
                 for anchor in &mut tb.anchors {
@@ -458,12 +383,12 @@ where
                 for anchor in &mut term.anchors {
                     self.anchor(anchor)?;
                 }
-                self.inlines(&mut term.content)?;
+                self.inlines(term.content.inlines_mut())?;
             }
             if let Some(definition) = &mut item.definition {
                 (self.visit_location)(&mut definition.location)?;
                 if let Some(principal) = &mut definition.principal {
-                    self.inlines(principal)?;
+                    self.inlines(principal.inlines_mut())?;
                 }
                 self.blocks(&mut definition.blocks)?;
             }
@@ -480,30 +405,72 @@ where
 
     fn inline(&mut self, node: &mut InlineNode<'a>) -> Result<(), E> {
         (self.visit_location)(node.location_mut())?;
-        if self.visit_inline_enabled {
-            (self.visit_inline)(node)?;
-        }
+        (self.visit_inline)(node)?;
+        node.try_for_each_content_attribute_mut(|nodes| self.inlines(nodes))?;
         // The formatted-text variants are distinct struct types, so each needs its own
         // arm (they can't share an or-pattern binding).
         match node {
-            InlineNode::BoldText(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::ItalicText(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::MonospaceText(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::HighlightText(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::SubscriptText(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::SuperscriptText(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::DoubleQuotedSpan(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::SingleQuotedSpan(t) => self.formatting(&mut t.id, &mut t.content)?,
-            InlineNode::Macro(m) => self.inline_macro(m)?,
-            InlineNode::InlineAnchor(anchor) => {
+            InlineNode::Formatted(t) => {
+                self.formatting(t.id.as_deref_mut(), t.content.inlines_mut())?;
+            }
+            InlineNode::Footnote(f) => {
+                if let Some(content) = &mut f.content {
+                    self.inlines(content.inlines_mut())?;
+                }
+            }
+            InlineNode::Link(l) => {
+                if let Some(id) = &mut l.metadata.id {
+                    (self.visit_location)(&mut id.location)?;
+                }
+                self.inlines(l.text.inlines_mut())?;
+            }
+            InlineNode::UrlMacro(u) => {
+                if let Some(id) = &mut u.metadata.id {
+                    (self.visit_location)(&mut id.location)?;
+                }
+                self.inlines(u.text.inlines_mut())?;
+            }
+            InlineNode::Mailto(m) => {
+                if let Some(id) = &mut m.metadata.id {
+                    (self.visit_location)(&mut id.location)?;
+                }
+                self.inlines(m.text.inlines_mut())?;
+            }
+            InlineNode::CrossReference(x) => self.cross_reference(x)?,
+            InlineNode::IndexTerm(term) => self.index_term(term)?,
+            InlineNode::Icon(icon) => {
+                if let Some(id) = &mut icon.metadata.id {
+                    (self.visit_location)(&mut id.location)?;
+                }
+            }
+            InlineNode::Image(image) => {
+                if let Some(id) = &mut image.metadata.id {
+                    (self.visit_location)(&mut id.location)?;
+                }
+            }
+            InlineNode::KeyboardShortcut(_)
+            | InlineNode::Button(_)
+            | InlineNode::MenuPath(_)
+            | InlineNode::Autolink(_)
+            | InlineNode::Passthrough(_)
+            | InlineNode::Stem(_)
+            | InlineNode::Plain(_)
+            | InlineNode::Verbatim(_)
+            | InlineNode::StandaloneCurvedApostrophe(_)
+            | InlineNode::Symbol(_)
+            | InlineNode::CharacterReference(_)
+            | InlineNode::LineBreak(_)
+            | InlineNode::Callout(_) => {}
+
+            InlineNode::Anchor(anchor) => {
                 self.reference_text(&mut anchor.xreflabel, &mut anchor.reftext_source)?;
                 if self.include_derived
                     && let Some(label) = &mut anchor.bibliography_label
                 {
-                    self.inlines(&mut label.content)?;
+                    self.inlines(label.content.inlines_mut())?;
                 }
             }
-            InlineNode::RawText(raw) => {
+            InlineNode::Raw(raw) => {
                 if let Some(id) = raw
                     .metadata
                     .as_mut()
@@ -512,20 +479,13 @@ where
                     (self.visit_location)(&mut id.location)?;
                 }
             }
-            InlineNode::PlainText(_)
-            | InlineNode::VerbatimText(_)
-            | InlineNode::StandaloneCurvedApostrophe(_)
-            | InlineNode::Symbol(_)
-            | InlineNode::CharacterReference(_)
-            | InlineNode::LineBreak(_)
-            | InlineNode::CalloutMarker(_) => {}
         }
         Ok(())
     }
 
     fn formatting(
         &mut self,
-        id: &mut Option<crate::ElementId<'a>>,
+        id: Option<&mut crate::ElementId<'a>>,
         content: &mut [InlineNode<'a>],
     ) -> Result<(), E> {
         if let Some(id) = id {
@@ -534,77 +494,25 @@ where
         self.inlines(content)
     }
 
-    fn inline_macro(&mut self, m: &mut InlineMacro<'a>) -> Result<(), E> {
-        m.try_for_each_content_attribute_mut(|nodes| self.inlines(nodes))?;
-        // Own location already visited via `node.location_mut()`. Recurse into the
-        // inline-bearing macro variants.
-        match m {
-            InlineMacro::Footnote(f) => {
-                if self.footnote_bodies
-                    && let Some(content) = &mut f.content
-                {
-                    self.inlines(content)?;
-                }
+    fn cross_reference(&mut self, x: &mut crate::CrossReference<'a>) -> Result<(), E> {
+        if self.include_derived
+            && let Some(content) = &mut x.document_reftext
+        {
+            let key = Arc::as_ptr(content);
+            if let Some(visited) = self.document_labels.get(&key) {
+                *content = Arc::clone(visited);
+            } else {
+                // Keep one mapped copy per declaration across all occurrences.
+                let mut mapped = Arc::clone(content);
+                self.inlines(Arc::make_mut(&mut mapped).inlines_mut())?;
+                self.document_labels.insert(key, Arc::clone(&mapped));
+                *content = mapped;
             }
-            InlineMacro::Link(l) => {
-                if let Some(id) = &mut l.metadata.id {
-                    (self.visit_location)(&mut id.location)?;
-                }
-                self.inlines(&mut l.text)?;
-            }
-            InlineMacro::UrlMacro(u) => {
-                if let Some(id) = &mut u.metadata.id {
-                    (self.visit_location)(&mut id.location)?;
-                }
-                self.inlines(&mut u.text)?;
-            }
-            InlineMacro::Mailto(m) => {
-                if let Some(id) = &mut m.metadata.id {
-                    (self.visit_location)(&mut id.location)?;
-                }
-                self.inlines(&mut m.text)?;
-            }
-            InlineMacro::CrossReference(x) => {
-                if self.include_derived
-                    && let Some(content) = &mut x.document_reftext
-                {
-                    let key = Arc::as_ptr(content);
-                    if let Some(visited) = self.document_labels.get(&key) {
-                        *content = Arc::clone(visited);
-                    } else {
-                        // Keep one mapped copy per declaration across all occurrences.
-                        let mut mapped = Arc::clone(content);
-                        let enabled = std::mem::replace(&mut self.visit_inline_enabled, true);
-                        let result = self.inlines(Arc::make_mut(&mut mapped).inlines_mut());
-                        self.visit_inline_enabled = enabled;
-                        result?;
-                        self.document_labels.insert(key, Arc::clone(&mapped));
-                        *content = mapped;
-                    }
-                }
-                if let Some(id) = &mut x.metadata.id {
-                    (self.visit_location)(&mut id.location)?;
-                }
-                self.inlines(&mut x.text)?;
-            }
-            InlineMacro::IndexTerm(term) => self.index_term(term)?,
-            InlineMacro::Icon(icon) => {
-                if let Some(id) = &mut icon.metadata.id {
-                    (self.visit_location)(&mut id.location)?;
-                }
-            }
-            InlineMacro::Image(image) => {
-                if let Some(id) = &mut image.metadata.id {
-                    (self.visit_location)(&mut id.location)?;
-                }
-            }
-            InlineMacro::KeyboardShortcut(_)
-            | InlineMacro::Button(_)
-            | InlineMacro::MenuPath(_)
-            | InlineMacro::Autolink(_)
-            | InlineMacro::Passthrough(_)
-            | InlineMacro::Stem(_) => {}
         }
+        if let Some(id) = &mut x.metadata.id {
+            (self.visit_location)(&mut id.location)?;
+        }
+        self.inlines(x.text.inlines_mut())?;
         Ok(())
     }
 
@@ -613,27 +521,29 @@ where
             (self.visit_location)(&mut id.location)?;
         }
         match &mut term.kind {
-            crate::IndexTermKind::Flow(term) => self.inlines(term)?,
+            crate::IndexTermKind::Flow(term) => self.inlines(term.inlines_mut())?,
             crate::IndexTermKind::Concealed {
                 term,
                 secondary,
                 tertiary,
             } => {
-                self.inlines(term)?;
+                self.inlines(term.inlines_mut())?;
                 if let Some(secondary) = secondary {
-                    self.inlines(secondary)?;
+                    self.inlines(secondary.inlines_mut())?;
                 }
                 if let Some(tertiary) = tertiary {
-                    self.inlines(tertiary)?;
+                    self.inlines(tertiary.inlines_mut())?;
                 }
             }
         }
         if let Some(relationship) = &mut term.relationship {
             match relationship {
-                crate::IndexTermRelationship::See { target } => self.inlines(target)?,
+                crate::IndexTermRelationship::See { target } => {
+                    self.inlines(target.inlines_mut())?;
+                }
                 crate::IndexTermRelationship::SeeAlso { targets } => {
                     for target in targets {
-                        self.inlines(target)?;
+                        self.inlines(target.inlines_mut())?;
                     }
                 }
             }
@@ -679,49 +589,62 @@ where
         Ok(())
     }
 
-    fn delimited_block(&mut self, d: &mut DelimitedBlock<'a>) -> Result<(), E> {
+    /// Visit the fields every delimited block shares.
+    fn compound(&mut self, d: &mut crate::model::Delimited<'a, Vec<Block<'a>>>) -> Result<(), E> {
+        self.delimited_fields(d)?;
+        self.blocks(&mut d.body)
+    }
+
+    /// Visit a delimited block with inline content; `visit_body` is false for
+    /// comment bodies that are only walked for derived data.
+    fn inline_body(
+        &mut self,
+        d: &mut crate::model::Delimited<'a, crate::Content<'a>>,
+        visit_body: bool,
+    ) -> Result<(), E> {
+        self.delimited_fields(d)?;
+        if visit_body {
+            self.inlines(d.body.inlines_mut())?;
+        }
+        Ok(())
+    }
+
+    fn delimited_table(
+        &mut self,
+        d: &mut crate::model::Delimited<'a, crate::model::TableContent<'a>>,
+    ) -> Result<(), E> {
+        self.delimited_fields(d)?;
+        self.table(&mut d.body)
+    }
+
+    fn delimited_fields<B>(&mut self, d: &mut crate::model::Delimited<'a, B>) -> Result<(), E> {
         self.metadata(&mut d.metadata)?;
         self.inlines(d.title.inlines_mut())?;
         self.optional_location(&mut d.open_delimiter_location)?;
-        self.optional_location(&mut d.close_delimiter_location)?;
-        match &mut d.inner {
-            DelimitedBlockType::DelimitedExample(blocks)
-            | DelimitedBlockType::DelimitedOpen(blocks)
-            | DelimitedBlockType::DelimitedSidebar(blocks)
-            | DelimitedBlockType::DelimitedQuote(blocks) => self.blocks(blocks)?,
-            DelimitedBlockType::DelimitedComment(nodes) => {
-                if self.include_derived {
-                    self.inlines(nodes)?;
-                }
-            }
-            DelimitedBlockType::DelimitedListing(nodes)
-            | DelimitedBlockType::DelimitedLiteral(nodes)
-            | DelimitedBlockType::DelimitedPass(nodes)
-            | DelimitedBlockType::DelimitedVerse(nodes) => self.inlines(nodes)?,
-            DelimitedBlockType::DelimitedTable(table) => {
-                (self.visit_location)(&mut table.location)?;
-                let rows = table
-                    .header
-                    .iter_mut()
-                    .chain(table.rows.iter_mut())
-                    .chain(table.footer.iter_mut());
-                for row in rows {
-                    for col in &mut row.columns {
-                        if (self.visit_cell)(col)? {
-                            self.blocks(&mut col.content)?;
-                            if self.include_derived
-                                && let Some(footnotes) = &mut col.footnotes
-                            {
-                                for definition in footnotes {
-                                    (self.visit_location)(&mut definition.location)?;
-                                    self.inlines(&mut definition.content)?;
-                                }
-                            }
+        self.optional_location(&mut d.close_delimiter_location)
+    }
+
+    fn table(&mut self, table: &mut crate::model::TableContent<'a>) -> Result<(), E> {
+        (self.visit_location)(&mut table.location)?;
+        let rows = table
+            .header
+            .iter_mut()
+            .chain(table.rows.iter_mut())
+            .chain(table.footer.iter_mut());
+        for row in rows {
+            for col in &mut row.columns {
+                if (self.visit_cell)(col)? {
+                    self.blocks(&mut col.content)?;
+                    if self.include_derived
+                        && let Some(footnotes) = &mut col.footnotes
+                    {
+                        for definition in footnotes {
+                            (self.visit_location)(&mut definition.location)?;
+                            self.inlines(definition.content.inlines_mut())?;
                         }
                     }
                 }
             }
-            DelimitedBlockType::DelimitedStem(_) => {}
         }
         Ok(())
     }
@@ -751,7 +674,11 @@ mod tests {
         let Some(Block::Paragraph(paragraph)) = parsed.document_storage().blocks.first() else {
             return Err("expected a paragraph".into());
         };
-        let original = paragraph.content.first().ok_or("missing inline")?;
+        let original = paragraph
+            .content
+            .inlines()
+            .first()
+            .ok_or("missing inline")?;
         let mut expected = Vec::new();
         walk_inline_locations_mut(&mut original.clone(), &mut |location| {
             expected.push(location.clone());

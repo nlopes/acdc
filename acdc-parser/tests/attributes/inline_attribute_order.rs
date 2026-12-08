@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options,
+    CompatibilityMode, FormatKind, Options,
     ast::{BlockKind, BlockRef, ContentRef, InlineKind, StructuralRef},
     parse,
 };
@@ -22,7 +22,7 @@ fn ordinary_attribute_order_follows_the_selected_mode(
     let nodes: Vec<_> = paragraph.content().inlines().collect();
     assert_eq!(nodes.len(), 1);
     let node = nodes.first().ok_or("missing content")?.kind();
-    if matches!(node, InlineKind::Bold(_)) {
+    if matches!(node, InlineKind::Formatted(span) if span.kind() == FormatKind::Bold) {
         assert_eq!(mode, CompatibilityMode::Draft);
     } else {
         let InlineKind::Plain(text) = node else {
@@ -65,7 +65,9 @@ fn ordinary_order_preserves_single_registration_and_reference_ranges(
             Some(p.content())
         })
         .flat_map(ContentRef::inlines)
-        .filter(|n| matches!(n.kind(), InlineKind::Bold(_)))
+        .filter(
+            |n| matches!(n.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold),
+        )
         .count();
     assert_eq!(
         bold,
@@ -80,7 +82,9 @@ fn ordinary_order_preserves_single_registration_and_reference_ranges(
             continue;
         };
         for node in paragraph.content().inlines() {
-            if let InlineKind::Bold(value) = node.kind() {
+            if let InlineKind::Formatted(value) = node.kind()
+                && value.kind() == FormatKind::Bold
+            {
                 assert!(matches!(
                     parsed
                         .preprocessed_source()

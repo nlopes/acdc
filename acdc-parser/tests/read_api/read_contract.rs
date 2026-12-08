@@ -1,15 +1,18 @@
 use std::borrow::Cow;
 
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, Document, ElementAttributes, Options, ParseResult,
+    AttributeValue, CompatibilityMode, ElementAttributes, FormatKind, Options, ParseResult,
     TableFrame, TableGrid,
-    ast::{AttributeValueRef, BlockKind, BlockRef, BoldRef, InlineImageRef, InlineKind, InlineRef},
+    ast::{
+        AttributeValueRef, BlockKind, BlockRef, DocumentRef, FormattedRef, InlineImageRef,
+        InlineKind, InlineRef,
+    },
     parse,
 };
 
 type Error = Box<dyn std::error::Error>;
 
-fn bold_text(bold: BoldRef<'_>) -> Result<&str, Error> {
+fn bold_text(bold: FormattedRef<'_>) -> Result<&str, Error> {
     let [InlineKind::Plain(text)] = &*bold
         .content()
         .inlines()
@@ -61,7 +64,7 @@ fn nested_reads_preserve_structure_content_and_declarations(
     };
     let [
         BlockKind::Paragraph(_),
-        BlockKind::Table(table),
+        BlockKind::DelimitedTable(table),
         BlockKind::Paragraph(_),
     ] = &*section.blocks().map(BlockRef::kind).collect::<Vec<_>>()
     else {
@@ -70,7 +73,7 @@ fn nested_reads_preserve_structure_content_and_declarations(
     let row = table.rows().next().ok_or("missing table row")?;
     let cell = row.cells().next().ok_or("missing table cell")?;
     let image = image_in(cell.blocks().next().ok_or("missing cell content")?)?;
-    let [InlineKind::Bold(alt)] = &*image
+    let [InlineKind::Formatted(alt)] = &*image
         .alt()
         .ok_or("missing alt")?
         .inlines()
@@ -79,7 +82,8 @@ fn nested_reads_preserve_structure_content_and_declarations(
     else {
         return Err("expected formatted alt".into());
     };
-    let [InlineKind::Bold(tooltip)] = &*image
+    assert_eq!(alt.kind(), FormatKind::Bold);
+    let [InlineKind::Formatted(tooltip)] = &*image
         .tooltip()
         .ok_or("missing tooltip")?
         .inlines()
@@ -88,6 +92,7 @@ fn nested_reads_preserve_structure_content_and_declarations(
     else {
         return Err("expected formatted tooltip".into());
     };
+    assert_eq!(tooltip.kind(), FormatKind::Bold);
     assert_eq!(bold_text(*alt)?, "Bird");
     assert_eq!(bold_text(*tooltip)?, "Hover");
     assert_eq!(
@@ -153,7 +158,7 @@ fn callers_can_share_immutable_document_reads() -> Result<(), Error> {
     fn assert_send<T: Send>() {}
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send::<ParseResult>();
-    assert_send_sync::<Document<'_>>();
+    assert_send_sync::<DocumentRef<'_>>();
 
     let parsed = parse("A paragraph.", &Options::default())?;
     let document = parsed.document();
@@ -183,7 +188,7 @@ fn content_iteration_keeps_independent_front_and_back_cursors() -> Result<(), Er
     assert_eq!(inlines.len(), 1);
     assert!(matches!(
         inlines.next().map(InlineRef::kind),
-        Some(InlineKind::Bold(_))
+        Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
     ));
     assert_eq!(inlines.len(), 0);
     assert!(inlines.next_back().is_none());

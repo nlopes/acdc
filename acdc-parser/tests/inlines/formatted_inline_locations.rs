@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options, WarningKind,
+    FormatKind, Options, WarningKind,
     ast::{BlockKind, BlockRef, InlineKind, LocationRef},
     parse, parse_file, parse_inline,
 };
@@ -91,13 +91,21 @@ fn formatted_inline_locations_map_breaks_and_apostrophes() -> Result<(), Error> 
             };
             let mut found = 0;
             for node in paragraph.content().inlines() {
-                let children = if let InlineKind::Bold(text) = node.kind() {
+                let children = if let InlineKind::Formatted(text) = node.kind()
+                    && text.kind() == FormatKind::Bold
+                {
                     text.content()
-                } else if let InlineKind::Italic(text) = node.kind() {
+                } else if let InlineKind::Formatted(text) = node.kind()
+                    && text.kind() == FormatKind::Italic
+                {
                     text.content()
-                } else if let InlineKind::Monospace(text) = node.kind() {
+                } else if let InlineKind::Formatted(text) = node.kind()
+                    && text.kind() == FormatKind::Monospace
+                {
                     text.content()
-                } else if let InlineKind::Highlight(text) = node.kind() {
+                } else if let InlineKind::Formatted(text) = node.kind()
+                    && text.kind() == FormatKind::Highlight
+                {
                     text.content()
                 } else {
                     continue;
@@ -131,7 +139,9 @@ fn formatted_inline_locations_keep_generated_break_at_newline() -> Result<(), Er
         .content()
         .inlines()
         .find_map(|node| {
-            if let InlineKind::Bold(bold) = node.kind() {
+            if let InlineKind::Formatted(bold) = node.kind()
+                && bold.kind() == FormatKind::Bold
+            {
                 Some(bold)
             } else {
                 None
@@ -246,7 +256,9 @@ fn formatted_inline_locations_map_standalone_inline_parses() -> Result<(), Error
             .content()
             .inlines()
             .find_map(|node| {
-                if let InlineKind::Bold(text) = node.kind() {
+                if let InlineKind::Formatted(text) = node.kind()
+                    && text.kind() == FormatKind::Bold
+                {
                     Some(text)
                 } else {
                     None

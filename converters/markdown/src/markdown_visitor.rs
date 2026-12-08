@@ -6,7 +6,6 @@ use std::{
     fmt::Write as _,
     io::Write,
     mem::{replace, take},
-    rc::Rc,
 };
 
 use acdc_converters_core::{
@@ -17,6 +16,7 @@ use acdc_converters_core::{
     list::OrderedListNumbering,
     media::{resolve_target, with_time_range_from_attributes},
     output::CaptureOutput,
+    role::role_text,
     section::{
         appendix_number_prefix, book_chapter_signifier, effective_section_level,
         part_number_prefix, section_number_prefix,
@@ -26,10 +26,10 @@ use acdc_converters_core::{
     table::{CellKind, GridRow, column_count, grid_rows, has_spans},
     toc::{Config as TocConfig, NumberingConfig, entry_level, has_parts, number_prefixes},
     visitor::{BlockVisitor, DocumentVisitor},
-    xref::{InterdocumentLinks, XrefDisplay, resolve_reference, with_caption_prefix},
+    xref::{CaptionPrefix, CaptionTail, InterdocumentLinks, XrefDisplay, resolve_reference},
 };
 use acdc_parser::{
-    AdmonitionVariant, CaptionKind, ColumnStyle, ColumnWidth, HorizontalAlignment,
+    AdmonitionVariant, CaptionKind, ColumnStyle, ColumnWidth, FormatKind, HorizontalAlignment,
     ListItemCheckedStatus, Location, SectionKind, SourceLocation, Substitution, VerticalAlignment,
     ast::{
         AdmonitionRef, AnchorRef, AttributeValueRef, AttributesRef, AudioRef, AuthorRef,
@@ -38,8 +38,8 @@ use acdc_parser::{
         DocumentRef, ElementIdRef, FootnoteDefinitionRef, FootnoteRef, HeaderRef, IconRef,
         ImageRef, IndexTermRef, IndexTermRelationshipRef, InlineImageRef, InlineKind, InlineRef,
         KeyboardShortcutRef, LinkRef, ListItemRef, OrderedListRef, PageBreakRef, ParagraphRef,
-        ReferenceTargetRef, SectionRef, SourceRef, TableCellRef, TableOfContentsRef, TableRef,
-        TableRowRef, ThematicBreakRef, TocEntryRef, TokensRef, UnorderedListRef, VideoRef,
+        RawRef, SectionRef, SourceRef, TableCellRef, TableOfContentsRef, TableRef, TableRowRef,
+        TextPartRef, ThematicBreakRef, TocEntryRef, TokensRef, UnorderedListRef, VideoRef,
     },
 };
 
@@ -250,14 +250,7 @@ fn source_content<'inline>(
             InlineKind::Callout(callout) => {
                 let _ = write!(output, "({})", callout.number());
             }
-            InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_)
+            InlineKind::Formatted(_)
             | InlineKind::StandaloneCurvedApostrophe(_)
             | InlineKind::Symbol(_)
             | InlineKind::Anchor(_)
@@ -528,14 +521,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
                     self.write_blockquote_text(text.text(), false)?;
                 }
                 InlineKind::LineBreak(_) => self.write_blockquote_break()?,
-                InlineKind::Bold(_)
-                | InlineKind::Italic(_)
-                | InlineKind::Monospace(_)
-                | InlineKind::Highlight(_)
-                | InlineKind::Subscript(_)
-                | InlineKind::Superscript(_)
-                | InlineKind::DoubleQuotedSpan(_)
-                | InlineKind::SingleQuotedSpan(_)
+                InlineKind::Formatted(_)
                 | InlineKind::StandaloneCurvedApostrophe(_)
                 | InlineKind::CharacterReference(_)
                 | InlineKind::Symbol(_)
@@ -752,6 +738,31 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         acdc_converters_core::visitor::InlineVisitor::visit_inline_node(self, traversal, node)
     }
 
+    /// Write a custom caption prefix.
+    fn write_caption_prefix(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        prefix: CaptionPrefix<'_>,
+    ) -> Result<(), Error> {
+        for node in prefix.leading() {
+            self.write_inline(traversal, node)?;
+        }
+        match prefix.tail() {
+            Some(CaptionTail::Plain { text, .. }) => self.write_escaped_text(text),
+            Some(CaptionTail::Raw { node, text }) => self.write_raw_text(node, text),
+            None => Ok(()),
+        }
+    }
+
+    /// Write `text`, a raw inline's current text, with the inline's ID and roles.
+    fn write_raw_text(&mut self, raw: RawRef<'_>, text: TextPartRef<'_>) -> Result<(), Error> {
+        self.write_inline_anchor(raw.id().map(ElementIdRef::as_str))?;
+        let roles = raw.roles().iter().collect::<Vec<_>>().join(" ");
+        let role = self.write_role_start(Some(&roles), raw.roles())?;
+        self.write_passthrough(text.text(), || text.substitutions())?;
+        self.write_role_end(role)
+    }
+
     fn write_escaped_text(&mut self, text: &str) -> Result<(), Error> {
         write!(
             self.writer,
@@ -814,8 +825,8 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         Ok(())
     }
 
-    /// Open a span's role wrapper. `roles` decides the markup; the retained
-    /// `role` text becomes the class, as in the HTML converter.
+    /// Open a span's role wrapper. `roles` decides the markup; `role` becomes
+    /// the class, as in the HTML converter.
     fn write_role_start(
         &mut self,
         role: Option<&str>,
@@ -909,9 +920,9 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         traversal: &mut TraversalContext<'a>,
         inlines: ContentRef<'_>,
     ) -> Result<IndexTermLabel, Error> {
-        let plain = InlineTextTransform::default()
-            .decode_char_refs(true)
-            .references(self.converter.references.as_ref().into())
+        let plain = self
+            .converter
+            .reference_text_transform()
             .content_to_string(inlines);
         // The catalog writes each label as the text of a link.
         let rendered = self.with_index_collection(false, |visitor| {
@@ -997,14 +1008,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
                 InlineKind::Callout(callout) => {
                     let _ = write!(output, "({})", callout.number());
                 }
-                InlineKind::Bold(_)
-                | InlineKind::Italic(_)
-                | InlineKind::Monospace(_)
-                | InlineKind::Highlight(_)
-                | InlineKind::Subscript(_)
-                | InlineKind::Superscript(_)
-                | InlineKind::DoubleQuotedSpan(_)
-                | InlineKind::SingleQuotedSpan(_)
+                InlineKind::Formatted(_)
                 | InlineKind::StandaloneCurvedApostrophe(_)
                 | InlineKind::Symbol(_)
                 | InlineKind::Anchor(_)
@@ -1328,9 +1332,13 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
 
     fn block_has_output(&self, block: BlockRef<'a>) -> bool {
         match block.kind() {
-            BlockKind::Open(node) => node.blocks().any(|block| self.block_has_output(block)),
-            BlockKind::Quote(node) => node.blocks().any(|block| self.block_has_output(block)),
-            BlockKind::Table(table) => {
+            BlockKind::DelimitedOpen(node) => {
+                node.blocks().any(|block| self.block_has_output(block))
+            }
+            BlockKind::DelimitedQuote(node) => {
+                node.blocks().any(|block| self.block_has_output(block))
+            }
+            BlockKind::DelimitedTable(table) => {
                 self.variant() == MarkdownVariant::CommonMark
                     || table.header().is_some()
                     || table.rows().next().is_some()
@@ -1355,13 +1363,13 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
             | BlockKind::Image(_)
             | BlockKind::Audio(_)
             | BlockKind::Video(_)
-            | BlockKind::Example(_)
-            | BlockKind::Listing(_)
-            | BlockKind::Literal(_)
-            | BlockKind::Sidebar(_)
-            | BlockKind::Passthrough(_)
-            | BlockKind::Verse(_)
-            | BlockKind::Stem(_)
+            | BlockKind::DelimitedExample(_)
+            | BlockKind::DelimitedListing(_)
+            | BlockKind::DelimitedLiteral(_)
+            | BlockKind::DelimitedSidebar(_)
+            | BlockKind::DelimitedPassthrough(_)
+            | BlockKind::DelimitedVerse(_)
+            | BlockKind::DelimitedStem(_)
             | _ => true,
         }
     }
@@ -1536,9 +1544,8 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         section: SectionRef<'a>,
     ) -> Result<(), Error> {
         let section_title = section.title().map_or_else(String::new, |title| {
-            InlineTextTransform::default()
-                .decode_char_refs(true)
-                .references(self.converter.references.as_ref().into())
+            self.converter
+                .reference_text_transform()
                 .content_to_string(title)
         });
         let previous_section_title = self.current_section_title.replace(section_title);
@@ -1753,42 +1760,41 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         self.write_metadata_anchor(block.primary_anchor())?;
         let kind = block.kind();
-        let fallback = if matches!(kind, BlockKind::Example(_)) {
+        let fallback = if matches!(kind, BlockKind::DelimitedExample(_)) {
             Some(CaptionKind::Example)
-        } else if let BlockKind::Listing(node) = kind {
+        } else if let BlockKind::DelimitedListing(node) = kind {
             (node.style() != Some("literal")).then_some(CaptionKind::Listing)
-        } else if let BlockKind::Literal(node) = kind {
+        } else if let BlockKind::DelimitedLiteral(node) = kind {
             matches!(node.style(), Some("listing" | "source")).then_some(CaptionKind::Listing)
-        } else if let BlockKind::Open(node) = kind {
+        } else if let BlockKind::DelimitedOpen(node) = kind {
             CaptionKind::for_style(node.style())
-        } else if matches!(kind, BlockKind::Table(_)) {
+        } else if matches!(kind, BlockKind::DelimitedTable(_)) {
             Some(CaptionKind::Table)
         } else {
             None
         };
-        let collapsible =
-            matches!(kind, BlockKind::Example(node) if node.options().contains("collapsible"));
+        let collapsible = matches!(kind, BlockKind::DelimitedExample(node) if node.options().contains("collapsible"));
         if !collapsible
             && !matches!(
                 kind,
-                BlockKind::Passthrough(_) | BlockKind::DelimitedComment(_)
+                BlockKind::DelimitedPassthrough(_) | BlockKind::DelimitedComment(_)
             )
             && let Some(attributes) = block.attributes()
         {
             self.write_block_title(traversal, block.title(), attributes, fallback)?;
         }
         match kind {
-            BlockKind::Listing(node) => {
+            BlockKind::DelimitedListing(node) => {
                 self.write_fenced_code_block(traversal, node.attributes(), node.content())?;
             }
-            BlockKind::Literal(node) => {
+            BlockKind::DelimitedLiteral(node) => {
                 self.write_fenced_code_block(traversal, node.attributes(), node.content())?;
             }
-            BlockKind::Quote(node) => {
+            BlockKind::DelimitedQuote(node) => {
                 self.visit_blockquote_blocks(traversal, node.blocks())?;
                 self.write_attribution(traversal, node.attributes(), "> ")?;
             }
-            BlockKind::Example(node) => {
+            BlockKind::DelimitedExample(node) => {
                 if collapsible {
                     self.write_collapsible(
                         traversal,
@@ -1805,20 +1811,24 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                     self.visit_blockquote_blocks(traversal, node.blocks())?;
                 }
             }
-            BlockKind::Sidebar(node) => {
+            BlockKind::DelimitedSidebar(node) => {
                 self.write_warning("sidebar-blocks", "sidebar blocks", "using blockquote")?;
                 self.visit_blockquote_blocks(traversal, node.blocks())?;
             }
-            BlockKind::Open(node) => {
+            BlockKind::DelimitedOpen(node) => {
                 self.visit_separated_blocks(traversal, node.blocks(), false)?;
             }
-            BlockKind::Passthrough(node) => self.write_raw_block_content(node.content())?,
-            BlockKind::Table(node) => self.visit_table_inner(traversal, node, node.attributes())?,
-            BlockKind::Verse(node) => {
+            BlockKind::DelimitedPassthrough(node) => {
+                self.write_raw_block_content(node.content())?;
+            }
+            BlockKind::DelimitedTable(node) => {
+                self.visit_table_inner(traversal, node, node.attributes())?;
+            }
+            BlockKind::DelimitedVerse(node) => {
                 self.write_blockquote_inlines(traversal, node.content())?;
                 self.write_attribution(traversal, node.attributes(), "> ")?;
             }
-            BlockKind::Stem(node) => {
+            BlockKind::DelimitedStem(node) => {
                 self.warn_once("stem-blocks", "block STEM is not supported by the Markdown backend; preserving the expression as fenced code", "Use a Markdown renderer with a math extension, or use a backend that supports STEM rendering.");
                 self.write_raw_fenced_code_block(Some(&node.notation().to_string()), node.text())?;
             }
@@ -2294,68 +2304,41 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         node: InlineRef<'_>,
     ) -> Result<(), Error> {
-        if let InlineKind::Bold(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            self.write_emphasis(traversal, text.content(), "**", "strong")?;
-            self.write_role_end(role)?;
-        } else if let InlineKind::Italic(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            self.write_emphasis(traversal, text.content(), "*", "em")?;
-            self.write_role_end(role)?;
-        } else if let InlineKind::Monospace(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            let content = InlineTextTransform::default()
-                .line_break("\n")
-                .decode_char_refs(true)
-                .content_to_string(text.content());
-            self.write_code_span(&content)?;
-            self.write_role_end(role)?;
-        } else if let InlineKind::Highlight(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            if role.is_none() {
-                write!(self.writer, "<mark>")?;
-            }
-            self.write_content(traversal, text.content())?;
-            if role.is_none() {
-                write!(self.writer, "</mark>")?;
-            }
-            self.write_role_end(role)?;
-        } else if let InlineKind::Subscript(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            write!(self.writer, "<sub>")?;
-            self.write_content(traversal, text.content())?;
-            write!(self.writer, "</sub>")?;
-            self.write_role_end(role)?;
-        } else if let InlineKind::Superscript(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            write!(self.writer, "<sup>")?;
-            self.write_content(traversal, text.content())?;
-            write!(self.writer, "</sup>")?;
-            self.write_role_end(role)?;
-        } else if let InlineKind::DoubleQuotedSpan(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            write!(self.writer, "“")?;
-            self.write_content(traversal, text.content())?;
-            write!(self.writer, "”")?;
-            self.write_role_end(role)?;
-        } else if let InlineKind::SingleQuotedSpan(text) = node.kind() {
-            self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-            let role = self.write_role_start(text.role(), text.roles())?;
-            write!(self.writer, "‘")?;
-            self.write_content(traversal, text.content())?;
-            write!(self.writer, "’")?;
-            self.write_role_end(role)?;
-        } else {
+        let InlineKind::Formatted(span) = node.kind() else {
             self.warn_unknown_inline_node_ref(node);
-        }
-        Ok(())
+            return Ok(());
+        };
+        self.write_inline_anchor(span.id().map(ElementIdRef::as_str))?;
+        let role = role_text(span.roles());
+        let role = self.write_role_start(role.as_deref(), span.roles())?;
+        let (open, close) = match span.kind() {
+            FormatKind::Bold => {
+                self.write_emphasis(traversal, span.content(), "**", "strong")?;
+                return self.write_role_end(role);
+            }
+            FormatKind::Italic => {
+                self.write_emphasis(traversal, span.content(), "*", "em")?;
+                return self.write_role_end(role);
+            }
+            FormatKind::Monospace => {
+                let content = InlineTextTransform::default()
+                    .line_break("\n")
+                    .decode_char_refs(true)
+                    .content_to_string(span.content());
+                self.write_code_span(&content)?;
+                return self.write_role_end(role);
+            }
+            FormatKind::Highlight if role.is_none() => ("<mark>", "</mark>"),
+            FormatKind::Highlight => ("", ""),
+            FormatKind::Subscript => ("<sub>", "</sub>"),
+            FormatKind::Superscript => ("<sup>", "</sup>"),
+            FormatKind::DoubleQuoted => ("“", "”"),
+            FormatKind::SingleQuoted | _ => ("‘", "’"),
+        };
+        write!(self.writer, "{open}")?;
+        self.write_content(traversal, span.content())?;
+        write!(self.writer, "{close}")?;
+        self.write_role_end(role)
     }
 
     fn write_footnote(
@@ -2415,13 +2398,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 write!(self.writer, "{}", reference.kind())?;
             }
             InlineKind::LineBreak(_) => writeln!(self.writer, "  ")?,
-            InlineKind::Raw(text) => {
-                self.write_inline_anchor(text.id().map(ElementIdRef::as_str))?;
-                let roles = text.roles().iter().collect::<Vec<_>>().join(" ");
-                let role = self.write_role_start(Some(&roles), text.roles())?;
-                self.write_passthrough(text.text(), || text.substitutions())?;
-                self.write_role_end(role)?;
-            }
+            InlineKind::Raw(text) => self.write_raw_text(text, text.text_part())?,
             InlineKind::Verbatim(text) => self.write_code_span(text.text())?,
             InlineKind::StandaloneCurvedApostrophe(_) => {
                 write!(self.writer, "’")?;
@@ -2432,14 +2409,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             InlineKind::Callout(callout) => {
                 write!(self.writer, "({})", callout.number())?;
             }
-            InlineKind::Bold(_)
-            | InlineKind::Italic(_)
-            | InlineKind::Monospace(_)
-            | InlineKind::Highlight(_)
-            | InlineKind::Subscript(_)
-            | InlineKind::Superscript(_)
-            | InlineKind::DoubleQuotedSpan(_)
-            | InlineKind::SingleQuotedSpan(_) => {
+            InlineKind::Formatted(_) => {
                 self.write_formatting_span(traversal, node)?;
             }
             InlineKind::Link(link) => self.write_link_macro_node(traversal, link)?,
@@ -2528,13 +2498,13 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             });
         }
 
-        // Clone the handles so the borrowed reference text and the resolution
-        // guard both outlive the `&mut self` render calls.
-        let references = Rc::clone(&self.converter.references);
+        // Copy the catalog and clone the guard so the borrowed reference text
+        // and the resolution guard both outlive the `&mut self` render calls.
+        let references = self.converter.references;
         let guard = self.converter.xref_guard.clone();
         self.with_index_collection(false, |visitor| {
             match resolve_reference(
-                references.get(target).map(ReferenceTargetRef::from),
+                references.and_then(|references| references.get(target)),
                 xref,
                 &guard,
             ) {
@@ -2556,18 +2526,13 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                         Ok(())
                     })
                 }
-                XrefDisplay::ShortCustomCaption(prefix, _scope) => {
-                    visitor.write_anchor_link(target, |visitor| {
-                        with_caption_prefix(prefix, |prefix| {
-                            visitor.write_content(traversal, prefix)
-                        })
-                    })
-                }
+                XrefDisplay::ShortCustomCaption(prefix, _scope) => visitor
+                    .write_anchor_link(target, |visitor| {
+                        visitor.write_caption_prefix(traversal, CaptionPrefix::new(prefix))
+                    }),
                 XrefDisplay::FullCustomCaption(prefix, inlines, _scope) => visitor
                     .write_anchor_link(target, |visitor| {
-                        with_caption_prefix(prefix, |prefix| {
-                            visitor.write_content(traversal, prefix)
-                        })?;
+                        visitor.write_caption_prefix(traversal, CaptionPrefix::new(prefix))?;
                         write!(visitor.writer, ", “")?;
                         visitor.write_content(traversal, inlines)?;
                         write!(visitor.writer, "”")?;
@@ -3184,16 +3149,16 @@ impl<'a, W: Write> BlockVisitor<'a> for MarkdownVisitor<'a, '_, W> {
             BlockKind::TableOfContents(node) => self.visit_table_of_contents(traversal, node),
             BlockKind::DocumentAttribute(_) | BlockKind::Comment(_) => Ok(()),
             BlockKind::DelimitedComment(_)
-            | BlockKind::Example(_)
-            | BlockKind::Listing(_)
-            | BlockKind::Literal(_)
-            | BlockKind::Open(_)
-            | BlockKind::Sidebar(_)
-            | BlockKind::Table(_)
-            | BlockKind::Passthrough(_)
-            | BlockKind::Quote(_)
-            | BlockKind::Verse(_)
-            | BlockKind::Stem(_) => self.visit_compound_block(traversal, block),
+            | BlockKind::DelimitedExample(_)
+            | BlockKind::DelimitedListing(_)
+            | BlockKind::DelimitedLiteral(_)
+            | BlockKind::DelimitedOpen(_)
+            | BlockKind::DelimitedSidebar(_)
+            | BlockKind::DelimitedTable(_)
+            | BlockKind::DelimitedPassthrough(_)
+            | BlockKind::DelimitedQuote(_)
+            | BlockKind::DelimitedVerse(_)
+            | BlockKind::DelimitedStem(_) => self.visit_compound_block(traversal, block),
             _ => {
                 self.visit_unhandled_block(traversal, block);
                 Ok(())

@@ -23,7 +23,7 @@ pub(super) fn block(
     path: &str,
     profile: Profile,
 ) -> Result<Map<String, Value>, Error> {
-    if profile == Profile::Upstream {
+    if profile.is_upstream() {
         return Err(unsupported(
             path,
             "ordered body assignments have no supported upstream mapping",

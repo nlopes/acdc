@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options, SafeMode,
+    CompatibilityMode, FormatKind, Options, SafeMode,
     ast::{
         AttributeValueRef, AttributesRef, BlockRef, ContentRef, FootnoteDefinitionRef, InlineKind,
         InlineRef,
@@ -92,13 +92,13 @@ fn body_substitutions_do_not_disable_quote_attribute_formatting(
         content(metadata, "attribution")
             .and_then(|content| content.inlines().next())
             .map(InlineRef::kind),
-        Some(InlineKind::Bold(_))
+        Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
     ));
     assert!(matches!(
         content(metadata, "citetitle")
             .and_then(|content| content.inlines().next())
             .map(InlineRef::kind),
-        Some(InlineKind::Italic(_))
+        Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Italic
     ));
     Ok(())
 }
@@ -169,9 +169,10 @@ fn included_expanded_attribution_retains_the_reference_and_file(
                 .is_some_and(|file| file.ends_with("includes/compatibility_quote_locations.adoc"))
         })
         .ok_or("missing included attribution")?;
-    let InlineKind::Bold(bold) = included.kind() else {
+    let InlineKind::Formatted(bold) = included.kind() else {
         return Err("expected formatted attribution".into());
     };
+    assert_eq!(bold.kind(), FormatKind::Bold);
     for node in std::iter::once(included).chain(bold.content().inlines()) {
         let location = parsed.resolve_location(node.location());
         assert_eq!(

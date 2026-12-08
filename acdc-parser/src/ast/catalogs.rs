@@ -1,7 +1,6 @@
-use std::{
-    collections::{HashMap, hash_map::RandomState},
-    iter::FusedIterator,
-};
+#[cfg(test)]
+use std::collections::hash_map::RandomState;
+use std::{borrow::Cow, collections::HashMap, iter::FusedIterator};
 
 use crate::{ReferenceTarget, SectionKind, TocEntry};
 
@@ -25,13 +24,7 @@ node_ref!(
 /// whose title and reference label are both absent.
 #[derive(Clone, Copy, Debug)]
 pub struct ReferencesRef<'doc> {
-    references: &'doc HashMap<&'doc str, ReferenceTarget<'doc>>,
-}
-
-impl<'doc> From<&'doc HashMap<&'doc str, ReferenceTarget<'doc>>> for ReferencesRef<'doc> {
-    fn from(references: &'doc HashMap<&'doc str, ReferenceTarget<'doc>>) -> Self {
-        Self { references }
-    }
+    references: &'doc HashMap<Cow<'doc, str>, ReferenceTarget<'doc>>,
 }
 
 impl<'doc> DocumentRef<'doc> {
@@ -79,7 +72,7 @@ impl<'doc> ReferencesRef<'doc> {
     /// Whether no targets are registered.
     #[must_use]
     pub fn is_empty(self) -> bool {
-        self.references.is_empty()
+        self.len() == 0
     }
 
     /// Each registered ID and target in unspecified order.
@@ -92,7 +85,7 @@ impl<'doc> ReferencesRef<'doc> {
     + 'doc {
         self.references
             .iter()
-            .map(|(&id, reference)| (id, ReferenceTargetRef::from(reference)))
+            .map(|(id, reference)| (&**id, ReferenceTargetRef::from(reference)))
     }
 }
 
@@ -122,11 +115,10 @@ impl<'doc> ReferenceTargetRef<'doc> {
     /// The canonical destination ID, independently of the catalog lookup key.
     #[must_use]
     pub fn target(self) -> &'doc str {
-        self.node.target
+        &self.node.target
     }
 
     /// Whether this record identifies the heading snapshot stored in a TOC entry.
-    /// Caller edits to the target, title or source span can invalidate this match.
     #[must_use]
     pub fn matches_toc_entry(self, entry: TocEntryRef<'_>) -> bool {
         self.target() == entry.id()
@@ -147,7 +139,7 @@ impl<'doc> ReferenceTargetRef<'doc> {
         self.node
             .title
             .as_ref()
-            .map(|title| ContentRef::new(title.as_inlines()))
+            .map(|title| ContentRef::new(title.inlines()))
     }
 
     /// The registered reference label, including an explicitly empty label.
@@ -156,7 +148,7 @@ impl<'doc> ReferenceTargetRef<'doc> {
         self.node
             .xreflabel
             .as_ref()
-            .map(|label| ContentRef::new(label.as_inlines()))
+            .map(|label| ContentRef::new(label.inlines()))
     }
 
     /// The section's reference category; absent for other targets.
@@ -198,7 +190,7 @@ impl<'doc> TocEntryRef<'doc> {
     /// The registered section ID.
     #[must_use]
     pub fn id(self) -> &'doc str {
-        self.node.id
+        &self.node.id
     }
 
     /// The stored section title, including a present empty title.
@@ -213,7 +205,7 @@ impl<'doc> TocEntryRef<'doc> {
         self.node
             .xreflabel
             .as_ref()
-            .map(|label| ContentRef::new(label.as_inlines()))
+            .map(|label| ContentRef::new(label.inlines()))
     }
 
     /// The stored section level.
@@ -247,16 +239,9 @@ impl<'doc> From<&'doc TocEntry<'doc>> for TocEntryRef<'doc> {
     }
 }
 
-/// Copies the registered target, including derived values and source locations.
-/// Source text remains borrowed. The copy does not refresh the catalog.
-impl<'doc> From<ReferenceTargetRef<'doc>> for ReferenceTarget<'doc> {
-    fn from(reference: ReferenceTargetRef<'doc>) -> Self {
-        reference.node.clone()
-    }
-}
-
 /// Copies the stored TOC entry, including its assigned number and source location.
 /// Source text remains borrowed. The copy does not discover or refresh headings.
+#[cfg(test)]
 impl<'doc> From<TocEntryRef<'doc>> for TocEntry<'doc> {
     fn from(entry: TocEntryRef<'doc>) -> Self {
         entry.node.clone()
@@ -265,8 +250,13 @@ impl<'doc> From<TocEntryRef<'doc>> for TocEntry<'doc> {
 
 /// Copies every registered ID and target, including aliases.
 /// Source text remains borrowed. The copy does not refresh the catalog.
+#[cfg(test)]
 impl<'doc> From<ReferencesRef<'doc>> for HashMap<&'doc str, ReferenceTarget<'doc>, RandomState> {
     fn from(references: ReferencesRef<'doc>) -> Self {
-        references.references.clone()
+        references
+            .references
+            .iter()
+            .map(|(id, reference)| (&**id, reference.clone()))
+            .collect()
     }
 }

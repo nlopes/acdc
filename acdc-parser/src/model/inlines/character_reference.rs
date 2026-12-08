@@ -36,16 +36,9 @@ impl Serialize for CharacterReferenceKind<'_> {
 /// Unknown names and invalid Unicode code points can be retained for recovery.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct CharacterReference<'a> {
+pub(crate) struct CharacterReference<'a> {
     pub(crate) kind: CharacterReferenceKind<'a>,
     pub(crate) location: Location,
-}
-
-impl CharacterReference<'_> {
-    /// Replace this node's recorded source span.
-    pub fn set_location(&mut self, location: Location) {
-        self.location = location;
-    }
 }
 
 impl<'a> CharacterReference<'a> {
@@ -54,7 +47,7 @@ impl<'a> CharacterReference<'a> {
     /// Returns `None` for an invalid XML-style name. Numeric values need not be
     /// valid Unicode characters: they may describe recovered input.
     #[must_use]
-    pub fn new(kind: CharacterReferenceKind<'a>, location: Location) -> Option<Self> {
+    pub(crate) fn new(kind: CharacterReferenceKind<'a>, location: Location) -> Option<Self> {
         if let CharacterReferenceKind::Named(name) = kind {
             let mut characters = name.chars();
             if !characters.next().is_some_and(name_start) || !characters.all(name_continue) {
@@ -74,7 +67,7 @@ impl<'a> CharacterReference<'a> {
 
     /// The named identity or numeric value, without source-format distinctions.
     #[must_use]
-    pub fn kind(&self) -> CharacterReferenceKind<'a> {
+    pub(crate) fn kind(&self) -> CharacterReferenceKind<'a> {
         self.kind
     }
 }

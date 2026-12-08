@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, Options,
+    CompatibilityMode, FormatKind, Options,
     ast::{BlockKind, ContentRef, InlineKind},
     parse,
 };
@@ -192,10 +192,9 @@ fn retained_attribute_profiles_keep_rich_keys_together(
     let [key] = &*keyboard.keys().collect::<Vec<_>>() else {
         return Err("expected one retained key".into());
     };
-    assert!(
-        key.inlines()
-            .any(|node| matches!(node.kind(), InlineKind::Bold(_)))
-    );
+    assert!(key.inlines().any(
+        |node| matches!(node.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold)
+    ));
     assert!(
         key.inlines()
             .any(|node| matches!(node.kind(), InlineKind::Raw(raw) if raw.text() == "+Alt"))

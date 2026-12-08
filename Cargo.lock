@@ -41,6 +41,7 @@ dependencies = [
  "percent-encoding",
  "relative-path 2.0.4",
  "rustc-hash",
+ "serde_json",
  "thiserror",
  "tracing",
  "url",
@@ -128,6 +129,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "unicode-width 0.2.3",
+ "url",
 ]
 
 [[package]]

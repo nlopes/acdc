@@ -1,7 +1,6 @@
 use crate::{
-    CompatibilityMode, ContentAttribute, Document, Location, Options, ReferenceTarget, Title,
-    TocEntry,
-    ast::{ContentRef, DocumentRef, InlineKind, ReferenceTargetRef, TocEntryRef},
+    CompatibilityMode, Content, Document, FormatKind, Location, Options, TitleSlot, TocEntry,
+    ast::{ContentRef, DocumentRef, InlineKind, TocEntryRef},
     parse,
 };
 type Error = Box<dyn std::error::Error>;
@@ -12,7 +11,9 @@ fn text(content: ContentRef<'_>) -> String {
         .map(|inline| {
             if let InlineKind::Plain(node) = inline.kind() {
                 node.text().to_string()
-            } else if let InlineKind::Bold(node) = inline.kind() {
+            } else if let InlineKind::Formatted(node) = inline.kind()
+                && node.kind() == FormatKind::Bold
+            {
                 text(node.content())
             } else {
                 String::new()
@@ -75,7 +76,7 @@ fn catalog_reads_match_registered_values_and_preserve_json(
         assert_eq!(entries.len(), owner.toc_entries.len());
         assert_eq!(
             entries.next_back().map(TocEntryRef::id),
-            owner.toc_entries.last().map(|entry| entry.id)
+            owner.toc_entries.last().map(|entry| &*entry.id)
         );
         for (entry, original) in doc.toc_entries().zip(&owner.toc_entries) {
             assert_eq!(entry.id(), original.id);
@@ -146,12 +147,19 @@ fn catalog_snapshots_preserve_registered_state_without_refreshing(
         let mut references = std::collections::HashMap::from(doc.references());
         for (id, reference) in doc.references().iter() {
             assert_eq!(
-                &ReferenceTarget::from(reference),
+                &reference.node.clone(),
                 references.get(id).ok_or("copied target")?
             );
         }
         let mut entries: Vec<_> = doc.toc_entries().map(TocEntry::from).collect();
-        assert_eq!(references, original.references);
+        assert_eq!(
+            references,
+            original
+                .references
+                .iter()
+                .map(|(id, reference)| (&**id, reference.clone()))
+                .collect()
+        );
         assert_eq!(entries, original.toc_entries);
         let original_references = original.references.clone();
         let original_entries = original.toc_entries.clone();
@@ -160,14 +168,14 @@ fn catalog_snapshots_preserve_registered_state_without_refreshing(
             serde_json::to_value(&original.toc_entries)?
         );
         for reference in references.values_mut() {
-            reference.title = Some(ContentAttribute::new(Vec::new()));
-            reference.xreflabel = Some(ContentAttribute::new(Vec::new()));
+            reference.title = Some(Content::new(Vec::new()));
+            reference.xreflabel = Some(Content::new(Vec::new()));
             reference.caption = None;
             reference.location = Location::default();
         }
         for entry in &mut entries {
-            entry.title = Title::new(Vec::new());
-            entry.xreflabel = Some(ContentAttribute::new(Vec::new()));
+            entry.title = TitleSlot::new(Vec::new());
+            entry.xreflabel = Some(Content::new(Vec::new()));
             entry.location = Location::default();
         }
         assert_eq!(serde_json::to_value(original)?, before);
@@ -183,7 +191,7 @@ fn catalog_snapshots_preserve_registered_state_without_refreshing(
         let stale_doc = DocumentRef::from(&stale);
         for (id, reference) in stale_doc.references().iter() {
             assert_eq!(
-                &ReferenceTarget::from(reference),
+                &reference.node.clone(),
                 original.references.get(id).ok_or("original target")?
             );
         }
@@ -201,30 +209,14 @@ fn catalog_snapshots_preserve_registered_state_without_refreshing(
 #[test]
 fn catalog_snapshots_keep_absent_and_explicitly_empty_content() -> Result<(), Error> {
     let parsed = parse("[#target]\n== Original\n", &Options::default())?;
-    let original = parsed
-        .document_storage()
-        .references
-        .get("target")
-        .ok_or("target")?;
-    for title in [None, Some(Title::new(Vec::new()))] {
-        for label in [None, Some(ContentAttribute::new(Vec::new()))] {
-            let mut owner = original.clone();
-            owner.title = title
-                .clone()
-                .map(|title| ContentAttribute::new(title.into_inlines()));
-            owner.xreflabel = label;
-            let copied = ReferenceTarget::from(ReferenceTargetRef::from(&owner));
-            assert_eq!(copied, owner);
-        }
-    }
     let mut entry = parsed
         .document_storage()
         .toc_entries
         .first()
         .ok_or("entry")?
         .clone();
-    entry.title = Title::new(Vec::new());
-    entry.xreflabel = Some(ContentAttribute::new(Vec::new()));
+    entry.title = TitleSlot::new(Vec::new());
+    entry.xreflabel = Some(Content::new(Vec::new()));
     assert_eq!(TocEntry::from(TocEntryRef::from(&entry)), entry);
     Ok(())
 }

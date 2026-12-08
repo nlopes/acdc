@@ -157,17 +157,14 @@ pub mod asg;
 pub mod ast;
 mod author_attributes;
 mod blocks;
-mod caption_repair;
 mod constants;
 mod document_attribute;
 mod error;
 mod grammar;
-pub use grammar::footnotes::FootnoteRebuildError;
 mod model;
 mod options;
 mod parsed;
 mod preprocessor;
-mod reference_repair;
 mod safe_mode;
 mod source_provider;
 mod warning;
@@ -176,29 +173,32 @@ use warning::WarningCollection;
 pub(crate) use grammar::{InlinePreprocessorParserState, ProcessedContent, inline_preprocessing};
 use preprocessor::Preprocessor;
 
-pub use error::{CaptionRepairError, Error, ReferenceRepairError, SourceLocation};
+pub use error::{Error, SourceLocation};
 pub use grammar::parse_inline_formatting;
 pub use model::{
-    Admonition, AdmonitionForm, AdmonitionVariant, Anchor, AttributeName, AttributeValue,
-    Attribution, Audio, Author, Autolink, Block, BlockMetadata, Bold, Button, CalloutList,
-    CalloutListItem, CalloutMarker, CalloutMarkerKind, Caption, CaptionKind, CharacterReference,
-    CharacterReferenceKind, CiteTitle, ColumnFormat, ColumnStyle, ColumnWidth, Comment,
-    CommentKind, ContentAttribute, CrossReference, DelimitedBlock, DelimitedBlockType,
-    DescriptionList, DescriptionListDefinition, DescriptionListItem, DescriptionListTerm,
-    DiscreteHeading, Document, DocumentAttribute, DocumentAttributeAssignment,
-    DocumentAttributeValue, DocumentAttributes, DoubleQuotedSpan, ElementAttributes, ElementId,
-    Footnote, FootnoteDefinition, FormattingForm, HEADER, Header, Highlight, HorizontalAlignment,
-    ICON_SIZES, Icon, Image, IndexTerm, IndexTermKind, IndexTermRelationship, InlineImage,
-    InlineMacro, InlineMetadata, InlineNode, Italic, KeyboardShortcut, LineBreak, Link, ListItem,
-    ListItemCheckedStatus, Location, MAX_SECTION_LEVELS, MAX_TOC_LEVELS, Mailto, MenuPath,
-    Monospace, NORMAL, OrderedList, PageBreak, Paragraph, Passthrough, PassthroughKind, Plain,
-    Position, Raw, ReferenceTarget, ReservedAttribute, Role, Section, SectionKind,
-    SingleQuotedSpan, Source, SourceUrl, StandaloneCurvedApostrophe, Stem, StemContent,
-    StemNotation, Subscript, Substitution, SubstitutionOp, SubstitutionSpec, Subtitle, Superscript,
-    Symbol, SymbolKind, Table, TableCell, TableFrame, TableGrid, TableOfContents,
-    TablePresentation, TableRow, TableStripes, ThematicBreak, Title, TocEntry, TokenAssignment,
-    UNNUMBERED_SECTION_STYLES, UnorderedList, UrlMacro, VERBATIM, Verbatim, VerticalAlignment,
-    Video, XrefCaptionLabel, XrefSignifier, XrefStyle, apply_attribute_substitutions,
+    AdmonitionForm, AdmonitionVariant, AttributeValue, CalloutMarkerKind, CaptionKind,
+    CharacterReferenceKind, ColumnStyle, ColumnWidth, CommentKind, DocumentAttributeAssignment,
+    DocumentAttributeValue, DocumentAttributes, ElementAttributes, FormatKind, FormattingForm,
+    HEADER, HorizontalAlignment, ICON_SIZES, ListItemCheckedStatus, Location, MAX_SECTION_LEVELS,
+    MAX_TOC_LEVELS, NORMAL, PassthroughKind, Position, SectionKind, StemNotation, Substitution,
+    SubstitutionOp, SubstitutionSpec, SymbolKind, TableFrame, TableGrid, TablePresentation,
+    TableStripes, UNNUMBERED_SECTION_STYLES, VERBATIM, VerticalAlignment, XrefCaptionLabel,
+    XrefSignifier, XrefStyle, apply_attribute_substitutions,
+};
+// The owned tree is crate-private. Callers read it through `ast` views; internal
+// code names its types from the root.
+pub(crate) use model::{
+    Admonition, Anchor, Audio, Author, Autolink, Block, BlockMetadata, Button, CalloutList,
+    CalloutListItem, CalloutMarker, Caption, CharacterReference, ColumnFormat, Comment, Content,
+    CrossReference, DelimitedComment, DescriptionList, DescriptionListDefinition,
+    DescriptionListItem, DescriptionListTerm, DiscreteHeading, Document, DocumentAttribute,
+    ElementId, Example, Footnote, FootnoteDefinition, Formatted, Header, Icon, Image, IndexTerm,
+    IndexTermKind, IndexTermRelationship, InlineImage, InlineMetadata, InlineNode,
+    InlinePassthrough, KeyboardShortcut, LineBreak, Link, ListItem, Listing, Literal, Mailto,
+    MenuPath, Open, OrderedList, PageBreak, Paragraph, Passthrough, Plain, Quote, Raw,
+    ReferenceTarget, Section, Sidebar, Source, StandaloneCurvedApostrophe, Stem, StemBlock, Symbol,
+    Table, TableCell, TableOfContents, TableRow, ThematicBreak, TitleSlot, TocEntry,
+    TokenAssignment, UnorderedList, UrlMacro, Verbatim, Verse, Video,
 };
 pub use options::{CompatibilityMode, Options, OptionsBuilder, SafeMode};
 pub use parsed::{ConditionalEvaluation, OwnedSource, ParseInlineResult, ParseResult};
@@ -561,7 +561,7 @@ fn parse_input(
             if state.document_attributes.contains_key("toc2") {
                 state.add_warning(Warning::new(WarningKind::DeprecatedToc2Attribute, None));
             }
-            let result = match grammar::document_parser::document(&owner.source, &mut state) {
+            let result = match grammar::parse_document(&owner.source, &mut state) {
                 Ok(Ok(mut doc)) => {
                     grammar::reference_text::finish_document(&mut state, &mut doc)?;
                     // Rewrite every node's location from preprocessed coordinates to the
@@ -646,6 +646,7 @@ pub fn parse_inline(input: &str, options: &Options<'_>) -> Result<ParseInlineRes
         )
         .and_then(|(mut inlines, _)| {
             grammar::reference_text::resolve_inline_tree(&mut state, &mut inlines)?;
+            grammar::reference_normalization::normalize_fragment(&state, &mut inlines);
             grammar::remap_inlines_to_source(
                 &mut inlines,
                 &state.source_ranges,
@@ -657,7 +658,7 @@ pub fn parse_inline(input: &str, options: &Options<'_>) -> Result<ParseInlineRes
             state.scope = grammar::ParserScope::Document;
             for inline in &mut inlines {
                 grammar::walk_inline_nodes_mut(inline, &mut |node| {
-                    if let InlineNode::Macro(InlineMacro::Footnote(note)) = node {
+                    if let InlineNode::Footnote(note) = node {
                         state.finalize_footnote(note);
                     }
                 });
@@ -837,8 +838,8 @@ mod tests {
                 parsed.warnings()
             );
             assert!(parsed.document_storage().blocks.iter().any(|block| matches!(
-                block, Block::Paragraph(paragraph) if paragraph.content.iter().any(|inline| matches!(inline,
-                    InlineNode::PlainText(text) if text.content == "Body."))
+                block, Block::Paragraph(paragraph) if paragraph.content.inlines().iter().any(|inline| matches!(inline,
+                    InlineNode::Plain(text) if text.content == "Body."))
             )));
         }
         Ok(())
@@ -898,11 +899,11 @@ mod tests {
                 .expect("paragraph");
 
             assert!(matches!(
-                paragraph.content.as_slice(),
+                paragraph.content.inlines(),
                 [
-                    InlineNode::PlainText(_),
+                    InlineNode::Plain(_),
                     InlineNode::LineBreak(_),
-                    InlineNode::PlainText(_)
+                    InlineNode::Plain(_)
                 ]
             ));
 
@@ -911,9 +912,9 @@ mod tests {
             assert!(matches!(
                 parsed_inline.inlines(),
                 [
-                    InlineNode::PlainText(_),
+                    InlineNode::Plain(_),
                     InlineNode::LineBreak(_),
-                    InlineNode::PlainText(_)
+                    InlineNode::Plain(_)
                 ]
             ));
         }
@@ -925,9 +926,9 @@ mod tests {
         let parsed = parse_inline("pass:[raw] pass:[]", &Options::default())
             .expect("parse pass macros without substitution names");
         let [
-            InlineNode::RawText(with_content),
-            InlineNode::PlainText(separator),
-            InlineNode::RawText(empty),
+            InlineNode::Raw(with_content),
+            InlineNode::Plain(separator),
+            InlineNode::Raw(empty),
         ] = parsed.inlines()
         else {
             panic!("expected two raw passthroughs, got {:?}", parsed.inlines());
@@ -957,16 +958,18 @@ mod tests {
             .blocks
             .iter()
             .find_map(|b| {
-                if let Block::DelimitedBlock(d) = b
-                    && let DelimitedBlockType::DelimitedListing(inlines) = &d.inner
-                {
-                    Some(inlines)
+                if let Block::DelimitedListing(model::Listing(d)) = b {
+                    Some(&d.body)
                 } else {
                     None
                 }
             })
             .expect("listing block from the indented include");
-        let loc = inlines.first().expect("listing content inline").location();
+        let loc = inlines
+            .inlines()
+            .first()
+            .expect("listing content inline")
+            .location();
 
         assert_eq!(loc.start.line, 1, "origin line");
         assert_eq!(
@@ -1014,7 +1017,7 @@ mod tests {
             .blocks
             .iter()
             .find_map(|b| {
-                if let Block::DelimitedBlock(d) = b
+                if let Block::DelimitedQuote(model::Quote(d)) = b
                     && d.metadata.attribution.is_some()
                 {
                     Some(&d.metadata)
@@ -1029,7 +1032,7 @@ mod tests {
         let attribution = metadata
             .attribution
             .as_ref()
-            .and_then(|a| a.as_inlines().first())
+            .and_then(|a| a.inlines().first())
             .expect("attribution inline")
             .location();
         assert_eq!(attribution.start.line, 3, "attribution origin line");
@@ -1038,7 +1041,7 @@ mod tests {
         let citetitle = metadata
             .citetitle
             .as_ref()
-            .and_then(|c| c.as_inlines().first())
+            .and_then(|c| c.inlines().first())
             .expect("citetitle inline")
             .location();
         assert_eq!(citetitle.start.line, 3, "citetitle origin line");
@@ -1323,7 +1326,7 @@ mod tests {
             }
             assert_ne!(*metadata, &retained, "an extra empty slot affects equality");
 
-            let mut edited = (*metadata).clone().with_style(Some("source"));
+            let mut edited = (*metadata).clone().with_style("source");
             edited
                 .attributes
                 .set("language".into(), AttributeValue::String("python".into()));
@@ -1353,12 +1356,15 @@ mod tests {
             let Some(Block::Paragraph(paragraph)) = parsed.document_storage().blocks.first() else {
                 panic!("expected a paragraph");
             };
-            let Some(InlineNode::Macro(InlineMacro::CrossReference(xref))) =
-                paragraph.content.first()
-            else {
+            let Some(InlineNode::CrossReference(xref)) = paragraph.content.inlines().first() else {
                 panic!("expected an xref");
             };
-            let location = xref.text.first().ok_or("expected xref text")?.location();
+            let location = xref
+                .text
+                .inlines()
+                .first()
+                .ok_or("expected xref text")?
+                .location();
             assert_eq!(
                 source.get(location.absolute_start..=location.absolute_end),
                 Some(expected)
@@ -1472,13 +1478,13 @@ mod tests {
             panic!("expected main, outer, and inner paragraphs");
         };
         assert!(
-            matches!(&main.content[..], [InlineNode::PlainText(text)] if text.content == "Main paragraph.")
+            matches!(main.content.inlines(), [InlineNode::Plain(text)] if text.content == "Main paragraph.")
         );
         assert!(
-            matches!(&outer.content[..], [InlineNode::PlainText(text)] if text.content == "Outer paragraph.")
+            matches!(outer.content.inlines(), [InlineNode::Plain(text)] if text.content == "Outer paragraph.")
         );
         assert!(
-            matches!(&inner.content[..], [InlineNode::PlainText(text)] if text.content == "Inner paragraph.")
+            matches!(inner.content.inlines(), [InlineNode::Plain(text)] if text.content == "Inner paragraph.")
         );
         // Primary content has no include chain.
         assert!(main.location.start.file.is_none());

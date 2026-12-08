@@ -14,14 +14,7 @@ fn content_ids<'a>(content: ContentRef<'a>, ids: &mut Vec<ElementIdRef<'a>>) {
             ids.push(id);
         }
         let children = match inline.kind() {
-            InlineKind::Bold(span) => Some(span.content()),
-            InlineKind::Italic(span) => Some(span.content()),
-            InlineKind::Monospace(span) => Some(span.content()),
-            InlineKind::Highlight(span) => Some(span.content()),
-            InlineKind::Subscript(span) => Some(span.content()),
-            InlineKind::Superscript(span) => Some(span.content()),
-            InlineKind::DoubleQuotedSpan(span) => Some(span.content()),
-            InlineKind::SingleQuotedSpan(span) => Some(span.content()),
+            InlineKind::Formatted(span) => Some(span.content()),
             InlineKind::Footnote(note) => note.content(),
             InlineKind::Plain(_)
             | InlineKind::Raw(_)

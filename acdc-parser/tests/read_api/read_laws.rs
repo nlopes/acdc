@@ -1,10 +1,10 @@
 use std::{collections::BTreeSet, error::Error, fs};
 
 use acdc_parser::{
-    CompatibilityMode, ContentAttribute, InlineImage, Location, Options, SafeMode, Source,
+    CompatibilityMode, Options, SafeMode,
     ast::{
-        AttributeValueRef, AttributesRef, ContentRef, ElementIdRef, InlineImageRef, InlineKind,
-        InlineRef, StructuralRef,
+        AttributeValueRef, AttributesRef, ContentRef, ElementIdRef, InlineKind, InlineRef,
+        StructuralRef,
     },
     parse_file,
 };
@@ -57,14 +57,7 @@ fn identity_law(attributes: AttributesRef<'_>, id: Option<ElementIdRef<'_>>) {
 fn inline_attributes(node: InlineRef<'_>) -> Option<AttributesRef<'_>> {
     match node.kind() {
         InlineKind::Raw(node) => Some(node.attributes()),
-        InlineKind::Bold(node) => Some(node.attributes()),
-        InlineKind::Italic(node) => Some(node.attributes()),
-        InlineKind::Monospace(node) => Some(node.attributes()),
-        InlineKind::Highlight(node) => Some(node.attributes()),
-        InlineKind::Subscript(node) => Some(node.attributes()),
-        InlineKind::Superscript(node) => Some(node.attributes()),
-        InlineKind::DoubleQuotedSpan(node) => Some(node.attributes()),
-        InlineKind::SingleQuotedSpan(node) => Some(node.attributes()),
+        InlineKind::Formatted(node) => Some(node.attributes()),
         InlineKind::Image(node) => {
             content_law(node.attributes(), "alt", node.alt());
             content_law(node.attributes(), "title", node.tooltip());
@@ -329,34 +322,5 @@ fn family_reads_obey_attribute_and_ownership_laws(
         }
     }
     assert_eq!(serde_json::to_value(parsed.document())?, before);
-    Ok(())
-}
-
-#[test]
-fn independently_edited_values_keep_presence_and_scalar_controls_separate() -> TestResult {
-    let mut first = InlineImage::new(Source::Name("first.png"), Location::default());
-    let mut second = first.clone();
-    first.set_alt(Some(ContentAttribute::default()));
-    first.set_attribute("width".into(), "120".into())?;
-    second.set_tooltip(Some(ContentAttribute::default()));
-    second.set_attribute("width".into(), "240".into())?;
-    for (owner, empty_name, missing_name, width) in [
-        (&first, "alt", "title", "120"),
-        (&second, "title", "alt", "240"),
-    ] {
-        let image = InlineImageRef::from(owner);
-        let attributes = image.attributes();
-        attribute_laws(attributes);
-        assert!(
-            matches!(attributes.get(empty_name), Some(AttributeValueRef::Content(content)) if content.is_empty())
-        );
-        assert_eq!(attributes.get(missing_name), None);
-        assert_eq!(
-            attributes.get("width"),
-            Some(AttributeValueRef::Text(width))
-        );
-    }
-    assert!(first.remove_attribute("title").is_err());
-    assert_eq!(InlineImageRef::from(&first).attributes().get("title"), None);
     Ok(())
 }

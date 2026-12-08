@@ -1,27 +1,38 @@
 //! Resolved symbols retain their meaning across converter replacement settings.
 
 use acdc_converters_core::{InlineTextTransform, substitutions::Replacements};
-use acdc_parser::{ContentAttribute, InlineNode, Location, Symbol, SymbolKind, ast::ContentRef};
+use acdc_parser::{Options, SymbolKind, ast::InlineKind, parse_inline};
 
 #[test]
-fn resolved_text_reads_do_not_depend_on_converter_replacement_settings() {
-    let content = ContentAttribute::new(vec![
-        InlineNode::Symbol(Symbol::new(SymbolKind::Copyright, Location::default())),
-        InlineNode::Symbol(Symbol::new(SymbolKind::Ellipsis, Location::default())),
-        InlineNode::Symbol(Symbol::new(
-            SymbolKind::CurvedApostrophe,
-            Location::default(),
-        )),
-    ]);
+fn resolved_text_reads_do_not_depend_on_converter_replacement_settings()
+-> Result<(), Box<dyn std::error::Error>> {
+    let parsed = parse_inline("(C)... it's", &Options::default())?;
+    let symbols = parsed
+        .content()
+        .inlines()
+        .filter_map(|node| {
+            if let InlineKind::Symbol(symbol) = node.kind() {
+                Some(symbol.kind())
+            } else {
+                None
+            }
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        symbols,
+        [
+            SymbolKind::Copyright,
+            SymbolKind::Ellipsis,
+            SymbolKind::CurvedApostrophe
+        ]
+    );
     for transform in [
         InlineTextTransform::default(),
         InlineTextTransform::default().rendered(),
     ] {
-        assert_eq!(
-            transform.content_to_string(ContentRef::from(&content)),
-            "©…’",
-        );
+        assert_eq!(transform.content_to_string(parsed.content()), "©… it’s");
     }
+    Ok(())
 }
 
 #[test]

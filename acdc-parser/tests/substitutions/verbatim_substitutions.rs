@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     parse,
 };
@@ -94,7 +94,9 @@ fn verbatim_quotes_keep_indented_multiline_source_spans() -> Result<(), Error> {
         .content()
         .inlines()
         .find_map(|node| {
-            if let InlineKind::Bold(bold) = node.kind() {
+            if let InlineKind::Formatted(bold) = node.kind()
+                && bold.kind() == FormatKind::Bold
+            {
                 Some(bold)
             } else {
                 None

@@ -136,33 +136,35 @@ fn extract_plain_text(nodes: &[InlineNode]) -> String {
     let mut result = String::new();
     for node in nodes {
         match node {
-            InlineNode::PlainText(text) => result.push_str(text.content),
+            InlineNode::Plain(text) => result.push_str(&text.content),
             InlineNode::Symbol(symbol) => result.push_str(symbol.kind.text()),
             InlineNode::CharacterReference(reference) => {
                 result.push_str(&reference.kind().to_string());
             }
-            InlineNode::RawText(text) => result.push_str(text.content),
-            InlineNode::VerbatimText(text) => result.push_str(text.content),
-            InlineNode::BoldText(bold) => result.push_str(&extract_plain_text(&bold.content)),
-            InlineNode::ItalicText(italic) => result.push_str(&extract_plain_text(&italic.content)),
-            InlineNode::MonospaceText(mono) => result.push_str(&extract_plain_text(&mono.content)),
-            InlineNode::HighlightText(highlight) => {
-                result.push_str(&extract_plain_text(&highlight.content));
-            }
-            InlineNode::SubscriptText(sub) => result.push_str(&extract_plain_text(&sub.content)),
-            InlineNode::SuperscriptText(sup) => result.push_str(&extract_plain_text(&sup.content)),
-            InlineNode::DoubleQuotedSpan(quoted) => {
-                result.push_str(&extract_plain_text(&quoted.content));
-            }
-            InlineNode::SingleQuotedSpan(quoted) => {
-                result.push_str(&extract_plain_text(&quoted.content));
+            InlineNode::Raw(text) => result.push_str(&text.content),
+            InlineNode::Verbatim(text) => result.push_str(&text.content),
+            InlineNode::Formatted(span) => {
+                result.push_str(&extract_plain_text(span.content.inlines()));
             }
             // These nodes don't contribute plain text
-            InlineNode::StandaloneCurvedApostrophe(_)
+            InlineNode::Autolink(_)
+            | InlineNode::Button(_)
+            | InlineNode::CrossReference(_)
+            | InlineNode::Footnote(_)
+            | InlineNode::Icon(_)
+            | InlineNode::Image(_)
+            | InlineNode::IndexTerm(_)
+            | InlineNode::KeyboardShortcut(_)
+            | InlineNode::Link(_)
+            | InlineNode::Mailto(_)
+            | InlineNode::MenuPath(_)
+            | InlineNode::Passthrough(_)
+            | InlineNode::Stem(_)
+            | InlineNode::UrlMacro(_)
+            | InlineNode::StandaloneCurvedApostrophe(_)
             | InlineNode::LineBreak(_)
-            | InlineNode::InlineAnchor(_)
-            | InlineNode::CalloutMarker(_)
-            | InlineNode::Macro(_) => {}
+            | InlineNode::Anchor(_)
+            | InlineNode::Callout(_) => {}
         }
     }
     result

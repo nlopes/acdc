@@ -187,7 +187,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         admon: AdmonitionRef<'_>,
         caption: &str,
     ) -> Option<String> {
-        use acdc_converters_core::icon::{IconMode, image_source};
+        use acdc_converters_core::icon::{IconMode, custom_image_source};
         let caption = crate::inlines::escape_attribute(caption);
         let custom = admon
             .attributes()
@@ -209,10 +209,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             }
             IconMode::Font | IconMode::Image | _ => {
                 let name = admon.variant().to_string();
-                let target = custom.map_or_else(
-                    || image_source(traversal, &acdc_parser::Source::Name(&name)),
-                    |value| acdc_converters_core::icon::custom_image_source(traversal, value),
-                );
+                let target = custom_image_source(traversal, custom.unwrap_or(&name));
                 let source = self.image_uri(&target, traversal);
                 Some(format!(
                     "<img src=\"{}\" alt=\"{caption}\">",

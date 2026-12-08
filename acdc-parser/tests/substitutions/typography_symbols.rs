@@ -1,6 +1,6 @@
 use acdc_parser::{
-    ContentAttribute, InlineNode, Location, Options, Symbol, SymbolKind,
-    ast::{ContentRef, InlineKind},
+    Location, Options, SymbolKind,
+    ast::{BlockKind, InlineKind},
     parse,
 };
 
@@ -9,20 +9,19 @@ type Error = Box<dyn std::error::Error>;
 #[test]
 fn symbol_reads_and_native_json_project_one_semantic_value() -> Result<(), Error> {
     let parsed = parse("First\n\n(C)", &Options::default())?;
-    let location = Location::from(
-        parsed
-            .document()
-            .blocks()
-            .last()
-            .ok_or("missing source block")?
-            .location(),
-    );
-    let content = ContentAttribute::new(vec![InlineNode::Symbol(Symbol::new(
-        SymbolKind::Copyright,
-        location.clone(),
-    ))]);
-    let content_ref = ContentRef::from(&content);
-    let node = content_ref.inlines().next().ok_or("missing symbol")?;
+    let block = parsed
+        .document()
+        .blocks()
+        .last()
+        .ok_or("missing source block")?;
+    let BlockKind::Paragraph(paragraph) = block.kind() else {
+        return Err("expected paragraph".into());
+    };
+    let content = paragraph.content();
+    let mut nodes = content.inlines();
+    let (Some(node), None) = (nodes.next(), nodes.next()) else {
+        return Err("expected one symbol".into());
+    };
     let InlineKind::Symbol(symbol) = node.kind() else {
         return Err("wrong semantic kind".into());
     };
@@ -31,7 +30,8 @@ fn symbol_reads_and_native_json_project_one_semantic_value() -> Result<(), Error
     assert_eq!(symbol.location().absolute_start(), 7);
     assert_eq!(symbol.location().absolute_end(), 9);
     assert_eq!(node.location().absolute_start(), 7);
-    let json = serde_json::to_value(&content)?;
+    let location = Location::from(symbol.location());
+    let json = serde_json::to_value(content)?;
     assert_eq!(
         json,
         serde_json::json!([{
