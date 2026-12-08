@@ -143,6 +143,9 @@
 //! equivalent table dimension cap.
 //!
 
+#[cfg(test)]
+extern crate self as acdc_parser;
+
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
@@ -160,11 +163,13 @@ mod blocks;
 mod constants;
 mod document_attribute;
 mod error;
+pub mod extensions;
 mod grammar;
 mod model;
 mod options;
 mod parsed;
 mod preprocessor;
+mod reference_repair;
 mod safe_mode;
 mod source_provider;
 mod warning;
@@ -173,6 +178,7 @@ use warning::WarningCollection;
 pub(crate) use grammar::{InlinePreprocessorParserState, ProcessedContent, inline_preprocessing};
 use preprocessor::Preprocessor;
 
+pub(crate) use error::RebuildError;
 pub use error::{Error, SourceLocation};
 pub use grammar::parse_inline_formatting;
 pub use model::{
@@ -185,8 +191,8 @@ pub use model::{
     TableStripes, UNNUMBERED_SECTION_STYLES, VERBATIM, VerticalAlignment, XrefCaptionLabel,
     XrefSignifier, XrefStyle, apply_attribute_substitutions,
 };
-// The owned tree is crate-private. Callers read it through `ast` views; internal
-// code names its types from the root.
+// The owned tree is crate-private. Callers read it through `ast` views and change it
+// with `extensions`; internal code names its types from the root.
 pub(crate) use model::{
     Admonition, Anchor, Audio, Author, Autolink, Block, BlockMetadata, Button, CalloutList,
     CalloutListItem, CalloutMarker, Caption, CharacterReference, ColumnFormat, Comment, Content,

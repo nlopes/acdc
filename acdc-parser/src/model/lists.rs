@@ -157,6 +157,15 @@ pub(crate) struct CalloutListItem<'a> {
     pub(crate) location: Location,
 }
 
+#[cfg(test)]
+impl<'a> DescriptionList<'a> {
+    /// Edit items in place. Items are not renumbered and registrations are not
+    /// rebuilt.
+    pub(crate) fn items_mut(&mut self) -> &mut Vec<DescriptionListItem<'a>> {
+        &mut self.items
+    }
+}
+
 #[cfg(all(test, feature = "asg"))]
 impl<'a> OrderedList<'a> {
     /// Construct a list from prepared items and retained marker spelling.
@@ -176,8 +185,14 @@ impl<'a> OrderedList<'a> {
     }
 }
 
-#[cfg(all(test, feature = "asg"))]
+#[cfg(test)]
 impl<'a> DescriptionList<'a> {
+    /// Items in list order.
+    #[must_use]
+    pub(crate) fn items(&self) -> &[DescriptionListItem<'a>] {
+        &self.items
+    }
+
     /// Construct a description list from prepared entries without registering their content.
     #[must_use]
     pub(crate) fn new(items: Vec<DescriptionListItem<'a>>, location: Location) -> Self {
@@ -251,7 +266,7 @@ impl<'a> CalloutListItem<'a> {
     }
 }
 
-#[cfg(all(test, feature = "asg"))]
+#[cfg(test)]
 impl<'a> DescriptionListItem<'a> {
     /// Construct a group without a definition, reparsing terms, or rebuilding
     /// registrations. Add the shared definition with [`Self::with_definition`].
@@ -265,10 +280,22 @@ impl<'a> DescriptionListItem<'a> {
     }
 
     /// Set the shared definition.
+    #[cfg(feature = "asg")]
     #[must_use]
     pub(crate) fn with_definition(mut self, definition: DescriptionListDefinition<'a>) -> Self {
         self.definition = Some(definition);
         self
+    }
+
+    /// Replace the shared definition; `None` leaves it absent.
+    pub(crate) fn set_definition(&mut self, definition: Option<DescriptionListDefinition<'a>>) {
+        self.definition = definition;
+    }
+
+    /// Remove the shared definition without copying its content.
+    #[must_use]
+    pub(crate) fn take_definition(&mut self) -> Option<DescriptionListDefinition<'a>> {
+        self.definition.take()
     }
 }
 
@@ -282,6 +309,13 @@ impl<'a> DescriptionListDefinition<'a> {
             blocks,
             location,
         }
+    }
+
+    /// Edit attached blocks in place. Blocks are not renested and registrations
+    /// are not rebuilt.
+    #[cfg(test)]
+    pub(crate) fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
+        &mut self.blocks
     }
 }
 

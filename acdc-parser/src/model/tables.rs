@@ -383,7 +383,6 @@ pub(crate) struct TableRow<'a> {
 #[cfg(test)]
 impl<'a> TableRow<'a> {
     /// Create a new table row with the given cells.
-    #[cfg(feature = "asg")]
     #[must_use]
     pub(crate) fn new(cells: Vec<TableCell<'a>>) -> Self {
         Self { columns: cells }
@@ -485,6 +484,13 @@ impl<'a> TableCell<'a> {
 
 #[cfg(test)]
 impl<'a> TableCell<'a> {
+    /// Replace this cell's prepared footnote catalog without registering occurrences.
+    /// `Some`, including an empty catalog, makes the cell an independent owner.
+    /// `None` uses the containing owner. Style changes do not change this boundary.
+    pub(crate) fn set_footnotes(&mut self, definitions: Option<Vec<FootnoteDefinition<'a>>>) {
+        self.footnotes = definitions;
+    }
+
     /// Construct an unspanned cell from prepared blocks, without a nested scope snapshot.
     #[cfg(feature = "asg")]
     #[must_use]

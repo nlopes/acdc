@@ -68,6 +68,37 @@ pub(crate) fn walk_document_inline_nodes_mut<'a, F: FnMut(&mut InlineNode<'a>)>(
     .unwrap_or_else(|never: Infallible| match never {});
 }
 
+/// A footnote repair can be skipped only if neither a use nor a catalog remains.
+pub(super) fn has_footnotes(document: &mut Document<'_>) -> bool {
+    if !document.footnotes.is_empty() {
+        return true;
+    }
+    let mut walker = AstWalker::new(
+        |_| Ok(()),
+        |node| {
+            if matches!(node, InlineNode::Footnote(_)) {
+                Err(())
+            } else {
+                Ok(())
+            }
+        },
+        |_, _| Ok(()),
+        |cell| match &cell.footnotes {
+            Some(notes) if !notes.is_empty() => Err(()),
+            _ => Ok(true),
+        },
+    );
+    // With no registrations the derived labels have no bindings to update.
+    // Only authored uses and nonempty owner catalogs can require repair.
+    walker.include_derived = false;
+    if let Some(header) = &mut document.header
+        && walker.header(header).is_err()
+    {
+        return true;
+    }
+    walker.blocks(&mut document.blocks).is_err()
+}
+
 /// Visit a single inline node's location and recurse into any inline children.
 pub(super) fn walk_inline_locations_mut<F: FnMut(&mut Location)>(
     node: &mut InlineNode<'_>,
@@ -133,6 +164,61 @@ pub(super) fn walk_inline_reference_texts_mut<'a, E>(
     AstWalker::new(|_| Ok(()), |_| Ok(()), visit, |_| Ok(true)).inlines(inlines)
 }
 
+/// Visit selected footnote roots; the callback owns traversal into note bodies.
+pub(super) fn try_walk_footnote_roots_mut<'a, E>(
+    header: &mut Option<Header<'a>>,
+    blocks: &mut [Block<'a>],
+    visit: &mut impl FnMut(&mut crate::Footnote<'a>) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut walker = AstWalker::new(
+        |_| Ok(()),
+        |node| {
+            if let InlineNode::Footnote(note) = node {
+                visit(note)?;
+            }
+            Ok(())
+        },
+        |_, _| Ok(()),
+        |cell| Ok(cell.footnotes.is_none()),
+    );
+    walker.include_derived = false;
+    walker.footnote_bodies = false;
+    if let Some(header) = header {
+        walker.header(header)?;
+    }
+    walker.blocks(blocks)
+}
+
+pub(super) fn try_walk_content_footnote_roots_mut<'a, E>(
+    nodes: &mut [InlineNode<'a>],
+    visit: &mut impl FnMut(&mut crate::Footnote<'a>) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut walker = AstWalker::new(
+        |_| Ok(()),
+        |node| {
+            if let InlineNode::Footnote(note) = node {
+                visit(note)?;
+            }
+            Ok(())
+        },
+        |_, _| Ok(()),
+        |_| Ok(true),
+    );
+    walker.include_derived = false;
+    walker.footnote_bodies = false;
+    walker.inlines(nodes)
+}
+
+/// Visit inline nodes inside captured document reference labels.
+pub(super) fn try_walk_document_reftext_inlines_mut<'a, E>(
+    document: &mut Document<'a>,
+    visit: &mut impl FnMut(&mut InlineNode<'a>) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut walker = AstWalker::new(|_| Ok(()), visit, |_, _| Ok(()), |_| Ok(true));
+    walker.visit_inline_enabled = false;
+    walker.document(document)
+}
+
 /// Visit owned inline content without entering nested catalog copies.
 pub(super) fn try_walk_owned_inline_nodes_mut<'a, E>(
     node: &mut InlineNode<'a>,
@@ -143,7 +229,7 @@ pub(super) fn try_walk_owned_inline_nodes_mut<'a, E>(
     walker.inline(node)
 }
 
-pub(super) fn try_walk_document_inline_nodes_mut<'a, E>(
+pub(crate) fn try_walk_document_inline_nodes_mut<'a, E>(
     document: &mut Document<'a>,
     visit: &mut impl FnMut(&mut InlineNode<'a>) -> Result<(), E>,
 ) -> Result<(), E> {
@@ -159,8 +245,64 @@ pub(super) fn try_walk_table_cells_mut<'a, E>(
     walker.blocks(blocks)
 }
 
+pub(super) fn try_walk_scoped_footnote_roots_mut<'a, E>(
+    header: &mut Option<Header<'a>>,
+    blocks: &mut [Block<'a>],
+    visit: &mut impl FnMut(&mut crate::Footnote<'a>) -> Result<(), E>,
+    visit_owner: &mut impl FnMut(&mut TableCell<'a>) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut walker = AstWalker::new(
+        |_| Ok(()),
+        |node| {
+            if let InlineNode::Footnote(note) = node {
+                visit(note)?;
+            }
+            Ok(())
+        },
+        |_, _| Ok(()),
+        |cell| {
+            if cell.footnotes.is_some() {
+                visit_owner(cell)?;
+                Ok(false)
+            } else {
+                Ok(true)
+            }
+        },
+    );
+    walker.include_derived = false;
+    walker.footnote_bodies = false;
+    if let Some(header) = header {
+        walker.header(header)?;
+    }
+    walker.blocks(blocks)
+}
+
+pub(super) fn try_walk_scoped_inline_nodes_mut<'a, E>(
+    header: &mut Option<Header<'a>>,
+    blocks: &mut [Block<'a>],
+    footnotes: &mut [crate::FootnoteDefinition<'a>],
+    visit: &mut impl FnMut(&mut InlineNode<'a>) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut walker = AstWalker::new(
+        |_| Ok(()),
+        visit,
+        |_, _| Ok(()),
+        |cell| Ok(cell.footnotes.is_none()),
+    );
+    if let Some(header) = header {
+        walker.header(header)?;
+    }
+    walker.blocks(blocks)?;
+    for definition in footnotes {
+        walker.inlines(definition.content.inlines_mut())?;
+    }
+    Ok(())
+}
+
 struct AstWalker<'a, FL, FI, FR, FC> {
     include_derived: bool,
+    footnote_bodies: bool,
+    visit_inline_enabled: bool,
     visit_location: FL,
     visit_inline: FI,
     visit_reference_text: FR,
@@ -179,6 +321,8 @@ where
     fn new(visit_location: FL, visit_inline: FI, visit_reference_text: FR, visit_cell: FC) -> Self {
         Self {
             include_derived: true,
+            footnote_bodies: true,
+            visit_inline_enabled: true,
             visit_location,
             visit_inline,
             visit_reference_text,
@@ -405,7 +549,9 @@ where
 
     fn inline(&mut self, node: &mut InlineNode<'a>) -> Result<(), E> {
         (self.visit_location)(node.location_mut())?;
-        (self.visit_inline)(node)?;
+        if self.visit_inline_enabled {
+            (self.visit_inline)(node)?;
+        }
         node.try_for_each_content_attribute_mut(|nodes| self.inlines(nodes))?;
         // The formatted-text variants are distinct struct types, so each needs its own
         // arm (they can't share an or-pattern binding).
@@ -414,7 +560,9 @@ where
                 self.formatting(t.id.as_deref_mut(), t.content.inlines_mut())?;
             }
             InlineNode::Footnote(f) => {
-                if let Some(content) = &mut f.content {
+                if self.footnote_bodies
+                    && let Some(content) = &mut f.content
+                {
                     self.inlines(content.inlines_mut())?;
                 }
             }
@@ -504,7 +652,10 @@ where
             } else {
                 // Keep one mapped copy per declaration across all occurrences.
                 let mut mapped = Arc::clone(content);
-                self.inlines(Arc::make_mut(&mut mapped).inlines_mut())?;
+                let enabled = std::mem::replace(&mut self.visit_inline_enabled, true);
+                let result = self.inlines(Arc::make_mut(&mut mapped).inlines_mut());
+                self.visit_inline_enabled = enabled;
+                result?;
                 self.document_labels.insert(key, Arc::clone(&mapped));
                 *content = mapped;
             }

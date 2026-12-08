@@ -128,7 +128,6 @@ pub(crate) struct LineBreak {
 
 impl LineBreak {
     /// Construct an explicit line break.
-    #[cfg(all(test, feature = "asg"))]
     #[must_use]
     pub(crate) fn new(location: Location) -> Self {
         Self { location }
@@ -251,7 +250,6 @@ pub(crate) struct Verbatim<'a> {
     pub(crate) location: Location,
 }
 
-#[cfg(all(test, feature = "asg"))]
 impl<'a> Verbatim<'a> {
     /// Construct prepared literal or code text without parsing inline syntax.
     #[must_use]

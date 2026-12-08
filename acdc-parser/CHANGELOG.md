@@ -60,9 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with `AuthorRef`.
 - Documents are read-only. You can no longer build a `Document` or edit a
   parsed one, and `renumber_sections()` and `renumber_captions()` are removed.
-  To change a document, edit the source and parse it again. Read footnote
-  definitions, references and TOC entries with `DocumentRef::footnotes()`,
-  `toc_entries()`, `references()` and `reference(id)`.
+  To change a document after parsing, register a tree processor: its
+  `DocumentEditor` checks each edit and repairs footnotes and references, and
+  `BlockBuilder` and `InlineSpec` build what it inserts. Otherwise, edit the
+  source and parse it again. Read footnote definitions,
+  references and TOC entries with `DocumentRef::footnotes()`, `toc_entries()`,
+  `references()` and `reference(id)`.
 
 ### Added
 
@@ -95,6 +98,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The warning points at the line, also in included files, and the line still
   renders as text. It's off by default. Asciidoctor logs these lines only at
   debug level.
+
+- Register a tree processor with `extensions::Registry` to edit a parsed
+  document. Checked edits repair references, the TOC, footnotes, and captions.
+  Use `finish()` to return the edited document for conversion.
+- `BlockContext::of()` classifies any block, so code that reads a parsed
+  document can filter blocks as queries select them. A `[quote]` paragraph,
+  for example, is a quote.
 
 ### Changed
 

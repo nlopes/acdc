@@ -331,6 +331,14 @@ impl<'a> CrossReference<'a> {
         }
     }
 
+    /// Replace the document label captured at this reference's source position.
+    /// `None` uses the target's header snapshot; empty content uses its title.
+    /// This has no effect on explicit text or targets outside the document header.
+    #[cfg(test)]
+    pub(crate) fn set_document_reftext(&mut self, content: Option<Content<'a>>) {
+        self.document_reftext = content.map(Arc::new);
+    }
+
     /// Scalar controls and extensions, excluding identity, roles, options, and xref style.
     #[must_use]
     pub(crate) fn attributes(&self) -> &ElementAttributes<'a> {

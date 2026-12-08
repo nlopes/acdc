@@ -1,10 +1,14 @@
 use std::borrow::Cow;
 
 use acdc_parser::{
-    CompatibilityMode, Options, SafeMode,
+    CompatibilityMode, Options, ParseResult, SafeMode,
     ast::{
         BlockKind, BlockRef, ContentRef, DocumentRef, ElementIdRef, IdOrigin, InlineKind,
         ReferenceTargetRef, StructuralRef, TocEntryRef,
+    },
+    extensions::{
+        BlockBuilder, BlockContext, DocumentEditor, Registry, TreeProcessor,
+        TreeProcessorRegistration,
     },
     parse, parse_file,
 };
@@ -416,10 +420,11 @@ fn toc_titles_and_numbers(document: DocumentRef<'_>) -> Vec<(String, Option<Stri
 }
 
 // SC-616
-/// A named section that follows a section without an ID in an `AsciiDoc` table
-/// cell keeps its section category and number.
+/// Repairing the catalogs after an edit that leaves the sections alone keeps the
+/// section category and number of a named section that follows a section without
+/// an ID in an `AsciiDoc` table cell.
 #[test]
-fn named_section_numbers_follow_an_id_less_cell_section() -> Result<(), Error> {
+fn rebuild_keeps_named_section_numbers_after_an_id_less_cell_section() -> Result<(), Error> {
     for mode in MODES {
         let source = concat!(
             "= Doc\n",
@@ -439,42 +444,65 @@ fn named_section_numbers_follow_an_id_less_cell_section() -> Result<(), Error> {
         );
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = parse(source, &options)?;
-        let named = parsed
+        let parsed_named = parsed
             .document()
             .references()
             .get("named")
             .ok_or("named target after parsing")?;
+        let expected = (
+            parsed_named.section_category(),
+            parsed_named.section_number(),
+        );
+        assert_eq!(expected, (Some("section"), Some("1")), "{mode:?}");
+
+        let edited = edit(source, &options, || InsertBefore(BlockContext::Paragraph))?;
+        let named = edited
+            .document()
+            .references()
+            .get("named")
+            .ok_or("named target after rebuilding")?;
         assert_eq!(
             (named.section_category(), named.section_number()),
-            (Some("section"), Some("1")),
-            "{mode:?}"
+            expected,
+            "{mode:?}: rebuilding an unchanged document must keep the named section's number"
         );
     }
     Ok(())
 }
 
 // SC-617
-/// A section without an ID keeps its custom `reftext` in its TOC entry.
+/// Repairing the catalogs after an edit that leaves the sections alone keeps the
+/// custom `reftext` of a section without an ID in its TOC entry.
 #[test]
-fn id_less_sections_keep_custom_toc_reftext() -> Result<(), Error> {
+fn rebuild_keeps_custom_toc_reftext_of_an_id_less_section() -> Result<(), Error> {
     for mode in MODES {
         let source = "= Doc\n:sectids!:\n\n[reftext=Custom]\n== Target\n";
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = parse(source, &options)?;
-        let labels: Vec<_> = parsed
-            .document()
-            .toc_entries()
-            .map(|entry| entry.xreflabel().map(plain_text))
-            .collect();
-        assert_eq!(labels, [Some("Custom".to_owned())], "{mode:?}");
+        let labels = |document: DocumentRef<'_>| -> Vec<Option<String>> {
+            document
+                .toc_entries()
+                .map(|entry| entry.xreflabel().map(plain_text))
+                .collect()
+        };
+        let parsed_labels = labels(parsed.document());
+        assert_eq!(parsed_labels, [Some("Custom".to_owned())], "{mode:?}");
+
+        let edited = edit(source, &options, || InsertBefore(BlockContext::Section))?;
+        assert_eq!(
+            labels(edited.document()),
+            parsed_labels,
+            "{mode:?}: rebuilding an unchanged document must keep the TOC reftext"
+        );
     }
     Ok(())
 }
 
 // SC-618
-/// Sections without an ID number their own TOC entries.
+/// Removing a section without an ID keeps each remaining TOC entry's number with
+/// its own section. Repair keeps surviving numbers instead of renumbering.
 #[test]
-fn id_less_sections_number_their_toc_entries() -> Result<(), Error> {
+fn removing_an_id_less_section_keeps_toc_numbers_with_their_sections() -> Result<(), Error> {
     for mode in MODES {
         let source = "= Doc\n:sectnums:\n:sectids!:\n\n== A\n\n== B\n";
         let options = Options::builder().with_compatibility_mode(mode).build()?;
@@ -487,8 +515,62 @@ fn id_less_sections_number_their_toc_entries() -> Result<(), Error> {
             ],
             "{mode:?}"
         );
+
+        let edited = edit(source, &options, || RemoveFirstSection)?;
+        assert_eq!(
+            toc_titles_and_numbers(edited.document()),
+            [("B".to_owned(), Some("2".to_owned()))],
+            "{mode:?}: each TOC entry must keep its own section's number"
+        );
     }
     Ok(())
+}
+
+/// Parse `source` with one tree processor, which edits the document and so
+/// repairs its catalogs.
+fn edit<P: TreeProcessor + 'static>(
+    source: &str,
+    options: &Options<'_>,
+    processor: impl Fn() -> P + Send + Sync + 'static,
+) -> Result<ParseResult, Error> {
+    let mut builder = Registry::builder();
+    builder.register_tree_processor(TreeProcessorRegistration::new("edit", processor))?;
+    Ok(builder.build().parse(source, options)?.finish()?)
+}
+
+/// Inserts a paragraph before the first block of one context, leaving the
+/// sections alone.
+struct InsertBefore(BlockContext);
+
+impl TreeProcessor for InsertBefore {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), acdc_parser::Error> {
+        let target = editor
+            .query()
+            .select(self.0)
+            .next()
+            .map(|view| view.target().clone());
+        if let Some(target) = target {
+            editor.insert_before(&target, BlockBuilder::paragraph("Inserted."))?;
+        }
+        Ok(())
+    }
+}
+
+/// Removes the first section.
+struct RemoveFirstSection;
+
+impl TreeProcessor for RemoveFirstSection {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), acdc_parser::Error> {
+        let target = editor
+            .query()
+            .select(BlockContext::Section)
+            .next()
+            .map(|view| view.target().clone());
+        if let Some(target) = target {
+            editor.remove_section(&target)?;
+        }
+        Ok(())
+    }
 }
 
 // SC-615

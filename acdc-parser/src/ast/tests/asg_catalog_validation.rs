@@ -1,6 +1,6 @@
 //! ASG export rejects malformed catalogs that no public API can build.
 //!
-//! The parser derives every catalog, so these states only arise
+//! The parser and extension edits derive every catalog, so these states only arise
 //! from direct field writes. The exporter keeps validating them as a safety net.
 
 use std::borrow::Cow;

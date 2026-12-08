@@ -152,6 +152,9 @@ references do not create definitions or bind to a later declaration.
 Native JSON marks a cell owner with `footnote_scope: true` and retains each body
 in its defining occurrence. Named ASG puts canonical bodies in the owning cell's
 `footnotes` array, including an empty array for an owner without definitions.
+Changing a cell's style does not change ownership. Footnote repair after a tree processor
+edit treats each owner separately and can reuse its retained catalog after a
+definition is removed.
 Index terms keep display labels separate from registration-time labels.
 
 Locations identify recorded source ranges. Expanded text may point to the
@@ -169,8 +172,12 @@ the `ast` views. Footnote definitions, references, table of contents
 entries, section and caption numbers, and author attributes are derived while
 parsing, and nothing outside the parser can leave them stale. Read them with
 `footnotes()`, `toc_entries()`, `references()`, and `reference(id)` on
-`DocumentRef`. To change a document, edit the source and parse it again.
-There is no general source-level attribute editor.
+`DocumentRef`. To change a document, register a tree processor (see
+<<registered-extensions,Registered extensions>>). Its `DocumentEditor` checks each
+edit before applying it, then repairs footnotes and references while keeping
+assigned section and caption numbers. Build the blocks it inserts with
+`BlockBuilder` and their inline content with `InlineSpec`. Otherwise, edit the
+source and parse it again. There is no general source-level attribute editor.
 
 === Choosing reads for a consumer
 
@@ -510,7 +517,8 @@ this text.
 == Migrating from 0.11
 
 The public tree is now read-only: typed views in `acdc_parser::ast` replace
-public fields. This migration describes the last released API, 0.11.0.
+public fields, and extensions build and change blocks. This migration describes
+the last released API, 0.11.0.
 
 [cols="1,2",options="header"]
 |===
@@ -518,7 +526,7 @@ public fields. This migration describes the last released API, 0.11.0.
 | `parsed.document().blocks` and other public storage fields | `parsed.document().blocks()` and typed `ast::*Ref` reads; match `BlockKind` / `InlineKind`
 | Borrowed slices and `Deref` on content/title | `ContentRef` from typed reads, such as `ParagraphRef::content()`, then `inlines()`
 | Inline-result backing slices | `parsed.content()`
-| Struct literals or field writes | No owned tree is public. Edit the source and parse it again
+| Struct literals or field writes | No owned tree is public. Build blocks in an extension with `BlockBuilder` and `InlineSpec`. Change a parsed document with a tree processor, or edit the source and parse it again
 | Common metadata maps for all values | `attributes()` for one typed inventory; dedicated content retains its semantic owner
 | Scalar image alt and title/tooltip handling | `InlineImageRef` for inline images, `ImageRef` for blocks; optional alt/tooltip content stays separate from caption titles
 | String UI labels | Content values for button labels, keyboard keys, and menu targets/items
@@ -531,9 +539,9 @@ public fields. This migration describes the last released API, 0.11.0.
 | The `role` field on formatting spans | `FormattedRef::roles()` tokens, split on spaces, tabs, and line breaks
 | `Title`, `Subtitle`, `Attribution`, and `CiteTitle` | `Option<ContentRef>` reads: `None` is absent, and content with no inlines is present but empty
 | `Vec<InlineNode>` content, such as paragraph bodies, link text, span content, list principals, footnote bodies, and index terms | `ContentRef`; `inlines()` reads the nodes
-| Writes to `BlockMetadata::attributes` | `attributes()` returns an `AttributesRef` to read; set attributes in the source
+| Writes to `BlockMetadata::attributes` | `attributes()` returns an `AttributesRef` to read. Extensions set attributes on the blocks they build with `BlockBuilder::with_attributes()`
 | `Author::from_parts()` | No replacement: authors and headers come only from parsing; read them through `AuthorRef` and `HeaderRef`
-| Building a `Document`, writing its fields, `renumber_sections()`, and `renumber_captions()` | Documents are read-only. Edit the source and parse it again. Read the catalogs with `DocumentRef::footnotes()`, `toc_entries()`, `references()`, and `reference(id)`
+| Building a `Document`, writing its fields, `renumber_sections()`, and `renumber_captions()` | Documents are read-only. Change one with a tree processor, whose `DocumentEditor` repairs footnotes and references, or edit the source and parse it again. Read the catalogs with `DocumentRef::footnotes()`, `toc_entries()`, `references()`, and `reference(id)`
 | The `Role` and `AttributeName` aliases | Removed; reads return `&str`, and roles read as `TokensRef`
 | `Table` (rows only) and `StemContent` | `TableRef` and `StemBlockRef`, which also read metadata, title, and delimiter
 | Feature-controlled language behavior | `CompatibilityMode`; remove `pre-spec-subs` and `setext` from dependency feature lists
@@ -569,8 +577,45 @@ ASG exports use `export_document()` / `export_inlines()` and their
 `_with_profile` variants. These name changes preserve parsing, rendered output,
 and serialized node names.
 
-Keep `ParseResult` alive for text borrowed by reads. Documents are read-only;
-see <<changing-documents,Changing documents>>.
+Keep `ParseResult` alive for text borrowed by reads.
+Documents are read-only. To change one after parsing, register a tree processor:
+
+[source,rust]
+----
+use acdc_parser::{
+    Error, Options,
+    extensions::{
+        BlockBuilder, BlockContext, DocumentEditor, Registry, TreeProcessor,
+        TreeProcessorRegistration,
+    },
+};
+
+struct DraftNotice;
+
+impl TreeProcessor for DraftNotice {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+        let first = editor
+            .query()
+            .select(BlockContext::Paragraph)
+            .next()
+            .map(|paragraph| paragraph.target().clone());
+        if let Some(target) = first {
+            editor.insert_before(&target, BlockBuilder::paragraph("Draft."))?;
+        }
+        Ok(())
+    }
+}
+
+let mut builder = Registry::builder();
+builder.register_tree_processor(TreeProcessorRegistration::new("draft", || DraftNotice))?;
+let parsed = builder
+    .build()
+    .parse("First paragraph.", &Options::default())?
+    .finish()?;
+assert_eq!(parsed.document().blocks().count(), 2);
+----
+
+See <<changing-documents,Changing documents>> for what the editor repairs.
 The default safe mode remains Secure, as in 0.11.0.
 
 Read an admonition's source form with `AdmonitionRef::form()`. It distinguishes
@@ -1432,7 +1477,8 @@ attribute, including one supplied by defaults.
 after preprocessing and before inline substitutions. Preprocessing normalizes
 line endings, removes trailing whitespace, and processes includes and conditionals.
 Delimited text excludes metadata and delimiters but retains the newline before
-the closing delimiter. This text does not change JSON or semantic equality.
+the closing delimiter. Blocks an extension builds return `None` unless they
+have retained text. This text does not change JSON or semantic equality.
 
 `BlockRef::location()` reads any block's location without matching its kind.
 `DocumentAttributesRef::substitute_attributes()`
@@ -2010,6 +2056,72 @@ cargo nextest run -p acdc-parser --all-features --test substitutions -E 'test(/^
 Add new modules to the appropriate suite's `main.rs`. Allocation measurements,
 tracing tests, fixture support tests, and custom harnesses remain separate targets
 to preserve their isolation. The fixture runner's case names are unchanged.
+
+[#registered-extensions]
+== Registered extensions
+
+Register tree processors with `extensions::Registry`.
+Tree processors run after parsing, in registration order. Each parse gets fresh processors.
+
+Use `query()` to inspect typed block, content, attribute, and caption views.
+Traversal visits parents before children, including list attachments, compound
+blocks, and AsciiDoc cell documents. `containing_section()` returns the nearest
+section in the same document scope; a cell starts a new scope.
+`BlockView::title_source()` exposes raw title input after document preprocessing,
+inline substitution order, original location, and attributes captured before
+title interpretation. It preserves titles that expand to empty content and the
+quote-dependent policy of attribute titles. `caption()` reads the host's resolved
+prefix and ordinal. Ordinary parser entry points retain no extension title snapshots.
+Queries and borrowed title views end before an edit or ID assignment; query again
+afterward to observe the repaired tree. Copied handle selections remain snapshots.
+Document-local `TargetId` handles survive insertions and ordinary-block replacement;
+removed handles cannot bind to another block. `DocumentEditor::replace_block()`
+retains the target's handle, location, title, ID, roles, options, and reftext unless
+overridden. Descendant handles are removed. Sections have a
+separate `remove_section()` operation. Tree processors run once in registration
+order and observe earlier edits; copied selections and generated summaries remain
+snapshots and are not rerun.
+
+`BlockBuilder` builds paragraphs, unordered lists, images, listings, and literal
+blocks. Body strings remain literal and converters apply ordinary output escaping.
+`with_attributes()` interprets one attribute-list line, without square brackets,
+using the parser's rules and the target's source-position document attributes.
+`with_default_attributes()` supplies weak defaults; inherited metadata then explicit
+lists take precedence. Positional/named attributes, quote-dependent substitutions,
+empty values, titles, roles, options, and content-bearing attributes use ordinary
+normalization. `without_attribute()` removes selected inherited/default metadata;
+`with_id()` supplies the final explicit ID. Image replacements retain existing alt
+content unless explicitly overridden. No constructor runs block grammar or callbacks.
+`replace_source()` explicitly interprets a paragraph or listing/literal body with
+its captured attributes and `subs=` settings. Raw source, parsed inline content,
+and rendered output are separate views; extensions need no arena allocation or
+whole-document reparse.
+
+`DocumentEditor::warn()` records a recoverable warning at a live target's source
+location. Repeated messages at the same location are coalesced; diagnostics
+survive later edits and target removal. Foreign or removed targets are rejected.
+
+Successful edits repair references, TOC, scoped footnotes, and unresolved/duplicate
+ID warnings before returning. Other parse and construction warnings retain their
+order; repair refreshes only reference-related warnings. Validation or repair
+errors leave the visible tree, handles, assigned numbers, and diagnostics unchanged. Explicit duplicate IDs are
+rejected; duplicate IDs inside interpreted inline content produce warnings.
+Surviving section/caption numbers and custom, formatted, or disabled captions stay
+unchanged. New numbered captions advance beyond the highest original or generated
+ordinal, including removed figures, using the target's source-position caption label.
+Numeric `<kind>-number` seeds at that position provide a lower bound; a later reset
+cannot reuse an assigned ordinal. Counter expressions in literal builder bodies
+remain literal. Use `with_caption_kind(CaptionKind::Figure)` for textual diagrams. A title that
+expands to empty content still receives a number. Direct HTML comparisons with
+Asciidoctor 2.0.26 confirm surviving numbers after section removal. Its tree-processor
+image helper can reuse lower numbers after body counter state is restored; acdc's
+monotonic allocation is an intentional policy that avoids those collisions.
+
+ID assignment preserves authored IDs, avoids registered targets and unresolved
+reference names, and reuses assigned IDs. Identical conversions produce the same
+IDs regardless of request order; IDs need not remain stable across document edits.
+
+Call `finish()` to return an ordinary `ParseResult`.
 
 [#parser-fixtures]
 == Parser fixtures
