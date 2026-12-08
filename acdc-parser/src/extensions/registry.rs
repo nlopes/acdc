@@ -4,7 +4,8 @@ use crate::{Error, Options, ParseResult};
 
 use super::{
     BlockMacro, BlockStyle, DocumentEditor, ExtensionParseResult, InlineMacroProcessor,
-    InlineMatcher, RawBlockContext, Session, TreeProcessorRegistration, late_inline::Registration,
+    InlineMatcher, RawBlockContext, ReferenceNormalizer, Session, TreeProcessorRegistration,
+    late_inline::Registration,
 };
 
 pub(super) struct ProcessorFactory<P: ?Sized> {
@@ -49,6 +50,8 @@ pub enum RegistrationError {
     EmptyInlineDelimiter,
     #[error("deferred processor already registered for block macro: {0}")]
     DuplicateDeferredProcessor(String),
+    #[error("reference normalizer is already registered: {0}")]
+    DuplicateReferenceNormalizer(String),
 }
 
 /// Builds a registry without modifying existing registry snapshots.
@@ -58,6 +61,7 @@ pub struct RegistryBuilder {
     macros: Vec<BlockMacro>,
     names: HashMap<String, usize>,
     trees: Vec<TreeProcessorRegistration>,
+    normalizers: Vec<ProcessorFactory<dyn ReferenceNormalizer>>,
     inlines: Vec<Registration>,
     source_order_reader: bool,
 }
@@ -82,7 +86,11 @@ impl RegistryBuilder {
         for registration in &registry.0.inlines {
             self.check_inline_name(&registration.handler.name)?;
         }
+        for entry in &registry.0.normalizers {
+            self.check_normalizer_name(&entry.name)?;
+        }
         self.inlines.extend_from_slice(&registry.0.inlines);
+        self.normalizers.extend_from_slice(&registry.0.normalizers);
         self.source_order_reader |= registry.0.source_order_reader;
         self.styles.extend_from_slice(&registry.0.styles);
         let offset = self.macros.len();
@@ -175,6 +183,88 @@ impl RegistryBuilder {
         validate_identifier(name)?;
         if self.styles.iter().any(|style| style.handler.name == name) {
             return Err(RegistrationError::DuplicateBlockStyle(name.to_owned()));
+        }
+        Ok(())
+    }
+
+    /// Rewrite cross-reference targets before the parser resolves them, for
+    /// example relative to the file that holds each reference.
+    ///
+    /// Normalizers run in registration order once the whole document is parsed,
+    /// and each document gets fresh instances. Each one receives a
+    /// [`ReferenceContext`](super::ReferenceContext) with the current target and
+    /// the authored reference's source location, inside includes too. Return
+    /// `Ok(Some(target))` to rewrite the target or `Ok(None)` to keep it. Targets
+    /// with a URI scheme or starting with `//` skip the remaining normalizers.
+    /// [`with_force_local_file_xrefs()`](crate::OptionsBuilder::with_force_local_file_xrefs)
+    /// applies after the last one. Display text stays as authored.
+    ///
+    /// Normalizers run before the reference catalog is built and before tree
+    /// processors, and can't read the catalog. They can't decide whether a target
+    /// such as `knuth84` resolves to a local anchor.
+    ///
+    /// ```
+    /// use acdc_parser::{
+    ///     Options,
+    ///     ast::{BlockKind, BlockRef, InlineKind},
+    ///     extensions::{ReferenceContext, Registry},
+    /// };
+    ///
+    /// let mut builder = Registry::builder();
+    /// builder.register_reference_normalizer("chapter-move", || {
+    ///     |reference: &ReferenceContext<'_>| {
+    ///         Ok(reference
+    ///             .target()
+    ///             .strip_prefix("old.adoc#")
+    ///             .map(|id| format!("new.adoc#{id}")))
+    ///     }
+    /// })?;
+    /// let parsed = builder
+    ///     .build()
+    ///     .parse("xref:old.adoc#intro[Introduction]", &Options::default())?
+    ///     .finish()?;
+    /// let Some(BlockKind::Paragraph(paragraph)) =
+    ///     parsed.document().blocks().next().map(BlockRef::kind)
+    /// else {
+    ///     return Err("expected a paragraph".into());
+    /// };
+    /// let targets: Vec<_> = paragraph
+    ///     .content()
+    ///     .inlines()
+    ///     .filter_map(|inline| {
+    ///         let InlineKind::CrossReference(xref) = inline.kind() else {
+    ///             return None;
+    ///         };
+    ///         Some(xref.target())
+    ///     })
+    ///     .collect();
+    /// assert_eq!(targets, ["new.adoc#intro"]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Rejects invalid identifiers and duplicate normalizer names. A callback
+    /// error stops parsing with an [`Error::Extension`] at the reference.
+    pub fn register_reference_normalizer<N: ReferenceNormalizer + 'static>(
+        &mut self,
+        name: impl Into<String>,
+        factory: impl Fn() -> N + Send + Sync + 'static,
+    ) -> Result<&mut Self, RegistrationError> {
+        let name = name.into();
+        self.check_normalizer_name(&name)?;
+        self.normalizers.push(ProcessorFactory {
+            name,
+            factory: Arc::new(move || Box::new(factory())),
+        });
+        Ok(self)
+    }
+
+    fn check_normalizer_name(&self, name: &str) -> Result<(), RegistrationError> {
+        validate_identifier(name)?;
+        if self.normalizers.iter().any(|entry| entry.name == name) {
+            return Err(RegistrationError::DuplicateReferenceNormalizer(
+                name.to_owned(),
+            ));
         }
         Ok(())
     }
@@ -275,6 +365,7 @@ impl RegistryBuilder {
             macros: self.macros,
             names: self.names,
             trees: self.trees,
+            normalizers: self.normalizers,
             inlines: self.inlines,
             source_order_reader: self.source_order_reader,
         }))
@@ -310,6 +401,7 @@ struct RegistryData {
     macros: Vec<BlockMacro>,
     names: HashMap<String, usize>,
     trees: Vec<TreeProcessorRegistration>,
+    normalizers: Vec<ProcessorFactory<dyn ReferenceNormalizer>>,
     inlines: Vec<Registration>,
     source_order_reader: bool,
 }
@@ -326,7 +418,10 @@ impl Registry {
 
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        !self.has_input_processors() && self.0.trees.is_empty() && self.0.inlines.is_empty()
+        !self.has_input_processors()
+            && self.0.trees.is_empty()
+            && self.0.normalizers.is_empty()
+            && self.0.inlines.is_empty()
     }
 
     pub(crate) fn inline_macros(&self) -> &[Registration] {
@@ -355,6 +450,12 @@ impl Registry {
         self.0.source_order_reader || !(self.0.styles.is_empty() && self.0.macros.is_empty())
     }
 
+    pub(crate) fn reference_normalizers(
+        &self,
+    ) -> impl Iterator<Item = Box<dyn ReferenceNormalizer>> + '_ {
+        self.0.normalizers.iter().map(|entry| (entry.factory)())
+    }
+
     pub(crate) fn has_tree_processors(&self) -> bool {
         !self.0.trees.is_empty()
     }
@@ -363,9 +464,10 @@ impl Registry {
     ///
     /// Macro processors run once at committed block boundaries, before the
     /// reader advances to later conditionals and includes. Attribute changes
-    /// follow normal document assignment policy. Tree processors then run once
-    /// in registration order, with catalog repair after each edit. Effects from
-    /// completed callbacks are not rolled back if a later block fails.
+    /// follow normal document assignment policy. Reference normalizers run once
+    /// the document is parsed. Tree processors then run once in registration
+    /// order, with catalog repair after each edit. Effects from completed
+    /// callbacks are not rolled back if a later block fails.
     ///
     /// An empty registry runs no processors and reads the source with the
     /// ordinary recognizers. It still records each heading and block title's

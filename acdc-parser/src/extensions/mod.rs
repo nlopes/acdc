@@ -1,4 +1,5 @@
-//! Registered block macros, block styles, inline macros, and tree processors with fresh document sessions.
+//! Registered block macros, block styles, inline macros, reference normalizers, and tree
+//! processors with fresh document sessions.
 //!
 //! ```
 //! use acdc_parser::{Options, extensions::{
@@ -177,6 +178,7 @@ mod inline;
 pub(crate) mod late_inline;
 mod query;
 mod recognition;
+mod reference_normalizer;
 mod registry;
 mod session;
 mod target;
@@ -204,6 +206,7 @@ pub use late_inline::{
     InlineMatcher, RetainedInline,
 };
 pub use query::{BlockContext, BlockView, DocumentQuery};
+pub use reference_normalizer::{ReferenceContext, ReferenceNormalizer};
 pub use registry::{RegistrationError, Registry, RegistryBuilder};
 pub use session::ExtensionParseResult;
 pub use target::{TargetError, TargetId};
@@ -233,6 +236,7 @@ const _: () = {
     shared::<RawBlockInput<'static>>();
     shared::<InlineInvocation<'static>>();
     shared::<RetainedInline<'static>>();
+    shared::<ReferenceContext<'static>>();
     shared::<BlockMacroOutput>();
     shared::<BlockStyleOutput>();
     shared::<InlineMacroOutput>();

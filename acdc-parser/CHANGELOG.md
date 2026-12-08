@@ -100,11 +100,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   debug level. Registered macro names are recognized even outside the
   contexts where they run.
 - Applications can register extensions with `extensions::Registry`: block and
-  inline macros, styles for listing and literal blocks, and tree processors.
-  Each document gets fresh processor state. Call `ExtensionParseResult::finish()`
-  before conversion or checked ASG export. Parsing without extensions is
-  unchanged. A registry, its builder and its registrations are `Send` and
-  `Sync`, so parallel parses can share one registry.
+  inline macros, styles for listing and literal blocks, cross-reference
+  rewrites and tree processors. Each document gets fresh processor state.
+  Call `ExtensionParseResult::finish()` before conversion or checked ASG
+  export. Parsing without extensions is unchanged. A registry, its builder
+  and its registrations are `Send` and `Sync`, so parallel parses can share
+  one registry.
 - Block macros run as their blocks commit, so attribute changes they make
   apply to later conditionals, includes and substitutions. They follow
   Asciidoctor's line rules. In unsafe mode, they can read relative local
@@ -120,6 +121,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `BlockContext::of()` classifies any block, so code that reads a parsed
   document can filter blocks as queries select them. A `[quote]` paragraph,
   for example, is a quote.
+- Reference normalizers rewrite cross-reference targets before the parser
+  resolves them. Each one sees the target and where its reference is written,
+  in the included file for a reference inside an include, so it can rewrite
+  targets relative to that file. `with_force_local_file_xrefs()` applies after
+  them. They run before the reference catalog exists, so they can't tell
+  whether a target names a local anchor. Register one with
+  `RegistryBuilder::register_reference_normalizer()`.
 - If recovery would drop content in which an extension already ran, parsing
   fails with a located extension error instead.
 
