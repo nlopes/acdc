@@ -7,7 +7,8 @@ use std::{
 };
 
 use acdc_converters_core::{
-    Converter as _, Diagnostics, Options as ConverterOptions, Warning, WarningSource,
+    Converter as _, Diagnostics, Options as ConverterOptions, OutputDestination, Warning,
+    WarningSource, pipeline::Pipeline,
 };
 use acdc_converters_pdf::{
     Converter, PageMargins, PageOrientation, PageSize, PdfOptions, ThemeFormat,
@@ -376,6 +377,34 @@ fn theme_config_export_rejects_library_collisions_before_opening_pdf() -> Result
     );
     assert!(!pdf.exists());
     assert!(!directory.path().join("new").exists());
+    Ok(())
+}
+
+#[test]
+fn pipeline_rejects_theme_export_collision_before_opening_pdf() -> Result<(), Error> {
+    let directory = tempfile::tempdir()?;
+    let pdf = directory.path().join("document.pdf");
+    std::fs::write(&pdf, b"original PDF")?;
+    let options = ConverterOptions::builder()
+        .output_destination(OutputDestination::File(pdf.clone()))
+        .build();
+    let pipeline = Pipeline::new(
+        Converter::new(options, Options::builder())?.with_pdf_options(PdfOptions {
+            emit_theme_config: Some(pdf.clone()),
+            ..PdfOptions::default()
+        }),
+    );
+    let parsed = pipeline.parse("Text.")?;
+    for result in [
+        acdc_converters_core::Converter::convert(&pipeline, parsed.document(), None),
+        pipeline.convert_to_file(parsed.document(), None, &pdf),
+    ] {
+        assert!(matches!(
+            result,
+            Err(acdc_converters_pdf::Error::ThemeConfigPathCollision { .. })
+        ));
+        assert_eq!(std::fs::read(&pdf)?, b"original PDF");
+    }
     Ok(())
 }
 

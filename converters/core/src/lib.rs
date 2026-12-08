@@ -636,11 +636,9 @@ pub trait Converter<'a>: Sized {
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Self::Error>;
 
-    /// Whether this backend handles any selected hooks during its own traversal.
-    /// The pipeline preserves backend-specific destination routing for other selections.
-    fn uses_render_extensions(&self, _extensions: &pipeline::Extensions) -> bool {
-        false
-    }
+    /// Select render hooks for conversions to the backend's configured destinations.
+    /// Store registrations here and create fresh handlers for each conversion.
+    fn set_render_extensions(&mut self, _extensions: &pipeline::Extensions) {}
 
     /// Write with explicitly selected extensions. The document is prepared with
     /// [`pipeline::Extensions::prepare`] first, so selected inline macros expand.

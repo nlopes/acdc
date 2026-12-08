@@ -1,5 +1,9 @@
 //! Exercise the public inline registration and conversion boundary.
-use acdc_converters_core::{Converter as _, Diagnostics, Options, pipeline::Pipeline};
+use acdc_converters_core::{
+    Converter as _, Diagnostics, Options, OutputDestination,
+    docinfo::{DocinfoContext, DocinfoHook},
+    pipeline::{Extensions, Pipeline},
+};
 use acdc_converters_html::{Converter, HtmlVariant};
 use acdc_parser::{
     Options as ParserOptions,
@@ -338,5 +342,29 @@ fn direct_conversion_with_extensions_expands_registered_inline_macros()
     );
     assert!(!html.contains("tag:[short]"), "{html}");
     assert_eq!(warnings.len(), 1, "{warnings:?}");
+    Ok(())
+}
+
+#[test]
+fn failed_inline_macro_preserves_existing_file_with_render_hooks()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let output = dir.path().join("document.html");
+    std::fs::write(&output, b"previous HTML")?;
+    let options = Options::builder()
+        .output_destination(OutputDestination::File(output.clone()))
+        .build();
+    let hook = DocinfoHook::new("html", || {
+        |_: DocinfoContext<'_>, _: &mut Diagnostics<'_>| Ok(None)
+    });
+    let pipeline = Pipeline::new(Converter::new(options, ParserOptions::builder())?)
+        .with_extensions(Extensions::from(registry()?).with_docinfo(hook));
+    let parsed = pipeline.parse("tag:[fail]")?;
+    let error = pipeline
+        .convert(parsed.document(), None)
+        .err()
+        .ok_or("expected inline macro failure")?;
+    assert!(error.to_string().contains("processor failed"), "{error}");
+    assert_eq!(std::fs::read(output)?, b"previous HTML");
     Ok(())
 }

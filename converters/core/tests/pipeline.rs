@@ -476,8 +476,7 @@ fn pipeline_renderer_factories_wait_for_matching_backend_sessions() -> TestResul
     Ok(())
 }
 
-/// Writes one short line through the render-extension path and leaves flushing
-/// to the pipeline, like the HTML converter.
+/// Writes less than one buffer so only the final flush reaches the device.
 struct ShortRenderer {
     options: Options,
     parser_options: ParserOptions<'static>,
@@ -504,9 +503,6 @@ impl Converter<'static> for ShortRenderer {
     fn name(&self) -> &'static str {
         "short"
     }
-    fn uses_render_extensions(&self, _: &Extensions) -> bool {
-        true
-    }
     fn write_to<W: Write>(
         &self,
         _: DocumentRef<'_>,
@@ -522,7 +518,7 @@ impl Converter<'static> for ShortRenderer {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn pipeline_render_extension_file_output_reports_a_failed_final_write() -> TestResult {
+fn pipeline_file_output_reports_a_failed_final_write() -> TestResult {
     let pipeline = Pipeline::new(ShortRenderer::new(
         Options::default(),
         ParserOptions::builder(),
@@ -553,7 +549,10 @@ impl Write for FailsOnFlush {
 
 #[test]
 fn pipeline_write_to_reports_a_failed_flush() -> TestResult {
-    let pipeline = pipeline(None)?;
+    let pipeline = Pipeline::new(ShortRenderer::new(
+        Options::default(),
+        ParserOptions::builder(),
+    )?);
     let parsed = pipeline.parse("Paragraph.")?;
     let source = pipeline.converter().warning_source();
     let mut warnings = Vec::new();

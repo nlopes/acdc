@@ -1145,6 +1145,7 @@ mod tests {
             index_entries: Rc::new(std::cell::RefCell::new(Vec::new())),
             generate_index: false,
             extension_script_hashes: Vec::new(),
+            selected_extensions: None,
             render_session: None,
             variant: crate::HtmlVariant::Standard,
             #[cfg(feature = "highlighting")]

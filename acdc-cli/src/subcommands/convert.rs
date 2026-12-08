@@ -590,7 +590,10 @@ fn selected_input_files(args: &Args) -> &[PathBuf] {
     }
 }
 
-fn configure_pipeline<P>(converter: P, extensions: Option<&Extensions>) -> Pipeline<P> {
+fn configure_pipeline<P: acdc_converters_core::Converter<'static>>(
+    converter: P,
+    extensions: Option<&Extensions>,
+) -> Pipeline<P> {
     let pipeline = Pipeline::new(converter);
     match extensions {
         Some(registrations) => pipeline.with_extensions(registrations.clone()),

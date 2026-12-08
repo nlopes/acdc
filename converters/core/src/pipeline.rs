@@ -83,13 +83,6 @@ impl<C> Pipeline<C> {
         }
     }
 
-    /// Activate registrations for subsequent parses. Empty registries keep the direct path.
-    #[must_use]
-    pub fn with_extensions(mut self, registrations: impl Into<Extensions>) -> Self {
-        self.extensions = registrations.into();
-        self
-    }
-
     /// Read the backend configuration selected before parsing.
     #[must_use]
     pub const fn converter(&self) -> &C {
@@ -98,6 +91,14 @@ impl<C> Pipeline<C> {
 }
 
 impl<'options, C: Converter<'options>> Pipeline<C> {
+    /// Select the registrations for subsequent parses and conversions.
+    #[must_use]
+    pub fn with_extensions(mut self, registrations: impl Into<Extensions>) -> Self {
+        self.extensions = registrations.into();
+        self.converter.set_render_extensions(&self.extensions);
+        self
+    }
+
     /// Parse and structurally finalize a source string with fresh document-local handlers.
     ///
     /// # Errors
@@ -180,15 +181,20 @@ impl<'options, C: Converter<'options>> Pipeline<C> {
         document: DocumentRef<'_>,
         source_file: Option<&Path>,
     ) -> Result<ConversionResult, C::Error> {
-        if self.converter.uses_render_extensions(&self.extensions) {
-            return <Self as Converter<'options>>::convert(self, document, source_file);
-        }
+        self.convert_prepared(document, |doc| self.converter.convert(doc, source_file))
+    }
+
+    fn convert_prepared(
+        &self,
+        document: DocumentRef<'_>,
+        convert: impl FnOnce(DocumentRef<'_>) -> Result<ConversionResult, C::Error>,
+    ) -> Result<ConversionResult, C::Error> {
         let mut warnings = Vec::new();
         let prepared = self.prepare(
             document,
             &mut Diagnostics::new(&self.converter.warning_source(), &mut warnings),
         )?;
-        let mut result = self.converter.convert(prepared.document(), source_file)?;
+        let mut result = convert(prepared.document())?;
         if !warnings.is_empty() {
             warnings.append(&mut result.warnings);
             result.warnings = warnings;
@@ -221,6 +227,9 @@ impl<'options, C: Converter<'options>> Converter<'options> for Pipeline<C> {
     fn name(&self) -> &'static str {
         self.converter.name()
     }
+    fn set_render_extensions(&mut self, extensions: &Extensions) {
+        self.converter.set_render_extensions(extensions);
+    }
     fn warning_source(&self) -> crate::WarningSource {
         self.converter.warning_source()
     }
@@ -231,6 +240,33 @@ impl<'options, C: Converter<'options>> Converter<'options> for Pipeline<C> {
     ) -> Result<Option<std::path::PathBuf>, Self::Error> {
         self.converter.derive_output_path(input, document)
     }
+    fn convert(
+        &self,
+        doc: DocumentRef<'_>,
+        source: Option<&Path>,
+    ) -> Result<ConversionResult, C::Error> {
+        Self::convert(self, doc, source)
+    }
+
+    fn convert_to_file(
+        &self,
+        doc: DocumentRef<'_>,
+        source: Option<&Path>,
+        output: &Path,
+    ) -> Result<ConversionResult, C::Error> {
+        self.convert_prepared(doc, |doc| {
+            self.converter.convert_to_file(doc, source, output)
+        })
+    }
+
+    fn convert_to_stdout(
+        &self,
+        doc: DocumentRef<'_>,
+        source: Option<&Path>,
+    ) -> Result<ConversionResult, C::Error> {
+        self.convert_prepared(doc, |doc| self.converter.convert_to_stdout(doc, source))
+    }
+
     fn write_to<W: Write>(
         &self,
         document: DocumentRef<'_>,

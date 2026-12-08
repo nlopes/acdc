@@ -8,8 +8,8 @@ use std::{
 
 use acdc_converters_core::{
     BackendProfile, Converter as _, Diagnostics, Options, TraversalContext, WarningSource,
-    section::contains_index_section, subtree::LocatedSubtree, visitor::DocumentVisitor,
-    xref::XrefGuard,
+    pipeline::Extensions, section::contains_index_section, subtree::LocatedSubtree,
+    visitor::DocumentVisitor, xref::XrefGuard,
 };
 #[cfg(feature = "highlighting")]
 use acdc_converters_core::{
@@ -187,6 +187,7 @@ pub struct Converter<'a> {
     index_entries: Rc<RefCell<Vec<IndexTermEntry>>>,
     /// Whether the header opts into a catalog and the section hierarchy has a seed.
     generate_index: bool,
+    selected_extensions: Option<Box<Extensions>>,
     extension_script_hashes: Vec<&'static str>,
     /// Selected block renderers. Dispatch is re-entrant: nested blocks borrow
     /// the session again while an outer block is still rendering.
@@ -301,7 +302,7 @@ impl<'a> Converter<'a> {
     fn for_document<'doc>(
         &self,
         document: DocumentRef<'doc>,
-        extensions: &acdc_converters_core::pipeline::Extensions,
+        extensions: &Extensions,
     ) -> Converter<'doc> {
         Converter {
             toc_entries: document.toc_entries().collect(),
@@ -327,6 +328,7 @@ impl<'a> Converter<'a> {
             index_term_counter: Rc::new(Cell::new(0)),
             index_catalog_counter: Rc::new(Cell::new(0)),
             index_entries: Rc::new(RefCell::new(Vec::new())),
+            selected_extensions: None,
             extension_script_hashes: extensions.html_script_hashes().collect(),
             render_session: extensions.render_session("html").map(Rc::new),
             variant: self.variant,
@@ -351,7 +353,7 @@ impl<'a> Converter<'a> {
             doc,
             writer,
             options,
-            &acdc_converters_core::pipeline::Extensions::default(),
+            &Extensions::default(),
             diagnostics,
         )
     }
@@ -368,7 +370,7 @@ impl<'a> Converter<'a> {
         doc: DocumentRef<'_>,
         writer: W,
         options: &RenderOptions,
-        extensions: &acdc_converters_core::pipeline::Extensions,
+        extensions: &Extensions,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Error> {
         let prepared = extensions.prepare(self, doc, diagnostics)?;
@@ -421,9 +423,7 @@ impl<'a> Converter<'a> {
             let mut traversal = TraversalContext::new(doc.attributes());
             let mut visitor = HtmlVisitor::new(
                 writer,
-                Rc::new(
-                    self.for_document(doc, &acdc_converters_core::pipeline::Extensions::default()),
-                ),
+                Rc::new(self.for_document(doc, &Extensions::default())),
                 RenderOptions {
                     embedded: true,
                     ..options.clone()
@@ -729,16 +729,17 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
             writer,
             source_file,
             output_path,
-            &acdc_converters_core::pipeline::Extensions::default(),
+            self.selected_extensions
+                .as_deref()
+                .unwrap_or(&Extensions::default()),
             diagnostics,
         )
     }
 
-    fn uses_render_extensions(
-        &self,
-        extensions: &acdc_converters_core::pipeline::Extensions,
-    ) -> bool {
-        extensions.has_render_hooks("html", !self.options.embedded())
+    fn set_render_extensions(&mut self, extensions: &Extensions) {
+        self.selected_extensions = extensions
+            .has_render_hooks("html", !self.options.embedded())
+            .then(|| Box::new(extensions.clone()));
     }
 
     fn write_to_with_extensions<W: Write>(
@@ -747,7 +748,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         writer: W,
         source_file: Option<&Path>,
         output_path: Option<&Path>,
-        extensions: &acdc_converters_core::pipeline::Extensions,
+        extensions: &Extensions,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Self::Error> {
         let render_options = RenderOptions {
@@ -835,6 +836,7 @@ impl<'a> Converter<'a> {
             index_catalog_counter: Rc::new(Cell::new(0)),
             index_entries: Rc::new(RefCell::new(Vec::new())),
             generate_index: false,
+            selected_extensions: None,
             extension_script_hashes: Vec::new(),
             render_session: None,
             variant,
