@@ -121,6 +121,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Parsing is faster for includes, author headers, documents with many
   warnings, inline formatting and repeated table cells. Includes and short
   `lines=` and `tag=` selections allocate less.
+- Parsing a book with many includes uses less peak memory when conditionals
+  exclude most of each included file.
 
 ### Deprecated
 

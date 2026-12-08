@@ -1,7 +1,5 @@
 use std::{borrow::Cow, iter::Peekable, str::Lines};
 
-use bumpalo::Bump;
-
 use crate::{Error, Options};
 
 use super::{
@@ -17,20 +15,23 @@ use super::{
 pub(super) struct InputCursor<'input> {
     preprocessor: Preprocessor,
     source_origin: Option<SourceOrigin>,
-    arena: &'input Bump,
     lines: Peekable<Lines<'input>>,
     line_number: usize,
     out: PreprocessorState<'input>,
     scanner: CommentScanner,
     conditionals: Vec<ConditionalFrame<'input>>,
     front_matter: Option<String>,
-    include: Option<IncludeFrame<'input>>,
+    include: Option<Box<IncludeFrame>>,
     bulk_consumed: bool,
 }
 
-struct IncludeFrame<'input> {
+/// Owns the normalized source in `result.content` until the child cursor finishes.
+struct IncludeFrame {
     result: IncludeResult,
-    cursor: Box<InputCursor<'input>>,
+    preprocessor: Preprocessor,
+    source_origin: SourceOrigin,
+    line_origins: Vec<SourceLineOrigin>,
+    front_matter: Option<SkimmedFrontMatter>,
     input_line: usize,
     scope: Option<IncludeScope>,
 }
@@ -43,7 +44,6 @@ impl<'input> InputCursor<'input> {
         options: &mut Options<'_>,
         line_origins: Vec<SourceLineOrigin>,
         front_matter: Option<SkimmedFrontMatter>,
-        arena: &'input Bump,
     ) -> Self {
         let mut lines = input.lines().peekable();
         let mut line_number = 1;
@@ -68,7 +68,6 @@ impl<'input> InputCursor<'input> {
         Self {
             preprocessor,
             source_origin,
-            arena,
             lines,
             line_number,
             out,
@@ -238,7 +237,11 @@ impl<'input> InputCursor<'input> {
         if let Some(attributes) = input.attributes {
             options.document_attributes = attributes;
         }
-        let normalized = Preprocessor::normalize(&included.content);
+        match Preprocessor::normalize(&included.content) {
+            Cow::Borrowed(text) => included.content.truncate(text.len()),
+            Cow::Owned(text) => included.content = text,
+        }
+        let normalized = included.content.as_str();
         let front_matter = options
             .document_attributes
             .contains_key("skip-front-matter")
@@ -249,16 +252,16 @@ impl<'input> InputCursor<'input> {
         // unchanged.
         if input.scope.is_none()
             && front_matter.is_none()
-            && !preprocessor.nested_attributes_must_propagate(&normalized)
+            && !preprocessor.nested_attributes_must_propagate(normalized)
             && let Some(scanner) = preprocessor.try_pass_through(
-                &normalized,
+                normalized,
                 crate::grammar::setext::is_enabled(options.compatibility_mode),
                 options,
             )
         {
             included.source_ranges = {
                 let mut out = PreprocessorState::new(
-                    &normalized,
+                    normalized,
                     Some(&input.source_origin),
                     input.line_origins,
                 );
@@ -269,32 +272,19 @@ impl<'input> InputCursor<'input> {
                 out.flush_run();
                 out.source_ranges
             };
-            let length = normalized.len();
-            if let Cow::Owned(text) = normalized {
-                included.content = text;
-            } else {
-                included.content.truncate(length);
-            }
             included.comment_context = Some(scanner.block_context());
             self.accept_include(included, self.line_number, options);
             return;
         }
-        let text = self.arena.alloc_str(&normalized);
-        let cursor = Self::new(
-            preprocessor,
-            text,
-            Some(input.source_origin),
-            options,
-            input.line_origins,
-            front_matter,
-            self.arena,
-        );
-        self.include = Some(IncludeFrame {
+        self.include = Some(Box::new(IncludeFrame {
             result: included,
-            cursor: Box::new(cursor),
+            preprocessor,
+            source_origin: input.source_origin,
+            line_origins: input.line_origins,
+            front_matter,
             input_line: self.line_number,
             scope: input.scope,
-        });
+        }));
     }
 
     fn accept_include(&mut self, mut included: IncludeResult, line: usize, options: &Options<'_>) {
@@ -364,7 +354,15 @@ impl<'input> InputCursor<'input> {
         self.skip_unchanged_input(options);
         loop {
             if let Some(include) = self.include.take() {
-                let result = include.cursor.read_all(options)?;
+                let result = InputCursor::new(
+                    include.preprocessor,
+                    &include.result.content,
+                    Some(include.source_origin),
+                    options,
+                    include.line_origins,
+                    include.front_matter,
+                )
+                .read_all(options)?;
                 self.finish_include(
                     include.result,
                     result,
