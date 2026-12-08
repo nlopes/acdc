@@ -68,7 +68,6 @@ pub(crate) struct Formatted<'a> {
     pub(crate) location: Location,
 }
 
-#[cfg(test)]
 impl<'a> Formatted<'a> {
     /// Construct a span from prepared inlines without parsing them.
     #[must_use]
@@ -90,25 +89,27 @@ impl<'a> Formatted<'a> {
     }
 
     /// Which formatting this span applies.
+    #[cfg(test)]
     #[must_use]
     pub(crate) fn kind(&self) -> FormatKind {
         self.kind
     }
 
     /// Edit the content in place. Document registrations are not updated.
+    #[cfg(test)]
     pub(crate) fn content_mut(&mut self) -> &mut Content<'a> {
         &mut self.content
     }
 
     /// Set the retained role text, returning the previous value like
     /// [`Option::replace`]. An empty role stays present.
-    #[cfg(feature = "asg")]
+    #[cfg(all(test, feature = "asg"))]
     pub(crate) fn replace_role(&mut self, role: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
         self.role.replace(role.into())
     }
 
     /// Replace the span's ID without updating reference catalogs.
-    #[cfg(feature = "asg")]
+    #[cfg(all(test, feature = "asg"))]
     pub(crate) fn set_id(&mut self, id: Option<ElementId<'a>>) {
         self.id = id.map(Box::new);
     }
@@ -175,11 +176,15 @@ impl<'a> Plain<'a> {
     }
 
     /// Set whether quote substitution must keep this text literal.
-    #[cfg(all(test, feature = "asg"))]
     #[must_use]
     pub(crate) fn with_escaped(mut self, escaped: bool) -> Self {
-        self.escaped = escaped;
+        self.set_escaped(escaped);
         self
+    }
+
+    /// Set whether quote substitution must keep this text literal.
+    pub(crate) fn set_escaped(&mut self, escaped: bool) {
+        self.escaped = escaped;
     }
 }
 

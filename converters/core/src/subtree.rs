@@ -140,6 +140,37 @@ impl<'doc> LocatedSubtree<'doc> {
         }
     }
 
+    /// Render the same selection after resolving extension-generated display labels.
+    /// Documents without deferred labels use the original selection.
+    ///
+    /// # Errors
+    /// Returns a display preparation, section lookup, or rendering error.
+    pub fn with_prepared_displays<E>(
+        &self,
+        render: impl FnOnce(&LocatedSubtree<'_>) -> Result<(), E>,
+    ) -> Result<(), E>
+    where
+        E: From<acdc_parser::Error> + From<SubtreeError>,
+    {
+        if !self.document.has_deferred_displays() {
+            return render(self);
+        }
+        let prepared = crate::display::prepare(self.document)?;
+        let mut part = LocatedSubtree {
+            document: prepared.document(),
+            sections: Vec::with_capacity(self.sections.len()),
+            range: self.range.clone(),
+        };
+        for &(index, _) in &self.sections {
+            let block = part.container(part.sections.len()).nth(index);
+            let Some(BlockKind::Section(section)) = block.map(BlockRef::kind) else {
+                return Err(SubtreeError::SectionNotFound.into());
+            };
+            part.sections.push((index, section));
+        }
+        render(&part)
+    }
+
     /// The document the part is in.
     #[must_use]
     pub const fn document(&self) -> DocumentRef<'doc> {

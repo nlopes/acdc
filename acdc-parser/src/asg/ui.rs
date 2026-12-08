@@ -42,6 +42,7 @@ pub(super) fn project(
         | InlineNode::Formatted(_)
         | InlineNode::Callout(_)
         | InlineNode::CharacterReference(_)
+        | InlineNode::Extension(_)
         | InlineNode::LineBreak(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)

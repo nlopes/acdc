@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Extension-generated caption and title links keep their formatting and follow
+  final captions and renamed targets.
+
 ### Fixed
 
 - References by title, such as `<<Heading Title>>`, now link to discrete

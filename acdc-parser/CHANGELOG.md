@@ -99,9 +99,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   renders as text. It's off by default. Asciidoctor logs these lines only at
   debug level.
 
-- Register a tree processor with `extensions::Registry` to edit a parsed
-  document. Checked edits repair references, the TOC, footnotes, and captions.
-  Use `finish()` to return the edited document for conversion.
+- Register tree processors and inline macros with `extensions::Registry`. Tree processors
+  edit parsed documents through checked builders. Each parse gets fresh processors.
+  Use `finish()` before conversion and `PreparedDocument::with_inline_macros` to
+  expand registered inline macros for a backend.
+- Tree processors query the document through typed views and stable target
+  handles, and edit it with `BlockBuilder` and `InlineSpec`. Edits repair
+  references, the TOC, footnotes and captions. `DocumentEditor::capture()` and
+  `DisplayIntent` build caption and title links that follow renamed targets.
+  Unlike Asciidoctor extensions, later attribute edits don't refresh captured
+  titles. `DisplayIntent` and `DisplayLabel` can gain variants, so match them
+  with a wildcard arm.
 - `BlockContext::of()` classifies any block, so code that reads a parsed
   document can filter blocks as queries select them. A `[quote]` paragraph,
   for example, is a quote.

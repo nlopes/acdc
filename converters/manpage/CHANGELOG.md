@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Extension-generated caption and title links keep their formatting and follow
+  final captions and renamed targets.
+
 ### Fixed
 
 - `<<guide.asciidoc#setup>>` looks up the label for `guide#setup` and displays

@@ -46,8 +46,9 @@ impl ExtensionParseResult {
     /// Finish this session for conversion.
     ///
     /// # Errors
-    /// Tree processors report edit errors before finalization.
-    pub fn finish(self) -> Result<ParseResult, Error> {
+    /// Returns an error if a captured display cannot be bound.
+    pub fn finish(mut self) -> Result<ParseResult, Error> {
+        self.bind_displays()?;
         Ok(self.parsed)
     }
 

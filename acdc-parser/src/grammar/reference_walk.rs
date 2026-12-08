@@ -307,7 +307,8 @@ pub(crate) fn inlines<'a, V: ReferenceVisitor<'a>>(
                     visitor.untitled(&id.id, &node.location)?;
                 }
             }
-            InlineNode::Plain(_)
+            InlineNode::Extension(_)
+            | InlineNode::Plain(_)
             | InlineNode::Verbatim(_)
             | InlineNode::StandaloneCurvedApostrophe(_)
             | InlineNode::Symbol(_)

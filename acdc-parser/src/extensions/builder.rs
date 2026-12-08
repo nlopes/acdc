@@ -124,13 +124,25 @@ impl BlockBuilder {
         ))
     }
 
-    /// Build a paragraph from literal text, hard breaks, and groups.
+    /// Build a paragraph from literal text, hard breaks, groups, and captured displays.
     /// Sequences preserve fragment order without adding spacing or breaks.
     #[must_use]
     pub fn paragraph_inlines(content: impl IntoIterator<Item = impl Into<InlineSpec>>) -> Self {
         Self::new(BuilderBody::ParagraphInlines(
             content.into_iter().map(Into::into).collect(),
         ))
+    }
+
+    pub(super) fn has_displays(&self) -> bool {
+        match &self.content {
+            BuilderBody::ParagraphInlines(content) | BuilderBody::UnorderedList(content) => {
+                content.iter().any(InlineSpec::has_displays)
+            }
+            BuilderBody::Paragraph(_)
+            | BuilderBody::Image(_)
+            | BuilderBody::Literal(_)
+            | BuilderBody::Listing(_) => false,
+        }
     }
 
     /// Build an ordinary image without interpreting its target as markup.

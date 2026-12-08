@@ -178,12 +178,13 @@ mod tests {
     use acdc_parser::{
         CompatibilityMode, Options, ParseResult,
         ast::{InlineKind, InlineRef},
+        extensions::InlineSpec,
     };
 
     use super::*;
     use crate::{
         source::{SourceText, TextKind},
-        test_support::{TestError, first_attributes, first_inlines, parse},
+        test_support::{TestError, first_attributes, first_inlines, generated_paragraph, parse},
     };
 
     /// How a listing sets its local `indent`.
@@ -286,6 +287,35 @@ mod tests {
     }
 
     #[test]
+    fn normalization_retains_relative_indent_across_node_boundaries() -> Result<(), TestError> {
+        let document = generated_paragraph(
+            ["  ", "  α\n    ", "\n      β\n    γ"].map(|text| InlineSpec::Text(text.into())),
+        )?;
+        let inlines = parsed(first_inlines(&document)?);
+        assert_eq!(inlines.len(), 3);
+        for (width, expected) in [(0, "α\n\n  β\nγ"), (2, "  α\n\n    β\n  γ")] {
+            let normalized = IndentedSource::new(inlines.iter().copied(), Some(width))
+                .ok_or("expected indentation to change")?;
+            let output = normalized.apply(&inlines);
+            assert_eq!(
+                output
+                    .iter()
+                    .copied()
+                    .filter_map(SourceInline::text)
+                    .collect::<String>(),
+                expected
+            );
+            assert_eq!(output.len(), inlines.len());
+            assert!(
+                output
+                    .iter()
+                    .all(|&inline| matches!(text_kind(inline), Some(TextKind::Plain)))
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn unchanged_indentation_needs_no_replacement_buffer() -> Result<(), TestError> {
         let document = parse("----\n  first\n    second\n----\n")?;
         let inlines = parsed(first_inlines(&document)?);
@@ -301,9 +331,15 @@ mod tests {
 
     #[test]
     fn normalization_preserves_text_kinds_and_profiles() -> Result<(), TestError> {
+        let prefix = generated_paragraph([InlineSpec::Text("  ".into())])?;
         let listing =
-            parse("[subs=\"+macros\"]\n----\n  pass:c,r[  α\n    ]\n      β\n    γ\n----\n")?;
-        let inlines = parsed(first_inlines(&listing)?);
+            parse("[subs=\"+macros\"]\n----\npass:c,r[  α\n    ]\n      β\n    γ\n----\n")?;
+        let inlines = parsed(
+            first_inlines(&prefix)?
+                .into_iter()
+                .chain(first_inlines(&listing)?)
+                .collect(),
+        );
         assert_eq!(
             texts(&inlines),
             [Some("  "), Some("  α\n    "), Some("\n      β\n    γ")]
@@ -331,7 +367,7 @@ mod tests {
             );
             let kinds = output.iter().copied().map(text_kind).collect::<Vec<_>>();
             let [
-                Some(TextKind::Verbatim),
+                Some(TextKind::Plain),
                 Some(TextKind::Raw(raw)),
                 Some(TextKind::Verbatim),
             ] = kinds.as_slice()

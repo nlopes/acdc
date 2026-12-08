@@ -1,0 +1,271 @@
+//! Registered inline macros expand once per conversion, outside the parsed document.
+
+use acdc_parser::{
+    FormatKind, Options, SafeMode, SourceLocation,
+    ast::{BlockKind, ContentRef, InlineKind},
+    extensions::{
+        DisplayLabel, InlineConversionContext, InlineInvocation, InlineMacroOutput,
+        InlineMacroProcessor, InlineMatcher, PreparedDocument, Registry,
+    },
+};
+
+use super::TestResult;
+
+struct Count(usize);
+
+impl InlineMacroProcessor for Count {
+    fn process(
+        &mut self,
+        call: &InlineInvocation<'_>,
+        ctx: &mut InlineConversionContext<'_>,
+    ) -> Result<InlineMacroOutput, String> {
+        if call.body == "fail" {
+            return Err("processor failed".into());
+        }
+        self.0 += 1;
+        let count = ctx.increment("all");
+        let read = |name| {
+            ctx.attribute(name)
+                .and_then(|value| value.as_str())
+                .unwrap_or("-")
+        };
+        let text = format!(
+            "{} {} {} {}/{} {} {}",
+            ctx.backend,
+            read("setting"),
+            read("audience"),
+            self.0,
+            count,
+            call.target,
+            call.body
+        );
+        ctx.warn(format!(
+            "{} {}",
+            call.location.location.start.line, call.location.location.start.column
+        ));
+        Ok(InlineMacroOutput::Strong(text))
+    }
+}
+
+fn registry() -> Result<Registry, Box<dyn std::error::Error>> {
+    let mut builder = Registry::builder();
+    for (name, matcher) in [
+        ("label", InlineMatcher::Full),
+        ("tag", InlineMatcher::Short),
+        (
+            "delim",
+            InlineMatcher::Delimited {
+                open: "@(".into(),
+                close: ")".into(),
+            },
+        ),
+    ] {
+        builder.register_inline_macro(name, matcher, || Count(0))?;
+    }
+    Ok(builder.build())
+}
+
+/// Bold text in `*...*`, plain and raw text as is, and `?` for anything else.
+fn text(content: ContentRef<'_>) -> String {
+    content
+        .inlines()
+        .map(|inline| {
+            let kind = inline.kind();
+            if let InlineKind::Plain(plain) = kind {
+                plain.text().to_owned()
+            } else if let InlineKind::Raw(raw) = kind {
+                raw.text().to_owned()
+            } else if let InlineKind::Formatted(span) = kind
+                && span.kind() == FormatKind::Bold
+            {
+                format!("*{}*", text(span.content()))
+            } else {
+                String::from("?")
+            }
+        })
+        .collect()
+}
+
+fn paragraphs(prepared: &PreparedDocument<'_>) -> Vec<String> {
+    prepared
+        .document()
+        .blocks()
+        .filter_map(|block| {
+            let BlockKind::Paragraph(paragraph) = block.kind() else {
+                return None;
+            };
+            Some(text(paragraph.content()))
+        })
+        .collect()
+}
+
+type Warnings = Vec<(SourceLocation, String)>;
+
+fn prepare<'doc>(
+    document: acdc_parser::ast::DocumentRef<'doc>,
+    registry: &Registry,
+    backend: &str,
+    options: &Options<'_>,
+    warnings: &mut Warnings,
+) -> Result<PreparedDocument<'doc>, acdc_parser::Error> {
+    PreparedDocument::with_inline_macros(
+        document,
+        |_| DisplayLabel::Title,
+        registry,
+        backend,
+        options.document_attributes(),
+        |location, message| warnings.push((location, message)),
+    )
+}
+
+#[test]
+fn each_preparation_expands_eligible_calls_with_fresh_instances() -> TestResult {
+    let registry = registry()?;
+    let source = ":audience: old\n\nπ label:rust[A & B] and tag:[short].\n\n:audience: new\n\n@(other) and \\tag:[escaped].\n\n[subs=-macros]\ntag:[skip]";
+    let parsed = registry.parse(source, &Options::default())?.finish()?;
+    assert!(parsed.document().has_inline_macros());
+    let options = Options::builder()
+        .with_attribute("setting", "first")
+        .build()?;
+    for backend in ["html", "html5s"] {
+        let mut warnings = Vec::new();
+        let prepared = prepare(
+            parsed.document(),
+            &registry,
+            backend,
+            &options,
+            &mut warnings,
+        )?;
+        assert_eq!(
+            paragraphs(&prepared),
+            [
+                format!(
+                    "π *{backend} first old 1/1 rust A & B* and *{backend} first old 1/2 short short*."
+                ),
+                format!("*{backend} first new 1/3  other* and tag:[escaped]."),
+                "tag:[skip]".to_owned(),
+            ]
+        );
+        let positions: Vec<_> = warnings
+            .iter()
+            .map(|(_, message)| message.as_str())
+            .collect();
+        assert_eq!(positions, ["3 3", "3 25", "7 1"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_failed_processor_reports_its_location() -> TestResult {
+    let registry = registry()?;
+    let parsed = registry
+        .parse("ordinary text", &Options::default())?
+        .finish()?;
+    assert!(!parsed.document().has_inline_macros());
+    let parsed = registry
+        .parse("before\n\ntag:[fail]", &Options::default())?
+        .finish()?;
+    let error = prepare(
+        parsed.document(),
+        &registry,
+        "html",
+        &Options::default(),
+        &mut Vec::new(),
+    )
+    .err()
+    .ok_or("macro should fail")?;
+    assert!(error.to_string().contains("processor failed"), "{error}");
+    Ok(())
+}
+
+#[test]
+fn included_calls_warn_at_their_own_file_and_column() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let entry = directory.path().join("entry.adoc");
+    let chapter = directory.path().join("chapter.adoc");
+    std::fs::write(&entry, "= Entry\n\ninclude::chapter.adoc[]")?;
+    std::fs::write(&chapter, "π tag:[two]")?;
+    let options = Options::builder()
+        .with_safe_mode(SafeMode::Unsafe)
+        .build()?;
+    let registry = registry()?;
+    let parsed = registry.parse_file(&entry, &options)?.finish()?;
+    let mut warnings = Vec::new();
+    prepare(
+        parsed.document(),
+        &registry,
+        "html",
+        &options,
+        &mut warnings,
+    )?;
+    let (origin, _) = warnings.first().ok_or("expected a located warning")?;
+    assert_eq!(origin.file.as_deref(), Some(chapter.as_path()));
+    assert_eq!(
+        (origin.location.start.line, origin.location.start.column),
+        (1, 3)
+    );
+    Ok(())
+}
+
+struct Settings;
+
+impl InlineMacroProcessor for Settings {
+    fn process(
+        &mut self,
+        call: &InlineInvocation<'_>,
+        ctx: &mut InlineConversionContext<'_>,
+    ) -> Result<InlineMacroOutput, String> {
+        let read = |name| {
+            ctx.attribute(name)
+                .and_then(|value| value.as_str())
+                .unwrap_or("-")
+        };
+        Ok(InlineMacroOutput::Text(format!(
+            "[{} | {} | flavor={} doctype={} garnish={}]",
+            call.target,
+            call.body,
+            read("flavor"),
+            read("doctype"),
+            read("garnish")
+        )))
+    }
+}
+
+#[test]
+fn calls_read_document_values_before_backend_defaults() -> TestResult {
+    let mut builder = Registry::builder();
+    builder.register_inline_macro("flav", InlineMatcher::Full, || Settings)?;
+    let registry = builder.build();
+    let source = ":doctype: book\n:flavor: from-doc\n\nflav:{flavor}[{doctype}]";
+    let render = |options: Options<'_>| -> Result<Vec<String>, Box<dyn std::error::Error>> {
+        let parsed = registry.parse(source, &Options::default())?.finish()?;
+        let prepared = prepare(
+            parsed.document(),
+            &registry,
+            "html",
+            &options,
+            &mut Vec::new(),
+        )?;
+        Ok(paragraphs(&prepared))
+    };
+
+    // Backend defaults never hide the value in effect at the invocation.
+    let defaults = Options::builder()
+        .with_default_attribute("flavor", "backend-default")
+        .with_default_attribute("garnish", "backend-default")
+        .build()?;
+    assert_eq!(
+        render(defaults)?,
+        ["[from-doc | book | flavor=from-doc doctype=book garnish=backend-default]"]
+    );
+
+    // An explicit conversion attribute still overrides the document.
+    let explicit = Options::builder()
+        .with_attribute("flavor", "caller")
+        .build()?;
+    assert_eq!(
+        render(explicit)?,
+        ["[caller | book | flavor=caller doctype=book garnish=-]"]
+    );
+    Ok(())
+}

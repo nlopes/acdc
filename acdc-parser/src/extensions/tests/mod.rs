@@ -1,6 +1,7 @@
 #![allow(clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 mod construction;
+mod display;
 mod queries;
 mod support;
 mod title_sources;

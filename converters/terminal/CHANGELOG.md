@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   generic, such as `xterm-256color`.
 - `highlight-style` chooses the code theme, as in HTML. A light and dark pair,
   such as `github-light,github-dark`, uses the side for the terminal's background.
+- Extension-generated caption and title links keep their formatting and follow
+  final captions and renamed targets.
 
 ### Changed
 

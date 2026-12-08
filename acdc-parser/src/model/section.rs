@@ -952,6 +952,7 @@ impl<'a> Section<'a> {
     fn append_id_from_inlines(inlines: &[InlineNode<'a>], append: &mut impl FnMut(&str)) {
         for node in inlines {
             match node {
+                InlineNode::Extension(call) => append(&call.literal.content),
                 InlineNode::Plain(text) => append(&text.content),
                 InlineNode::Raw(text) => append(&text.content),
                 InlineNode::Verbatim(text) => append(&text.content),

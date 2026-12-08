@@ -602,6 +602,7 @@ where
             | InlineNode::Autolink(_)
             | InlineNode::Passthrough(_)
             | InlineNode::Stem(_)
+            | InlineNode::Extension(_)
             | InlineNode::Plain(_)
             | InlineNode::Verbatim(_)
             | InlineNode::StandaloneCurvedApostrophe(_)

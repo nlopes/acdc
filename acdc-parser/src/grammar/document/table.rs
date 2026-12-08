@@ -641,6 +641,7 @@ fn simple_cell_nodes(nodes: &[InlineNode<'_>]) -> bool {
         | InlineNode::Passthrough(_)
         | InlineNode::Stem(_)
         | InlineNode::UrlMacro(_)
+        | InlineNode::Extension(_)
         | InlineNode::Symbol(_)
         | InlineNode::CharacterReference(_)
         | InlineNode::Raw(_)

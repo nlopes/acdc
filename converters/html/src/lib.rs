@@ -336,6 +336,8 @@ impl<'a> Converter<'a> {
         options: &RenderOptions,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Error> {
+        let prepared = acdc_converters_core::display::prepare(doc)?;
+        let doc = prepared.document();
         let mut traversal = TraversalContext::new(doc.attributes());
         let mut visitor = HtmlVisitor::new(
             writer,
@@ -376,18 +378,20 @@ impl<'a> Converter<'a> {
         options: &RenderOptions,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Error> {
-        let subtree = LocatedSubtree::find(doc, subtree)?;
-        let mut traversal = TraversalContext::new(doc.attributes());
-        let mut visitor = HtmlVisitor::new(
-            writer,
-            Rc::new(self.for_document(doc)),
-            RenderOptions {
-                embedded: true,
-                ..options.clone()
-            },
-            diagnostics.reborrow(),
-        );
-        DocumentVisitor::visit_subtree(&mut visitor, &mut traversal, &subtree)
+        LocatedSubtree::find(doc, subtree)?.with_prepared_displays(|subtree| {
+            let doc = subtree.document();
+            let mut traversal = TraversalContext::new(doc.attributes());
+            let mut visitor = HtmlVisitor::new(
+                writer,
+                Rc::new(self.for_document(doc)),
+                RenderOptions {
+                    embedded: true,
+                    ..options.clone()
+                },
+                diagnostics.reborrow(),
+            );
+            DocumentVisitor::visit_subtree(&mut visitor, &mut traversal, subtree)
+        })
     }
 
     /// Convert a document to an HTML string.

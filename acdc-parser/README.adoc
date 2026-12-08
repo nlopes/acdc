@@ -2060,7 +2060,7 @@ to preserve their isolation. The fixture runner's case names are unchanged.
 [#registered-extensions]
 == Registered extensions
 
-Register tree processors with `extensions::Registry`.
+Register tree processors and conversion-time inline macros with `extensions::Registry`.
 Tree processors run after parsing, in registration order. Each parse gets fresh processors.
 
 Use `query()` to inspect typed block, content, attribute, and caption views.
@@ -2097,9 +2097,46 @@ its captured attributes and `subs=` settings. Raw source, parsed inline content,
 and rendered output are separate views; extensions need no arena allocation or
 whole-document reparse.
 
+Use `DocumentEditor::capture()` to freeze a target's title, including its raw
+source, substitution order, formatting, and source-position attributes. A
+`CapturedTarget` belongs to one working document and remains a snapshot across
+later edits. Its `display()` method accepts `DisplayIntent::Caption`, `Title`, or
+`CaptionAndTitle` and returns an `InlineSpec` with an opaque `DisplayRequest`.
+The host validates the captured document identity when applying an edit.
+
+Compose generated content with `InlineSpec::Text`, `LineBreak`, `Display`, and
+`Sequence`, then pass it to `BlockBuilder::paragraph_inlines()` or
+`unordered_list()`. Strings convert to literal text. Arrays and vectors of
+`InlineSpec`, and `FromIterator` over specifications, compose sequences. Nested
+and empty sequences add no spacing or breaks. A sequence supplied as one list
+item remains one item, including when empty. `InlineSpec::LineBreak` inserts an explicit hard line break. Construction
+never interprets text as markup or exposes document storage.
+
+`CaptionAndTitle` places the captured title outside the caption link. Explicit
+display labels take precedence over `reftext`, including an explicitly empty
+caption.
+Choose `Title` when a target has no caption; an explicit caption request without
+a prefix uses `[id]` rather than the target's generic reference label.
+
 `DocumentEditor::warn()` records a recoverable warning at a live target's source
 location. Repeated messages at the same location are coalesced; diagnostics
 survive later edits and target removal. Foreign or removed targets are rejected.
+
+`finish()` binds requests to surviving handles and their final caption data,
+following renamed output IDs without repeating selection or callbacks. A removed
+handle adds a located unresolved-reference warning and retains a missing target,
+even if another block reuses its old ID. Captions keep their final period and
+omit trailing whitespace in generated links. Captured title inline nodes retain
+their normal formatting and output-stage substitutions; caption resolution does
+not render titles or retain backend strings.
+
+Converter core's `display::prepare()` creates a fresh conversion context whose
+`document()` contains ordinary cross-references with explicit inline labels.
+The standard converters call it automatically. Custom converters should keep the
+returned context alive for traversal. Repeated conversions leave the shared
+`ParseResult` unchanged. Documents without display requests use the borrowed path.
+Native JSON identifies symbolic labels with `generated_display`; checked ASG
+export rejects them in both profiles until prepared through a conversion context.
 
 Successful edits repair references, TOC, scoped footnotes, and unresolved/duplicate
 ID warnings before returning. Other parse and construction warnings retain their
@@ -2121,7 +2158,9 @@ ID assignment preserves authored IDs, avoids registered targets and unresolved
 reference names, and reuses assigned IDs. Identical conversions produce the same
 IDs regardless of request order; IDs need not remain stable across document edits.
 
-Call `finish()` to return an ordinary `ParseResult`.
+Call `finish()` to bind captured displays and return an ordinary `ParseResult`.
+The built-in converters resolve generated captions and titles. Conversion hosts can expand registered
+inline macros with `PreparedDocument::with_inline_macros`.
 
 [#parser-fixtures]
 == Parser fixtures

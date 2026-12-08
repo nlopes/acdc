@@ -405,6 +405,7 @@ fn walk_inline_locations(inline: &InlineNode, visitor: &mut impl FnMut(&Location
         | InlineNode::Passthrough(_)
         | InlineNode::Stem(_)
         | InlineNode::UrlMacro(_)
+        | InlineNode::Extension(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)
         | InlineNode::Verbatim(_)

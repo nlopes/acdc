@@ -169,6 +169,7 @@ impl<'doc> From<&'doc InlineNode<'doc>> for InlineKind<'doc> {
             InlineNode::CharacterReference(node) => {
                 InlineKind::CharacterReference(CharacterReferenceRef::new(node))
             }
+            InlineNode::Extension(call) => InlineKind::Plain(PlainRef::new(&call.literal)),
             InlineNode::Plain(node) => InlineKind::Plain(PlainRef::new(node)),
             InlineNode::Raw(node) => InlineKind::Raw(RawRef::new(node)),
             InlineNode::Verbatim(node) => InlineKind::Verbatim(VerbatimRef::new(node)),

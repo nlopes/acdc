@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only the definitions it links to. Asciidoctor has no equivalent, and
   asciidoctor-multipage doesn't support footnotes. With `:acdc-index:`, index
   anchors and an index section's catalog only cover the part.
+- Extension-generated caption and title links keep their formatting and follow
+  final captions and renamed targets.
 
 ### Changed
 

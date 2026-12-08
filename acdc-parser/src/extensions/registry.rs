@@ -1,8 +1,31 @@
-use std::{path::Path, sync::Arc};
+use std::{collections::HashMap, fmt, path::Path, sync::Arc};
 
 use crate::{Error, Options, ParseResult};
 
-use super::{DocumentEditor, ExtensionParseResult, Session, TreeProcessorRegistration};
+use super::{
+    DocumentEditor, ExtensionParseResult, InlineMacroProcessor, InlineMatcher, Session,
+    TreeProcessorRegistration, late_inline::Registration,
+};
+
+pub(super) struct ProcessorFactory<P: ?Sized> {
+    pub(super) name: String,
+    pub(super) factory: Arc<dyn Fn() -> Box<P> + Send + Sync>,
+}
+
+impl<P: ?Sized> Clone for ProcessorFactory<P> {
+    fn clone(&self) -> Self {
+        Self {
+            name: self.name.clone(),
+            factory: Arc::clone(&self.factory),
+        }
+    }
+}
+
+impl<P: ?Sized> fmt::Debug for ProcessorFactory<P> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("ProcessorFactory").field(&self.name).finish()
+    }
+}
 
 /// A registration rejected before any document is parsed.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -12,12 +35,17 @@ pub enum RegistrationError {
     InvalidName(String),
     #[error("tree processor is already registered: {0}")]
     DuplicateTreeProcessor(String),
+    #[error("inline macro is already registered: {0}")]
+    DuplicateInlineMacro(String),
+    #[error("inline macro delimiters must be nonempty")]
+    EmptyInlineDelimiter,
 }
 
 /// Builds a registry without modifying existing registry snapshots.
 #[derive(Debug, Default)]
 pub struct RegistryBuilder {
     trees: Vec<TreeProcessorRegistration>,
+    inlines: Vec<Registration>,
 }
 
 impl RegistryBuilder {
@@ -29,7 +57,69 @@ impl RegistryBuilder {
         for entry in &registry.0.trees {
             self.check_tree_name(entry)?;
         }
+        for entry in &registry.0.inlines {
+            self.check_inline_name(entry.name())?;
+        }
         self.trees.extend_from_slice(&registry.0.trees);
+        self.inlines.extend_from_slice(&registry.0.inlines);
+        Ok(self)
+    }
+
+    fn check_inline_name(&self, name: &str) -> Result<(), RegistrationError> {
+        validate_identifier(name)?;
+        if self.inlines.iter().any(|r| r.handler.name == name) {
+            return Err(RegistrationError::DuplicateInlineMacro(name.to_owned()));
+        }
+        Ok(())
+    }
+
+    /// Register a conversion-time inline macro and its instance factory.
+    /// The parser retains matching calls in macro-enabled spans. Conversion
+    /// creates the processor after tree edits, on its first surviving call.
+    /// For overlapping custom delimiters, the first matching registration wins.
+    ///
+    /// ```
+    /// use acdc_parser::extensions::{
+    ///     InlineConversionContext, InlineInvocation, InlineMacroOutput, InlineMatcher, Registry,
+    /// };
+    ///
+    /// let mut builder = Registry::builder();
+    /// builder.register_inline_macro("step", InlineMatcher::Short, || {
+    ///     |call: &InlineInvocation<'_>, ctx: &mut InlineConversionContext<'_>| {
+    ///         let number = ctx.increment("steps");
+    ///         Ok(InlineMacroOutput::Strong(format!("{number}. {}", call.body)))
+    ///     }
+    /// })?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Rejects duplicate or invalid names and empty custom delimiters.
+    pub fn register_inline_macro<P: InlineMacroProcessor + 'static>(
+        &mut self,
+        name: impl Into<String>,
+        matcher: InlineMatcher,
+        factory: impl Fn() -> P + Send + Sync + 'static,
+    ) -> Result<&mut Self, RegistrationError> {
+        let name = name.into();
+        self.check_inline_name(&name)?;
+        let prefix = match &matcher {
+            InlineMatcher::Full | InlineMatcher::Short => format!("{name}:"),
+            InlineMatcher::Delimited { open, close } => {
+                if open.is_empty() || close.is_empty() {
+                    return Err(RegistrationError::EmptyInlineDelimiter);
+                }
+                open.clone()
+            }
+        };
+        self.inlines.push(Registration {
+            matcher,
+            prefix,
+            handler: ProcessorFactory {
+                name,
+                factory: Arc::new(move || Box::new(factory())),
+            },
+        });
         Ok(self)
     }
 
@@ -65,7 +155,20 @@ impl RegistryBuilder {
 
     #[must_use]
     pub fn build(self) -> Registry {
-        Registry(Arc::new(RegistryData { trees: self.trees }))
+        let mut inline_names = HashMap::new();
+        let mut custom_inlines = Vec::new();
+        for (index, entry) in self.inlines.iter().enumerate() {
+            if matches!(entry.matcher, InlineMatcher::Delimited { .. }) {
+                custom_inlines.push(index);
+            }
+            inline_names.insert(entry.name().to_owned(), index);
+        }
+        Registry(Arc::new(RegistryData {
+            inline_names,
+            custom_inlines,
+            trees: self.trees,
+            inlines: self.inlines,
+        }))
     }
 }
 
@@ -81,7 +184,10 @@ fn validate_identifier(name: &str) -> Result<(), RegistrationError> {
 
 #[derive(Debug, Default)]
 struct RegistryData {
+    inline_names: HashMap<String, usize>,
+    custom_inlines: Vec<usize>,
     trees: Vec<TreeProcessorRegistration>,
+    inlines: Vec<Registration>,
 }
 
 /// A cheap-to-clone, immutable collection of extension factories.
@@ -96,7 +202,29 @@ impl Registry {
 
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.0.trees.is_empty()
+        self.0.trees.is_empty() && self.0.inlines.is_empty()
+    }
+
+    pub(crate) fn inline_macros(&self) -> &[Registration] {
+        &self.0.inlines
+    }
+
+    pub(crate) fn named_inline(&self, name: &str) -> Option<usize> {
+        self.inline_registration(name).and_then(|(index, entry)| {
+            (!matches!(entry.matcher, InlineMatcher::Delimited { .. })).then_some(index)
+        })
+    }
+
+    pub(crate) fn inline_registration(&self, name: &str) -> Option<(usize, &Registration)> {
+        let index = *self.0.inline_names.get(name)?;
+        Some((index, self.0.inlines.get(index)?))
+    }
+
+    pub(crate) fn custom_inlines(&self) -> impl Iterator<Item = (usize, &Registration)> {
+        self.0
+            .custom_inlines
+            .iter()
+            .filter_map(|&i| self.0.inlines.get(i).map(|r| (i, r)))
     }
 
     pub(crate) fn has_tree_processors(&self) -> bool {
