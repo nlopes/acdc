@@ -1,4 +1,4 @@
-use crate::{Block, FormatKind, InlineNode, Location};
+use crate::{Block, FormatKind, InlineNode, Location, ast::FormattedRef};
 
 use super::Error;
 
@@ -38,7 +38,7 @@ pub(super) fn inline_construct(value: &InlineNode<'_>) -> &'static str {
         InlineNode::Symbol(_) => "symbol",
         InlineNode::CharacterReference(_) => "character reference",
         InlineNode::StandaloneCurvedApostrophe(_) => "apostrophe",
-        InlineNode::Formatted(span) => match span.kind {
+        InlineNode::Formatted(span) => match FormattedRef::from(span).kind() {
             FormatKind::Bold => "bold span",
             FormatKind::Italic => "italic span",
             FormatKind::Monospace => "monospace span",

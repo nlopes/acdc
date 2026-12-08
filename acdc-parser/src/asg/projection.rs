@@ -12,9 +12,8 @@ use serde_json::{Map, Value};
 
 use crate::{
     Block, BlockMetadata, CalloutMarkerKind, Caption, Content, DelimitedComment, Document,
-    DocumentAttributeAssignment, Example, FormatKind, Header, InlineNode, Listing, Literal, Open,
-    Passthrough, Quote, Section, SectionKind, Sidebar, StemBlock, Substitution, Table, TitleSlot,
-    Verse,
+    DocumentAttributeAssignment, Example, Header, InlineNode, Listing, Literal, Open, Passthrough,
+    Quote, Section, SectionKind, Sidebar, StemBlock, Substitution, Table, TitleSlot, Verse,
 };
 
 use super::{
@@ -179,19 +178,7 @@ fn inline_value(
         }
         InlineNode::StandaloneCurvedApostrophe(_) => literal("text", "\u{2019}"),
         InlineNode::Raw(raw) => raw_literal(raw, path)?,
-        // Upstream ASG has no subscript, superscript, or quotation spans.
-        InlineNode::Formatted(span)
-            if settings.profile == Profile::Acdc
-                || matches!(
-                    span.kind,
-                    FormatKind::Bold
-                        | FormatKind::Italic
-                        | FormatKind::Monospace
-                        | FormatKind::Highlight
-                ) =>
-        {
-            spans::project(value, path, settings)?
-        }
+        InlineNode::Formatted(span) => spans::project(span.into(), path, settings)?,
         InlineNode::Image(image) if settings.profile == Profile::Acdc => {
             images::inline(image, path, settings.profile)?
         }
@@ -226,10 +213,7 @@ fn inline_value(
         | InlineNode::Passthrough(_)
         | InlineNode::Stem(_)
         | InlineNode::UrlMacro(_)) => references::project(value, path, settings)?,
-        InlineNode::Formatted(_)
-        | InlineNode::LineBreak(_)
-        | InlineNode::Anchor(_)
-        | InlineNode::Callout(_) => {
+        InlineNode::LineBreak(_) | InlineNode::Anchor(_) | InlineNode::Callout(_) => {
             return Err(unsupported(
                 path,
                 "this inline form has no supported upstream mapping",
