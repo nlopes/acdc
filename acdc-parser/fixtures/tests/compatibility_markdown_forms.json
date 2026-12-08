@@ -108,11 +108,11 @@
                   "location": [
                     {
                       "line": 5,
-                      "col": 1
+                      "col": 3
                     },
                     {
                       "line": 5,
-                      "col": 2
+                      "col": 4
                     }
                   ]
                 },
@@ -129,11 +129,11 @@
                       "location": [
                         {
                           "line": 5,
-                          "col": 4
+                          "col": 6
                         },
                         {
                           "line": 5,
-                          "col": 12
+                          "col": 14
                         }
                       ]
                     }
@@ -141,11 +141,11 @@
                   "location": [
                     {
                       "line": 5,
-                      "col": 3
+                      "col": 5
                     },
                     {
                       "line": 5,
-                      "col": 13
+                      "col": 15
                     }
                   ]
                 },
@@ -156,11 +156,11 @@
                   "location": [
                     {
                       "line": 5,
-                      "col": 14
+                      "col": 16
                     },
                     {
                       "line": 5,
-                      "col": 24
+                      "col": 26
                     }
                   ]
                 }
@@ -168,11 +168,11 @@
               "location": [
                 {
                   "line": 5,
-                  "col": 1
+                  "col": 3
                 },
                 {
                   "line": 5,
-                  "col": 24
+                  "col": 26
                 }
               ]
             }

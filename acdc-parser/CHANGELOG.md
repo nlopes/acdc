@@ -130,6 +130,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Blocks and inline text inside Markdown-style quotes report their positions
+  on the marked lines. If a heading interrupts a quote, the warning points
+  to that heading. Nested description lists inside these quotes keep their
+  list structure, as in Asciidoctor.
 - Safe and Server modes check the resolved local include path before reading it
   on Windows. An include that still falls outside the base directory is skipped
   with a warning.

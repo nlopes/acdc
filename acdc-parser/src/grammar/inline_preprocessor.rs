@@ -582,6 +582,14 @@ fn to_unsigned(value: i32, context: &str) -> Result<usize, Error> {
 }
 
 impl SourceMap {
+    pub(super) fn append_origin(&mut self, map: Self) {
+        if let Some(origin) = &mut self.origin {
+            origin.map.append_origin(map);
+        } else {
+            self.origin = Some(Box::new(SourceMapOrigin { map, offset: 0 }));
+        }
+    }
+
     /// Map through an earlier transformation after applying this map.
     pub(super) fn with_origin(mut self, map: Self, offset: usize) -> Self {
         self.origin = Some(Box::new(SourceMapOrigin { map, offset }));

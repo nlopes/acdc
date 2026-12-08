@@ -168,6 +168,23 @@ pub(super) struct ReferenceTextSource<'a> {
     unknown_location: bool,
 }
 
+impl ReferenceTextSource<'_> {
+    pub(super) fn map_quote(
+        &mut self,
+        lines: super::source::QuoteLines<'_>,
+        parent: &SourceView<'_>,
+    ) {
+        lines.map_attribute(&mut self.value);
+        if let Some(content) = &mut self.content {
+            for node in Arc::make_mut(content).inlines_mut() {
+                super::location_walk::walk_inline_locations_mut(node, &mut |loc| {
+                    lines.location(loc, parent);
+                });
+            }
+        }
+    }
+}
+
 fn capture<'a>(
     state: &ParserState<'a>,
     value: ResolvedContentAttribute<'a>,

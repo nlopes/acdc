@@ -1357,7 +1357,7 @@ peg::parser! {
         = level:$(("=" / "#")*<1,6>)
         {
             let base_level: SectionLevel = level.len().try_into().unwrap_or(1) - 1;
-            let byte_offset = span_start + offset;
+            let byte_offset = state.document_offset(span_start + offset);
             (level, apply_leveloffset(base_level, byte_offset, &state.leveloffset_ranges, &state.document_attributes))
         }
 
@@ -3078,12 +3078,10 @@ peg::parser! {
         /// A line is content if:
         /// 1. It's followed by another `>` line (so `> -- ...` mid-blockquote is content)
         /// 2. OR it doesn't start with `-- ` (so it can't be attribution)
-        rule markdown_blockquote_content_line() -> &'input str
-        = "> " content:$([^'\n']*) eol() &">" { content }
-        / "> " !("-- ") content:$([^'\n']*) (eol() / ![_]) { content }
-        / ">" eol() &">" { "" }
-        / ">" eol() { "" }
-        / ">" ![_] { "" }
+        rule markdown_blockquote_content_line() -> (usize, &'input str)
+        = "> " start:position!() content:$([^'\n']*) eol() &">" { (start, content) }
+        / "> " !("-- ") start:position!() content:$([^'\n']*) (eol() / ![_]) { (start, content) }
+        / ">" start:position!() (eol() / ![_]) { (start, "") }
 
         /// Match an attribution line: `> -- Author[, Citation]`
         /// Only matches at the END of a blockquote (not followed by more `>` lines)

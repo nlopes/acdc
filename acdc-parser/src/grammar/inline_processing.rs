@@ -8,7 +8,7 @@ use crate::{
         utf8_utils::RoundDirection,
     },
     inline_preprocessing,
-    model::{BibliographyLabel, SourceRange, Substitution, substitution::SubstitutionPlan},
+    model::{BibliographyLabel, Substitution, substitution::SubstitutionPlan},
 };
 
 use super::{
@@ -154,27 +154,12 @@ fn adjust_peg_error_position(
 ) -> Error {
     let absolute_offset = doc_start_offset + err.location.offset;
 
-    // Resolve file and line from source ranges (for included content)
-    let (file, position) =
-        if let Some(range) = SourceRange::find_containing(&state.source_ranges, absolute_offset) {
-            let doc_position = state.source_position(absolute_offset);
-            (
-                range.file.clone(),
-                Position::new(
-                    state.source_line(range, absolute_offset),
-                    doc_position.column,
-                ),
-            )
-        } else {
-            let doc_position = state.source_position(absolute_offset);
-            (state.current_file.as_deref().cloned(), doc_position)
-        };
-
     Error::PegParse(
-        Box::new(SourceLocation {
-            file,
-            location: crate::Location::point(position),
-        }),
+        Box::new(
+            state.create_error_source_location(
+                state.create_location(absolute_offset, absolute_offset),
+            ),
+        ),
         err.to_string()
             .split_once(": ")
             .map_or(err.to_string(), |(_, msg)| msg.to_string()),

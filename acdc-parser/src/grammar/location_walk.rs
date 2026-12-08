@@ -27,6 +27,29 @@ pub(super) fn walk_document_locations_mut<F: FnMut(&mut Location)>(
     .unwrap_or_else(|never: Infallible| match never {});
 }
 
+/// Visit locations emitted by one child block sequence, including its copied TOC entries.
+pub(super) fn walk_block_locations_mut<'a>(
+    blocks: &mut [Block<'a>],
+    entries: &mut [crate::TocEntry<'a>],
+    footnotes: &mut [crate::FootnoteDefinition<'a>],
+    visit: &mut impl FnMut(&mut Location),
+) {
+    let mut walker = AstWalker::new(
+        |loc| {
+            visit(loc);
+            Ok(())
+        },
+        |_| Ok(()),
+        |_, _| Ok(()),
+        |_| Ok(true),
+    );
+    walker
+        .blocks(blocks)
+        .and_then(|()| walker.toc_entries(entries))
+        .and_then(|()| walker.footnotes(footnotes))
+        .unwrap_or_else(|never: Infallible| match never {});
+}
+
 /// Visit every inline node in a whole document.
 pub(crate) fn walk_document_inline_nodes_mut<'a, F: FnMut(&mut InlineNode<'a>)>(
     doc: &mut Document<'a>,
@@ -181,17 +204,8 @@ where
         // go-to-definition on `references` — which must land in the originating file. (The
         // footnote tracker finalizes its entries to document-absolute coordinates during
         // parsing, so they are safe to remap here like the rest.)
-        for footnote in &mut doc.footnotes {
-            (self.visit_location)(&mut footnote.location)?;
-            self.inlines(footnote.content.inlines_mut())?;
-        }
-        for entry in &mut doc.toc_entries {
-            (self.visit_location)(&mut entry.location)?;
-            self.inlines(entry.title.inlines_mut())?;
-            if let Some(label) = &mut entry.xreflabel {
-                self.inlines(label.inlines_mut())?;
-            }
-        }
+        self.footnotes(&mut doc.footnotes)?;
+        self.toc_entries(&mut doc.toc_entries)?;
         for reference in doc.references.values_mut() {
             (self.visit_location)(&mut reference.location)?;
             if let Some(label) = &mut reference.xreflabel {
@@ -203,6 +217,25 @@ where
             if let Some(crate::Caption::CustomContent(caption)) = &mut reference.caption {
                 self.inlines(caption.inlines_mut())?;
             }
+        }
+        Ok(())
+    }
+
+    fn toc_entries(&mut self, entries: &mut [crate::TocEntry<'a>]) -> Result<(), E> {
+        for entry in entries {
+            (self.visit_location)(&mut entry.location)?;
+            self.inlines(entry.title.inlines_mut())?;
+            if let Some(label) = &mut entry.xreflabel {
+                self.inlines(label.inlines_mut())?;
+            }
+        }
+        Ok(())
+    }
+
+    fn footnotes(&mut self, footnotes: &mut [crate::FootnoteDefinition<'a>]) -> Result<(), E> {
+        for footnote in footnotes {
+            (self.visit_location)(&mut footnote.location)?;
+            self.inlines(footnote.content.inlines_mut())?;
         }
         Ok(())
     }

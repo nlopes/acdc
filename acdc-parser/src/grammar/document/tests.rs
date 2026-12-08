@@ -35,6 +35,139 @@ fn paragraph_runs_preserve_unicode_boundaries() {
 }
 
 #[test]
+fn markdown_quote_maps_nested_blocks_and_inlines_to_their_marked_lines() -> Result<(), Error> {
+    let input = ".Quoted\n> first\n>\n> > ****\n> > café\n> > *雪*\n> > ****\n";
+    let result = parse(input, &Options::default())?;
+    let doc = result.document_storage();
+    let [Block::DelimitedQuote(quote)] = doc.blocks.as_slice() else {
+        unreachable!("{:?}", doc.blocks);
+    };
+    let [Block::Paragraph(first), Block::DelimitedQuote(inner)] = quote.0.body.as_slice() else {
+        unreachable!("{:?}", quote.0.body);
+    };
+    assert_eq!(first.location.start, Position::new(2, 3));
+    assert_eq!(inner.0.location.start, Position::new(4, 3));
+    let [Block::DelimitedSidebar(sidebar)] = inner.0.body.as_slice() else {
+        unreachable!("{:?}", inner.0.body);
+    };
+    assert_eq!(sidebar.0.location.start, Position::new(4, 5));
+    assert_eq!(
+        sidebar.0.close_delimiter_location.as_ref().unwrap().start,
+        Position::new(7, 5)
+    );
+    let [Block::Paragraph(paragraph)] = sidebar.0.body.as_slice() else {
+        unreachable!("{:?}", sidebar.0.body);
+    };
+    assert_eq!(paragraph.location.start, Position::new(5, 5));
+    let Some(InlineNode::Formatted(bold)) = paragraph.content.inlines().last() else {
+        unreachable!("{:?}", paragraph.content);
+    };
+    let [InlineNode::Plain(text)] = bold.content.inlines() else {
+        unreachable!("{:?}", bold.content);
+    };
+    assert_eq!(text.content, "雪");
+    assert_eq!(text.location.start, Position::new(6, 6));
+    assert_eq!(text.location.absolute_start, input.find('雪').unwrap());
+    assert_eq!(text.location.absolute_end, text.location.absolute_start);
+    Ok(())
+}
+
+#[test]
+fn markdown_quote_recovery_points_to_the_heading_in_the_included_file()
+-> Result<(), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let entry = dir.path().join("main.adoc");
+    let child = dir.path().join("quoted.adoc");
+    let source = "> one\n> two\n> three\n> four\n>\n> == Same\n> body\n";
+    std::fs::write(&child, source)?;
+    std::fs::write(&entry, "= Main\n\n== Outer\n\ninclude::quoted.adoc[]\n")?;
+    let options = Options::builder()
+        .with_safe_mode(crate::SafeMode::Safe)
+        .build()?;
+    let parsed = crate::parse_file(entry, &options)?;
+    let [warning] = parsed.warnings() else {
+        unreachable!("{:?}", parsed.warnings())
+    };
+    assert!(
+        matches!(&warning.kind, WarningKind::ContentRecovery { message } if message.contains("enclosing level")),
+        "{warning:?}"
+    );
+    let location = warning.source_location().unwrap();
+    assert_eq!(
+        location.file.as_ref().unwrap().canonicalize()?,
+        child.canonicalize()?
+    );
+    assert_eq!(location.location.start, Position::new(6, 3));
+    assert_eq!(location.location.absolute_start, source.find("==").unwrap());
+    assert_eq!(
+        location.location.absolute_end,
+        location.location.absolute_start
+    );
+    Ok(())
+}
+
+#[test]
+fn markdown_quote_attached_to_a_list_has_its_own_list_scope() -> Result<(), Error> {
+    let input = "* Outside\n+\n> ** First\n> * Child\n> ** Second\n\n* After\n";
+    let result = parse(input, &Options::default())?;
+    let [Block::UnorderedList(outer)] = result.document_storage().blocks.as_slice() else {
+        unreachable!()
+    };
+    let [first, _] = outer.items.as_slice() else {
+        unreachable!()
+    };
+    let [Block::DelimitedQuote(quote)] = first.blocks.as_slice() else {
+        unreachable!()
+    };
+    let [Block::UnorderedList(quoted)] = quote.0.body.as_slice() else {
+        unreachable!()
+    };
+    let [first, _] = quoted.items.as_slice() else {
+        unreachable!()
+    };
+    let [Block::UnorderedList(child)] = first.blocks.as_slice() else {
+        unreachable!()
+    };
+    assert_eq!(child.items.len(), 1);
+    assert_eq!(child.location.start, Position::new(4, 3));
+    Ok(())
+}
+
+#[test]
+fn markdown_quote_preserves_locations_in_catalogs_and_reference_labels() -> Result<(), Error> {
+    let input = "= Book\n\n== Outside\n\n> === Inside\n>\n> [[target,Quoted *label*]]\n> With footnote:n[Note].\n\nReference <<target>> and footnote:n[Different].\n";
+    let parsed = parse(input, &Options::default())?;
+    let doc = parsed.document_storage();
+    let note = &doc.footnotes[0];
+    assert_eq!(
+        note.location.absolute_start,
+        input.find("footnote:n").unwrap()
+    );
+    assert_eq!(
+        note.content.inlines()[0].location().absolute_start,
+        input.find("Note").unwrap()
+    );
+    let toc = &doc.toc_entries[1];
+    assert_eq!(
+        toc.title.as_inlines()[0].location().absolute_start,
+        input.find("Inside").unwrap()
+    );
+    let label = doc.references["target"].xreflabel.as_ref().unwrap();
+    assert_eq!(
+        label.inlines()[0].location().absolute_start,
+        input.find("Quoted").unwrap()
+    );
+    let [warning] = parsed.warnings() else {
+        unreachable!("{:?}", parsed.warnings())
+    };
+    let WarningKind::ConflictingFootnote { first, .. } = &warning.kind else {
+        unreachable!("{warning:?}")
+    };
+    assert_eq!(first.location, note.location);
+    Ok(())
+}
+
+#[test]
 #[tracing_test::traced_test]
 fn test_document() -> Result<(), Error> {
     let input = "// this comment line is ignored

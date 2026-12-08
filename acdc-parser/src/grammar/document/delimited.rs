@@ -10,6 +10,7 @@ use crate::{
         document_parser,
         helpers::BlockParsingMetadata,
         inline_processing::{adjust_and_log_parse_error, process_inlines},
+        source::QuoteLines,
         state::BlockContext,
     },
     model::Delimited,
@@ -20,9 +21,10 @@ use crate::{
 use super::{RecognitionError, table::InitialAttributes};
 
 #[derive(Clone, Copy)]
-pub(super) enum ContentKind {
+pub(super) enum ContentKind<'a> {
     Compound,
     Blocks,
+    Markdown(QuoteLines<'a>),
 }
 
 /// A child parse requested while building a block.
@@ -32,7 +34,7 @@ pub(super) struct ContentRequest<'a> {
     pub(super) offset: usize,
     pub(super) parent_section_level: Option<SectionLevel>,
     pub(super) context: BlockContext,
-    pub(super) kind: ContentKind,
+    pub(super) kind: ContentKind<'a>,
     pub(super) error_context: &'static str,
 }
 
@@ -45,7 +47,7 @@ impl<'a> ContentRequest<'a> {
         offset: usize,
         state: &mut ParserState<'a>,
     ) -> Option<crate::Warning> {
-        if !matches!(self.kind, ContentKind::Blocks) || self.context != BlockContext::Document {
+        if matches!(self.kind, ContentKind::Compound) || self.context != BlockContext::Document {
             return None;
         }
         let position = document_parser::content_section_boundary(
@@ -117,7 +119,7 @@ impl<'a> ContentParser<'a> for GrammarContent {
                 request.offset,
                 request.parent_section_level,
             ),
-            ContentKind::Blocks => document_parser::blocks(
+            ContentKind::Blocks | ContentKind::Markdown(_) => document_parser::blocks(
                 request.source,
                 state,
                 request.offset,
@@ -139,7 +141,11 @@ pub(super) fn parse_content<'a>(
     parser: &mut impl ContentParser<'a>,
 ) -> Result<Vec<Block<'a>>, Error> {
     let outer_context = std::mem::replace(&mut state.block_context, request.context);
-    let result = parser.parse(state, request);
+    let result = if let ContentKind::Markdown(lines) = request.kind {
+        super::quotes::parse_markdown_content(state, request, lines, parser)
+    } else {
+        parser.parse(state, request)
+    };
     state.block_context = outer_context;
     result
 }
