@@ -14,7 +14,7 @@ type Error = Box<dyn std::error::Error>;
 /// One example block holding `width` paragraphs, wrapped `depth` times in
 /// example blocks that each hold the inner block and one paragraph. Longer
 /// delimiters nest inside shorter ones.
-fn tree(width: usize, depth: usize) -> Result<ParseResult, acdc_parser::Error> {
+fn tree(width: usize, depth: usize) -> Result<ParseResult, Error> {
     let delimiter = |level: usize| "=".repeat(4 + level);
     let mut source = String::new();
     for level in 0..=depth {
@@ -29,7 +29,14 @@ fn tree(width: usize, depth: usize) -> Result<ParseResult, acdc_parser::Error> {
         source.push_str(&delimiter(level));
         source.push('\n');
     }
-    parse(&source, &Options::default())
+    // Parsing the nested examples needs more stack than the Windows main thread provides.
+    // Join before measuring so the fixture thread cannot affect the allocation counts.
+    let parser = std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || parse(&source, &Options::default()))?;
+    Ok(parser
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))?)
 }
 
 /// The outermost example block.
