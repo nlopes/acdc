@@ -1,9 +1,15 @@
 use crate::{
-    FormatKind, FormattingForm,
+    FormatKind, Formatted, FormattingForm,
     ast::{AttributesRef, ContentRef, ElementIdRef, TokensRef},
 };
 
 use super::FormattedRef;
+
+impl<'doc> From<&'doc Formatted<'doc>> for FormattedRef<'doc> {
+    fn from(span: &'doc Formatted<'doc>) -> Self {
+        Self::new(span)
+    }
+}
 
 impl<'doc> FormattedRef<'doc> {
     /// Which formatting this span applies.
