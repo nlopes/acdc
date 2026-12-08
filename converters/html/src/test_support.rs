@@ -1,11 +1,11 @@
 //! Parsed and extension-generated inputs for unit tests.
 
 use acdc_parser::{
-    Error, Options, ParseResult,
+    ElementAttributes, Error, Options, ParseResult,
     ast::{AttributesRef, BlockKind, ContentRef, InlineRef},
     extensions::{
-        BlockBuilder, BlockContext, DocumentEditor, InlineSpec, Registry, TreeProcessor,
-        TreeProcessorRegistration,
+        BlockBuilder, BlockContext, BlockStyle, DocumentEditor, InlineSpec, RawBlockContext,
+        RawBlockInput, Registry, TreeProcessor, TreeProcessorRegistration,
     },
 };
 
@@ -85,4 +85,39 @@ pub(crate) fn generated_paragraph(
         .build()
         .parse("Placeholder.", &Options::default())?
         .finish()?)
+}
+
+/// Parse a block that `build` makes for a style whose attribute defaults are
+/// `defaults`. Defaults can hold values no attribute list spells, such as an
+/// attribute set to [`acdc_parser::AttributeValue::None`] or `Bool(false)`.
+pub(crate) fn defaulted_block(
+    defaults: ElementAttributes<'static>,
+    build: impl Fn() -> BlockBuilder + Clone + Send + Sync + 'static,
+) -> Result<ParseResult, TestError> {
+    let mut registry = Registry::builder();
+    registry.register_block_style(
+        BlockStyle::raw("defaulted", [RawBlockContext::Listing], move || {
+            let build = build.clone();
+            move |_: RawBlockInput<'_>| Ok(Some(build()))
+        })
+        .with_defaults(defaults),
+    )?;
+    Ok(registry
+        .build()
+        .parse("[defaulted]\n----\ncode\n----\n", &Options::default())?
+        .finish()?)
+}
+
+/// A listing for [`defaulted_block`], with `style` as its style when given.
+pub(crate) fn defaulted_listing(
+    defaults: ElementAttributes<'static>,
+    style: Option<&'static str>,
+) -> Result<ParseResult, TestError> {
+    defaulted_block(defaults, move || {
+        let listing = BlockBuilder::listing("code");
+        match style {
+            Some(style) => listing.with_attributes(style),
+            None => listing,
+        }
+    })
 }

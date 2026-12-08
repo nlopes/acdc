@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use super::InlineSpec;
+use super::{ExtensionBlock, InlineSpec};
 use bumpalo::Bump;
 
 use crate::{
-    Anchor, Block, BlockMetadata, CaptionKind, CompatibilityMode, DocumentAttributes, Image,
-    InlineNode, ListItem, Location, Paragraph, Plain, Source, TitleSlot, UnorderedList, Verbatim,
-    model::Delimited,
+    Anchor, Block, BlockMetadata, Caption, CaptionKind, CompatibilityMode, DocumentAttributes,
+    Error, Image, InlineNode, ListItem, Location, Paragraph, Plain, Source, TitleSlot,
+    UnorderedList, Verbatim, grammar::ParserState, model::Delimited,
 };
 
 #[derive(Clone, Debug)]
@@ -198,6 +198,52 @@ impl BlockBuilder {
     pub fn with_id(mut self, id: impl Into<String>) -> Self {
         self.id = Some(id.into());
         self
+    }
+
+    pub(super) fn build_at_invocation<'a>(
+        self,
+        extension: &mut ExtensionBlock<'a>,
+        state: &ParserState<'a>,
+    ) -> Result<Block<'a>, Error> {
+        if self.id.as_deref() == Some("") {
+            return Err(Error::Extension(
+                Box::new(extension.invocation.location().clone()),
+                "output ID must not be empty".into(),
+            ));
+        }
+        let prepared = state.prepare_block_output(&self, extension)?;
+        let mut metadata = prepared.metadata;
+        for warning in prepared.warnings {
+            state.add_warning(warning);
+        }
+        if let Some(kind) = self.caption_kind(metadata.style.as_deref()) {
+            metadata.caption = Some(Caption::resolve(
+                &metadata,
+                extension
+                    .invocation
+                    .document_attributes(&state.document_attributes),
+                kind,
+            ));
+        }
+        let location = &extension.location;
+        let mut block = self.build(
+            state.arena,
+            location.clone(),
+            metadata,
+            prepared.title,
+            |inline| {
+                inline.build(state.arena, location, |_, _| {
+                    Err(Error::Extension(
+                        Box::new(extension.invocation.location().clone()),
+                        "captured displays require a tree processor".into(),
+                    ))
+                })
+            },
+        )?;
+        if let Block::Image(image) = &mut block {
+            image.alt = prepared.alt;
+        }
+        Ok(block)
     }
 
     pub(super) fn build<'a>(

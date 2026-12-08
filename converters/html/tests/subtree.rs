@@ -142,7 +142,7 @@ fn nested_section_resolves_extension_display_labels() -> Result<(), Error> {
     let path = directory.path().join("extension_display_subtree.adoc");
     std::fs::write(
         &path,
-        "= Doc\n\n== Parent\n\n=== Child\n\n.Dot *Early*\n[#edited]\n----\noriginal\n----\n\nDisplay target: edited\n",
+        "= Doc\n\n== Parent\n\n=== Child\n\n.Dot *Early*\n[#edited]\n----\noriginal\n----\n\nfixture-display::edited[]\n",
     )?;
     let parsed = acdc_converters_dev::fixtures::parse_fixture(&path)?;
     let document = parsed.document();

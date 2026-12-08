@@ -176,7 +176,7 @@ impl IndentedSource {
 mod tests {
     use acdc_converters_core::WarningSource;
     use acdc_parser::{
-        CompatibilityMode, Options, ParseResult,
+        AttributeValue, CompatibilityMode, ElementAttributes, Options, ParseResult,
         ast::{InlineKind, InlineRef},
         extensions::InlineSpec,
     };
@@ -184,12 +184,17 @@ mod tests {
     use super::*;
     use crate::{
         source::{SourceText, TextKind},
-        test_support::{TestError, first_attributes, first_inlines, generated_paragraph, parse},
+        test_support::{
+            TestError, defaulted_listing, first_attributes, first_inlines, generated_paragraph,
+            parse,
+        },
     };
 
     /// How a listing sets its local `indent`.
     enum Local {
         Absent,
+        /// A value no attribute list spells.
+        Unset(AttributeValue<'static>),
         /// `indent=<source>`, which reads back as `value`.
         Written {
             source: &'static str,
@@ -201,6 +206,11 @@ mod tests {
         fn listing(&self, style: Option<&'static str>) -> Result<ParseResult, TestError> {
             let attributes = match self {
                 Self::Absent => style.map(String::from),
+                Self::Unset(value) => {
+                    let mut defaults = ElementAttributes::default();
+                    defaults.insert_if_absent("indent".into(), value.clone());
+                    return defaulted_listing(defaults, style);
+                }
                 Self::Written { source, .. } => Some(
                     style.map_or_else(String::new, |style| format!("{style},"))
                         + "indent="
@@ -216,6 +226,8 @@ mod tests {
         fn value(&self) -> Option<AttributeValueRef<'static>> {
             match self {
                 Self::Absent => None,
+                Self::Unset(AttributeValue::Bool(value)) => Some(AttributeValueRef::Bool(*value)),
+                Self::Unset(_) => Some(AttributeValueRef::None),
                 Self::Written { value, .. } => Some(AttributeValueRef::Text(value)),
             }
         }
@@ -242,6 +254,8 @@ mod tests {
         for style in [None, Some("source"), Some("literal")] {
             for (local, expected, warning) in [
                 (Local::Absent, None, false),
+                (Local::Unset(AttributeValue::None), None, false),
+                (Local::Unset(AttributeValue::Bool(false)), None, false),
                 (written("2", "2"), Some(2), false),
                 (written("'\"2\"'", "\"2\""), None, true),
                 (written("\"' 2 '\"", "' 2 '"), None, true),
@@ -255,7 +269,7 @@ mod tests {
                 let attributes = first_attributes(&listing)?;
                 assert_eq!(attributes.get("indent"), local.value());
                 assert_eq!(attributes.get("style"), style.map(AttributeValueRef::Text));
-                let fallback = matches!(local, Local::Absent);
+                let fallback = matches!(local, Local::Absent | Local::Unset(_));
                 let expected = if fallback && style == Some("source") {
                     Some(4)
                 } else {

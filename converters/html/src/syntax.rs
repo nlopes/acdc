@@ -1038,9 +1038,11 @@ fn push_raw_text(result: &mut String, raw: acdc_parser::ast::RawRef<'_>, text: &
 mod tests {
     use super::*;
     use acdc_converters_core::code::highlighting::DEFAULT_THEME_LIGHT;
-    use acdc_parser::{CompatibilityMode, Options, ParseResult, ast::InlineRef};
+    use acdc_parser::{
+        CompatibilityMode, Options, ParseResult, ast::InlineRef, extensions::InlineSpec,
+    };
 
-    use crate::test_support::{TestError, first_inlines, parse};
+    use crate::test_support::{TestError, first_inlines, generated_paragraph, parse};
 
     /// Two lines of code, each ending in a callout.
     const CALLOUT_LISTING: &str = "[source]\n----\nlet x = 1; <1>\nlet y = 2; <2>\n----\n";
@@ -1178,21 +1180,27 @@ mod tests {
     }
 
     #[test]
-    fn extraction_preserves_unicode_callout_offsets() -> Result<(), TestError> {
+    fn extraction_preserves_prepared_text_and_unicode_callout_offsets() -> Result<(), TestError> {
+        let plain = generated_paragraph([InlineSpec::Text("été -- ".into())])?;
         let raw = parse("pass:[(C)]\n")?;
         let verbatim = parse("----\n日本語\n----\n")?;
         let line_break = parse("a +\nb\n")?;
         let callouts = parse("[source]\n----\nx <7><2>\n----\n")?;
         let inlines = [
+            parsed(&plain)?,
             parsed(&raw)?,
             parsed(&verbatim)?,
             parsed(&line_break)?.into_iter().skip(1).take(1).collect(),
             parsed(&callouts)?.into_iter().skip(1).collect(),
         ]
         .concat();
-        let [raw, verbatim, line_break, seven, two] = inlines.as_slice() else {
-            return Err("expected five pieces".into());
+        let [plain, raw, verbatim, line_break, seven, two] = inlines.as_slice() else {
+            return Err("expected six pieces".into());
         };
+        assert!(matches!(
+            plain.parsed().map(InlineRef::kind),
+            Some(InlineKind::Plain(_))
+        ));
         assert!(
             matches!(raw.parsed().map(InlineRef::kind), Some(InlineKind::Raw(raw)) if raw.text() == "(C)")
         );
@@ -1216,8 +1224,8 @@ mod tests {
             SourceInlines::pieces(&inlines),
             None,
         );
-        assert_eq!(text, "(C)日本語\n  ");
-        assert_eq!(callouts, [(13, 7), (14, 2)]);
+        assert_eq!(text, "été -- (C)日本語\n  ");
+        assert_eq!(callouts, [(22, 7), (23, 2)]);
         Ok(())
     }
 

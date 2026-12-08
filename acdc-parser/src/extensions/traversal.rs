@@ -230,6 +230,12 @@ pub(crate) fn table_cell_mut<'doc, 'a>(
     rows.get_mut(row)?.columns.get_mut(column)
 }
 
+pub(crate) fn compound_body_mut<'doc, 'a>(
+    block: &'doc mut Block<'a>,
+) -> Option<&'doc mut Vec<Block<'a>>> {
+    Children::Body.get_mut(block)
+}
+
 pub(crate) fn ordinary_list_items_mut<'doc, 'a>(
     block: &'doc mut Block<'a>,
 ) -> Option<&'doc mut Vec<ListItem<'a>>> {
@@ -288,7 +294,8 @@ pub(super) fn visit_children<'doc, 'a>(
         | Block::Image(_)
         | Block::Audio(_)
         | Block::Video(_)
-        | Block::Comment(_) => {}
+        | Block::Comment(_)
+        | Block::Extension(_) => {}
     }
 }
 

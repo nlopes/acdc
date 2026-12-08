@@ -44,6 +44,16 @@ impl DocumentEditor<'_> {
                 *index = candidate_index;
                 Ok::<_, Error>(outcome)
             })?;
+        self.result.session.deferred.retain(|request| {
+            index
+                .entry(request.target())
+                .and_then(|entry| {
+                    entry
+                        .path
+                        .get(&self.result.parsed.document_storage().blocks)
+                })
+                .is_some_and(|block| matches!(block, Block::Extension(_)))
+        });
         self.result
             .parsed
             .replace_reference_warnings(reference_warnings);

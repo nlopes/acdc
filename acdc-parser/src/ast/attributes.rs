@@ -56,6 +56,7 @@ pub struct AttributesRef<'doc> {
 
 #[derive(Clone, Copy, Debug)]
 enum Owner<'doc> {
+    Extension(&'doc crate::extensions::ExtensionBlock<'doc>),
     Raw(&'doc Raw<'doc>),
     Formatted(&'doc Formatted<'doc>),
 
@@ -66,6 +67,8 @@ enum Owner<'doc> {
         metadata: &'doc BlockMetadata<'doc>,
         title: &'doc crate::TitleSlot<'doc>,
     },
+    /// Block metadata without its block, such as a raw style invocation's.
+    Metadata(&'doc BlockMetadata<'doc>),
     Admonition(&'doc Admonition<'doc>),
     UnorderedList(&'doc UnorderedList<'doc>),
     OrderedList(&'doc OrderedList<'doc>),
@@ -129,6 +132,12 @@ impl Field {
 }
 
 impl<'doc> AttributesRef<'doc> {
+    pub(super) fn extension(node: &'doc crate::extensions::ExtensionBlock<'doc>) -> Self {
+        Self {
+            owner: Owner::Extension(node),
+        }
+    }
+
     /// The recorded block-metadata span, if retained.
     ///
     /// This is the collection's span, not an individual value's range.
@@ -242,6 +251,13 @@ impl<'doc> AttributesRef<'doc> {
                 metadata: &owner.metadata,
                 title: &owner.title,
             },
+        }
+    }
+
+    /// Block metadata read without its block, which supplies no title.
+    pub(crate) fn block_metadata(metadata: &'doc BlockMetadata<'doc>) -> Self {
+        Self {
+            owner: Owner::Metadata(metadata),
         }
     }
 
@@ -369,7 +385,7 @@ impl<'doc> AttributesRef<'doc> {
             Owner::CrossReference(_) => &[Id, Roles, Options, Field::XrefStyle],
             Owner::IndexTerm(_) => &[Id, Roles, Options, Field::Terms, Field::See, Field::SeeAlso],
             Owner::ThematicBreak(_) => &[Title, Id],
-            Owner::TableOfContents(_) => &[
+            Owner::TableOfContents(_) | Owner::Metadata(_) => &[
                 Id,
                 Roles,
                 Options,
@@ -381,6 +397,7 @@ impl<'doc> AttributesRef<'doc> {
                 Substitutions,
             ],
             Owner::Header(_)
+            | Owner::Extension(_)
             | Owner::Paragraph(_)
             | Owner::Section(_)
             | Owner::Delimited { .. }
@@ -491,9 +508,10 @@ impl<'doc> AttributesRef<'doc> {
     pub(super) fn metadata(self) -> Option<&'doc BlockMetadata<'doc>> {
         match self.owner {
             Owner::Header(node) => Some(&node.metadata),
+            Owner::Extension(node) => Some(&node.metadata),
             Owner::Paragraph(node) => Some(&node.metadata),
             Owner::Section(node) => Some(&node.metadata),
-            Owner::Delimited { metadata, .. } => Some(metadata),
+            Owner::Delimited { metadata, .. } | Owner::Metadata(metadata) => Some(metadata),
             Owner::Admonition(node) => Some(&node.metadata),
             Owner::UnorderedList(node) => Some(&node.metadata),
             Owner::OrderedList(node) => Some(&node.metadata),
@@ -541,6 +559,7 @@ impl<'doc> AttributesRef<'doc> {
     pub(super) fn title(self) -> Option<ContentRef<'doc>> {
         let title = match self.owner {
             Owner::Header(node) => &node.title,
+            Owner::Extension(node) => &node.title,
             Owner::Paragraph(node) => &node.title,
             Owner::Section(node) => &node.title,
             Owner::Delimited { title, .. } => title,
@@ -559,6 +578,7 @@ impl<'doc> AttributesRef<'doc> {
             | Owner::CrossReference(_)
             | Owner::IndexTerm(_)
             | Owner::TableOfContents(_)
+            | Owner::Metadata(_)
             | Owner::Formatted(_) => return None,
             Owner::InlineImage(node) => return node.tooltip.as_ref().map(ContentRef::from),
             Owner::Icon(node) => return node.tooltip.as_ref().map(ContentRef::from),
@@ -624,8 +644,10 @@ impl<'doc> AttributesRef<'doc> {
                 }),
             Owner::Header(node) => node.metadata.heading_anchor().map(ElementIdRef::from),
             Owner::ThematicBreak(node) => node.primary_anchor().map(ElementIdRef::from),
-            Owner::Paragraph(_)
+            Owner::Extension(_)
+            | Owner::Paragraph(_)
             | Owner::Delimited { .. }
+            | Owner::Metadata(_)
             | Owner::Admonition(_)
             | Owner::UnorderedList(_)
             | Owner::OrderedList(_)
@@ -681,9 +703,11 @@ impl<'doc> AttributesRef<'doc> {
             Owner::Mailto(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::ThematicBreak(_) => TokensRef::new(None),
             Owner::Header(_)
+            | Owner::Extension(_)
             | Owner::Paragraph(_)
             | Owner::Section(_)
             | Owner::Delimited { .. }
+            | Owner::Metadata(_)
             | Owner::Admonition(_)
             | Owner::UnorderedList(_)
             | Owner::OrderedList(_)

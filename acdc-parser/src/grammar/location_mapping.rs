@@ -415,6 +415,9 @@ fn resolve_profile_context<'a>(
     let mut inline_ctx = ctx.state.inline_ctx;
     inline_ctx.substitutions = ctx.processed.attribute_substitutions;
     let mut state = ParserState::for_inline_parsing(ctx.state.input, ctx.state, inline_ctx);
+    // The nodes already carry document offsets, so keep the parent's window
+    // origin instead of the inline-local coordinates.
+    state.set_source_view(ctx.state.source_view());
     state
         .attribute_value_ranges
         .clone_from(&ctx.state.attribute_value_ranges);

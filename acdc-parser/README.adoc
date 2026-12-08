@@ -1481,7 +1481,8 @@ the closing delimiter. Blocks an extension builds return `None` unless they
 have retained text. This text does not change JSON or semantic equality.
 
 `BlockRef::location()` reads any block's location without matching its kind.
-`DocumentAttributesRef::substitute_attributes()`
+Block styles read the substitutions a block applies with
+`RawBlockInput::substitutions()`. `DocumentAttributesRef::substitute_attributes()`
 performs one text-only attribute pass with values from a lookup you supply; it
 does not apply other inline substitutions or shell quoting. It reads names as
 the document's compatibility mode does, and
@@ -2060,8 +2061,66 @@ to preserve their isolation. The fixture runner's case names are unchanged.
 [#registered-extensions]
 == Registered extensions
 
-Register tree processors and conversion-time inline macros with `extensions::Registry`.
-Tree processors run after parsing, in registration order. Each parse gets fresh processors.
+Applications can register block macros, block styles, inline macros, and tree processors with
+`extensions::Registry`. Each parse creates fresh processor instances. Block-macro
+callbacks run once when their block commits. `MacroExecutionContext::set_attribute`
+and `unset_attribute` request changes before subsequent conditionals and includes,
+under normal document assignment policy. The invocation retains the original
+source location and a read-only attribute snapshot. Both compatibility modes
+support registrations. Factories are shared; handlers may use document-local,
+non-`Send` state. Completed callback effects remain if later parsing fails.
+In unsafe mode a block macro can read its relative local target with
+`MacroExecutionContext::read_local_target`. The caller's include loader supplies
+the bytes, decoded as UTF-8 or using a Unicode byte order mark. These reads share the include byte budget. Use `warn` to
+report a recoverable problem at the invocation.
+
+A block macro can return an ordinary block directly. For example, a handler for
+`logo::acme[]` can return `Ok(BlockBuilder::image("acme.svg").into())`.
+The image inherits the invocation's title, ID, roles, and source location.
+Tree processors see the image as soon as they run. Use
+`BlockMacroOutput::Deferred` when construction needs the rest of the document.
+
+Register a raw block style with `RegistryBuilder::register_block_style` and
+`BlockStyle::raw`. Select `RawBlockContext::Listing`, `RawBlockContext::Literal`,
+or both. The handler receives `RawBlockInput` after include and conditional processing,
+with whitespace and the final newline before the closing delimiter preserved.
+It can read the original title, body and block locations, source-position
+attributes, and the substitutions declared for the body. Positional arguments
+can be named with `with_positional_attributes`. Named values take precedence,
+and `with_defaults` fills missing values.
+
+Return `Ok(Some(builder))` to emit an ordinary block or `Ok(None)` to consume
+the invocation. The output inherits the title, ID, and roles. An image also
+inherits a named `alt` value, including `alt=""`, ahead of builder defaults. The input style
+has been consumed. Other delimiters keep their ordinary behavior.
+
+Both raw and compound handlers can call `input.warn(message)` and return their
+usual output. The warning points to the start of the styled block in its
+original file. Return `Err(message)` to stop parsing there.
+
+Use `BlockStyle::compound` for a listing or literal style that can choose how
+to handle its body. Returning `BlockStyleOutput::ParseChildren` creates an open
+block with the invocation's title and metadata. Once the handler returns,
+the parser reads the preprocessed body as AsciiDoc blocks and invokes nested
+handlers in source order. Preprocessing runs once. A child macro can affect
+directives the reader encounters after the enclosing body. Returning
+`BlockStyleOutput::Block(builder)` or `BlockStyleOutput::None` skips child parsing.
+Up to eight requested child parses can be active at once (`MAX_STYLE_NESTING`).
+A further request reports an extension error at that invocation.
+
+`Registry::parse`, `parse_file`, and `parse_from_reader` share these stages.
+Reader input preserves ordinary reader attributes and include-origin policy.
+`RegistryBuilder::extend` composes immutable registries in order and rejects
+duplicate macro or tree-processor names before changing the builder.
+
+Nested source ordering supports compound bodies and pipe/exclamation-delimited
+AsciiDoc cells. CSV, TSV, DSV, and custom table separators retain buffered
+preprocessing. Unlike Asciidoctor 2.0.26, callbacks in supported nested bodies can
+affect later directives in the same body. Cell attributes follow the normal
+inheritance policy and stay local. Table-cell duplication repeats handlers over
+the selected source and gives each deferred request a distinct identity.
+A table layout that discards a cell after its callback ran returns a located
+extension error, since those effects cannot be rolled back.
 
 Use `query()` to inspect typed block, content, attribute, and caption views.
 Traversal visits parents before children, including list attachments, compound
@@ -2077,10 +2136,16 @@ afterward to observe the repaired tree. Copied handle selections remain snapshot
 Document-local `TargetId` handles survive insertions and ordinary-block replacement;
 removed handles cannot bind to another block. `DocumentEditor::replace_block()`
 retains the target's handle, location, title, ID, roles, options, and reftext unless
-overridden. Descendant handles are removed. Sections have a
+overridden. Descendant handles and pending requests are removed. Sections have a
 separate `remove_section()` operation. Tree processors run once in registration
 order and observe earlier edits; copied selections and generated summaries remain
 snapshots and are not rerun.
+
+`MacroInvocation::source` retains the accepted call from its name through the
+closing bracket, before target expansion and argument interpretation. Table-cell
+escapes follow the ordinary cell rules. It preserves arguments, quoting, spacing,
+and empty slots; outer block metadata and trailing content are excluded. Callbacks and deferred processors can return
+this source as literal text without reconstructing the call from resolved values.
 
 `BlockBuilder` builds paragraphs, unordered lists, images, listings, and literal
 blocks. Body strings remain literal and converters apply ordinary output escaping.
@@ -2138,6 +2203,13 @@ returned context alive for traversal. Repeated conversions leave the shared
 Native JSON identifies symbolic labels with `generated_display`; checked ASG
 export rejects them in both profiles until prepared through a conversion context.
 
+Direct comparisons with Asciidoctor 2.0.26 and `asciidoctor-lists` confirm explicit
+labels overriding `reftext` and caption punctuation. acdc intentionally freezes
+title attributes at selection and defers captions: the reference extension can
+reevaluate raw titles with later attributes, escape reused rendered titles, and
+retain captions captured before a later edit. These timing behaviors are not
+compatibility claims. User-defined late inline processors remain a later stage.
+
 Successful edits repair references, TOC, scoped footnotes, and unresolved/duplicate
 ID warnings before returning. Other parse and construction warnings retain their
 order; repair refreshes only reference-related warnings. Validation or repair
@@ -2158,9 +2230,22 @@ ID assignment preserves authored IDs, avoids registered targets and unresolved
 reference names, and reuses assigned IDs. Identical conversions produce the same
 IDs regardless of request order; IDs need not remain stable across document edits.
 
-Call `finish()` to bind captured displays and return an ordinary `ParseResult`.
-The built-in converters resolve generated captions and titles. Conversion hosts can expand registered
-inline macros with `PreparedDocument::with_inline_macros`.
+The working `ExtensionParseResult` retains processors, handles, and pending
+requests. `normalize()` repeats catalog repair idempotently without callbacks or
+renumbering. `finish()` consumes the working session and returns the ordinary
+`ParseResult` used for conversion or serialization; unresolved requests return a
+located error. Checked ASG export also rejects pending blocks in either profile.
+Earlier successful edits and external callback effects remain if a later processor
+fails; a processor sequence is not a transaction. See the `extensions` module
+documentation for registration and processor examples. An empty registry runs no
+processors and uses the ordinary recognizers, but still records title sources for
+queries; call `parse` directly when you need neither.
+
+To convert, pass the `ParseResult` from `finish()` to a converter. The built-in
+converters resolve generated captions and titles. Registered inline macros expand
+when a conversion host calls `PreparedDocument::with_inline_macros` with its
+backend name and attributes. See the
+link:../converters/README.adoc[converter guide].
 
 [#parser-fixtures]
 == Parser fixtures

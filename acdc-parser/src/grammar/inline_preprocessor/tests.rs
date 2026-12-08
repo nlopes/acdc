@@ -33,6 +33,7 @@ fn setup_state(content: &str) -> InlinePreprocessorParserState<'_> {
         source: SourceView {
             input: content,
             line_map: Rc::new(crate::grammar::LineMap::new(content)),
+            origin: None,
         },
         arena,
         source_map: RefCell::new(SourceMap::default()),
@@ -750,6 +751,7 @@ fn setup_state_macros_disabled(content: &str) -> InlinePreprocessorParserState<'
         source: SourceView {
             input: content,
             line_map: Rc::new(crate::grammar::LineMap::new(content)),
+            origin: None,
         },
         arena,
         source_map: RefCell::new(SourceMap::default()),

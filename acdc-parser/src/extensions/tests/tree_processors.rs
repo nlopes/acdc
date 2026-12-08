@@ -1,15 +1,145 @@
-use super::{TestResult, paragraph_text};
-use acdc_parser::{
-    Block, Error, InlineNode, Options, WarningKind,
-    extensions::{
-        BlockBuilder, BlockContext, DocumentEditor, Registry, TreeProcessor,
-        TreeProcessorRegistration,
+use std::{
+    cell::Cell,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
     },
 };
-use std::sync::{
-    Arc,
-    atomic::{AtomicUsize, Ordering},
+
+use acdc_parser::{
+    Block, Error, InlineNode, Options, SafeMode, WarningKind,
+    extensions::{
+        BlockBuilder, BlockContext, BlockMacro, DocumentEditor, MacroTarget, Registry, TargetId,
+        TreeProcessor, TreeProcessorRegistration,
+    },
 };
+
+use super::{TestResult, paragraph_text, support};
+
+struct Fresh {
+    local: Rc<Cell<usize>>,
+    calls: Arc<AtomicUsize>,
+    drops: Arc<AtomicUsize>,
+    fail: bool,
+}
+
+impl TreeProcessor for Fresh {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+        self.calls.fetch_add(1, Ordering::Relaxed);
+        self.local.set(self.local.get() + 1);
+        let request = editor.deferred_blocks().next().expect("pending request");
+        if self.fail {
+            return Err(Error::Extension(
+                Box::new(request.invocation.location.clone()),
+                "deliberate tree failure".into(),
+            ));
+        }
+        let target = request.target().clone();
+        editor.replace_placeholder(
+            &target,
+            BlockBuilder::paragraph(self.local.get().to_string()),
+        )
+    }
+}
+
+impl Drop for Fresh {
+    fn drop(&mut self) {
+        self.drops.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+#[test]
+fn extensions_tree_processors_are_fresh_local_and_retained_until_result_drop() -> TestResult {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let drops = Arc::new(AtomicUsize::new(0));
+    let owned_calls = Arc::clone(&calls);
+    let owned_drops = Arc::clone(&drops);
+    let mut builder = Registry::builder();
+    builder.register(BlockMacro::new("defer", || support::Defer))?;
+    builder.register_tree_processor(TreeProcessorRegistration::for_macro("defer", move || {
+        Fresh {
+            local: Rc::new(Cell::new(0)),
+            calls: Arc::clone(&owned_calls),
+            drops: Arc::clone(&owned_drops),
+            fail: false,
+        }
+    }))?;
+    let registry = builder.build();
+    assert!(!registry.is_empty());
+    let first = registry.parse("defer::[]", &Options::default())?;
+    let second = registry.clone().parse("defer::[]", &Options::default())?;
+    assert_eq!(
+        paragraph_text(&first.parsed.document_storage().blocks[0]),
+        "1"
+    );
+    assert_eq!(
+        paragraph_text(&second.parsed.document_storage().blocks[0]),
+        "1"
+    );
+    assert_eq!(calls.load(Ordering::Relaxed), 2);
+    assert_eq!(drops.load(Ordering::Relaxed), 0);
+    drop(first);
+    drop(second);
+    assert_eq!(drops.load(Ordering::Relaxed), 2);
+    Ok(())
+}
+
+#[test]
+fn extensions_tree_errors_stop_later_processors_at_included_request() -> TestResult {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let drops = Arc::new(AtomicUsize::new(0));
+    let mut builder = Registry::builder();
+    builder
+        .register(BlockMacro::new("defer", || support::Defer).with_target(MacroTarget::Required))?;
+    for first in [true, false] {
+        let calls = Arc::clone(&calls);
+        let drops = Arc::clone(&drops);
+        let factory = move || Fresh {
+            local: Rc::new(Cell::new(0)),
+            calls: Arc::clone(&calls),
+            drops: Arc::clone(&drops),
+            fail: true,
+        };
+        builder.register_tree_processor(if first {
+            TreeProcessorRegistration::for_macro("defer", factory)
+        } else {
+            TreeProcessorRegistration::new("later", factory)
+        })?;
+    }
+    let registry = builder.build();
+    let options = Options::builder()
+        .with_safe_mode(SafeMode::Unsafe)
+        .build()?;
+    let error = registry
+        .parse_file(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("fixtures/tests/includes/extensions/extension-tree-error.adoc"),
+            &options,
+        )
+        .expect_err("tree processor error");
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    assert_eq!(drops.load(Ordering::Relaxed), 2);
+    assert_eq!(
+        error
+            .source_location()
+            .expect("request location")
+            .location
+            .start
+            .line,
+        3
+    );
+    assert!(
+        error
+            .source_location()
+            .and_then(|location| location.file.as_ref())
+            .is_some_and(|file| file.ends_with("extension-tree-error.adoc"))
+    );
+    assert!(registry.parse("defer::[]", &Options::default()).is_err());
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    assert_eq!(drops.load(Ordering::Relaxed), 4);
+    Ok(())
+}
 
 struct CheckedEdits;
 
@@ -32,6 +162,12 @@ impl TreeProcessor for CheckedEdits {
             .target()
             .clone();
         assert!(editor.remove_section(&target).is_err());
+        assert!(
+            editor
+                .replace_placeholder(&target, BlockBuilder::paragraph("bad"))
+                .is_err()
+        );
+        assert!(editor.discard_placeholder(&target).is_err());
         assert!(
             editor
                 .insert_before(&foreign_target, BlockBuilder::paragraph("bad"))
@@ -86,6 +222,126 @@ fn extensions_tree_only_registry_preserves_parsing_and_checks_edits_before_mutat
     Ok(())
 }
 
+struct FillNested;
+
+impl TreeProcessor for FillNested {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+        let targets: Vec<_> = editor
+            .deferred_blocks()
+            .map(|request| request.target().clone())
+            .collect();
+        for target in &targets {
+            let created = editor.insert_before(target, BlockBuilder::paragraph("Inserted"))?;
+            let id = editor.ensure_id(&created)?.to_owned();
+            assert_eq!(
+                editor.query().get(&created).expect("inserted").output_id(),
+                Some(id.as_str())
+            );
+            editor.replace_placeholder(target, BlockBuilder::paragraph("Filled"))?;
+        }
+        let sections: Vec<_> = editor
+            .query()
+            .select(BlockContext::Section)
+            .filter(|view| view.output_id() == Some("cell-remove"))
+            .map(|view| view.target().clone())
+            .collect();
+        for section in sections {
+            editor.remove_section(&section)?;
+        }
+        assert_eq!(
+            targets
+                .iter()
+                .filter(|target| editor.query().get(target).is_some())
+                .count(),
+            6
+        );
+        Ok(())
+    }
+}
+
+#[test]
+fn extensions_tree_edits_follow_list_compound_and_table_cell_containers() -> TestResult {
+    let mut builder = Registry::builder();
+    builder.register(BlockMacro::new("defer", || support::Defer))?;
+    builder
+        .register_tree_processor(TreeProcessorRegistration::for_macro("defer", || FillNested))?;
+    let result = builder.build().parse(
+        include_str!("../../../fixtures/tests/includes/extensions/extension-tree-nested.adoc"),
+        &Options::default(),
+    )?;
+    assert!(result.deferred_blocks().is_empty());
+    assert_eq!(
+        result
+            .query()
+            .select(BlockContext::Paragraph)
+            .filter(|view| paragraph_text(view.storage()) == "Filled")
+            .count(),
+        6
+    );
+    assert!(
+        !result
+            .parsed
+            .document_storage()
+            .references
+            .contains_key("cell-remove")
+    );
+    let query = result.query();
+    let cell = query
+        .select(BlockContext::Paragraph)
+        .find(|view| view.output_id() == Some("cell-keep-content"))
+        .expect("kept cell");
+    assert_eq!(
+        cell.containing_section()
+            .and_then(|target| query.get(target))
+            .and_then(|view| view.output_id()),
+        Some("cell-keep")
+    );
+    Ok(())
+}
+
+struct Producer(Arc<AtomicUsize>);
+
+impl TreeProcessor for Producer {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        let requests: Vec<_> = editor
+            .deferred_blocks()
+            .map(|request| request.target().clone())
+            .collect();
+        for target in &requests {
+            let inserted = editor.insert_before(
+                target,
+                BlockBuilder::paragraph("Produced").with_id("produced"),
+            )?;
+            assert_eq!(editor.ensure_id(&inserted)?, "produced");
+            editor.discard_placeholder(target)?;
+        }
+        Ok(())
+    }
+}
+
+struct Consumer(Arc<AtomicUsize>);
+
+impl TreeProcessor for Consumer {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        let selection: Vec<_> = editor
+            .query()
+            .select(BlockContext::Paragraph)
+            .map(|view| paragraph_text(view.storage()))
+            .collect();
+        let targets: Vec<_> = editor
+            .deferred_blocks()
+            .map(|request| request.target().clone())
+            .collect();
+        for target in targets {
+            editor.replace_placeholder(&target, BlockBuilder::unordered_list(selection.clone()))?;
+        }
+        assert!(editor.deferred_blocks().next().is_none());
+        Ok(())
+    }
+}
+
 struct Remove(Arc<AtomicUsize>);
 
 struct RemoveFirstAndAssign;
@@ -138,6 +394,49 @@ fn extensions_tree_removal_preserves_duplicate_and_hidden_section_numbers() -> T
     Ok(())
 }
 
+struct RemoveAndFill;
+
+impl TreeProcessor for RemoveAndFill {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+        Remove(Arc::new(AtomicUsize::new(0))).process(editor)?;
+        let targets: Vec<_> = editor
+            .deferred_blocks()
+            .map(|request| request.target().clone())
+            .collect();
+        for target in targets {
+            editor.replace_placeholder(&target, BlockBuilder::paragraph("Generated"))?;
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn extensions_generated_captions_keep_source_labels_and_advance_past_removed_ordinals() -> TestResult
+{
+    let mut builder = Registry::builder();
+    builder.register(BlockMacro::new("defer", || support::Defer))?;
+    builder.register_tree_processor(TreeProcessorRegistration::for_macro("defer", || {
+        RemoveAndFill
+    }))?;
+    let result = builder.build().parse(
+        include_str!("../../../fixtures/tests/includes/extensions/extension-tree-captions.adoc"),
+        &Options::default(),
+    )?;
+    let references = &result.parsed.document_storage().references;
+    assert!(matches!(&references["automatic"].caption,
+        Some(acdc_parser::Caption::Numbered { label, number: Some(number), .. })
+        if label == "Early" && number.get() == 3));
+    assert!(
+        matches!(&references["custom"].caption,
+        Some(acdc_parser::Caption::CustomContent(label)) if matches!(label.inlines(), [InlineNode::Raw(text)] if text.content == "Custom ")),
+        "{:?}",
+        references["custom"].caption
+    );
+    assert!(matches!(&references["survivor"].caption,
+        Some(acdc_parser::Caption::Numbered { number: Some(number), .. }) if number.get() == 2));
+    Ok(())
+}
+
 impl TreeProcessor for Remove {
     fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
         self.0.fetch_add(1, Ordering::Relaxed);
@@ -153,6 +452,148 @@ impl TreeProcessor for Remove {
         }
         Ok(())
     }
+}
+
+#[test]
+fn extensions_tree_order_and_snapshot_selection() -> TestResult {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut builder = Registry::builder();
+    builder.register(BlockMacro::new("defer", || support::Defer))?;
+    builder.register(BlockMacro::new("produce", || support::Defer))?;
+    for name in ["producer", "consumer", "remover"] {
+        let calls = Arc::clone(&calls);
+        match name {
+            "producer" => {
+                builder.register_tree_processor(TreeProcessorRegistration::for_macro(
+                    "produce",
+                    move || Producer(Arc::clone(&calls)),
+                ))?;
+            }
+            "consumer" => {
+                builder.register_tree_processor(TreeProcessorRegistration::for_macro(
+                    "defer",
+                    move || Consumer(Arc::clone(&calls)),
+                ))?;
+            }
+            _ => {
+                builder
+                    .register_tree_processor(TreeProcessorRegistration::new(name, move || {
+                        Remove(Arc::clone(&calls))
+                    }))?;
+            }
+        }
+    }
+    let result = builder.build().parse("[#gone]\n== Remove\n\nRemoved\n\n[#stay]\n== Keep\n\n.Title\n[#snapshot]\n[role=kept]\ndefer::content[]\n\nproduce::discard[]", &Options::default())?;
+    assert_eq!(calls.load(Ordering::Relaxed), 3);
+    assert!(result.deferred_blocks().is_empty());
+    let query = result.query();
+    let view = query
+        .select(BlockContext::UnorderedList)
+        .next()
+        .ok_or("missing replacement")?;
+    assert_eq!(view.output_id(), Some("snapshot"));
+    assert!(
+        view.storage()
+            .metadata()
+            .ok_or("missing metadata")?
+            .roles
+            .contains("kept")
+    );
+    let Block::UnorderedList(list) = view.storage() else {
+        panic!("expected list")
+    };
+    let items: Vec<_> = list
+        .items
+        .iter()
+        .flat_map(|item| item.principal.inlines().iter())
+        .filter_map(|inline| {
+            if let InlineNode::Plain(text) = inline {
+                Some(text.content.clone())
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert_eq!(items, ["Removed", "Produced"]);
+    assert!(
+        !result
+            .parsed
+            .document_storage()
+            .references
+            .contains_key("gone")
+    );
+    assert_eq!(result.parsed.document_storage().toc_entries.len(), 1);
+    Ok(())
+}
+
+struct CaptureAndRemove;
+
+impl TreeProcessor for CaptureAndRemove {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+        let gone = editor
+            .query()
+            .select(BlockContext::Section)
+            .find(|view| view.output_id() == Some("gone"))
+            .expect("gone")
+            .target()
+            .clone();
+        let targets: Vec<TargetId> = editor
+            .query()
+            .blocks()
+            .map(|view| view.target().clone())
+            .collect();
+        editor.remove_section(&gone)?;
+        assert!(editor.deferred_blocks().next().is_none());
+        let stay = editor
+            .query()
+            .select(BlockContext::Section)
+            .next()
+            .expect("stay")
+            .target()
+            .clone();
+        editor.insert_before(&stay, BlockBuilder::paragraph("New owner").with_id("gone"))?;
+        assert!(editor.query().get(&targets[0]).is_none());
+        assert!(editor.query().get(&targets[1]).is_none());
+        assert!(editor.ensure_id(&targets[0]).is_err());
+        assert_eq!(
+            editor.query().get(&targets[2]).expect("stay").output_id(),
+            Some("stay")
+        );
+        assert_eq!(
+            paragraph_text(
+                editor
+                    .query()
+                    .get(&targets[3])
+                    .expect("surviving paragraph")
+                    .storage()
+            ),
+            "Survives"
+        );
+        Ok(())
+    }
+}
+
+#[test]
+fn extensions_removed_handles_do_not_rebind_and_surviving_paths_shift() -> TestResult {
+    let mut builder = Registry::builder();
+    builder.register(BlockMacro::new("defer", || support::Defer))?;
+    builder.register_tree_processor(TreeProcessorRegistration::for_macro("defer", || {
+        CaptureAndRemove
+    }))?;
+    let result = builder.build().parse(
+        "[#gone]\n== Remove\n\ndefer::pending[]\n\n[#stay]\n== Keep\n\nSurvives",
+        &Options::default(),
+    )?;
+    assert_eq!(
+        result
+            .query()
+            .select(BlockContext::Paragraph)
+            .next()
+            .expect("new owner")
+            .output_id(),
+        Some("gone")
+    );
+    Ok(())
 }
 
 #[test]

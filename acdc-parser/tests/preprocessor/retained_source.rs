@@ -8,6 +8,7 @@ use acdc_parser::{
     ast::{
         AttributeValueRef, BlockKind, BlockRef, ListItemRef, ListingRef, TableCellRef, TableRowRef,
     },
+    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
     parse, parse_file,
 };
 
@@ -396,5 +397,25 @@ fn typed_paragraph_retains_literal_body(
         return Err("expected source paragraph".into());
     };
     assert_eq!(paragraph.source_text(), Some(body));
+    Ok(())
+}
+
+#[test]
+fn generated_paragraph_has_no_source_text() -> TestResult {
+    let mut registry = Registry::builder();
+    registry.register_block_style(BlockStyle::raw(
+        "generated",
+        [RawBlockContext::Listing],
+        || |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Generated *text*."))),
+    ))?;
+    let parsed = registry
+        .build()
+        .parse("[generated]\n----\nbody\n----\n", &Options::default())?
+        .finish()?;
+    let block = parsed.document().blocks().next().ok_or("generated block")?;
+    let BlockKind::Paragraph(paragraph) = block.kind() else {
+        return Err("expected generated paragraph".into());
+    };
+    assert_eq!(paragraph.source_text(), None);
     Ok(())
 }

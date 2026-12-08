@@ -7,7 +7,7 @@ use bumpalo::Bump;
 use crate::{
     BlockMetadata, Content, Error, FootnoteDefinition, Location, Options, SourceLocation,
     TitleSlot, Warning,
-    extensions::{BlockBuilder, SourceContext},
+    extensions::{BlockBuilder, ExtensionBlock, SourceContext},
     grammar::{BlockAttributeMode, ParserState},
 };
 
@@ -45,6 +45,40 @@ pub(crate) struct Prepared<'a> {
     pub(crate) alt: Option<Content<'a>>,
     pub(crate) explicit_alt: bool,
     pub(crate) warnings: Vec<Warning>,
+}
+
+impl<'a> ParserState<'a> {
+    pub(crate) fn prepare_block_output(
+        &self,
+        builder: &BlockBuilder,
+        extension: &mut ExtensionBlock<'a>,
+    ) -> Result<Prepared<'a>, Error> {
+        let metadata = std::mem::take(&mut extension.metadata);
+        let title = std::mem::take(&mut extension.title);
+        // The invocation's metadata has already been interpreted in source order.
+        if builder.defaults.is_none()
+            && builder.attributes.is_empty()
+            && builder.unsets.is_empty()
+            && !(builder.is_image() && metadata.alt_source.is_some())
+        {
+            return Ok(Prepared {
+                metadata,
+                title,
+                alt: None,
+                explicit_alt: false,
+                warnings: Vec::new(),
+            });
+        }
+        prepare(
+            self.arena,
+            builder,
+            metadata,
+            title,
+            extension.invocation.location(),
+            &extension.location,
+            |input| Ok(Self::for_inline_parsing(input, self, self.inline_ctx)),
+        )
+    }
 }
 
 pub(crate) fn prepare<'a>(

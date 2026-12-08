@@ -1,5 +1,7 @@
 //! Table blocks and cell content.
 
+pub(super) mod construction;
+mod streaming;
 #[cfg(test)]
 mod tests;
 
@@ -254,6 +256,8 @@ pub(super) fn parse_table_block_impl<'input>(
 }
 
 trait CellParser<'a> {
+    fn begin_row(&mut self, _state: &ParserState<'a>) {}
+    fn begin_cell(&mut self) {}
     fn parse(
         &mut self,
         content: &'a str,
@@ -262,6 +266,13 @@ trait CellParser<'a> {
         spec: &CellSpecifier,
         prepared: &mut Option<Vec<PreparedTableCellParagraph<'a>>>,
     ) -> Result<TableCell<'a>, Error>;
+    fn finish_row(&mut self, _state: &mut ParserState<'a>, _destination: Option<RowDestination>) {}
+}
+
+#[derive(Clone, Copy)]
+struct RowDestination {
+    part: crate::extensions::TablePart,
+    row: usize,
 }
 
 struct NativeCells;
@@ -392,6 +403,7 @@ fn parse_table_with_cells<'input>(
     let mut active_rowspans: Vec<(usize, usize, usize)> = Vec::new();
 
     for (i, row) in raw_rows.iter().enumerate() {
+        cells.begin_row(state);
         let is_header_row = has_header;
         // Each raw cell produces at least one `columns` entry; duplication
         // produces more but is bounded by the table's column limit.
@@ -406,6 +418,7 @@ fn parse_table_with_cells<'input>(
                 continue;
             }
             let cell_content = state.intern_str(&cell.content);
+            cells.begin_cell();
             let mut prepared = None;
             // Duplicates share source text, but each parse must apply its own
             // footnote and document-attribute effects.
@@ -482,6 +495,7 @@ fn parse_table_with_cells<'input>(
                     Some(state.create_error_source_location(row_location)),
                 ));
             }
+            cells.finish_row(state, None);
             continue;
         }
 
@@ -520,16 +534,37 @@ fn parse_table_with_cells<'input>(
         }
 
         if is_header_row {
+            cells.finish_row(
+                state,
+                Some(RowDestination {
+                    part: crate::extensions::TablePart::Head,
+                    row: 0,
+                }),
+            );
             header = Some(TableRow { columns });
             has_header = false;
             continue;
         }
 
         if has_footer && i == raw_rows.len() - 1 {
+            cells.finish_row(
+                state,
+                Some(RowDestination {
+                    part: crate::extensions::TablePart::Foot,
+                    row: 0,
+                }),
+            );
             footer = Some(TableRow { columns });
             continue;
         }
 
+        cells.finish_row(
+            state,
+            Some(RowDestination {
+                part: crate::extensions::TablePart::Body,
+                row: rows.len(),
+            }),
+        );
         rows.push(TableRow { columns });
     }
 
@@ -758,14 +793,21 @@ fn parse_table_cell_with_parser<'a>(
         let outer_reftext = state.body_reftext_source;
         let outer_context = std::mem::replace(&mut state.block_context, BlockContext::Document);
         let outer_toc_len = state.toc_entries.len();
+        let outer_scope = state.source_scope_offset;
+        if state.input_origin.is_some() {
+            state.source_scope_offset = cell_start_offset;
+        }
         let outer_pending_callouts = std::mem::take(&mut state.pending_callouts);
 
         initial_attributes = crate::document_attribute::initialize_nested_attributes(Rc::make_mut(
             &mut state.document_attributes,
         ));
 
+        let outer_separator =
+            std::mem::replace(&mut state.raw_cell_separator, parser.raw_cell_separator());
         let result =
             parser.nested_document(state, content, cell_start_offset, &mut initial_attributes);
+        state.raw_cell_separator = outer_separator;
 
         if result.is_err() {
             state.footnote_tracker.borrow_mut().discard_definitions();
@@ -781,6 +823,7 @@ fn parse_table_cell_with_parser<'a>(
         state.body_reftext_source = outer_reftext;
         state.block_context = outer_context;
         state.toc_entries.truncate(outer_toc_len);
+        state.source_scope_offset = outer_scope;
         state.pending_callouts = outer_pending_callouts;
         result
     } else {

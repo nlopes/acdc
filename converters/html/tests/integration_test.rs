@@ -9,7 +9,10 @@ use std::{
 use acdc_converters_core::{
     Converter as _, Diagnostics, GeneratorMetadata, Options as ConverterOptions, WarningSource,
 };
-use acdc_converters_dev::{fixtures::parse_fixture, output::remove_lines_trailing_whitespace};
+use acdc_converters_dev::{
+    fixtures::{parse_fixture, parse_fixture_streamed, parse_fixture_with_options},
+    output::remove_lines_trailing_whitespace,
+};
 use acdc_converters_html::{Converter, HtmlVariant, RenderOptions};
 use acdc_parser::{
     AttributeValue, CompatibilityMode, Options as ParserOptions, SafeMode, parse, parse_file,
@@ -1658,6 +1661,73 @@ fn test_html5s_standalone_with_fixtures(
         HtmlVariant::Semantic,
         false,
     )
+}
+
+/// A fixture parsed through an extension registry must render exactly as the
+/// ordinary parse does, with the same parser and converter warnings.
+fn assert_streamed_fixture_parity(
+    path: &Path,
+    mode: CompatibilityMode,
+    variant: HtmlVariant,
+    embedded: bool,
+) -> Result<(), Error> {
+    let options = ParserOptions::builder()
+        .with_compatibility_mode(mode)
+        .with_safe_mode(SafeMode::Unsafe)
+        .build()?;
+    let ordinary = parse_fixture_with_options(path, &options)?;
+    let streamed = parse_fixture_streamed(path, &options)?;
+    let name = format!("{} ({mode:?})", path.display());
+    pretty_assertions::assert_eq!(
+        ordinary.warnings(),
+        streamed.warnings(),
+        "parser warnings for {name}"
+    );
+    let expected = support::render_document(ordinary.document(), variant, embedded)?;
+    let actual = support::render_document(streamed.document(), variant, embedded)?;
+    pretty_assertions::assert_eq!(
+        String::from_utf8(expected.output)?,
+        String::from_utf8(actual.output)?,
+        "HTML for {name}"
+    );
+    pretty_assertions::assert_eq!(
+        expected.warnings,
+        actual.warnings,
+        "converter warnings for {name}"
+    );
+    Ok(())
+}
+
+#[rstest::rstest]
+fn streamed_fixtures_render_identically(
+    #[files("tests/fixtures/source/html/embedded/*.adoc")] path: PathBuf,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    assert_streamed_fixture_parity(&path, mode, HtmlVariant::Standard, true)
+}
+
+#[rstest::rstest]
+fn streamed_standalone_fixtures_render_identically(
+    #[files("tests/fixtures/source/html/standalone/*.adoc")] path: PathBuf,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    assert_streamed_fixture_parity(&path, mode, HtmlVariant::Standard, false)
+}
+
+#[rstest::rstest]
+fn streamed_html5s_fixtures_render_identically(
+    #[files("tests/fixtures/source/html5s/embedded/*.adoc")] path: PathBuf,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    assert_streamed_fixture_parity(&path, mode, HtmlVariant::Semantic, true)
+}
+
+#[rstest::rstest]
+fn streamed_html5s_standalone_fixtures_render_identically(
+    #[files("tests/fixtures/source/html5s/standalone/*.adoc")] path: PathBuf,
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    assert_streamed_fixture_parity(&path, mode, HtmlVariant::Semantic, false)
 }
 
 /// Helper: convert an `AsciiDoc` string to full-page HTML with custom attributes.

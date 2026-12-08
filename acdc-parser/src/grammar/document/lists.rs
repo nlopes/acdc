@@ -1,5 +1,9 @@
 //! List item locations and description-list nesting.
 
+mod callout;
+mod construction;
+mod description;
+
 use crate::{
     Block, BlockMetadata, CalloutList, CalloutListItem, CalloutMarker, DescriptionList,
     DescriptionListDefinition, DescriptionListItem, DescriptionListTerm, Error, InlineNode,
@@ -31,10 +35,47 @@ pub(super) struct OrdinaryListKind<'a> {
 
 pub(super) struct ListEntry<'a> {
     pub(super) start: usize,
+    pub(super) body_offset: usize,
     // Most implicit ordinary children inherit their parent's metadata. Keep
     // that request small; other contexts retain their own metadata separately.
     pub(super) metadata: Option<Box<BlockParsingMetadata<'a>>>,
     pub(super) kind: ListKind<'a>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ListPhase {
+    AfterPrincipal,
+    Attachments,
+    Sibling,
+}
+
+pub(super) enum ListStepKind<'a> {
+    List(ListEntry<'a>),
+    // Keep the common principal/sibling steps small. Only an attached block
+    // needs storage for the much larger general construction request.
+    Block(Box<Result<super::coordinator::BlockStepKind<'a>, Error>>),
+    Continue(Option<ListItemHead<'a>>),
+}
+
+impl<'a> ListStepKind<'a> {
+    pub(super) fn block(result: Result<super::coordinator::BlockStepKind<'a>, Error>) -> Self {
+        match result {
+            Ok(super::coordinator::BlockStepKind::List(entry)) => Self::List(entry),
+            result @ (Ok(_) | Err(_)) => Self::Block(Box::new(result)),
+        }
+    }
+}
+
+pub(super) struct ListStep<'a> {
+    pub(super) kind: ListStepKind<'a>,
+    pub(super) end: usize,
+}
+
+pub(super) struct DescriptionStep<'a> {
+    pub(super) child: Option<Result<super::coordinator::BlockStepKind<'a>, Error>>,
+    pub(super) end: usize,
+    pub(super) continuing: bool,
+    pub(super) warn_on_error: bool,
 }
 
 #[derive(Clone, Copy)]

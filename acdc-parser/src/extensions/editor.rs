@@ -1,4 +1,7 @@
-use super::{BlockBuilder, DocumentQuery, ExtensionParseResult, TargetId, traversal::BlockPath};
+use super::{
+    BlockBuilder, DeferredBlock, DocumentQuery, ExtensionParseResult, TargetId,
+    traversal::BlockPath,
+};
 use crate::{Block, Error, SourceLocation, Warning, WarningKind};
 mod transaction;
 use transaction::Edit;
@@ -7,12 +10,16 @@ use transaction::Edit;
 /// next observation. Validation and repair failures preserve the tree, handles,
 /// assigned numbers, and diagnostics. Surviving targets retain their identity.
 pub struct DocumentEditor<'doc> {
+    owner: Option<&'doc str>,
     pub(super) result: &'doc mut ExtensionParseResult,
 }
 
 impl<'doc> DocumentEditor<'doc> {
-    pub(super) const fn new(result: &'doc mut ExtensionParseResult) -> Self {
-        Self { result }
+    pub(super) const fn new(
+        result: &'doc mut ExtensionParseResult,
+        owner: Option<&'doc str>,
+    ) -> Self {
+        Self { owner, result }
     }
     #[must_use]
     pub fn query(&self) -> DocumentQuery<'_> {
@@ -21,6 +28,16 @@ impl<'doc> DocumentEditor<'doc> {
     #[cfg(test)]
     pub(super) fn document_storage(&self) -> &crate::Document<'_> {
         self.result.parsed.document_storage()
+    }
+    /// Surviving requests for this processor's macro, in source order.
+    /// A general tree processor has no deferred requests.
+    pub fn deferred_blocks(&self) -> impl Iterator<Item = &DeferredBlock> {
+        self.owner.into_iter().flat_map(|owner| {
+            self.result
+                .deferred_blocks()
+                .iter()
+                .filter(move |request| request.invocation.name == owner)
+        })
     }
 
     /// Record a recoverable problem at a live target's source location.
@@ -65,12 +82,27 @@ impl<'doc> DocumentEditor<'doc> {
         self.apply(target, &Edit::Insert(content))
     }
     /// Replace an ordinary block, retaining its handle, location, title, and
-    /// metadata unless overridden. Descendant handles are removed.
+    /// metadata unless overridden. Descendant handles and requests are removed.
     ///
     /// # Errors
-    /// Rejects foreign/removed targets,
+    /// Rejects placeholders owned by another registration, foreign/removed targets,
     /// sections, attribute events, and invalid content.
     pub fn replace_block(&mut self, target: &TargetId, content: BlockBuilder) -> Result<(), Error> {
+        if let Some(Block::Extension(block)) = self.query().get(target).map(|view| view.storage()) {
+            self.check_owner(target, block)?;
+        }
+        self.apply(target, &Edit::Replace(content)).map(|_| ())
+    }
+    /// Replace a pending placeholder through the shared construction and repair path.
+    ///
+    /// # Errors
+    /// Rejects targets outside this processor's pending requests and invalid content.
+    pub fn replace_placeholder(
+        &mut self,
+        target: &TargetId,
+        content: BlockBuilder,
+    ) -> Result<(), Error> {
+        self.pending(target)?;
         self.apply(target, &Edit::Replace(content)).map(|_| ())
     }
     /// Replace retained paragraph or listing/literal source. Inline substitutions
@@ -101,6 +133,7 @@ impl<'doc> DocumentEditor<'doc> {
             | Block::DiscreteHeading(_)
             | Block::DocumentAttribute(_)
             | Block::DelimitedExample(_)
+            | Block::Extension(_)
             | Block::Image(_)
             | Block::DelimitedOpen(_)
             | Block::OrderedList(_)
@@ -123,7 +156,7 @@ impl<'doc> DocumentEditor<'doc> {
         self.replace_block(target, builder)
     }
     /// Remove a section and its subtree without selecting an empty-section policy.
-    /// Descendant handles are removed.
+    /// Descendant handles and requests are removed.
     ///
     /// # Errors
     /// Rejects foreign/removed targets and targets that are not sections.
@@ -136,6 +169,37 @@ impl<'doc> DocumentEditor<'doc> {
             return Err(self.error(target, "target is not a section"));
         }
         self.apply(target, &Edit::Remove).map(|_| ())
+    }
+    /// Remove a pending placeholder and consume its request.
+    ///
+    /// # Errors
+    /// Rejects targets outside this processor's pending requests.
+    pub fn discard_placeholder(&mut self, target: &TargetId) -> Result<(), Error> {
+        self.pending(target)?;
+        self.apply(target, &Edit::Remove).map(|_| ())
+    }
+    fn pending(&self, target: &TargetId) -> Result<(), Error> {
+        match self.query().get(target).map(|view| view.storage()) {
+            Some(Block::Extension(block)) => self.check_owner(target, block),
+            _ => Err(self.error(target, "target is not a pending placeholder")),
+        }
+    }
+
+    fn check_owner(
+        &self,
+        target: &TargetId,
+        block: &super::ExtensionBlock<'_>,
+    ) -> Result<(), Error> {
+        if let super::Invocation::Macro(call) = &block.invocation
+            && self.owner == Some(call.name.as_ref())
+        {
+            Ok(())
+        } else {
+            Err(self.error(
+                target,
+                "only the owning macro's deferred processor can resolve this placeholder",
+            ))
+        }
     }
     pub(super) fn path(&self, target: &TargetId) -> Result<BlockPath, Error> {
         self.result

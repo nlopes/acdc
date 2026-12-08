@@ -27,7 +27,7 @@ pub(super) enum ContentKind<'a> {
     Markdown(QuoteLines<'a>),
 }
 
-/// A child parse requested while building a block.
+/// A child parse requested by a committed block's existing builder.
 #[derive(Clone, Copy)]
 pub(super) struct ContentRequest<'a> {
     pub(super) source: &'a str,
@@ -86,6 +86,11 @@ impl<'a> ContentRequest<'a> {
 }
 
 pub(super) trait ContentParser<'a> {
+    /// Buffered cells have already passed through the table decoder.
+    fn raw_cell_separator(&self) -> Option<char> {
+        None
+    }
+
     fn parse(
         &mut self,
         state: &mut ParserState<'a>,
@@ -141,12 +146,17 @@ pub(super) fn parse_content<'a>(
     parser: &mut impl ContentParser<'a>,
 ) -> Result<Vec<Block<'a>>, Error> {
     let outer_context = std::mem::replace(&mut state.block_context, request.context);
+    let outer_scope = state.source_scope_offset;
+    if state.input_origin.is_some() {
+        state.source_scope_offset = request.offset;
+    }
     let result = if let ContentKind::Markdown(lines) = request.kind {
         super::quotes::parse_markdown_content(state, request, lines, parser)
     } else {
         parser.parse(state, request)
     };
     state.block_context = outer_context;
+    state.source_scope_offset = outer_scope;
     result
 }
 
@@ -216,6 +226,27 @@ pub(super) enum DelimitedKind {
 }
 
 impl DelimitedKind {
+    pub(super) fn has_compound_body(self, style: Option<&str>) -> bool {
+        matches!(
+            self.with_style(style),
+            Self::Example | Self::Open | Self::Sidebar | Self::Quote
+        ) && !matches!(style, Some("comment" | "verse"))
+    }
+
+    pub(super) fn raw_context(self) -> Option<crate::extensions::RawBlockContext> {
+        use crate::extensions::RawBlockContext;
+        match self {
+            Self::Listing => Some(RawBlockContext::Listing),
+            Self::Literal => Some(RawBlockContext::Literal),
+            Self::Comment
+            | Self::Example
+            | Self::Open
+            | Self::Sidebar
+            | Self::Passthrough
+            | Self::Quote => None,
+        }
+    }
+
     pub(super) fn with_style(self, style: Option<&str>) -> Self {
         match (self, style) {
             (Self::Open | Self::Literal, Some("source" | "listing")) => Self::Listing,
@@ -259,7 +290,9 @@ fn parse_block_content<'input>(
     error_context: &'static str,
     parser: &mut impl ContentParser<'input>,
 ) -> Result<Vec<Block<'input>>, Error> {
-    if content.trim().is_empty() {
+    // Empty source can be a streamed opener. Its builder still needs the
+    // child request to know the parsing context and where the body starts.
+    if !content.is_empty() && content.trim().is_empty() {
         return Ok(Vec::new());
     }
     parse_content(

@@ -1,16 +1,83 @@
 #![allow(clippy::expect_used, clippy::indexing_slicing)]
 
-use std::{error::Error, path::Path};
+use std::{
+    error::Error,
+    path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+};
 
 use acdc_parser::{
     Block, CompatibilityMode, InlineNode, Options, SafeMode, WarningKind,
-    extensions::{BlockContext, Registry, TargetError},
+    extensions::{BlockBuilder, BlockContext, DocumentEditor, Registry, TargetError},
 };
 
 use super::support;
 use crate::FormatKind;
 
 type TestResult = Result<(), Box<dyn Error>>;
+
+#[test]
+fn extensions_queries_visit_every_container_in_depth_first_order() -> TestResult {
+    use BlockContext::{
+        Admonition, CalloutList, DescriptionList, Example, Image, Listing, Open, OrderedList,
+        Quote, Section, Sidebar, Table, UnorderedList,
+    };
+    let cases: &[(&str, &[BlockContext])] = &[
+        ("--\nimage::one.svg[]\n--", &[Open, Image]),
+        ("====\nimage::one.svg[]\n====", &[Example, Image]),
+        ("****\nimage::one.svg[]\n****", &[Sidebar, Image]),
+        ("____\nimage::one.svg[]\n____", &[Quote, Image]),
+        ("[NOTE]\n====\nimage::one.svg[]\n====", &[Admonition, Image]),
+        (
+            "* One\n** Nested\n+\nimage::one.svg[]\n\n* Two\n+\nimage::two.svg[]",
+            &[UnorderedList, UnorderedList, Image, Image],
+        ),
+        (
+            ". One\n.. Nested\n+\nimage::one.svg[]\n\n. Two\n+\nimage::two.svg[]",
+            &[OrderedList, OrderedList, Image, Image],
+        ),
+        (
+            "Term:: Definition\n+\nimage::one.svg[]\n\nOther:: Definition\n+\nimage::two.svg[]",
+            &[DescriptionList, Image, Image],
+        ),
+        (
+            "----\nCode <1>\n----\n<1> Explanation\n+\nimage::one.svg[]",
+            &[Listing, CalloutList, Image],
+        ),
+        (
+            "[cols=a,options=\"header,footer\"]\n|===\n|Header\n\n|image::one.svg[]\n\n|image::two.svg[]\n|===",
+            &[Table, Image, Image],
+        ),
+    ];
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        for (body, expected) in cases {
+            let source = format!("= Document\n\n== Outer\n\n{body}");
+            let result = Registry::default().parse(&source, &options)?;
+            let query = result.query();
+            let observed = query
+                .blocks()
+                .map(|view| view.context())
+                .collect::<Vec<_>>();
+            let expected = std::iter::once(Section)
+                .chain(expected.iter().copied())
+                .collect::<Vec<_>>();
+            assert_eq!(observed, expected, "{mode:?}: {body}");
+            let outer = query.select(Section).next().ok_or("outer")?;
+            for view in query.blocks().skip(1) {
+                assert_eq!(
+                    view.containing_section(),
+                    (view.context() != Image || !body.contains("|===")).then_some(outer.target()),
+                    "{mode:?}: {body}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
 
 #[test]
 fn extensions_block_context_classifies_ordinary_reads_like_queries() -> TestResult {
@@ -38,6 +105,106 @@ fn extensions_block_context_classifies_ordinary_reads_like_queries() -> TestResu
             assert_eq!(queried, Some(*expected), "{mode:?}: {source}");
         }
     }
+    Ok(())
+}
+
+#[test]
+fn extensions_queries_observe_edits_and_reject_foreign_or_removed_handles() -> TestResult {
+    let source =
+        "[#gone]\n== Gone\n\n.Pending title\ndefer::[]\n\n[#stay]\n== Stay\n\nSurviving paragraph.";
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let registry = support::registry();
+        let mut result = registry.parse(source, &options)?;
+        let foreign = registry.parse(source, &options)?;
+        let handles = result
+            .query()
+            .blocks()
+            .map(|view| view.target().clone())
+            .collect::<Vec<_>>();
+        let reused_id = result
+            .ensure_id(handles.get(1).ok_or("pending")?)?
+            .to_owned();
+        let mut editor = DocumentEditor::new(&mut result, Some("defer"));
+        for target in foreign.query().blocks().map(|view| view.target().clone()) {
+            assert!(editor.query().get(&target).is_none());
+            assert!(editor.ensure_id(&target).is_err());
+            assert!(
+                editor
+                    .insert_before(&target, BlockBuilder::paragraph("Invalid"))
+                    .is_err()
+            );
+            assert!(
+                editor
+                    .replace_placeholder(&target, BlockBuilder::paragraph("Invalid"))
+                    .is_err()
+            );
+            assert!(editor.remove_section(&target).is_err());
+            assert!(editor.discard_placeholder(&target).is_err());
+        }
+        let section = handles.first().ok_or("section")?;
+        let pending = handles.get(1).ok_or("pending")?;
+        let stay = handles.get(2).ok_or("stay")?;
+        let snapshot = handles.clone();
+        assert_eq!(editor.query().select(BlockContext::Extension).count(), 1);
+        editor.remove_section(section)?;
+        assert!(editor.deferred_blocks().next().is_none());
+        assert_eq!(editor.query().select(BlockContext::Extension).count(), 0);
+        let new = editor.insert_before(
+            stay,
+            BlockBuilder::paragraph("New owner").with_id(reused_id.clone()),
+        )?;
+        assert_eq!(
+            editor.query().get(&new).and_then(|view| view.output_id()),
+            Some(reused_id.as_str())
+        );
+        assert!(!snapshot.contains(&new));
+        for removed in [section, pending] {
+            assert!(editor.query().get(removed).is_none());
+            assert!(editor.ensure_id(removed).is_err());
+            assert!(
+                editor
+                    .insert_before(removed, BlockBuilder::paragraph("Invalid"))
+                    .is_err()
+            );
+            assert!(editor.remove_section(removed).is_err());
+            assert!(
+                editor
+                    .replace_placeholder(removed, BlockBuilder::paragraph("Invalid"))
+                    .is_err()
+            );
+            assert!(editor.discard_placeholder(removed).is_err());
+        }
+        let surviving = snapshot
+            .iter()
+            .filter(|target| editor.query().get(target).is_some())
+            .count();
+        assert_eq!(surviving, 2);
+        assert_eq!(editor.query().blocks().count(), 3);
+    }
+    Ok(())
+}
+
+#[test]
+fn extensions_query_targets_are_document_local_and_preserve_deferred_identity() -> TestResult {
+    let registry = support::registry();
+    let mut first = registry.parse("defer::one[]\n\ndefer::two[]", &Options::default())?;
+    let second = registry.parse("defer::one[]\n\ndefer::two[]", &Options::default())?;
+    let target = first.deferred_blocks()[0].target().clone();
+    assert_ne!(&target, second.deferred_blocks()[0].target());
+    assert!(second.query().get(&target).is_none());
+    assert_eq!(
+        first.ensure_id(second.deferred_blocks()[0].target()),
+        Err(TargetError::UnknownTarget)
+    );
+    let id = first.ensure_id(&target)?.to_owned();
+    assert_eq!(first.ensure_id(&target)?, id);
+    let query = first.query();
+    let view = query.get(&target).ok_or("missing deferred target")?;
+    assert_eq!(view.context(), BlockContext::Extension);
+    assert_eq!(view.output_id(), Some(id.as_str()));
+    assert_eq!(first.deferred_blocks()[0].target(), &target);
+    assert_eq!(first.deferred_blocks().len(), 2);
     Ok(())
 }
 
@@ -225,6 +392,32 @@ fn extensions_generated_ids_do_not_bind_existing_unresolved_references() -> Test
             .contains_key("_acdc_1_2")
     );
     assert!(parsed.parsed.warnings().iter().any(|warning| matches!(&warning.kind, WarningKind::UnresolvedReference { target } if target == "_acdc_1")));
+    Ok(())
+}
+
+#[test]
+fn extensions_queries_and_ids_do_not_repeat_processors() -> TestResult {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let drops = Arc::new(AtomicUsize::new(0));
+    let mut builder = Registry::builder();
+    builder.register(super::counter_macro(&calls, &drops))?;
+    let mut parsed = builder
+        .build()
+        .parse("count::one[]\n\ncount::two[]", &Options::default())?;
+    let targets: Vec<_> = parsed
+        .query()
+        .blocks()
+        .map(|view| view.target().clone())
+        .collect();
+    for target in &targets {
+        parsed.ensure_id(target)?;
+        parsed.ensure_id(target)?;
+    }
+    assert_eq!(parsed.query().blocks().count(), 2);
+    assert_eq!(calls.load(Ordering::Relaxed), 2);
+    assert_eq!(drops.load(Ordering::Relaxed), 0);
+    drop(parsed);
+    assert_eq!(drops.load(Ordering::Relaxed), 1);
     Ok(())
 }
 

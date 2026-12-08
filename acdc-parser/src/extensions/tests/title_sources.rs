@@ -1,6 +1,6 @@
 use acdc_parser::{
-    CompatibilityMode, DocumentAttributeValue, Options, Substitution,
-    extensions::{BlockContext, Registry},
+    CompatibilityMode, DocumentAttributeValue, Options, SafeMode, Substitution,
+    extensions::{BlockBuilder, BlockContext, BlockView, DocumentEditor, Registry},
 };
 
 use super::{TestResult, support};
@@ -90,6 +90,62 @@ fn extensions_title_sources_retain_input_and_pre_substitution_attributes() -> Te
 }
 
 #[test]
+fn extensions_title_sources_follow_committed_macros_includes_and_cell_scopes() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let included = directory.path().join("title.adoc");
+    std::fs::write(&included, ".Included *{label}*\nimage::included.svg[]\n")?;
+    let source = "= Document\n:label: Header\n\nconfigure::label[Outer]\n\ninclude::title.adoc[]\n\n[cols=a]\n|===\n|configure::cell-label[Cell]\n\n.Cell {cell-label}\nimage::cell.svg[]\n|===\n\n.Outside {label}\nimage::outside.svg[]";
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder()
+            .with_compatibility_mode(mode)
+            .with_safe_mode(SafeMode::Unsafe)
+            .with_base_dir(directory.path())
+            .build()?;
+        let parsed = support::registry().parse(source, &options)?;
+        let query = parsed.query();
+        let images = query.select(BlockContext::Image).collect::<Vec<_>>();
+        assert_eq!(images.len(), 3);
+        for image in &images {
+            assert_eq!(
+                image
+                    .title_source()
+                    .ok_or("title source")?
+                    .attributes()
+                    .get("label")
+                    .and_then(DocumentAttributeValue::as_str),
+                Some("Outer")
+            );
+        }
+        assert_eq!(
+            images
+                .get(1)
+                .and_then(BlockView::title_source)
+                .ok_or("cell")?
+                .attributes()
+                .get("cell-label")
+                .and_then(DocumentAttributeValue::as_str),
+            Some("Cell")
+        );
+        assert!(
+            !images
+                .get(2)
+                .and_then(BlockView::title_source)
+                .ok_or("outside")?
+                .attributes()
+                .contains("cell-label")
+        );
+        let title = images
+            .first()
+            .and_then(BlockView::title_source)
+            .ok_or("included title")?;
+        assert_eq!(title.raw_source(), "Included *{label}*");
+        assert_eq!(title.source_location().file.as_ref(), Some(&included));
+        assert_eq!(title.source_location().location.start.line, 1);
+    }
+    Ok(())
+}
+
+#[test]
 fn extensions_attribute_title_sources_record_their_own_substitution_policy() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
@@ -153,5 +209,59 @@ fn extensions_setext_titles_retain_source_and_ordinary_parsing_stays_equivalent(
             .filter_map(crate::Block::title)
             .all(|title| title.source().is_none())
     );
+    Ok(())
+}
+
+#[test]
+fn extensions_title_sources_survive_placeholder_replacement_and_preserve_caption_context()
+-> TestResult {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let source = "= Document\n:label: Early\n:example-caption: Before\n\n.Pending {label}\n[example]\ndefer::[]\n\n.Original {label}\n====\n:example-caption: Inside\n\nBody.\n====\n\n:label: Late";
+        let mut result = support::registry().parse(source, &options)?;
+        let target = result
+            .deferred_blocks()
+            .first()
+            .ok_or("request")?
+            .target()
+            .clone();
+        let id = result.ensure_id(&target)?.to_owned();
+        let mut editor = DocumentEditor::new(&mut result, Some("defer"));
+        editor.replace_placeholder(&target, BlockBuilder::paragraph("Replaced"))?;
+        let query = editor.query();
+        let replacement = query.get(&target).ok_or("replacement")?;
+        assert_eq!(replacement.context(), BlockContext::Example);
+        assert_eq!(replacement.output_id(), Some(id.as_str()));
+        let retained = replacement.title_source().ok_or("retained")?;
+        assert_eq!(retained.raw_source(), "Pending {label}");
+        assert_eq!(
+            retained
+                .attributes()
+                .get("label")
+                .and_then(DocumentAttributeValue::as_str),
+            Some("Early")
+        );
+        assert_eq!(retained.source_location().location.start.line, 5);
+        let original = query
+            .select(BlockContext::Example)
+            .nth(1)
+            .ok_or("original")?;
+        assert_eq!(
+            original
+                .title_source()
+                .ok_or("source")?
+                .attributes()
+                .get("example-caption")
+                .and_then(DocumentAttributeValue::as_str),
+            Some("Before")
+        );
+        assert!(matches!(
+            original.caption(),
+            Some(crate::ast::CaptionRef::Numbered {
+                label: "Inside",
+                ..
+            })
+        ));
+    }
     Ok(())
 }

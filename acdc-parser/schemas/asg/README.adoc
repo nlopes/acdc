@@ -475,6 +475,7 @@ catalog entry has that name. Missing references recovered by the parser remain
 its recovered text; export does not turn that text back into a footnote. Empty definition content remains `[]`. Catalog-only bodies
 remain present. Export checks unique identities and number/body agreement, rejects
 reference cycles and pending substitutions, and never registers or renumbers notes.
+Extension edits repair the catalog before export.
 
 Standalone inline export still rejects footnotes because it has no document
 registration context. Strict upstream rejection is unchanged. The source and
@@ -569,6 +570,7 @@ captured from an accepted body attribute entry. Absence uses the header snapshot
 an empty array selects the title. Explicit inline text stays separate. Known
 locations identify the declaration value and its include chain. Caller values
 have no source location. These derived labels do not register inline IDs.
+Extension repair preserves captured contexts without replaying attribute entries.
 The pinned upstream profile rejects this occurrence context.
 
 == Proposed upstream additions

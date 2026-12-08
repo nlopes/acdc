@@ -3159,7 +3159,7 @@ impl<'a, W: Write> BlockVisitor<'a> for MarkdownVisitor<'a, '_, W> {
             | BlockKind::DelimitedQuote(_)
             | BlockKind::DelimitedVerse(_)
             | BlockKind::DelimitedStem(_) => self.visit_compound_block(traversal, block),
-            _ => {
+            BlockKind::Extension(_) | _ => {
                 self.visit_unhandled_block(traversal, block);
                 Ok(())
             }

@@ -28,11 +28,13 @@ mod cursor;
 mod include;
 #[cfg(test)]
 mod include_budget_tests;
+mod source;
 mod tag;
 
 use comment::CommentScanner;
 pub(crate) use include::uri_scheme;
 use include::{Include, IncludeResult, LocationContext};
+pub(crate) use source::SourceReader;
 
 /// Allows Secure-mode fallback processing when include loading is disabled.
 #[derive(Clone, Copy, Debug, Default)]
@@ -1430,6 +1432,7 @@ impl Preprocessor {
         line_origins: Vec<SourceLineOrigin>,
         front_matter: Option<SkimmedFrontMatter>,
     ) -> Result<PreprocessorResult<'input>, Error> {
+        let arena = bumpalo::Bump::new();
         cursor::InputCursor::new(
             self.clone(),
             normalized.as_ref(),
@@ -1437,6 +1440,7 @@ impl Preprocessor {
             options,
             line_origins,
             front_matter,
+            &arena,
         )
         .read_all(options)
     }
@@ -1609,6 +1613,7 @@ mod tests {
             ("a \n", "a"),
             ("é\r\nb\r\n", "é\nb"),
         ] {
+            let arena = bumpalo::Bump::new();
             let normalized = Preprocessor::normalize(input);
             let result = cursor::InputCursor::new(
                 preprocessor.clone(),
@@ -1617,6 +1622,7 @@ mod tests {
                 &mut options,
                 Vec::new(),
                 None,
+                &arena,
             )
             .read_all(&mut options)?;
             assert_eq!(result.text, expected, "{input:?}");
