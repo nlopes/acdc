@@ -12,6 +12,8 @@ use crate::{
     model::{LeveloffsetRange, SectionKind, SectionLevel},
 };
 
+use super::metadata::retain_heading_title;
+
 /// Apply the effective `leveloffset` at this source position.
 /// Keep the result within the supported levels, 0 through 5.
 pub(super) fn apply_leveloffset(
@@ -173,16 +175,16 @@ pub(super) fn parse_heading_title<'a>(
 ) -> Result<HeadingTitle<'a>, Error> {
     let (text, anchor) =
         split_heading_anchor(state, &block_metadata.metadata, raw, start + offset)?;
-    let (content, natural) = process_inlines(
+    let end = start + text.len();
+    let retained = retain_heading_title(
         state,
-        block_metadata,
-        start,
-        start + text.len(),
-        offset,
         text,
-    )?;
+        || state.create_block_location(start, end, offset),
+        block_metadata.substitutions,
+    );
+    let (content, natural) = process_inlines(state, block_metadata, start, end, offset, text)?;
     Ok(HeadingTitle {
-        title: TitleSlot::new(content),
+        title: TitleSlot::new(content).with_source(retained),
         natural,
         anchor,
     })

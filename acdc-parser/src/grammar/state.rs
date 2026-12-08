@@ -90,6 +90,8 @@ pub(crate) struct ParserState<'a> {
     /// Original references for index labels and code boundaries checked before attributes.
     pub(super) late_attribute_sources: Vec<(Range<usize>, &'a str)>,
     /// Boundary left by the last completed inline node in this parse.
+    pub(super) inline_candidates: Option<Box<super::inlines::extensions::Candidates<'a>>>,
+    pub(super) retained_inline: Option<Rc<Cell<bool>>>,
     pub(super) last_url_boundary: Option<InlineUrlBoundary>,
     pub(crate) line_map: Rc<LineMap>,
     /// Parse options, shared via `Rc` so the per-inline-parse
@@ -281,6 +283,9 @@ pub(super) struct FootnoteTracker<'a> {
     // Ordinary documents need no shared counter allocation.
     shared_next_number: Option<Rc<Cell<u32>>>,
     named_footnotes: HashMap<Cow<'a, str>, NamedFootnote<'a>>,
+    // Catalog names available to a host-owned inline edit. Authored definitions
+    // in that edit still parse normally and can replace a removed definition.
+    retained_names: Option<Rc<HashMap<Cow<'a, str>, u32>>>,
     /// Footnote numbers whose stored entry has already had its location/content
     /// finalized to document-absolute coordinates (see [`Self::finalize`]). The first
     /// occurrence of a number wins, so a later bare reference of a named footnote does
@@ -295,6 +300,7 @@ impl<'a> FootnoteTracker<'a> {
             next_number: 1,
             shared_next_number: None,
             named_footnotes: HashMap::new(),
+            retained_names: None,
             location_finalized: HashSet::new(),
         }
     }
@@ -326,7 +332,18 @@ impl<'a> FootnoteTracker<'a> {
     pub(super) fn discard_definitions(&mut self) {
         self.footnotes.clear();
         self.named_footnotes.clear();
+        self.retained_names = None;
         self.location_finalized.clear();
+    }
+
+    /// Start a host-owned inline edit with retained definitions from its owner.
+    pub(super) fn seed(&mut self, definitions: &[FootnoteDefinition<'a>], next_number: u32) {
+        self.next_number = next_number;
+        let names: HashMap<_, _> = definitions
+            .iter()
+            .filter_map(|note| Some((note.id.clone()?, note.number)))
+            .collect();
+        self.retained_names = (!names.is_empty()).then(|| Rc::new(names));
     }
 
     /// Update the first definition after its locations become document-absolute.
@@ -381,6 +398,15 @@ impl<'a> FootnoteTracker<'a> {
             return false;
         };
         if content.is_empty() {
+            if let Some(number) = footnote
+                .id
+                .as_deref()
+                .and_then(|id| self.retained_names.as_ref()?.get(id))
+            {
+                footnote.number = *number;
+                footnote.content = None;
+                return true;
+            }
             return false;
         }
         footnote.number = self.next_number();
@@ -819,12 +845,18 @@ impl<'a> ParserState<'a> {
             body_reftext_source: None,
             untitled_header_entries: None,
             document_attributes: Rc::new(options.document_attributes.clone()),
+            retained_inline: options
+                .extensions
+                .as_ref()
+                .filter(|r| !r.inline_macros().is_empty())
+                .map(|_| Rc::default()),
             options,
             nested_parent_attributes: None,
             hardbreaks: false,
             empty_attribute_offsets: Vec::new(),
             attribute_value_ranges: Vec::new(),
             late_attribute_sources: Vec::new(),
+            inline_candidates: None,
             last_url_boundary: None,
             line_map: Rc::new(LineMap::new(input)),
             input,
@@ -871,6 +903,7 @@ impl<'a> ParserState<'a> {
             ..Options::default()
         });
         Self {
+            retained_inline: None,
             options: Rc::new(EMPTY_OPTIONS.clone()),
             attribute_sources: Rc::default(),
             reference_text_sources: Rc::default(),
@@ -884,6 +917,7 @@ impl<'a> ParserState<'a> {
             empty_attribute_offsets: Vec::new(),
             attribute_value_ranges: Vec::new(),
             late_attribute_sources: Vec::new(),
+            inline_candidates: None,
             last_url_boundary: None,
             line_map: Rc::new(LineMap::new(input)),
             input,
@@ -926,6 +960,7 @@ impl<'a> ParserState<'a> {
         inline_ctx: InlineContext,
     ) -> Self {
         Self {
+            retained_inline: parent.retained_inline.clone(),
             options: parent.options.clone(),
             attribute_sources: Rc::clone(&parent.attribute_sources),
             reference_text_sources: Rc::clone(&parent.reference_text_sources),
@@ -939,6 +974,7 @@ impl<'a> ParserState<'a> {
             empty_attribute_offsets: Vec::new(),
             attribute_value_ranges: Vec::new(),
             late_attribute_sources: Vec::new(),
+            inline_candidates: None,
             last_url_boundary: None,
             line_map: if std::ptr::eq(input, parent.input) {
                 Rc::clone(&parent.line_map)

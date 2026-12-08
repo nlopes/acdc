@@ -32,6 +32,7 @@ impl Error {
 
 pub(super) fn inline_construct(value: &InlineNode<'_>) -> &'static str {
     match value {
+        InlineNode::Extension(_) => "pending inline macro",
         InlineNode::Plain(_) => "plain text",
         InlineNode::Raw(_) => "raw text",
         InlineNode::Verbatim(_) => "verbatim text",

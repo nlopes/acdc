@@ -50,7 +50,9 @@ mod section_asg_storage;
 #[cfg(feature = "asg")]
 mod asg_anchor_provenance;
 mod caption_read_back;
+mod cell_footnote_repair;
 mod deep_content_occurrences;
 mod index_catalog_occurrences;
 mod index_collection;
+mod reference_repair;
 mod traversal_depth;

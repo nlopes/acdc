@@ -1179,6 +1179,7 @@ peg::parser! {
         // Other blocks without a metadata prefix use the document defaults directly.
         = !block_metadata_line_match() !media_block_ahead_true() !markdown_code_delimiter() {
             let mut metadata = BlockParsingMetadata::new(state.options.compatibility_mode);
+            metadata.metadata.source_context = crate::extensions::SourceContext::capture(state);
             metadata.parent_section_level = parent_section_level;
             metadata.hardbreaks = state.hardbreaks && metadata.substitutions.enabled(&Substitution::PostReplacements);
             Ok(metadata)

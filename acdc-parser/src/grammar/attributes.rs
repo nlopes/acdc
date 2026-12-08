@@ -172,7 +172,7 @@ impl ScannedAttribute {
             .map(crate::model::canonical_attribute_name)
     }
 
-    pub(super) fn is_ignored(&self, mode: CompatibilityMode) -> bool {
+    pub(crate) fn is_ignored(&self, mode: CompatibilityMode) -> bool {
         mode == CompatibilityMode::Asciidoctor
             && self.name.is_some()
             && self.quote == AttributeQuote::Unquoted

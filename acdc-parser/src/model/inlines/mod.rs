@@ -28,7 +28,8 @@ use crate::{Anchor, InlineImage, Location};
 /// An inline node is a structural element in a document that can contain other inline
 /// nodes and are only valid within a paragraph (a leaf).
 ///
-/// Variants match [`crate::ast::InlineKind`] one to one.
+/// Variants match [`crate::ast::InlineKind`] one to one, apart from
+/// [`InlineNode::Extension`], which the read API presents as plain text.
 /// Large macro nodes are boxed to keep the enum small; build them with
 /// `InlineNode::from(node)` to avoid naming the box.
 #[non_exhaustive]
@@ -45,6 +46,8 @@ pub(crate) enum InlineNode<'a> {
     CharacterReference(CharacterReference<'a>),
     /// Cross-reference: `<<id,text>>` or `xref:id[text]`.
     CrossReference(Box<CrossReference<'a>>),
+    /// Authored macro spelling retained for conversion.
+    Extension(Box<crate::extensions::RetainedInline<'a>>),
     /// Footnote reference: `footnote:[content]` or `footnote:id[content]`.
     Footnote(Footnote<'a>),
     /// Inline formatting such as `*bold*` or `_italic_`; see [`FormatKind`].
@@ -92,6 +95,7 @@ impl InlineNode<'_> {
             Self::Callout(node) => &node.location,
             Self::CharacterReference(node) => &node.location,
             Self::CrossReference(node) => &node.location,
+            Self::Extension(node) => &node.literal.location,
             Self::Footnote(node) => &node.location,
             Self::Formatted(node) => &node.location,
             Self::Icon(node) => &node.location,
@@ -123,6 +127,7 @@ impl InlineNode<'_> {
             Self::Callout(node) => &mut node.location,
             Self::CharacterReference(node) => &mut node.location,
             Self::CrossReference(node) => &mut node.location,
+            Self::Extension(node) => &mut node.literal.location,
             Self::Footnote(node) => &mut node.location,
             Self::Formatted(node) => &mut node.location,
             Self::Icon(node) => &mut node.location,
@@ -153,6 +158,12 @@ impl Serialize for InlineNode<'_> {
         let mut map = serializer.serialize_map(None)?;
 
         match self {
+            InlineNode::Extension(call) => {
+                map.serialize_entry("name", "text")?;
+                map.serialize_entry("type", "string")?;
+                map.serialize_entry("value", &call.literal.content)?;
+                map.serialize_entry("location", &call.literal.location)?;
+            }
             InlineNode::Plain(plain) => {
                 map.serialize_entry("name", "text")?;
                 map.serialize_entry("type", "string")?;
@@ -402,6 +413,12 @@ where
     }
     map.serialize_entry("target", &x.target)?;
     map.serialize_entry("target_is_local", &x.target_is_local)?;
+    if let Some(display) = &x.generated_display {
+        map.serialize_entry(
+            "generated_display",
+            &crate::extensions::GeneratedDisplayRef::new(display),
+        )?;
+    }
     if let Some(style) = x.xrefstyle.attribute_value() {
         map.serialize_entry("xrefstyle", style)?;
     }
@@ -559,6 +576,7 @@ impl<'a> InlineNode<'a> {
             | Self::Callout(_)
             | Self::CharacterReference(_)
             | Self::CrossReference(_)
+            | Self::Extension(_)
             | Self::Footnote(_)
             | Self::Formatted(_)
             | Self::IndexTerm(_)

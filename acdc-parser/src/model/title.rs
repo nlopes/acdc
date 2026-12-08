@@ -1,21 +1,45 @@
 use serde::{Serialize, Serializer};
+use std::sync::Arc;
 
 use super::{Content, InlineNode};
 
-/// A document, section, or block title, including whether one was supplied.
+/// A title's content and, for authored titles, the input extensions can read.
 ///
-/// `None` content is absent, and an empty `Some` is a supplied empty title.
+/// The public API exposes `Option<Content>`: `None` is absent, and an empty
+/// `Some` is a supplied empty title. Keeping the retained source beside the
+/// content means moving a title moves its source, while a replacement title
+/// starts without one.
 ///
 /// Serialization emits the inline array. A containing block omits an absent title.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// The retained source does not participate in equality or serialization.
+#[derive(Clone, Debug, Default)]
 pub(crate) struct TitleSlot<'a> {
     content: Option<Content<'a>>,
+    source: Option<Arc<crate::extensions::TitleSource<'a>>>,
+}
+
+impl PartialEq for TitleSlot<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.content == other.content
+    }
 }
 
 impl<'a> TitleSlot<'a> {
     /// A present title, including an explicitly empty one.
     pub(crate) fn new(inlines: Vec<InlineNode<'a>>) -> Self {
         Self::from(Some(Content::new(inlines)))
+    }
+
+    pub(crate) fn with_source(
+        mut self,
+        source: Option<Arc<crate::extensions::TitleSource<'a>>>,
+    ) -> Self {
+        self.source = source;
+        self
+    }
+
+    pub(crate) fn source(&self) -> Option<&crate::extensions::TitleSource<'a>> {
+        self.source.as_deref()
     }
 
     /// Whether a title was supplied, independently of its text length.
@@ -50,7 +74,10 @@ impl<'a> TitleSlot<'a> {
 
 impl<'a> From<Option<Content<'a>>> for TitleSlot<'a> {
     fn from(content: Option<Content<'a>>) -> Self {
-        Self { content }
+        Self {
+            content,
+            source: None,
+        }
     }
 }
 

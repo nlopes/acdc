@@ -76,9 +76,13 @@ pub(crate) use token_assignment::{TokenAssignment, is_token_separator, split_tok
 /// The owned tree behind a [`crate::ParseResult`].
 ///
 /// Footnote definitions, table of contents entries, references, numbering,
-/// captions and author attributes are derived while parsing.
+/// captions and author attributes are derived while parsing. Extension edits
+/// repair footnotes and references with [`Self::rebuild_footnotes`] and
+/// [`Self::rebuild_extension_references`], keeping assigned numbers.
 #[derive(Default, Debug, PartialEq)]
 pub(crate) struct Document<'a> {
+    pub(crate) has_inline_macros: bool,
+    pub(crate) generated_displays: crate::extensions::DisplayState<'a>,
     pub(crate) header: Option<Header<'a>>,
     /// Span of the leading attribute entries and comments of a document
     /// without a title. A titled header records its span in [`Header`].

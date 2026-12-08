@@ -6,6 +6,30 @@
 - `link:./pdf[pdf]` - `AsciiDoc` PDF backend backed by the Rust Typst engine
 - `link:./terminal[terminal]` - `AsciiDoc` terminal printer backend (à la *nix command `cat`)
 
+== Library processing with extensions
+
+Configure the backend before parsing, then parse with the parser's extension
+`Registry` and the backend's `parser_options()`, so the backend's attributes
+govern preprocessing. The registry runs its tree processors and
+structural finalization. The built-in backends' `write_to` and `convert` resolve
+deferred display labels before traversal. A custom backend gets the same labels
+from `acdc_converters_core::display::prepare`.
+
+The registry's working session allows checked edits. Queries observe repairs
+when issued again; copied selections remain snapshots. Document-local handles
+survive insertion and replacement, and removed handles cannot select another
+block. Normalization repeats without callbacks or renumbering. Finishing consumes
+the session and returns the finalized, ordinary
+`ParseResult` for conversion.
+
+Each document gets fresh handlers, including when factories are shared across
+parallel callers. Each conversion gets fresh counters and display content while
+preserving the parsed document. Custom backends must create their render state
+per conversion. A processor failure stops processing; earlier successful edits
+and external callback effects remain. Structured parser warnings stay on the
+parse result, and conversion warnings stay in `Diagnostics` or `ConversionResult`
+until the application presents them.
+
 == Development prerequisites
 
 Converter tests are run with `cargo nextest run --all-features`. The terminal

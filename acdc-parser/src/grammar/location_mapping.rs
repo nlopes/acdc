@@ -60,6 +60,30 @@ impl<'a> LocationMappingContext<'_, 'a> {
         })
     }
 
+    fn map_extension(&self, call: &mut crate::extensions::RetainedInline<'a>) -> Result<(), Error> {
+        let location = self.map_location(&call.literal.location)?;
+        let args = std::sync::Arc::make_mut(&mut call.args);
+        args.file = self
+            .state
+            .create_error_source_location(location.clone())
+            .file;
+        if let Some(entry) = self
+            .state
+            .options
+            .extensions
+            .as_ref()
+            .and_then(|r| r.inline_registration(&args.name).map(|(_, entry)| entry))
+            && let Some(source) = self.state.source_tail(location.absolute_start)
+            && let Some((target, body, len)) = super::inlines::extensions::arguments(entry, source)
+        {
+            args.target = target;
+            args.body = body;
+            call.literal.content = std::borrow::Cow::Borrowed(&source[..len]);
+        }
+        call.literal.location = location;
+        Ok(())
+    }
+
     fn map_symbol_location(&self, loc: &Location) -> Result<Location, Error> {
         let mapped = self.map_location(loc)?;
         let start = self
@@ -158,6 +182,9 @@ pub(super) fn map_inner_content_locations<'a>(
 ) -> Result<Vec<InlineNode<'a>>, Error> {
     let mapped = map_nodes(content, |node| {
         match node {
+            InlineNode::Extension(call) => {
+                ctx.map_extension(call)?;
+            }
             InlineNode::Plain(plain) => {
                 let expanded = map_plain_text_inline_locations(plain, ctx)?;
                 if expanded.is_none() {
@@ -297,6 +324,9 @@ fn map_locations<'a>(
 
     let mapped = map_nodes(content, |inline| {
         match inline {
+            InlineNode::Extension(call) => {
+                ctx.map_extension(call)?;
+            }
             InlineNode::Plain(plain) => {
                 return map_plain_text_inline_locations(plain, &ctx);
             }
@@ -563,6 +593,7 @@ fn restore_macro_attributes<'a>(
         | InlineNode::Formatted(_)
         | InlineNode::Callout(_)
         | InlineNode::CharacterReference(_)
+        | InlineNode::Extension(_)
         | InlineNode::LineBreak(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)
@@ -618,6 +649,7 @@ fn restore_macro_passthroughs<'a>(
         | InlineNode::Formatted(_)
         | InlineNode::Callout(_)
         | InlineNode::CharacterReference(_)
+        | InlineNode::Extension(_)
         | InlineNode::LineBreak(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)
@@ -651,6 +683,7 @@ fn restore_macro_passthroughs<'a>(
         | InlineNode::Formatted(_)
         | InlineNode::Callout(_)
         | InlineNode::CharacterReference(_)
+        | InlineNode::Extension(_)
         | InlineNode::LineBreak(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)
@@ -769,6 +802,7 @@ fn map_inline_macro<'a>(
         | InlineNode::Formatted(_)
         | InlineNode::Callout(_)
         | InlineNode::CharacterReference(_)
+        | InlineNode::Extension(_)
         | InlineNode::LineBreak(_)
         | InlineNode::Plain(_)
         | InlineNode::Raw(_)

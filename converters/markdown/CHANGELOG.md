@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   references. There's no document header or table of contents. Asciidoctor
   has no equivalent. With `:acdc-index:`, index anchors and an index
   section's catalog only cover the part.
+- Extension-generated caption and title links keep their formatting and follow
+  final captions and renamed targets.
 
 ### Changed
 

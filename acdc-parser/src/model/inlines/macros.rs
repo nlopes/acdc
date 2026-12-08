@@ -128,7 +128,6 @@ impl<'a> Footnote<'a> {
 
     /// Construct an anonymous reference without a definition body. Name it with
     /// [`Self::with_id`]. The number and location are kept as given.
-    #[cfg(feature = "asg")]
     #[must_use]
     pub(crate) fn reference(number: u32, location: Location) -> Self {
         Self {
@@ -142,7 +141,6 @@ impl<'a> Footnote<'a> {
     }
 
     /// Set the named key without registering a definition or resolving references.
-    #[cfg(feature = "asg")]
     #[must_use]
     pub(crate) fn with_id(mut self, id: impl Into<Cow<'a, str>>) -> Self {
         self.id = Some(id.into());
@@ -283,6 +281,7 @@ type Key<'a> = Content<'a>;
 #[derive(Clone)]
 #[non_exhaustive]
 pub(crate) struct CrossReference<'a> {
+    pub(crate) generated_display: Option<Box<crate::extensions::GeneratedDisplay<'a>>>,
     /// The effective link target. A resolved natural reference contains the
     /// matching ID; references to fully included sources contain the fragment ID.
     /// An empty local target addresses the document top. Unresolved references
@@ -328,7 +327,16 @@ impl<'a> CrossReference<'a> {
             document_reftext: None,
             resolve_natural_target: NaturalLookup::Disabled,
             source_syntax: XrefSourceSyntax::Literal,
+            generated_display: None,
         }
+    }
+
+    /// Replace the document label captured at this reference's source position.
+    /// `None` uses the target's header snapshot; empty content uses its title.
+    /// This has no effect on explicit text or targets outside the document header.
+    #[cfg(test)]
+    pub(crate) fn set_document_reftext(&mut self, content: Option<Content<'a>>) {
+        self.document_reftext = content.map(Arc::new);
     }
 
     /// Scalar controls and extensions, excluding identity, roles, options, and xref style.
@@ -457,6 +465,7 @@ impl fmt::Debug for CrossReference<'_> {
 impl PartialEq for CrossReference<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.target == other.target
+            && self.generated_display == other.generated_display
             && self.target_is_local == other.target_is_local
             && self.external_source_stem() == other.external_source_stem()
             && self.text == other.text

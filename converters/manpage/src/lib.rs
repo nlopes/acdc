@@ -120,7 +120,8 @@ impl Converter<'_> {
         _source_file: Option<&Path>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<(), Error> {
-        let document = doc;
+        let prepared = acdc_converters_core::display::prepare(doc)?;
+        let document = prepared.document();
         let attrs: DocumentAttributes<'_> = document.attributes().into();
 
         // This converter borrows from `doc`; its lifetime is independent of `self`.

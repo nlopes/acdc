@@ -65,9 +65,25 @@ impl<'a> DiscreteHeading<'a> {
 }
 
 impl<'a> ThematicBreak<'a> {
+    /// Construct a thematic break with no title or anchors.
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn new(location: Location) -> Self {
+        Self {
+            location,
+            ..Self::default()
+        }
+    }
+
     /// The final retained anchor, if any.
     pub(crate) fn primary_anchor(&self) -> Option<&Anchor<'a>> {
         self.anchors.last()
+    }
+
+    /// Edit anchors in place. Reference catalogs are not rebuilt.
+    #[cfg(test)]
+    pub(crate) fn anchors_mut(&mut self) -> &mut Vec<Anchor<'a>> {
+        &mut self.anchors
     }
 }
 

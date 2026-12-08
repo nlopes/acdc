@@ -8,6 +8,9 @@ pub(crate) mod attributes;
 mod brackets;
 mod character_references;
 mod document;
+#[cfg(test)]
+mod footnote_repair_tests;
+pub(crate) mod footnotes;
 pub(crate) mod helpers;
 mod inline_boundaries;
 mod inline_preprocessor;
@@ -16,6 +19,7 @@ pub(crate) mod inlines;
 mod line_map;
 mod location_mapping;
 mod location_walk;
+pub(crate) use location_walk::try_walk_document_inline_nodes_mut;
 mod marked_text;
 mod passthrough_processing;
 pub(crate) mod reference_normalization;
@@ -30,7 +34,10 @@ mod utf8_utils;
 pub(crate) use attributes::{
     BlockAttributeMode, block_attribute_line, block_attribute_style, style_overrides_block_form,
 };
-pub(crate) use document::{document as parse_document, document_parser};
+pub(crate) use document::{
+    GeneratedContext, document as parse_document, document_parser, prepare_generated,
+    replace_generated_source,
+};
 pub(crate) use inline_preprocessor::{
     InlinePreprocessorParserState, ProcessedContent, inline_preprocessing,
 };

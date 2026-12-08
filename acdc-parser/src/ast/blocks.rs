@@ -207,6 +207,17 @@ impl<'doc> BlockRef<'doc> {
 }
 
 impl<'doc> DocumentRef<'doc> {
+    /// Whether the parser retained an authored conversion-time inline macro.
+    #[must_use]
+    pub fn has_inline_macros(self) -> bool {
+        self.node.has_inline_macros
+    }
+
+    /// Whether the document contains deferred display requests.
+    #[must_use]
+    pub fn has_deferred_displays(self) -> bool {
+        self.node.generated_displays.is_active()
+    }
     /// The highest stored caption ordinal for this category, or zero if none is assigned.
     ///
     /// Scans the block tree, including nested lists and table cells, without
@@ -399,7 +410,7 @@ impl<'doc> ParagraphRef<'doc> {
 
     /// Body text after document preprocessing, before inline substitutions.
     ///
-    /// Absent when no source text was retained.
+    /// Absent when no source text was retained, including paragraphs an extension built.
     #[must_use]
     pub fn source_text(self) -> Option<&'doc str> {
         self.node.source_text()
@@ -493,8 +504,7 @@ impl<'doc> From<&'doc Block<'doc>> for BlockRef<'doc> {
     }
 }
 
-// Tests edit a private copy of a parsed document.
-#[cfg(test)]
+// Prepared displays expand a private copy of the document.
 impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
     fn from(document: DocumentRef<'doc>) -> Self {
         let document = document.node;
@@ -517,6 +527,8 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
                 location: header.location.clone(),
             }),
             untitled_header_location: document.untitled_header_location.clone(),
+            has_inline_macros: document.has_inline_macros,
+            generated_displays: document.generated_displays.clone(),
             attributes: document.attributes.clone(),
             blocks: document.blocks.clone(),
             footnotes: document.footnotes.clone(),

@@ -1,8 +1,12 @@
-//! Parsed inputs for unit tests.
+//! Parsed and extension-generated inputs for unit tests.
 
 use acdc_parser::{
-    Options, ParseResult,
+    Error, Options, ParseResult,
     ast::{AttributesRef, BlockKind, ContentRef, InlineRef},
+    extensions::{
+        BlockBuilder, BlockContext, DocumentEditor, InlineSpec, Registry, TreeProcessor,
+        TreeProcessorRegistration,
+    },
 };
 
 pub(crate) type TestError = Box<dyn std::error::Error>;
@@ -46,4 +50,39 @@ pub(crate) fn first_content(parsed: &ParseResult) -> Result<ContentRef<'_>, Test
 /// The inlines of the document's first block; see [`first_content`].
 pub(crate) fn first_inlines(parsed: &ParseResult) -> Result<Vec<InlineRef<'_>>, TestError> {
     Ok(first_content(parsed)?.inlines().collect())
+}
+
+/// Replaces the document's first paragraph with generated inline content.
+struct ReplaceParagraph(Vec<InlineSpec>);
+
+impl TreeProcessor for ReplaceParagraph {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+        let target = editor
+            .query()
+            .select(BlockContext::Paragraph)
+            .next()
+            .map(|paragraph| paragraph.target().clone());
+        if let Some(target) = target {
+            let content = std::mem::take(&mut self.0);
+            editor.replace_block(&target, BlockBuilder::paragraph_inlines(content))?;
+        }
+        Ok(())
+    }
+}
+
+/// Parse a document whose only paragraph holds `content`, as an extension
+/// generates it: each text fragment stays a separate plain-text inline, even
+/// an empty one.
+pub(crate) fn generated_paragraph(
+    content: impl IntoIterator<Item = InlineSpec>,
+) -> Result<ParseResult, TestError> {
+    let content: Vec<_> = content.into_iter().collect();
+    let mut registry = Registry::builder();
+    registry.register_tree_processor(TreeProcessorRegistration::new("generated", move || {
+        ReplaceParagraph(content.clone())
+    }))?;
+    Ok(registry
+        .build()
+        .parse("Placeholder.", &Options::default())?
+        .finish()?)
 }

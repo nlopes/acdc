@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   entries scoped to an `AsciiDoc` table cell. A backend lays out the part's
   blocks in `visit_subtree_blocks`, and writes its supplements, such as its
   footnotes, in `visit_subtree_supplements`.
+- Custom converters can resolve extension-generated caption and title links.
 - Custom converters can write roles with single spaces between tokens, and
   tell an absent role from an empty one.
 
