@@ -4,7 +4,7 @@ use std::{io::Write, rc::Rc};
 
 use acdc_converters_core::{
     Diagnostics, Options, TraversalContext,
-    render::{HtmlRenderHost, RenderContext, RenderError, sealed},
+    render::{DispatchHost, HtmlRenderHost, RenderContext, RenderError, sealed},
 };
 use acdc_parser::{
     CaptionKind,
@@ -17,6 +17,20 @@ use crate::{
     admonition::render_admonition_body,
     delimited::{write_block_div_open, write_semantic_tag_open},
 };
+
+/// Identifies a host failure propagated through a renderer's error channel.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+struct HostError(Error);
+
+impl From<RenderError> for Error {
+    fn from(error: RenderError) -> Self {
+        match error.downcast::<HostError>() {
+            Ok(host) => host.0,
+            Err(processor) => Self::Extension(processor),
+        }
+    }
+}
 
 impl<'doc, W: Write> HtmlVisitor<'doc, '_, W> {
     /// Offer a block to the selected renderers. Without renderers this is one
@@ -39,15 +53,7 @@ impl<'doc, W: Write> HtmlVisitor<'doc, '_, W> {
                 block,
                 visited_body: false,
             };
-            session.render(block, &mut host, |host| {
-                host.visited_body = true;
-                Ok(host.visitor.render_builtin_block(host.traversal, block)?)
-            })?;
-            if !host.visited_body {
-                host.visitor.replaced_blocks = true;
-                host.traversal.apply_block_entries(block);
-            }
-            Ok::<(), RenderError>(())
+            session.render(block, &mut host)
         };
         // As for the built-in heading, a section's style and title are current
         // while renderers write it, so index terms in its title belong to it.
@@ -65,7 +71,7 @@ impl<'doc, W: Write> HtmlVisitor<'doc, '_, W> {
         &mut self,
         traversal: &mut TraversalContext<'doc>,
         block: BlockRef<'doc>,
-    ) -> Result<(), RenderError> {
+    ) -> Result<(), Error> {
         match block.kind() {
             BlockKind::Section(section) => self.render_section_body(traversal, section)?,
             BlockKind::Admonition(admonition) => {
@@ -113,10 +119,10 @@ impl<'doc, W: Write> HtmlVisitor<'doc, '_, W> {
                 } else {
                     format!("{:?} blocks", BlockContext::of(block))
                 };
-                return Err(format!(
+                return Err(Error::Extension(format!(
                     "{blocks} have no child blocks to render; delegate with `Next::render` instead"
                 )
-                .into());
+                .into()));
             }
         }
         Ok(())
@@ -128,6 +134,24 @@ struct Host<'host, 'doc, 'diagnostics, W: Write> {
     traversal: &'host mut TraversalContext<'doc>,
     block: BlockRef<'doc>,
     visited_body: bool,
+}
+
+impl<W: Write> DispatchHost for Host<'_, '_, '_, W> {
+    fn render_builtin(&mut self) -> Result<(), RenderError> {
+        self.visited_body = true;
+        Ok(self
+            .visitor
+            .render_builtin_block(self.traversal, self.block)
+            .map_err(HostError)?)
+    }
+
+    fn finish_block(&mut self) {
+        if !self.visited_body {
+            self.visitor.replaced_blocks = true;
+            self.traversal.apply_block_entries(self.block);
+            self.visited_body = true;
+        }
+    }
 }
 
 impl<W: Write> sealed::Sealed for Host<'_, '_, '_, W> {}
@@ -161,9 +185,11 @@ impl<W: Write> HtmlRenderHost for Host<'_, '_, '_, W> {
                 element,
                 block.attributes(),
                 classes,
-            )?;
+            )
+            .map_err(HostError)?;
         } else {
-            write_block_div_open(&mut self.visitor.writer, block.attributes(), classes)?;
+            write_block_div_open(&mut self.visitor.writer, block.attributes(), classes)
+                .map_err(HostError)?;
         }
         Ok(())
     }
@@ -174,21 +200,24 @@ impl<W: Write> HtmlRenderHost for Host<'_, '_, '_, W> {
         prefix: &str,
         suffix: &str,
     ) -> Result<(), RenderError> {
-        self.visitor.render_captioned_title_with_wrapper(
-            self.traversal,
-            block.title(),
-            block.attributes(),
-            CaptionKind::for_block(block),
-            prefix,
-            suffix,
-        )?;
+        self.visitor
+            .render_captioned_title_with_wrapper(
+                self.traversal,
+                block.title(),
+                block.attributes(),
+                CaptionKind::for_block(block),
+                prefix,
+                suffix,
+            )
+            .map_err(HostError)?;
         Ok(())
     }
 
     fn render_children(&mut self) -> Result<(), RenderError> {
         self.visitor.replaced_blocks = true;
         self.visitor
-            .render_child_blocks(self.traversal, self.block)?;
+            .render_child_blocks(self.traversal, self.block)
+            .map_err(HostError)?;
         self.visited_body = true;
         Ok(())
     }

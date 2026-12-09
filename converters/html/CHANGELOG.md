@@ -75,6 +75,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When a block renderer declines or delegates, a failure in the built-in
+  renderer retains its HTML error type, including I/O errors.
+
 - With `relfilesuffix`, `xref:guide.asciidoc#part[]` keeps the external
   filename and `<<guide.asciidoc#part>>` applies the configured suffix,
   as in Asciidoctor.

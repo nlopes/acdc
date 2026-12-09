@@ -2,6 +2,7 @@
 
 use std::{
     cell::Cell,
+    io::{self, Write},
     rc::Rc,
     sync::{
         Arc, Mutex,
@@ -206,6 +207,10 @@ fn native_renderer_errors_stop_once_and_other_backend_factories_stay_inactive() 
     let error = render(&pipeline, "one\n\ntwo")
         .err()
         .ok_or("expected failure")?;
+    assert!(matches!(
+        error.downcast_ref::<acdc_converters_html::Error>(),
+        Some(acdc_converters_html::Error::Extension(_))
+    ));
     assert!(error.to_string().contains("native failure"));
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     Ok(())
@@ -749,11 +754,11 @@ fn replacing_a_block_without_children_reports_how_to_delegate() -> TestResult {
 struct Omit;
 impl BlockRenderProcessor for Omit {
     fn accepts(&self, block: BlockRef<'_>, _: &mut dyn RenderContext) -> Result<bool, RenderError> {
-        Ok(match block.kind() {
-            BlockKind::Section(section) => section.roles().contains("omit"),
-            BlockKind::Paragraph(paragraph) => paragraph.roles().contains("omit"),
-            _ => false,
-        })
+        let kind = block.kind();
+        Ok(
+            matches!(kind, BlockKind::Section(section) if section.roles().contains("omit"))
+                || matches!(kind, BlockKind::Paragraph(paragraph) if paragraph.roles().contains("omit")),
+        )
     }
     fn render(&self, _: BlockRef<'_>, _: Next<'_, '_>) -> Result<(), RenderError> {
         Ok(())
@@ -762,8 +767,25 @@ impl BlockRenderProcessor for Omit {
 
 #[test]
 fn replaced_section_replays_body_attributes_and_skips_cell_scope() -> TestResult {
+    struct ObserveAfterDelegation;
+    impl BlockRenderProcessor for ObserveAfterDelegation {
+        fn accepts(&self, _: BlockRef<'_>, _: &mut dyn RenderContext) -> Result<bool, RenderError> {
+            Ok(true)
+        }
+        fn render(&self, _: BlockRef<'_>, next: Next<'_, '_>) -> Result<(), RenderError> {
+            let host = next.render()?;
+            if host.document_attributes().contains_key("nofooter") {
+                host.write(b"<!-- nofooter after delegation -->")?;
+            }
+            Ok(())
+        }
+    }
     let source = "= Doc\n\n[.omit]\n== Replaced\n\nFirst.\n\n:nofooter!:\n\n=== Nested\n\n:nofooter:\n\n[cols=a]\n|===\n|Cell.\n\n:nofooter!:\n|===";
     let extensions = Extensions::default()
+        .with_renderer(
+            BlockRenderer::new("html", || ObserveAfterDelegation)
+                .with_contexts([BlockContext::Section]),
+        )
         .with_renderer(BlockRenderer::new("html", || Omit).with_contexts([BlockContext::Section]))
         .with_docinfo(DocinfoHook::new("html", || {
             |ctx: DocinfoContext<'_>, _: &mut Diagnostics<'_>| {
@@ -783,6 +805,7 @@ fn replaced_section_replays_body_attributes_and_skips_cell_scope() -> TestResult
     let html = render(&pipeline, source)?;
     assert!(!html.contains("id=\"footer\""));
     assert!(html.contains("<!-- nofooter=true -->"));
+    assert!(html.contains("<!-- nofooter after delegation -->"));
     assert!(!html.contains("First."));
     Ok(())
 }
@@ -818,5 +841,42 @@ fn replaced_footnotes_keep_only_definitions_with_rendered_links() -> TestResult 
             );
         }
     }
+    Ok(())
+}
+
+#[test]
+fn declined_renderer_preserves_builtin_writer_error() -> TestResult {
+    struct BrokenWriter;
+    impl Write for BrokenWriter {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::BrokenPipe.into())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let records = Arc::clone(&seen);
+    let p = pipeline(Some(with([BlockRenderer::new("html", move || {
+        Record(Arc::clone(&records))
+    })])))?;
+    let doc = p.parse("Ordinary.")?;
+    let error = p
+        .write_to(
+            doc.document(),
+            BrokenWriter,
+            None,
+            None,
+            &mut Diagnostics::new(&p.warning_source(), &mut Vec::new()),
+        )
+        .err()
+        .ok_or("expected a broken pipe")?;
+    assert_eq!(
+        *seen.lock().map_err(|_| "trace lock poisoned")?,
+        [("paragraph", BlockContext::Paragraph)]
+    );
+    assert!(
+        matches!(error, acdc_converters_html::Error::Io(e) if e.kind() == io::ErrorKind::BrokenPipe)
+    );
     Ok(())
 }

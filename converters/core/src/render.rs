@@ -294,7 +294,7 @@ pub struct Next<'a, 'doc> {
 impl<'a> Next<'a, '_> {
     /// Write output before delegating, or implement a complete replacement.
     pub fn host(&mut self) -> &mut dyn HtmlRenderHost {
-        self.host.output_host()
+        self.host
     }
 
     /// Run the rest of the chain, falling back to the built-in output. Blocks
@@ -304,29 +304,21 @@ impl<'a> Next<'a, '_> {
     /// Returns the delegated processor or backend failure.
     pub fn render(self) -> Result<&'a mut dyn HtmlRenderHost, RenderError> {
         dispatch(self.remaining, self.block, self.host)?;
-        Ok(self.host.output_host())
+        Ok(self.host)
     }
 }
 
-trait DispatchHost {
-    fn output_host(&mut self) -> &mut dyn HtmlRenderHost;
-    fn base(&mut self) -> Result<(), RenderError>;
-}
+/// Backend operations for the current block. Processors receive only the output host.
+#[doc(hidden)]
+pub trait DispatchHost: HtmlRenderHost {
+    /// Render the built-in output for this block.
+    ///
+    /// # Errors
+    /// Returns the backend failure.
+    fn render_builtin(&mut self) -> Result<(), RenderError>;
 
-struct Host<'a, H, F> {
-    host: &'a mut H,
-    base: F,
-}
-
-impl<H: HtmlRenderHost, F: FnMut(&mut H) -> Result<(), RenderError>> DispatchHost
-    for Host<'_, H, F>
-{
-    fn output_host(&mut self) -> &mut dyn HtmlRenderHost {
-        self.host
-    }
-    fn base(&mut self) -> Result<(), RenderError> {
-        (self.base)(self.host)
-    }
+    /// Apply skipped body assignments before the delegating processor resumes.
+    fn finish_block(&mut self);
 }
 
 fn dispatch(
@@ -337,18 +329,20 @@ fn dispatch(
     let mut remaining = processors;
     while let Some((entry, rest)) = remaining.split_first() {
         remaining = rest;
-        if entry.selection.matches(block) && entry.processor.accepts(block, host.output_host())? {
-            return entry.processor.render(
+        if entry.selection.matches(block) && entry.processor.accepts(block, host)? {
+            entry.processor.render(
                 block,
                 Next {
                     host,
                     remaining,
                     block,
                 },
-            );
+            )?;
+            host.finish_block();
+            return Ok(());
         }
     }
-    host.base()
+    host.render_builtin()
 }
 
 /// Fresh handlers in package-selection and registration order. The first
@@ -391,12 +385,11 @@ impl RenderSession {
     /// # Errors
     /// Stops at the first selection, processor, or backend failure.
     #[doc(hidden)]
-    pub fn render<H: HtmlRenderHost>(
+    pub fn render(
         &self,
         block: BlockRef<'_>,
-        host: &mut H,
-        base: impl FnMut(&mut H) -> Result<(), RenderError>,
+        host: &mut dyn DispatchHost,
     ) -> Result<(), RenderError> {
-        dispatch(&self.processors, block, &mut Host { host, base })
+        dispatch(&self.processors, block, host)
     }
 }
