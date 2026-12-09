@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- HTML terminal previews and replay need `--extension terminal`. Building with
+  `html-terminal` only makes the `terminal` extension available; without the
+  option, `[terminal]` blocks and `:acdc-terminal:` source blocks render as
+  ordinary listings. Files, stdin and batches keep the same syntax, safe-mode
+  fallback and warnings.
+
 ### Added
 
 - Repeat `acdc convert --extension NAME` to select built-in extension packages.

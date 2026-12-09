@@ -11,6 +11,45 @@ mod support;
 
 type Error = Box<dyn std::error::Error>;
 
+#[cfg(feature = "emulator")]
+#[test]
+fn ansi_listing_helpers_accept_owned_document_attributes() -> Result<(), Error> {
+    use acdc_converters_terminal::{
+        render_listing_to_ansi, render_listing_to_ansi_with_diagnostics,
+    };
+    use acdc_parser::ast::{BlockKind, BlockRef};
+
+    let parsed = parse("----\nhello\n----", &ParserOptions::default())?;
+    let document = parsed.document();
+    let Some(BlockKind::DelimitedListing(listing)) = document.blocks().next().map(BlockRef::kind)
+    else {
+        return Err("missing listing".into());
+    };
+    let bytes = render_listing_to_ansi(
+        ConverterOptions::default(),
+        document.attributes().into(),
+        listing.content(),
+        listing.attributes(),
+        80,
+        false,
+    )?;
+    let source = WarningSource::new("terminal");
+    let mut warnings = Vec::new();
+    let with_diagnostics = render_listing_to_ansi_with_diagnostics(
+        ConverterOptions::default(),
+        document.attributes().into(),
+        listing.content(),
+        listing.attributes(),
+        80,
+        false,
+        &mut Diagnostics::new(&source, &mut warnings),
+    )?;
+    assert_eq!(bytes, b"hello");
+    assert_eq!(with_diagnostics, bytes);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    Ok(())
+}
+
 #[test]
 fn selected_terminal_text_works_in_every_build() -> Result<(), Error> {
     let source = include_str!("fixtures/source/subs_resolved_text.adoc");

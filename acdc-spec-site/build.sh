@@ -196,6 +196,8 @@ render_entry() {
     -a 'webfonts!' -a nofooter -a data-uri -a 'copycss!'
     -a docinfo=shared -a "docinfodir=$ASSETS/docinfo/$kind"
     -a toc=right -a toc-title='On this page' -a toclevels=2
+    # Terminal previews render only with the terminal extension selected.
+    --extension terminal
     -a source-highlighter=giallo -a dark-mode=auto -a acdc-terminal
     -a sectanchors
     # A document header can set these itself: lock them so a merge request can't.

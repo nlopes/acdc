@@ -5,9 +5,8 @@
 :acdc-terminal:
 :acdc-terminal-cols: 88
 
-This document is normal HTML content with terminal-style source blocks rendered
-as selectable terminal previews when the HTML converter is built with the
-`terminal` feature.
+To render the terminal-style source blocks as selectable previews, build the CLI
+with the `html-terminal` feature and select `--extension terminal` when converting this file.
 
 The content below is intentionally written like a terminal workflow so the
 preview has terminal-shaped material to render.
@@ -23,7 +22,7 @@ $ acdc convert README.adoc --backend html --variant semantic -o /tmp/readme.html
 Generated html5s file: /tmp/readme.html
 
 $ acdc convert converters/html/samples/terminal_preview.adoc \
-    --backend html \
+    --backend html --extension terminal \
     -o /tmp/acdc-terminal.html
 Generated html file: /tmp/acdc-terminal.html
 ----

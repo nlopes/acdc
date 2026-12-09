@@ -91,6 +91,7 @@ jobs:
             spec_site:
               - '.github/workflows/ci.yml'
               - 'acdc-spec-site/**'
+              - 'extensions/terminal/**'
               - 'acdc-cli/**'
               - 'acdc-parser/**'
               - 'converters/**'
@@ -120,10 +121,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           env-vars: ImageOS
+      - name: Check that default builds omit the terminal emulator
+        run: |
+          dependents=$(cargo tree --locked -e normal,build -i libghostty-vt-sys)
+          if [[ -n "$dependents" ]]; then
+            echo "$dependents"
+            exit 1
+          fi
       - name: Run clippy
-        run: cargo clippy --all-targets --all-features -- --deny clippy::pedantic --deny clippy::todo
-      - name: Run clippy (execute library)
-        run: cargo clippy -p acdc-execute --all-targets --all-features -- --deny clippy::pedantic --deny clippy::todo
+        run: cargo clippy --workspace --exclude acdc-spec-site --all-targets --all-features -- --deny clippy::pedantic --deny clippy::todo
 
   check-parser-msrv:
     needs: changes
@@ -179,7 +185,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y groff mandoc
       - name: Run converter and native extension tests
-        run: cargo nextest run -p acdc-converters-core -p acdc-converters-html -p acdc-converters-manpage -p acdc-converters-terminal -p acdc-converters-markdown -p acdc-extensions-lists --all-features --verbose
+        run: cargo nextest run -p acdc-converters-core -p acdc-converters-html -p acdc-converters-manpage -p acdc-converters-terminal -p acdc-converters-markdown -p acdc-extensions-lists -p acdc-extensions-terminal --all-features --verbose
       - name: Run native lists without optional capabilities
         run: cargo nextest run -p acdc-extensions-lists --no-default-features --verbose
       - name: Run HTML tests - no default features
@@ -254,6 +260,10 @@ jobs:
           for feature in html manpage markdown pdf terminal; do
             cargo run -p acdc-cli --no-default-features --features "$feature" -- convert --help
           done
+      - name: Test native terminal availability and activation
+        run: |
+          cargo nextest run -p acdc-cli --no-default-features --features html --test cli -E 'test(/native_terminal_selection/)'
+          cargo nextest run -p acdc-cli --no-default-features --features html-terminal --test cli -E 'test(/native_terminal_selection/)'
       - name: Smoke-test tool-only CLI builds
         if: runner.os == 'Linux'
         shell: bash
@@ -408,8 +418,6 @@ jobs:
       - uses: taiki-e/install-action@nextest
       - name: Run shellcheck (spec site)
         run: shellcheck acdc-spec-site/build.sh
-      # The workspace clippy job only covers default members, and the spec site
-      # isn't one.
       - name: Run clippy (spec site)
         run: cargo clippy -p acdc-spec-site --all-targets --all-features -- --deny clippy::pedantic --deny clippy::todo
       # build.sh renders every page with this acdc, as the deploy does.
@@ -463,6 +471,4 @@ jobs:
         with:
           env-vars: ImageOS
       - name: Run doc tests
-        run: cargo test --doc --all-features --verbose
-      - name: Run execute library doc tests
-        run: cargo test --doc -p acdc-execute --all-features --verbose
+        run: cargo test --doc --workspace --all-features --verbose
