@@ -3,7 +3,9 @@
 use std::{collections::BTreeSet, convert::Infallible, io::Write, path::Path, rc::Rc};
 
 use acdc_converters_core::{
-    Diagnostics, TraversalContext, document_attribute_text,
+    Converter as _, Diagnostics, TraversalContext,
+    docinfo::{DocinfoContext, DocinfoPosition, DocinfoProcessor},
+    document_attribute_text,
     output::CaptureOutput,
     substitutions::{TextBoundaries, effective_subs},
     subtree::LocatedSubtree,
@@ -278,11 +280,12 @@ pub(crate) struct HtmlVisitor<'a, 'd, W: Write> {
     /// Surrounding label link, suspended around child anchors and their formatting.
     pub(crate) inline_link: Option<crate::inlines::InlineLink>,
     pub(crate) captured_raw_fragments: Option<Vec<String>>,
-    /// Numbers of the footnotes the output links to, so a subtree render can
-    /// emit only their definitions.
+    pub(super) replaced_blocks: bool,
+    /// Document-wide numbers of the footnotes linked from rendered content.
     pub(crate) referenced_footnotes: BTreeSet<u32>,
     /// Resolved docinfo content for injection at head, header, and footer positions.
     docinfo: DocInfo,
+    pub(super) docinfo_processors: Vec<Box<DocinfoProcessor>>,
     pub(crate) text_boundaries: TextBoundaries,
 }
 
@@ -316,8 +319,10 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             current_section_title: None,
             captured_raw_fragments: None,
             referenced_footnotes: BTreeSet::new(),
+            replaced_blocks: false,
             inline_link: None,
             docinfo,
+            docinfo_processors: Vec::new(),
             text_boundaries: TextBoundaries::BOTH,
         }
     }
@@ -594,12 +599,33 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             webfonts: !(stylesheet_disabled
                 || !attrs.contains("webfonts") && attrs.is_explicit("webfonts")),
             icons_font: font_icons,
-            replay: cfg!(feature = "terminal"),
+            extension_script_hashes: self.converter.extension_script_hashes.clone(),
         }
+    }
+
+    fn write_docinfo(
+        &mut self,
+        position: DocinfoPosition,
+        doc: DocumentRef<'a>,
+        traversal: &TraversalContext<'a>,
+    ) -> Result<(), Error> {
+        for hook in &mut self.docinfo_processors {
+            let context = DocinfoContext {
+                backend: self.converter.name(),
+                position,
+                document: doc,
+                attributes: traversal,
+            };
+            if let Some(fragment) = hook(context, &mut self.diagnostics)? {
+                writeln!(self.writer, "{fragment}")?;
+            }
+        }
+        Ok(())
     }
 
     fn render_head(
         &mut self,
+        traversal: &TraversalContext<'a>,
         document: DocumentRef<'a>,
         stem: bool,
         font_icons: bool,
@@ -673,6 +699,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         if let Some(content) = &self.docinfo.head {
             writeln!(self.writer, "{content}")?;
         }
+        self.write_docinfo(DocinfoPosition::Head, document, traversal)?;
         writeln!(self.writer, "</head>")?;
         Ok(())
     }
@@ -724,6 +751,22 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
     }
 
     pub(crate) fn render_footnotes(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        footnotes: impl Iterator<Item = FootnoteDefinitionRef<'a>>,
+        in_cell: bool,
+    ) -> Result<(), Error> {
+        if self.replaced_blocks {
+            let linked: Vec<_> = footnotes
+                .filter(|note| self.referenced_footnotes.contains(&note.number()))
+                .collect();
+            self.write_footnotes(traversal, linked.into_iter(), in_cell)
+        } else {
+            self.write_footnotes(traversal, footnotes, in_cell)
+        }
+    }
+
+    fn write_footnotes(
         &mut self,
         traversal: &mut TraversalContext<'a>,
         footnotes: impl Iterator<Item = FootnoteDefinitionRef<'a>>,
@@ -802,6 +845,19 @@ impl<'a, W: Write> BlockVisitor<'a> for HtmlVisitor<'a, '_, W> {
         context: &mut TraversalContext<'a>,
         block: BlockRef<'a>,
     ) -> Result<(), Self::Error> {
+        if self.render_extension(context, block)? {
+            return Ok(());
+        }
+        self.render_builtin_block(context, block)
+    }
+}
+
+impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
+    pub(super) fn render_builtin_block(
+        &mut self,
+        context: &mut TraversalContext<'a>,
+        block: BlockRef<'a>,
+    ) -> Result<(), Error> {
         match block.kind() {
             BlockKind::Section(section) => self.visit_section_ref(context, section),
             BlockKind::Paragraph(paragraph) => self.visit_paragraph_ref(context, paragraph),
@@ -858,7 +914,7 @@ impl<'a, W: Write> BlockVisitor<'a> for HtmlVisitor<'a, '_, W> {
 impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVisitor<'a, '_, W> {
     fn visit_document_start(
         &mut self,
-        _traversal: &mut TraversalContext<'a>,
+        traversal: &mut TraversalContext<'a>,
         doc: DocumentRef<'a>,
     ) -> Result<(), Self::Error> {
         let attributes = doc.attributes();
@@ -885,7 +941,7 @@ impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVi
         }
 
         let resources = HeadResources::collect(doc);
-        self.render_head(doc, resources.stem, resources.font_icons)?;
+        self.render_head(traversal, doc, resources.stem, resources.font_icons)?;
 
         let converter_attributes =
             DocumentAttributesRef::from(self.converter.document_attributes());
@@ -940,6 +996,7 @@ impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVi
         if let Some(content) = &self.docinfo.header {
             writeln!(self.writer, "{content}")?;
         }
+        self.write_docinfo(DocinfoPosition::Header, doc, traversal)?;
         Ok(())
     }
 
@@ -972,10 +1029,7 @@ impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVi
                 writeln!(self.writer, "</div>")?;
             }
         }
-        let mut footnotes = doc.footnotes().peekable();
-        if !traversal.contains_key("nofootnotes") && footnotes.peek().is_some() {
-            self.render_footnotes(traversal, footnotes, false)?;
-        }
+        self.render_footnotes(traversal, doc.footnotes(), false)?;
         // Skip footer in embedded mode
         if !self.render_options.embedded {
             if !traversal.contains_key("nofooter") {
@@ -984,6 +1038,7 @@ impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVi
             if let Some(content) = &self.docinfo.footer {
                 writeln!(self.writer, "{content}")?;
             }
+            self.write_docinfo(DocinfoPosition::Footer, doc, traversal)?;
         }
         Ok(())
     }
@@ -1202,19 +1257,30 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         section: SectionRef<'a>,
     ) -> Result<(), Error> {
-        let previous_style = self.section_style.clone();
-        let data = section;
-        self.section_style = data.style().map(str::to_owned);
+        self.with_section_state(section, |visitor| {
+            visitor.render_section(traversal, section)
+        })
+    }
+
+    /// Make the section's style and title current while it renders, as child
+    /// lists and index back-links read them, and restore the parent's on exit.
+    pub(crate) fn with_section_state<R>(
+        &mut self,
+        section: SectionRef<'_>,
+        render: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let previous_style =
+            std::mem::replace(&mut self.section_style, section.style().map(str::to_owned));
         // Set before rendering the header so index terms in the section's own
         // title attribute to this section; restore the parent (or None) on exit
         // so nested sections pop back correctly.
-        let previous_section_title = self.current_section_title.take();
-        self.current_section_title = Some(data.title().map_or_else(String::new, |content| {
+        let title = section.title().map_or_else(String::new, |content| {
             acdc_converters_core::InlineTextTransform::default()
                 .decode_char_refs(true)
                 .content_to_string(content)
-        }));
-        let result = self.render_section(traversal, section);
+        });
+        let previous_section_title = self.current_section_title.replace(title);
+        let result = render(self);
         self.current_section_title = previous_section_title;
         self.section_style = previous_style;
         result
@@ -1253,15 +1319,26 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         block: BlockRef<'a>,
     ) -> Result<(), Error> {
-        let data = block;
+        self.with_delimited_state(block, |visitor| {
+            visitor.render_delimited_block(traversal, block)
+        })
+    }
+
+    /// Apply a delimited block's substitutions and verbatim mode while it
+    /// renders, and restore the enclosing state on exit.
+    pub(crate) fn with_delimited_state<R>(
+        &mut self,
+        block: BlockRef<'_>,
+        render: impl FnOnce(&mut Self) -> R,
+    ) -> R {
         let is_verbatim = matches!(
-            data.kind(),
+            block.kind(),
             BlockKind::DelimitedListing(_) | BlockKind::DelimitedLiteral(_)
         );
 
         // Compute effective substitutions for this block
         let new_subs = effective_subs(
-            match data
+            match block
                 .attributes()
                 .and_then(|attributes| attributes.get("subs"))
             {
@@ -1278,7 +1355,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             self.render_options.inlines_verbatim = true;
         }
 
-        let result = self.render_delimited_block(traversal, block);
+        let result = render(self);
 
         // Restore state
         self.current_subs = original_subs;
@@ -1305,7 +1382,7 @@ impl<W: Write> HtmlVisitor<'_, '_, W> {
 mod title_media_tests {
     use super::*;
     use acdc_converters_core::{
-        Converter as _, Options as ConverterOptions, WarningSource, visitor::DocumentVisitor,
+        Options as ConverterOptions, WarningSource, visitor::DocumentVisitor,
     };
     use acdc_parser::{CompatibilityMode, Options as ParserOptions, parse, parse_inline};
 

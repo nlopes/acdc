@@ -1082,11 +1082,15 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         options: &RenderOptions,
     ) -> Result<(), Error> {
         // Reused notes and copies in reference text must not repeat the original IDs.
-        let is_ref = self.converter.xref_guard.is_resolving() || f.content().is_none();
+        let mut is_ref = self.converter.xref_guard.is_resolving() || f.content().is_none();
         let is_semantic = self.converter.variant() == HtmlVariant::Semantic;
         let number = f.number();
         if !options.inlines_basic && !options.toc_mode {
-            self.referenced_footnotes.insert(number);
+            let first = self.referenced_footnotes.insert(number);
+            if self.replaced_blocks {
+                // A renderer may have replaced the original backlink target.
+                is_ref = !first;
+            }
         }
         let w = self.writer_mut();
 

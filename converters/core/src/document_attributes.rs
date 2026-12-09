@@ -113,6 +113,28 @@ impl<'doc> TraversalContext<'doc> {
         self.footnotes.get(&number).map(|(_, label)| label.as_ref())
     }
 
+    /// Apply attribute assignments in a skipped block in source order.
+    /// Assignments inside table cells stay in the cell's scope.
+    pub fn apply_block_entries(&mut self, block: BlockRef<'doc>) {
+        self.apply_node_entries(StructuralRef::Block(block));
+    }
+
+    fn apply_node_entries(&mut self, node: StructuralRef<'doc>) {
+        // `AsciiDoc` cells scope their entries to the cell; other cells hold only
+        // paragraphs.
+        if matches!(node, StructuralRef::TableCell(_)) {
+            return;
+        }
+        if let StructuralRef::Block(block) = node
+            && let BlockKind::DocumentAttribute(entry) = block.kind()
+        {
+            self.apply(entry);
+        }
+        for child in node.children() {
+            self.apply_node_entries(child);
+        }
+    }
+
     /// Visit blocks in source order through [`Self::visit_block`].
     ///
     /// # Errors

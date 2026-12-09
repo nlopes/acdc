@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A renderer can replace a block and keep its body attribute assignments in
+  effect for later blocks and the footer. Footnote definitions appear only
+  when the rendered content links to them, including inside AsciiDoc cells.
+
 - `sectanchors` adds an empty `<a class="anchor">` self-link to each section
   heading, as in Asciidoctor. `sectanchors=after` puts it after the title.
   `html5s` always puts it first, with `aria-hidden`.
@@ -41,6 +45,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only the definitions it links to. Asciidoctor has no equivalent, and
   asciidoctor-multipage doesn't support footnotes. With `:acdc-index:`, index
   anchors and an index section's catalog only cover the part.
+- Extensions can add block renderers and docinfo fragments for both variants.
+  Block renderers can decorate or replace any block they declare, including
+  sections and compound blocks such as admonitions and sidebars, and see body
+  attribute changes in source order. Nested blocks go through the renderers
+  again. Without a declaration, renderers get paragraphs, listings and literal
+  blocks. Docinfo fragments go at the end of the head, the start of the
+  body and after the footer, in full documents only. Selected renderers add
+  their CSP script hashes. A failing renderer stops the
+  conversion with an extension error.
+- Applications can activate extensions together with HTML-specific render
+  options. `Converter::convert_to_writer_with_extensions()` expands the
+  selected inline macros.
 - Extension-generated caption and title links keep their formatting and follow
   final captions and renamed targets.
 
@@ -58,6 +74,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text as written. Both apply the same classes.
 
 ### Fixed
+
+- When a block renderer declines or delegates, a failure in the built-in
+  renderer retains its HTML error type, including I/O errors.
 
 - With `relfilesuffix`, `xref:guide.asciidoc#part[]` keeps the external
   filename and `<<guide.asciidoc#part>>` applies the configured suffix,

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Repeat `acdc convert --extension NAME` to select built-in extension packages.
+  An unavailable package fails before acdc reads the input. Builds with no
+  built-in packages hide the option from `--help`.
+
 - The `terminal-images` feature shows images in terminals that support the
   kitty graphics protocol, such as kitty, Ghostty and Rex, including remote SVG
   badges with `network` and `-a allow-uri-read`. Images work through the
