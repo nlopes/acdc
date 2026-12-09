@@ -91,6 +91,7 @@ jobs:
             spec_site:
               - '.github/workflows/ci.yml'
               - 'acdc-spec-site/**'
+              - 'extensions/terminal/**'
               - 'acdc-cli/**'
               - 'acdc-parser/**'
               - 'converters/**'
@@ -120,10 +121,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           env-vars: ImageOS
+      - name: Check that default builds omit the terminal emulator
+        run: |
+          dependents=$(cargo tree --locked -e normal,build -i libghostty-vt-sys)
+          if [[ -n "$dependents" ]]; then
+            echo "$dependents"
+            exit 1
+          fi
       - name: Run clippy
-        run: cargo clippy --all-targets --all-features -- --deny clippy::pedantic --deny clippy::todo
-      - name: Run clippy (execute library)
-        run: cargo clippy -p acdc-execute --all-targets --all-features -- --deny clippy::pedantic --deny clippy::todo
+        run: cargo clippy --workspace --exclude acdc-spec-site --all-targets --all-features -- --deny clippy::pedantic --deny clippy::todo
 
   check-parser-msrv:
     needs: changes
@@ -412,8 +418,6 @@ jobs:
       - uses: taiki-e/install-action@nextest
       - name: Run shellcheck (spec site)
         run: shellcheck acdc-spec-site/build.sh
-      # The workspace clippy job only covers default members, and the spec site
-      # isn't one.
       - name: Run clippy (spec site)
         run: cargo clippy -p acdc-spec-site --all-targets --all-features -- --deny clippy::pedantic --deny clippy::todo
       # build.sh renders every page with this acdc, as the deploy does.
@@ -467,6 +471,4 @@ jobs:
         with:
           env-vars: ImageOS
       - name: Run doc tests
-        run: cargo test --doc --all-features --verbose
-      - name: Run execute library doc tests
-        run: cargo test --doc -p acdc-execute --all-features --verbose
+        run: cargo test --doc --workspace --all-features --verbose

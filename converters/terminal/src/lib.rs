@@ -451,9 +451,13 @@ pub fn render_document_to_ansi(
 ///
 /// Returns an error if syntax highlighting or writing fails.
 #[cfg(feature = "emulator")]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "preserve the public helper signature"
+)]
 pub fn render_listing_to_ansi(
     _options: Options,
-    document_attributes: &DocumentAttributes<'_>,
+    document_attributes: DocumentAttributes<'_>,
     content: ContentRef<'_>,
     attributes: AttributesRef<'_>,
     _width: usize,
@@ -463,7 +467,7 @@ pub fn render_listing_to_ansi(
         content,
         attributes,
         dark_mode,
-        highlight_style(document_attributes),
+        highlight_style(&document_attributes),
         None,
     )
 }
@@ -474,9 +478,13 @@ pub fn render_listing_to_ansi(
 ///
 /// Returns an error if syntax highlighting or writing fails.
 #[cfg(feature = "emulator")]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "preserve the public helper signature"
+)]
 pub fn render_listing_to_ansi_with_diagnostics(
     _options: Options,
-    document_attributes: &DocumentAttributes<'_>,
+    document_attributes: DocumentAttributes<'_>,
     content: ContentRef<'_>,
     attributes: AttributesRef<'_>,
     _width: usize,
@@ -487,7 +495,7 @@ pub fn render_listing_to_ansi_with_diagnostics(
         content,
         attributes,
         dark_mode,
-        highlight_style(document_attributes),
+        highlight_style(&document_attributes),
         Some(diagnostics),
     )
 }

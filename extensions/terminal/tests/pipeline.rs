@@ -4,8 +4,11 @@ use acdc_converters_core::{
     Converter as _, Diagnostics, Options, Warning,
     pipeline::{ExtensionCatalog, Pipeline},
 };
-use acdc_converters_html::{Converter, HtmlVariant};
-use acdc_parser::{CompatibilityMode, Options as ParserOptions, SafeMode};
+use acdc_converters_html::{Converter, HtmlVariant, RenderOptions, Subtree};
+use acdc_parser::{
+    CompatibilityMode, Options as ParserOptions, SafeMode,
+    ast::{BlockKind, BlockRef},
+};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -71,6 +74,44 @@ fn terminal_selection_is_explicit_and_repeated_conversion_preserves_metadata_and
             assert_eq!(serde_json::to_value(parsed.document())?, original);
         }
     }
+    Ok(())
+}
+
+#[test]
+fn terminal_section_matches_the_whole_document() -> TestResult {
+    let pipeline = Pipeline::new(Converter::new(
+        Options::builder()
+            .embedded(true)
+            .safe_mode(SafeMode::Unsafe)
+            .build(),
+        ParserOptions::builder(),
+    )?);
+    let parsed = pipeline.parse(
+        "= Example\n:acdc-terminal-cols: 20\n:acdc-terminal-rows: 3\n\n\
+         == Transcript\n\n\
+         [terminal]\n----\nhello\n----\n\n\
+         [terminal%replay]\n----\none\ntwo\n----",
+    )?;
+    let document = parsed.document();
+    let Some(BlockKind::Section(section)) = document.blocks().next().map(BlockRef::kind) else {
+        return Err("missing transcript section".into());
+    };
+    let render_section = |pipeline: &Pipeline<Converter<'_>>| {
+        pipeline.converter().convert_subtree_to_string(
+            document,
+            Subtree::Section(section),
+            &RenderOptions::default(),
+        )
+    };
+    let ordinary = render_section(&pipeline)?;
+    assert!(!ordinary.contains("terminal-view"));
+    assert_eq!(ordinary, render(&pipeline, document)?.0);
+
+    let active = pipeline.with_extensions(acdc_extensions_terminal::extension());
+    let preview = render_section(&active)?;
+    assert_eq!(preview.matches("class=\"terminal-view ").count(), 2);
+    assert!(preview.contains("terminal-view--replay"));
+    assert_eq!(preview, render(&active, document)?.0);
     Ok(())
 }
 

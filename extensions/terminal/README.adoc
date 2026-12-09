@@ -29,12 +29,12 @@ parsed document. The extension registers only an HTML block renderer, so
 parsing stays on the ordinary path. Callers with HTML-specific `RenderOptions` can use
 `Converter::convert_to_writer_with_extensions()` with the same explicit selection.
 
-The link:./examples/render.rs[library example] demonstrates registration through
+The link:./examples/terminal_preview.rs[library example] demonstrates registration through
 conversion:
 
 [source,console]
 ----
-cargo run -p acdc-extensions-terminal --example render
+cargo run -p acdc-extensions-terminal --example terminal_preview
 ----
 
 HTML owns title interpretation, caption numbering, metadata escaping, and

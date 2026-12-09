@@ -35,7 +35,6 @@ default-members = [
   "converters/pdf/crates/*",
   "converters/terminal",
   "extensions/lists",
-  "extensions/terminal",
 ]
 resolver = "2"
 

@@ -12,7 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Terminal previews and replay moved to the `acdc-extensions-terminal`
   extension. The `terminal` feature no longer renders them by itself: attach
   `terminal_extension()` to the pipeline, or pass it to
-  `convert_to_writer_with_extensions()`. Without it, `[terminal]` blocks and
+  `convert_to_writer_with_extensions()`. To render a section or block range
+  with terminal previews and replay, call the subtree methods on
+  `pipeline.converter()`. Without the extension, `[terminal]` blocks and
   `:acdc-terminal:` source blocks render as ordinary listings, and `:csp:` no
   longer allows the replay player script. The syntax, markup, safe-mode
   fallback and warnings are unchanged.

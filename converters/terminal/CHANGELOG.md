@@ -32,7 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such as `github-light,github-dark`, uses the side for the terminal's background.
 - `render_listing_content_to_ansi()` renders a listing's content to ANSI with
   its block attributes, a light or dark background and an optional
-  `highlight-style`, without a converter.
+  `highlight-style`, without a converter. The existing ANSI listing helpers
+  still accept owned document attributes.
 - Extension-generated caption and title links keep their formatting and follow
   final captions and renamed targets.
 

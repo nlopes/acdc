@@ -389,7 +389,8 @@ impl<'a> Converter<'a> {
     }
 
     /// Convert one part of a document to embedded HTML, writing to the
-    /// provided writer.
+    /// provided writer. A converter obtained from a pipeline uses the pipeline's
+    /// selected block renderers.
     ///
     /// The part renders as it does in the whole document's embedded output,
     /// so pages split from one document share its numbering and links:
@@ -421,9 +422,15 @@ impl<'a> Converter<'a> {
         LocatedSubtree::find(doc, subtree)?.with_prepared_displays(|subtree| {
             let doc = subtree.document();
             let mut traversal = TraversalContext::new(doc.attributes());
+            let converter = self.for_document(
+                doc,
+                self.selected_extensions
+                    .as_deref()
+                    .unwrap_or(&Extensions::default()),
+            );
             let mut visitor = HtmlVisitor::new(
                 writer,
-                Rc::new(self.for_document(doc, &Extensions::default())),
+                Rc::new(converter),
                 RenderOptions {
                     embedded: true,
                     ..options.clone()
