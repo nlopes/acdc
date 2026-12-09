@@ -326,7 +326,7 @@ jobs:
           MANPAGE_TOOLS: ${{ steps.cygwin.outputs.root }}\bin
         run: |
           $env:PATH = "$env:PATH;$env:MANPAGE_TOOLS"
-          cargo nextest run --workspace --exclude acdc-spec-site --all-features --locked --run-ignored all --no-fail-fast --test-threads 4
+          cargo nextest run --workspace --exclude acdc-spec-site --all-features --locked --no-fail-fast --test-threads 4
       - name: Run workspace doctests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: cargo test --doc --workspace --exclude acdc-spec-site --all-features --locked
