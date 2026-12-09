@@ -406,6 +406,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                 crate::table::render_table(traversal, data, self, &converter)?;
             }
             BlockKind::DelimitedPassthrough(data) => {
+                if let Some(id) = data.id() {
+                    write!(self.writer, "<a")?;
+                    write_element_id(&mut self.writer, Some(id))?;
+                    write!(self.writer, "></a>")?;
+                }
                 self.visit_content(traversal, data.content())?;
             }
             BlockKind::DelimitedListing(data) => {

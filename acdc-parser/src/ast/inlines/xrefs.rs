@@ -3,17 +3,29 @@ use crate::{
     ast::{AttributesRef, ContentRef, ElementIdRef, TokensRef},
 };
 
-use super::CrossReferenceRef;
+use super::{CrossReferenceRef, InlineKind, InlineRef};
 
 impl<'doc> CrossReferenceRef<'doc> {
     /// A symbolic label that converter core must lower before rendering.
     #[must_use]
     pub fn generated_display(self) -> Option<crate::extensions::GeneratedDisplayRef<'doc>> {
-        self.node
-            .generated_display
-            .as_deref()
-            .map(crate::extensions::GeneratedDisplayRef::new)
+        if let crate::extensions::XrefLabel::Deferred(display) = &self.node.generated_display {
+            Some(crate::extensions::GeneratedDisplayRef::new(display))
+        } else {
+            None
+        }
     }
+
+    /// Whether links inside a prepared extension label must use this reference's
+    /// destination. The original title and authored reference labels keep theirs.
+    #[must_use]
+    pub fn has_links_in_generated_label(self) -> bool {
+        matches!(
+            self.node.generated_display,
+            crate::extensions::XrefLabel::Prepared
+        ) && self.text().inlines().any(contains_link)
+    }
+
     /// Effective target after local reference resolution.
     #[must_use]
     pub fn target(self) -> &'doc str {
@@ -90,4 +102,14 @@ impl<'doc> CrossReferenceRef<'doc> {
     pub fn attributes(self) -> AttributesRef<'doc> {
         AttributesRef::cross_reference(self.node)
     }
+}
+
+fn contains_link(node: InlineRef<'_>) -> bool {
+    node.as_hyperlink().is_some()
+        || matches!(node.kind(), InlineKind::CrossReference(_))
+        || matches!(node.kind(), InlineKind::Image(image) if image.attributes().contains("link"))
+        || matches!(node.kind(), InlineKind::Icon(icon) if icon.attributes().contains("link"))
+        || node
+            .content_fields()
+            .any(|field| field.content().inlines().any(contains_link))
 }

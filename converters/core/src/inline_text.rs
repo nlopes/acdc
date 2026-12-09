@@ -23,8 +23,22 @@ use crate::{
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TextProjection {
+    GeneratedLabel,
     Source,
     Rendered,
+}
+
+/// Whether captured title or caption content supplies visible text for a link.
+/// Generated labels omit anchors, footnotes, and concealed index terms.
+#[must_use]
+pub fn has_label_text(content: ContentRef<'_>) -> bool {
+    let transform = InlineTextTransform {
+        projection: TextProjection::GeneratedLabel,
+        ..InlineTextTransform::default()
+            .rendered()
+            .decode_char_refs(true)
+    };
+    !transform.content_to_string(content).trim().is_empty()
 }
 
 /// Plain-text extraction policy for inline nodes.
@@ -229,9 +243,13 @@ impl<'t, 'd> InlineTextTransform<'t, 'd> {
                     crate::icon::alt_from_content(icon.target(), icon.alt())
                 )
             }
-            InlineKind::Footnote(footnote) => write!(w, "[{}]", footnote.number()),
+            InlineKind::Footnote(footnote) if self.projection != TextProjection::GeneratedLabel => {
+                write!(w, "[{}]", footnote.number())
+            }
             InlineKind::Stem(stem) => w.write_str(stem.text()),
-            InlineKind::Anchor(_) | InlineKind::IndexTerm(_) | _ => Ok(()),
+            InlineKind::Anchor(_) | InlineKind::Footnote(_) | InlineKind::IndexTerm(_) | _ => {
+                Ok(())
+            }
         }
     }
 

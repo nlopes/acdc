@@ -74,6 +74,8 @@ fn extensions_deferred_source_keeps_quotes_slots_and_normal_cell_escapes() -> Te
 
 #[test]
 fn local_macro_target_uses_include_provider_origin_and_shared_budget() -> TestResult {
+    use std::path::Path;
+
     use acdc_parser::{IncludeLoader, IncludeSource, IncludeSourceTarget, SafeMode};
 
     let root = tempfile::tempdir()?;
@@ -83,12 +85,16 @@ fn local_macro_target_uses_include_provider_origin_and_shared_budget() -> TestRe
             panic!("expected file")
         };
         let relative = path.strip_prefix(&root_path).expect("configured base");
-        Ok(IncludeSource::from_string(match relative.to_str() {
-            Some("nested/part.adoc") => "read::data.txt[]",
-            Some("nested/data.txt") => "data",
-            Some("next.txt") => "again",
-            _ => panic!("unexpected target: {relative:?}"),
-        }))
+        let source = if relative == Path::new("nested/part.adoc") {
+            "read::data.txt[]"
+        } else if relative == Path::new("nested/data.txt") {
+            "data"
+        } else if relative == Path::new("next.txt") {
+            "again"
+        } else {
+            panic!("unexpected target: {relative:?}");
+        };
+        Ok(IncludeSource::from_string(source))
     });
     let mut builder = Registry::builder();
     builder.register(BlockMacro::new("read", || {

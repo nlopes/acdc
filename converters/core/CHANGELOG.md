@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Extensions can check whether a captured title or caption supplies visible
+  text for a generated link with `display::has_label_text`.
+
 - Backends can render one section, or a range of the document's top-level
   blocks, as it renders in the whole document. `subtree::LocatedSubtree::find`
   checks that the part is in the document, and `DocumentVisitor::visit_subtree`

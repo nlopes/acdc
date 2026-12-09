@@ -281,7 +281,7 @@ type Key<'a> = Content<'a>;
 #[derive(Clone)]
 #[non_exhaustive]
 pub(crate) struct CrossReference<'a> {
-    pub(crate) generated_display: Option<Box<crate::extensions::GeneratedDisplay<'a>>>,
+    pub(crate) generated_display: crate::extensions::XrefLabel<'a>,
     /// The effective link target. A resolved natural reference contains the
     /// matching ID; references to fully included sources contain the fragment ID.
     /// An empty local target addresses the document top. Unresolved references
@@ -327,7 +327,7 @@ impl<'a> CrossReference<'a> {
             document_reftext: None,
             resolve_natural_target: NaturalLookup::Disabled,
             source_syntax: XrefSourceSyntax::Literal,
-            generated_display: None,
+            generated_display: crate::extensions::XrefLabel::Authored,
         }
     }
 

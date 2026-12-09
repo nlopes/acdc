@@ -69,6 +69,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Converters can use `CrossReferenceRef::has_links_in_generated_label()` to
+  keep the captured target as the destination when an extension label contains links.
+
 - Cross-references expose the external AsciiDoc source stem when their syntax
   identifies a source document. The target still contains the original external
   path and fragment for source navigation.

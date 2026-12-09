@@ -7,7 +7,9 @@ use crate::{
     grammar::try_walk_document_inline_nodes_mut,
 };
 
-use super::{DisplayState, GeneratedDisplay, GeneratedDisplayRef, display_copy, failure, plain};
+use super::{
+    DisplayState, GeneratedDisplay, GeneratedDisplayRef, XrefLabel, display_copy, failure, plain,
+};
 
 /// A converter's label decision, lowered by parser-owned constructors.
 #[derive(Clone, Debug)]
@@ -110,7 +112,7 @@ impl<'doc> PreparedDocument<'doc> {
                 let mut expanded: HashMap<_, InlineNode<'_>> = HashMap::new();
                 try_walk_document_inline_nodes_mut(&mut document, &mut |node| {
                     if let InlineNode::CrossReference(xref) = node
-                        && let Some(display) = xref.generated_display.take()
+                        && let XrefLabel::Deferred(display) = &xref.generated_display
                     {
                         let target = display.resolved.as_ref().ok_or_else(|| {
                             failure(&display.origin, "display target has not been finalized")
@@ -118,13 +120,14 @@ impl<'doc> PreparedDocument<'doc> {
                         let label = if target.missing {
                             DisplayLabel::Text(format!("[{}]", display.selection.id))
                         } else {
-                            resolve(GeneratedDisplayRef(&display))
+                            resolve(GeneratedDisplayRef(display))
                         };
-                        xref.text = build_label(&owner.arena, &display, label).into();
+                        xref.text = build_label(&owner.arena, display, label).into();
                         // A present-empty label must not fall back to generic reftext.
                         if xref.text.is_empty() {
                             xref.text.push(plain("", &display.origin.location));
                         }
+                        xref.generated_display = XrefLabel::Prepared;
                     }
                     if let InlineNode::Extension(call) = node
                         && let Some(session) = &mut session
