@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Extension-generated caption and title links keep their formatting and follow
-  final captions and renamed targets.
+  final captions and renamed targets. A link within the label displays its
+  text and keeps the generated link pointed at the target block.
 
 ### Fixed
 

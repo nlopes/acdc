@@ -4,6 +4,7 @@
 //! core's extension catalog and pipeline. Construction uses ordinary paragraphs,
 //! cross references, and hard line breaks, so every backend shares the same list.
 
+use acdc_converters_core::display::has_label_text;
 use acdc_parser::{
     AttributeValue, Error,
     ast::CaptionRef,
@@ -136,17 +137,14 @@ impl TreeProcessor for Lists {
                 .select(block_context)
                 .filter_map(|view| {
                     found = true;
-                    let captioned = has_caption(view.caption());
-                    (captioned || view.title().is_some()).then(|| {
-                        (
-                            view.target().clone(),
-                            if captioned {
-                                DisplayIntent::CaptionAndTitle
-                            } else {
-                                DisplayIntent::Title
-                            },
-                        )
-                    })
+                    let intent = if has_caption(view.caption()) {
+                        DisplayIntent::CaptionAndTitle
+                    } else if view.title().is_some_and(has_label_text) {
+                        DisplayIntent::Title
+                    } else {
+                        return None;
+                    };
+                    Some((view.target().clone(), intent))
                 })
                 .collect();
             if entries.is_empty() {
@@ -180,8 +178,8 @@ fn has_caption(caption: Option<CaptionRef<'_>>) -> bool {
         Some(CaptionRef::Numbered {
             number: Some(_), ..
         }) => true,
-        Some(CaptionRef::Custom(text)) => !text.is_empty(),
-        Some(CaptionRef::CustomContent(content)) => !content.is_empty(),
+        Some(CaptionRef::Custom(text)) => !text.trim().is_empty(),
+        Some(CaptionRef::CustomContent(content)) => has_label_text(content),
         Some(CaptionRef::Numbered { number: None, .. } | CaptionRef::Unnumbered | _) | None => {
             false
         }

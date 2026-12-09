@@ -18,7 +18,8 @@ image::diagram.svg[]
 
 The generated paragraph contains one linked line per titled or captioned target,
 with explicit hard breaks. Captioned entries link their caption and put the title
-after it. Other entries link their title. All backends render ordinary nodes.
+after it. A blank caption falls back to the title. Blocks with neither a visible
+caption nor a visible title have no entry. All backends render ordinary nodes.
 
 Supported element names are `image`, `table`, `listing`, `literal`, `example`,
 `quote`, `verse`, `sidebar`, `open`, `pass`, `stem`, `audio`, `video`, `admonition`,
@@ -38,7 +39,7 @@ as literal text, including its arguments, quotes, and unexpanded target.
 
 [source,console]
 ----
-cargo build -p acdc-cli --features lists
+cargo build -p acdc-cli --features lists,terminal
 acdc convert --extension lists document.adoc
 acdc convert --extension lists --backend terminal --no-pager document.adoc
 acdc convert --extension lists --stdin -o - < document.adoc

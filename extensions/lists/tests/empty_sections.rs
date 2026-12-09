@@ -257,3 +257,16 @@ fn earlier_lists_keep_captured_titles_when_a_later_request_removes_the_target() 
     }
     Ok(())
 }
+
+#[test]
+fn a_matching_block_with_an_empty_title_keeps_the_section_without_a_list() -> TestResult {
+    let source = "= Document\n\n== Lists\n\nlist-of::paragraph[true]\n\n== Targets\n\n.{empty}\nParagraph.\n\n.&#32;\nSpace.\n\n.footnote:[Note]\nFootnote.";
+    for mode in modes() {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let result = acdc_extensions_lists::registry()?.parse(source, &options)?;
+        assert_eq!(result.query().select(BlockContext::Section).count(), 2);
+        assert_eq!(result.query().select(BlockContext::Paragraph).count(), 3);
+        assert_eq!(result.finish()?.warnings(), []);
+    }
+    Ok(())
+}

@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and escaped again. Uncaptioned titles appear once, as the link label. The Ruby
   `enhanced_rendering` toggle is intentionally unsupported; supplying it reports
   that title formatting is automatic and asks the caller to remove the option.
+- A blank caption uses the title as the link label. Blocks without a visible
+  label keep their section but do not add a list entry.
+- HTML list entries link to titled passthrough blocks and keep the target
+  block as their destination when the title contains a link.
 - `list-of` requests can be interleaved with other deferred macros. Each macro's
   handler receives its own calls in source order.
 - Repeated `list-of` requests in one document keep memory use proportional to

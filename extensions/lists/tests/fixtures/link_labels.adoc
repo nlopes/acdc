@@ -1,0 +1,27 @@
+= List entries
+
+== Lists
+
+list-of::pass[]
+
+list-of::paragraph[true]
+
+list-of::image[]
+
+== Targets
+
+.Raw block
+++++
+<span>Raw &amp; intact</span>
+++++
+
+.https://example.org[*Example*]
+[#linked-title]
+First paragraph.
+
+.{empty}
+Second paragraph.
+
+.Foo
+[caption=" "]
+image::fig.svg[]

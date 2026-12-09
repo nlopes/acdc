@@ -527,10 +527,8 @@ pub struct RenderOptions {
     /// Follows Asciidoctor's embedded mode behavior - excludes header/footer frame
     /// but keeps body content structure including wrapper divs.
     pub embedded: bool,
-    /// When true, render inline elements for TOC context (no nested links).
-    /// TOC entries are already wrapped in `<a href="#section">`, so nested `<a>` tags
-    /// would be invalid HTML. This mode renders link-producing macros as text only
-    /// and skips decorative elements like images and icons.
+    /// Render links inside a TOC or generated cross-reference label as content.
+    /// The enclosing anchor supplies the destination.
     pub toc_mode: bool,
     /// When true, we are inside an inline formatting span (bold, italic, monospace, etc.).
     /// Em-dash boundary replacement at string start/end is suppressed inside spans,

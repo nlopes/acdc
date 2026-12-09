@@ -932,12 +932,16 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         }
         classes.extend(image.roles().iter());
         let has_wrapper = !is_semantic || classes.len() > 1;
+        let link = image
+            .attributes()
+            .get("link")
+            .and_then(attribute_scalar)
+            .filter(|_| !self.render_options.toc_mode);
         let w = self.writer_mut();
         if has_wrapper {
             write!(w, "<span class=\"{}\">", escape_role(&classes.join(" ")))?;
         }
 
-        let link = image.attributes().get("link").and_then(attribute_scalar);
         let link_controls = image_link_control_attributes(image.attributes(), image.options());
         if let Some(link) = link {
             write!(
@@ -1262,6 +1266,12 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         } else {
             escape_href(&format!("#{target}"))
         };
+        if xref.has_links_in_generated_label() {
+            write!(self.writer_mut(), "<a href=\"{href}\"{class}>")?;
+            self.visit_link_title(traversal, Some(xref.text()))?;
+            write!(self.writer_mut(), "</a>")?;
+            return Ok(());
+        }
         self.with_inline_link(InlineLink::new(href, String::new(), class), |visitor| {
             for inline in xref.text().inlines() {
                 visitor.render_inline_node(traversal, inline, options, subs)?;

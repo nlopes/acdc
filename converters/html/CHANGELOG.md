@@ -75,6 +75,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Both HTML variants emit an anchor before a passthrough block that has an ID.
+  Asciidoctor emits only the raw block content.
+- Links in a generated cross-reference label retain their text and formatting.
+  The entire label links to the captured block.
+
 - When a block renderer declines or delegates, a failure in the built-in
   renderer retains its HTML error type, including I/O errors.
 

@@ -1,5 +1,7 @@
 //! Resolve symbolic labels into ordinary parser nodes for one conversion.
 
+pub use crate::inline_text::has_label_text;
+
 use acdc_parser::{
     Error,
     ast::{CaptionRef, DocumentRef},

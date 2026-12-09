@@ -4536,6 +4536,11 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 })?;
             } else if references.contains(target) {
                 self.write_labelled_link(target, |visitor| {
+                    if xref.has_links_in_generated_label() {
+                        visitor
+                            .writer
+                            .write_raw_markup("#show link: it => it.body\n");
+                    }
                     visitor.write_content(traversal, xref.text())
                 })?;
             } else {

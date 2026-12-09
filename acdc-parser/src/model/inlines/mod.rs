@@ -413,7 +413,7 @@ where
     }
     map.serialize_entry("target", &x.target)?;
     map.serialize_entry("target_is_local", &x.target_is_local)?;
-    if let Some(display) = &x.generated_display {
+    if let crate::extensions::XrefLabel::Deferred(display) = &x.generated_display {
         map.serialize_entry(
             "generated_display",
             &crate::extensions::GeneratedDisplayRef::new(display),

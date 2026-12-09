@@ -22,7 +22,7 @@ type Error = Box<dyn std::error::Error>;
 
 #[test]
 fn native_lists_keep_formatted_titles_and_real_pdf_destinations() -> Result<(), Error> {
-    let source = "= Lists\n:word: Early\n\nlist-of::quote[]\n\nlist-of::quote[]\n\n<<<\n\n.First *{word}* & title\n[#authored,reftext=Other]\n[quote]\n____\nFirst body.\n____\n\n<<<\n\n.Second title\n[quote]\n____\nSecond body.\n____\n\n:word: Late\n";
+    let source = "= Lists\n:word: Early\n\nlist-of::quote[]\n\nlist-of::quote[]\n\n<<<\n\n.First *{word}* & title\n[#authored,reftext=Other]\n[quote]\n____\nFirst body.\n____\n\n<<<\n\n.https://example.org[*Second* title]\n[quote]\n____\nSecond body.\n____\n\n:word: Late\n";
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let working = acdc_extensions_lists::registry()?.parse(
             source,

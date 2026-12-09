@@ -12,10 +12,10 @@ default = []
 network = ["acdc-parser/network"]
 
 [dependencies]
+acdc-converters-core.workspace = true
 acdc-parser.workspace = true
 
 [dev-dependencies]
-acdc-converters-core.workspace = true
 acdc-converters-html.workspace = true
 serde_json.workspace = true
 stats_alloc = "0.1"

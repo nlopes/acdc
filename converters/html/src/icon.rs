@@ -121,7 +121,9 @@ impl<'a, W: std::io::Write> HtmlVisitor<'a, '_, W> {
                 format!("[{alt}]")
             }
         };
-        if let Some(link) = attrs.get("link").and_then(AttributeValueRef::as_str) {
+        if !self.render_options.toc_mode
+            && let Some(link) = attrs.get("link").and_then(AttributeValueRef::as_str)
+        {
             let controls = image_link_control_attributes(icon.attributes(), icon.options());
             inner = format!(
                 "<a class=\"image\" href=\"{}\"{controls}>{inner}</a>",

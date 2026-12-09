@@ -151,7 +151,10 @@ fn cross_reference(
     path: &str,
     settings: InlineContext,
 ) -> Result<Node, Error> {
-    if xref.generated_display.is_some() {
+    if matches!(
+        xref.generated_display,
+        crate::extensions::XrefLabel::Deferred(_)
+    ) {
         return Err(unsupported(
             &pointer(path, "generated_display"),
             "resolve generated display content in a conversion context before ASG export",

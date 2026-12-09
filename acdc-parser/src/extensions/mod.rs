@@ -198,7 +198,7 @@ pub use display::{
     CapturedTarget, DisplayIntent, DisplayLabel, DisplayRequest, GeneratedDisplayRef,
     PreparedDocument,
 };
-pub(crate) use display::{DisplayState, GeneratedDisplay};
+pub(crate) use display::{DisplayState, XrefLabel};
 pub use editor::DocumentEditor;
 pub use inline::InlineSpec;
 pub use late_inline::{

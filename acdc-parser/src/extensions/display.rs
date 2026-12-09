@@ -85,7 +85,7 @@ impl DisplayRequest {
             .ok_or_else(|| failure(origin, "display selection is absent"))?;
         let mut xref = CrossReference::new(selection.id.clone(), origin.location.clone());
         xref.target_is_local = true;
-        xref.generated_display = Some(Box::new(GeneratedDisplay {
+        xref.generated_display = XrefLabel::Deferred(Box::new(GeneratedDisplay {
             selection: Arc::clone(selection),
             intent,
             origin: origin.clone(),
@@ -105,6 +105,14 @@ struct Selection<'a> {
     target: usize,
     id: Cow<'a, str>,
     title: TitleSlot<'a>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) enum XrefLabel<'a> {
+    #[default]
+    Authored,
+    Deferred(Box<GeneratedDisplay<'a>>),
+    Prepared,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -291,7 +299,7 @@ impl ExtensionParseResult {
             let mut active = false;
             walk_document_inline_nodes_mut(document, &mut |node| {
                 if let InlineNode::CrossReference(xref) = node
-                    && let Some(display) = &mut xref.generated_display
+                    && let XrefLabel::Deferred(display) = &mut xref.generated_display
                     && let Some(target) = resolved.get(&display.selection.target)
                 {
                     active = true;

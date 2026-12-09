@@ -327,6 +327,17 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         }
     }
 
+    pub(crate) fn visit_link_title(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        title: Option<ContentRef<'_>>,
+    ) -> Result<(), Error> {
+        let previous = std::mem::replace(&mut self.render_options.toc_mode, true);
+        let result = self.visit_title(traversal, title);
+        self.render_options.toc_mode = previous;
+        result
+    }
+
     pub(crate) fn visit_title(
         &mut self,
         traversal: &mut TraversalContext<'a>,
