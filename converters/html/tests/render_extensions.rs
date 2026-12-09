@@ -745,3 +745,78 @@ fn replacing_a_block_without_children_reports_how_to_delegate() -> TestResult {
     }
     Ok(())
 }
+
+struct Omit;
+impl BlockRenderProcessor for Omit {
+    fn accepts(&self, block: BlockRef<'_>, _: &mut dyn RenderContext) -> Result<bool, RenderError> {
+        Ok(match block.kind() {
+            BlockKind::Section(section) => section.roles().contains("omit"),
+            BlockKind::Paragraph(paragraph) => paragraph.roles().contains("omit"),
+            _ => false,
+        })
+    }
+    fn render(&self, _: BlockRef<'_>, _: Next<'_, '_>) -> Result<(), RenderError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn replaced_section_replays_body_attributes_and_skips_cell_scope() -> TestResult {
+    let source = "= Doc\n\n[.omit]\n== Replaced\n\nFirst.\n\n:nofooter!:\n\n=== Nested\n\n:nofooter:\n\n[cols=a]\n|===\n|Cell.\n\n:nofooter!:\n|===";
+    let extensions = Extensions::default()
+        .with_renderer(BlockRenderer::new("html", || Omit).with_contexts([BlockContext::Section]))
+        .with_docinfo(DocinfoHook::new("html", || {
+            |ctx: DocinfoContext<'_>, _: &mut Diagnostics<'_>| {
+                Ok((ctx.position == DocinfoPosition::Footer).then(|| {
+                    format!(
+                        "<!-- nofooter={} -->",
+                        ctx.attributes.contains_key("nofooter")
+                    )
+                }))
+            }
+        }));
+    let pipeline = Pipeline::new(Converter::new(
+        Options::default(),
+        ParserOptions::builder(),
+    )?)
+    .with_extensions(extensions);
+    let html = render(&pipeline, source)?;
+    assert!(!html.contains("id=\"footer\""));
+    assert!(html.contains("<!-- nofooter=true -->"));
+    assert!(!html.contains("First."));
+    Ok(())
+}
+
+#[test]
+fn replaced_footnotes_keep_only_definitions_with_rendered_links() -> TestResult {
+    let source = "[.omit]\nRemoved footnote:[omitted-outer] footnote:shared[retained-note]\n\nVisible footnote:shared[]\n\n[cols=a]\n|===\n|Cell footnote:[visible-cell]\n\n[.omit]\nHidden footnote:[omitted-cell]\n|===";
+    for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
+        let converter = Converter::new_with_variant(
+            Options::builder().embedded(true).build(),
+            ParserOptions::builder(),
+            variant,
+        )?;
+        let p =
+            Pipeline::new(converter).with_extensions(with([BlockRenderer::new("html", || Omit)]));
+        let html = render(&p, source)?;
+        for hidden in ["omitted-outer", "omitted-cell"] {
+            assert!(!html.contains(hidden), "{html}");
+        }
+        for visible in ["retained-note", "visible-cell"] {
+            assert_eq!(html.matches(visible).count(), 1, "{html}");
+        }
+        for number in [2, 3] {
+            assert_eq!(
+                html.matches(&format!("id=\"_footnoteref_{number}\""))
+                    .count(),
+                1,
+                "{html}"
+            );
+            assert!(
+                html.contains(&format!("href=\"#_footnoteref_{number}\"")),
+                "{html}"
+            );
+        }
+    }
+    Ok(())
+}

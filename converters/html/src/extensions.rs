@@ -33,15 +33,21 @@ impl<'doc, W: Write> HtmlVisitor<'doc, '_, W> {
             Some(_) | None => return Ok(false),
         };
         let mut dispatch = |visitor: &mut Self| {
-            session.render(
+            let mut host = Host {
+                visitor,
+                traversal,
                 block,
-                &mut Host {
-                    visitor,
-                    traversal,
-                    block,
-                },
-                |host| Ok(host.visitor.render_builtin_block(host.traversal, block)?),
-            )
+                visited_body: false,
+            };
+            session.render(block, &mut host, |host| {
+                host.visited_body = true;
+                Ok(host.visitor.render_builtin_block(host.traversal, block)?)
+            })?;
+            if !host.visited_body {
+                host.visitor.replaced_blocks = true;
+                host.traversal.apply_block_entries(block);
+            }
+            Ok::<(), RenderError>(())
         };
         // As for the built-in heading, a section's style and title are current
         // while renderers write it, so index terms in its title belong to it.
@@ -121,6 +127,7 @@ struct Host<'host, 'doc, 'diagnostics, W: Write> {
     visitor: &'host mut HtmlVisitor<'doc, 'diagnostics, W>,
     traversal: &'host mut TraversalContext<'doc>,
     block: BlockRef<'doc>,
+    visited_body: bool,
 }
 
 impl<W: Write> sealed::Sealed for Host<'_, '_, '_, W> {}
@@ -179,7 +186,11 @@ impl<W: Write> HtmlRenderHost for Host<'_, '_, '_, W> {
     }
 
     fn render_children(&mut self) -> Result<(), RenderError> {
-        self.visitor.render_child_blocks(self.traversal, self.block)
+        self.visitor.replaced_blocks = true;
+        self.visitor
+            .render_child_blocks(self.traversal, self.block)?;
+        self.visited_body = true;
+        Ok(())
     }
 
     fn output(&mut self) -> (&mut dyn Write, Diagnostics<'_>, &TraversalContext<'_>) {

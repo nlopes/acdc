@@ -280,8 +280,8 @@ pub(crate) struct HtmlVisitor<'a, 'd, W: Write> {
     /// Surrounding label link, suspended around child anchors and their formatting.
     pub(crate) inline_link: Option<crate::inlines::InlineLink>,
     pub(crate) captured_raw_fragments: Option<Vec<String>>,
-    /// Numbers of the footnotes the output links to, so a subtree render can
-    /// emit only their definitions.
+    pub(super) replaced_blocks: bool,
+    /// Document-wide numbers of the footnotes linked from rendered content.
     pub(crate) referenced_footnotes: BTreeSet<u32>,
     /// Resolved docinfo content for injection at head, header, and footer positions.
     docinfo: DocInfo,
@@ -319,6 +319,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             current_section_title: None,
             captured_raw_fragments: None,
             referenced_footnotes: BTreeSet::new(),
+            replaced_blocks: false,
             inline_link: None,
             docinfo,
             docinfo_processors: Vec::new(),
@@ -755,6 +756,22 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         footnotes: impl Iterator<Item = FootnoteDefinitionRef<'a>>,
         in_cell: bool,
     ) -> Result<(), Error> {
+        if self.replaced_blocks {
+            let linked: Vec<_> = footnotes
+                .filter(|note| self.referenced_footnotes.contains(&note.number()))
+                .collect();
+            self.write_footnotes(traversal, linked.into_iter(), in_cell)
+        } else {
+            self.write_footnotes(traversal, footnotes, in_cell)
+        }
+    }
+
+    fn write_footnotes(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        footnotes: impl Iterator<Item = FootnoteDefinitionRef<'a>>,
+        in_cell: bool,
+    ) -> Result<(), Error> {
         let mut footnotes = footnotes.peekable();
         if traversal.contains_key("nofootnotes") || footnotes.peek().is_none() {
             return Ok(());
@@ -1012,10 +1029,7 @@ impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVi
                 writeln!(self.writer, "</div>")?;
             }
         }
-        let mut footnotes = doc.footnotes().peekable();
-        if !traversal.contains_key("nofootnotes") && footnotes.peek().is_some() {
-            self.render_footnotes(traversal, footnotes, false)?;
-        }
+        self.render_footnotes(traversal, doc.footnotes(), false)?;
         // Skip footer in embedded mode
         if !self.render_options.embedded {
             if !traversal.contains_key("nofooter") {

@@ -54,7 +54,7 @@
 
 use std::ops::Range;
 
-use acdc_parser::ast::{BlockKind, BlockRef, DocumentRef, SectionRef, StructuralRef};
+use acdc_parser::ast::{BlockKind, BlockRef, DocumentRef, SectionRef};
 
 use crate::TraversalContext;
 
@@ -248,23 +248,7 @@ fn apply_attribute_entries<'doc>(
     blocks: impl Iterator<Item = BlockRef<'doc>>,
 ) {
     for block in blocks {
-        apply_node_entries(context, StructuralRef::Block(block));
-    }
-}
-
-fn apply_node_entries<'doc>(context: &mut TraversalContext<'doc>, node: StructuralRef<'doc>) {
-    // `AsciiDoc` cells scope their entries to the cell; other cells hold only
-    // paragraphs.
-    if matches!(node, StructuralRef::TableCell(_)) {
-        return;
-    }
-    if let StructuralRef::Block(block) = node
-        && let BlockKind::DocumentAttribute(entry) = block.kind()
-    {
-        context.apply(entry);
-    }
-    for child in node.children() {
-        apply_node_entries(context, child);
+        context.apply_block_entries(block);
     }
 }
 

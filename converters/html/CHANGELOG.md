@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A renderer can replace a block and keep its body attribute assignments in
+  effect for later blocks and the footer. Footnote definitions appear only
+  when the rendered content links to them, including inside AsciiDoc cells.
+
 - `sectanchors` adds an empty `<a class="anchor">` self-link to each section
   heading, as in Asciidoctor. `sectanchors=after` puts it after the title.
   `html5s` always puts it first, with `aria-hidden`.
