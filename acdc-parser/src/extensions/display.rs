@@ -9,11 +9,9 @@ use std::{
 use bumpalo::Bump;
 
 use crate::{
-    Caption, Content, CrossReference, Document, Error, InlineNode, Plain, SourceLocation,
-    TitleSlot,
+    Caption, CrossReference, Document, Error, InlineNode, SourceLocation, TitleSlot,
     ast::{CaptionRef, ContentRef},
     grammar::walk_document_inline_nodes_mut,
-    link::{autolink_fallback, link_fallback, mailto_fallback},
 };
 
 use super::{
@@ -388,14 +386,31 @@ fn failure(origin: &SourceLocation, message: &str) -> Error {
     Error::Extension(Box::new(origin.clone()), message.into())
 }
 
-/// Copy visible title content without duplicating links, targets, or footnotes.
-/// Automatic cross-references keep their target so converters can resolve their label.
+/// Copy captured inlines into generated content without duplicating identity.
+///
+/// A copy must not register targets or own notes: inline anchors and footnotes
+/// are dropped, span and link IDs are cleared, concealed index terms are dropped,
+/// and visible index terms keep only their text. Otherwise reference and footnote
+/// repair let the first occurrence, often the generated copy, own the ID or note.
 fn display_copy<'a>(nodes: &[InlineNode<'a>]) -> Vec<InlineNode<'a>> {
+    macro_rules! span {
+        ($variant:ident, $span:expr) => {{
+            let mut span = $span.clone();
+            span.id = None;
+            span.content = display_copy(span.content.inlines()).into();
+            InlineNode::$variant(span)
+        }};
+    }
+    macro_rules! link {
+        ($variant:ident, $link:expr) => {{
+            let mut link = $link.clone();
+            link.metadata.id = None;
+            link.text = display_copy(link.text.inlines()).into();
+            InlineNode::$variant(link)
+        }};
+    }
     let mut copied = Vec::with_capacity(nodes.len());
     for node in nodes {
-        let literal = |text: String| {
-            InlineNode::Plain(Plain::new(text, node.location().clone()).with_escaped(true))
-        };
         let node = match node {
             InlineNode::Anchor(_) | InlineNode::Footnote(_) => continue,
             InlineNode::IndexTerm(term) => {
@@ -404,47 +419,14 @@ fn display_copy<'a>(nodes: &[InlineNode<'a>]) -> Vec<InlineNode<'a>> {
                 }
                 continue;
             }
-            InlineNode::Formatted(span) => {
-                let mut span = span.clone();
-                span.id = None;
-                span.content = display_copy(span.content.inlines()).into();
-                InlineNode::Formatted(span)
-            }
-            InlineNode::Link(link) => {
-                copy_link_label(&mut copied, &link.text, || {
-                    literal(
-                        link_fallback(&link.target.to_string(), link.hides_uri_scheme()).to_owned(),
-                    )
-                });
-                continue;
-            }
-            InlineNode::UrlMacro(link) => {
-                copy_link_label(&mut copied, &link.text, || {
-                    literal(
-                        link_fallback(&link.target.to_string(), link.hides_uri_scheme()).to_owned(),
-                    )
-                });
-                continue;
-            }
-            InlineNode::Mailto(link) => {
-                copy_link_label(&mut copied, &link.text, || {
-                    literal(mailto_fallback(&link.target.to_string()).to_owned())
-                });
-                continue;
-            }
+            InlineNode::Formatted(span) => span!(Formatted, span),
+            InlineNode::Link(node) => link!(Link, node),
+            InlineNode::UrlMacro(node) => link!(UrlMacro, node),
+            InlineNode::Mailto(node) => link!(Mailto, node),
             InlineNode::CrossReference(xref) => {
-                copy_link_label(&mut copied, &xref.text, || node.clone());
-                continue;
-            }
-            InlineNode::Autolink(link) => {
-                let target = link.url.to_string();
-                let (text, brackets) =
-                    autolink_fallback(&target, link.bracketed, link.hides_uri_scheme());
-                literal(if brackets {
-                    format!("<{text}>")
-                } else {
-                    text.to_owned()
-                })
+                let mut xref = xref.clone();
+                xref.text = display_copy(xref.text.inlines()).into();
+                InlineNode::CrossReference(xref)
             }
             InlineNode::Raw(raw) => {
                 let mut raw = raw.clone();
@@ -452,15 +434,6 @@ fn display_copy<'a>(nodes: &[InlineNode<'a>]) -> Vec<InlineNode<'a>> {
                     metadata.id = None;
                 }
                 InlineNode::Raw(raw)
-            }
-            InlineNode::Icon(_)
-            | InlineNode::Image(_)
-            | InlineNode::KeyboardShortcut(_)
-            | InlineNode::Button(_)
-            | InlineNode::MenuPath(_) => {
-                let mut node = node.clone();
-                node.for_each_content_attribute_mut(|content| *content = display_copy(content));
-                node
             }
             InlineNode::Extension(_)
             | InlineNode::Plain(_)
@@ -470,22 +443,16 @@ fn display_copy<'a>(nodes: &[InlineNode<'a>]) -> Vec<InlineNode<'a>> {
             | InlineNode::StandaloneCurvedApostrophe(_)
             | InlineNode::LineBreak(_)
             | InlineNode::Callout(_)
+            | InlineNode::Icon(_)
+            | InlineNode::Image(_)
+            | InlineNode::KeyboardShortcut(_)
+            | InlineNode::Button(_)
+            | InlineNode::MenuPath(_)
+            | InlineNode::Autolink(_)
             | InlineNode::Passthrough(_)
             | InlineNode::Stem(_) => node.clone(),
         };
         copied.push(node);
     }
     copied
-}
-
-fn copy_link_label<'a>(
-    copied: &mut Vec<InlineNode<'a>>,
-    text: &Content<'a>,
-    fallback: impl FnOnce() -> InlineNode<'a>,
-) {
-    if text.is_empty() {
-        copied.push(fallback());
-    } else {
-        copied.extend(display_copy(text.inlines()));
-    }
 }
