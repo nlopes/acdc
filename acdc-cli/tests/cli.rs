@@ -1194,6 +1194,95 @@ fn implied_and_conversion_only_attributes_are_not_available_in_the_parser()
     Ok(())
 }
 
+#[cfg(any(
+    feature = "html",
+    feature = "markdown",
+    feature = "manpage",
+    feature = "terminal",
+    feature = "pdf"
+))]
+#[test]
+fn backend_selection_help_describes_only_compiled_variants() -> Result<(), Box<dyn Error>> {
+    let output = run_acdc(&["convert", "--help"], None)?;
+    assert!(output.status.success(), "{}", output_text(&output.stderr));
+    let help = output_text(&output.stdout)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let html = cfg!(feature = "html");
+    let markdown = cfg!(feature = "markdown");
+    assert_eq!(help.contains("--variant <VARIANT>"), html || markdown);
+    assert_eq!(help.contains("standard: HTML (default)"), html);
+    assert_eq!(help.contains("gfm: Markdown (default)"), markdown);
+    Ok(())
+}
+
+#[cfg(all(feature = "html", feature = "markdown"))]
+#[test]
+fn backend_selection_uses_converter_defaults_and_accepts_aliases() -> Result<(), Box<dyn Error>> {
+    for (backend, variant, source, expected) in [
+        ("html", None, "{backend}", "html5</p>"),
+        ("html5s", None, "{backend}", "html5s</p>"),
+        ("html", Some("semantic"), "{backend}", "html5s</p>"),
+        ("md", None, "NOTE: Hello", "> [!NOTE]"),
+        ("md", Some("cm"), "NOTE: Hello", "> **Note"),
+        ("markdown", Some("github"), "NOTE: Hello", "> [!NOTE]"),
+        ("md", Some("github-flavored"), "NOTE: Hello", "> [!NOTE]"),
+    ] {
+        let mut args = vec!["convert", "-b", backend, "--embedded", "--stdin", "-o", "-"];
+        if let Some(variant) = variant {
+            args.extend(["--variant", variant]);
+        }
+        let output = run_acdc(&args, Some(source))?;
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            output_text(&output.stderr)
+        );
+        let rendered = output_text(&output.stdout);
+        assert!(rendered.contains(expected), "{args:?}: {rendered}");
+    }
+    Ok(())
+}
+
+#[cfg(all(feature = "html", feature = "markdown"))]
+#[test]
+fn backend_selection_rejects_mismatches_before_opening_input() -> Result<(), Box<dyn Error>> {
+    for (backend, variant, expected) in [
+        (
+            "html5s",
+            "semantic",
+            "--backend html5s does not accept a variant",
+        ),
+        (
+            "html",
+            "github",
+            "variant 'gfm' is not supported by backend 'html'",
+        ),
+        (
+            "md",
+            "standard",
+            "variant 'standard' is not supported by backend 'markdown'",
+        ),
+        #[cfg(feature = "pdf")]
+        ("pdf", "cm", "backend 'pdf' does not accept a variant"),
+    ] {
+        let args = [
+            "convert",
+            "-b",
+            backend,
+            "--variant",
+            variant,
+            "missing.adoc",
+        ];
+        let output = run_acdc(&args, None)?;
+        assert_eq!(output.status.code(), Some(1));
+        let stderr = output_text(&output.stderr);
+        assert!(stderr.contains(expected), "{args:?}: {stderr}");
+    }
+    Ok(())
+}
+
 #[cfg(feature = "html")]
 #[test]
 fn selected_backend_attributes_are_available_during_parsing() -> Result<(), Box<dyn Error>> {
