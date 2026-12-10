@@ -18,7 +18,8 @@ use acdc_converters_core::{
 };
 
 use acdc_parser::{
-    AttributeValue, CaptionKind, DocumentAttributes, Options as ParserOptions, Substitution,
+    AttributeValue, CaptionKind, DocumentAttributes, Options as ParserOptions, SafeMode,
+    Substitution,
     ast::{
         AttributeValueRef, AttributesRef, ContentRef, DocumentAttributesRef, DocumentRef,
         ElementIdRef, ReferencesRef, TocEntryRef,
@@ -54,6 +55,7 @@ mod paragraph;
 mod section;
 mod source;
 mod source_indent;
+mod stylesheet;
 mod syntax;
 mod table;
 #[cfg(test)]
@@ -304,12 +306,16 @@ impl<'a> Converter<'a> {
         document: DocumentRef<'doc>,
         extensions: &Extensions,
     ) -> Converter<'doc> {
+        let mut parser_options =
+            ParserOptions::default().with_document_attributes(document.attributes().into());
+        parser_options
+            .base_dir
+            .clone_from(&self.parser_options.base_dir);
         Converter {
             toc_entries: document.toc_entries().collect(),
             references: Some(document.references()),
             xref_guard: XrefGuard::default(),
-            parser_options: ParserOptions::default()
-                .with_document_attributes(document.attributes().into()),
+            parser_options,
             generate_index: index_generation_enabled(document.attributes())
                 && contains_index_section(document.blocks()),
             options: self.options.clone(),
@@ -783,8 +789,14 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         if let Some(output_path) = output_path
             && !self.options.embedded()
         {
-            self.handle_copycss(doc.attributes(), output_path, diagnostics);
-            Self::handle_copy_syntax_css(doc.attributes(), output_path, diagnostics);
+            self.handle_copycss(
+                doc.attributes(),
+                render_options.source_dir.as_deref(),
+                output_path,
+                diagnostics,
+            );
+            #[cfg(feature = "highlighting")]
+            self.handle_copy_syntax_css(doc.attributes(), output_path, diagnostics);
         }
         Ok(())
     }
@@ -850,6 +862,15 @@ impl<'a> Converter<'a> {
         })
     }
 
+    fn stylesheet_base<'b>(&'b self, source_dir: Option<&'b Path>) -> &'b Path {
+        if self.options.safe_mode() == SafeMode::Unsafe {
+            source_dir
+        } else {
+            self.parser_options.base_dir.as_deref().or(source_dir)
+        }
+        .unwrap_or(Path::new("."))
+    }
+
     /// Handle copying CSS if linkcss and copycss are set.
     ///
     /// When the default (built-in) stylesheet is active, the CSS content is written
@@ -859,6 +880,7 @@ impl<'a> Converter<'a> {
     fn handle_copycss(
         &self,
         attributes: acdc_parser::ast::DocumentAttributesRef<'_>,
+        source_dir: Option<&Path>,
         html_path: &Path,
         diagnostics: &mut Diagnostics<'_>,
     ) {
@@ -869,90 +891,84 @@ impl<'a> Converter<'a> {
             return;
         }
 
-        let linkcss = attributes.get("linkcss").is_some();
-        if !linkcss {
-            return;
-        }
-
-        let should_copy = attributes.get("copycss").is_some();
-        tracing::debug!("linkcss={linkcss}, copycss exists={should_copy}");
-
-        if !should_copy {
+        if !attributes.contains("linkcss") || !attributes.contains("copycss") {
             return;
         }
 
         let scheme = ColorScheme::from_attributes(attributes);
-        let default_filename = default_stylesheet_name(self.variant, scheme);
-
-        // Determine whether the default (built-in) stylesheet is in use
-        let using_default = attributes
+        let custom_stylesheet = attributes
             .get("stylesheet")
             .and_then(|value| value.text())
-            .is_none_or(str::is_empty);
-
-        let stylesheet = attributes
-            .get("stylesheet")
-            .and_then(|value| value.text())
-            .filter(|value| !value.is_empty())
-            .map_or_else(|| default_filename.to_owned(), str::to_owned);
-
+            .filter(|value| !value.is_empty());
+        let stylesheet =
+            custom_stylesheet.unwrap_or_else(|| default_stylesheet_name(self.variant, scheme));
         let output_dir = html_path.parent().unwrap_or_else(|| Path::new("."));
-        let dest_path = output_dir.join(&stylesheet);
-
-        // Check if copycss has a non-empty value (source path override)
+        let mode = self.options.safe_mode();
+        let stylesdir = attributes
+            .get("stylesdir")
+            .and_then(|value| value.text())
+            .unwrap_or(STYLESDIR_DEFAULT);
+        let stylesheet_path = Path::new(stylesdir).join(stylesheet);
+        let destination = if mode == SafeMode::Unsafe {
+            Path::new(stylesheet)
+        } else {
+            &stylesheet_path
+        };
+        let Some(dest_path) = stylesheet::resolve(mode, output_dir, destination, diagnostics)
+        else {
+            return;
+        };
         let copycss_source = attributes
             .get("copycss")
             .and_then(|value| value.text())
-            .map(str::to_owned)
             .filter(|value| !value.is_empty());
-
-        if using_default && copycss_source.is_none() {
-            // Write built-in CSS content to disk (no source file exists)
-            let css_content = load_css(scheme, self.variant);
-            if let Err(e) = std::fs::write(&dest_path, css_content) {
-                diagnostics.warn_with_advice(
-                    format!(
-                        "failed to write built-in stylesheet to {}: {e}",
-                        dest_path.display()
-                    ),
-                    STYLESHEET_ADVICE,
-                );
+        let result = if let Some(target) = copycss_source
+            .map(Path::new)
+            .or(custom_stylesheet.map(|_| stylesheet_path.as_path()))
+        {
+            let base = if mode == SafeMode::Unsafe {
+                Path::new("")
             } else {
-                tracing::debug!("Wrote built-in stylesheet to {}", dest_path.display());
-            }
-        } else {
-            // Custom stylesheet or copycss source override — copy file
-            let stylesdir = attributes
-                .get("stylesdir")
-                .and_then(|value| value.text())
-                .map_or_else(|| STYLESDIR_DEFAULT.into(), str::to_owned);
-
-            let source_path = if let Some(ref custom_source) = copycss_source {
-                std::path::PathBuf::from(custom_source)
-            } else if stylesdir.is_empty() || stylesdir == STYLESDIR_DEFAULT {
-                Path::new(&stylesheet).to_path_buf()
-            } else {
-                Path::new(&stylesdir).join(&stylesheet)
+                self.stylesheet_base(source_dir)
             };
-
-            if source_path != dest_path && source_path.exists() {
-                if let Err(e) = std::fs::copy(&source_path, &dest_path) {
+            let Some(source) = stylesheet::resolve(mode, base, target, diagnostics) else {
+                return;
+            };
+            if !source.is_file() {
+                if mode >= SafeMode::Safe {
                     diagnostics.warn_with_advice(
                         format!(
-                            "failed to copy stylesheet from {} to {}: {e}",
-                            source_path.display(),
-                            dest_path.display()
+                            "stylesheet does not exist or cannot be read: {}",
+                            source.display()
                         ),
                         STYLESHEET_ADVICE,
                     );
-                } else {
-                    tracing::debug!(
-                        "Copied stylesheet from {} to {}",
-                        source_path.display(),
-                        dest_path.display()
-                    );
                 }
+                return;
             }
+            if source == dest_path
+                || source
+                    .canonicalize()
+                    .is_ok_and(|path| dest_path.canonicalize().ok() == Some(path))
+            {
+                return;
+            }
+            stylesheet::write(&dest_path, mode, mode >= SafeMode::Safe, |path| {
+                std::fs::copy(&source, path).map(|_| ())
+            })
+        } else {
+            stylesheet::write(&dest_path, mode, mode >= SafeMode::Safe, |path| {
+                std::fs::write(path, load_css(scheme, self.variant))
+            })
+        };
+        if let Err(error) = result {
+            diagnostics.warn_with_advice(
+                format!(
+                    "failed to write stylesheet to {}: {error}",
+                    dest_path.display()
+                ),
+                STYLESHEET_ADVICE,
+            );
         }
     }
 
@@ -963,6 +979,7 @@ impl<'a> Converter<'a> {
     /// `asciidoctor-pygments.css` alongside the output.
     #[cfg(feature = "highlighting")]
     fn handle_copy_syntax_css(
+        &self,
         attributes: acdc_parser::ast::DocumentAttributesRef<'_>,
         html_path: &Path,
         diagnostics: &mut Diagnostics<'_>,
@@ -994,30 +1011,17 @@ impl<'a> Converter<'a> {
         let stylesdir = attributes
             .get("stylesdir")
             .and_then(|value| value.text())
-            .map_or_else(|| STYLESDIR_DEFAULT.to_string(), str::to_owned);
+            .unwrap_or(STYLESDIR_DEFAULT);
 
-        let dest_dir = if stylesdir.is_empty() || stylesdir == STYLESDIR_DEFAULT {
-            output_dir.to_path_buf()
-        } else if Path::new(&stylesdir).is_absolute() {
-            PathBuf::from(&stylesdir)
-        } else {
-            output_dir.join(&stylesdir)
-        };
-
-        let dest_path = dest_dir.join(HIGHLIGHT_STYLESHEET);
-
-        if let Err(e) = std::fs::create_dir_all(&dest_dir) {
-            diagnostics.warn_with_advice(
-                format!(
-                    "could not create stylesdir for syntax CSS {}: {e}",
-                    dest_dir.display()
-                ),
-                STYLESHEET_ADVICE,
-            );
+        let target = Path::new(stylesdir).join(HIGHLIGHT_STYLESHEET);
+        let Some(dest_path) =
+            stylesheet::resolve(self.options.safe_mode(), output_dir, &target, diagnostics)
+        else {
             return;
-        }
-
-        if let Err(e) = std::fs::write(&dest_path, css) {
+        };
+        if let Err(e) = stylesheet::write(&dest_path, self.options.safe_mode(), true, |path| {
+            std::fs::write(path, css)
+        }) {
             diagnostics.warn_with_advice(
                 format!(
                     "could not write syntax highlighting stylesheet {}: {e}",
@@ -1031,14 +1035,6 @@ impl<'a> Converter<'a> {
                 dest_path.display()
             );
         }
-    }
-
-    #[cfg(not(feature = "highlighting"))]
-    fn handle_copy_syntax_css(
-        _attributes: acdc_parser::ast::DocumentAttributesRef<'_>,
-        _html_path: &Path,
-        _diagnostics: &mut Diagnostics<'_>,
-    ) {
     }
 }
 

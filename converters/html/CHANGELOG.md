@@ -89,6 +89,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In safe, server, and secure modes, custom stylesheet reads stay inside the
+  document base directory. Linked stylesheets, including syntax highlighting
+  CSS, are written under the HTML output directory. Paths that leave either
+  directory produce a warning. In secure mode, acdc can still write linked
+  CSS inside the output directory. Asciidoctor skips stylesheet writes in that mode.
+
 - Both HTML variants emit an anchor before a passthrough block that has an ID.
   Asciidoctor emits only the raw block content.
 - Links in a generated cross-reference label retain their text and formatting.

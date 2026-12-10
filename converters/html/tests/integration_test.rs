@@ -3699,6 +3699,204 @@ mod copycss {
     use std::fs::write;
     use tempfile::tempdir;
 
+    fn write_with_stylesheets(
+        mode: SafeMode,
+        base: &Path,
+        output: &Path,
+        attributes: &[(&str, &str)],
+    ) -> Result<Vec<acdc_converters_core::Warning>, Error> {
+        let mut builder = ParserOptions::builder()
+            .with_base_dir(base)
+            .with_safe_mode(mode)
+            .with_attribute("linkcss", true)
+            .with_attribute("copycss", "");
+        for &(name, value) in attributes {
+            builder = builder.with_attribute(name, value);
+        }
+        let converter = Converter::new_with_variant(
+            ConverterOptions::builder().safe_mode(mode).build(),
+            builder.clone(),
+            HtmlVariant::Standard,
+        )?;
+        let parsed = parse("Body.\n", &builder.build()?)?;
+        let source = WarningSource::new("html");
+        let mut warnings = Vec::new();
+        converter.write_to(
+            parsed.document(),
+            std::io::sink(),
+            None,
+            Some(output),
+            &mut Diagnostics::new(&source, &mut warnings),
+        )?;
+        Ok(warnings)
+    }
+
+    #[rstest::rstest]
+    fn copycss_recovers_source_inside_configured_base(
+        #[values(SafeMode::Safe, SafeMode::Server, SafeMode::Secure)] mode: SafeMode,
+    ) -> Result<(), Error> {
+        let temp = tempdir()?;
+        let base = temp.path().join("doc");
+        let output = temp.path().join("out");
+        std::fs::create_dir(&base)?;
+        std::fs::create_dir(&output)?;
+        let attrs = [("stylesheet", "site.css"), ("copycss", "../theme.css")];
+        let warnings = write_with_stylesheets(mode, &base, &output.join("page.html"), &attrs)?;
+        assert!(warnings.iter().any(|w| w.message.contains("jail")));
+        assert!(warnings.iter().any(|w| w.message.contains("theme.css")));
+        assert!(!output.join("site.css").exists());
+
+        write(base.join("theme.css"), "body {}")?;
+        let warnings = write_with_stylesheets(mode, &base, &output.join("page.html"), &attrs)?;
+        assert!(warnings.iter().any(|w| w.message.contains("jail")));
+        assert_eq!(read_to_string(output.join("site.css"))?, "body {}");
+        Ok(())
+    }
+
+    #[test]
+    fn copycss_accepts_an_absolute_source_inside_the_base() -> Result<(), Error> {
+        let temp = tempdir()?;
+        write(temp.path().join("theme.css"), "body {}")?;
+        let source = temp.path().join("styles").join("..").join("theme.css");
+        let warnings = write_with_stylesheets(
+            SafeMode::Safe,
+            temp.path(),
+            &temp.path().join("page.html"),
+            &[
+                ("stylesheet", "site.css"),
+                ("copycss", source.to_str().ok_or("expected UTF-8")?),
+            ],
+        )?;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(read_to_string(temp.path().join("site.css"))?, "body {}");
+        Ok(())
+    }
+
+    #[test]
+    fn stylesheet_directory_is_recovered_under_the_output_directory() -> Result<(), Error> {
+        let temp = tempdir()?;
+        let output = temp.path().join("out");
+        std::fs::create_dir(&output)?;
+        let absolute = temp.path().join("assets");
+        for stylesdir in ["../assets", absolute.to_str().ok_or("expected UTF-8")?] {
+            let warnings = write_with_stylesheets(
+                SafeMode::Safe,
+                temp.path(),
+                &output.join("page.html"),
+                &[
+                    ("stylesdir", stylesdir),
+                    ("source-highlighter", "giallo"),
+                    ("highlight-css", "class"),
+                ],
+            )?;
+            assert!(warnings.iter().any(|w| w.message.contains("jail")));
+            let mut expected = output.clone();
+            for component in Path::new(stylesdir).components() {
+                if let std::path::Component::Normal(segment) = component {
+                    expected.push(segment);
+                }
+            }
+            assert!(expected.join("asciidoctor-light-mode.css").is_file());
+            #[cfg(feature = "highlighting")]
+            assert!(expected.join("acdc-highlight.css").is_file());
+            assert!(!absolute.exists());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn implicit_copycss_reads_from_base_and_replaces_only_the_output_entry() -> Result<(), Error> {
+        let temp = tempdir()?;
+        let base = temp.path().join("doc");
+        let output = temp.path().join("out");
+        std::fs::create_dir_all(base.join("css"))?;
+        std::fs::create_dir_all(output.join("css"))?;
+        write(base.join("css/site.css"), "body {}")?;
+        let original = temp.path().join("original.css");
+        write(&original, "old css")?;
+        std::fs::hard_link(&original, output.join("css/site.css"))?;
+        let warnings = write_with_stylesheets(
+            SafeMode::Safe,
+            &base,
+            &output.join("page.html"),
+            &[("stylesdir", "css"), ("stylesheet", "site.css")],
+        )?;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(read_to_string(output.join("css/site.css"))?, "body {}");
+        assert_eq!(read_to_string(original)?, "old css");
+        Ok(())
+    }
+
+    #[test]
+    fn copycss_recovers_the_stylesheet_filename() -> Result<(), Error> {
+        let temp = tempdir()?;
+        let output = temp.path().join("out");
+        std::fs::create_dir(&output)?;
+        write(temp.path().join("theme.css"), "p {}")?;
+        let warnings = write_with_stylesheets(
+            SafeMode::Safe,
+            temp.path(),
+            &output.join("page.html"),
+            &[("stylesheet", "../published.css"), ("copycss", "theme.css")],
+        )?;
+        assert!(warnings.iter().any(|w| w.message.contains("jail")));
+        assert_eq!(read_to_string(output.join("published.css"))?, "p {}");
+        assert!(!temp.path().join("published.css").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn embedded_custom_css_uses_the_configured_base() -> Result<(), Error> {
+        let temp = tempdir()?;
+        write(temp.path().join("theme.css"), "body { color: coral; }")?;
+        let builder = ParserOptions::builder()
+            .with_base_dir(temp.path())
+            .with_attribute("stylesheet", "../theme.css");
+        let parsed = parse("Body.\n", &builder.clone().build()?)?;
+        let converter = Converter::new_with_variant(
+            ConverterOptions::builder()
+                .safe_mode(SafeMode::Safe)
+                .build(),
+            builder,
+            HtmlVariant::Standard,
+        )?;
+        let mut html = Vec::new();
+        let mut warnings = Vec::new();
+        let source = WarningSource::new("html");
+        converter.write_to(
+            parsed.document(),
+            &mut html,
+            None,
+            None,
+            &mut Diagnostics::new(&source, &mut warnings),
+        )?;
+        assert!(String::from_utf8(html)?.contains("body { color: coral; }"));
+        assert!(warnings.iter().any(|w| w.message.contains("jail")));
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copycss_skips_symlinks_outside_the_output_directory() -> Result<(), Error> {
+        let temp = tempdir()?;
+        let output = temp.path().join("out");
+        std::fs::create_dir(&output)?;
+        std::os::unix::fs::symlink(temp.path(), output.join("assets"))?;
+        let warnings = write_with_stylesheets(
+            SafeMode::Safe,
+            temp.path(),
+            &output.join("page.html"),
+            &[("stylesdir", "assets/new")],
+        )?;
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.message.contains("outside of jail"))
+        );
+        assert!(!temp.path().join("new").exists());
+        Ok(())
+    }
+
     #[test]
     fn linkcss_with_default_stylesheet_writes_builtin_css() -> Result<(), Error> {
         let tmp = tempdir()?;
@@ -3782,6 +3980,7 @@ mod copycss {
         let doc = parsed.document();
 
         let converter_options = ConverterOptions::builder()
+            .safe_mode(SafeMode::Unsafe)
             .generator_metadata(GeneratorMetadata::new("acdc", "0.1.0"))
             .build();
         let converter = Converter::new_with_variant(
