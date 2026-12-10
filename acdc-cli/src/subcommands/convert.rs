@@ -88,21 +88,14 @@ pub(crate) struct Args {
     /// `html` is the default when its feature is compiled in; otherwise
     /// `--backend` must be supplied explicitly.
     #[arg(short = 'b', long, value_enum)]
-    #[cfg_attr(feature = "html", arg(default_value = "html"))]
+    #[cfg_attr(feature = "html", arg(default_value_t = BackendArg::Html))]
     backend: BackendArg,
 
     /// Backend output variant
     ///
     /// Selects an alternative output style for the chosen backend.
-    ///
-    /// Accepted values per backend:
-    ///   - html:     standard (default), semantic
-    ///   - markdown: commonmark, gfm (default)
-    ///
-    /// `--backend html5s` is preserved as a shortcut for
-    /// `--backend html --variant semantic` and rejects `--variant`.
-    #[cfg(any(feature = "html", feature = "markdown"))]
-    #[arg(long, value_enum, verbatim_doc_comment)]
+    #[cfg_attr(any(feature = "html", feature = "markdown"), arg(long, value_enum))]
+    #[cfg_attr(not(any(feature = "html", feature = "markdown")), arg(skip))]
     variant: Option<VariantArg>,
 
     /// Document type to use when converting document
@@ -363,10 +356,7 @@ pub(crate) fn run(args: &Args) -> MietteResult<()> {
 }
 
 fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResult<()> {
-    #[cfg(any(feature = "html", feature = "markdown"))]
     let backend = args.backend.resolve(args.variant)?;
-    #[cfg(not(any(feature = "html", feature = "markdown")))]
-    let backend = args.backend.resolve();
 
     let extensions = available
         .select(&args.extensions)
@@ -1093,16 +1083,7 @@ mod tests {
             "first.adoc",
             "second.adoc",
         ])?;
-        let backend = {
-            #[cfg(any(feature = "html", feature = "markdown"))]
-            {
-                args.backend.resolve(args.variant)?
-            }
-            #[cfg(not(any(feature = "html", feature = "markdown")))]
-            {
-                args.backend.resolve()
-            }
-        };
+        let backend = args.backend.resolve(args.variant)?;
         let Err(error) = validate_pdf_options(&args, backend) else {
             return Err(miette::miette!(
                 "--emit-typst unexpectedly accepted multiple inputs"
@@ -1730,6 +1711,7 @@ fn run_terminal_with_pager(
 enum BackendArg {
     #[cfg(feature = "html")]
     Html,
+    /// Shortcut for `--backend html --variant semantic`. Rejects an explicit variant.
     #[cfg(feature = "html")]
     Html5s,
     #[cfg(feature = "manpage")]
@@ -1807,58 +1789,25 @@ impl PdfPageLayoutArg {
     }
 }
 
-impl Display for BackendArg {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            #[cfg(feature = "html")]
-            Self::Html => f.write_str("html"),
-            #[cfg(feature = "html")]
-            Self::Html5s => f.write_str("html5s"),
-            #[cfg(feature = "manpage")]
-            Self::Manpage => f.write_str("manpage"),
-            #[cfg(feature = "terminal")]
-            Self::Terminal => f.write_str("terminal"),
-            #[cfg(feature = "markdown")]
-            Self::Markdown => f.write_str("markdown"),
-            #[cfg(feature = "pdf")]
-            Self::Pdf => f.write_str("pdf"),
-        }
-    }
-}
-
-/// CLI-local variant choice, parsed from `--variant` before being combined
-/// with the backend into the typed [`Backend`]. Each arm is feature-gated
-/// so disabling its converter removes its variant names from `--variant`
-/// entirely.
-#[cfg(any(feature = "html", feature = "markdown"))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+/// Variant spellings accepted by this CLI build.
+#[derive(Debug, Clone, Copy, ValueEnum)]
 enum VariantArg {
+    /// HTML (default).
     #[cfg(feature = "html")]
+    #[value(name = HtmlVariant::Standard.as_str())]
     Standard,
+    /// HTML.
     #[cfg(feature = "html")]
+    #[value(name = HtmlVariant::Semantic.as_str())]
     Semantic,
+    /// Markdown.
     #[cfg(feature = "markdown")]
-    #[value(name = "commonmark", alias = "cm")]
+    #[value(name = MarkdownVariant::CommonMark.as_str(), alias = "cm")]
     CommonMark,
+    /// Markdown (default).
     #[cfg(feature = "markdown")]
-    #[value(alias = "github", alias = "github-flavored")]
+    #[value(name = MarkdownVariant::GitHubFlavored.as_str(), alias = "github", alias = "github-flavored")]
     Gfm,
-}
-
-#[cfg(any(feature = "html", feature = "markdown"))]
-impl Display for VariantArg {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            #[cfg(feature = "html")]
-            Self::Standard => f.write_str("standard"),
-            #[cfg(feature = "html")]
-            Self::Semantic => f.write_str("semantic"),
-            #[cfg(feature = "markdown")]
-            Self::CommonMark => f.write_str("commonmark"),
-            #[cfg(feature = "markdown")]
-            Self::Gfm => f.write_str("gfm"),
-        }
-    }
 }
 
 /// The user's `--backend`/`--variant` pair after validation, lowered into
@@ -1884,34 +1833,19 @@ enum Backend {
     Pdf,
 }
 
-/// Reject a `--variant` for a backend that doesn't define any. Interpolating
-/// the backend name keeps the error consistent across no-variant backends
-/// and means a future addition only needs one `resolve` arm, not a bespoke
-/// error string.
-#[cfg(all(
-    any(feature = "manpage", feature = "pdf", feature = "terminal"),
-    any(feature = "html", feature = "markdown")
-))]
-fn require_no_variant(backend: &'static str, variant: Option<VariantArg>) -> MietteResult<()> {
-    if variant.is_some() {
-        return Err(miette::miette!(
-            "backend '{backend}' does not accept a variant"
-        ));
+impl Display for BackendArg {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.to_possible_value().ok_or(std::fmt::Error)?.get_name())
     }
-    Ok(())
 }
 
 impl BackendArg {
-    /// Combine the CLI's separate `--backend` / `--variant` flags into a
-    /// fully-typed [`Backend`], rejecting any combination the
-    /// converter layer can't honor: the `html5s` alias paired with any
-    /// variant, a markdown variant on the html backend (or vice versa),
-    /// or any variant on a backend that has none.
-    #[cfg(any(feature = "html", feature = "markdown"))]
     fn resolve(self, variant: Option<VariantArg>) -> MietteResult<Backend> {
         match (self, variant) {
-            // The `html5s` alias is the surface spelling of "html + semantic".
-            // Pairing it with `--variant` would be self-contradicting.
+            #[cfg(feature = "html")]
+            (Self::Html, variant) => self.parse_variant(variant).map(Backend::Html),
+            #[cfg(feature = "markdown")]
+            (Self::Markdown, variant) => self.parse_variant(variant).map(Backend::Markdown),
             #[cfg(feature = "html")]
             (Self::Html5s, Some(_)) => Err(miette::miette!(
                 "--backend html5s does not accept a variant — it is a backwards-compat \
@@ -1919,51 +1853,31 @@ impl BackendArg {
                  `--backend html` with the variant of your choice."
             )),
             #[cfg(feature = "html")]
-            (Self::Html5s, None) | (Self::Html, Some(VariantArg::Semantic)) => {
-                Ok(Backend::Html(HtmlVariant::Semantic))
-            }
-            #[cfg(feature = "html")]
-            (Self::Html, None | Some(VariantArg::Standard)) => {
-                Ok(Backend::Html(HtmlVariant::Standard))
-            }
-            #[cfg(all(feature = "html", feature = "markdown"))]
-            (Self::Html, Some(v @ (VariantArg::CommonMark | VariantArg::Gfm))) => Err(
-                miette::miette!("variant '{v}' is not supported by backend 'html'"),
-            ),
-            #[cfg(feature = "markdown")]
-            (Self::Markdown, None) => Ok(Backend::Markdown(MarkdownVariant::default())),
-            #[cfg(feature = "markdown")]
-            (Self::Markdown, Some(VariantArg::CommonMark)) => {
-                Ok(Backend::Markdown(MarkdownVariant::CommonMark))
-            }
-            #[cfg(feature = "markdown")]
-            (Self::Markdown, Some(VariantArg::Gfm)) => {
-                Ok(Backend::Markdown(MarkdownVariant::GitHubFlavored))
-            }
-            #[cfg(all(feature = "markdown", feature = "html"))]
-            (Self::Markdown, Some(v @ (VariantArg::Standard | VariantArg::Semantic))) => Err(
-                miette::miette!("variant '{v}' is not supported by backend 'markdown'"),
-            ),
+            (Self::Html5s, None) => Ok(Backend::Html(HtmlVariant::Semantic)),
             #[cfg(feature = "manpage")]
-            (Self::Manpage, v) => require_no_variant("manpage", v).map(|()| Backend::Manpage),
-            #[cfg(feature = "pdf")]
-            (Self::Pdf, v) => require_no_variant("pdf", v).map(|()| Backend::Pdf),
+            (Self::Manpage, None) => Ok(Backend::Manpage),
             #[cfg(feature = "terminal")]
-            (Self::Terminal, v) => require_no_variant("terminal", v).map(|()| Backend::Terminal),
+            (Self::Terminal, None) => Ok(Backend::Terminal),
+            #[cfg(feature = "pdf")]
+            (Self::Pdf, None) => Ok(Backend::Pdf),
+            #[cfg(any(feature = "manpage", feature = "terminal", feature = "pdf"))]
+            (backend, Some(_)) => Err(miette::miette!(
+                "backend '{backend}' does not accept a variant"
+            )),
         }
     }
 
-    /// Resolve the backend when no compiled converter accepts `--variant`.
-    #[cfg(not(any(feature = "html", feature = "markdown")))]
-    fn resolve(self) -> Backend {
-        match self {
-            #[cfg(feature = "manpage")]
-            Self::Manpage => Backend::Manpage,
-            #[cfg(feature = "pdf")]
-            Self::Pdf => Backend::Pdf,
-            #[cfg(feature = "terminal")]
-            Self::Terminal => Backend::Terminal,
-        }
+    #[cfg(any(feature = "html", feature = "markdown"))]
+    fn parse_variant<V: Default + std::str::FromStr>(
+        self,
+        variant: Option<VariantArg>,
+    ) -> MietteResult<V> {
+        let Some(value) = variant.and_then(|v| v.to_possible_value()) else {
+            return Ok(V::default());
+        };
+        let name = value.get_name();
+        name.parse()
+            .map_err(|_| miette::miette!("variant '{name}' is not supported by backend '{self}'"))
     }
 }
 

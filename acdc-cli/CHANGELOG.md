@@ -53,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `acdc convert --help` shows each compiled output variant with its backend and
+  identifies the default for HTML and Markdown.
+
 - With a pager, terminal output starts once every input is converted, and a
   failed input's error shows after you quit the pager.
 
