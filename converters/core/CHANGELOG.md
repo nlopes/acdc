@@ -49,9 +49,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Generated entries such as `list-of::image[]` show the text of hyperlinks
-  in a copied title. The original title retains its links.
-
 - Media URIs use forward slashes for Windows drive paths, including when
   `imagesdir` contains a canonical Windows drive path.
 - Console commands continue after an odd number of trailing backslashes, even

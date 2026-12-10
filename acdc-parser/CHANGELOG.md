@@ -168,10 +168,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Generated display labels keep the formatted text of links in copied titles
-  and captions. Bare links keep their visible address, and cross-references
-  without explicit text still use the converter's resolved label.
-
 - Blocks and inline text inside Markdown-style quotes report their positions
   on the marked lines. If a heading interrupts a quote, the warning points
   to that heading. Nested description lists inside these quotes keep their

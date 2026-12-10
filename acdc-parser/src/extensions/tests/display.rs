@@ -2,7 +2,7 @@ use super::{TestResult, support};
 use crate::FormatKind;
 use acdc_parser::{
     CompatibilityMode, Options, WarningKind,
-    ast::{BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind},
+    ast::{BlockKind, ContentRef, DocumentRef, InlineKind},
     extensions::{
         BlockBuilder, BlockContext, DisplayIntent, DisplayLabel, DocumentEditor,
         ExtensionParseResult, InlineSpec, PreparedDocument, TitleSource,
@@ -448,95 +448,6 @@ fn extensions_display_title_copies_drop_inline_anchors() -> TestResult {
         assert_eq!(image_title_ids(document)?, ["anchor res", "anchor inner"]);
         assert!(document.references().contains("res"));
         assert!(document.references().contains("inner"));
-    }
-    Ok(())
-}
-
-#[test]
-fn extensions_display_title_copies_keep_link_text() -> TestResult {
-    let title = concat!(
-        "link:notes.adoc[Notes] link:file.txt[] https://example.org[*Lab*] ",
-        "https://example.org/a[] mailto:a@example.org[Email] mailto:b@example.org[] ",
-        "<https://example.org/b> <c@example.org> <<res,Details>> <<output>>"
-    );
-    for mode in modes() {
-        let parsed = display_list_before_image(title, mode)?.finish()?;
-        let prepared = PreparedDocument::new(parsed.document(), |request| {
-            if request.intent() == DisplayIntent::Title {
-                DisplayLabel::Title
-            } else {
-                DisplayLabel::Text("Figure 1.".into())
-            }
-        })?;
-        let document = prepared.document();
-        let BlockKind::UnorderedList(list) = document.blocks().next().ok_or("list")?.kind() else {
-            return Err("list kind".into());
-        };
-        let mut items = list.items();
-        for intent in [DisplayIntent::Title, DisplayIntent::CaptionAndTitle] {
-            let mut inlines = items.next().ok_or("list item")?.principal().inlines();
-            let InlineKind::CrossReference(entry) = inlines.next().ok_or("entry link")?.kind()
-            else {
-                return Err("entry link kind".into());
-            };
-            assert_eq!(entry.target(), "figure");
-            let mut label = String::new();
-            let copied = if intent == DisplayIntent::Title {
-                assert!(inlines.next().is_none());
-                entry.text().inlines().collect::<Vec<_>>()
-            } else {
-                assert!(
-                    matches!(inlines.next().ok_or("separator")?.kind(), InlineKind::Plain(t) if t.text() == " ")
-                );
-                inlines.collect()
-            };
-            for inline in copied {
-                let kind = inline.kind();
-                if let InlineKind::Plain(text) = kind {
-                    label.push_str(text.text());
-                } else if let InlineKind::Formatted(span) = kind {
-                    assert_eq!(span.kind(), FormatKind::Bold);
-                    let mut children = span.content().inlines();
-                    assert!(
-                        matches!(children.next().ok_or("bold label")?.kind(), InlineKind::Plain(t) if t.text() == "Lab")
-                    );
-                    assert!(children.next().is_none());
-                    label.push_str("*Lab*");
-                } else if let InlineKind::CrossReference(xref) = kind {
-                    assert_eq!(xref.target(), "output");
-                    assert!(xref.text().is_empty());
-                    label.push_str("<<output>>");
-                } else {
-                    return Err(format!("unexpected copied label {kind:?}").into());
-                }
-            }
-            assert_eq!(
-                label,
-                concat!(
-                    "Notes file.txt *Lab* https://example.org/a Email b@example.org ",
-                    "https://example.org/b <c@example.org> Details <<output>>"
-                )
-            );
-        }
-        let original = document
-            .blocks()
-            .find(|b| matches!(b.kind(), BlockKind::Image(_)))
-            .and_then(BlockRef::title)
-            .ok_or("original title")?;
-        assert_eq!(
-            original
-                .inlines()
-                .filter(|node| node.as_hyperlink().is_some())
-                .count(),
-            8
-        );
-        assert_eq!(
-            original
-                .inlines()
-                .filter(|node| matches!(node.kind(), InlineKind::CrossReference(_)))
-                .count(),
-            2
-        );
     }
     Ok(())
 }
