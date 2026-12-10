@@ -99,14 +99,14 @@ peg::parser! {
         // Check code boundaries before deferring attributes to the nested parse.
         // Earlier attributes still expand before the final code boundary is checked.
         rule monospace() -> String
-            = text:$monospace_pattern() {?
+            = span:monospace_pattern() {?
+                let (text, width) = span;
                 tracing::debug!(input_len = text.len(), "monospace matched");
                 if state.defer_monospace {
                     state.advance(text);
                     return Ok(text.into());
                 }
 
-                let width = if text.starts_with("``") { 2 } else { 1 };
                 let inner = &text[width..text.len() - width];
                 let marker = &text[..width];
                 let end = state.get_offset() + text.len();
@@ -377,17 +377,23 @@ peg::parser! {
                 None => peg::RuleResult::Failed,
             }}
 
-        rule monospace_pattern()
-            = &"`" (({? (!state.defer_monospace).then_some(()).ok_or("attributes precede quotes") })
-              ("``" (!"``" [_])+ "``" / "`" [^('`' | ' ' | '\t' | '\n')] [^'`']* "`")
-            / (start:position!()
-              {? (!state.input.borrow()[..start].trim_end_matches('`').ends_with('\\'))
-                  .then_some(()).ok_or("escaped code delimiter") })
-              ("``" (!"``" [_])+ "``"
-              / (start:position!() {? check_constrained_opening_boundary(start, state.input.borrow().as_bytes(), None, b'`')
-                  .then_some(()).ok_or("code opening boundary") })
+        rule monospace_pattern() -> (&'input str, usize)
+            = text:$(&"``" (attributes_before_quotes() / unescaped_code_start())
+                "``" (!"``" [_])+ "``") { (text, 2) }
+            / text:$(&"`" (attributes_before_quotes()
+                "`" [^('`' | ' ' | '\t' | '\n')] [^'`']* "`"
+              / unescaped_code_start()
+                (start:position!() {? check_constrained_opening_boundary(start, state.input.borrow().as_bytes(), None, b'`')
+                    .then_some(()).ok_or("code opening boundary") })
                 "`" ![' ' | '\t'..='\r'] [_]
-                (!monospace_close() [_])* monospace_close()))
+                (!monospace_close() [_])* monospace_close())) { (text, 1) }
+
+        rule attributes_before_quotes()
+            = {? (!state.defer_monospace).then_some(()).ok_or("attributes precede quotes") }
+
+        rule unescaped_code_start()
+            = start:position!() {? (!state.input.borrow()[..start].trim_end_matches('`').ends_with('\\'))
+                .then_some(()).ok_or("escaped code delimiter") }
 
         // Skip invalid closing candidates so passthroughs stay inside the code
         // scope selected by the inline parser. Lookahead uses this same rule.
