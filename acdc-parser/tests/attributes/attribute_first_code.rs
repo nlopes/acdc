@@ -1,5 +1,5 @@
 use acdc_parser::{
-    FormatKind, Options,
+    CompatibilityMode, FormatKind, Options,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
     parse,
 };
@@ -187,6 +187,31 @@ fn attribute_first_code_expands_references_when_quotes_are_disabled() -> Result<
             return Err("expected literal backticks".into());
         };
         assert_eq!(text.text(), "P `café`.");
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn attributes_only_listing_preserves_backticks(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let options = Options::builder().with_compatibility_mode(mode).build()?;
+    for body in ["``` {word}", "``ab` {word}", "``é{word}`", "``a`{word}``"] {
+        let source = format!(":word: café\n\n[subs=attributes]\n----\n{body}\n----\n");
+        let parsed = parse(&source, &options)?;
+        let Some(BlockKind::DelimitedListing(listing)) =
+            parsed.document().blocks().next().map(BlockRef::kind)
+        else {
+            return Err("expected a listing".into());
+        };
+        let mut actual = String::new();
+        for node in listing.content().inlines() {
+            let InlineKind::Verbatim(text) = node.kind() else {
+                return Err(format!("expected literal text in {body:?}").into());
+            };
+            actual.push_str(text.text());
+        }
+        assert_eq!(actual, body.replace("{word}", "café"), "{body:?}");
     }
     Ok(())
 }

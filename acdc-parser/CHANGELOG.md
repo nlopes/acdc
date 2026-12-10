@@ -168,6 +168,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Unpaired backticks no longer cause a panic or change adjacent text when a
+  block substitutes attributes before quotes, including with `subs=attributes`.
 - Blocks and inline text inside Markdown-style quotes report their positions
   on the marked lines. If a heading interrupts a quote, the warning points
   to that heading. Nested description lists inside these quotes keep their
