@@ -1,0 +1,75 @@
+name: Parser fuzz report
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: acdc-parser
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: acdc-parser/fuzz
+      - uses: taiki-e/install-action@cargo-fuzz
+      - uses: actions/cache@v6
+        with:
+          path: acdc-parser/fuzz/corpus
+          key: parser-fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: parser-fuzz-corpus-
+
+      - name: Build fuzz targets
+        run: cargo +nightly fuzz build
+
+      - name: Run fuzz targets and report results
+        id: fuzz
+        env:
+          SECONDS_PER_TARGET: 300
+        run: |
+          if ! targets=$(cargo +nightly fuzz list) || [[ -z "$targets" ]]; then
+            echo 'Could not list parser fuzz targets.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          {
+            echo "## Parser fuzz results"
+            echo
+            echo "Budget per target: $SECONDS_PER_TARGET seconds."
+            echo
+            echo '| Target | Result | Inputs executed |'
+            echo '| --- | --- | ---: |'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          failed=0
+          while IFS= read -r target; do
+            log="$RUNNER_TEMP/fuzz-$target.log"
+            result=Passed
+            if cargo +nightly fuzz run "$target" -- "-max_total_time=$SECONDS_PER_TARGET" -timeout=30 -print_final_stats=1 > "$log" 2>&1; then
+              echo "$target passed"
+            else
+              code=$?
+              failed=1
+              finding=$(sed -nE 's/^SUMMARY: (AddressSanitizer|libFuzzer): ([a-zA-Z-]+( signal)?).*/\1 \2/p' "$log" | tail -n 1)
+              result="${finding:-Failed} (exit $code)"
+              echo "::error::$target fuzz run failed ($result)"
+            fi
+            runs=$(awk '$1 == "stat::number_of_executed_units:" && $2 ~ /^[0-9]+$/ { count=$2 } END { print count }' "$log")
+            printf '| `%s` | %s | %s |\n' "$target" "$result" "${runs:-unknown}" >> "$GITHUB_STEP_SUMMARY"
+          done <<< "$targets"
+          exit "$failed"
+
+      - name: Report setup failure
+        if: failure() && steps.fuzz.outcome == 'skipped'
+        working-directory: .
+        run: echo 'Parser fuzzing could not start. See the failed setup step.' >> "$GITHUB_STEP_SUMMARY"
