@@ -68,6 +68,9 @@ pub(crate) struct Args {
     /// Zero permits only empty selections. The 10 MiB per-include limit still applies.
     #[arg(long, value_name = "BYTES", default_value_t = acdc_parser::Options::default().max_total_include_bytes())]
     max_total_include_bytes: usize,
+
+    #[command(flatten)]
+    nesting: super::NestingArgs,
 }
 
 fn parse_environment(value: &str) -> Result<(OsString, OsString), String> {
@@ -85,6 +88,7 @@ pub(crate) fn run(args: &Args) -> miette::Result<()> {
         .with_safe_mode(args.safe_mode)
         .with_compatibility_mode(args.compatibility_mode)
         .with_max_total_include_bytes(args.max_total_include_bytes)
+        .with_nesting_limits(args.nesting.limits())
         .build()
         .map_err(parser_report)?;
     let parsed = acdc_parser::parse_file(&args.file, &parser_options).map_err(parser_report)?;
