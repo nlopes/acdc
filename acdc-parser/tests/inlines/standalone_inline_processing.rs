@@ -1,7 +1,7 @@
 use acdc_parser::{
-    CompatibilityMode, FormatKind, Options,
-    ast::{BlockKind, BlockRef, InlineKind},
-    parse, parse_inline,
+    CompatibilityMode, FormatKind, Options, WarningKind,
+    ast::{BlockKind, BlockRef, InlineKind, InlineRef},
+    parse, parse_inline, parse_inline_formatting,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -103,5 +103,72 @@ fn standalone_attribute_expansion_obeys_the_selected_mode(
         assert!(location.absolute_start() <= location.absolute_end());
         assert!(location.absolute_end() < source.len());
     }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn inline_nesting_limit_preserves_text_and_following_formatting(
+    #[values("*", "#", "`")] marker: &str,
+) -> Result<(), Error> {
+    let run = marker.repeat(24);
+    let source = format!("π {run} and _after_");
+    for parsed in [
+        parse_inline(&source, &Options::default())?,
+        parse_inline_formatting(&source),
+    ] {
+        let [warning] = parsed.warnings() else {
+            return Err("expected one nesting warning".into());
+        };
+        assert!(
+            matches!(&warning.kind, WarningKind::ContentRecovery { message } if message.contains("inline nesting"))
+        );
+        let location = &warning
+            .source_location()
+            .ok_or("missing warning location")?
+            .location;
+        assert_eq!((location.start.column, location.end.column), (11, 18));
+        let mut nodes = parsed.content().inlines();
+        assert!(
+            matches!(nodes.next_back().map(InlineRef::kind), Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Italic)
+        );
+        let mut node = nodes.nth(1).ok_or("missing nested span")?;
+        for _ in 0..8 {
+            let InlineKind::Formatted(span) = node.kind() else {
+                return Err("missing formatting".into());
+            };
+            node = span.content().inlines().next().ok_or("empty span")?;
+        }
+        assert!(
+            matches!(node.kind(), InlineKind::Plain(plain) if plain.text() == marker.repeat(8))
+        );
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn document_inline_nesting_limit_locates_each_recovery(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let text = format!("Words {}.", "*".repeat(24));
+    let source = format!(
+        "= {text}\n\n.{text}\n{text}\n\n* {text}\n\n|===\n|{text}\n|===\n\n[subs=quotes]\n----\n{text}\n----"
+    );
+    let parsed = parse(
+        &source,
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let recovered: Vec<_> = parsed
+        .warnings()
+        .iter()
+        .filter_map(|warning| {
+            if let WarningKind::ContentRecovery { message } = &warning.kind
+                && message.contains("inline nesting")
+            {
+                return Some(warning.source_location()?.location.start.line);
+            }
+            None
+        })
+        .collect();
+    assert_eq!(recovered, [1, 3, 4, 6, 9, 14]);
     Ok(())
 }

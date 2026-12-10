@@ -876,19 +876,30 @@ peg::parser! {
             blocks.into_iter().collect()
         }
 
+        rule enter_block(offset: usize) -> crate::grammar::state::BlockDepth<'input>
+        = &[_] pos:position!() {?
+            if state.block_nesting_error.is_some() {
+                return Err("block nesting limit");
+            }
+            state.enter_block(offset + pos).map_err(|error| {
+                state.block_nesting_error = Some(Box::new(error));
+                "block nesting limit"
+            })
+        }
+
         // Ordinary children return blocks directly instead of copying them
         // through the ordered driver's deferred-construction representation.
         // Both dispatchers use the same syntax recognizers and node builders.
         rule block(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>) -> Result<Block<'input>, Error>
         = eol()* !same_or_higher_level_section(offset, parent_section_level)
-          block:(
+          depth:enter_block(offset) block:(
             comment_line_block(offset)
             / document_attribute_block(offset)
             / &"[" block:discrete_header(offset) { block }
             / section(offset, parent_section_level, direct_parent_section_kind, ConstructionMode::Recursive)
             / section_setext(offset, parent_section_level, direct_parent_section_kind, ConstructionMode::Recursive)
             / block_generic(offset, parent_section_level)
-          ) { block }
+          ) { drop(depth); block }
 
         rule recognized_block(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, mode: ConstructionMode) -> Result<BlockStepKind<'input>, Error>
         = eol()*
@@ -1585,8 +1596,8 @@ peg::parser! {
         // Comments before attached content do not consume its continuation.
         // Keep comment-only and next-item cases on the existing path.
         rule block_in_continuation(offset: usize, parent_section_level: Option<SectionLevel>, parent_marker: Option<ListMarker<'input>>) -> Result<Block<'input>, Error>
-        = value:recognized_block_in_continuation(offset, parent_section_level, parent_marker, ConstructionMode::Recursive)
-        { value.and_then(|value| value.into_ready(state)) }
+        = depth:enter_block(offset) value:recognized_block_in_continuation(offset, parent_section_level, parent_marker, ConstructionMode::Recursive)
+        { drop(depth); value.and_then(|value| value.into_ready(state)) }
 
         rule recognized_block_in_continuation(offset: usize, parent_section_level: Option<SectionLevel>, parent_marker: Option<ListMarker<'input>>, mode: ConstructionMode) -> Result<BlockStepKind<'input>, Error>
         = continuation_comments() !eol() !at_list_item_start()
@@ -1987,6 +1998,10 @@ peg::parser! {
         = {? kind.parent_same.ok_or("no same-type parent") }
 
         rule native_list_entry(offset: usize, entry: &ListEntry<'input>, parent_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
+        = depth:enter_block(offset) list:native_list_body(offset, entry, parent_metadata)
+          { drop(depth); list }
+
+        rule native_list_body(offset: usize, entry: &ListEntry<'input>, parent_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
         = kind:unordered_kind(entry.kind) parent:nested_same(kind)
           list:unordered_list_nested(entry.start, offset, entry.metadata.as_deref().unwrap_or(parent_metadata), parent, kind.parent_other, kind.has_own_metadata) { list }
         / kind:unordered_kind(entry.kind) parent_is_none(kind.parent_same)

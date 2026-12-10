@@ -3,7 +3,10 @@
 use crate::{
     Block, Document, DocumentAttributes, Error, SourceLocation,
     extensions::{Invocation, MAX_STYLE_NESTING},
-    grammar::{ParserState, helpers::PositionWithOffset},
+    grammar::{
+        ParserState,
+        helpers::{BlockParsingMetadata, PositionWithOffset},
+    },
     model::{Delimited, SectionKind, SectionLevel},
 };
 
@@ -24,8 +27,8 @@ use super::{
     },
 };
 
-/// A handler failure always escapes native content recovery. Effects that
-/// completed before failure are never retried or rolled back.
+/// Handler failures and block nesting errors escape native content recovery.
+/// Effects completed before failure are never retried or rolled back.
 pub(super) struct Execution<'handler, F> {
     callback: &'handler mut F,
     failed: bool,
@@ -77,6 +80,16 @@ impl<'handler, F> Execution<'handler, F> {
             Box::new(location),
             format!("{context}: recovery would discard content after its block processor executed"),
         ))
+    }
+
+    pub(super) fn enter_block<'a>(
+        &mut self,
+        state: &mut ParserState<'a>,
+        offset: usize,
+    ) -> Result<crate::grammar::state::BlockDepth<'a>, Error> {
+        state
+            .enter_block(offset)
+            .inspect_err(|_| self.failed = true)
     }
 
     pub(super) fn failed(&self) -> bool {
@@ -247,6 +260,11 @@ impl BlockCursor {
                     return Ok(Ok(self.base_offset + step.end));
                 }
                 BlockStepKind::Block(mut block) if !matches!(block, Block::Section(_)) => {
+                    let _depth = match accepted.enter_block(state, block.location().absolute_start)
+                    {
+                        Ok(depth) => depth,
+                        Err(error) => return Ok(Err(error)),
+                    };
                     match accepted.run(&mut block, state, blocks) {
                         Ok(true) => blocks.push(block),
                         Ok(false) => {}
@@ -277,52 +295,48 @@ impl BlockCursor {
             impl FnMut(&mut Block<'a>, &mut ParserState<'a>, &mut Vec<Block<'a>>) -> Result<bool, Error>,
         >,
     ) -> Result<Result<(), Error>, RecognitionError> {
-        let kind = if let Some(source) = input.source_input() {
-            match kind {
-                BlockStepKind::Table(construction) if source.streaming_table() => {
-                    return Ok(self.construct_streamed_table(
-                        source,
-                        state,
-                        construction,
-                        output,
-                        accepted,
-                    ));
-                }
-                BlockStepKind::Delimited(construction) if source.streaming_compound() => {
-                    return Ok(self.construct_streamed_compound(
-                        source,
-                        state,
-                        construction,
-                        output,
-                        accepted,
-                    ));
-                }
-                kind @ (BlockStepKind::Block(_)
-                | BlockStepKind::Delimited(_)
-                | BlockStepKind::Table(_)
-                | BlockStepKind::Quote(_)
-                | BlockStepKind::List(_)
-                | BlockStepKind::End(_)) => kind,
+        let start = match &kind {
+            BlockStepKind::List(entry) => {
+                let metadata = BlockParsingMetadata::new(state.options.compatibility_mode);
+                return self.construct_list_into(input, state, entry, &metadata, output, accepted);
             }
-        } else {
-            kind
+            BlockStepKind::Block(block) => block.location().absolute_start,
+            BlockStepKind::Delimited(block) => block.params.start + block.params.offset,
+            BlockStepKind::Table(block) => block.params.start + block.params.offset,
+            BlockStepKind::Quote(block) => block.params.start + block.params.offset,
+            BlockStepKind::End(_) => self.base_offset + self.offset,
+        };
+        let _depth = match accepted.enter_block(state, start) {
+            Ok(depth) => depth,
+            Err(error) => return Ok(Err(error)),
+        };
+        let kind = match (input.source_input(), kind) {
+            (Some(source), BlockStepKind::Table(construction)) if source.streaming_table() => {
+                return Ok(self.construct_streamed_table(
+                    source,
+                    state,
+                    construction,
+                    output,
+                    accepted,
+                ));
+            }
+            (Some(source), BlockStepKind::Delimited(construction))
+                if source.streaming_compound() =>
+            {
+                return Ok(self.construct_streamed_compound(
+                    source,
+                    state,
+                    construction,
+                    output,
+                    accepted,
+                ));
+            }
+            (_, kind) => kind,
         };
         let needs_caption = matches!(
             &kind,
             BlockStepKind::Delimited(_) | BlockStepKind::Table(_) | BlockStepKind::Quote(_)
         );
-        if let BlockStepKind::List(entry) = kind {
-            return self.construct_list_into(
-                input,
-                state,
-                &entry,
-                &crate::grammar::helpers::BlockParsingMetadata::new(
-                    state.options.compatibility_mode,
-                ),
-                output,
-                accepted,
-            );
-        }
         let StartedBlock {
             mut block,
             request,
@@ -564,7 +578,11 @@ pub(crate) fn document<'a>(
         Err(error) => return Ok(Err(error)),
     };
     let mut blocks = prefix.comments;
-    let end = match document_parser::remaining_blocks(input, state, prefix.body_offset)? {
+    let body = document_parser::remaining_blocks(input, state, prefix.body_offset);
+    if let Some(error) = state.block_nesting_error.take() {
+        return Ok(Err(*error));
+    }
+    let end = match body? {
         Ok((body, end)) => {
             if blocks.is_empty() {
                 blocks = body;

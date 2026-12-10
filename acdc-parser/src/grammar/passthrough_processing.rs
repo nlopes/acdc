@@ -17,7 +17,7 @@ use crate::{
 use super::{
     ParserState,
     character_references::{restore, whole},
-    inlines::{inline_parser, typography::Edges},
+    inlines::{inline_parser, parse_nested_inlines, typography::Edges},
     location_mapping::clamp_inline_node_locations,
     state::{InlineContext, InlineRules},
     utf8_utils::{RoundDirection, step_char},
@@ -1301,9 +1301,9 @@ fn parse_raw_inlines<'a>(
     }
 
     let parsed = if plan.enabled(&Substitution::Quotes) && !plan.enabled(&Substitution::Macros) {
-        inline_parser::quotes_only_inlines(content, &mut child)
+        parse_nested_inlines(content, &mut child, inline_parser::quotes_only_inlines)
     } else {
-        inline_parser::inlines(content, &mut child)
+        parse_nested_inlines(content, &mut child, inline_parser::inlines)
     };
     let warnings = child.take_inline_warnings();
     parsed.ok().map(|nodes| (nodes, warnings))
@@ -1566,12 +1566,8 @@ fn for_each_inline_children<'a>(
 
 /// Parse text for inline formatting markup (bold, italic, monospace, etc.).
 ///
-/// Public entry point — returns a `ParseInlineResult` that owns the arena
-/// the resulting `InlineNode`s borrow from. Callers reach the nodes via
-/// `.content().inlines()`. Each call allocates a fresh arena; memory is reclaimed
-/// when the returned value is dropped (no leaks). The returned
-/// `ParseInlineResult::warnings()` slice is always empty for this entry
-/// point — the quotes-only grammar never raises warnings.
+/// Read the parsed nodes with `content().inlines()`. At the nesting limit,
+/// the parser preserves the remaining text and adds a warning to the result.
 ///
 /// # Supported Patterns
 ///
@@ -1603,39 +1599,38 @@ pub fn parse_inline_formatting(content: &str) -> ParseInlineResult {
 pub(super) fn parse_text_for_quotes_in<'a>(
     arena: &'a Bump,
     content: &'a str,
-) -> Vec<InlineNode<'a>> {
+) -> (Vec<InlineNode<'a>>, Vec<Warning>) {
     if content.is_empty() {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
 
     // Fast path: if content has no formatting markers, return as plain text
     // without creating a ParserState or invoking the PEG parser.
     // Covers ~87% of calls in typical documents.
-    if !content
-        .bytes()
-        .any(|b| matches!(b, b'*' | b'_' | b'`' | b'#' | b'^' | b'~' | b'"' | b'\''))
-    {
-        return vec![InlineNode::Plain(Plain {
-            content: content.into(),
-            location: Location::default(),
-            escaped: false,
-        })];
-    }
-
-    let mut state = ParserState::new_quotes_only(content, arena);
-    if let Ok(nodes) = inline_parser::quotes_only_inlines(content, &mut state) {
-        nodes
-    } else {
-        tracing::warn!(
-            input_len = content.len(),
-            "quotes-only PEG parse failed, falling back to plain text"
-        );
+    let plain_text = || {
         vec![InlineNode::Plain(Plain {
             content: content.into(),
             location: Location::default(),
             escaped: false,
         })]
+    };
+    if !content
+        .bytes()
+        .any(|b| matches!(b, b'*' | b'_' | b'`' | b'#' | b'^' | b'~' | b'"' | b'\''))
+    {
+        return (plain_text(), Vec::new());
     }
+
+    let mut state = ParserState::new_quotes_only(content, arena);
+    let nodes = parse_nested_inlines(content, &mut state, inline_parser::quotes_only_inlines)
+        .unwrap_or_else(|_| {
+            tracing::warn!(
+                input_len = content.len(),
+                "quotes-only PEG parse failed, falling back to plain text"
+            );
+            plain_text()
+        });
+    (nodes, state.take_inline_warnings())
 }
 
 /// Locate a text fragment using byte offsets and the document's line map.

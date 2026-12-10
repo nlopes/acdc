@@ -1845,6 +1845,14 @@ The `4096` cap is an intentional acdc security policy, not a requirement of the
 AsciiDoc language. Asciidoctor coerces the value using Ruby's `to_i` and does not impose a
 documented or implemented maximum before allocating the indentation prefix.
 [#table-limits]
+== Nesting limits
+
+acdc parses up to eight levels of inline markup. When more markup is nested
+inside the eighth level, acdc keeps the remaining text and reports a
+`ContentRecovery` warning at its source location. Block nesting is limited
+to 12 levels, counting the top-level block as level one. A deeper block
+returns a located parse error. Both compatibility modes use these fixed limits.
+
 == Table limits
 
 Tables accept at most 100 logical columns and 1,000 rows, bounding an accepted table

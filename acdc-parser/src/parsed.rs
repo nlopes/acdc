@@ -445,17 +445,19 @@ impl ParseInlineResult {
         })
     }
 
-    /// Build inline content without fallible parsing or diagnostics.
+    /// Build inline content with recoverable diagnostics.
     /// Used by [`crate::parse_inline_formatting`].
     pub(crate) fn from_infallible(
         owner: OwnedInput,
-        builder: impl for<'a> FnOnce(&'a OwnedInput) -> Vec<InlineNode<'a>>,
+        builder: impl for<'a> FnOnce(&'a OwnedInput) -> (Vec<InlineNode<'a>>, Vec<Warning>),
     ) -> Self {
-        let cell = ParsedInlineCell::new(owner, builder);
-        Self {
-            cell,
-            warnings: Vec::new(),
-        }
+        let mut warnings = Vec::new();
+        let cell = ParsedInlineCell::new(owner, |input| {
+            let (nodes, collected) = builder(input);
+            warnings = collected;
+            nodes
+        });
+        Self { cell, warnings }
     }
 
     /// Borrow the inline-node slice.

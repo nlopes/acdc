@@ -137,7 +137,8 @@ impl<'a> NaturalTargets<'a> {
             && !self.quoted.is_empty()
             && text.contains(['*', '_', '`', '#'])
         {
-            let nodes = super::passthrough_processing::parse_text_for_quotes_in(state.arena, text);
+            let (nodes, _) =
+                super::passthrough_processing::parse_text_for_quotes_in(state.arena, text);
             if let Some(parts) = quote_parts(text, &nodes)
                 // Hash delimiters disappear during quote substitution. A hash left
                 // in the text still separates an interdocument fragment.

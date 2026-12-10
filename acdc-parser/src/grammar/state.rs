@@ -64,6 +64,15 @@ pub(super) struct UntitledHeaderEntries<'a> {
     pub(super) attributes: Option<Rc<DocumentAttributes<'a>>>,
 }
 
+/// Restores the enclosing depth on success, early return, or PEG backtracking.
+pub(super) struct BlockDepth<'a>(&'a Cell<usize>);
+
+impl Drop for BlockDepth<'_> {
+    fn drop(&mut self) {
+        self.0.set(self.0.get() - 1);
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct ParserState<'a> {
     pub(super) attribute_sources: Rc<RefCell<Vec<super::attributes::ResolvedContentAttribute<'a>>>>,
@@ -130,6 +139,9 @@ pub(crate) struct ParserState<'a> {
     /// under `sectnums`.
     pub(crate) toc_entries: Vec<TocEntry<'a>>,
     pub(crate) block_context: BlockContext,
+    block_depth: Option<&'a Cell<usize>>,
+    // Retain the first error across PEG alternatives and local content recovery.
+    pub(super) block_nesting_error: Option<Box<Error>>,
     /// Base offset of the input containing the active callout list.
     /// Reparsed delimited-block content must not terminate that list.
     pub(super) callout_list_offset: Option<usize>,
@@ -189,6 +201,7 @@ pub(crate) struct ParserState<'a> {
     /// constant within a single `inlines()` call, allowing rules to be
     /// argument-free and thus cacheable by the PEG packrat memoizer.
     pub(crate) inline_ctx: InlineContext,
+    pub(super) inline_depth: usize,
     /// Memoized `@`-lookahead covering `[.., scanned_up_to)` with the first
     /// `@` in that range, if any. Without the `scanned_up_to` field, a cached
     /// "no `@`" result at offset X is indistinguishable from "`@` is at X"
@@ -907,6 +920,8 @@ impl<'a> ParserState<'a> {
             xref_caption_label_snapshots: Rc::default(),
             toc_entries: Vec::new(),
             block_context: BlockContext::Document,
+            block_depth: None,
+            block_nesting_error: None,
             callout_list_offset: None,
             ordinary_list_scope: None,
             description_list_scope: None,
@@ -925,6 +940,7 @@ impl<'a> ParserState<'a> {
             resolved_reference_ranges: Vec::new(),
             outer_constrained_delimiter: None,
             scope: ParserScope::Document,
+            inline_depth: 0,
             inline_ctx: InlineContext {
                 substitutions,
                 ..InlineContext::default()
@@ -972,6 +988,8 @@ impl<'a> ParserState<'a> {
             xref_caption_label_snapshots: Rc::default(),
             toc_entries: Vec::new(),
             block_context: BlockContext::Document,
+            block_depth: None,
+            block_nesting_error: None,
             callout_list_offset: None,
             ordinary_list_scope: None,
             description_list_scope: None,
@@ -990,6 +1008,7 @@ impl<'a> ParserState<'a> {
             resolved_reference_ranges: Vec::new(),
             outer_constrained_delimiter: None,
             scope: ParserScope::Document,
+            inline_depth: 0,
             inline_ctx: InlineContext {
                 substitutions: SubstitutionPlan::only(&crate::Substitution::Quotes),
                 ..InlineContext::default()
@@ -997,6 +1016,21 @@ impl<'a> ParserState<'a> {
             next_at_sign_cache: Cell::new(None),
             failed_link_target_range: Cell::new(None),
         }
+    }
+
+    pub(super) fn enter_block(&mut self, offset: usize) -> Result<BlockDepth<'a>, Error> {
+        const MAX_BLOCK_DEPTH: usize = 12;
+        let depth = *self
+            .block_depth
+            .get_or_insert_with(|| self.arena.alloc(Cell::new(0)));
+        if depth.get() >= MAX_BLOCK_DEPTH {
+            return Err(Error::Parse(
+                Box::new(self.create_error_source_location(self.create_location(offset, offset))),
+                format!("block nesting exceeds {MAX_BLOCK_DEPTH} levels"),
+            ));
+        }
+        depth.set(depth.get() + 1);
+        Ok(BlockDepth(depth))
     }
 
     /// Lightweight constructor for inline parsing that reuses parent state fields
@@ -1037,6 +1071,8 @@ impl<'a> ParserState<'a> {
             xref_caption_label_snapshots: Rc::clone(&parent.xref_caption_label_snapshots),
             toc_entries: Vec::new(),
             block_context: BlockContext::Document,
+            block_depth: None,
+            block_nesting_error: None,
             callout_list_offset: None,
             ordinary_list_scope: None,
             description_list_scope: None,
@@ -1075,6 +1111,7 @@ impl<'a> ParserState<'a> {
             outer_constrained_delimiter: parent.outer_constrained_delimiter,
             scope: ParserScope::Inline,
             inline_ctx,
+            inline_depth: parent.inline_depth,
             next_at_sign_cache: Cell::new(None),
             failed_link_target_range: Cell::new(None),
         }
