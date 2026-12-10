@@ -1,0 +1,14 @@
+list-of::paragraph[]
+
+list-of::image[]
+
+.Results from https://example.org[*the lab*] in <<methods>>
+[#report]
+Report body.
+
+.Results from https://example.org[*the lab*] in <<methods>>
+[#figure]
+image::results.svg[]
+
+[[methods,Research methods]]
+== Methods
