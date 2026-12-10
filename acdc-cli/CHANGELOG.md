@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `parse`, `convert`, `lint`, `inspect`, and `execute` accept
+  `--max-inline-depth` and `--max-block-depth`. The defaults are 8 and 12.
+
 - Repeat `acdc convert --extension NAME` to select built-in extension packages.
   An unavailable package fails before acdc reads the input. Builds with no
   built-in packages hide the option from `--help`. Build with `--features lists,pdf`

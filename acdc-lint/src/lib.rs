@@ -1150,6 +1150,7 @@ pub struct LintOptions {
     overrides: Vec<LintOverride>,
     safe_mode: acdc_parser::SafeMode,
     max_total_include_bytes: Option<usize>,
+    nesting_limits: acdc_parser::NestingLimits,
 }
 
 impl LintOptions {
@@ -1188,9 +1189,17 @@ impl LintOptions {
         self
     }
 
+    /// Set the parser's inline and block nesting limits for this lint run.
+    #[must_use]
+    pub fn with_nesting_limits(mut self, limits: acdc_parser::NestingLimits) -> Self {
+        self.nesting_limits = limits;
+        self
+    }
+
     fn parser_options(&self) -> Result<acdc_parser::Options<'static>, acdc_parser::Error> {
         let mut builder = acdc_parser::Options::builder()
             .with_safe_mode(self.safe_mode)
+            .with_nesting_limits(self.nesting_limits)
             .with_compatibility_mode(self.compatibility_mode);
         if let Some(bytes) = self.max_total_include_bytes {
             builder = builder.with_max_total_include_bytes(bytes);

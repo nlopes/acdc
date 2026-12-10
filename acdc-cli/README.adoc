@@ -187,6 +187,12 @@ Use `-S secure` or `--safe-mode secure` to prevent include reads.
 `execute` defaults to Safe. This mode restricts include paths but does not sandbox commands.
 The parser library defaults to Secure.
 
+Use `--max-inline-depth LEVELS` and `--max-block-depth LEVELS` on `parse`, `convert`, `lint`, `inspect`, or `execute`.
+The defaults are 8 inline levels and 12 block levels.
+Excess inline markup stays as text and produces a warning. An excess block stops parsing with an error.
+Zero skips inline grammar or rejects the first body block, respectively.
+Higher limits require more stack space on the parsing thread and can exhaust it.
+
 Includes share a 64 MiB budget per input document, separate from safe mode.
 Use `--max-total-include-bytes BYTES` to change it on `convert`, `lint`, `inspect`, or `execute`.
 For example, this permits 256 MiB of selected include text for a trusted build:

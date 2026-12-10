@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Lint callers can set the parser's inline and block nesting limits with
+  `LintOptions::with_nesting_limits`.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

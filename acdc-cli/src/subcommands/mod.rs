@@ -21,3 +21,23 @@ pub(super) mod lint;
 
 #[cfg(feature = "tck")]
 pub(super) mod tck;
+
+#[derive(Debug, clap::Args)]
+struct NestingArgs {
+    /// Maximum inline grammar depth. Deeper markup stays as text and produces a warning
+    #[arg(long, value_name = "LEVELS", default_value_t = acdc_parser::NestingLimits::default().inline)]
+    max_inline_depth: usize,
+
+    /// Maximum block depth, counting a top-level block as one. Deeper blocks are errors
+    #[arg(long, value_name = "LEVELS", default_value_t = acdc_parser::NestingLimits::default().block)]
+    max_block_depth: usize,
+}
+
+impl NestingArgs {
+    fn limits(&self) -> acdc_parser::NestingLimits {
+        acdc_parser::NestingLimits {
+            inline: self.max_inline_depth,
+            block: self.max_block_depth,
+        }
+    }
+}

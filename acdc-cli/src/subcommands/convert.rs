@@ -116,6 +116,9 @@ pub(crate) struct Args {
     #[arg(long, value_name = "BYTES", default_value_t = ParserOptions::default().max_total_include_bytes())]
     max_total_include_bytes: usize,
 
+    #[command(flatten)]
+    nesting: super::NestingArgs,
+
     /// Show timing information
     #[arg(short = 't', long)]
     timings: bool,
@@ -1965,6 +1968,7 @@ fn build_parser_options(args: &Args, base_options: &Options) -> OptionsBuilder<'
         .with_safe_mode(base_options.safe_mode())
         .with_compatibility_mode(args.compatibility_mode)
         .with_max_total_include_bytes(args.max_total_include_bytes)
+        .with_nesting_limits(args.nesting.limits())
         .with_attributes(build_attribute_overrides(&args.attributes))
         .with_defaults(build_attributes_map(&args.attributes));
 

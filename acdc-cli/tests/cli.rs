@@ -86,14 +86,9 @@ fn unwrapped_joins_miette_continuation_lines() {
     assert!(unwrapped(stderr).contains("The system cannot find the file specified. (os error 2)"));
 }
 
-#[cfg(any(
-    feature = "html",
-    feature = "lint",
-    feature = "inspect",
-    feature = "execute"
-))]
-fn include_budget_commands() -> &'static [&'static [&'static str]] {
+fn document_commands() -> &'static [&'static [&'static str]] {
     &[
+        &["parse"],
         #[cfg(feature = "html")]
         &["convert", "--backend", "html", "--out-file", "-"],
         #[cfg(feature = "lint")]
@@ -103,6 +98,50 @@ fn include_budget_commands() -> &'static [&'static [&'static str]] {
         #[cfg(feature = "execute")]
         &["execute", "--list"],
     ]
+}
+
+#[test]
+fn block_nesting_limit_applies_to_document_commands() -> Result<(), Box<dyn Error>> {
+    let directory = tempfile::tempdir()?;
+    let file = directory.path().join("nested.adoc");
+    std::fs::write(&file, "====\nA paragraph.\n====\n")?;
+    let file = file.to_str().ok_or("non-UTF-8 temporary path")?;
+    for command in document_commands() {
+        for limit in ["1", "2"] {
+            let mut args = command.to_vec();
+            args.extend(["--max-block-depth", limit, file]);
+            let output = run_acdc(&args, None)?;
+            let stderr = output_text(&output.stderr);
+            if limit == "1" {
+                assert_eq!(output.status.code(), Some(1), "{args:?}: {stderr}");
+                assert!(
+                    stderr.contains("block nesting exceeds the limit of 1"),
+                    "{args:?}: {stderr}"
+                );
+            } else {
+                assert!(output.status.success(), "{args:?}: {stderr}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn inline_nesting_limit_controls_parse_warnings() -> Result<(), Box<dyn Error>> {
+    for limit in ["1", "2"] {
+        let output = run_acdc(
+            &["parse", "--type", "inline", "--max-inline-depth", limit],
+            Some("Text *bold _italic_*."),
+        )?;
+        let stderr = output_text(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        assert_eq!(
+            stderr.contains("inline nesting exceeds the limit of 1"),
+            limit == "1",
+            "{stderr}"
+        );
+    }
+    Ok(())
 }
 
 #[cfg(any(
@@ -118,7 +157,7 @@ fn include_budget_override_applies_to_each_document_command() -> Result<(), Box<
     fs::write(directory.path().join("part.adoc"), "abc")?;
     fs::write(&entry, "include::part.adoc[]\ninclude::part.adoc[]\n")?;
     let entry = entry.to_str().ok_or("non-UTF-8 temporary path")?;
-    for command in include_budget_commands() {
+    for command in document_commands() {
         for bytes in ["7", "8"] {
             let mut args = command.to_vec();
             args.extend(["--max-total-include-bytes", bytes, entry]);
@@ -143,7 +182,7 @@ fn include_budget_override_applies_to_each_document_command() -> Result<(), Box<
 ))]
 #[test]
 fn include_budget_rejects_invalid_cli_values() -> Result<(), Box<dyn Error>> {
-    for command in include_budget_commands() {
+    for command in document_commands() {
         for value in ["invalid", "-1", "18446744073709551616"] {
             let mut args = command.to_vec();
             args.extend(["--max-total-include-bytes", value, "unused.adoc"]);
@@ -2727,7 +2766,7 @@ fn compatibility_mode_reaches_lint_files_and_stdin() -> Result<(), Box<dyn Error
 ))]
 #[test]
 fn compatibility_mode_rejects_unknown_names_before_reading_input() -> Result<(), Box<dyn Error>> {
-    for command in include_budget_commands() {
+    for command in document_commands() {
         let mut args = command.to_vec();
         args.extend(["--compatibility-mode", "spec-only", "does-not-exist.adoc"]);
         let output = run_acdc(&args, None)?;

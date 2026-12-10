@@ -34,6 +34,9 @@ pub(crate) struct Args {
     #[arg(long, value_name = "BYTES", default_value_t = Options::default().max_total_include_bytes())]
     max_total_include_bytes: usize,
 
+    #[command(flatten)]
+    nesting: super::NestingArgs,
+
     /// Input `AsciiDoc` file
     file: PathBuf,
 
@@ -408,6 +411,7 @@ pub(crate) fn run(args: &Args) -> Result<(), Box<dyn Error>> {
         .with_safe_mode(args.safe_mode)
         .with_compatibility_mode(args.compatibility_mode)
         .with_max_total_include_bytes(args.max_total_include_bytes)
+        .with_nesting_limits(args.nesting.limits())
         .build()?;
     let parsed = parse_file(&args.file, &options)?;
 
