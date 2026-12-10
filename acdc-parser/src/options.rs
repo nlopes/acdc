@@ -396,6 +396,20 @@ impl<'a> OptionsBuilder<'a> {
         self
     }
 
+    /// Set the inline nesting limit. The default is eight levels.
+    #[must_use]
+    pub fn with_max_inline_depth(mut self, levels: usize) -> Self {
+        self.nesting_limits.inline = levels;
+        self
+    }
+
+    /// Set the block nesting limit. The default is twelve levels.
+    #[must_use]
+    pub fn with_max_block_depth(mut self, levels: usize) -> Self {
+        self.nesting_limits.block = levels;
+        self
+    }
+
     /// Set the maximum inline and block nesting depths for this parse.
     /// Defaults to eight inline levels and twelve block levels.
     ///

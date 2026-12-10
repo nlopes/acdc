@@ -174,6 +174,25 @@ fn document_inline_nesting_limit_locates_each_recovery(
 }
 
 #[test]
+fn nesting_limit_setters_preserve_the_other_depth() -> Result<(), Error> {
+    let defaults = NestingLimits::default();
+    let inline = Options::builder().with_max_inline_depth(3).build()?;
+    let block = Options::builder().with_max_block_depth(5).build()?;
+    assert_eq!(inline.nesting_limits.block, defaults.block);
+    assert_eq!(block.nesting_limits.inline, defaults.inline);
+
+    let inline_first = inline.into_builder().with_max_block_depth(5).build()?;
+    let block_first = block.into_builder().with_max_inline_depth(3).build()?;
+    let expected = NestingLimits {
+        inline: 3,
+        block: 5,
+    };
+    assert_eq!(inline_first.nesting_limits, expected);
+    assert_eq!(block_first.nesting_limits, expected);
+    Ok(())
+}
+
+#[test]
 fn caller_nesting_limits_control_inline_recovery() -> Result<(), Error> {
     let text = "Text *bold _italic_*.";
     for (inline, recovered) in [(0, true), (1, true), (2, false), (24, false)] {

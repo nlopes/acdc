@@ -1852,7 +1852,9 @@ counting the top-level block as one. At the inline limit, acdc preserves the
 remaining text and returns a located `ContentRecovery` warning. A deeper block
 returns a located parse error. Both compatibility modes use the same limits.
 
-Set `NestingLimits` through `Options::builder().with_nesting_limits(...)`.
+Use `Options::builder().with_max_inline_depth(6)` to change only the inline limit,
+or `.with_max_block_depth(10)` to change only the block limit.
+Use `.with_nesting_limits(limits)` to apply a saved pair.
 Zero skips the inline grammar or rejects the first body block, respectively.
 Raising a limit requires enough stack on the calling thread for the build
 and document structure. An exhausted thread stack can abort the process.
