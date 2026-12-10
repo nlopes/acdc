@@ -177,7 +177,7 @@ fn parse_index_term_inlines<'a>(
         })
         .collect();
 
-    let parsed = inline_parser::inlines(text, &mut child);
+    let parsed = super::parse_nested_inlines(text, &mut child, inline_parser::inlines);
     for mut warning in child.take_inline_warnings() {
         if let Some(source) = &mut warning.location {
             let start = segment.start

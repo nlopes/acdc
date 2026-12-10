@@ -15,7 +15,7 @@ use super::{
     ParserState,
     attributes::ResolvedContentAttribute,
     helpers::BlockParsingMetadata,
-    inlines::inline_parser,
+    inlines::{inline_parser, parse_nested_inlines},
     state::{InlineContext, InlineRules, ParserScope},
 };
 
@@ -482,7 +482,9 @@ fn parse_inline_syntax<'a>(
         inline_peg_state.late_attribute_sources =
             late_attribute_sources(processed, state, location);
     }
-    let inlines = parse_inline_nodes(&mut inline_peg_state, text, verbatim, autolinks);
+    let inlines = parse_nested_inlines(text, &mut inline_peg_state, |text, state| {
+        parse_inline_nodes(state, text, verbatim, autolinks)
+    });
 
     let warnings = inline_peg_state.take_inline_warnings();
     let mut inlines = inlines
@@ -639,7 +641,7 @@ fn parse_bibliography_label<'a>(
     let parsed = if label.is_empty() {
         Ok(Vec::new())
     } else {
-        inline_parser::inlines(label, &mut child)
+        parse_nested_inlines(label, &mut child, inline_parser::inlines)
     };
     for mut warning in child.take_inline_warnings() {
         if let Some(source) = &mut warning.location {

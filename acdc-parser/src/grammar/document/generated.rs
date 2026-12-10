@@ -17,6 +17,7 @@ use super::{
 };
 
 pub(crate) struct Context<'doc, 'a> {
+    pub(crate) nesting_limits: crate::NestingLimits,
     pub(crate) source: &'doc SourceContext<'a>,
     pub(crate) footnotes: &'doc [FootnoteDefinition<'a>],
     pub(crate) next_footnote: u32,
@@ -26,6 +27,7 @@ impl<'a> Context<'_, 'a> {
     pub(crate) fn state(&self, input: &'a str, arena: &'a Bump) -> Result<ParserState<'a>, Error> {
         let mut options = Options::builder()
             .with_compatibility_mode(self.source.mode)
+            .with_nesting_limits(self.nesting_limits)
             .build()?;
         options.document_attributes = self.source.attributes.clone();
         // Retain titles supplied by generated attribute lists, without callbacks.

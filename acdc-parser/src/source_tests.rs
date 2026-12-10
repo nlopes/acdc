@@ -712,3 +712,57 @@ fn source_driver_commits_inside_include_before_later_directives() -> TestResult 
     }
     Ok(())
 }
+
+#[rstest::rstest]
+fn block_nesting_limit_reports_the_first_excess_block(
+    #[values(0, 2, 12, 14)] limit: usize,
+) -> TestResult {
+    let mut list = String::new();
+    let mut example = String::new();
+    for level in 1..=13 {
+        list.push_str(&"*".repeat(level));
+        list.push_str(" Item\n");
+        example.push_str(&"=".repeat(level + 3));
+        example.push('\n');
+    }
+    example.push_str("Body.\n");
+    for level in (1..=13).rev() {
+        example.push_str(&"=".repeat(level + 3));
+        example.push('\n');
+    }
+    let options = Options::builder()
+        .with_nesting_limits(crate::NestingLimits {
+            block: limit,
+            ..crate::NestingLimits::default()
+        })
+        .build()?;
+    for input in [&list, &example] {
+        for prefix in ["", "ifdef::absent[]\nskipped\nendif::[]\n"] {
+            let source = format!("{prefix}{input}");
+            let ordinary = crate::parse(&source, &options);
+            let ordered = crate::parse_ordered_source(
+                &source,
+                options
+                    .clone()
+                    .prepare_for_parse(crate::document_attribute::InputKind::String),
+                None,
+                std::rc::Rc::default(),
+                &mut (),
+            );
+            for result in [ordinary, ordered] {
+                if limit == 14 {
+                    assert!(result?.document().blocks().next().is_some());
+                    continue;
+                }
+                let error = result.err().ok_or("expected nesting error")?;
+                assert!(
+                    matches!(&error, Error::Parse(location, message)
+                    if location.location.start.line as usize == limit + 1 + prefix.lines().count()
+                        && message.contains("block nesting")),
+                    "{error:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}

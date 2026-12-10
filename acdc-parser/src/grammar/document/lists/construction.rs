@@ -32,6 +32,10 @@ impl BlockCursor {
     ) -> Result<Result<(), Error>, RecognitionError> {
         let metadata = entry.metadata.as_deref().unwrap_or(parent_metadata);
         let start = entry.start + self.base_offset;
+        let _depth = match accepted.enter_block(state, start) {
+            Ok(depth) => depth,
+            Err(error) => return Ok(Err(error)),
+        };
         self.offset = entry.body_offset;
         if matches!(entry.kind, ListKind::Callout) {
             return self

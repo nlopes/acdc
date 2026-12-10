@@ -33,6 +33,7 @@ impl fmt::Debug for Session {
 #[must_use]
 pub struct ExtensionParseResult {
     pub(super) mode: crate::CompatibilityMode,
+    pub(super) nesting_limits: crate::NestingLimits,
     pub(super) parsed: ParseResult,
     pub(super) session: Session,
     // Keep unqueried extension results small.
@@ -40,13 +41,10 @@ pub struct ExtensionParseResult {
 }
 
 impl ExtensionParseResult {
-    pub(super) fn new(
-        parsed: ParseResult,
-        session: Session,
-        mode: crate::CompatibilityMode,
-    ) -> Self {
+    pub(super) fn new(parsed: ParseResult, session: Session, options: &crate::Options<'_>) -> Self {
         Self {
-            mode,
+            mode: options.compatibility_mode,
+            nesting_limits: options.nesting_limits,
             parsed,
             session,
             targets: OnceCell::new(),

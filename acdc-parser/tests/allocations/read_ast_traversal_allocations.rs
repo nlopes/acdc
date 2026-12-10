@@ -81,11 +81,11 @@ fn measure(block: BlockRef<'_>) -> (usize, Stats) {
 }
 
 fn nested_walk_scratch_depends_on_depth_not_width() -> Result<(), Error> {
-    let narrow = tree(1, 40)?;
-    let wide = tree(4096, 40)?;
+    let narrow = tree(1, 10)?;
+    let wide = tree(4096, 10)?;
     let (narrow_count, narrow_stats) = measure(root(&narrow)?);
     let (wide_count, wide_stats) = measure(root(&wide)?);
-    assert_eq!((narrow_count, wide_count), (81, 4176));
+    assert_eq!((narrow_count, wide_count), (21, 4116));
     assert!(narrow_stats.allocations > 0);
     assert_eq!(narrow_stats.allocations, wide_stats.allocations);
     assert_eq!(narrow_stats.reallocations, wide_stats.reallocations);
@@ -95,7 +95,7 @@ fn nested_walk_scratch_depends_on_depth_not_width() -> Result<(), Error> {
 }
 
 fn stopping_before_descent_does_not_allocate_pending_stack_frames() -> Result<(), Error> {
-    let parsed = tree(4096, 40)?;
+    let parsed = tree(4096, 10)?;
     let owner = root(&parsed)?;
     let region = Region::new(ALLOCATOR);
     let count = owner.descendants().take(1).count();

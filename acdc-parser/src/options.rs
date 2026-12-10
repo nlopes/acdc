@@ -17,6 +17,28 @@ use crate::{
 
 const DEFAULT_MAX_TOTAL_INCLUDE_BYTES: usize = 64 * 1024 * 1024;
 
+/// Maximum recursive grammar depth for one parse. Larger limits require more
+/// stack space on the calling thread. If that stack runs out before a limit is
+/// reached, the process can abort. Document attributes cannot change these limits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NestingLimits {
+    /// Maximum inline grammar depth. At the limit, the remaining content is text.
+    /// Zero skips inline grammar even at the top level.
+    pub inline: usize,
+    /// Maximum block depth, counting a top-level block as one. A deeper block is an error.
+    /// Zero rejects the first body block.
+    pub block: usize,
+}
+
+impl Default for NestingLimits {
+    fn default() -> Self {
+        Self {
+            inline: 8,
+            block: 12,
+        }
+    }
+}
+
 /// Selects the supported Asciidoctor or draft language rules for one parse.
 ///
 /// Both modes use the same AST. Reviewed differences cover named block titles,
@@ -119,6 +141,8 @@ pub struct Options<'a> {
     /// [`IncludeLoader::Disabled`] to preserve directives in modes below Secure.
     pub include_loader: IncludeLoader,
     pub(crate) max_total_include_bytes: Option<usize>,
+    /// Limits on inline and block nesting.
+    pub nesting_limits: NestingLimits,
     /// Directory used to resolve relative includes from the entry input.
     ///
     /// Only consulted when include loading is enabled. String and reader input
@@ -229,6 +253,7 @@ impl<'a> Options<'a> {
             timings: self.timings,
             include_loader: self.include_loader,
             max_total_include_bytes: self.max_total_include_bytes,
+            nesting_limits: self.nesting_limits,
             base_dir: self.base_dir,
             strict: self.strict,
             unknown_block_macro_warnings: self.unknown_block_macro_warnings,
@@ -258,6 +283,7 @@ impl<'a> Options<'a> {
             document_attributes: self.document_attributes.into_static(),
             include_loader: self.include_loader,
             max_total_include_bytes: self.max_total_include_bytes,
+            nesting_limits: self.nesting_limits,
             base_dir: self.base_dir,
             strict: self.strict,
             unknown_block_macro_warnings: self.unknown_block_macro_warnings,
@@ -295,6 +321,7 @@ pub struct OptionsBuilder<'a> {
     defaults: RawAttributes<'a>,
     include_loader: IncludeLoader,
     max_total_include_bytes: Option<usize>,
+    nesting_limits: NestingLimits,
     base_dir: Option<PathBuf>,
     strict: bool,
     unknown_block_macro_warnings: bool,
@@ -366,6 +393,37 @@ impl<'a> OptionsBuilder<'a> {
     #[must_use]
     pub fn with_include_loader(mut self, include_loader: IncludeLoader) -> Self {
         self.include_loader = include_loader;
+        self
+    }
+
+    /// Set the inline nesting limit. The default is eight levels.
+    #[must_use]
+    pub fn with_max_inline_depth(mut self, levels: usize) -> Self {
+        self.nesting_limits.inline = levels;
+        self
+    }
+
+    /// Set the block nesting limit. The default is twelve levels.
+    #[must_use]
+    pub fn with_max_block_depth(mut self, levels: usize) -> Self {
+        self.nesting_limits.block = levels;
+        self
+    }
+
+    /// Set the maximum inline and block nesting depths for this parse.
+    /// Defaults to eight inline levels and twelve block levels.
+    ///
+    /// ```
+    /// use acdc_parser::{NestingLimits, Options};
+    ///
+    /// let limits = NestingLimits { inline: 6, block: 10 };
+    /// let options = Options::builder().with_nesting_limits(limits).build()?;
+    /// assert_eq!(options.nesting_limits, limits);
+    /// # Ok::<(), acdc_parser::Error>(())
+    /// ```
+    #[must_use]
+    pub fn with_nesting_limits(mut self, limits: NestingLimits) -> Self {
+        self.nesting_limits = limits;
         self
     }
 
@@ -604,6 +662,7 @@ impl<'a> OptionsBuilder<'a> {
             document_attributes,
             include_loader: self.include_loader,
             max_total_include_bytes: self.max_total_include_bytes,
+            nesting_limits: self.nesting_limits,
             base_dir: self.base_dir,
             strict: self.strict,
             unknown_block_macro_warnings: self.unknown_block_macro_warnings,

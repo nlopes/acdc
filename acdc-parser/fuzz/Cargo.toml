@@ -40,3 +40,10 @@ path = "fuzz_targets/include_directive.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "parser_nesting"
+path = "fuzz_targets/parser_nesting.rs"
+test = false
+doc = false
+bench = false
