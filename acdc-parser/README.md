@@ -1499,11 +1499,16 @@ documented or implemented maximum before allocating the indentation prefix.
 
 ## Nesting limits
 
-acdc parses up to eight levels of inline markup. When more markup is nested
-inside the eighth level, acdc keeps the remaining text and reports a
-`ContentRecovery` warning at its source location. Block nesting is limited
-to 12 levels, counting the top-level block as level one. A deeper block
-returns a located parse error. Both compatibility modes use these fixed limits.
+The defaults allow eight levels of inline markup and twelve levels of blocks,
+counting the top-level block as one. At the inline limit, acdc preserves the
+remaining text and returns a located `ContentRecovery` warning. A deeper block
+returns a located parse error. Both compatibility modes use the same limits.
+
+Set `NestingLimits` through `Options::builder().with_nesting_limits(...)`.
+Zero skips the inline grammar or rejects the first body block, respectively.
+Raising a limit requires enough stack on the calling thread for the build
+and document structure. An exhausted thread stack can abort the process.
+Document attributes cannot change these limits.
 
 ## Table limits
 

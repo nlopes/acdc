@@ -170,7 +170,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Deeply nested inline markup keeps its remaining content as text and reports
   a warning after eight levels. Blocks nested beyond 12 levels return a located
-  parse error. These fixed limits apply in both compatibility modes.
+  parse error. Both modes use these defaults. Callers can set either limit
+  with `OptionsBuilder::with_nesting_limits`.
 - Unpaired backticks no longer cause a panic or change adjacent text when a
   block substitutes attributes before quotes, including with `subs=attributes`.
 - Blocks and inline text inside Markdown-style quotes report their positions

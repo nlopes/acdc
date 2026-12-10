@@ -180,7 +180,7 @@ use preprocessor::Preprocessor;
 
 pub(crate) use error::RebuildError;
 pub use error::{Error, SourceLocation};
-pub use grammar::parse_inline_formatting;
+pub use grammar::{parse_inline_formatting, parse_inline_formatting_with_limits};
 pub use model::{
     AdmonitionForm, AdmonitionVariant, AttributeValue, CalloutMarkerKind, CaptionKind,
     CharacterReferenceKind, ColumnStyle, ColumnWidth, CommentKind, DocumentAttributeAssignment,
@@ -206,7 +206,7 @@ pub(crate) use model::{
     Table, TableCell, TableOfContents, TableRow, ThematicBreak, TitleSlot, TocEntry,
     TokenAssignment, UnorderedList, UrlMacro, Verbatim, Verse, Video,
 };
-pub use options::{CompatibilityMode, Options, OptionsBuilder, SafeMode};
+pub use options::{CompatibilityMode, NestingLimits, Options, OptionsBuilder, SafeMode};
 pub use parsed::{ConditionalEvaluation, OwnedSource, ParseInlineResult, ParseResult};
 pub use source_provider::{
     IncludeLoader, IncludeSource, IncludeSourceError, IncludeSourceErrorKind,

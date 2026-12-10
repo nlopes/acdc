@@ -733,3 +733,27 @@ fn extensions_normalize_preserves_unedited_numbers_and_clears_stale_duplicate_wa
     }
     Ok(())
 }
+
+#[test]
+fn replacement_source_inherits_inline_nesting_limit() -> TestResult {
+    let options = Options::builder()
+        .with_nesting_limits(crate::NestingLimits {
+            inline: 1,
+            block: 1,
+        })
+        .build()?;
+    let mut result = support::registry().parse("Original.", &options)?;
+    let target = result
+        .query()
+        .blocks()
+        .next()
+        .ok_or("missing paragraph")?
+        .target()
+        .clone();
+    DocumentEditor::new(&mut result, None).replace_source(&target, "*outer _inner_*")?;
+    assert!(result.warnings().iter().any(
+        |warning| matches!(&warning.kind, WarningKind::ContentRecovery { message }
+        if message.contains("inline nesting exceeds the limit of 1"))
+    ));
+    Ok(())
+}

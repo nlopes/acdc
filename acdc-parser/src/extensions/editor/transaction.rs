@@ -20,7 +20,7 @@ impl DocumentEditor<'_> {
     pub(super) fn apply(&mut self, target: &TargetId, edit: &Edit) -> Result<TargetId, Error> {
         let path = self.path(target)?;
         let origin = self.location(target);
-        let mode = self.result.mode;
+        let settings = (self.result.mode, self.result.nesting_limits);
         let identity = self.result.session.identity().clone();
         let index = self
             .result
@@ -29,7 +29,7 @@ impl DocumentEditor<'_> {
             .ok_or_else(|| failure(&origin, "query index is absent"))?;
         let (new_target, reference_warnings, construction_warnings) =
             self.result.parsed.with_document_mut(|owner, document| {
-                let prepared = prepare(owner, document, &path, edit, mode, &origin, &identity)?;
+                let prepared = prepare(owner, document, &path, edit, settings, &origin, &identity)?;
                 let mut candidate_index = index.clone();
                 candidate_index.prepare_edit(document);
                 let outcome = transact(
@@ -78,7 +78,7 @@ fn prepare<'a>(
     document: &Document<'a>,
     path: &BlockPath,
     edit: &Edit,
-    mode: crate::CompatibilityMode,
+    (mode, nesting_limits): (crate::CompatibilityMode, crate::NestingLimits),
     origin: &SourceLocation,
     identity: &super::super::target::DocumentIdentity,
 ) -> Result<Option<Prepared<'a>>, Error> {
@@ -111,6 +111,7 @@ fn prepare<'a>(
             mode,
         });
     let inline_context = GeneratedContext {
+        nesting_limits,
         source: &context,
         footnotes: path.footnotes(document),
         next_footnote: highest_footnote(document)

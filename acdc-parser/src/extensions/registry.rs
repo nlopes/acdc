@@ -527,7 +527,7 @@ impl Registry {
             &options,
             self.has_input_processors().then_some(&mut session),
         )?;
-        let mut result = ExtensionParseResult::new(parsed, session, options.compatibility_mode);
+        let mut result = ExtensionParseResult::new(parsed, session, &options);
         if result.session.processed_blocks {
             result.repair_after_edit()?;
         }

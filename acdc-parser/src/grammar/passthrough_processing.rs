@@ -1587,9 +1587,18 @@ fn for_each_inline_children<'a>(
 /// assert_eq!(parsed.content().inlines().count(), 3); // "This has ", Bold("bold"), " text."
 /// ```
 pub fn parse_inline_formatting(content: &str) -> ParseInlineResult {
+    parse_inline_formatting_with_limits(content, crate::NestingLimits::default())
+}
+
+/// Parse inline formatting with a caller-supplied inline depth limit.
+/// This formatting-only entry point uses the `inline` field of [`crate::NestingLimits`].
+pub fn parse_inline_formatting_with_limits(
+    content: &str,
+    limits: crate::NestingLimits,
+) -> ParseInlineResult {
     let owner = OwnedInput::new(content.into());
     ParseInlineResult::from_infallible(owner, |owner| {
-        parse_text_for_quotes_in(&owner.arena, &owner.source)
+        parse_text_for_quotes_in(&owner.arena, &owner.source, limits)
     })
 }
 
@@ -1599,6 +1608,7 @@ pub fn parse_inline_formatting(content: &str) -> ParseInlineResult {
 pub(super) fn parse_text_for_quotes_in<'a>(
     arena: &'a Bump,
     content: &'a str,
+    limits: crate::NestingLimits,
 ) -> (Vec<InlineNode<'a>>, Vec<Warning>) {
     if content.is_empty() {
         return (Vec::new(), Vec::new());
@@ -1621,7 +1631,7 @@ pub(super) fn parse_text_for_quotes_in<'a>(
         return (plain_text(), Vec::new());
     }
 
-    let mut state = ParserState::new_quotes_only(content, arena);
+    let mut state = ParserState::new_quotes_only(content, arena, limits);
     let nodes = parse_nested_inlines(content, &mut state, inline_parser::quotes_only_inlines)
         .unwrap_or_else(|_| {
             tracing::warn!(

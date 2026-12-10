@@ -713,8 +713,10 @@ fn source_driver_commits_inside_include_before_later_directives() -> TestResult 
     Ok(())
 }
 
-#[test]
-fn block_nesting_limit_reports_the_first_excess_block() -> TestResult {
+#[rstest::rstest]
+fn block_nesting_limit_reports_the_first_excess_block(
+    #[values(0, 2, 12, 14)] limit: usize,
+) -> TestResult {
     let mut list = String::new();
     let mut example = String::new();
     for level in 1..=13 {
@@ -728,7 +730,12 @@ fn block_nesting_limit_reports_the_first_excess_block() -> TestResult {
         example.push_str(&"=".repeat(level + 3));
         example.push('\n');
     }
-    let options = Options::default();
+    let options = Options::builder()
+        .with_nesting_limits(crate::NestingLimits {
+            block: limit,
+            ..crate::NestingLimits::default()
+        })
+        .build()?;
     for input in [&list, &example] {
         for prefix in ["", "ifdef::absent[]\nskipped\nendif::[]\n"] {
             let source = format!("{prefix}{input}");
@@ -743,10 +750,14 @@ fn block_nesting_limit_reports_the_first_excess_block() -> TestResult {
                 &mut (),
             );
             for result in [ordinary, ordered] {
+                if limit == 14 {
+                    assert!(result?.document().blocks().next().is_some());
+                    continue;
+                }
                 let error = result.err().ok_or("expected nesting error")?;
                 assert!(
                     matches!(&error, Error::Parse(location, message)
-                    if location.location.start.line as usize == 13 + prefix.lines().count()
+                    if location.location.start.line as usize == limit + 1 + prefix.lines().count()
                         && message.contains("block nesting")),
                     "{error:?}"
                 );

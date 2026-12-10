@@ -26,13 +26,13 @@ pub(super) fn parse_nested_inlines<'a>(
     state: &mut ParserState<'a>,
     parse: impl FnOnce(&'a str, &mut ParserState<'a>) -> InlineParse<'a>,
 ) -> InlineParse<'a> {
-    const MAX_INLINE_DEPTH: usize = 8;
-    if state.inline_depth >= MAX_INLINE_DEPTH {
+    let limit = state.options.nesting_limits.inline;
+    if state.inline_depth >= limit {
         let location = state.create_block_location(0, text.len(), 0);
         state.add_warning(Warning::new(
             WarningKind::ContentRecovery {
                 message: format!(
-                    "inline nesting exceeds {MAX_INLINE_DEPTH} levels. Preserving content as text"
+                    "inline nesting exceeds the limit of {limit}. Preserving content as text"
                 )
                 .into(),
             },

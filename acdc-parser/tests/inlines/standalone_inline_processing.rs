@@ -1,7 +1,7 @@
 use acdc_parser::{
-    CompatibilityMode, FormatKind, Options, WarningKind,
+    CompatibilityMode, FormatKind, NestingLimits, Options, WarningKind,
     ast::{BlockKind, BlockRef, InlineKind, InlineRef},
-    parse, parse_inline, parse_inline_formatting,
+    parse, parse_inline, parse_inline_formatting, parse_inline_formatting_with_limits,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -170,5 +170,39 @@ fn document_inline_nesting_limit_locates_each_recovery(
         })
         .collect();
     assert_eq!(recovered, [1, 3, 4, 6, 9, 14]);
+    Ok(())
+}
+
+#[test]
+fn caller_nesting_limits_control_inline_recovery() -> Result<(), Error> {
+    let text = "Text *bold _italic_*.";
+    for (inline, recovered) in [(0, true), (1, true), (2, false), (24, false)] {
+        let limits = NestingLimits { inline, block: 0 };
+        let options = Options::builder()
+            .with_nesting_limits(limits)
+            .build()?
+            .into_static()
+            .into_builder()
+            .build()?;
+        assert_eq!(options.nesting_limits, limits);
+        for parsed in [
+            parse_inline(text, &options)?,
+            parse_inline_formatting_with_limits(text, limits),
+        ] {
+            assert_eq!(parsed.warnings().len(), usize::from(recovered));
+            if let Some(warning) = parsed.warnings().first() {
+                assert!(
+                    matches!(&warning.kind, WarningKind::ContentRecovery { message }
+                    if message.contains(&format!("exceeds the limit of {inline}")))
+                );
+            }
+            if inline == 0 {
+                assert!(
+                    matches!(parsed.content().inlines().next().map(InlineRef::kind),
+                    Some(InlineKind::Plain(plain)) if plain.text() == text)
+                );
+            }
+        }
+    }
     Ok(())
 }
