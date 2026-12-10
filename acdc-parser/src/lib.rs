@@ -165,6 +165,7 @@ mod document_attribute;
 mod error;
 pub mod extensions;
 mod grammar;
+pub mod link;
 mod model;
 mod options;
 mod parsed;
