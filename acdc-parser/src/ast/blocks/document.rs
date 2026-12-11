@@ -273,6 +273,13 @@ impl<'doc> DocumentAttributesRef<'doc> {
         self.attributes.assignments()
     }
 
+    /// Whether the document supplied the current assignment, including an unset.
+    /// A caller override or processor default returns false.
+    #[must_use]
+    pub fn has_document_assignment(self, name: &str) -> bool {
+        self.attributes.is_document_value(name)
+    }
+
     /// Whether an explicit assignment exists, including caller input and unsets.
     #[must_use]
     pub fn is_explicit(self, name: &str) -> bool {

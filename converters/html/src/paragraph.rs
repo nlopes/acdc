@@ -1,8 +1,6 @@
 use std::io::Write;
 
-use acdc_converters_core::{
-    TraversalContext, code::source_language, substitutions::effective_subs,
-};
+use acdc_converters_core::{TraversalContext, substitutions::effective_subs};
 use acdc_parser::{
     CaptionKind,
     ast::{AttributeValueRef, ParagraphRef},
@@ -311,19 +309,6 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         let data = para;
         let attributes = data.attributes();
-        let language = source_language(attributes).map(str::to_owned).or_else(|| {
-            matches!(
-                attributes.get("style"),
-                Some(AttributeValueRef::Text("source"))
-            )
-            .then(|| {
-                traversal
-                    .get("source-language")
-                    .and_then(|value| value.text())
-            })
-            .flatten()
-            .map(str::to_owned)
-        });
         let source_indent =
             crate::source_indent::resolve(Some(attributes), traversal, &mut self.diagnostics);
         let subs = effective_subs(
@@ -352,7 +337,6 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                     traversal,
                     data.content(),
                     Some(attributes),
-                    language.as_deref(),
                     self,
                     &subs,
                     source_indent,
@@ -367,7 +351,6 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                     traversal,
                     data.content(),
                     Some(attributes),
-                    language.as_deref(),
                     self,
                     &subs,
                     source_indent,
@@ -394,7 +377,6 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                 traversal,
                 data.content(),
                 Some(attributes),
-                language.as_deref(),
                 self,
                 &subs,
                 source_indent,

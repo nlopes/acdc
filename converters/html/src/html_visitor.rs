@@ -1,6 +1,6 @@
 //! Visitor implementation for HTML conversion.
 
-use std::{collections::BTreeSet, convert::Infallible, io::Write, path::Path, rc::Rc};
+use std::{borrow::Cow, collections::BTreeSet, convert::Infallible, io::Write, path::Path, rc::Rc};
 
 use acdc_converters_core::{
     Converter as _, Diagnostics, TraversalContext,
@@ -30,6 +30,21 @@ fn displayed_attribute_text(attributes: DocumentAttributesRef<'_>, name: &str) -
         .get(name)
         .filter(|value| value.text().is_some())
         .map(crate::inlines::render_attribute_text)
+}
+
+/// Escape scalar settings supplied by the document. CLI and API settings keep
+/// the caller's spelling. The writer selects escaping for the HTML context.
+fn escape_setting<'a>(
+    attributes: DocumentAttributesRef<'_>,
+    name: &str,
+    text: &'a str,
+    escape: fn(&str) -> String,
+) -> Cow<'a, str> {
+    if attributes.has_document_assignment(name) {
+        Cow::Owned(escape(text))
+    } else {
+        Cow::Borrowed(text)
+    }
 }
 
 fn link_css<W: Write>(
@@ -500,10 +515,16 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
                 .get("stylesdir")
                 .and_then(|value| value.text())
                 .unwrap_or(STYLESDIR_DEFAULT);
+            let stylesdir = escape_setting(
+                attributes,
+                "stylesdir",
+                stylesdir.trim_end_matches('/'),
+                crate::inlines::escape_attribute,
+            );
             writeln!(
                 self.writer,
                 r#"<link rel="stylesheet" href="{}/{}">"#,
-                stylesdir.trim_end_matches('/'),
+                stylesdir,
                 crate::HIGHLIGHT_STYLESHEET
             )?;
         } else if let Ok(css) = crate::syntax::highlight_css(
@@ -533,6 +554,12 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
                 // :!webfonts: — skip font link entirely
             }
             Some(custom) if !custom.is_empty() => {
+                let custom = escape_setting(
+                    attributes,
+                    "webfonts",
+                    custom,
+                    crate::inlines::escape_attribute,
+                );
                 writeln!(
                     self.writer,
                     r#"<link rel="stylesheet" href="https://fonts.googleapis.com/css?family={custom}">"#
@@ -577,6 +604,12 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             self.diagnostics.warn_with_advice(
                 format!("`max-width` usage is not recommended: {max_width}"),
                 "Set the maximum content width in a CSS stylesheet instead.",
+            );
+            let max_width = escape_setting(
+                attributes,
+                "max-width",
+                max_width,
+                crate::inlines::escape_pcdata,
             );
             writeln!(
                 self.writer,
@@ -943,6 +976,12 @@ impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVi
         if let Some(lang_value) = attributes.get("lang").and_then(|value| value.text())
             && !lang_value.is_empty()
         {
+            let lang_value = escape_setting(
+                attributes,
+                "lang",
+                lang_value,
+                crate::inlines::escape_attribute,
+            );
             writeln!(self.writer, "<html lang=\"{lang_value}\">")?;
         } else if attributes.contains("lang") {
             writeln!(self.writer, "<html>")?;

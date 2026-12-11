@@ -264,6 +264,13 @@ impl<'doc> TraversalContext<'doc> {
         self.get(name).is_some()
     }
 
+    /// Whether a body entry or a table cell setting overrides the header at this position.
+    /// An override can set or unset the attribute.
+    #[must_use]
+    pub fn overrides_header(&self, name: &str) -> bool {
+        self.overlay.contains_key(name)
+    }
+
     /// Whether an explicit assignment is active at this position.
     #[must_use]
     pub fn is_explicit(&self, name: &str) -> bool {
@@ -421,6 +428,7 @@ mod tests {
                     .attribute_assignment(event.name())
                     .is_some_and(|applied| eq(applied, event.assignment()))
             );
+            assert!(context.overrides_header(event.name()));
             self.values.push(
                 context
                     .get("name")
@@ -529,6 +537,7 @@ mod tests {
             return Err("missing table".into());
         };
         let mut context = TraversalContext::new(parsed_document.attributes());
+        assert!(!context.overrides_header("doctype"));
         for fail in [false, true] {
             let result = context.with_table_cell(
                 table
@@ -537,6 +546,7 @@ mod tests {
                     .and_then(|row| row.cells().next())
                     .ok_or("missing table cell")?,
                 |context| {
+                    assert!(context.overrides_header("doctype"));
                     assert_eq!(
                         context
                             .get("doctype")
@@ -552,6 +562,7 @@ mod tests {
                 },
             );
             assert_eq!(result.is_err(), fail);
+            assert!(!context.overrides_header("doctype"));
             assert_eq!(
                 context
                     .get("doctype")

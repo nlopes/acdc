@@ -4896,3 +4896,27 @@ fn head_title_keeps_literal_text_inside_the_title_element() -> Result<(), Error>
     }
     Ok(())
 }
+
+#[rstest::rstest]
+fn body_attribute_escaping_preserves_caller_values(
+    #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+    #[values(false, true)] locked: bool,
+) -> Result<(), Error> {
+    let source = "= Book\n:doctype: book\n:sectnums:\n:toc:\n:chapter-signifier: A&B\n\n== Chapter\n\n:source-language: A&B\"\n\n[source]\n----\ntext\n----\n";
+    let attributes = [
+        ("chapter-signifier", AttributeValue::String("A&B".into())),
+        ("source-language", AttributeValue::String("A&B\"".into())),
+    ];
+    let html =
+        convert_string_with_variant(source, if locked { &attributes } else { &[] }, variant)?;
+    let (signifier, language) = if locked {
+        ("A&B", "A&B\"")
+    } else {
+        ("A&amp;B", "A&amp;B&quot;")
+    };
+    assert!(html.contains(&format!(r##"href="#_chapter">{signifier} 1. Chapter</a>"##)));
+    assert!(html.contains(&format!(
+        r#"class="language-{language}" data-lang="{language}""#
+    )));
+    Ok(())
+}

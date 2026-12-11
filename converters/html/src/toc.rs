@@ -1,4 +1,4 @@
-use std::{io::Write, ops::Range};
+use std::{borrow::Cow, io::Write, ops::Range};
 
 use acdc_converters_core::{
     TraversalContext,
@@ -106,6 +106,7 @@ fn render_entries<'a, 'doc, W: Write>(
 
         // Include section number if available
         if let Some(Some(number)) = config.section_numbers.get(*entry_index) {
+            let number = toc_number(traversal, *entry, number);
             write!(visitor.writer_mut(), "{number}")?;
         }
 
@@ -156,6 +157,25 @@ fn render_entries<'a, 'doc, W: Write>(
         writeln!(visitor.writer_mut(), "</ul>")?;
     }
     Ok(())
+}
+
+fn toc_number<'n>(
+    traversal: &TraversalContext<'_>,
+    entry: TocEntryRef<'_>,
+    number: &'n str,
+) -> Cow<'n, str> {
+    let signifier = if entry.kind() == SectionKind::Appendix {
+        "appendix-caption"
+    } else if entry.level() == 0 {
+        "part-signifier"
+    } else {
+        "chapter-signifier"
+    };
+    if crate::document_supplied_setting(traversal, signifier) {
+        Cow::Owned(crate::inlines::escape_pcdata(number))
+    } else {
+        Cow::Borrowed(number)
+    }
 }
 
 fn section_number_config<'a>(attributes: &'a TraversalContext<'_>) -> NumberingConfig<'a> {
