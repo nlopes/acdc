@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Backends can supply a rendered appendix caption when numbering TOC entries.
 
 - `TraversalContext::overrides_header` identifies attributes set or unset by
-  a body entry or by the current table cell.
+  a body entry or by the current table cell. Lookups ignore case in Asciidoctor
+  mode and match the spelling exactly in Draft mode.
 - Extensions can check whether a captured title or caption supplies visible
   text for a generated link with `display::has_label_text`.
 

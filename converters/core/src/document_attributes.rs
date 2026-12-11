@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use acdc_parser::{
-    DocumentAttributeAssignment, DocumentAttributeValue,
+    CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue,
     ast::{
         BlockKind, BlockRef, DocumentAttributeRef, DocumentAttributesRef, DocumentRef,
         FootnoteDefinitionRef, StructuralRef, TableCellRef,
@@ -237,10 +237,23 @@ impl<'doc> TraversalContext<'doc> {
         !self.scopes.is_empty()
     }
 
+    fn overlay_assignment(&self, name: &str) -> Option<&'doc DocumentAttributeAssignment<'doc>> {
+        if self.overlay.is_empty() {
+            return None;
+        }
+        if self.header.compatibility_mode() == CompatibilityMode::Asciidoctor
+            && (!name.is_ascii() || name.bytes().any(|byte| byte.is_ascii_uppercase()))
+        {
+            self.overlay.get(name.to_lowercase().as_str()).copied()
+        } else {
+            self.overlay.get(name).copied()
+        }
+    }
+
     /// Borrow an effective value at this position.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&'doc DocumentAttributeValue<'doc>> {
-        if let Some(assignment) = self.overlay.get(name) {
+        if let Some(assignment) = self.overlay_assignment(name) {
             return assignment.value();
         }
         self.header.get(name)
@@ -252,9 +265,7 @@ impl<'doc> TraversalContext<'doc> {
         &self,
         name: &str,
     ) -> Option<&'doc DocumentAttributeAssignment<'doc>> {
-        self.overlay
-            .get(name)
-            .copied()
+        self.overlay_assignment(name)
             .or_else(|| self.header.assignment(name))
     }
 
@@ -268,7 +279,7 @@ impl<'doc> TraversalContext<'doc> {
     /// An override can set or unset the attribute.
     #[must_use]
     pub fn overrides_header(&self, name: &str) -> bool {
-        self.overlay.contains_key(name)
+        self.overlay_assignment(name).is_some()
     }
 
     /// Whether an explicit assignment is active at this position.
@@ -404,6 +415,46 @@ mod tests {
                 .write_text(&mut RejectingWriter),
             Err(fmt::Error)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn body_override_lookup_uses_the_document_name_rules() -> Result<(), Error> {
+        for (mode, folded) in [
+            (CompatibilityMode::Asciidoctor, true),
+            (CompatibilityMode::Draft, false),
+        ] {
+            let parsed = parse(
+                "= Doc\n:Fóo: header\n\nBody.\n\n:Fóo: body\n\n:Fóo!:\n",
+                &Options::builder().with_compatibility_mode(mode).build()?,
+            )?;
+            let doc = parsed.document();
+            let mut context = TraversalContext::new(doc.attributes());
+            assert!(context.header().has_document_assignment("Fóo"));
+            assert!(!context.overrides_header("Fóo"));
+            let mut entries = doc.blocks().filter_map(|block| {
+                let BlockKind::DocumentAttribute(entry) = block.kind() else {
+                    return None;
+                };
+                Some(entry)
+            });
+            for expected in [Some("body"), None] {
+                let entry = entries.next().ok_or("missing body assignment")?;
+                context.apply(entry);
+                for (name, matches) in [("Fóo", true), ("FÓO", folded), ("fóo", folded)] {
+                    assert_eq!(context.overrides_header(name), matches);
+                    assert_eq!(context.is_explicit(name), matches);
+                    assert_eq!(
+                        context.attribute_assignment(name),
+                        matches.then(|| entry.assignment())
+                    );
+                    assert_eq!(
+                        context.get(name).and_then(DocumentAttributeValue::text),
+                        expected.filter(|_| matches)
+                    );
+                }
+            }
+        }
         Ok(())
     }
 
