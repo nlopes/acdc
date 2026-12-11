@@ -220,8 +220,7 @@ fn split_heading_anchor<'a>(
         xreflabel,
         location: state.create_location(start + found.span.start, start + found.span.end),
         reftext_source,
-        bibliography: false,
-        bibliography_label: None,
+        ..Anchor::default()
     };
     Ok((&title[..found.title_len], Some(anchor)))
 }

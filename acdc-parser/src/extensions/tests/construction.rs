@@ -735,6 +735,35 @@ fn extensions_normalize_preserves_unedited_numbers_and_clears_stale_duplicate_wa
 }
 
 #[test]
+fn copied_cells_and_generated_anchors_can_share_one_source_location() -> TestResult {
+    let source = "[cols=\"3*a\"]\n|===\n3*a|anchor:same[]\n|===\n";
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let mut result = support::registry().parse(source, &options)?;
+        let cell = result
+            .query()
+            .select(BlockContext::Paragraph)
+            .next()
+            .ok_or("cell paragraph")?
+            .target()
+            .clone();
+        result.normalize()?;
+        assert!(result.warnings().is_empty(), "{:?}", result.warnings());
+        DocumentEditor::new(&mut result, None)
+            .insert_before(&cell, BlockBuilder::literal("Unrelated"))?;
+        assert!(result.warnings().is_empty(), "{:?}", result.warnings());
+        DocumentEditor::new(&mut result, None).replace_source(&cell, "anchor:same[]")?;
+        result.normalize()?;
+        assert!(
+            matches!(result.warnings(), [warning] if matches!(&warning.kind, WarningKind::DuplicateId { id, .. } if id == "same"))
+        );
+        DocumentEditor::new(&mut result, None).replace_source(&cell, "No IDs.")?;
+        assert_eq!(result.warnings(), []);
+    }
+    Ok(())
+}
+
+#[test]
 fn replacement_source_inherits_inline_nesting_limit() -> TestResult {
     let options = Options::builder()
         .with_nesting_limits(crate::NestingLimits {

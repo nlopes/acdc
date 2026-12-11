@@ -10,11 +10,12 @@ use crate::model::{
 };
 
 /// Visit every location in a whole document.
-pub(super) fn walk_document_locations_mut<F: FnMut(&mut Location)>(
-    doc: &mut Document<'_>,
+pub(super) fn walk_document_locations_mut<'a, F: FnMut(&mut Location)>(
+    doc: &mut Document<'a>,
+    original: Option<&'a str>,
     visit: &mut F,
 ) {
-    AstWalker::new(
+    let mut walker = AstWalker::new(
         |location| {
             visit(location);
             Ok(())
@@ -22,9 +23,11 @@ pub(super) fn walk_document_locations_mut<F: FnMut(&mut Location)>(
         |_| Ok(()),
         |_, _| Ok(()),
         |_| Ok(true),
-    )
-    .document(doc)
-    .unwrap_or_else(|never: Infallible| match never {});
+    );
+    walker.id_source = original.map(str::as_bytes);
+    walker
+        .document(doc)
+        .unwrap_or_else(|never: Infallible| match never {});
 }
 
 /// Visit locations emitted by one child block sequence, including its copied TOC entries.
@@ -109,6 +112,28 @@ pub(super) fn walk_inline_locations_mut<F: FnMut(&mut Location)>(
         Ok(())
     })
     .unwrap_or_else(|never: Infallible| match never {});
+}
+
+/// Generated nodes display the location of the extension invocation. Keep
+/// each ID's original input byte so two definitions there remain distinct.
+pub(super) fn map_generated_locations<'a>(
+    nodes: &mut [InlineNode<'a>],
+    input: &'a str,
+    origin: &Location,
+) {
+    let mut walker = AstWalker::new(
+        |location: &mut Location| {
+            location.clone_from(origin);
+            Ok(())
+        },
+        |_| Ok(()),
+        |_, _| Ok(()),
+        |_| Ok(true),
+    );
+    walker.id_source = Some(input.as_bytes());
+    walker
+        .inlines(nodes)
+        .unwrap_or_else(|never: Infallible| match never {});
 }
 
 /// Visit inline locations in preorder, stopping at the first error.
@@ -300,6 +325,7 @@ pub(super) fn try_walk_scoped_inline_nodes_mut<'a, E>(
 }
 
 struct AstWalker<'a, FL, FI, FR, FC> {
+    id_source: Option<&'a [u8]>,
     include_derived: bool,
     footnote_bodies: bool,
     visit_inline_enabled: bool,
@@ -320,6 +346,7 @@ where
 {
     fn new(visit_location: FL, visit_inline: FI, visit_reference_text: FR, visit_cell: FC) -> Self {
         Self {
+            id_source: None,
             include_derived: true,
             footnote_bodies: true,
             visit_inline_enabled: true,
@@ -394,7 +421,19 @@ where
         Ok(())
     }
 
+    fn element_id(&mut self, id: &mut crate::ElementId<'a>) -> Result<(), E> {
+        if let Some(input) = self.id_source {
+            id.origin.remember(input, id.location.absolute_start);
+        }
+        (self.visit_location)(&mut id.location)
+    }
+
     fn anchor(&mut self, anchor: &mut Anchor<'a>) -> Result<(), E> {
+        if let Some(input) = self.id_source {
+            anchor
+                .origin
+                .remember(input, anchor.location.absolute_start);
+        }
         (self.visit_location)(&mut anchor.location)?;
         self.reference_text(&mut anchor.xreflabel, &mut anchor.reftext_source)?;
         if self.include_derived
@@ -552,6 +591,13 @@ where
     }
 
     fn inline(&mut self, node: &mut InlineNode<'a>) -> Result<(), E> {
+        if let Some(input) = self.id_source
+            && let InlineNode::Anchor(anchor) = node
+        {
+            anchor
+                .origin
+                .remember(input, anchor.location.absolute_start);
+        }
         (self.visit_location)(node.location_mut())?;
         if self.visit_inline_enabled {
             (self.visit_inline)(node)?;
@@ -572,19 +618,19 @@ where
             }
             InlineNode::Link(l) => {
                 if let Some(id) = &mut l.metadata.id {
-                    (self.visit_location)(&mut id.location)?;
+                    self.element_id(id)?;
                 }
                 self.inlines(l.text.inlines_mut())?;
             }
             InlineNode::UrlMacro(u) => {
                 if let Some(id) = &mut u.metadata.id {
-                    (self.visit_location)(&mut id.location)?;
+                    self.element_id(id)?;
                 }
                 self.inlines(u.text.inlines_mut())?;
             }
             InlineNode::Mailto(m) => {
                 if let Some(id) = &mut m.metadata.id {
-                    (self.visit_location)(&mut id.location)?;
+                    self.element_id(id)?;
                 }
                 self.inlines(m.text.inlines_mut())?;
             }
@@ -592,12 +638,12 @@ where
             InlineNode::IndexTerm(term) => self.index_term(term)?,
             InlineNode::Icon(icon) => {
                 if let Some(id) = &mut icon.metadata.id {
-                    (self.visit_location)(&mut id.location)?;
+                    self.element_id(id)?;
                 }
             }
             InlineNode::Image(image) => {
                 if let Some(id) = &mut image.metadata.id {
-                    (self.visit_location)(&mut id.location)?;
+                    self.element_id(id)?;
                 }
             }
             InlineNode::KeyboardShortcut(_)
@@ -629,7 +675,7 @@ where
                     .as_mut()
                     .and_then(|metadata| metadata.id.as_mut())
                 {
-                    (self.visit_location)(&mut id.location)?;
+                    self.element_id(id)?;
                 }
             }
         }
@@ -642,7 +688,7 @@ where
         content: &mut [InlineNode<'a>],
     ) -> Result<(), E> {
         if let Some(id) = id {
-            (self.visit_location)(&mut id.location)?;
+            self.element_id(id)?;
         }
         self.inlines(content)
     }
@@ -666,7 +712,7 @@ where
             }
         }
         if let Some(id) = &mut x.metadata.id {
-            (self.visit_location)(&mut id.location)?;
+            self.element_id(id)?;
         }
         self.inlines(x.text.inlines_mut())?;
         Ok(())
@@ -674,7 +720,7 @@ where
 
     fn index_term(&mut self, term: &mut crate::IndexTerm<'a>) -> Result<(), E> {
         if let Some(id) = &mut term.metadata.id {
-            (self.visit_location)(&mut id.location)?;
+            self.element_id(id)?;
         }
         match &mut term.kind {
             crate::IndexTermKind::Flow(term) => self.inlines(term.inlines_mut())?,

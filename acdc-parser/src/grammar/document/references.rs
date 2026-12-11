@@ -2,7 +2,7 @@
 
 use crate::{
     Anchor, Block, BlockMetadata, Content, DiscreteHeading, Document, DocumentAttributes, Header,
-    InlineNode, Location, ReferenceTarget, Section, TitleSlot, TocEntry, Warning, WarningKind,
+    InlineNode, Location, ReferenceTarget, Section, TitleSlot, TocEntry, Warning,
     grammar::{
         ParserState,
         document::sections::{HeadingTitle, warn_for_nested_special_section},
@@ -38,7 +38,7 @@ fn insert_reference<'a>(
     title: Option<TitleSlot<'a>>,
     caption: Option<Caption<'a>>,
 ) {
-    if refs.duplicate(state, &anchor.id, &anchor.location) {
+    if refs.duplicate(state, &anchor.id, anchor.origin, &anchor.location) {
         return;
     }
     if !anchor.is_bibliography()
@@ -66,18 +66,25 @@ pub(super) struct ReferenceCatalog<'a> {
 }
 
 impl<'a> ReferenceCatalog<'a> {
-    fn duplicate(&self, state: &mut ParserState<'a>, id: &str, location: &Location) -> bool {
+    fn duplicate(
+        &self,
+        state: &mut ParserState<'a>,
+        id: &str,
+        origin: crate::model::DefinitionOrigin<'_>,
+        location: &Location,
+    ) -> bool {
         let Some(first) = self.entries.get(id) else {
             return false;
         };
         // Synthetic children can share their parent's source anchor.
-        if first.location != *location {
-            state.add_warning(Warning::new(
-                WarningKind::DuplicateId {
-                    id: id.to_owned(),
-                    first: Box::new(state.create_error_source_location(first.location.clone())),
-                },
-                Some(state.create_error_source_location(location.clone())),
+        if !first
+            .origin
+            .same_definition(&first.location, origin, location)
+        {
+            state.add_warning(Warning::duplicate_id(
+                id,
+                state.create_error_source_location(first.location.clone()),
+                state.create_error_source_location(location.clone()),
             ));
         }
         true
@@ -131,15 +138,17 @@ pub(super) struct CrossReferenceUse<'a> {
 fn insert_untitled_reference<'a>(
     state: &mut ParserState<'a>,
     refs: &mut ReferenceCatalog<'a>,
-    id: Cow<'a, str>,
+    element: &crate::ElementId<'a>,
     location: &Location,
 ) {
-    if refs.duplicate(state, &id, location) {
+    let id = element.id.clone();
+    if refs.duplicate(state, &id, element.origin, location) {
         return;
     }
     refs.entries.insert(
         id.clone(),
         ReferenceTarget {
+            origin: element.origin,
             occurrence: None,
             document_label: None,
             target: id,
@@ -420,6 +429,7 @@ pub(super) fn register_document_references<'a>(
     document.references.insert(
         "".into(),
         ReferenceTarget {
+            origin: crate::model::DefinitionOrigin::default(),
             occurrence: None,
             document_label: Some(origin),
             target: "".into(),
@@ -476,22 +486,13 @@ fn register_section_reference<'a>(
     section.id = Some(id.into());
     section.id_generated = Section::explicit_id(&section.metadata).is_none();
     let xreflabel = metadata_xreflabel(&section.metadata);
-    // The target spans the section start through its title, or through the
-    // whole heading line when an anchor at its end gave the ID.
-    let mut location = section.location.clone();
-    let heading = &section.heading_location;
-    if section
+    let location = section.definition_location();
+    let origin = section
         .metadata
         .heading_anchor()
-        .is_some_and(|anchor| anchor.location.absolute_start > heading.absolute_start)
-    {
-        location.end.clone_from(&heading.end);
-        location.absolute_end = heading.absolute_end;
-    } else if let Some(last) = section.title.as_inlines().last() {
-        location.absolute_end = last.location().absolute_end;
-        location.end = last.location().end.clone();
-    }
-    if !refs.duplicate(state, id, &location) {
+        .map(|anchor| anchor.origin)
+        .unwrap_or_default();
+    if !refs.duplicate(state, id, origin, &location) {
         if let Some(text) = reference_text.filter(|text| !text.is_empty()) {
             refs.natural_targets.register(
                 state.input,
@@ -505,6 +506,7 @@ fn register_section_reference<'a>(
         refs.entries.insert(
             Cow::Borrowed(id),
             ReferenceTarget {
+                origin,
                 occurrence: None,
                 document_label: None,
                 target: Cow::Borrowed(id),
@@ -614,8 +616,12 @@ impl<'a> ReferenceVisitor<'a> for ParsingReferences<'_, 'a> {
         Ok(())
     }
 
-    fn untitled(&mut self, id: &Cow<'a, str>, location: &Location) -> Result<(), Self::Error> {
-        insert_untitled_reference(self.state, self.references, id.clone(), location);
+    fn untitled(
+        &mut self,
+        id: &crate::ElementId<'a>,
+        location: &Location,
+    ) -> Result<(), Self::Error> {
+        insert_untitled_reference(self.state, self.references, id, location);
         Ok(())
     }
 

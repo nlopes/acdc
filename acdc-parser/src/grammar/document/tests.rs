@@ -808,16 +808,13 @@ fn test_document_attribute_with_id() -> Result<(), Error> {
         metadata.id,
         Some(Anchor {
             id: "my-id".into(),
-            xreflabel: None,
             location: Location {
                 absolute_start: 4,
                 absolute_end: 8,
                 start: Position::new(1, 5),
                 end: Position::new(1, 9),
             },
-            reftext_source: None,
-            bibliography_label: None,
-            bibliography: false,
+            ..Anchor::default()
         })
     );
     assert_eq!(metadata.style, None);
@@ -837,16 +834,13 @@ fn test_document_attribute_with_id_mixed() -> Result<(), Error> {
         metadata.id,
         Some(Anchor {
             id: "myid".into(),
-            xreflabel: None,
             location: Location {
                 absolute_start: 8,
                 absolute_end: 11,
                 start: Position::new(1, 9),
                 end: Position::new(1, 12),
             },
-            reftext_source: None,
-            bibliography_label: None,
-            bibliography: false,
+            ..Anchor::default()
         })
     );
     assert_eq!(metadata.style, Some("astyle".into()));
@@ -866,16 +860,13 @@ fn test_document_attribute_with_id_mixed_with_quotes() -> Result<(), Error> {
         metadata.id,
         Some(Anchor {
             id: "myid".into(),
-            xreflabel: None,
             location: Location {
                 absolute_start: 8,
                 absolute_end: 11,
                 start: Position::new(1, 9),
                 end: Position::new(1, 12),
             },
-            reftext_source: None,
-            bibliography_label: None,
-            bibliography: false,
+            ..Anchor::default()
         })
     );
     assert_eq!(metadata.style, Some("astyle".into()));
@@ -895,16 +886,13 @@ fn test_shorthand_id_role_combined() -> Result<(), Error> {
         metadata.id,
         Some(Anchor {
             id: "bracket-id".into(),
-            xreflabel: None,
             location: Location {
                 absolute_start: 2,
                 absolute_end: 11,
                 start: Position::new(1, 3),
                 end: Position::new(1, 12),
             },
-            reftext_source: None,
-            bibliography_label: None,
-            bibliography: false,
+            ..Anchor::default()
         })
     );
     assert_eq!(metadata.style, None);
@@ -922,16 +910,13 @@ fn test_shorthand_id_role_option_combined() -> Result<(), Error> {
         metadata.id,
         Some(Anchor {
             id: "my-id".into(),
-            xreflabel: None,
             location: Location {
                 absolute_start: 2,
                 absolute_end: 6,
                 start: Position::new(1, 3),
                 end: Position::new(1, 7),
             },
-            reftext_source: None,
-            bibliography_label: None,
-            bibliography: false,
+            ..Anchor::default()
         })
     );
     assert_eq!(metadata.style, None);

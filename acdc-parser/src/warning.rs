@@ -77,6 +77,16 @@ impl Warning {
         Self { kind, location }
     }
 
+    pub(crate) fn duplicate_id(id: &str, first: SourceLocation, duplicate: SourceLocation) -> Self {
+        Self::new(
+            WarningKind::DuplicateId {
+                id: id.to_owned(),
+                first: Box::new(first),
+            },
+            Some(duplicate),
+        )
+    }
+
     /// Source location for this warning, when available.
     #[must_use]
     pub fn source_location(&self) -> Option<&SourceLocation> {

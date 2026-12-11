@@ -124,6 +124,7 @@
       "shape": {
         "kind": "struct",
         "fields": [
+          "origin",
           "id",
           "xreflabel",
           "location",
@@ -137,6 +138,9 @@
         "policy": "named-anchor-declarations"
       },
       "properties": {
+        "origin": {
+          "policy": "source-state"
+        },
         "id": {
           "policy": "named-anchor-declarations"
         },
@@ -181,6 +185,24 @@
       },
       "strict_export_group": "decorations"
     },
+    "src/model/anchor.rs::DefinitionOrigin": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "source-state"
+      },
+      "properties": {
+        "0": {
+          "policy": "source-state"
+        }
+      },
+      "strict_export_group": "catalogs"
+    },
     "src/model/anchor.rs::DocumentReferenceLabel": {
       "shape": {
         "kind": "enum",
@@ -207,6 +229,7 @@
       "shape": {
         "kind": "struct",
         "fields": [
+          "origin",
           "occurrence",
           "document_label",
           "target",
@@ -224,6 +247,9 @@
         "policy": "named-reference-registrations"
       },
       "properties": {
+        "origin": {
+          "policy": "source-state"
+        },
         "occurrence": {
           "policy": "derived-catalog"
         },
@@ -3439,6 +3465,7 @@
       "shape": {
         "kind": "struct",
         "fields": [
+          "origin",
           "id",
           "location"
         ],
@@ -3448,6 +3475,9 @@
         "policy": "unsupported"
       },
       "properties": {
+        "origin": {
+          "policy": "source-state"
+        },
         "id": {
           "policy": "the-pinned-inline-span-reference-forms-have"
         },

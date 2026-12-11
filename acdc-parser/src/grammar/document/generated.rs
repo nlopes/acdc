@@ -158,7 +158,7 @@ pub(crate) fn prepare<'a>(
         prepared.title =
             std::mem::take(&mut prepared.title).with_source(Some(std::sync::Arc::new(source)));
     }
-    remap(&mut prepared, &previous, explicit_title, location);
+    remap(&mut prepared, &previous, explicit_title, location, input);
     Ok(prepared)
 }
 
@@ -245,6 +245,7 @@ fn remap<'a>(
     previous: &BlockMetadata<'a>,
     explicit_title: bool,
     origin: &Location,
+    input: &'a str,
 ) {
     for anchor in prepared
         .metadata
@@ -258,15 +259,18 @@ fn remap<'a>(
             .chain(&previous.anchors)
             .any(|old| old == anchor)
         {
+            anchor
+                .origin
+                .remember(input.as_bytes(), anchor.location.absolute_start);
             anchor.location = origin.clone();
         }
     }
     if explicit_title {
-        for inline in prepared.title.inlines_mut() {
-            crate::grammar::location_walk::walk_inline_locations_mut(inline, &mut |location| {
-                *location = origin.clone();
-            });
-        }
+        crate::grammar::location_walk::map_generated_locations(
+            prepared.title.inlines_mut(),
+            input,
+            origin,
+        );
     }
     for (current, old) in [
         (&mut prepared.alt, &None),
@@ -277,21 +281,21 @@ fn remap<'a>(
         if current != old
             && let Some(content) = current
         {
-            remap_content(content, origin);
+            crate::grammar::location_walk::map_generated_locations(
+                content.inlines_mut(),
+                input,
+                origin,
+            );
         }
     }
     if prepared.metadata.caption != previous.caption
         && let Some(crate::Caption::CustomContent(content)) = &mut prepared.metadata.caption
     {
-        remap_content(content, origin);
-    }
-}
-
-fn remap_content(content: &mut Content<'_>, origin: &Location) {
-    for inline in content.inlines_mut() {
-        crate::grammar::location_walk::walk_inline_locations_mut(inline, &mut |location| {
-            *location = origin.clone();
-        });
+        crate::grammar::location_walk::map_generated_locations(
+            content.inlines_mut(),
+            input,
+            origin,
+        );
     }
 }
 
@@ -357,11 +361,7 @@ pub(crate) fn replace_source<'a>(
             "source body is unsupported".into(),
         ));
     };
-    for node in nodes {
-        crate::grammar::location_walk::walk_inline_locations_mut(node, &mut |location| {
-            *location = origin.location.clone();
-        });
-    }
+    crate::grammar::location_walk::map_generated_locations(nodes, source, &origin.location);
     let mut warnings = std::mem::take(&mut *state.warnings.borrow_mut()).into_vec();
     for warning in &mut warnings {
         warning.location = Some(origin.clone());

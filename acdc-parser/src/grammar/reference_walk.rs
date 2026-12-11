@@ -40,7 +40,7 @@ pub(crate) trait ReferenceVisitor<'a> {
 
     fn untitled(
         &mut self,
-        _id: &std::borrow::Cow<'a, str>,
+        _id: &crate::ElementId<'a>,
         _location: &Location,
     ) -> Result<(), Self::Error> {
         Ok(())
@@ -260,7 +260,7 @@ fn link<'a, V: ReferenceVisitor<'a>>(
     text: &[InlineNode<'a>],
 ) -> Result<(), V::Error> {
     if let Some(id) = &metadata.id {
-        visitor.untitled(&id.id, location)?;
+        visitor.untitled(id, location)?;
     }
     inlines(visitor, text)
 }
@@ -305,7 +305,7 @@ pub(crate) fn inlines<'a, V: ReferenceVisitor<'a>>(
                     .as_ref()
                     .and_then(|metadata| metadata.id.as_ref())
                 {
-                    visitor.untitled(&id.id, &node.location)?;
+                    visitor.untitled(id, &node.location)?;
                 }
             }
             InlineNode::Extension(_)

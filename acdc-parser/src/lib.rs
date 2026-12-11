@@ -656,7 +656,13 @@ fn finish_parsed_document<'a>(
     source: &'a str,
 ) -> Result<Document<'a>, Error> {
     grammar::reference_text::finish_document(state, &mut doc)?;
-    grammar::remap_document_to_source(&mut doc, &state.source_ranges, source, &state.line_map);
+    grammar::remap_document_to_source(
+        &mut doc,
+        &state.source_ranges,
+        source,
+        &state.line_map,
+        state.options.extensions.is_some(),
+    );
     Ok(doc)
 }
 
