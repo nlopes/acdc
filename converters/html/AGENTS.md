@@ -31,7 +31,7 @@ CI runs the converter suite with all features. HTML-specific steps also test
 
 ## Stylesheet rendering pipeline
 
-The entry point is `render_head()` in `html_visitor.rs`, which calls `render_stylesheet()` as part of the `<head>` output. In embedded mode, `visit_document_start()` returns early and `render_head()` is never called, so none of the stylesheet pipeline runs. Similarly, `after_write()` returns early when embedded, skipping `copycss` and syntax CSS file writes.
+The entry point is `render_head()` in `html_visitor.rs`, which calls `render_stylesheet()` as part of the `<head>` output. In embedded mode, `visit_document_start()` returns early and `render_head()` is never called, so none of the stylesheet pipeline runs. Similarly, `write_to_with_extensions()` in `lib.rs` skips the `copycss` and syntax CSS file writes when embedded.
 
 The flow:
 
@@ -51,7 +51,7 @@ render_head()
   ├── Font Awesome (if :icons: font)
   └── maybe_emit_syntax_css() → syntax highlighting CSS (class mode only)
 
-after_write() (post-conversion, file on disk)
+write_to_with_extensions() in lib.rs (post-conversion, file on disk)
   ├── handle_copycss() → write/copy main stylesheet to output dir
   └── handle_copy_syntax_css() → write highlighting CSS to output dir
 ```
@@ -74,8 +74,8 @@ after_write() (post-conversion, file on disk)
 |----------|---------|
 | `load_css(scheme, variant)` | Returns built-in CSS: a static file for light or dark, or the composed `auto` stylesheet |
 | `default_stylesheet_name(variant, scheme)` | Returns the filename for the variant and color scheme (e.g. `asciidoctor-auto-mode.css`) |
-| `handle_copycss(doc, html_path)` | Post-conversion: writes built-in CSS to disk (or copies custom CSS) when `:linkcss:` + `:copycss:` |
-| `handle_copy_syntax_css(doc, html_path)` | Post-conversion: writes `acdc-highlight.css` when `:linkcss:` + class-based highlighting |
+| `handle_copycss(attributes, source_dir, html_path, diagnostics)` | Post-conversion: writes built-in CSS to disk (or copies custom CSS) when `:linkcss:` + `:copycss:` |
+| `handle_copy_syntax_css(attributes, html_path, diagnostics)` | Post-conversion: writes `acdc-highlight.css` when `:linkcss:` + class-based highlighting |
 | `resolve_highlight_settings(document_attributes, diagnostics)` | Resolves the giallo theme or light/dark pair and inline/class mode from `:highlight-style:` and `:highlight-css:` |
 | `Converter::highlight_settings(diagnostics)` | Resolves those settings and the compiled themes once per document. Source blocks and class-mode head CSS share them |
 | `document_attributes_defaults()` | Sets default values for `copycss`, `stylesdir`, `stylesheet`, `webfonts` |
@@ -162,7 +162,7 @@ render_stylesheet():
   :max-width: set?
     YES → extra <style>#content { max-width: ... }</style>
 
-after_write():
+write_to_with_extensions(), after rendering:
   embedded mode?
     YES → return (no file writes)
     NO  ↓
