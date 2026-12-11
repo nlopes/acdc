@@ -13,7 +13,7 @@ use acdc_converters_core::{
 };
 
 use acdc_parser::{
-    CaptionKind, ColumnStyle, NORMAL, Substitution,
+    CaptionKind, ColumnStyle, DocumentAttributeValue, NORMAL, Substitution,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, CaptionRef, ColumnFormatRef,
         ContentRef, DocumentAttributesRef, DocumentRef, FootnoteDefinitionRef, HeaderRef,
@@ -34,17 +34,18 @@ fn displayed_attribute_text(attributes: DocumentAttributesRef<'_>, name: &str) -
 
 /// Escape scalar settings supplied by the document. CLI and API settings keep
 /// the caller's spelling. The writer selects escaping for the HTML context.
-fn escape_setting<'a>(
-    attributes: DocumentAttributesRef<'_>,
+fn head_setting<'doc>(
+    attributes: DocumentAttributesRef<'doc>,
     name: &str,
-    text: &'a str,
-    escape: fn(&str) -> String,
-) -> Cow<'a, str> {
-    if attributes.has_document_assignment(name) {
-        Cow::Owned(escape(text))
+    render: fn(&DocumentAttributeValue<'_>) -> String,
+) -> Option<Cow<'doc, str>> {
+    let value = attributes.get(name)?;
+    let text = value.text()?;
+    Some(if attributes.has_document_assignment(name) {
+        Cow::Owned(render(value))
     } else {
         Cow::Borrowed(text)
-    }
+    })
 }
 
 fn link_css<W: Write>(
@@ -55,20 +56,23 @@ fn link_css<W: Write>(
     // Link to external stylesheet
     let stylesdir = attributes
         .get("stylesdir")
-        .and_then(|value| value.text())
-        .unwrap_or(STYLESDIR_DEFAULT);
-
+        .filter(|value| value.text().is_some())
+        .map_or_else(
+            || STYLESDIR_DEFAULT.to_owned(),
+            crate::inlines::render_quoted_setting,
+        );
     let stylesheet = attributes
         .get("stylesheet")
-        .and_then(|value| value.text())
-        .filter(|value| !value.is_empty())
-        .unwrap_or(default_filename);
+        .filter(|value| value.text().is_some_and(|text| !text.is_empty()))
+        .map_or_else(
+            || default_filename.to_owned(),
+            crate::inlines::render_quoted_setting,
+        );
 
     writeln!(
         writer,
-        r#"<link rel="stylesheet" href="{}/{}">"#,
-        crate::inlines::escape_attribute(stylesdir.trim_end_matches('/')),
-        crate::inlines::escape_attribute(stylesheet)
+        r#"<link rel="stylesheet" href="{}/{stylesheet}">"#,
+        stylesdir.trim_end_matches('/')
     )?;
 
     // Add supplementary styles for stem blocks
@@ -511,20 +515,16 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             themes, contrast, ..
         } = self.converter.highlight_settings(&mut self.diagnostics);
         if attributes.contains("linkcss") {
-            let stylesdir = attributes
-                .get("stylesdir")
-                .and_then(|value| value.text())
-                .unwrap_or(STYLESDIR_DEFAULT);
-            let stylesdir = escape_setting(
+            let stylesdir = head_setting(
                 attributes,
                 "stylesdir",
-                stylesdir.trim_end_matches('/'),
-                crate::inlines::escape_attribute,
-            );
+                crate::inlines::render_quoted_setting,
+            )
+            .unwrap_or(Cow::Borrowed(STYLESDIR_DEFAULT));
             writeln!(
                 self.writer,
                 r#"<link rel="stylesheet" href="{}/{}">"#,
-                stylesdir,
+                stylesdir.trim_end_matches('/'),
                 crate::HIGHLIGHT_STYLESHEET
             )?;
         } else if let Ok(css) = crate::syntax::highlight_css(
@@ -549,17 +549,15 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         }
 
         // Render Google Fonts link (controlled by :webfonts: attribute)
-        match attributes.get("webfonts").and_then(|value| value.text()) {
+        match head_setting(
+            attributes,
+            "webfonts",
+            crate::inlines::render_quoted_setting,
+        ) {
             None if attributes.is_explicit("webfonts") => {
                 // :!webfonts: — skip font link entirely
             }
             Some(custom) if !custom.is_empty() => {
-                let custom = escape_setting(
-                    attributes,
-                    "webfonts",
-                    custom,
-                    crate::inlines::escape_attribute,
-                );
                 writeln!(
                     self.writer,
                     r#"<link rel="stylesheet" href="https://fonts.googleapis.com/css?family={custom}">"#
@@ -605,12 +603,9 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
                 format!("`max-width` usage is not recommended: {max_width}"),
                 "Set the maximum content width in a CSS stylesheet instead.",
             );
-            let max_width = escape_setting(
-                attributes,
-                "max-width",
-                max_width,
-                crate::inlines::escape_pcdata,
-            );
+            let max_width =
+                head_setting(attributes, "max-width", crate::inlines::render_setting_text)
+                    .unwrap_or_default();
             writeln!(
                 self.writer,
                 "<style>
@@ -973,15 +968,10 @@ impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVi
         writeln!(self.writer, "<!DOCTYPE html>")?;
 
         // Add lang attribute if not suppressed by :nolang:
-        if let Some(lang_value) = attributes.get("lang").and_then(|value| value.text())
+        if let Some(lang_value) =
+            head_setting(attributes, "lang", crate::inlines::render_quoted_setting)
             && !lang_value.is_empty()
         {
-            let lang_value = escape_setting(
-                attributes,
-                "lang",
-                lang_value,
-                crate::inlines::escape_attribute,
-            );
             writeln!(self.writer, "<html lang=\"{lang_value}\">")?;
         } else if attributes.contains("lang") {
             writeln!(self.writer, "<html>")?;

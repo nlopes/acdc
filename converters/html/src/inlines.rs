@@ -117,6 +117,18 @@ pub(crate) fn render_attribute_text(value: &acdc_parser::DocumentAttributeValue<
     output
 }
 
+/// Render retained substitutions while keeping even a passthrough inside a text setting.
+pub(crate) fn render_setting_text(value: &acdc_parser::DocumentAttributeValue<'_>) -> String {
+    render_attribute_text(value)
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+/// Render an attribute value inside a double-quoted HTML setting.
+pub(crate) fn render_quoted_setting(value: &acdc_parser::DocumentAttributeValue<'_>) -> String {
+    render_setting_text(value).replace('"', "&quot;")
+}
+
 /// Escape a URL for a quoted HTML attribute.
 fn escape_href(url: &str) -> String {
     escape_attribute(url)

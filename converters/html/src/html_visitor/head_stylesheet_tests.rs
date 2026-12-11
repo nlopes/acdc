@@ -171,3 +171,30 @@ fn head_stylesheet_links_escape_document_paths() -> Result<(), Error> {
     }
     Ok(())
 }
+
+#[test]
+fn head_settings_keep_prepared_references_inside_quoted_attributes() -> Result<(), Error> {
+    let source = r#"= Doc
+:webfonts: pass:[Merriweather&amp;display=swap]
+:fragment: pass:[&amp;"<>]
+:lang: before&amp; {fragment}
+:linkcss:
+:stylesdir: pass:[A&amp;B/]
+:stylesheet: pass:[C&amp;D.css]
+
+Body.
+"#;
+    let parsed = parse(source, &Options::default())?;
+    let converter = Converter::new_with_variant(
+        ConverterOptions::default(),
+        Options::builder(),
+        HtmlVariant::Standard,
+    )?;
+    let html = converter.convert_to_string(parsed.document(), &RenderOptions::default())?;
+    assert!(html.contains(
+        r#"href="https://fonts.googleapis.com/css?family=Merriweather&amp;display=swap""#
+    ));
+    assert!(html.contains(r#"<html lang="before&amp;amp; &amp;&quot;&lt;&gt;">"#));
+    assert!(html.contains(r#"href="A&amp;B/C&amp;D.css""#));
+    Ok(())
+}
