@@ -20,17 +20,16 @@ Run acdc with trace-level logging to debug parser behavior.
 
 ## Execution
 
-1. Set trace level:
-   - Default: `RUST_LOG=acdc_parser::grammar::document=trace`
-   - `inline_preprocessor`: `RUST_LOG=acdc_parser::grammar::inline_preprocessor=trace`
-   - `preprocessor`: `RUST_LOG=acdc_parser::preprocessor=trace`
-   - `all`: `RUST_LOG=acdc_parser=trace`
+1. Set the trace filter (the CLI reads `ACDC_LOG`, not `RUST_LOG`):
+   - Default: `ACDC_LOG=acdc_parser::grammar::document=trace`
+   - `inline_preprocessor`: `ACDC_LOG=acdc_parser::grammar::inline_preprocessor=trace`
+   - `preprocessor`: `ACDC_LOG=acdc_parser::preprocessor=trace`
+   - `all`: `ACDC_LOG=acdc_parser=trace`
 
-2. Run: `RUST_LOG={level} cargo run --bin acdc -- convert --output - {adoc_file}`
+2. Run: `ACDC_LOG={level} cargo run --bin acdc -- convert -o - {adoc_file}`
    - Trace goes to stderr, HTML to stdout
 
 3. Analyze trace output:
-   - Build call hierarchy from grammar rule enter/exit events
+   - Follow the parser's trace and debug events in order
    - Identify failure points (byte offsets, expected vs found)
-   - Flag excessive backtracking
    - If failed: show exact failure point, failing rule, input context, and what was expected
