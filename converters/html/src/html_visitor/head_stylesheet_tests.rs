@@ -68,15 +68,14 @@ fn missing_custom_stylesheet_returns_a_structured_fallback_warning() -> Result<(
     assert_eq!(warnings.len(), 1);
     let warning = warnings.first().ok_or("expected a warning")?;
     assert!(warning.message.contains("falling back to default"));
+    let expected_path = temp.path().canonicalize()?.join("css").join("missing.css");
     assert!(
-        warning.message.contains(
-            &temp
-                .path()
-                .join("css")
-                .join("missing.css")
-                .display()
-                .to_string()
-        )
+        warning
+            .message
+            .contains(&expected_path.display().to_string()),
+        "expected {} in {}",
+        expected_path.display(),
+        warning.message
     );
     assert_eq!(warning.advice(), Some(crate::STYLESHEET_ADVICE));
     Ok(())
