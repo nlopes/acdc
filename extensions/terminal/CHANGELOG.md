@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
 ### Added
 
 - Terminal previews and recorded-session replay for HTML, moved here from the

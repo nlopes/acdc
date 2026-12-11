@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-12
+
+### Changed
+
+- Inline markup nested more than 8 levels deep stays as text, with a warning.
+  Blocks nested more than 12 levels deep cause a parse error at their location.
+
+### Fixed
+
+- An anchor at the end of a heading, such as `== Title [[id]]`, sets the
+  heading's ID. Discrete headings get generated IDs. References by ID or by
+  title reach them, as in Asciidoctor. Go to definition follows them.
+- With `sectids` unset, headings without an explicit ID have no ID, as in
+  Asciidoctor.
+- Unpaired backticks no longer cause a panic in blocks that substitute
+  attributes before quotes.
+- Roles split only on spaces, tabs and line breaks, as in Asciidoctor.
+- Positions inside Markdown-style quotes, and warnings for anchor IDs with
+  spaces, point at the correct line.
+
+### Output
+
+The HTML and PDF previews include these converter changes.
+
+#### HTML
+
+- The preview escapes document-defined values, such as `max-width`, `lang`
+  and `webfonts`. Unlike Asciidoctor, acdc also escapes double quotes in them.
+- `sectanchors` adds a self-link to each section heading, as in Asciidoctor.
+- `:dark-mode: auto` follows the reader's color scheme. `highlight-style`
+  takes a light and dark pair, such as `github-light,github-dark`.
+- `console` and `terminal` blocks color only commands after `$ ` or `# `
+  prompts, and their continuation lines.
+
+#### PDF
+
+- Cross-references link to discrete headings and to headings whose titles end
+  in formatted text. A reference into an index shows its text without a link,
+  instead of stopping the preview.
+
 ## [0.4.3] - 2026-11-29
 
 ### Changed

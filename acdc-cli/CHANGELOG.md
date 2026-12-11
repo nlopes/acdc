@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-12
+
 ### Breaking changes
 
 - HTML terminal previews and replay need `--extension terminal`. Building with
@@ -67,6 +69,72 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `acdc convert` now fails with an error when it can't write all of its
   output, for example on a full disk or to a closed pipe. It used to print
   "Generated ... file" and exit successfully, leaving the output truncated.
+
+### Output
+
+#### All backends
+
+- An anchor at the end of a heading, such as `== Title [[id]]`, sets the
+  heading's ID, as in Asciidoctor.
+- Discrete headings get generated IDs that use `idprefix` and `idseparator`.
+  References by ID or by title, such as `<<Heading Title>>`, reach them, as in
+  Asciidoctor.
+- With `sectids` unset, headings without an explicit ID have no ID. References
+  to them stay unresolved, as in Asciidoctor.
+- Cross-references to other documents use `relfileprefix`, `relfilesuffix` and
+  `outfilesuffix` the same way in every backend. `xref:guide.asciidoc#part[]`
+  keeps its filename.
+- Roles split only on spaces, tabs and line breaks, as in Asciidoctor. Words
+  joined by a no-break space stay one role.
+- Inline markup nested more than 8 levels deep stays as text, with a warning.
+  Blocks nested more than 12 levels deep cause a parse error at their location.
+- Unpaired backticks no longer cause a panic in blocks that substitute
+  attributes before quotes. An escaped `\endif::[]` stays as text, as in
+  Asciidoctor.
+- Media macros accept Windows drive paths, such as `image::C:\media\cover.png[]`.
+
+#### HTML
+
+- Standalone output escapes document-defined values, such as `max-width`,
+  `lang` and `webfonts`. Unlike Asciidoctor, acdc also escapes double quotes
+  in them.
+- `sectanchors` adds a self-link to each section heading, as in Asciidoctor.
+  `sectanchors=after` puts it after the title.
+- `:dark-mode: auto` follows the reader's color scheme. `highlight-style`
+  takes a light and dark pair, such as `github-light,github-dark`. Asciidoctor
+  has no equivalent.
+- With `:highlight-css: class`, `highlight=` lines use the `syntax-hl` class.
+  Generate the CSS again with the HTML.
+- In safe, server and secure modes, acdc reads custom stylesheets only from
+  the base directory. It writes them only under the output directory. Other
+  paths cause a warning.
+- `console` and `terminal` blocks color only commands after `$ ` or `# `
+  prompts, and their continuation lines.
+
+#### PDF
+
+- Cross-references link to discrete headings and to headings whose titles end
+  in formatted text. A reference into an index shows its text without a link,
+  instead of stopping the conversion.
+
+#### Manpage
+
+- An index term in a level-1 section title is listed once in the index.
+
+#### Markdown
+
+- A footnote inside another footnote's text gets its own definition.
+
+#### Terminal
+
+- Code uses the `github-light` or `github-dark` theme by default, instead of
+  Solarized. `highlight-style` chooses another theme or a light and dark pair,
+  as in HTML.
+- `console` and `terminal` blocks color commands and their continuations, not
+  program output. A line over 16 KiB turns off highlighting for its block,
+  with a warning.
+- `underline` and `line-through` roles work with other roles, such as
+  `[red underline]#text#`.
 
 ## [0.4.2] - 2026-11-29
 

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
 ### Breaking changes
 
 - Terminal previews and replay moved to the `acdc-extensions-terminal`
@@ -121,8 +123,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `relfilesuffix`, `xref:guide.asciidoc#part[]` keeps the external
   filename and `<<guide.asciidoc#part>>` applies the configured suffix,
   as in Asciidoctor.
-- The remote image embedding test no longer intermittently fails with
-  `WouldBlock` on Windows.
 - With `sectids` unset, headings without an explicit ID have no `id`
   attribute, and their TOC links point to `#`, as in Asciidoctor. References
   to them stay unresolved.

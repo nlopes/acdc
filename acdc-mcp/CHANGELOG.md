@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-12
+
+### Changed
+
+- Inline markup nested more than 8 levels deep stays as text, with a warning.
+  Blocks nested more than 12 levels deep cause a parse error at their location.
+
+### Fixed
+
+- An anchor at the end of a heading, such as `== Title [[id]]`, sets the
+  heading's ID. Discrete headings get generated IDs. References by ID or by
+  title reach them, as in Asciidoctor.
+- With `sectids` unset, headings without an explicit ID have no ID, as in
+  Asciidoctor.
+- Unpaired backticks no longer make a tool call fail in blocks that
+  substitute attributes before quotes.
+- Roles split only on spaces, tabs and line breaks, as in Asciidoctor.
+
 ## [0.2.2] - 2026-11-29
 
 ### Changed

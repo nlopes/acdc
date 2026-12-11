@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-12
+
+### Changed
+
+- Inline markup nested more than 8 levels deep stays as text, with a warning.
+  Blocks nested more than 12 levels deep cause a parse error at their location.
+
+### Fixed
+
+- Unpaired backticks no longer cause a panic in blocks that substitute
+  attributes before quotes.
+
+### Output
+
+#### HTML
+
+- Document-defined values in HTML attributes, such as source language labels,
+  are escaped. Unlike Asciidoctor, acdc also escapes double quotes in them.
+  Document-defined TOC signifiers show as text.
+- An anchor at the end of a heading, such as `== Title [[id]]`, sets the
+  heading's ID. References by ID or by title reach discrete headings, as in
+  Asciidoctor.
+- With `sectids` unset, headings without an explicit ID have no `id`, as in
+  Asciidoctor.
+- `sectanchors` adds a self-link to each section heading, as in Asciidoctor.
+- Roles split only on spaces, tabs and line breaks, as in Asciidoctor.
+- `console` and `terminal` blocks color only commands after `$ ` or `# `
+  prompts, and their continuation lines.
+
 ## [0.7.0] - 2026-11-28
 
 ### Breaking changes

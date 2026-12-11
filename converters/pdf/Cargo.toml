@@ -1,6 +1,6 @@
 [package]
 name = "acdc-converters-pdf"
-version = "0.2.0"
+version = "0.3.0"
 edition.workspace = true
 description = "PDF converter backed by the Rust Typst engine"
 license = "MIT OR Apache-2.0"
