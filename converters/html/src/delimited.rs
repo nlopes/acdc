@@ -1,8 +1,6 @@
 use std::{borrow::Cow, io::Write};
 
-use acdc_converters_core::{
-    TraversalContext, code::source_language, substitutions::effective_subs,
-};
+use acdc_converters_core::{TraversalContext, substitutions::effective_subs};
 
 use acdc_parser::{
     CaptionKind, StemNotation, Substitution,
@@ -489,22 +487,6 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         content: ContentRef<'_>,
         attributes: Option<AttributesRef<'_>>,
     ) -> Result<(), Error> {
-        let language = attributes
-            .and_then(source_language)
-            .map(str::to_owned)
-            .or_else(|| {
-                matches!(
-                    attributes.and_then(|attributes| attributes.get("style")),
-                    Some(AttributeValueRef::Text("source"))
-                )
-                .then(|| {
-                    traversal
-                        .get("source-language")
-                        .and_then(|value| value.text())
-                })
-                .flatten()
-                .map(str::to_owned)
-            });
         let source_indent =
             crate::source_indent::resolve(attributes, traversal, &mut self.diagnostics);
         let subs = effective_subs(
@@ -515,15 +497,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             true,
         );
 
-        crate::render_pre_code(
-            traversal,
-            content,
-            attributes,
-            language.as_deref(),
-            self,
-            &subs,
-            source_indent,
-        )
+        crate::render_pre_code(traversal, content, attributes, self, &subs, source_indent)
     }
 
     fn render_listing_block(

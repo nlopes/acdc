@@ -88,7 +88,7 @@ impl<'a, W: std::io::Write> HtmlVisitor<'a, '_, W> {
                 }
                 format!(
                     "<i class=\"{}\"{tooltip}></i>",
-                    crate::inlines::escape_role(&classes)
+                    crate::inlines::escape_attribute_preserving_references(&classes)
                 )
             }
             IconMode::Image => {
@@ -132,7 +132,7 @@ impl<'a, W: std::io::Write> HtmlVisitor<'a, '_, W> {
         }
         Ok(format!(
             "<span class=\"{}\">{inner}</span>",
-            crate::inlines::escape_role(&class)
+            crate::inlines::escape_attribute_preserving_references(&class)
         ))
     }
 }

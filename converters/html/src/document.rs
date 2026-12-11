@@ -5,7 +5,7 @@ use acdc_parser::ast::{AuthorRef, DocumentAttributesRef, HeaderRef};
 
 use crate::{
     Error, HtmlVisitor,
-    inlines::{escape_attribute, escape_pcdata, escape_role},
+    inlines::{escape_attribute, escape_attribute_preserving_references, escape_pcdata},
 };
 
 impl<W: Write> HtmlVisitor<'_, '_, W> {
@@ -50,7 +50,7 @@ fn render_author<W: Write + ?Sized>(author: AuthorRef<'_>, w: &mut W) -> Result<
     writeln!(
         w,
         "<meta name=\"author\" content=\"{}\">",
-        escape_role(&acdc_converters_core::author_name(author))
+        escape_attribute_preserving_references(&acdc_converters_core::author_name(author))
     )?;
     Ok(())
 }

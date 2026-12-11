@@ -52,7 +52,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         write!(
             self.writer,
             " class=\"{}\">",
-            crate::inlines::escape_role(&classes.join(" "))
+            crate::inlines::escape_attribute_preserving_references(&classes.join(" "))
         )?;
         write!(self.writer, "<div class=\"content\">")?;
         // Get alt text from attribute or generate from filename
@@ -128,7 +128,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         write!(
             self.writer,
             "<{tag} class=\"{}\"",
-            crate::inlines::escape_role(&classes.join(" "))
+            crate::inlines::escape_attribute_preserving_references(&classes.join(" "))
         )?;
         crate::write_element_id(&mut self.writer, img.id())?;
         if !styles.is_empty() {

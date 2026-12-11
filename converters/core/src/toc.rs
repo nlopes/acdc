@@ -67,6 +67,13 @@ impl<'a> NumberingConfig<'a> {
             appendix_caption,
         }
     }
+
+    /// Use the backend's rendered appendix caption for appendix number prefixes.
+    #[must_use]
+    pub const fn with_appendix_caption(mut self, caption: &'a str) -> Self {
+        self.appendix_caption = Some(caption);
+        self
+    }
 }
 
 /// Returns whether a level-zero book part occurs, stopping at the first match.

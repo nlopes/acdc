@@ -89,6 +89,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Standalone HTML escapes document-defined `max-width`, `lang` and `webfonts`.
+  Unlike Asciidoctor, acdc also escapes double quotes in document values used
+  in quoted HTML attributes. This also applies to the syntax stylesheet link
+  and source language labels. Document-defined signifiers in the table of
+  contents appear as text. CLI and API settings retain their raw values.
+  Head settings preserve character references prepared with `pass:[]`, including
+  query parameters in font and stylesheet links. TOC part, chapter and appendix
+  labels honor the substitution order in their definitions. A source block with
+  `[source,{source-language}]` preserves character references such as `c&#43;&#43;`
+  in its language label.
 - In safe, server, and secure modes, custom stylesheet reads stay inside the
   document base directory. Linked stylesheets, including syntax highlighting
   CSS, are written under the HTML output directory. Paths that leave either

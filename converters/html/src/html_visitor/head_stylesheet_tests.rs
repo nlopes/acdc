@@ -1,9 +1,10 @@
-use std::{fs, path::Path};
+use std::{fmt::Write as _, fs, path::Path};
 
-use acdc_converters_core::{Diagnostics, WarningSource};
-use acdc_parser::{AttributeValue, Options, SafeMode, parse};
+use acdc_converters_core::{Diagnostics, Options as ConverterOptions, WarningSource};
+use acdc_parser::{AttributeValue, CompatibilityMode, Options, SafeMode, parse};
 
 use super::resolve_custom_css;
+use crate::{Converter, HtmlVariant, RenderOptions};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -67,15 +68,14 @@ fn missing_custom_stylesheet_returns_a_structured_fallback_warning() -> Result<(
     assert_eq!(warnings.len(), 1);
     let warning = warnings.first().ok_or("expected a warning")?;
     assert!(warning.message.contains("falling back to default"));
+    let expected_path = temp.path().canonicalize()?.join("css").join("missing.css");
     assert!(
-        warning.message.contains(
-            &temp
-                .path()
-                .join("css")
-                .join("missing.css")
-                .display()
-                .to_string()
-        )
+        warning
+            .message
+            .contains(&expected_path.display().to_string()),
+        "expected {} in {}",
+        expected_path.display(),
+        warning.message
     );
     assert_eq!(warning.advice(), Some(crate::STYLESHEET_ADVICE));
     Ok(())
@@ -107,5 +107,93 @@ fn absent_empty_and_unset_stylesheets_do_not_attempt_a_custom_file_read() -> Res
         );
         assert!(warnings.is_empty(), "{warnings:?}");
     }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::document(true, false)]
+#[case::caller_override(true, true)]
+#[case::caller_default(false, false)]
+fn head_attribute_escaping_follows_the_winning_assignment(
+    #[case] document_entry: bool,
+    #[case] locked: bool,
+    #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+    #[values(CompatibilityMode::Draft, CompatibilityMode::Asciidoctor)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let value = r#"A&B < C > D"E"#;
+    let mut builder = Options::builder().with_compatibility_mode(mode);
+    let mut source = String::from("= Doc\n:linkcss:\n");
+    for name in ["max-width", "lang", "webfonts"] {
+        builder = if locked {
+            builder.with_attribute(name, value)
+        } else {
+            builder.with_default_attribute(name, value)
+        };
+        if document_entry {
+            writeln!(source, ":{name}: {value}")?;
+        }
+    }
+    source.push_str(":body-text: A&B < C > D\n\nBody has {body-text}.\n");
+    let parsed = parse(&source, &builder.build()?)?;
+    let converter =
+        Converter::new_with_variant(ConverterOptions::default(), Options::builder(), variant)?;
+    let html = converter.convert_to_string(parsed.document(), &RenderOptions::default())?;
+    let (style, quoted) = if document_entry && !locked {
+        (r#"A&amp;B &lt; C &gt; D"E"#, "A&amp;B &lt; C &gt; D&quot;E")
+    } else {
+        (value, value)
+    };
+    assert!(html.contains(&format!("  max-width: {style};")));
+    assert!(html.contains(&format!(r#"<html lang="{quoted}">"#)));
+    assert!(html.contains(&format!(
+        r#"href="https://fonts.googleapis.com/css?family={quoted}">"#
+    )));
+    assert!(html.contains("Body has A&amp;B &lt; C &gt; D."));
+    Ok(())
+}
+
+#[cfg(feature = "highlighting")]
+#[test]
+fn head_stylesheet_links_escape_document_paths() -> Result<(), Error> {
+    let parsed = parse(
+        "= Doc\n:linkcss:\n:stylesdir: A&B\"\n:stylesheet: C&D\".css\n:source-highlighter: giallo\n:highlight-css: class\n\nBody.\n",
+        &Options::default(),
+    )?;
+    let converter = Converter::new_with_variant(
+        ConverterOptions::default(),
+        Options::builder(),
+        HtmlVariant::Standard,
+    )?;
+    let html = converter.convert_to_string(parsed.document(), &RenderOptions::default())?;
+    for name in ["C&amp;D&quot;.css", "acdc-highlight.css"] {
+        assert!(html.contains(&format!(r#"href="A&amp;B&quot;/{name}""#)));
+    }
+    Ok(())
+}
+
+#[test]
+fn head_settings_keep_prepared_references_inside_quoted_attributes() -> Result<(), Error> {
+    let source = r#"= Doc
+:webfonts: pass:[Merriweather&amp;display=swap]
+:fragment: pass:[&amp;"<>]
+:lang: before&amp; {fragment}
+:linkcss:
+:stylesdir: pass:[A&amp;B/]
+:stylesheet: pass:[C&amp;D.css]
+
+Body.
+"#;
+    let parsed = parse(source, &Options::default())?;
+    let converter = Converter::new_with_variant(
+        ConverterOptions::default(),
+        Options::builder(),
+        HtmlVariant::Standard,
+    )?;
+    let html = converter.convert_to_string(parsed.document(), &RenderOptions::default())?;
+    assert!(html.contains(
+        r#"href="https://fonts.googleapis.com/css?family=Merriweather&amp;display=swap""#
+    ));
+    assert!(html.contains(r#"<html lang="before&amp;amp; &amp;&quot;&lt;&gt;">"#));
+    assert!(html.contains(r#"href="A&amp;B/C&amp;D.css""#));
     Ok(())
 }

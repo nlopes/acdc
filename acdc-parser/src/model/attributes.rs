@@ -1178,7 +1178,7 @@ impl<'a> DocumentAttributes<'a> {
     }
 
     pub(crate) fn is_document_value(&self, name: &str) -> bool {
-        self.entry(name)
+        self.entry(&self.lookup_name(name))
             .is_some_and(|entry| entry.state.origin == AttributeOrigin::Document)
     }
 

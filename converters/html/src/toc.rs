@@ -1,4 +1,4 @@
-use std::{io::Write, ops::Range};
+use std::{borrow::Cow, io::Write, ops::Range};
 
 use acdc_converters_core::{
     TraversalContext,
@@ -158,12 +158,28 @@ fn render_entries<'a, 'doc, W: Write>(
     Ok(())
 }
 
-fn section_number_config<'a>(attributes: &'a TraversalContext<'_>) -> NumberingConfig<'a> {
-    let part_signifier = attributes
-        .get("part-signifier")
-        .and_then(|value| value.text());
-    let chapter_signifier = book_chapter_signifier(attributes, None);
-    NumberingConfig::new(attributes, part_signifier, chapter_signifier)
+fn section_numbers(
+    traversal: &TraversalContext<'_>,
+    entries: &[TocEntryRef<'_>],
+) -> Vec<Option<String>> {
+    let signifier = |name| {
+        let value = traversal.get(name)?;
+        let text = value.text()?;
+        Some(if crate::document_supplied_setting(traversal, name) {
+            Cow::Owned(crate::inlines::render_setting_text(value))
+        } else {
+            Cow::Borrowed(text)
+        })
+    };
+    let part = signifier("part-signifier");
+    let chapter =
+        book_chapter_signifier(traversal, None).and_then(|_| signifier("chapter-signifier"));
+    let appendix = signifier("appendix-caption");
+    let mut config = NumberingConfig::new(traversal, part.as_deref(), chapter.as_deref());
+    if let Some(caption) = appendix.as_deref() {
+        config = config.with_appendix_caption(caption);
+    }
+    number_prefixes(entries.iter().copied(), &config)
 }
 
 fn toc_class(toc_macro: Option<TableOfContentsRef<'_>>, default: &str, embedded: bool) -> String {
@@ -177,10 +193,10 @@ fn toc_class(toc_macro: Option<TableOfContentsRef<'_>>, default: &str, embedded:
                 }
                 class.push_str(role);
             }
-            return crate::inlines::escape_role(&class);
+            return crate::inlines::escape_attribute_preserving_references(&class);
         }
     }
-    crate::inlines::escape_role(if embedded && default == "toc2" {
+    crate::inlines::escape_attribute_preserving_references(if embedded && default == "toc2" {
         "toc"
     } else {
         default
@@ -220,8 +236,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             let is_macro = placement == "macro";
 
             let entries = converter.toc_entries.as_slice();
-            let section_numbers =
-                number_prefixes(entries.iter().copied(), &section_number_config(traversal));
+            let section_numbers = section_numbers(traversal, entries);
 
             let title = config
                 .title_value()

@@ -1074,7 +1074,7 @@ fn build_class(base: &str, roles: impl IntoIterator<Item = impl AsRef<str>>) -> 
         separator = " ";
     }
     if class.contains(['&', '<', '>', '"']) {
-        inlines::escape_role(&class)
+        inlines::escape_attribute_preserving_references(&class)
     } else {
         class
     }
@@ -1236,6 +1236,12 @@ fn render_highlighted_code<'a, W: std::io::Write>(
     )
 }
 
+// Source language and section signifiers are inherited by table cells. Only
+// an accepted document entry can override their header value during traversal.
+fn document_supplied_setting(traversal: &TraversalContext<'_>, name: &str) -> bool {
+    traversal.overrides_header(name) || traversal.header().has_document_assignment(name)
+}
+
 /// Render a `<pre>` (and optional `<code>`) element for listing/source content.
 ///
 /// With an active source highlighter, this applies syntax and source-line
@@ -1244,11 +1250,33 @@ fn render_pre_code<'a, W: std::io::Write>(
     traversal: &mut TraversalContext<'a>,
     content: ContentRef<'_>,
     attributes: Option<AttributesRef<'_>>,
-    language: Option<&str>,
     visitor: &mut HtmlVisitor<'a, '_, W>,
     subs: &[Substitution],
     source_indent: Option<u16>,
 ) -> Result<(), Error> {
+    let explicit_language = attributes.and_then(acdc_converters_core::code::source_language);
+    let (language, quoted_language) = if let Some(label) = explicit_language {
+        (
+            Some(label),
+            Some(Cow::Owned(inlines::escape_attribute_preserving_references(
+                label,
+            ))),
+        )
+    } else if matches!(
+        attributes.and_then(|attributes| attributes.get("style")),
+        Some(AttributeValueRef::Text("source"))
+    ) && let Some(value) = traversal.get("source-language")
+        && let Some(label) = value.text()
+    {
+        let quoted = if document_supplied_setting(traversal, "source-language") {
+            Cow::Owned(inlines::render_quoted_setting(value))
+        } else {
+            Cow::Borrowed(label)
+        };
+        (Some(label), Some(quoted))
+    } else {
+        (None, None)
+    };
     source::with_source_inlines(
         content,
         attributes,
@@ -1278,7 +1306,7 @@ fn render_pre_code<'a, W: std::io::Write>(
                     contrast,
                 } = converter.highlight_settings(&mut visitor.diagnostics);
                 syntax::write_pre_open(&mut visitor.writer, compiled, mode, nowrap_class)?;
-                if let Some(language) = language {
+                if let Some(language) = quoted_language {
                     write!(
                         visitor.writer,
                         "<code class=\"language-{language}\" data-lang=\"{language}\">"
@@ -1303,7 +1331,12 @@ fn render_pre_code<'a, W: std::io::Write>(
                     },
                 )?;
                 writeln!(visitor.writer, "</code></pre>")?;
-            } else if let Some(lang) = language {
+                return Ok(());
+            }
+
+            #[cfg(not(feature = "highlighting"))]
+            let _ = (subs, language);
+            if let Some(lang) = quoted_language {
                 write!(
                     visitor.writer,
                     "<pre class=\"highlight{nowrap_class}\"><code class=\"language-{lang}\" data-lang=\"{lang}\">"
@@ -1318,27 +1351,6 @@ fn render_pre_code<'a, W: std::io::Write>(
                 }
                 visitor.visit_source_inlines(traversal, inlines)?;
                 writeln!(visitor.writer, "</pre>")?;
-            }
-
-            #[cfg(not(feature = "highlighting"))]
-            {
-                let _ = subs;
-                if let Some(lang) = language {
-                    write!(
-                        visitor.writer,
-                        "<pre class=\"highlight{nowrap_class}\"><code class=\"language-{lang}\" data-lang=\"{lang}\">"
-                    )?;
-                    visitor.visit_source_inlines(traversal, inlines)?;
-                    writeln!(visitor.writer, "</code></pre>")?;
-                } else {
-                    if nowrap {
-                        write!(visitor.writer, "<pre class=\"nowrap\">")?;
-                    } else {
-                        write!(visitor.writer, "<pre>")?;
-                    }
-                    visitor.visit_source_inlines(traversal, inlines)?;
-                    writeln!(visitor.writer, "</pre>")?;
-                }
             }
 
             Ok(())

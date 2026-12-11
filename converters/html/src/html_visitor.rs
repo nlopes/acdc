@@ -1,6 +1,6 @@
 //! Visitor implementation for HTML conversion.
 
-use std::{collections::BTreeSet, convert::Infallible, io::Write, path::Path, rc::Rc};
+use std::{borrow::Cow, collections::BTreeSet, convert::Infallible, io::Write, path::Path, rc::Rc};
 
 use acdc_converters_core::{
     Converter as _, Diagnostics, TraversalContext,
@@ -13,7 +13,7 @@ use acdc_converters_core::{
 };
 
 use acdc_parser::{
-    CaptionKind, ColumnStyle, NORMAL, Substitution,
+    CaptionKind, ColumnStyle, DocumentAttributeValue, NORMAL, Substitution,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, CaptionRef, ColumnFormatRef,
         ContentRef, DocumentAttributesRef, DocumentRef, FootnoteDefinitionRef, HeaderRef,
@@ -32,6 +32,22 @@ fn displayed_attribute_text(attributes: DocumentAttributesRef<'_>, name: &str) -
         .map(crate::inlines::render_attribute_text)
 }
 
+/// Escape scalar settings supplied by the document. CLI and API settings keep
+/// the caller's spelling. The writer selects escaping for the HTML context.
+fn head_setting<'doc>(
+    attributes: DocumentAttributesRef<'doc>,
+    name: &str,
+    render: fn(&DocumentAttributeValue<'_>) -> String,
+) -> Option<Cow<'doc, str>> {
+    let value = attributes.get(name)?;
+    let text = value.text()?;
+    Some(if attributes.has_document_assignment(name) {
+        Cow::Owned(render(value))
+    } else {
+        Cow::Borrowed(text)
+    })
+}
+
 fn link_css<W: Write>(
     writer: &mut W,
     attributes: DocumentAttributesRef<'_>,
@@ -40,20 +56,23 @@ fn link_css<W: Write>(
     // Link to external stylesheet
     let stylesdir = attributes
         .get("stylesdir")
-        .and_then(|value| value.text())
-        .unwrap_or(STYLESDIR_DEFAULT);
-
+        .filter(|value| value.text().is_some())
+        .map_or_else(
+            || STYLESDIR_DEFAULT.to_owned(),
+            crate::inlines::render_quoted_setting,
+        );
     let stylesheet = attributes
         .get("stylesheet")
-        .and_then(|value| value.text())
-        .filter(|value| !value.is_empty())
-        .unwrap_or(default_filename);
+        .filter(|value| value.text().is_some_and(|text| !text.is_empty()))
+        .map_or_else(
+            || default_filename.to_owned(),
+            crate::inlines::render_quoted_setting,
+        );
 
     writeln!(
         writer,
-        r#"<link rel="stylesheet" href="{}/{}">"#,
-        crate::inlines::escape_attribute(stylesdir.trim_end_matches('/')),
-        crate::inlines::escape_attribute(stylesheet)
+        r#"<link rel="stylesheet" href="{}/{stylesheet}">"#,
+        stylesdir.trim_end_matches('/')
     )?;
 
     // Add supplementary styles for stem blocks
@@ -496,10 +515,12 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
             themes, contrast, ..
         } = self.converter.highlight_settings(&mut self.diagnostics);
         if attributes.contains("linkcss") {
-            let stylesdir = attributes
-                .get("stylesdir")
-                .and_then(|value| value.text())
-                .unwrap_or(STYLESDIR_DEFAULT);
+            let stylesdir = head_setting(
+                attributes,
+                "stylesdir",
+                crate::inlines::render_quoted_setting,
+            )
+            .unwrap_or(Cow::Borrowed(STYLESDIR_DEFAULT));
             writeln!(
                 self.writer,
                 r#"<link rel="stylesheet" href="{}/{}">"#,
@@ -528,7 +549,11 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         }
 
         // Render Google Fonts link (controlled by :webfonts: attribute)
-        match attributes.get("webfonts").and_then(|value| value.text()) {
+        match head_setting(
+            attributes,
+            "webfonts",
+            crate::inlines::render_quoted_setting,
+        ) {
             None if attributes.is_explicit("webfonts") => {
                 // :!webfonts: — skip font link entirely
             }
@@ -578,6 +603,9 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
                 format!("`max-width` usage is not recommended: {max_width}"),
                 "Set the maximum content width in a CSS stylesheet instead.",
             );
+            let max_width =
+                head_setting(attributes, "max-width", crate::inlines::render_setting_text)
+                    .unwrap_or_default();
             writeln!(
                 self.writer,
                 "<style>
@@ -940,7 +968,8 @@ impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVi
         writeln!(self.writer, "<!DOCTYPE html>")?;
 
         // Add lang attribute if not suppressed by :nolang:
-        if let Some(lang_value) = attributes.get("lang").and_then(|value| value.text())
+        if let Some(lang_value) =
+            head_setting(attributes, "lang", crate::inlines::render_quoted_setting)
             && !lang_value.is_empty()
         {
             writeln!(self.writer, "<html lang=\"{lang_value}\">")?;
@@ -999,7 +1028,8 @@ impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVi
             body_classes.extend(header.roles().iter().map(str::to_owned));
         }
 
-        let body_class = crate::inlines::escape_role(&body_classes.join(" "));
+        let body_class =
+            crate::inlines::escape_attribute_preserving_references(&body_classes.join(" "));
 
         if let Some(id) = doc.id() {
             let id = crate::inlines::escape_attribute(id.as_str());
@@ -1212,10 +1242,12 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                     writeln!(
                         self.writer,
                         "{}</span><br>",
-                        crate::inlines::escape_role(&acdc_converters_core::author_name(author))
+                        crate::inlines::escape_attribute_preserving_references(
+                            &acdc_converters_core::author_name(author)
+                        )
                     )?;
                     if let Some(email) = author.email() {
-                        let email = crate::inlines::escape_role(email);
+                        let email = crate::inlines::escape_attribute_preserving_references(email);
                         // Emit on a single line, like asciidoctor: a newline
                         // inside the span renders as a leading space that shifts
                         // the email right of the `–` separator.

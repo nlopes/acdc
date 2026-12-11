@@ -4896,3 +4896,68 @@ fn head_title_keeps_literal_text_inside_the_title_element() -> Result<(), Error>
     }
     Ok(())
 }
+
+#[rstest::rstest]
+fn body_attribute_escaping_preserves_caller_values(
+    #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+    #[values(false, true)] locked: bool,
+) -> Result<(), Error> {
+    let source = "= Book\n:doctype: book\n:sectnums:\n:toc:\n:chapter-signifier: A&B\n\n== Chapter\n\n:source-language: A&B\"\n\n[source]\n----\ntext\n----\n";
+    let attributes = [
+        ("chapter-signifier", AttributeValue::String("A&B".into())),
+        ("source-language", AttributeValue::String("A&B\"".into())),
+    ];
+    let html =
+        convert_string_with_variant(source, if locked { &attributes } else { &[] }, variant)?;
+    let (signifier, language) = if locked {
+        ("A&B", "A&B\"")
+    } else {
+        ("A&amp;B", "A&amp;B&quot;")
+    };
+    assert!(html.contains(&format!(r##"href="#_chapter">{signifier} 1. Chapter</a>"##)));
+    assert!(html.contains(&format!(
+        r#"class="language-{language}" data-lang="{language}""#
+    )));
+    Ok(())
+}
+
+#[rstest::rstest]
+fn toc_signifiers_apply_retained_substitutions_before_numbering(
+    #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+) -> Result<(), Error> {
+    let source = "= Book\n:doctype: book\n:sectnums:\n:partnums:\n:toc:\n:label: A & B\n:chapter-signifier: pass:a,c[{label}]\n:part-signifier: pass:[P&amp;Q]\n:appendix-caption: pass:[A&lt;B]\n\n= Part\n\n== Chapter\n\n[appendix]\n== Notes\n";
+    let html = convert_string_with_variant(source, &[], variant)?;
+    for link in [
+        r##"href="#_part">P&amp;Q I: Part</a>"##,
+        r##"href="#_chapter">A &amp;amp; B 1. Chapter</a>"##,
+        r##"href="#_notes">A&lt;B A: Notes</a>"##,
+    ] {
+        assert!(html.contains(link), "missing {link}");
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+fn explicit_source_language_keeps_references_and_escapes_delimiters(
+    #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+) -> Result<(), Error> {
+    let source = "= Doc\n\n[source]\n----\nx\n----\n\n[source,{source-language}]\n----\ny\n----\n\n[source,{label}]\n----\nz\n----\n";
+    let attributes = [
+        (
+            "source-language",
+            AttributeValue::String("c&#43;&#43;".into()),
+        ),
+        (
+            "label",
+            AttributeValue::String(r#"x&#x2b;&amp;&"<>"#.into()),
+        ),
+    ];
+    let html = convert_string_with_variant(source, &attributes, variant)?;
+    assert_eq!(
+        html.matches(r#"class="language-c&#43;&#43;" data-lang="c&#43;&#43;""#)
+            .count(),
+        2
+    );
+    assert!(html.contains(r#"data-lang="x&#x2b;&amp;&amp;&quot;&lt;&gt;""#));
+    Ok(())
+}
