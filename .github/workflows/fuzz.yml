@@ -15,6 +15,10 @@ jobs:
     defaults:
       run:
         working-directory: acdc-parser
+    env:
+      # The prebuilt cargo-fuzz is a musl binary, and its --target defaults to
+      # musl, where AddressSanitizer can't build. Fuzz the runner's gnu target.
+      FUZZ_TARGET: x86_64-unknown-linux-gnu
 
     steps:
       - uses: actions/checkout@v7
@@ -22,7 +26,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: acdc-parser/fuzz
-      - uses: taiki-e/install-action@cargo-fuzz
+      # install-action has no cargo-fuzz tag: @cargo-fuzz is a stale branch
+      # that installs nothing, so name the tool explicitly.
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
+        with:
+          tool: cargo-fuzz
       - uses: actions/cache@v6
         with:
           path: acdc-parser/fuzz/corpus
@@ -30,7 +38,7 @@ jobs:
           restore-keys: parser-fuzz-corpus-
 
       - name: Build fuzz targets
-        run: cargo +nightly fuzz build
+        run: cargo +nightly fuzz build --target "$FUZZ_TARGET"
 
       - name: Run fuzz targets and report results
         id: fuzz
@@ -55,7 +63,7 @@ jobs:
           while IFS= read -r target; do
             log="$RUNNER_TEMP/fuzz-$target.log"
             result=Passed
-            if cargo +nightly fuzz run "$target" -- "-max_total_time=$SECONDS_PER_TARGET" -timeout=30 -print_final_stats=1 > "$log" 2>&1; then
+            if cargo +nightly fuzz run "$target" --target "$FUZZ_TARGET" -- "-max_total_time=$SECONDS_PER_TARGET" -timeout=30 -print_final_stats=1 > "$log" 2>&1; then
               echo "$target passed"
             else
               code=$?
