@@ -106,7 +106,6 @@ fn render_entries<'a, 'doc, W: Write>(
 
         // Include section number if available
         if let Some(Some(number)) = config.section_numbers.get(*entry_index) {
-            let number = toc_number(traversal, *entry, number);
             write!(visitor.writer_mut(), "{number}")?;
         }
 
@@ -159,31 +158,28 @@ fn render_entries<'a, 'doc, W: Write>(
     Ok(())
 }
 
-fn toc_number<'n>(
+fn section_numbers(
     traversal: &TraversalContext<'_>,
-    entry: TocEntryRef<'_>,
-    number: &'n str,
-) -> Cow<'n, str> {
-    let signifier = if entry.kind() == SectionKind::Appendix {
-        "appendix-caption"
-    } else if entry.level() == 0 {
-        "part-signifier"
-    } else {
-        "chapter-signifier"
+    entries: &[TocEntryRef<'_>],
+) -> Vec<Option<String>> {
+    let signifier = |name| {
+        let value = traversal.get(name)?;
+        let text = value.text()?;
+        Some(if crate::document_supplied_setting(traversal, name) {
+            Cow::Owned(crate::inlines::render_setting_text(value))
+        } else {
+            Cow::Borrowed(text)
+        })
     };
-    if crate::document_supplied_setting(traversal, signifier) {
-        Cow::Owned(crate::inlines::escape_pcdata(number))
-    } else {
-        Cow::Borrowed(number)
+    let part = signifier("part-signifier");
+    let chapter =
+        book_chapter_signifier(traversal, None).and_then(|_| signifier("chapter-signifier"));
+    let appendix = signifier("appendix-caption");
+    let mut config = NumberingConfig::new(traversal, part.as_deref(), chapter.as_deref());
+    if let Some(caption) = appendix.as_deref() {
+        config = config.with_appendix_caption(caption);
     }
-}
-
-fn section_number_config<'a>(attributes: &'a TraversalContext<'_>) -> NumberingConfig<'a> {
-    let part_signifier = attributes
-        .get("part-signifier")
-        .and_then(|value| value.text());
-    let chapter_signifier = book_chapter_signifier(attributes, None);
-    NumberingConfig::new(attributes, part_signifier, chapter_signifier)
+    number_prefixes(entries.iter().copied(), &config)
 }
 
 fn toc_class(toc_macro: Option<TableOfContentsRef<'_>>, default: &str, embedded: bool) -> String {
@@ -240,8 +236,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             let is_macro = placement == "macro";
 
             let entries = converter.toc_entries.as_slice();
-            let section_numbers =
-                number_prefixes(entries.iter().copied(), &section_number_config(traversal));
+            let section_numbers = section_numbers(traversal, entries);
 
             let title = config
                 .title_value()

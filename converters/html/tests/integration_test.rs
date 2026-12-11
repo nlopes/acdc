@@ -4920,3 +4920,19 @@ fn body_attribute_escaping_preserves_caller_values(
     )));
     Ok(())
 }
+
+#[rstest::rstest]
+fn toc_signifiers_apply_retained_substitutions_before_numbering(
+    #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+) -> Result<(), Error> {
+    let source = "= Book\n:doctype: book\n:sectnums:\n:partnums:\n:toc:\n:label: A & B\n:chapter-signifier: pass:a,c[{label}]\n:part-signifier: pass:[P&amp;Q]\n:appendix-caption: pass:[A&lt;B]\n\n= Part\n\n== Chapter\n\n[appendix]\n== Notes\n";
+    let html = convert_string_with_variant(source, &[], variant)?;
+    for link in [
+        r##"href="#_part">P&amp;Q I: Part</a>"##,
+        r##"href="#_chapter">A &amp;amp; B 1. Chapter</a>"##,
+        r##"href="#_notes">A&lt;B A: Notes</a>"##,
+    ] {
+        assert!(html.contains(link), "missing {link}");
+    }
+    Ok(())
+}

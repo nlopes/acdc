@@ -95,7 +95,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and source language labels. Document-defined signifiers in the table of
   contents appear as text. CLI and API settings retain their raw values.
   Head settings preserve character references prepared with `pass:[]`, including
-  query parameters in font and stylesheet links.
+  query parameters in font and stylesheet links. TOC part, chapter and appendix
+  labels honor the substitution order in their definitions.
 - In safe, server, and secure modes, custom stylesheet reads stay inside the
   document base directory. Linked stylesheets, including syntax highlighting
   CSS, are written under the HTML output directory. Paths that leave either
