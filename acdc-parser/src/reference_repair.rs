@@ -52,12 +52,7 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
         let label = reference_walk::metadata_xreflabel(&section.metadata);
         if let Some(id) = &id {
             self.entries.entry(id.clone()).or_insert_with(|| {
-                let mut location = section.location.clone();
-                location.end.clone_from(&section.heading_location.end);
-                location.absolute_end = section
-                    .heading_location
-                    .absolute_end
-                    .max(location.absolute_start);
+                let location = section.definition_location();
                 let mut reference = ReferenceTarget::new(id.clone(), location);
                 reference.occurrence = Some(occurrence.clone());
                 reference.title = Some(Content::new(section.title.clone().into_inlines()));

@@ -3833,6 +3833,41 @@ fn internal_link_pages(pdf: &PdfDocument, page: u32) -> Result<Vec<u32>, Error> 
 }
 
 #[test]
+fn references_reach_sections_whose_titles_end_in_formatted_text() -> Result<(), Error> {
+    for toc in ["", ":toc:\n"] {
+        let pdf = render_input(&format!(
+            "= Doc\n{toc}\n== G08 +`title`+\n\n<<<\n\nSee <<_g08_title>>.\n"
+        ))?;
+        let heading_page = if toc.is_empty() { 1 } else { 2 };
+        let pages = pdf.get_pages();
+        let targets = named_destinations(&pdf)?;
+        let heading = targets
+            .get("_g08_title")
+            .ok_or("missing heading destination")?;
+        let heading = resolve_destination(&pdf, &targets, heading)?;
+        assert_eq!(
+            destination_page_id(&pdf, heading)?,
+            *pages.get(&heading_page).ok_or("missing heading page")?
+        );
+        let reference_page = pages
+            .get(&(heading_page + 1))
+            .ok_or("missing reference page")?;
+        let links = pdf.get_page_annotations(*reference_page)?;
+        assert!(!links.is_empty(), "missing cross-reference");
+        for link in links {
+            let target = link
+                .get(b"Dest")
+                .or_else(|_| link.get(b"A")?.as_dict()?.get(b"D"))?;
+            assert_eq!(resolve_destination(&pdf, &targets, target)?, heading);
+        }
+        if !toc.is_empty() {
+            assert_eq!(internal_link_pages(&pdf, 1)?, [heading_page]);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn duplicate_section_ids_keep_distinct_toc_links_and_first_reference() -> Result<(), Error> {
     let source = read_to_string("tests/fixtures/source/duplicate_section_ids.adoc")?;
     let pdf = render_input(&source)?;

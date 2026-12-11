@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cross-references to sections whose titles end in formatted text or a
+  passthrough now compile and link to the heading, with or without a TOC.
 - References by title, such as `<<Heading Title>>`, now link to discrete
   headings.
 - With `sectids` unset, references to sections without an explicit ID stay

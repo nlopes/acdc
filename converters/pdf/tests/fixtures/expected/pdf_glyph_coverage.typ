@@ -101,7 +101,7 @@
 
 #raw(block: true, "G07 A`tick`B a´x q̀ q́ ⇒ ⇐ ⇔")
 
-#heading(level: 1)[#text("G08 ")#text("`title`")] <acdc-section-0>
+#heading(level: 1)[#text("G08 ")#text("`title`")] <id-5f6730385f7469746c65>
 
 #table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: (left: 0.5pt + rgb("#dddddd"), right: 0.5pt + rgb("#dddddd"), top: 0.5pt + rgb("#dddddd"), bottom: 0.5pt + rgb("#dddddd"), ))[#text("G09 ")#text("`cell`")#text(" ⇒")
 
