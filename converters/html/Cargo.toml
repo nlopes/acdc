@@ -29,6 +29,13 @@ tracing.workspace = true
 ureq = { workspace = true, optional = true }
 url.workspace = true
 
+[target.'cfg(any(unix, windows))'.dependencies]
+cap-std = "4.0.3"
+fastrand = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [build-dependencies]
 # Compute CSP script-src hashes for embedded inline scripts at build time.
 base64.workspace = true
@@ -39,7 +46,7 @@ acdc-converters-dev.workspace = true
 pretty_assertions.workspace = true
 rstest.workspace = true
 sha2 = "0.11"
-tempfile = "3.25.0"
+tempfile.workspace = true
 tracing-test.workspace = true
 
 [lints]

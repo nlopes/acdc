@@ -74,7 +74,8 @@ fn link_css<W: Write>(
 /// `None` otherwise (falls back to default CSS).
 fn resolve_custom_css(
     attributes: DocumentAttributesRef<'_>,
-    source_dir: Option<&Path>,
+    source_dir: &Path,
+    mode: acdc_parser::SafeMode,
     diagnostics: &mut Diagnostics<'_>,
 ) -> Option<String> {
     let stylesheet = attributes
@@ -87,14 +88,14 @@ fn resolve_custom_css(
         .and_then(|value| value.text())
         .unwrap_or(STYLESDIR_DEFAULT);
 
-    let path = if Path::new(stylesdir).is_absolute() {
-        std::path::PathBuf::from(stylesdir).join(stylesheet)
-    } else {
-        let base = source_dir.unwrap_or_else(|| Path::new("."));
-        base.join(stylesdir).join(stylesheet)
-    };
+    let path = crate::stylesheet::resolve(
+        mode,
+        source_dir,
+        &Path::new(stylesdir).join(stylesheet),
+        diagnostics,
+    )?;
 
-    match std::fs::read_to_string(&path) {
+    match path.read_to_string() {
         Ok(contents) => Some(contents),
         Err(e) => {
             diagnostics.warn_with_advice(
@@ -555,7 +556,9 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         } else {
             let custom_css = resolve_custom_css(
                 attributes,
-                self.render_options.source_dir.as_deref(),
+                self.converter
+                    .stylesheet_base(self.render_options.source_dir.as_deref()),
+                self.converter.options.safe_mode(),
                 &mut self.diagnostics,
             );
             let css = custom_css

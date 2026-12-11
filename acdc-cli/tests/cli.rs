@@ -876,6 +876,65 @@ fn fail_on_warnings_counts_parser_and_converter_warnings_once() -> Result<(), Bo
     Ok(())
 }
 
+#[cfg(all(unix, feature = "html"))]
+#[test]
+fn linked_stylesheet_applies_umask_only_to_new_files() -> Result<(), Box<dyn Error>> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let directory = tempdir()?;
+    fs::write(
+        directory.path().join("page.adoc"),
+        "= Styles\n:linkcss:\n\nBody.\n",
+    )?;
+    let source = directory.path().join("theme.css");
+    fs::write(&source, "p {}")?;
+    fs::set_permissions(&source, fs::Permissions::from_mode(0o644))?;
+    for (filename, custom, installed_mode) in [
+        ("asciidoctor-light-mode.css", false, None),
+        ("asciidoctor-light-mode.css", false, Some(0o644)),
+        ("copied.css", true, None),
+        ("copied.css", true, Some(0o640)),
+    ] {
+        let stylesheet = directory.path().join(filename);
+        if let Some(mode) = installed_mode {
+            fs::write(&stylesheet, "/* installed */")?;
+            fs::set_permissions(&stylesheet, fs::Permissions::from_mode(mode))?;
+        }
+        let mut command = Command::new("/bin/sh");
+        command
+            .current_dir(directory.path())
+            .env_remove("ACDC_LOG")
+            .args([
+                "-c",
+                r#"umask 077 && exec "$@""#,
+                "sh",
+                env!("CARGO_BIN_EXE_acdc"),
+                "convert",
+                "--backend",
+                "html",
+                "--safe-mode",
+                "safe",
+                "--fail-on-warnings",
+            ]);
+        if custom {
+            command.args(["-a", "copycss=theme.css", "-a", "stylesheet=copied.css"]);
+        }
+        let output = command.arg("page.adoc").output()?;
+        assert!(output.status.success(), "{}", output_text(&output.stderr));
+        assert_eq!(
+            fs::metadata(&stylesheet)?.permissions().mode() & 0o777,
+            installed_mode.unwrap_or(0o600)
+        );
+        let css = fs::read_to_string(&stylesheet)?;
+        if custom {
+            assert_eq!(css, "p {}");
+        } else {
+            assert!(css.contains("Asciidoctor default stylesheet"));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(feature = "html")]
 #[test]
 fn fail_on_warnings_processes_all_selected_files_and_preserves_error_reporting()

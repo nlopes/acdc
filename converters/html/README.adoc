@@ -387,6 +387,7 @@ acdc convert -a linkcss -a stylesdir=css document.adoc
 ....
 
 Produces `<link rel="stylesheet" href="css/asciidoctor-light-mode.css">` and writes the CSS to `css/`.
+With a URL such as `https://cdn.example/styles`, the HTML links to the remote stylesheets and acdc skips local CSS copies.
 
 ==== Copy CSS (`:copycss:`)
 
@@ -397,6 +398,11 @@ When `:linkcss:` is set, `:copycss:` controls whether the stylesheet is written 
 # Copy from a custom location
 acdc convert -a linkcss -a copycss=/path/to/source.css document.adoc
 ....
+
+If the source copy of a custom stylesheet is missing, the default `:copycss:` accepts a regular file already installed at the linked destination.
+With an explicit `:copycss:` source, a missing file produces a warning in safe, server, and secure modes.
+In these modes, stylesheet symlinks must resolve within the document base for reads or the HTML output directory for writes.
+An absolute symlink target must start with that directory's configured or canonical path.
 
 ==== Webfonts (`:webfonts:`)
 
