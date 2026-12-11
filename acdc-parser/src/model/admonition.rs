@@ -7,14 +7,7 @@ use serde::{
     ser::{SerializeMap, Serializer},
 };
 
-use crate::{Error, SourceLocation};
-
-use super::{
-    Block, Paragraph,
-    location::{Location, Position},
-    metadata::BlockMetadata,
-    title::TitleSlot,
-};
+use super::{Block, Paragraph, location::Location, metadata::BlockMetadata, title::TitleSlot};
 
 /// An `Admonition` represents an admonition in a document.
 #[derive(Clone, Debug, PartialEq)]
@@ -64,7 +57,7 @@ impl Display for AdmonitionVariant {
 }
 
 impl FromStr for AdmonitionVariant {
-    type Err = Error;
+    type Err = crate::Error;
 
     fn from_str(variant: &str) -> Result<Self, Self::Err> {
         match variant.to_lowercase().as_str() {
@@ -73,13 +66,9 @@ impl FromStr for AdmonitionVariant {
             "important" => Ok(AdmonitionVariant::Important),
             "caution" => Ok(AdmonitionVariant::Caution),
             "warning" => Ok(AdmonitionVariant::Warning),
-            _ => Err(Error::Parse(
-                Box::new(SourceLocation {
-                    file: None,
-                    location: crate::Location::point(Position::default()),
-                }),
-                format!("unknown admonition variant: {variant}"),
-            )),
+            _ => Err(Self::Err::invalid_value(format!(
+                "unknown admonition variant: {variant}"
+            ))),
         }
     }
 }

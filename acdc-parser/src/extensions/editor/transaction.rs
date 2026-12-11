@@ -6,8 +6,8 @@ use super::super::{
 };
 use super::DocumentEditor;
 use crate::{
-    Block, BlockMetadata, Caption, Document, Error, SourceLocation, TitleSlot, Warning,
-    grammar::GeneratedContext, parsed::OwnedInput,
+    Block, BlockMetadata, Caption, Document, SourceLocation, TitleSlot, Warning,
+    extensions::EditError, grammar::GeneratedContext, parsed::OwnedInput,
 };
 
 pub(super) enum Edit {
@@ -17,7 +17,7 @@ pub(super) enum Edit {
 }
 
 impl DocumentEditor<'_> {
-    pub(super) fn apply(&mut self, target: &TargetId, edit: &Edit) -> Result<TargetId, Error> {
+    pub(super) fn apply(&mut self, target: &TargetId, edit: &Edit) -> Result<TargetId, EditError> {
         let path = self.path(target)?;
         let origin = self.location(target);
         let settings = (self.result.mode, self.result.nesting_limits);
@@ -42,7 +42,7 @@ impl DocumentEditor<'_> {
                     &origin,
                 )?;
                 *index = candidate_index;
-                Ok::<_, Error>(outcome)
+                Ok::<_, EditError>(outcome)
             })?;
         self.result.session.deferred.retain(|request| {
             index
@@ -81,7 +81,7 @@ fn prepare<'a>(
     (mode, nesting_limits): (crate::CompatibilityMode, crate::NestingLimits),
     origin: &SourceLocation,
     identity: &super::super::target::DocumentIdentity,
-) -> Result<Option<Prepared<'a>>, Error> {
+) -> Result<Option<Prepared<'a>>, EditError> {
     let (builder, replacing) = match edit {
         Edit::Insert(builder) => (builder, false),
         Edit::Replace(builder) => (builder, true),
@@ -138,7 +138,8 @@ fn prepare<'a>(
         origin,
         &origin.location,
         |input| inline_context.state(input, &owner.arena),
-    )?;
+    )
+    .map_err(|error| error.into_edit_error(origin))?;
     attributes.metadata.source_context = Some(std::sync::Arc::new(context));
     let kind = builder.caption_kind(attributes.metadata.style.as_deref());
     let id = builder
@@ -187,7 +188,7 @@ fn check_id(
     id: Option<&str>,
     replacing: bool,
     origin: &SourceLocation,
-) -> Result<(), Error> {
+) -> Result<(), EditError> {
     let Some(id) = id else {
         return Ok(());
     };
@@ -209,7 +210,7 @@ fn prepare_source<'a>(
     builder: &BlockBuilder,
     context: &GeneratedContext<'_, 'a>,
     origin: &SourceLocation,
-) -> Result<Prepared<'a>, Error> {
+) -> Result<Prepared<'a>, EditError> {
     let source = match &builder.content {
         super::super::builder::BuilderBody::Paragraph(source)
         | super::super::builder::BuilderBody::Literal(source)
@@ -246,7 +247,7 @@ fn transact<'a>(
     edit: &Edit,
     mut prepared: Option<Prepared<'a>>,
     origin: &SourceLocation,
-) -> Result<Outcome, Error> {
+) -> Result<Outcome, EditError> {
     let displays = prepared.as_ref().is_some_and(|prepared| prepared.displays);
     if let Some(prepared) = &mut prepared
         && prepared.recaption
@@ -315,7 +316,7 @@ fn caption(
     kind: Option<crate::CaptionKind>,
     index: &mut TargetIndex,
     origin: &SourceLocation,
-) -> Result<(), Error> {
+) -> Result<(), EditError> {
     let titled = block.title().is_some();
     let Some(metadata) = block.metadata_mut() else {
         return Ok(());
@@ -343,6 +344,6 @@ fn caption(
     Ok(())
 }
 
-fn failure(origin: &SourceLocation, message: &str) -> Error {
-    Error::Extension(Box::new(origin.clone()), message.into())
+fn failure(origin: &SourceLocation, message: &str) -> EditError {
+    EditError::new(origin.clone(), message)
 }

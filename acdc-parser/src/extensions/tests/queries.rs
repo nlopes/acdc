@@ -11,7 +11,7 @@ use std::{
 
 use acdc_parser::{
     Block, CompatibilityMode, InlineNode, Options, SafeMode, WarningKind,
-    extensions::{BlockBuilder, BlockContext, DocumentEditor, Registry, TargetError},
+    extensions::{BlockBuilder, BlockContext, DocumentEditor, EditError, Registry},
 };
 
 use super::support;
@@ -195,7 +195,7 @@ fn extensions_query_targets_are_document_local_and_preserve_deferred_identity() 
     assert!(second.query().get(&target).is_none());
     assert_eq!(
         first.ensure_id(second.deferred_blocks()[0].target()),
-        Err(TargetError::UnknownTarget)
+        Err(EditError::UnknownTarget)
     );
     let id = first.ensure_id(&target)?.to_owned();
     assert_eq!(first.ensure_id(&target)?, id);
@@ -464,10 +464,7 @@ fn extensions_ids_reject_blocks_without_anchor_storage() -> TestResult {
         .target()
         .clone();
     let before = serde_json::to_value(parsed.parsed.document_storage())?;
-    assert_eq!(
-        parsed.ensure_id(&target),
-        Err(TargetError::NotReferenceable)
-    );
+    assert_eq!(parsed.ensure_id(&target), Err(EditError::NotReferenceable));
     assert_eq!(
         before,
         serde_json::to_value(parsed.parsed.document_storage())?

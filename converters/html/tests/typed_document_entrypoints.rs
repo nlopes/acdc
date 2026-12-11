@@ -5,9 +5,9 @@ use std::path::Path;
 use acdc_converters_core::{Converter as _, Diagnostics, Options, WarningSource};
 use acdc_converters_html::{Converter, RenderOptions};
 use acdc_parser::{
-    CompatibilityMode, Error,
+    CompatibilityMode,
     extensions::{
-        BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DocumentEditor,
+        BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DocumentEditor, EditError,
         MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
     },
     parse,
@@ -59,7 +59,7 @@ impl BlockMacroProcessor for ListRequest {
 struct FillList;
 
 impl TreeProcessor for FillList {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let targets: Vec<_> = editor
             .deferred_blocks()
             .map(|request| request.target().clone())

@@ -95,6 +95,7 @@ impl Extensions {
                 diagnostics.emit(Warning::new(diagnostics.source().clone(), message).at(location));
             },
         )
+        .map_err(Error::from)
     }
 
     /// Parser registrations, for callers that need a working edit session.

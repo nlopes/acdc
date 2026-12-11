@@ -1499,10 +1499,7 @@ mod tests {
                 } else {
                     assert!(matches!(
                         result,
-                        Err(Error::Parser(acdc_parser::Error::IncludeExpansionTooLarge(
-                            _,
-                            7
-                        )))
+                        Err(Error::Parser(error)) if error.kind() == acdc_parser::ErrorKind::ResourceLimit && error.to_string().contains("limit of 7 bytes")
                     ));
                 }
             }

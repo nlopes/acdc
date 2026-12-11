@@ -72,15 +72,15 @@ impl fmt::Display for CompatibilityMode {
 }
 
 impl FromStr for CompatibilityMode {
-    type Err = String;
+    type Err = Error;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "asciidoctor" => Ok(Self::Asciidoctor),
             "draft" => Ok(Self::Draft),
-            _ => Err(format!(
+            _ => Err(Self::Err::invalid_value(format!(
                 "invalid compatibility mode: '{value}', expected asciidoctor or draft"
-            )),
+            ))),
         }
     }
 }

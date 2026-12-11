@@ -1,3 +1,5 @@
+type Error = Box<dyn std::error::Error>;
+
 use std::rc::Rc;
 
 use super::*;

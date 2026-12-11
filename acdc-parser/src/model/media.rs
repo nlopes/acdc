@@ -59,21 +59,19 @@ impl<'a> SourceUrl<'a> {
     /// # Errors
     ///
     /// Returns an error if the input is not a valid URL.
-    pub(crate) fn new(original: impl Into<Cow<'a, str>>) -> Result<Self, url::ParseError> {
+    pub(crate) fn new(original: impl Into<Cow<'a, str>>) -> Result<Self, Error> {
         let original = original.into();
-        let url = url::Url::parse(&original)?;
+        let url = url::Url::parse(&original).map_err(|error| {
+            Error(crate::error::Detail::InvalidUrl(
+                Box::new(SourceLocation::at_position(None, Position::default())),
+                error,
+            ))
+        })?;
         Ok(Self { url, original })
     }
 
-    pub(crate) fn original(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         &self.original
-    }
-}
-
-impl std::ops::Deref for SourceUrl<'_> {
-    type Target = url::Url;
-    fn deref(&self) -> &Self::Target {
-        &self.url
     }
 }
 
@@ -99,6 +97,7 @@ impl Source<'_> {
         match self {
             Source::Path(path) => path.file_name().and_then(|os_str| os_str.to_str()),
             Source::Url(url) => url
+                .url
                 .path_segments()
                 .and_then(std::iter::Iterator::last)
                 .filter(|s| !s.is_empty()),
@@ -119,7 +118,7 @@ impl<'a> Source<'a> {
     /// URL or a filesystem path based on its scheme.
     ///
     /// # Errors
-    /// Returns [`Error::Parse`] when `value` looks like a URL (starts with a
+    /// Returns [`crate::ErrorKind::Syntax`] when `value` looks like a URL (starts with a
     /// recognized scheme) but fails URL parsing.
     pub(crate) fn from_str_borrowed(value: &'a str) -> Result<Self, Error> {
         // Try to parse as URL first
@@ -129,15 +128,7 @@ impl<'a> Source<'a> {
             || value.starts_with("irc://")
             || value.starts_with("mailto:")
         {
-            SourceUrl::new(value).map(Source::Url).map_err(|e| {
-                Error::Parse(
-                    Box::new(SourceLocation {
-                        file: None,
-                        location: crate::Location::point(Position::default()),
-                    }),
-                    format!("invalid URL: {e}"),
-                )
-            })
+            SourceUrl::new(value).map(Source::Url)
         } else if value.contains('/') || value.contains('\\') || value.contains('.') {
             // Contains path separators or dot (filename with extension)
             Ok(Source::Path(std::path::PathBuf::from(value)))

@@ -3,9 +3,9 @@ use std::{error::Error as StdError, fs};
 use acdc_converters_core::{Converter as _, Diagnostics, Options, WarningSource};
 use acdc_converters_pdf::{Converter, PdfOptions};
 use acdc_parser::{
-    Error, Options as ParserOptions, SafeMode,
+    Options as ParserOptions, SafeMode,
     extensions::{
-        BlockBuilder, DisplayIntent, DocumentEditor, Registry, TreeProcessor,
+        BlockBuilder, DisplayIntent, DocumentEditor, EditError, Registry, TreeProcessor,
         TreeProcessorRegistration,
     },
 };
@@ -13,7 +13,7 @@ use acdc_parser::{
 struct Snapshot;
 
 impl TreeProcessor for Snapshot {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let targets: Vec<_> = editor
             .query()
             .blocks()

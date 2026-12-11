@@ -16,7 +16,7 @@ use crate::{
     ConditionalEvaluation, DocumentAttributeValue, DocumentAttributes, IncludeSource,
     IncludeSourceError, IncludeSourceErrorKind, IncludeSourceProvider, IncludeSourceTarget,
     Location, Options, Warning, WarningKind,
-    error::{Error, SourceLocation},
+    error::{Detail, Error, SourceLocation},
     model::{LeveloffsetRange, Position, SourceRange},
     warning::WarningCollection,
 };
@@ -719,11 +719,15 @@ pub(crate) fn decode_bytes(
                 && !bytes.starts_with(&[0xFF, 0xFE])
                 && !bytes.starts_with(&[0xFE, 0xFF])
             {
-                return Err(Error::UnrecognizedEncodingInFile(source.to_string()));
+                return Err(Error(Detail::UnrecognizedEncodingInFile(
+                    source.to_string(),
+                )));
             }
             let (cow, _, had_errors) = encoding.decode(bytes);
             if had_errors {
-                return Err(Error::UnrecognizedEncodingInFile(source.to_string()));
+                return Err(Error(Detail::UnrecognizedEncodingInFile(
+                    source.to_string(),
+                )));
             }
             return Ok(cow.into_owned());
         }
@@ -739,7 +743,9 @@ pub(crate) fn decode_bytes(
         {
             let (cow, _, had_errors) = encoding.decode(content);
             if had_errors {
-                return Err(Error::UnrecognizedEncodingInFile(source.to_string()));
+                return Err(Error(Detail::UnrecognizedEncodingInFile(
+                    source.to_string(),
+                )));
             }
             return Ok(cow.into_owned());
         }
@@ -752,7 +758,9 @@ pub(crate) fn decode_bytes(
     }
 
     // If you get here, the file is not valid UTF-8 (and no BOM)
-    Err(Error::UnrecognizedEncodingInFile(source.to_string()))
+    Err(Error(Detail::UnrecognizedEncodingInFile(
+        source.to_string(),
+    )))
 }
 
 /// Preprocessor shared across `Include` / `Conditional` / `Tag` helpers.
@@ -1000,10 +1008,10 @@ impl Preprocessor {
                 .process_inner(&input, Some(&source_origin), &mut options)?
                 .into_owned())
         } else {
-            Err(Error::InvalidIncludePath(
+            Err(Error(Detail::InvalidIncludePath(
                 Box::new(Self::create_source_location(1, Some(file_path.as_ref()))),
                 file_path.as_ref().to_path_buf(),
-            ))
+            )))
         }
     }
 
@@ -1043,7 +1051,9 @@ impl Preprocessor {
             &self.warnings,
         ) {
             Ok(include) => include,
-            Err(error @ (Error::Parse(..) | Error::InvalidLineRange(..) | Error::Url(..))) => {
+            Err(
+                error @ Error(Detail::Parse(..) | Detail::InvalidLineRange(..) | Detail::Url(..)),
+            ) => {
                 self.recover_content_at(
                     format!("invalid include directive; preserving source: {error}"),
                     Self::create_source_location(line_number, source_origin.as_path()),
@@ -1285,7 +1295,7 @@ impl Preprocessor {
                 ctx.current_file(),
             ) {
                 Ok(conditional) => conditional,
-                Err(Error::InvalidConditionalDirective(_)) => {
+                Err(Error(Detail::InvalidConditionalDirective(_))) => {
                     self.recover_content_at(
                         "invalid conditional directive; excluding unevaluable content",
                         Self::create_source_location(ctx.source_line, ctx.current_file()),
@@ -1305,7 +1315,7 @@ impl Preprocessor {
                     ctx.current_file(),
                 ) {
                     Ok(active) => active,
-                    Err(Error::InvalidIfEvalDirectiveMismatchedTypes(_)) => {
+                    Err(Error(Detail::InvalidIfEvalDirectiveMismatchedTypes(_))) => {
                         self.recover_content_at(
                             "ifeval operands have different types; excluding unevaluable content",
                             Self::create_source_location(ctx.source_line, ctx.current_file()),
@@ -1349,7 +1359,7 @@ impl Preprocessor {
                 ctx.current_file(),
             ) {
                 Ok(endif) => endif,
-                Err(Error::InvalidConditionalDirective(_)) => {
+                Err(Error(Detail::InvalidConditionalDirective(_))) => {
                     self.recover_content_at(
                         "invalid endif directive; leaving the current conditional open",
                         Self::create_source_location(ctx.source_line, ctx.current_file()),

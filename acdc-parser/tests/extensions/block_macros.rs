@@ -1,11 +1,11 @@
 use acdc_parser::{
-    CompatibilityMode, Error, FormatKind, Options, ParseResult,
+    CompatibilityMode, ErrorKind, FormatKind, Options, ParseResult,
     ast::{
         BlockKind, CaptionRef, ElementIdRef, FootnoteDefinitionRef, InlineKind, ReferenceTargetRef,
     },
     extensions::{
         BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, BlockMacroProcessor,
-        DocumentEditor, MacroExecutionContext, MacroInvocation, Registry, TitleSource,
+        DocumentEditor, EditError, MacroExecutionContext, MacroInvocation, Registry, TitleSource,
         TreeProcessor, TreeProcessorRegistration,
     },
 };
@@ -26,7 +26,7 @@ impl BlockMacroProcessor for Defer {
 struct ResolveOwn(&'static str);
 
 impl TreeProcessor for ResolveOwn {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let own: Vec<_> = editor
             .deferred_blocks()
             .map(|request| {
@@ -116,7 +116,7 @@ fn a_deferred_processor_requires_one_registered_macro() -> TestResult {
 
 struct Fill;
 impl TreeProcessor for Fill {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let targets: Vec<_> = editor
             .deferred_blocks()
             .map(|request| request.target().clone())
@@ -151,11 +151,9 @@ fn extensions_finish_checks_pending_requests_and_returns_normal_parse_result() -
             .finish()
             .err()
             .ok_or("expected unresolved request")?;
-        assert!(matches!(error, Error::Extension(..)));
+        assert_eq!(error.kind(), ErrorKind::Extension);
         assert_eq!(
-            error
-                .source_location()
-                .map(|source| source.location.start.line),
+            error.location().map(|source| source.location.start.line),
             Some(1)
         );
 
@@ -237,7 +235,7 @@ fn extensions_typed_queries_preserve_prepared_reference_labels() -> TestResult {
 
 struct RemoveFirst;
 impl TreeProcessor for RemoveFirst {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let target = editor
             .query()
             .select(BlockContext::Section)
@@ -541,9 +539,8 @@ fn invalid_direct_macro_output_reports_the_included_invocation() -> TestResult {
             .parse("include::branding.adoc[]", &options)
             .err()
             .ok_or("expected invalid builder to fail")?;
-        let Error::Extension(origin, _) = error else {
-            return Err(error.into());
-        };
+        assert_eq!(error.kind(), ErrorKind::Extension);
+        let origin = error.location().ok_or("missing builder error location")?;
         assert_eq!(origin.file.as_deref(), Some(included.as_path()));
         assert_eq!(origin.location.start.line, 3);
     }

@@ -4,11 +4,11 @@ use std::sync::{
 };
 
 use acdc_parser::{
-    CompatibilityMode, Error, Options, WarningKind,
+    CompatibilityMode, ErrorKind, Options, WarningKind,
     ast::{BlockKind, BlockRef},
     extensions::{
-        BlockBuilder, BlockMacro, BlockMacroOutput, DocumentEditor, MacroExecutionContext,
-        MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockMacro, BlockMacroOutput, DocumentEditor, EditError,
+        MacroExecutionContext, MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
     },
 };
 
@@ -45,7 +45,7 @@ const DISCARDED: [(&str, u32); 6] = [
 fn greet_registry(calls: &Arc<AtomicUsize>) -> Result<Registry, Box<dyn std::error::Error>> {
     struct Resolve;
     impl TreeProcessor for Resolve {
-        fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+        fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
             let targets: Vec<_> = editor
                 .deferred_blocks()
                 .map(|request| request.target().clone())
@@ -88,10 +88,17 @@ fn recovery_reports_content_discarded_after_a_block_macro_ran() -> TestResult {
             });
             let ran = calls.load(Ordering::Relaxed);
             match outcome {
-                Err(Error::Extension(location, message))
-                    if location.location.start.line == line && ran == 1 =>
+                Err(error)
+                    if error.kind() == ErrorKind::Extension
+                        && error
+                            .location()
+                            .is_some_and(|origin| origin.location.start.line == line)
+                        && ran == 1 =>
                 {
-                    assert!(message.contains("block processor executed"), "{message}");
+                    assert!(
+                        error.to_string().contains("block processor executed"),
+                        "{error}"
+                    );
                 }
                 other => failures.push(format!("{mode:?} {source:?}: ran={ran} {other:?}")),
             }

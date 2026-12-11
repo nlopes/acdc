@@ -305,19 +305,14 @@ fn malformed_caller_values_return_a_structured_configuration_error() -> TestResu
         let Err(error) = options(supplied) else {
             return Err(format!("expected `{supplied}` to be rejected").into());
         };
-        let acdc_parser::Error::InvalidDocumentAttribute {
-            name,
-            value,
-            expected,
-            location,
-        } = error
-        else {
-            return Err(format!("unexpected error for `{supplied}`: {error}").into());
-        };
-        assert_eq!(name, "max-include-depth");
-        assert_eq!(value, supplied);
-        assert_eq!(expected, "a complete non-negative integer");
-        assert!(location.is_none());
+        assert_eq!(error.kind(), acdc_parser::ErrorKind::InvalidAttribute);
+        assert!(error.location().is_none());
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "Invalid document attribute `max-include-depth` value `{supplied}`: expected a complete non-negative integer"
+            )
+        );
     }
     Ok(())
 }

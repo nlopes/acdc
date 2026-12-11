@@ -228,13 +228,13 @@ pub(super) fn derive_manpage_header_attrs<'a>(
         tracing::debug!("derived manpage attributes from header");
     } else {
         if strict {
-            return Err(Error::NonConformingManpageTitle(
+            return Err(Error(crate::error::Detail::NonConformingManpageTitle(
                 Box::new(SourceLocation {
                     file: source_file.map(std::path::Path::to_path_buf),
                     location: header.location.clone(),
                 }),
                 format!("title '{title_text}' does not match 'name(volume)' format"),
-            ));
+            )));
         }
 
         // Use fallbacks (matching asciidoctor behavior):

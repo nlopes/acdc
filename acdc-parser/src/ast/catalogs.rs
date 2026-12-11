@@ -1,5 +1,3 @@
-#[cfg(test)]
-use std::collections::hash_map::RandomState;
 use std::{borrow::Cow, collections::HashMap, iter::FusedIterator};
 
 use crate::{ReferenceTarget, SectionKind, TocEntry};
@@ -245,18 +243,5 @@ impl<'doc> From<&'doc TocEntry<'doc>> for TocEntryRef<'doc> {
 impl<'doc> From<TocEntryRef<'doc>> for TocEntry<'doc> {
     fn from(entry: TocEntryRef<'doc>) -> Self {
         entry.node.clone()
-    }
-}
-
-/// Copies every registered ID and target, including aliases.
-/// Source text remains borrowed. The copy does not refresh the catalog.
-#[cfg(test)]
-impl<'doc> From<ReferencesRef<'doc>> for HashMap<&'doc str, ReferenceTarget<'doc>, RandomState> {
-    fn from(references: ReferencesRef<'doc>) -> Self {
-        references
-            .references
-            .iter()
-            .map(|(id, reference)| (&**id, reference.clone()))
-            .collect()
     }
 }

@@ -127,7 +127,7 @@ pub(crate) fn run(args: &Args) -> miette::Result<()> {
 }
 
 fn parser_report(error: acdc_parser::Error) -> miette::Report {
-    let location = error.source_location().cloned();
+    let location = error.location().cloned();
     miette::Report::new(LocatedError::new(error, location))
 }
 

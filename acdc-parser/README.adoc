@@ -520,6 +520,15 @@ The public tree is now read-only: typed views in `acdc_parser::ast` replace
 public fields, and extensions build and change blocks. This migration describes
 the last released API, 0.11.0.
 
+Match `error.kind()` against `ErrorKind` and include a fallback arm.
+Use `error.location()` in place of `error.source_location()` and keep using
+`error.advice()` for recovery guidance. Use `std::error::Error::source()`
+to inspect the underlying cause. If a string does not match a `SafeMode`,
+`CompatibilityMode`, `StemNotation`, or `AdmonitionVariant` value, `FromStr`
+returns an `Error` with kind `ErrorKind::InvalidValue`.
+Document edits and display preparation return
+`acdc_parser::extensions::EditError` on failure.
+
 [cols="1,2",options="header"]
 |===
 | In 0.11 | Now
@@ -583,9 +592,9 @@ Documents are read-only. To change one after parsing, register a tree processor:
 [source,rust]
 ----
 use acdc_parser::{
-    Error, Options,
+    Options,
     extensions::{
-        BlockBuilder, BlockContext, DocumentEditor, Registry, TreeProcessor,
+        BlockBuilder, BlockContext, DocumentEditor, EditError, Registry, TreeProcessor,
         TreeProcessorRegistration,
     },
 };
@@ -593,7 +602,7 @@ use acdc_parser::{
 struct DraftNotice;
 
 impl TreeProcessor for DraftNotice {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let first = editor
             .query()
             .select(BlockContext::Paragraph)
@@ -1990,7 +1999,7 @@ In Asciidoctor mode, `compat-mode` makes denied URI includes omit the
 
 Each include can select up to 10 MiB of normalized UTF-8 text, including newlines.
 The parser checks this limit before and after `indent=`, before it processes nested directives.
-If the selected text exceeds the limit, parsing fails with `Error::IncludeSourceTooLarge`.
+If the selected text exceeds the limit, parsing fails with `ErrorKind::ResourceLimit`.
 A document attribute cannot change the limit.
 The limit does not apply to the entry document.
 
@@ -2010,7 +2019,7 @@ Each include counts its selected UTF-8 text after `indent=`, plus one byte for a
 The parser counts this text before it processes nested directives or removes comments and inactive conditionals.
 Repeated includes count each time. Nested includes use the same budget; their expanded output is not counted again in the parent.
 The entry document does not count toward this budget.
-If an include exceeds the remaining budget, parsing fails with `Error::IncludeExpansionTooLarge` at that directive.
+If an include exceeds the remaining budget, parsing fails with `ErrorKind::ResourceLimit` at that directive.
 Set `OptionsBuilder::with_max_total_include_bytes(bytes)` to change the budget.
 For example, `.with_max_total_include_bytes(256 * 1024 * 1024)` permits 256 MiB for trusted input.
 Zero permits only empty include selections. Read the limit with `Options::max_total_include_bytes()`.
@@ -2033,7 +2042,7 @@ Custom providers control their own transport limits, but the parser still limits
 
 Tag names, active tag state, and diagnostics also have fixed 10 MiB metadata limits.
 These limits prevent unbounded tag data when the reader scans a large source.
-If tag data exceeds a limit, parsing fails with `Error::IncludeSelectionTooComplex`.
+If tag data exceeds a limit, parsing fails with `ErrorKind::ResourceLimit`.
 
 These resource limits deliberately differ from Asciidoctor.
 

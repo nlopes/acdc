@@ -806,7 +806,7 @@ impl Workspace {
                 }
                 Err(error) => {
                     parse_diagnostics.push((
-                        error.source_location().cloned(),
+                        error.location().cloned(),
                         diagnostics::error_message(&error),
                     ));
                     ParsedText::from_source(text.into_boxed_str())

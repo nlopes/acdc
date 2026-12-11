@@ -33,8 +33,8 @@ impl BlockCursor {
         construction.params.close = Some((params.end, params.open_delim));
         let (mut block, request) = construction.start(state)?;
         let Some(request) = request else {
-            return Err(Error::Parse(
-                Box::new(state.create_error_source_location(block.location().clone())),
+            return Err(Error::syntax(
+                state.create_error_source_location(block.location().clone()),
                 "streamed compound builder requested no child content".into(),
             ));
         };
@@ -131,8 +131,8 @@ fn finish_compound<'a>(
 ) -> Result<(), Error> {
     let close_location = resolve_delimited_close(state, params)?;
     let Some(source) = retain_body(state, params.content_start + params.offset, end) else {
-        return Err(Error::Parse(
-            Box::new(state.create_error_source_location(block.location().clone())),
+        return Err(Error::syntax(
+            state.create_error_source_location(block.location().clone()),
             "missing committed compound source".into(),
         ));
     };
@@ -145,8 +145,8 @@ fn finish_compound<'a>(
         // A styled example or open block keeps only its body and location.
         admonition.blocks = body;
     } else {
-        return Err(Error::Parse(
-            Box::new(state.create_error_source_location(block.location().clone())),
+        return Err(Error::syntax(
+            state.create_error_source_location(block.location().clone()),
             "compound builder returned no child content slot".into(),
         ));
     }

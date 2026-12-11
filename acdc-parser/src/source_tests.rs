@@ -511,7 +511,10 @@ fn source_driver_buffered_prose_commits_before_later_include_reads() -> TestResu
             None,
             Some(&mut FailedProse),
         );
-        assert!(matches!(result, Err(Error::Extension(..))), "{result:?}");
+        assert!(
+            matches!(result, Err(Error(crate::error::Detail::Extension(..)))),
+            "{result:?}"
+        );
         assert_eq!(reads.load(Ordering::Relaxed), 1);
     }
     Ok(())
@@ -540,7 +543,7 @@ fn source_driver_fatal_reader_error_escapes_nested_recovery(#[case] prefix: &str
             let selected = ordered.then_some(&mut handler as &mut dyn SourceHandler);
             let result = crate::parse_with_source_handler(&input, &options, None, selected);
             assert!(
-                matches!(&result, Err(Error::IncludeSource(error)) if error.kind() == crate::IncludeSourceErrorKind::Fatal),
+                matches!(&result, Err(Error(crate::error::Detail::IncludeSource(error))) if error.kind() == crate::IncludeSourceErrorKind::Fatal),
                 "{mode:?}, ordered={ordered}: {result:?}"
             );
         }
@@ -602,7 +605,10 @@ fn source_driver_handler_failure_prevents_later_include_reads(
             .build()?;
         let input = format!("{prefix}configure::fail[]{suffix}\n\ninclude::later.adoc[]");
         let result = crate::parse_with_source_handler(&input, &options, None, Some(&mut Failed));
-        assert!(matches!(result, Err(Error::Extension(..))), "{result:?}");
+        assert!(
+            matches!(result, Err(Error(crate::error::Detail::Extension(..)))),
+            "{result:?}"
+        );
         assert_eq!(reads.load(Ordering::Relaxed), 0);
     }
     Ok(())
@@ -756,7 +762,7 @@ fn block_nesting_limit_reports_the_first_excess_block(
                 }
                 let error = result.err().ok_or("expected nesting error")?;
                 assert!(
-                    matches!(&error, Error::Parse(location, message)
+                    matches!(&error, Error(crate::error::Detail::ResourceLimit(location, message))
                     if location.location.start.line as usize == limit + 1 + prefix.lines().count()
                         && message.contains("block nesting")),
                     "{error:?}"

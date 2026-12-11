@@ -94,8 +94,8 @@ pub(crate) fn prepare<'a>(
 ) -> Result<Prepared<'a>, Error> {
     let sources: Vec<_> = builder.defaults.iter().chain(&builder.attributes).collect();
     if sources.iter().any(|source| source.contains(['\n', '\r'])) {
-        return Err(Error::Extension(
-            Box::new(origin.clone()),
+        return Err(Error::extension(
+            origin.clone(),
             "generated attribute lists must fit on one line".into(),
         ));
     }
@@ -356,8 +356,8 @@ pub(crate) fn replace_source<'a>(
         delimited.source_text = Some(source);
         delimited.body.inlines_mut()
     } else {
-        return Err(Error::Extension(
-            Box::new(origin.clone()),
+        return Err(Error::extension(
+            origin.clone(),
             "source body is unsupported".into(),
         ));
     };

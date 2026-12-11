@@ -1,8 +1,6 @@
 use std::{fmt, sync::Arc};
 
-use crate::Error;
-
-use super::DocumentEditor;
+use super::{DocumentEditor, EditError};
 
 /// A document-local processor invoked once after block macros finish.
 ///
@@ -14,9 +12,9 @@ use super::DocumentEditor;
 ///
 /// ```
 /// use acdc_parser::{
-///     Error, Options,
+///     Options,
 ///     extensions::{
-///         BlockBuilder, BlockContext, DocumentEditor, Registry, TreeProcessor,
+///         BlockBuilder, BlockContext, DocumentEditor, EditError, Registry, TreeProcessor,
 ///         TreeProcessorRegistration,
 ///     },
 /// };
@@ -24,7 +22,7 @@ use super::DocumentEditor;
 /// struct DraftNotice;
 ///
 /// impl TreeProcessor for DraftNotice {
-///     fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+///     fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
 ///         let first = editor
 ///             .query()
 ///             .select(BlockContext::Paragraph)
@@ -51,7 +49,7 @@ pub trait TreeProcessor {
     ///
     /// # Errors
     /// Return an error to stop processing and discard the document result.
-    fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), Error>;
+    fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), EditError>;
 }
 
 /// An immutable factory for a fresh tree processor in each document session.

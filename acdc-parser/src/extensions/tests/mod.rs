@@ -129,7 +129,7 @@ fn extensions_committed_callbacks_survive_later_recognition_errors() -> TestResu
     let error = registry
         .parse("count::one[]\n\ncount::[]", &Options::default())
         .expect_err("missing target");
-    assert!(matches!(error, Error::Extension(..)));
+    assert!(matches!(error, Error(crate::error::Detail::Extension(..))));
     assert_eq!(total.load(Ordering::Relaxed), 1);
     assert_eq!(drops.load(Ordering::Relaxed), 1);
     Ok(())
@@ -150,7 +150,7 @@ fn extensions_processor_error_stops_later_callbacks() -> TestResult {
         .expect_err("processor error");
     assert_eq!(
         error
-            .source_location()
+            .location()
             .ok_or("missing location")?
             .location
             .start
@@ -624,7 +624,7 @@ fn extensions_macro_errors_escape_attachment_recovery_without_later_reads() -> T
                 .parse(&source, &options)
                 .expect_err("callback error");
             assert!(
-                matches!(error, Error::Extension(_, ref message) if message == "deliberate failure"),
+                matches!(error, Error(crate::error::Detail::Extension(_, ref message)) if message == "deliberate failure"),
                 "{error:?}"
             );
             assert_eq!(total.load(Ordering::Relaxed), 1, "{prefix}");
@@ -724,7 +724,7 @@ fn extensions_streaming_table_limits_fail_before_callbacks() -> TestResult {
         .build()
         .parse(source, &Options::default())
         .expect_err("oversized table specifier");
-    assert!(matches!(error, Error::Parse(..)), "{error:?}");
+    assert!(error.kind() == crate::ErrorKind::ResourceLimit, "{error:?}");
     assert_eq!(total.load(Ordering::Relaxed), 0);
     Ok(())
 }
@@ -743,7 +743,7 @@ fn extensions_streamed_incomplete_rows_fail_after_committed_callbacks() -> TestR
         )
         .expect_err("committed row cannot disappear through recovery");
     assert!(
-        matches!(error, Error::Extension(_, ref message) if message.contains("discarded a cell")),
+        matches!(error, Error(crate::error::Detail::Extension(_, ref message)) if message.contains("discarded a cell")),
         "{error:?}"
     );
     assert_eq!(total.load(Ordering::Relaxed), 1);

@@ -243,7 +243,16 @@ fn file_includes_use_the_entry_directory_and_include_budget() -> Result<(), Box<
     assert!(!output.status.success());
     assert_eq!(output.stdout, [] as [u8; 0]);
     let error: Value = serde_json::from_slice(&output.stderr)?;
-    assert_eq!(error.get("kind"), Some(&json!("parse")));
+    assert_eq!(
+        error,
+        json!({
+            "kind": "parse",
+            "severity": "error",
+            "message": "Total selected include text exceeds the limit of 1 bytes, position: line: 1, column: 1",
+            "location": [{"line": 1, "col": 1}, {"line": 1, "col": 1}],
+            "advice": "Select less include text with lines=, tag=, or tags=. For trusted input, the caller can raise max_total_include_bytes (CLI: --max-total-include-bytes)."
+        })
+    );
     Ok(())
 }
 

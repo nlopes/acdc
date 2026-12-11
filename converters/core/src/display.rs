@@ -18,7 +18,7 @@ use acdc_parser::{
 /// # Errors
 /// Returns a parser error for an unfinalized request or invalid retained content.
 pub fn prepare(document: DocumentRef<'_>) -> Result<PreparedDocument<'_>, Error> {
-    PreparedDocument::new(document, resolve)
+    PreparedDocument::new(document, resolve).map_err(Error::from)
 }
 
 pub(crate) fn resolve(request: GeneratedDisplayRef<'_>) -> DisplayLabel {

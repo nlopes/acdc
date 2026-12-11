@@ -95,8 +95,8 @@
 //! Each include can select up to 10 MiB of normalized UTF-8 text, including newlines.
 //! The parser checks this limit before and after `indent=`.
 //! Use `lines=`, `tag=`, or `tags=` to select a small part of a larger source.
-//! If the selected text exceeds the limit, parsing fails with [`Error::IncludeSourceTooLarge`].
-//! Excess tag metadata causes [`Error::IncludeSelectionTooComplex`].
+//! If the selected text exceeds the limit, parsing fails with [`ErrorKind::ResourceLimit`].
+//! Excess tag metadata causes [`ErrorKind::ResourceLimit`].
 //!
 //! All includes in one parse share a budget, with a default of 64 MiB.
 //! Each include counts its selected UTF-8 text after `indent=`, plus one byte
@@ -104,7 +104,7 @@
 //! nested processing and removal of comments and inactive conditionals.
 //! Repeated includes count each time.
 //! Nested includes share the budget; their expanded output is not counted again
-//! in the parent. Exceeding the budget causes [`Error::IncludeExpansionTooLarge`]
+//! in the parent. Exceeding the budget causes [`ErrorKind::ResourceLimit`]
 //! at the include directive. Set [`OptionsBuilder::with_max_total_include_bytes`]
 //! to change the budget in bytes. Zero permits only empty selections.
 //! Document attributes cannot change it.
@@ -136,7 +136,7 @@
 //! Tables accept at most 100 logical columns and 1,000 rows, bounding an accepted
 //! table to 100,000 materialized cells. The column bound also applies to `cols`
 //! multipliers, cell duplication counts, and column spans; row spans are bounded by
-//! the row limit. Larger requests return a located [`Error::Parse`].
+//! the row limit. Larger requests return a located [`ErrorKind::ResourceLimit`].
 //!
 //! These fixed internal safety limits cannot be changed through [`Options`] or
 //! document attributes. They intentionally diverge from `asciidoctor`, which has no
@@ -150,7 +150,6 @@ use std::{
     cell::RefCell,
     path::{Path, PathBuf},
     rc::Rc,
-    string::ToString,
 };
 
 use tracing::instrument;
@@ -179,7 +178,7 @@ pub(crate) use grammar::{InlinePreprocessorParserState, ProcessedContent, inline
 use preprocessor::Preprocessor;
 
 pub(crate) use error::RebuildError;
-pub use error::{Error, SourceLocation};
+pub use error::{Error, ErrorKind, SourceLocation};
 pub use grammar::{parse_inline_formatting, parse_inline_formatting_with_limits};
 pub use model::{
     AdmonitionForm, AdmonitionVariant, AttributeValue, CalloutMarkerKind, CaptionKind,
@@ -640,7 +639,10 @@ fn parse_input(
                 Err(error) => {
                     tracing::error!("error parsing document content");
                     let source_location = peg_error_to_source_location(&error, &state);
-                    Err(Error::Parse(Box::new(source_location), error.to_string()))
+                    Err(Error(crate::error::Detail::Grammar(
+                        Box::new(source_location),
+                        error,
+                    )))
                 }
             };
             state.emit_warnings();

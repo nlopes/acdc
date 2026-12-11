@@ -1745,12 +1745,12 @@ mod document_attribute_tests {
             crate::Options::builder().with_default_attribute(MAX_INCLUDE_DEPTH_ATTR, "2junk");
         assert!(matches!(
             inputs.clone().build(),
-            Err(Error::InvalidDocumentAttribute {
+            Err(Error(crate::error::Detail::InvalidDocumentAttribute {
                 ref name,
                 ref value,
                 expected: "a complete non-negative integer",
                 location: None,
-            }) if name == MAX_INCLUDE_DEPTH_ATTR && value == "2junk"
+            })) if name == MAX_INCLUDE_DEPTH_ATTR && value == "2junk"
         ));
 
         let attributes = inputs

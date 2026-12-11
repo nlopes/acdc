@@ -155,7 +155,7 @@ impl acdc_parser::extensions::TreeProcessor for RemoveSection {
     fn process(
         &mut self,
         editor: &mut acdc_parser::extensions::DocumentEditor<'_>,
-    ) -> Result<(), acdc_parser::Error> {
+    ) -> Result<(), acdc_parser::extensions::EditError> {
         let target = editor
             .query()
             .select(acdc_parser::extensions::BlockContext::Section)

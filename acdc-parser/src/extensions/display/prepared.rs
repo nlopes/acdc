@@ -3,13 +3,11 @@ use std::{collections::HashMap, fmt, sync::Arc};
 use bumpalo::Bump;
 
 use crate::{
-    Caption, Document, Error, InlineNode, ast::DocumentRef,
+    Caption, Document, InlineNode, ast::DocumentRef, extensions::EditError,
     grammar::try_walk_document_inline_nodes_mut,
 };
 
-use super::{
-    DisplayState, GeneratedDisplay, GeneratedDisplayRef, XrefLabel, display_copy, failure, plain,
-};
+use super::{DisplayState, GeneratedDisplay, GeneratedDisplayRef, XrefLabel, display_copy, plain};
 
 /// A converter's label decision, lowered by parser-owned constructors.
 #[derive(Clone, Debug)]
@@ -67,7 +65,7 @@ impl<'doc> PreparedDocument<'doc> {
     pub fn new(
         source: DocumentRef<'doc>,
         resolve: impl FnMut(GeneratedDisplayRef<'_>) -> DisplayLabel,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, EditError> {
         Self::prepare(source, resolve, None, |_, _| {})
     }
 
@@ -83,7 +81,7 @@ impl<'doc> PreparedDocument<'doc> {
         backend: &str,
         attributes: &crate::DocumentAttributes<'_>,
         warn: impl FnMut(crate::SourceLocation, String),
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, EditError> {
         let session = source.has_inline_macros().then(|| {
             crate::extensions::late_inline::ConversionSession::new(registry, backend, attributes)
         });
@@ -95,7 +93,7 @@ impl<'doc> PreparedDocument<'doc> {
         mut resolve: impl FnMut(GeneratedDisplayRef<'_>) -> DisplayLabel,
         mut session: Option<crate::extensions::late_inline::ConversionSession<'_>>,
         mut warn: impl FnMut(crate::SourceLocation, String),
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, EditError> {
         if !source.has_deferred_displays() && session.is_none() {
             return Ok(Self {
                 source,
@@ -115,7 +113,10 @@ impl<'doc> PreparedDocument<'doc> {
                         && let XrefLabel::Deferred(display) = &xref.generated_display
                     {
                         let target = display.resolved.as_ref().ok_or_else(|| {
-                            failure(&display.origin, "display target has not been finalized")
+                            EditError::new(
+                                display.origin.clone(),
+                                "display target has not been finalized",
+                            )
                         })?;
                         let label = if target.missing {
                             DisplayLabel::Text(format!("[{}]", display.selection.id))
@@ -148,14 +149,14 @@ impl<'doc> PreparedDocument<'doc> {
                         };
                         *node = replacement;
                     }
-                    Ok::<_, Error>(())
+                    Ok::<_, EditError>(())
                 })?;
                 if session.is_some() {
                     document.has_inline_macros = false;
                 }
                 document.generated_displays = DisplayState::default();
                 repair(&mut document)?;
-                Ok::<_, Error>(document)
+                Ok::<_, EditError>(document)
             },
         )?;
         Ok(Self {
@@ -221,7 +222,7 @@ fn trim_caption(nodes: &mut Vec<InlineNode<'_>>) {
     }
 }
 
-fn repair(document: &mut Document<'_>) -> Result<(), Error> {
+fn repair(document: &mut Document<'_>) -> Result<(), EditError> {
     let sections: std::collections::HashMap<_, _> = document
         .references
         .iter()
@@ -235,7 +236,7 @@ fn repair(document: &mut Document<'_>) -> Result<(), Error> {
     let origin = crate::SourceLocation::at_location(None, document.location.clone());
     document
         .repair_catalogs()
-        .map_err(|error| failure(&origin, &error.to_string()))?;
+        .map_err(|error| EditError::new(origin, error.to_string()))?;
     for (id, reference) in &mut document.references {
         if let Some((occurrence, section)) = sections.get(id)
             && reference.occurrence == *occurrence

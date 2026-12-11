@@ -144,7 +144,11 @@ fn catalog_snapshots_preserve_registered_state_without_refreshing(
         let original = parsed.document_storage();
         let before = serde_json::to_value(original)?;
         let doc = parsed.document();
-        let mut references = std::collections::HashMap::from(doc.references());
+        let mut references = doc
+            .references()
+            .iter()
+            .map(|(id, target)| (id, target.node.clone()))
+            .collect::<std::collections::HashMap<_, _>>();
         for (id, reference) in doc.references().iter() {
             assert_eq!(
                 &reference.node.clone(),

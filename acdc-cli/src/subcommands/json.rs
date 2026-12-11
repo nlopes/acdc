@@ -105,7 +105,7 @@ pub(crate) fn finish(result: Result<(), Error>) {
 fn diagnostic(error: &Error) -> Value {
     if let Error::Parse(error) = error {
         return json!({"severity":"error","kind":"parse","message":error.to_string(),
-            "location":error.source_location().map(|source| &source.location),"advice":error.advice()});
+            "location":error.location().map(|source| &source.location),"advice":error.advice()});
     }
     #[cfg(feature = "asg")]
     if let Error::Asg(error) = error {

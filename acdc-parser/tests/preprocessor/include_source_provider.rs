@@ -478,10 +478,14 @@ fn oversized_file_source_is_rejected() -> TestResult {
     let Err(error) = parse("include::huge.adoc[]", &options) else {
         return Err("expected an oversized file source to be rejected".into());
     };
-    let acdc_parser::Error::IncludeSourceTooLarge(source) = error else {
-        return Err(format!("unexpected error: {error:?}").into());
-    };
-    assert_eq!(source, target.display().to_string());
+    assert_eq!(error.kind(), acdc_parser::ErrorKind::ResourceLimit);
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "Selected include text exceeds the 10 MiB limit: {}",
+            target.display()
+        )
+    );
     Ok(())
 }
 
@@ -502,10 +506,11 @@ fn oversized_uri_source_is_rejected() -> TestResult {
     let Err(error) = parse(&format!("include::{uri}[]"), &options) else {
         return Err("expected an oversized uri source to be rejected".into());
     };
-    let acdc_parser::Error::IncludeSourceTooLarge(source) = error else {
-        return Err(format!("unexpected error: {error:?}").into());
-    };
-    assert_eq!(source, uri);
+    assert_eq!(error.kind(), acdc_parser::ErrorKind::ResourceLimit);
+    assert_eq!(
+        error.to_string(),
+        format!("Selected include text exceeds the 10 MiB limit: {uri}")
+    );
     Ok(())
 }
 
@@ -576,11 +581,16 @@ fn include_budget_override_applies_to_all_input_kinds_and_loading_modes() -> Tes
                     assert_eq!(parsed.warnings(), []);
                     assert_eq!(parsed.document().blocks().count(), 1);
                 } else {
-                    let Err(acdc_parser::Error::IncludeExpansionTooLarge(location, limit)) = result
-                    else {
+                    let Err(error) = result else {
                         return Err("expected the configured include limit to stop parsing".into());
                     };
-                    assert_eq!(limit, bytes);
+                    assert_eq!(error.kind(), acdc_parser::ErrorKind::ResourceLimit);
+                    assert!(
+                        error
+                            .to_string()
+                            .contains(&format!("limit of {bytes} bytes"))
+                    );
+                    let location = error.location().ok_or("missing limit location")?;
                     assert_eq!(location.location.start.line, 2);
                 }
             }
@@ -612,10 +622,7 @@ fn include_budget_attributes_cannot_change_the_caller_limit() -> TestResult {
             let Err(error) = result else {
                 return Err("document attributes raised the include limit".into());
             };
-            assert!(matches!(
-                error,
-                acdc_parser::Error::IncludeExpansionTooLarge(_, 3)
-            ));
+            assert_eq!(error.kind(), acdc_parser::ErrorKind::ResourceLimit);
             assert!(error.to_string().contains("limit of 3 bytes"));
         }
     }
@@ -650,7 +657,7 @@ fn include_budget_zero_keeps_secure_fallbacks_and_empty_selections() -> TestResu
     );
     assert!(matches!(
         parse("include::part.adoc[]", &options),
-        Err(acdc_parser::Error::IncludeExpansionTooLarge(_, 0))
+        Err(error) if error.kind() == acdc_parser::ErrorKind::ResourceLimit && error.to_string().contains("limit of 0 bytes")
     ));
     Ok(())
 }
@@ -716,9 +723,10 @@ fn provider_fatal_error_aborts_parsing() -> TestResult {
     let Err(error) = parse("include::part.adoc[]", &options) else {
         return Err("expected the provider failure to abort parsing".into());
     };
-    let acdc_parser::Error::IncludeSource(source_error) = error else {
-        return Err(format!("unexpected error: {error:?}").into());
-    };
+    assert_eq!(error.kind(), acdc_parser::ErrorKind::Include);
+    let source_error = std::error::Error::source(&error)
+        .and_then(|cause| cause.downcast_ref::<acdc_parser::IncludeSourceError>())
+        .ok_or("missing include source error")?;
     assert_eq!(source_error.kind(), IncludeSourceErrorKind::Fatal);
     assert_eq!(source_error.to_string(), "document store is unavailable");
     Ok(())

@@ -5,12 +5,47 @@ use crate::{
     model::{Location, Position, SectionLevel},
 };
 
+/// The category of a parser failure.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
+pub enum ErrorKind {
+    Io,
+    Syntax,
+    /// Heading levels used to report the expected and actual marker counts.
+    SectionLevelMismatch {
+        found: u8,
+        expected: u8,
+    },
+    Include,
+    InvalidAttribute,
+    /// An enum's `FromStr` implementation did not recognize the supplied value.
+    InvalidValue,
+    ResourceLimit,
+    Network,
+    Extension,
+}
+
+/// A parser diagnostic. Use [`Error::kind`] for control flow and
+/// [`std::error::Error::source`] for the underlying cause.
+#[derive(thiserror::Error)]
+#[error(transparent)]
+pub struct Error(#[from] pub(crate) Detail);
+
+impl fmt::Debug for Error {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&self.0, formatter)
+    }
+}
+
 #[derive(thiserror::Error, Debug)]
-pub enum Error {
+pub(crate) enum Detail {
+    #[error("{0}")]
+    InvalidValue(String),
+
     #[error("Extension error: {1}, position: {0}")]
     Extension(Box<SourceLocation>, String),
 
+    #[cfg(test)]
     #[error("Invalid include path: {1}, position: {0}")]
     InvalidIncludePath(Box<SourceLocation>, PathBuf),
 
@@ -20,11 +55,23 @@ pub enum Error {
     #[error("Parsing error: {1}, position: {0}")]
     Parse(Box<SourceLocation>, String),
 
-    #[error("PEG parsing error: {1}, position {0}")]
-    PegParse(Box<SourceLocation>, String),
+    #[error("PEG parsing error: expected {expected}, position {0}", expected = .1.expected)]
+    PegParse(
+        Box<SourceLocation>,
+        #[source] peg::error::ParseError<peg::str::LineCol>,
+    ),
 
-    #[error("Parsing error: {0}")]
-    ParseGrammar(#[from] peg::error::ParseError<peg::str::LineCol>),
+    #[error("Parsing error: {1}, position: {0}")]
+    Grammar(
+        Box<SourceLocation>,
+        #[source] peg::error::ParseError<peg::str::LineCol>,
+    ),
+
+    #[error("Parsing error: invalid URL: {1}, position: {0}")]
+    InvalidUrl(Box<SourceLocation>, #[source] url::ParseError),
+
+    #[error("Parsing error: {1}, position: {0}")]
+    ResourceLimit(Box<SourceLocation>, String),
 
     #[error("section level mismatch: {1} (expected '{2}'), position: {0}")]
     NestedSectionLevelMismatch(Box<SourceLocation>, SectionLevel, SectionLevel),
@@ -37,18 +84,6 @@ pub enum Error {
 
     #[error("Invalid conditional directive, position: {0}")]
     InvalidConditionalDirective(Box<SourceLocation>),
-
-    #[error("Invalid include directive: {1}, position: {0}")]
-    InvalidIncludeDirective(Box<SourceLocation>, String),
-
-    #[error("Invalid indent: {1}, position: {0}")]
-    InvalidIndent(Box<SourceLocation>, String),
-
-    #[error("Include indent {1} exceeds the maximum of {2} spaces, position: {0}")]
-    IncludeIndentTooLarge(Box<SourceLocation>, usize, usize),
-
-    #[error("Invalid level offset: {1}, position: {0}")]
-    InvalidLevelOffset(Box<SourceLocation>, String),
 
     /// A document attribute value did not match its documented domain.
     #[error("Invalid document attribute `{name}` value `{value}`: expected {expected}")]
@@ -64,10 +99,10 @@ pub enum Error {
     },
 
     #[error("I/O error: {0}")]
-    Io(#[from] std::io::Error),
+    Io(#[source] std::io::Error),
 
     #[error("Include source error: {0}")]
-    IncludeSource(#[from] IncludeSourceError),
+    IncludeSource(#[source] IncludeSourceError),
 
     #[error("Selected include text exceeds the 10 MiB limit: {0}")]
     IncludeSourceTooLarge(String),
@@ -81,16 +116,16 @@ pub enum Error {
     IncludeSelectionTooComplex(String),
 
     #[error("URL error: {0}")]
-    Url(#[from] url::ParseError),
+    Url(#[source] url::ParseError),
 
-    #[error("ParseInt error: {0}")]
-    ParseInt(#[from] std::num::ParseIntError),
+    #[error("Parsing error: {0}")]
+    ParseGrammar(#[source] peg::error::ParseError<peg::str::LineCol>),
+
+    #[error(transparent)]
+    Edit(crate::extensions::EditError),
 
     #[error("Invalid ifeval directive, position: {0}")]
     InvalidIfEvalDirectiveMismatchedTypes(Box<SourceLocation>),
-
-    #[error("Unknown encoding: {0}")]
-    UnknownEncoding(String),
 
     #[error("Unrecognized encoding in file: {0}")]
     UnrecognizedEncodingInFile(String),
@@ -99,144 +134,224 @@ pub enum Error {
     #[error("Unable to retrieve HTTP response: {0}")]
     HttpRequest(String),
 
-    #[cfg(not(feature = "network"))]
-    #[error(
-        "Network support is disabled (compile with 'network' feature to enable remote includes)"
-    )]
-    NetworkDisabled,
-
     #[error("Could not convert from int: {0}")]
-    TryFromIntError(#[from] std::num::TryFromIntError),
+    TryFromIntError(#[source] std::num::TryFromIntError),
 
     #[error("Non-conforming manpage title: {1}, position: {0}")]
     NonConformingManpageTitle(Box<SourceLocation>, String),
 }
 
+impl From<crate::extensions::EditError> for Error {
+    fn from(error: crate::extensions::EditError) -> Self {
+        Self(Detail::Edit(error))
+    }
+}
+
+impl From<std::io::Error> for Error {
+    fn from(error: std::io::Error) -> Self {
+        Self(Detail::Io(error))
+    }
+}
+
+impl From<IncludeSourceError> for Error {
+    fn from(error: IncludeSourceError) -> Self {
+        Self(Detail::IncludeSource(error))
+    }
+}
+
 impl Error {
-    /// Helper for creating mismatched delimiter errors
+    /// Create a syntax diagnostic at the supplied source location.
     #[must_use]
-    pub(crate) fn mismatched_delimiters(detail: SourceLocation, block_type: &str) -> Self {
-        Self::MismatchedDelimiters(Box::new(detail), block_type.to_string())
+    pub fn syntax(location: SourceLocation, message: String) -> Self {
+        Self(Detail::Parse(Box::new(location), message))
     }
 
-    /// Extract source location information from this error if available.
-    /// Returns the `SourceLocation` (either Location or Position) for errors that have positional information.
-    #[must_use]
-    pub fn source_location(&self) -> Option<&SourceLocation> {
-        match self {
-            Self::Extension(detail, ..)
-            | Self::NestedSectionLevelMismatch(detail, ..)
-            | Self::MismatchedDelimiters(detail, ..)
-            | Self::InvalidAdmonitionVariant(detail, ..)
-            | Self::Parse(detail, ..)
-            | Self::PegParse(detail, ..)
-            | Self::InvalidIncludePath(detail, ..)
-            | Self::InvalidLineRange(detail, ..)
-            | Self::InvalidConditionalDirective(detail)
-            | Self::InvalidIncludeDirective(detail, ..)
-            | Self::InvalidIndent(detail, ..)
-            | Self::IncludeIndentTooLarge(detail, ..)
-            | Self::IncludeExpansionTooLarge(detail, ..)
-            | Self::InvalidLevelOffset(detail, ..)
-            | Self::InvalidIfEvalDirectiveMismatchedTypes(detail)
-            | Self::NonConformingManpageTitle(detail, ..) => Some(detail),
-            Self::InvalidDocumentAttribute { location, .. } => location.as_deref(),
-            Self::ParseGrammar(_)
-            | Self::Io(_)
-            | Self::IncludeSource(_)
-            | Self::IncludeSourceTooLarge(_)
-            | Self::IncludeSelectionTooComplex(_)
-            | Self::Url(_)
-            | Self::ParseInt(_)
-            | Self::UnknownEncoding(_)
-            | Self::UnrecognizedEncodingInFile(_)
-            | Self::TryFromIntError(_) => None,
-            #[cfg(feature = "network")]
-            Self::HttpRequest(_) => None,
-            #[cfg(not(feature = "network"))]
-            Self::NetworkDisabled => None,
+    pub(crate) fn invalid_value(message: String) -> Self {
+        Self(Detail::InvalidValue(message))
+    }
+
+    pub(crate) fn extension(location: SourceLocation, message: String) -> Self {
+        Self(Detail::Extension(Box::new(location), message))
+    }
+
+    pub(crate) fn at_invocation(self, origin: &SourceLocation) -> Self {
+        if self.kind() == ErrorKind::Extension {
+            return self;
+        }
+        let message = if let Detail::Parse(_, message) | Detail::ResourceLimit(_, message) = self.0
+        {
+            message
+        } else if let Detail::PegParse(_, cause) = self.0 {
+            format!("expected {}", cause.expected)
+        } else if let Detail::InvalidUrl(_, cause) = self.0 {
+            format!("invalid URL: {cause}")
+        } else if let Detail::Grammar(_, cause) = self.0 {
+            cause.to_string()
+        } else {
+            self.to_string()
+        };
+        Self::extension(origin.clone(), message)
+    }
+
+    pub(crate) fn into_edit_error(self, origin: &SourceLocation) -> crate::extensions::EditError {
+        use crate::extensions::EditError;
+        if let Detail::Extension(location, message) = self.0 {
+            EditError::Rejected { location, message }
+        } else if let Detail::Edit(error) = self.0 {
+            error
+        } else {
+            EditError::new(origin.clone(), self.to_string())
         }
     }
 
-    /// Get advice for this error if available.
-    /// Returns helpful information for resolving the error.
+    /// The category of this failure, independent of its diagnostic text.
+    #[must_use]
+    pub fn kind(&self) -> ErrorKind {
+        match self.0 {
+            Detail::Io(_) => ErrorKind::Io,
+            Detail::InvalidValue(_) => ErrorKind::InvalidValue,
+            Detail::NestedSectionLevelMismatch(_, found, expected) => {
+                ErrorKind::SectionLevelMismatch { found, expected }
+            }
+            Detail::Extension(..) | Detail::Edit(_) => ErrorKind::Extension,
+            Detail::InvalidDocumentAttribute { .. } => ErrorKind::InvalidAttribute,
+            #[cfg(test)]
+            Detail::InvalidIncludePath(..) => ErrorKind::Include,
+            Detail::InvalidLineRange(..)
+            | Detail::IncludeSource(_)
+            | Detail::UnrecognizedEncodingInFile(_)
+            | Detail::Url(_) => ErrorKind::Include,
+            Detail::IncludeSourceTooLarge(_)
+            | Detail::IncludeExpansionTooLarge(..)
+            | Detail::IncludeSelectionTooComplex(_)
+            | Detail::ResourceLimit(..) => ErrorKind::ResourceLimit,
+            #[cfg(feature = "network")]
+            Detail::HttpRequest(_) => ErrorKind::Network,
+            Detail::Parse(..)
+            | Detail::PegParse(..)
+            | Detail::Grammar(..)
+            | Detail::InvalidUrl(..)
+            | Detail::MismatchedDelimiters(..)
+            | Detail::InvalidAdmonitionVariant(..)
+            | Detail::InvalidConditionalDirective(_)
+            | Detail::InvalidIfEvalDirectiveMismatchedTypes(_)
+            | Detail::NonConformingManpageTitle(..)
+            | Detail::ParseGrammar(_)
+            | Detail::TryFromIntError(_) => ErrorKind::Syntax,
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn mismatched_delimiters(detail: SourceLocation, block_type: &str) -> Self {
+        Self(Detail::MismatchedDelimiters(
+            Box::new(detail),
+            block_type.to_string(),
+        ))
+    }
+
+    /// The source position or span, when available.
+    #[must_use]
+    pub fn location(&self) -> Option<&SourceLocation> {
+        match &self.0 {
+            #[cfg(test)]
+            Detail::InvalidIncludePath(detail, ..) => Some(detail),
+            Detail::Edit(error) => error.location(),
+            Detail::Extension(detail, ..)
+            | Detail::NestedSectionLevelMismatch(detail, ..)
+            | Detail::MismatchedDelimiters(detail, ..)
+            | Detail::InvalidAdmonitionVariant(detail, ..)
+            | Detail::Grammar(detail, ..)
+            | Detail::InvalidUrl(detail, ..)
+            | Detail::ResourceLimit(detail, ..)
+            | Detail::Parse(detail, ..)
+            | Detail::PegParse(detail, ..)
+            | Detail::InvalidLineRange(detail, ..)
+            | Detail::InvalidConditionalDirective(detail)
+            | Detail::IncludeExpansionTooLarge(detail, ..)
+            | Detail::InvalidIfEvalDirectiveMismatchedTypes(detail)
+            | Detail::NonConformingManpageTitle(detail, ..) => Some(detail),
+            Detail::InvalidDocumentAttribute { location, .. } => location.as_deref(),
+            Detail::InvalidValue(_)
+            | Detail::Io(_)
+            | Detail::IncludeSource(_)
+            | Detail::IncludeSourceTooLarge(_)
+            | Detail::IncludeSelectionTooComplex(_)
+            | Detail::Url(_)
+            | Detail::ParseGrammar(_)
+            | Detail::UnrecognizedEncodingInFile(_)
+            | Detail::TryFromIntError(_) => None,
+            #[cfg(feature = "network")]
+            Detail::HttpRequest(_) => None,
+        }
+    }
+
+    /// Guidance for resolving the error, when available.
     #[must_use]
     pub fn advice(&self) -> Option<&'static str> {
-        match self {
-            Self::NestedSectionLevelMismatch(..) => Some(
+        match &self.0 {
+            Detail::NestedSectionLevelMismatch(..) => Some(
                 "Section levels must increment by at most 1. For example, level 2 (==) cannot be followed directly by level 4 (====)",
             ),
-            Self::MismatchedDelimiters(..) => Some(
+            Detail::MismatchedDelimiters(..) => Some(
                 "Delimited blocks must use the same delimiter to open and close (e.g., '====' to open, '====' to close)",
             ),
-            Self::InvalidAdmonitionVariant(..) => {
+            Detail::InvalidAdmonitionVariant(..) => {
                 Some("Valid admonition types are: NOTE, TIP, IMPORTANT, WARNING, CAUTION")
             }
-            Self::InvalidIfEvalDirectiveMismatchedTypes(..) => Some(
+            Detail::InvalidIfEvalDirectiveMismatchedTypes(..) => Some(
                 "ifeval expressions must compare values of the same type (both numbers or both strings)",
             ),
-            Self::InvalidConditionalDirective(..) => Some(
+            Detail::InvalidConditionalDirective(..) => Some(
                 "Valid conditional directives are: ifdef, ifndef, ifeval, endif. Check the syntax of your conditional block.",
             ),
-            Self::InvalidLineRange(..) => Some(
+            Detail::InvalidLineRange(..) => Some(
                 "Line ranges must be in the format 'start..end' where start and end are positive integers",
             ),
-            Self::InvalidIncludeDirective(..) => Some(
-                "Valid include directive attributes are: leveloffset, lines, tag, tags, indent, encoding, opts",
-            ),
-            Self::InvalidIndent(..) => Some(
-                "The indent attribute must be a non-negative integer specifying the number of spaces to indent included content",
-            ),
-            Self::IncludeIndentTooLarge(..) => {
-                Some("Reduce the include indent to the maximum reported in the error")
-            }
-            Self::InvalidLevelOffset(..) => Some(
-                "The leveloffset attribute must be a signed integer (e.g., +1, -1, 0) to adjust section levels in included content",
-            ),
-            Self::InvalidDocumentAttribute { .. } => {
+            Detail::InvalidDocumentAttribute { .. } => {
                 Some("Use a value in the attribute's documented domain")
             }
-            Self::InvalidIncludePath(..) => Some(
+            #[cfg(test)]
+            Detail::InvalidIncludePath(..) => Some(
                 "Include paths must have a valid parent directory. Check that the path is not empty or relative to a non-existent location",
             ),
-            Self::Parse(..) => Some(
+            Detail::Parse(..)
+            | Detail::Grammar(..)
+            | Detail::ResourceLimit(..)
+            | Detail::InvalidUrl(..) => Some(
                 "Check the AsciiDoc syntax at the indicated location. Common issues: incorrect block delimiters, malformed section headings, or invalid attribute syntax",
             ),
-            Self::PegParse(..) => Some(
+            Detail::PegParse(..) => Some(
                 "The parser encountered unexpected syntax. Verify that block delimiters match, section levels increment correctly, and all syntax follows AsciiDoc specification",
             ),
-            Self::Url(..) => Some(
+            Detail::Url(..) => Some(
                 "Verify the URL syntax is correct (e.g., https://example.com/file.adoc). Check for typos in the protocol, domain, or path",
             ),
             #[cfg(feature = "network")]
-            Self::HttpRequest(..) => Some(
+            Detail::HttpRequest(..) => Some(
                 "Check that the URL is accessible, the server is reachable, and you have network connectivity. For includes, consider using safe mode restrictions",
             ),
-            #[cfg(not(feature = "network"))]
-            Self::NetworkDisabled => Some(
-                "Remote includes require the 'network' feature. Rebuild with `cargo build --features network` or use local file includes instead",
-            ),
-            Self::UnknownEncoding(..) | Self::UnrecognizedEncodingInFile(..) => Some(
-                "Ensure the source bytes match the declared encoding and form valid Unicode after transcoding",
-            ),
-            Self::NonConformingManpageTitle(..) => Some(
+            Detail::NonConformingManpageTitle(..) => Some(
                 "Manpage document titles must be in the format 'name(volume)', e.g., 'git-commit(1)'. Remove --strict flag to use fallback values.",
             ),
-            Self::IncludeSourceTooLarge(..) => Some(
+            Detail::IncludeSourceTooLarge(..) => Some(
                 "Use lines=, tag=, or tags= to select less text. You can also split the include into smaller files.",
             ),
-            Self::IncludeSelectionTooComplex(..) => Some(
+            Detail::IncludeSelectionTooComplex(..) => Some(
                 "Use shorter tag names or fewer nested tags. Correct invalid tag markers in the include source.",
             ),
-            Self::IncludeExpansionTooLarge(..) => Some(
+            Detail::IncludeExpansionTooLarge(..) => Some(
                 "Select less include text with lines=, tag=, or tags=. For trusted input, the caller can raise max_total_include_bytes (CLI: --max-total-include-bytes).",
             ),
-            Self::Extension(..)
-            | Self::ParseGrammar(_)
-            | Self::Io(_)
-            | Self::IncludeSource(_)
-            | Self::ParseInt(_)
-            | Self::TryFromIntError(_) => None,
+            Detail::UnrecognizedEncodingInFile(_) => Some(
+                "Ensure the source bytes match the declared encoding and form valid Unicode after transcoding",
+            ),
+            Detail::Edit(_)
+            | Detail::Extension(..)
+            | Detail::InvalidValue(_)
+            | Detail::Io(_)
+            | Detail::IncludeSource(_)
+            | Detail::ParseGrammar(_)
+            | Detail::TryFromIntError(_) => None,
         }
     }
 }
@@ -292,6 +407,52 @@ mod tests {
     use super::*;
 
     #[test]
+    fn enum_parse_errors_report_invalid_value() -> Result<(), &'static str> {
+        fn check<T: std::str::FromStr<Err = Error>>(expected: &str) -> Result<(), &'static str> {
+            let error = "bad"
+                .parse::<T>()
+                .err()
+                .ok_or("accepted an invalid value")?;
+            assert_eq!(error.kind(), ErrorKind::InvalidValue);
+            assert_eq!(error.to_string(), expected);
+            assert!(error.location().is_none());
+            assert!(error.advice().is_none());
+            Ok(())
+        }
+
+        check::<crate::SafeMode>(
+            "invalid safe mode: 'bad', expected: unsafe, safe, server, secure",
+        )?;
+        check::<crate::CompatibilityMode>(
+            "invalid compatibility mode: 'bad', expected asciidoctor or draft",
+        )?;
+        check::<crate::StemNotation>("unknown stem notation: bad")?;
+        check::<crate::AdmonitionVariant>("unknown admonition variant: bad")
+    }
+
+    #[test]
+    fn url_syntax_errors_retain_the_original_cause_and_position() -> Result<(), &'static str> {
+        use std::error::Error as _;
+
+        let error = crate::Source::from_str_borrowed("http://[invalid")
+            .err()
+            .ok_or("expected an invalid host")?;
+        assert_eq!(error.kind(), ErrorKind::Syntax);
+        let location = error.location().ok_or("URL location")?;
+        assert_eq!(location.location.start, Position::default());
+        let cause = error
+            .source()
+            .and_then(|cause| cause.downcast_ref::<url::ParseError>())
+            .ok_or("original URL error")?;
+        assert_eq!(
+            error.to_string(),
+            format!("Parsing error: invalid URL: {cause}, position: {location}")
+        );
+        assert!(error.advice().is_some());
+        Ok(())
+    }
+
+    #[test]
     fn test_error_detail_display() {
         let detail = SourceLocation {
             file: None,
@@ -310,7 +471,7 @@ mod tests {
 
     #[test]
     fn test_error_nested_section_level_mismatch_display() {
-        let error = Error::NestedSectionLevelMismatch(
+        let error = Error(Detail::NestedSectionLevelMismatch(
             Box::new(SourceLocation {
                 file: None,
                 location: Location {
@@ -322,6 +483,13 @@ mod tests {
             }),
             1,
             2,
+        ));
+        assert_eq!(
+            error.kind(),
+            ErrorKind::SectionLevelMismatch {
+                found: 1,
+                expected: 2
+            }
         );
         assert_eq!(
             format!("{error}"),
@@ -331,7 +499,7 @@ mod tests {
 
     #[test]
     fn test_error_invalid_admonition_variant_display() {
-        let error = Error::InvalidAdmonitionVariant(
+        let error = Error(Detail::InvalidAdmonitionVariant(
             Box::new(SourceLocation {
                 file: None,
                 location: Location {
@@ -342,7 +510,7 @@ mod tests {
                 },
             }),
             "INVALID".to_string(),
-        );
+        ));
         assert_eq!(
             format!("{error}"),
             "Invalid admonition variant: INVALID, position: start(line: 2, column: 1), end(line: 2, column: 15)"
@@ -351,7 +519,7 @@ mod tests {
 
     #[test]
     fn test_error_mismatched_delimiters_display() {
-        let error = Error::MismatchedDelimiters(
+        let error = Error(Detail::MismatchedDelimiters(
             Box::new(SourceLocation {
                 file: None,
                 location: Location {
@@ -362,7 +530,7 @@ mod tests {
                 },
             }),
             "example".to_string(),
-        );
+        ));
         assert_eq!(
             format!("{error}"),
             "mismatched delimiters: example, position: start(line: 1, column: 1), end(line: 5, column: 5)"
@@ -371,11 +539,11 @@ mod tests {
 
     #[test]
     fn test_error_parse_display() {
-        let error = Error::Parse(
-            Box::new(SourceLocation {
+        let error = Error::syntax(
+            SourceLocation {
                 file: None,
                 location: crate::Location::point(Position::new(1, 6)),
-            }),
+            },
             "unexpected token".to_string(),
         );
         assert_eq!(

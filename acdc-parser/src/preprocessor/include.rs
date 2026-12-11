@@ -78,7 +78,6 @@ use std::{
     collections::HashSet,
     path::{Component, Path, PathBuf},
     rc::Rc,
-    str::FromStr,
 };
 
 use url::Url;
@@ -88,7 +87,7 @@ use crate::{
     IncludeSourceErrorKind, IncludeSourceProvider, IncludeSourceTarget, Location, Options,
     SafeMode, Warning,
     document_attribute::{AttributeDeclaration, RawAttributeValue},
-    error::{Error, SourceLocation},
+    error::{Detail, Error, SourceLocation},
     model::{LeveloffsetRange, Position, SourceRange},
     warning::WarningCollection,
 };
@@ -187,7 +186,7 @@ impl Target {
     fn parse(target: &str, source_origin: &SourceOrigin) -> Result<Self, Error> {
         if let Some(scheme) = uri_scheme(target) {
             if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") {
-                Url::parse(target)?;
+                Url::parse(target).map_err(Detail::Url)?;
                 return Ok(Self::Url(target.to_string()));
             }
             return Ok(Self::UnsupportedUri(target.to_string()));
@@ -195,7 +194,7 @@ impl Target {
 
         if let SourceOrigin::Uri(containing_uri) = source_origin {
             let uri = format!("{}/{target}", uri_directory(containing_uri));
-            Url::parse(&uri)?;
+            Url::parse(&uri).map_err(Detail::Url)?;
             return Ok(Self::Url(uri));
         }
 
@@ -284,27 +283,17 @@ struct IncludeParserInputs<'a, 'b> {
     warnings: &'b Rc<RefCell<WarningCollection>>,
 }
 
-impl FromStr for LinesRange {
-    type Err = Error;
-
-    fn from_str(line_range: &str) -> Result<Self, Self::Err> {
-        // FromStr trait implementation for backward compatibility.
-        // Prefer using LinesRange::parse() with location info for better error messages.
-        Self::from_str_with_location(line_range, None)
-    }
-}
-
 impl LinesRange {
     /// Helper to create error with location information
     fn create_error(line_range: &str, location: Option<(usize, usize, Option<&Path>)>) -> Error {
         let (line_number, _current_offset, current_file) = location.unwrap_or((1, 0, None));
-        Error::InvalidLineRange(
+        Error(Detail::InvalidLineRange(
             Box::new(SourceLocation {
                 file: current_file.map(Path::to_path_buf),
                 location: Location::point(Position::from_line_col(line_number, 1)),
             }),
             line_range.to_string(),
-        )
+        ))
     }
 
     /// Parse a single line range string with optional location info.
@@ -653,8 +642,8 @@ impl<'a> Include<'a> {
         };
         include_parser::include(line, &inputs).map_err(|e| {
             let peg_location = e.location;
-            Error::Parse(
-                Box::new(crate::SourceLocation {
+            Error::syntax(
+                crate::SourceLocation {
                     file: inputs.location.current_file.map(Path::to_path_buf),
                     // Adjust line number to be relative to the document
                     // PEG parser location.line is always 1 for a single line parse
@@ -662,7 +651,7 @@ impl<'a> Include<'a> {
                         inputs.location.line_number,
                         peg_location.column,
                     )),
-                }),
+                },
                 e.expected.to_string(),
             )
         })?
@@ -886,19 +875,21 @@ impl<'a> Include<'a> {
         }
         let (selected_content, column_shift) = if let Some(indent) = self.indent {
             Self::apply_indent(&selected_lines, indent).ok_or_else(|| {
-                Error::IncludeSourceTooLarge(resolved_source.display().to_string())
+                Error(Detail::IncludeSourceTooLarge(
+                    resolved_source.display().to_string(),
+                ))
             })?
         } else {
             (selected_lines.join("\n"), 0)
         };
         if !self.context.consume_include_bytes(&selected_content) {
-            return Err(Error::IncludeExpansionTooLarge(
+            return Err(Error(Detail::IncludeExpansionTooLarge(
                 Box::new(SourceLocation::at_position(
                     self.current_file.clone(),
                     Position::from_line_col(self.line_number, 1),
                 )),
                 self.options.max_total_include_bytes(),
-            ));
+            )));
         }
         for origin in &mut line_origins {
             origin.column_shift = column_shift;
@@ -1154,11 +1145,13 @@ impl<'a> Include<'a> {
                 IncludeSourceErrorKind::NotFound | IncludeSourceErrorKind::Unavailable => {
                     UrlReadError::Retrieval
                 }
-                IncludeSourceErrorKind::Fatal => UrlReadError::Other(Error::IncludeSource(error)),
+                IncludeSourceErrorKind::Fatal => {
+                    UrlReadError::Other(Error(Detail::IncludeSource(error)))
+                }
             })?;
         reader::read(source, self.encoding.as_deref(), url, &self.selection).map_err(|error| {
             // Discard partial content when the response cannot be read.
-            if let Error::Io(_) = error {
+            if let Error(Detail::Io(_)) = error {
                 UrlReadError::Retrieval
             } else {
                 UrlReadError::Other(error)
@@ -1201,7 +1194,7 @@ impl<'a> Include<'a> {
                     self.unresolved_directive(attribute_list_as_written),
                 )))
             }
-            Err(UrlReadError::Other(Error::UnrecognizedEncodingInFile(_))) => {
+            Err(UrlReadError::Other(Error(Detail::UnrecognizedEncodingInFile(_)))) => {
                 self.warn_located(format!("include uri not decodable: {url}"));
                 Ok(UrlIncludeOutcome::Fallback(Box::new(
                     self.unresolved_directive(attribute_list_as_written),
@@ -1240,7 +1233,7 @@ impl<'a> Include<'a> {
                 self.warn_located(format!("include file not readable: {}", path.display()));
                 return Ok(LocalIncludeOutcome::Unreadable);
             }
-            Err(error) => return Err(Error::IncludeSource(error)),
+            Err(error) => return Err(Error(Detail::IncludeSource(error))),
         };
 
         let display_path = path.display().to_string();
@@ -1251,7 +1244,7 @@ impl<'a> Include<'a> {
             &self.selection,
         ) {
             Ok(content) => content,
-            Err(Error::Io(_) | Error::UnrecognizedEncodingInFile(_)) => {
+            Err(Error(Detail::Io(_) | Detail::UnrecognizedEncodingInFile(_))) => {
                 self.warn_located(format!("include file not readable: {}", path.display()));
                 return Ok(LocalIncludeOutcome::Unreadable);
             }
@@ -1442,7 +1435,7 @@ impl<'a> Include<'a> {
                         return Ok(TargetContentOutcome::Fallback(result));
                     }
                 };
-                let parsed_url = Url::parse(url)?;
+                let parsed_url = Url::parse(url).map_err(Detail::Url)?;
                 let is_asciidoc = Self::has_asciidoc_extension(Path::new(parsed_url.path()));
                 (
                     content,

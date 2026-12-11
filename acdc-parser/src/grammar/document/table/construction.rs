@@ -138,8 +138,8 @@ impl<'a> TableContent<'a> {
                     column,
                 )
                 .ok_or_else(|| {
-                    Error::Parse(
-                        Box::new(state.create_error_source_location(location.clone())),
+                    Error::syntax(
+                        state.create_error_source_location(location.clone()),
                         "table builder returned no accepted cell slot".into(),
                     )
                 })?;

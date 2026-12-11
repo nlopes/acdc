@@ -244,7 +244,7 @@ impl RegistryBuilder {
     ///
     /// # Errors
     /// Rejects invalid identifiers and duplicate normalizer names. A callback
-    /// error stops parsing with an [`Error::Extension`] at the reference.
+    /// error stops parsing with [`crate::ErrorKind::Extension`] at the reference.
     pub fn register_reference_normalizer<N: ReferenceNormalizer + 'static>(
         &mut self,
         name: impl Into<String>,

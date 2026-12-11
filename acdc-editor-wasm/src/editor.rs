@@ -306,7 +306,9 @@ fn parse_and_update_both(state: &EditorState) {
     if let Some(notice) = &state.draft_spec_notice {
         notice.set_hidden(!matches!(mode, Ok(acdc_parser::CompatibilityMode::Draft)));
     }
-    let result = mode.and_then(|mode| crate::parse_and_render_with_mode(&input, mode));
+    let result = mode
+        .map_err(|error| error.to_string())
+        .and_then(|mode| crate::parse_and_render_with_mode(&input, mode));
     match result {
         Ok(result) => {
             // Trailing newline keeps the pre height in sync with the textarea

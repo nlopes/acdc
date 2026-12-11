@@ -167,19 +167,19 @@ impl DocumentEditor<'_> {
     ///
     /// # Errors
     /// Rejects foreign, removed, and unreferenceable targets.
-    pub fn capture(&mut self, target: &TargetId) -> Result<CapturedTarget, Error> {
+    pub fn capture(&mut self, target: &TargetId) -> Result<CapturedTarget, super::EditError> {
         self.ensure_id(target)?;
         let path = self.path(target)?;
         let origin = self.location(target);
         let selection = self.result.parsed.with_document_mut(|_, document| {
             let block = path
                 .get(&document.blocks)
-                .ok_or_else(|| failure(&origin, "target is absent"))?;
+                .ok_or_else(|| super::EditError::new(origin.clone(), "target is absent"))?;
             let selected = Selection {
                 target: target.slot,
                 id: super::query::output_id_text(block)
                     .cloned()
-                    .ok_or_else(|| failure(&origin, "output ID is absent"))?,
+                    .ok_or_else(|| super::EditError::new(origin.clone(), "output ID is absent"))?,
                 title: block.title().cloned().unwrap_or_default(),
             };
             let state = document
@@ -188,7 +188,7 @@ impl DocumentEditor<'_> {
                 .get_or_insert_with(Default::default);
             let index = state.captured.len();
             state.captured.push(Arc::new(selected));
-            Ok::<_, Error>(index)
+            Ok::<_, super::EditError>(index)
         })?;
         Ok(CapturedTarget {
             document: target.document.clone(),
@@ -383,7 +383,7 @@ fn resolve_targets<'a>(
 }
 
 fn failure(origin: &SourceLocation, message: &str) -> Error {
-    Error::Extension(Box::new(origin.clone()), message.into())
+    Error::extension(origin.clone(), message.into())
 }
 
 /// Copy captured inlines into generated content without duplicating identity.

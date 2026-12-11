@@ -2,17 +2,17 @@
 use acdc_converters_core::{Converter as _, Options};
 use acdc_converters_html::{Converter, RenderOptions};
 use acdc_parser::{
-    CaptionKind, CompatibilityMode, Error,
+    CaptionKind, CompatibilityMode,
     ast::{AttributeValueRef, BlockKind},
     extensions::{
-        BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, DocumentEditor, MacroInvocation,
-        Registry, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, DocumentEditor, EditError,
+        MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
     },
 };
 
 struct DiagramProducer;
 impl TreeProcessor for DiagramProducer {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let diagrams: Vec<_> = editor
             .query()
             .select(BlockContext::Listing)

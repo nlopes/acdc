@@ -1173,8 +1173,8 @@ fn resolve_image_alt<'a>(
         .get(source.input)
         .cloned()
         .ok_or_else(|| {
-            Error::Parse(
-                Box::new(state.create_error_source_location(state.create_location(0, 0))),
+            Error::syntax(
+                state.create_error_source_location(state.create_location(0, 0)),
                 "missing captured attribute input".into(),
             )
         })?;

@@ -253,7 +253,9 @@ fn optional_local_include_failures_recover_except_explicit_fatal_errors(
         );
         match kind {
             Some(IncludeSourceErrorKind::Fatal) => {
-                assert!(matches!(result, Err(acdc_parser::Error::IncludeSource(_))));
+                assert!(
+                    matches!(result, Err(error) if error.kind() == acdc_parser::ErrorKind::Include)
+                );
             }
             Some(IncludeSourceErrorKind::NotFound) => assert_eq!(result?.warnings(), []),
             Some(IncludeSourceErrorKind::Unavailable | IncludeSourceErrorKind::Unsupported)
@@ -272,7 +274,7 @@ fn optional_local_include_failures_recover_except_explicit_fatal_errors(
     }
     assert!(matches!(
         parse_from_reader(FailingRead, &Options::default()),
-        Err(acdc_parser::Error::Io(_))
+        Err(error) if error.kind() == acdc_parser::ErrorKind::Io
     ));
     Ok(())
 }

@@ -9,7 +9,7 @@ use std::{
 };
 
 use acdc_parser::{
-    CompatibilityMode, Error, Options, ParseResult, SafeMode, Warning, WarningKind,
+    CompatibilityMode, ErrorKind, Options, ParseResult, SafeMode, Warning, WarningKind,
     ast::{BlockKind, BlockRef, CrossReferenceRef, InlineKind},
     extensions::{
         InlineConversionContext, InlineInvocation, InlineMacroOutput, InlineMatcher,
@@ -432,10 +432,15 @@ fn normalizer_failure_points_to_the_original_included_reference() -> TestResult 
         .with_safe_mode(SafeMode::Unsafe)
         .build()?;
     for registry in [ordinary, ordered.build()] {
-        let Err(Error::Extension(source, message)) = registry.parse_file(&main, &options) else {
+        let Err(error) = registry.parse_file(&main, &options) else {
             return Err("expected a located extension error".into());
         };
-        assert_eq!(message, "rejected old#bad");
+        assert_eq!(error.kind(), ErrorKind::Extension);
+        let source = error.location().ok_or("missing normalizer location")?;
+        assert_eq!(
+            error.to_string(),
+            format!("Extension error: rejected old#bad, position: {source}")
+        );
         assert_eq!(source.file.as_deref(), Some(child.as_path()));
         assert_eq!(
             (source.location.start.line, source.location.start.column),

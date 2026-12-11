@@ -206,8 +206,8 @@ impl BlockBuilder {
         state: &ParserState<'a>,
     ) -> Result<Block<'a>, Error> {
         if self.id.as_deref() == Some("") {
-            return Err(Error::Extension(
-                Box::new(extension.invocation.location().clone()),
+            return Err(Error::extension(
+                extension.invocation.location().clone(),
                 "output ID must not be empty".into(),
             ));
         }
@@ -233,8 +233,8 @@ impl BlockBuilder {
             prepared.title,
             |inline| {
                 inline.build(state.arena, location, |_, _| {
-                    Err(Error::Extension(
-                        Box::new(extension.invocation.location().clone()),
+                    Err(Error::extension(
+                        extension.invocation.location().clone(),
                         "captured displays require a tree processor".into(),
                     ))
                 })

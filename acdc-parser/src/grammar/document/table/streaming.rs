@@ -217,10 +217,8 @@ impl<'a> TableReader<'a> {
         };
         if let Some(cell) = cell {
             let text = retain_body(state, start, end).ok_or_else(|| {
-                Error::Extension(
-                    Box::new(
-                        state.create_error_source_location(state.create_location(start, start)),
-                    ),
+                Error::extension(
+                    state.create_error_source_location(state.create_location(start, start)),
                     "missing committed table cell source".into(),
                 )
             })?;
@@ -353,8 +351,8 @@ impl BlockCursor {
             .filter(|cell| !cell.used && cell.block_callbacks > 0)
             .min_by_key(|cell| cell.location.location.absolute_start)
         {
-            return Err(Error::Extension(
-                Box::new(discarded.location.clone()),
+            return Err(Error::extension(
+                discarded.location.clone(),
                 "table layout discarded a cell after its block processor executed".into(),
             ));
         }
@@ -417,8 +415,8 @@ impl<'a> TableParseParams<'a> {
         let close = close.map(|line| line.trim_end_matches('\n'));
         let body = retain_body(state, start, end).ok_or_else(|| {
             let location = state.create_block_location(self.start, self.end, self.offset);
-            Error::Extension(
-                Box::new(state.create_error_source_location(location)),
+            Error::extension(
+                state.create_error_source_location(location),
                 "missing committed table source".into(),
             )
         })?;

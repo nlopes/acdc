@@ -106,9 +106,9 @@
 //! retained paragraph or listing/literal source with its original substitutions.
 //!
 //! ```
-//! use acdc_parser::{Error, Options, extensions::{
+//! use acdc_parser::{Options, extensions::{
 //!     BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor,
-//!     DocumentEditor, MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
+//!     DocumentEditor, EditError, MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
 //! }};
 //!
 //! struct Request;
@@ -119,7 +119,7 @@
 //! }
 //! struct Fill;
 //! impl TreeProcessor for Fill {
-//!     fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), Error> {
+//!     fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), EditError> {
 //!         let targets: Vec<_> = document.deferred_blocks()
 //!             .map(|request| request.target().clone()).collect();
 //!         for target in targets {
@@ -209,7 +209,7 @@ pub use query::{BlockContext, BlockView, DocumentQuery};
 pub use reference_normalizer::{ReferenceContext, ReferenceNormalizer};
 pub use registry::{RegistrationError, Registry, RegistryBuilder};
 pub use session::ExtensionParseResult;
-pub use target::{TargetError, TargetId};
+pub use target::{EditError, TargetId};
 pub use title::TitleSource;
 pub use tree_processor::{TreeProcessor, TreeProcessorRegistration};
 
@@ -243,7 +243,7 @@ const _: () = {
     shared::<BlockBuilder>();
     shared::<InlineSpec>();
     shared::<TargetId>();
-    shared::<TargetError>();
+    shared::<EditError>();
     shared::<PlaceholderId>();
     shared::<DeferredBlock>();
     shared::<ExtensionBlock<'static>>();

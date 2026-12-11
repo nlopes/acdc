@@ -46,10 +46,7 @@ fn diagnostics_use_original_positions_and_cross_file_spans_mark_the_start()
     location.absolute_start = usize::MAX;
     location.absolute_end = usize::MAX;
     let source = SourceLocation::at_location(None, location.clone());
-    let error = acdc_parser::Error::InvalidIncludeDirective(
-        Box::new(source.clone()),
-        "invalid include".into(),
-    );
+    let error = acdc_parser::Error::syntax(source.clone(), "invalid include".into());
     workspace.push_diagnostic(
         &mut state,
         &uri,

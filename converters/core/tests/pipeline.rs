@@ -18,7 +18,7 @@ use acdc_parser::{
     ast::DocumentRef,
     extensions::{
         BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, BlockMacroProcessor,
-        DisplayIntent, DocumentEditor, MacroExecutionContext, MacroInvocation, Registry,
+        DisplayIntent, DocumentEditor, EditError, MacroExecutionContext, MacroInvocation, Registry,
         TreeProcessor, TreeProcessorRegistration,
     },
 };
@@ -267,7 +267,7 @@ fn pipeline_independent_and_parallel_documents_keep_handlers_and_warnings_local(
 
 struct Capture;
 impl TreeProcessor for Capture {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ParserError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let target = editor
             .query()
             .select(BlockContext::Listing)
@@ -397,7 +397,7 @@ fn pipeline_registry_composition_rejects_conflicts_atomically() -> TestResult {
 
 struct Replace(&'static str);
 impl TreeProcessor for Replace {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ParserError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let target = editor
             .query()
             .blocks()

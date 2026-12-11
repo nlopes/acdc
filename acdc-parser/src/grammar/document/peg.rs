@@ -1176,11 +1176,11 @@ peg::parser! {
 
             if let Some(parent_level) = parent_section_level {
                 if section_level.1 < parent_level || section_level.1 > 5 {
-                    return Err(Error::NestedSectionLevelMismatch(
+                    return Err(Error(crate::error::Detail::NestedSectionLevelMismatch(
                         Box::new(state.create_error_source_location(state.create_block_location(section_level_start, section_level_end, offset))),
                         section_level.1+1,
                         parent_level + 1,
-                    ));
+                    )));
                 }
                 // A section that skips a level (deeper than one below its parent)
                 // is "out of sequence". asciidoctor warns but still renders it at
@@ -1425,7 +1425,7 @@ peg::parser! {
                             crate::WarningKind::ContentRecovery {
                                 message: format!("failed to parse block title, skipping: {error:?}").into(),
                             },
-                            error.source_location().cloned(),
+                            error.location().cloned(),
                         ));
                         TitleSlot::default()
                     }

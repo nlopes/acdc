@@ -63,8 +63,8 @@ impl ExtensionParseResult {
     /// Returns a located error if a deferred request remains unresolved.
     pub fn finish(mut self) -> Result<ParseResult, Error> {
         if let Some(request) = self.session.deferred.first() {
-            return Err(Error::Extension(
-                Box::new(request.invocation.location.clone()),
+            return Err(Error::extension(
+                request.invocation.location.clone(),
                 "unresolved deferred block".into(),
             ));
         }
@@ -78,7 +78,7 @@ impl ExtensionParseResult {
     ///
     /// # Errors
     /// Returns a located error if retained semantic content cannot be repaired.
-    pub fn normalize(&mut self) -> Result<(), Error> {
+    pub fn normalize(&mut self) -> Result<(), super::EditError> {
         self.target_index();
         if let Some(index) = self.targets.get_mut() {
             self.parsed
@@ -138,7 +138,7 @@ impl Session {
         assignments: &mut crate::grammar::SourceAssignments<'a>,
         budget: &Cell<usize>,
     ) -> Result<BlockMacroOutput, Error> {
-        let fail = |message| Error::Extension(Box::new(call.location.clone()), message);
+        let fail = |message| Error::extension(call.location.clone(), message);
         let mut context = super::MacroExecutionContext {
             file: Some(super::block_macro::LocalTarget {
                 call,
@@ -185,7 +185,7 @@ impl Session {
                     location: origin,
                     parse_children,
                 } => {
-                    let fail = |message| Error::Extension(Box::new(origin.clone()), message);
+                    let fail = |message| Error::extension(origin.clone(), message);
                     let processor = self.styles.get_mut(extension.processor).ok_or_else(|| {
                         fail("style processor is absent from the document session".into())
                     })?;
@@ -245,18 +245,7 @@ impl Session {
             };
             *block = builder
                 .build_at_invocation(extension, state)
-                .map_err(|error| {
-                    if matches!(error, Error::Extension(..)) {
-                        return error;
-                    }
-                    let message =
-                        if let Error::Parse(_, message) | Error::PegParse(_, message) = error {
-                            message
-                        } else {
-                            error.to_string()
-                        };
-                    Error::Extension(Box::new(extension.invocation.location().clone()), message)
-                })?;
+                .map_err(|error| error.at_invocation(extension.invocation.location()))?;
         }
         Ok(true)
     }

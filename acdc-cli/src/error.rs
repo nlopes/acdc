@@ -471,7 +471,7 @@ impl LintDiagnosticReport for LintDiagnostic {
 ))]
 pub(crate) fn display<E: std::error::Error + 'static>(e: &E) -> Report {
     if let Some(parser_error) = acdc_converters_core::find_parser_error(e)
-        && let Some(source_location) = parser_error.source_location()
+        && let Some(source_location) = parser_error.location()
         && let Some(path) = &source_location.file
         /* Lazy-load file content only if we have a file path */
         /*

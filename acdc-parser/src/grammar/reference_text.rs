@@ -338,8 +338,8 @@ pub(super) fn text<'a>(state: &ParserState<'a>, id: Option<usize>) -> Option<&'a
 }
 
 fn missing_source(state: &ParserState<'_>) -> Error {
-    Error::Parse(
-        Box::new(state.create_error_source_location(state.create_location(0, 0))),
+    Error::syntax(
+        state.create_error_source_location(state.create_location(0, 0)),
         "missing reference-label parsing input".into(),
     )
 }
@@ -547,10 +547,8 @@ pub(super) fn refresh_block_anchor(state: &ParserState<'_>, id: usize) -> Result
     let source = source(state, id)?;
     let range = source.value.source_range;
     let authored = state.source_slice(range.clone()).ok_or_else(|| {
-        Error::Parse(
-            Box::new(
-                state.create_error_source_location(state.create_location(range.start, range.end)),
-            ),
+        Error::syntax(
+            state.create_error_source_location(state.create_location(range.start, range.end)),
             "invalid block anchor reference-text range".into(),
         )
     })?;
@@ -560,10 +558,8 @@ pub(super) fn refresh_block_anchor(state: &ParserState<'_>, id: usize) -> Result
         state.options.compatibility_mode,
     )
     .ok_or_else(|| {
-        Error::Parse(
-            Box::new(
-                state.create_error_source_location(state.create_location(range.start, range.end)),
-            ),
+        Error::syntax(
+            state.create_error_source_location(state.create_location(range.start, range.end)),
             "invalid block anchor reference text after attribute expansion".into(),
         )
     })?;

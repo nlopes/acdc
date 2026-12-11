@@ -1,12 +1,9 @@
 //! Generic public-API consumer shared by converter fixtures.
 
-use acdc_parser::{
-    Error,
-    extensions::{
-        BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DisplayIntent,
-        DocumentEditor, MacroExecutionContext, MacroInvocation, RegistrationError, RegistryBuilder,
-        TreeProcessor, TreeProcessorRegistration,
-    },
+use acdc_parser::extensions::{
+    BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DisplayIntent, DocumentEditor,
+    EditError, MacroExecutionContext, MacroInvocation, RegistrationError, RegistryBuilder,
+    TreeProcessor, TreeProcessorRegistration,
 };
 
 pub(super) fn register(builder: &mut RegistryBuilder) -> Result<(), RegistrationError> {
@@ -33,7 +30,7 @@ impl BlockMacroProcessor for Defer {
 struct Display;
 
 impl TreeProcessor for Display {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let requests: Vec<_> = editor
             .deferred_blocks()
             .map(|request| {
@@ -53,8 +50,8 @@ impl TreeProcessor for Display {
                 .find(|view| view.output_id() == Some(id.as_str()))
                 .map(|view| view.target().clone())
                 .ok_or_else(|| {
-                    Error::Extension(
-                        Box::new(origin.clone()),
+                    EditError::new(
+                        origin.clone(),
                         format!("fixture display target {id} is absent"),
                     )
                 })?;

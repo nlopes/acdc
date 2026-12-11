@@ -61,8 +61,8 @@ fn separators<'a>(
                 .collect()
         })
         .map_err(|_| {
-            Error::Parse(
-                Box::new(state.create_error_source_location(state.create_location(start, start))),
+            Error::syntax(
+                state.create_error_source_location(state.create_location(start, start)),
                 "could not locate UI separators".into(),
             )
         })
@@ -94,10 +94,8 @@ fn parse_fields<'a>(
         .into_iter()
         .map(|range| {
             let field = source.get(range.clone()).ok_or_else(|| {
-                Error::Parse(
-                    Box::new(
-                        state.create_error_source_location(state.create_location(start, start)),
-                    ),
+                Error::syntax(
+                    state.create_error_source_location(state.create_location(start, start)),
                     "invalid UI label range".into(),
                 )
             })?;

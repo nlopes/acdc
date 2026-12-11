@@ -1,9 +1,9 @@
 //! Test inputs that only an extension can produce.
 
 use acdc_parser::{
-    Error, Options, ParseResult,
+    Options, ParseResult,
     extensions::{
-        BlockBuilder, BlockContext, DocumentEditor, InlineSpec, Registry, TreeProcessor,
+        BlockBuilder, BlockContext, DocumentEditor, EditError, InlineSpec, Registry, TreeProcessor,
         TreeProcessorRegistration,
     },
 };
@@ -12,7 +12,7 @@ use acdc_parser::{
 struct ReplaceParagraph(Vec<InlineSpec>);
 
 impl TreeProcessor for ReplaceParagraph {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let target = editor
             .query()
             .select(BlockContext::Paragraph)

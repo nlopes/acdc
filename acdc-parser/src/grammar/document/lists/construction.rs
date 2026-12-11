@@ -254,8 +254,8 @@ impl BlockCursor {
 }
 
 fn list_error(state: &ParserState<'_>, offset: usize, message: &str) -> Error {
-    Error::Parse(
-        Box::new(state.create_error_source_location(state.create_location(offset, offset))),
+    Error::syntax(
+        state.create_error_source_location(state.create_location(offset, offset)),
         message.into(),
     )
 }

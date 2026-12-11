@@ -139,15 +139,15 @@ fn compound_driver_restores_context_when_a_child_handler_fails(
         &mut |block, state| {
             calls += 1;
             if matches!(block, Block::Paragraph(_)) {
-                return Err(Error::Extension(
-                    Box::new(state.create_error_source_location(block.location().clone())),
+                return Err(Error::extension(
+                    state.create_error_source_location(block.location().clone()),
                     "deliberate compound child failure".into(),
                 ));
             }
             Ok(())
         },
     )?;
-    let Err(Error::Extension(location, _)) = result else {
+    let Err(Error(crate::error::Detail::Extension(location, _))) = result else {
         return Err("expected a located child-handler failure".into());
     };
     assert_eq!(location.location.start.line, line);
@@ -359,8 +359,8 @@ fn table_driver_restores_cell_scope_after_handler_failure() -> TestResult {
             if let Some(call) = macro_call(block) {
                 calls.push(call.target.to_string());
                 assert_eq!(state.document_attributes.text("cell-only"), Some("local"));
-                return Err(Error::Parse(
-                    Box::new(state.create_error_source_location(block.location().clone())),
+                return Err(Error::syntax(
+                    state.create_error_source_location(block.location().clone()),
                     "stop".into(),
                 ));
             }
@@ -491,8 +491,8 @@ fn ordinary_list_driver_restores_scopes_when_an_attached_handler_fails() -> Test
         &mut |block, state| {
             if let Some(call) = macro_call(block) {
                 calls.push(call.target.to_string());
-                return Err(Error::Parse(
-                    Box::new(state.create_error_source_location(block.location().clone())),
+                return Err(Error::syntax(
+                    state.create_error_source_location(block.location().clone()),
                     "stop".into(),
                 ));
             }
@@ -584,8 +584,8 @@ fn callout_list_driver_restores_scope_after_handler_failure() -> TestResult {
             if let Some(call) = macro_call(block) {
                 calls.push(call.target.to_string());
                 assert!(state.callout_list_offset.is_some());
-                return Err(Error::Parse(
-                    Box::new(state.create_error_source_location(block.location().clone())),
+                return Err(Error::syntax(
+                    state.create_error_source_location(block.location().clone()),
                     "stop".into(),
                 ));
             }
@@ -701,8 +701,8 @@ fn description_list_driver_does_not_recover_handler_failure(#[case] input: &str)
         &mut |block, state| {
             if let Some(call) = macro_call(block) {
                 calls.push(call.target.to_string());
-                return Err(Error::Parse(
-                    Box::new(state.create_error_source_location(block.location().clone())),
+                return Err(Error::syntax(
+                    state.create_error_source_location(block.location().clone()),
                     "stop".into(),
                 ));
             }
@@ -843,8 +843,8 @@ fn abbreviated_quote_driver_stops_after_handler_failure(#[case] input: &str) -> 
         &mut |block, state| {
             if let Some(call) = macro_call(block) {
                 calls.push(call.target.to_string());
-                return Err(Error::Parse(
-                    Box::new(state.create_error_source_location(block.location().clone())),
+                return Err(Error::syntax(
+                    state.create_error_source_location(block.location().clone()),
                     "stop".into(),
                 ));
             }

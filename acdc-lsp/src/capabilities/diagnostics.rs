@@ -3,7 +3,7 @@
 use std::{collections::HashMap, hash::BuildHasher, path::Path};
 
 use acdc_parser::{
-    Error, Location, SourceLocation, Warning,
+    Error, ErrorKind, Location, SourceLocation, Warning,
     ast::{BlockKind, DocumentRef, SectionRef},
 };
 use tower_lsp_server::ls_types::{Diagnostic, DiagnosticSeverity, DiagnosticTag, Range};
@@ -37,9 +37,9 @@ impl DiagnosticMessage {
 }
 
 pub(crate) fn error_message(error: &Error) -> DiagnosticMessage {
-    if let Error::NestedSectionLevelMismatch(_, found, expected) = error {
-        let expected_markers = "=".repeat(usize::from(*expected));
-        let found_markers = "=".repeat(usize::from(*found));
+    if let ErrorKind::SectionLevelMismatch { found, expected } = error.kind() {
+        let expected_markers = "=".repeat(usize::from(expected));
+        let found_markers = "=".repeat(usize::from(found));
         return DiagnosticMessage::new(
             format!(
                 "Section level skipped: expected level {expected} (`{expected_markers}`) but found level {found} (`{found_markers}`)"

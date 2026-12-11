@@ -45,6 +45,7 @@ use encoding_rs::{DecoderResult, Encoding, UTF_8, UTF_16LE};
 use super::{ContentSelection, LinesRange};
 use crate::{
     Error, IncludeSource,
+    error::Detail,
     preprocessor::{SourceLineOrigin, tag},
 };
 
@@ -109,7 +110,7 @@ fn decode(
         && !prefix.starts_with(&[0xff, 0xfe])
         && !prefix.starts_with(&[0xfe, 0xff])
     {
-        return Err(Error::UnrecognizedEncodingInFile(name.to_string()));
+        return Err(Error(Detail::UnrecognizedEncodingInFile(name.to_string())));
     }
     // Match `decode_bytes` when no encoding is specified: remove the first BOM.
     // The decoder then handles any repeated BOM.
@@ -146,9 +147,9 @@ fn decode(
             // The HTTP transfer limit also applies to bytes outside the selection.
             total = total.saturating_add(count);
             if read_limit.is_some_and(|limit| total > limit) {
-                return Err(Error::HttpRequest(
+                return Err(Error(Detail::HttpRequest(
                     "remote include response exceeds the 10 MiB transfer limit".to_string(),
-                ));
+                )));
             }
         }
         let last = count == 0;
@@ -160,14 +161,14 @@ fn decode(
             let (result, consumed, written) =
                 decoder.decode_to_utf8_without_replacement(bytes, &mut output, last);
             let text = std::str::from_utf8(output.get(..written).unwrap_or_default())
-                .map_err(|_| Error::UnrecognizedEncodingInFile(name.to_string()))?;
+                .map_err(|_| Error(Detail::UnrecognizedEncodingInFile(name.to_string())))?;
             // The valid text can complete the selection before invalid bytes
             // in the same chunk. Ignore these bytes after the selection ends.
             if consume(text)?.is_break() {
                 return Ok(());
             }
             if matches!(result, DecoderResult::Malformed(..)) {
-                return Err(Error::UnrecognizedEncodingInFile(name.to_string()));
+                return Err(Error(Detail::UnrecognizedEncodingInFile(name.to_string())));
             }
             bytes = bytes.get(consumed..).unwrap_or_default();
             if result == DecoderResult::InputEmpty {
@@ -251,7 +252,7 @@ impl Candidates {
 
     fn finish(self, total_lines: usize, name: &str) -> Result<Selected, Error> {
         if self.oversized(total_lines) {
-            return Err(Error::IncludeSourceTooLarge(name.to_string()));
+            return Err(Error(Detail::IncludeSourceTooLarge(name.to_string())));
         }
         let mut lines = self.lines.into_vec();
         lines.retain(|line| line.required_end <= total_lines);
@@ -408,7 +409,7 @@ impl<'a> Selection<'a> {
                     && line.required_end.is_some_and(|end| end <= self.number + 1)
                     && self.tags.is_none()
                 {
-                    return Err(Error::IncludeSourceTooLarge(self.name.to_string()));
+                    return Err(Error(Detail::IncludeSourceTooLarge(self.name.to_string())));
                 }
             }
             if newline && let Some(mut line) = self.line.take() {
@@ -459,7 +460,7 @@ impl<'a> Selection<'a> {
             // The trimmed form is the smallest possible result. If it exceeds
             // the size limit, later normalization cannot make the selection fit.
             if self.trimmed.oversized(self.number) {
-                return Err(Error::IncludeSourceTooLarge(self.name.to_string()));
+                return Err(Error(Detail::IncludeSourceTooLarge(self.name.to_string())));
             }
         }
         // Count skipped text and markers too. Source locations refer to
@@ -473,7 +474,7 @@ impl<'a> Selection<'a> {
     }
 
     fn metadata_error(&self) -> Error {
-        Error::IncludeSelectionTooComplex(self.name.to_string())
+        Error(Detail::IncludeSelectionTooComplex(self.name.to_string()))
     }
 
     /// Limit tag metadata even when no text is selected.
@@ -639,7 +640,9 @@ impl Line {
                 for probe in probes {
                     if matches!(probe.state, ProbeState::Done(true)) {
                         if probe.overflow {
-                            return Err(Error::IncludeSelectionTooComplex(source.to_string()));
+                            return Err(Error(Detail::IncludeSelectionTooComplex(
+                                source.to_string(),
+                            )));
                         }
                         return Ok(Some((
                             if probe.keyword == "tag::" {

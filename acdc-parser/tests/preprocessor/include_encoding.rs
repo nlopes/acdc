@@ -186,7 +186,7 @@ fn malformed_utf8_include_recovers_but_entry_decoding_remains_fatal() -> TestRes
     );
     assert!(matches!(
         parse_file(directory.0.join("part.adoc"), &Options::default()),
-        Err(ParserError::UnrecognizedEncodingInFile(_))
+        Err(error) if error.kind() == acdc_parser::ErrorKind::Include && error.to_string().contains("Unrecognized encoding")
     ));
     Ok(())
 }

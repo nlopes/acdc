@@ -7,10 +7,7 @@ mod parity;
 mod raw_styles;
 mod recovery;
 
-use acdc_parser::{
-    Error,
-    extensions::{BlockContext, DocumentEditor, TreeProcessor},
-};
+use acdc_parser::extensions::{BlockContext, DocumentEditor, EditError, TreeProcessor};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -18,7 +15,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 struct ObserveLogo;
 
 impl TreeProcessor for ObserveLogo {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         assert_eq!(editor.query().select(BlockContext::Image).count(), 1);
         assert_eq!(editor.query().select(BlockContext::Extension).count(), 0);
         Ok(())

@@ -6,11 +6,11 @@
 
 use acdc_converters_core::display::has_label_text;
 use acdc_parser::{
-    AttributeValue, Error,
+    AttributeValue,
     ast::CaptionRef,
     extensions::{
         BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, BlockMacroProcessor,
-        DeferredBlock, DisplayIntent, DocumentEditor, InlineSpec, MacroExecutionContext,
+        DeferredBlock, DisplayIntent, DocumentEditor, EditError, InlineSpec, MacroExecutionContext,
         MacroInvocation, RegistrationError, Registry, TargetId, TreeProcessor,
         TreeProcessorRegistration,
     },
@@ -105,7 +105,7 @@ impl Request {
 }
 
 impl TreeProcessor for Lists {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let requests: Vec<_> = editor.deferred_blocks().map(Request::from).collect();
         for request in requests {
             // A previous request may have removed the containing section and

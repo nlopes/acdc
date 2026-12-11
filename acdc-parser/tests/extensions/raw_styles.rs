@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, ElementAttributes, Error, Options, SafeMode, Substitution, WarningKind,
+    CompatibilityMode, ElementAttributes, ErrorKind, Options, SafeMode, Substitution, WarningKind,
     ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind},
     extensions::{
         BlockBuilder, BlockContext, BlockStyle, BlockStyleOutput, RawBlockContext, RawBlockInput,
@@ -278,8 +278,13 @@ fn unterminated_style_runs_once_and_handler_failures_keep_the_block_location() -
         Some(BlockKind::DelimitedLiteral(_))
     ));
     let failed = registry.parse("Intro.\n\n[check]\n----\ninvalid", &Options::default());
-    assert!(
-        matches!(failed, Err(Error::Extension(origin, msg)) if msg == "invalid sketch" && origin.location.start.line == 3)
+    let error = failed.err().ok_or("processor should fail")?;
+    assert_eq!(error.kind(), ErrorKind::Extension);
+    let origin = error.location().ok_or("missing processor location")?;
+    assert_eq!(origin.location.start.line, 3);
+    assert_eq!(
+        error.to_string(),
+        format!("Extension error: invalid sketch, position: {origin}")
     );
     Ok(())
 }

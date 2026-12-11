@@ -1,7 +1,7 @@
 #![no_main]
 
 use acdc_parser::{
-    CompatibilityMode, Error, Options,
+    CompatibilityMode, ErrorKind, Options,
     ast::{ContentRef, InlineKind},
     parse, parse_inline,
 };
@@ -76,8 +76,9 @@ fuzz_target!(|data: &[u8]| {
         }
         match parse(&source, &options) {
             Ok(_) => assert!(depth <= BLOCK_LIMIT, "accepted {depth} block levels"),
-            Err(Error::Parse(_, message)) if depth > BLOCK_LIMIT => {
-                assert!(message.contains("block nesting"), "{message}");
+            Err(error) if depth > BLOCK_LIMIT => {
+                assert_eq!(error.kind(), ErrorKind::ResourceLimit);
+                assert!(error.to_string().contains("block nesting"), "{error}");
             }
             Err(error) => panic!("unexpected error at {depth} block levels: {error}"),
         }

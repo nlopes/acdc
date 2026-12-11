@@ -1,6 +1,6 @@
 use std::error::Error as StdError;
 
-use acdc_parser::{CompatibilityMode, Error, Options, parse};
+use acdc_parser::{CompatibilityMode, ErrorKind, Options, parse};
 
 type TestResult = Result<(), Box<dyn StdError>>;
 
@@ -17,10 +17,12 @@ fn assert_table_limit(input: &str, expected_message: &str, expected_line: u32) -
     let Err(error) = parse(input, &Options::default()) else {
         return Err("expected table resource limit to reject the document".into());
     };
-    let Error::Parse(location, message) = error else {
-        return Err(format!("unexpected parse error: {error:?}").into());
-    };
-    assert_eq!(message, expected_message);
+    assert_eq!(error.kind(), ErrorKind::ResourceLimit);
+    let location = error.location().ok_or("missing table limit location")?;
+    assert_eq!(
+        error.to_string(),
+        format!("Parsing error: {expected_message}, position: {location}")
+    );
     assert_eq!(location.location.start.line, expected_line);
     Ok(())
 }

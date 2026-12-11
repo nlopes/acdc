@@ -88,7 +88,7 @@ pub(super) fn process_mapped_inlines<'a>(
     let (mut nodes, _) = match parsed {
         Ok(parsed) => parsed,
         Err(mut error) => {
-            if let Error::PegParse(location, _) = &mut error {
+            if let Error(crate::error::Detail::PegParse(location, _)) = &mut error {
                 **location = mapped_source_location(state, text, source_map, &location.location)?;
             }
             return Err(error);
@@ -148,22 +148,20 @@ fn position_offset(input: &str, position: &Position) -> usize {
 /// When PEG parses a substring of the document, it reports positions relative to that substring.
 /// This function converts those positions to the correct positions in the original document.
 fn adjust_peg_error_position(
-    err: &peg::error::ParseError<peg::str::LineCol>,
+    err: peg::error::ParseError<peg::str::LineCol>,
     doc_start_offset: usize,
     state: &ParserState,
 ) -> Error {
     let absolute_offset = doc_start_offset + err.location.offset;
 
-    Error::PegParse(
+    Error(crate::error::Detail::PegParse(
         Box::new(
             state.create_error_source_location(
                 state.create_location(absolute_offset, absolute_offset),
             ),
         ),
-        err.to_string()
-            .split_once(": ")
-            .map_or(err.to_string(), |(_, msg)| msg.to_string()),
-    )
+        err,
+    ))
 }
 
 /// Helper for error recovery when parsing from a substring
@@ -188,12 +186,12 @@ pub(super) fn parse_error_warning(
     state: &ParserState,
     context: &str,
 ) -> crate::Warning {
-    let adjusted_error = adjust_peg_error_position(err, doc_start_offset, state);
+    let adjusted_error = adjust_peg_error_position(err.clone(), doc_start_offset, state);
     crate::Warning::new(
         crate::WarningKind::ContentRecovery {
             message: format!("{context}: {adjusted_error}").into(),
         },
-        adjusted_error.source_location().cloned(),
+        adjusted_error.location().cloned(),
     )
 }
 
@@ -259,7 +257,8 @@ fn preprocess_inline_content<'a>(
         "before inline preprocessing run"
     );
 
-    let processed = inline_preprocessing::run(content, &state.document_attributes, &inline_state)?;
+    let processed = inline_preprocessing::run(content, &state.document_attributes, &inline_state)
+        .map_err(crate::error::Detail::ParseGrammar)?;
     // Drain warnings collected during inline preprocessing and add them to the main
     // parser state for post-parse emission. Dedup is handled by both layers:
     // InlinePreprocessorParserState deduplicates within a single preprocessing run,
@@ -488,7 +487,7 @@ fn parse_inline_syntax<'a>(
 
     let warnings = inline_peg_state.take_inline_warnings();
     let mut inlines = inlines
-        .map_err(|error| adjust_peg_error_position(&error, location.absolute_start, state))?;
+        .map_err(|error| adjust_peg_error_position(error, location.absolute_start, state))?;
 
     inlines = super::inlines::typography::resolve_plain(
         inlines,
@@ -653,7 +652,7 @@ fn parse_bibliography_label<'a>(
         }
         state.add_warning(warning);
     }
-    let content = parsed.map_err(|error| adjust_peg_error_position(&error, offset, state))?;
+    let content = parsed.map_err(|error| adjust_peg_error_position(error, offset, state))?;
     let mut content = super::inlines::typography::resolve_plain(content, &child, false);
     for inline in &mut content {
         super::location_walk::walk_inline_locations_mut(inline, &mut |location| {

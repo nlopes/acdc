@@ -6,7 +6,7 @@ use std::{cmp::Ordering, path::Path};
 
 use crate::{
     DocumentAttributes, Location,
-    error::{Error, SourceLocation},
+    error::{Detail, Error, SourceLocation},
     model::{HEADER, Position, apply_attribute_substitutions},
 };
 
@@ -202,11 +202,11 @@ impl EvalCondition {
             | (EvalValue::Boolean(_), EvalValue::Boolean(_))
             | (EvalValue::String(_), EvalValue::String(_)) => {}
             _ => {
-                return Err(Error::InvalidIfEvalDirectiveMismatchedTypes(Box::new(
-                    SourceLocation {
+                return Err(Error(Detail::InvalidIfEvalDirectiveMismatchedTypes(
+                    Box::new(SourceLocation {
                         file: file_parent.map(Path::to_path_buf),
                         location: Location::point(Position::from_line_col(line_number, 1)),
-                    },
+                    }),
                 )));
             }
         }
@@ -317,10 +317,12 @@ pub(super) fn parse_line<'input>(
     file_parent: Option<&Path>,
 ) -> Result<Conditional<'input>, Error> {
     conditional_parser::conditional(line).map_err(|_| {
-        Error::InvalidConditionalDirective(Box::new(SourceLocation {
-            file: file_parent.map(Path::to_path_buf),
-            location: Location::point(Position::from_line_col(line_number, 1)),
-        }))
+        Error(Detail::InvalidConditionalDirective(Box::new(
+            SourceLocation {
+                file: file_parent.map(Path::to_path_buf),
+                location: Location::point(Position::from_line_col(line_number, 1)),
+            },
+        )))
     })
 }
 
@@ -332,10 +334,12 @@ pub(super) fn parse_endif<'input>(
     file_parent: Option<&Path>,
 ) -> Result<Endif<'input>, Error> {
     conditional_parser::endif(line).map_err(|_| {
-        Error::InvalidConditionalDirective(Box::new(SourceLocation {
-            file: file_parent.map(Path::to_path_buf),
-            location: Location::point(Position::from_line_col(line_number, 1)),
-        }))
+        Error(Detail::InvalidConditionalDirective(Box::new(
+            SourceLocation {
+                file: file_parent.map(Path::to_path_buf),
+                location: Location::point(Position::from_line_col(line_number, 1)),
+            },
+        )))
     })
 }
 
@@ -395,7 +399,7 @@ mod tests {
     fn test_ifdef_rejects_mixed_attribute_operators() {
         assert!(matches!(
             parse_line("ifdef::attr1,attr2+attr3[]", 1, 0, None),
-            Err(Error::InvalidConditionalDirective(..))
+            Err(Error(Detail::InvalidConditionalDirective(..)))
         ));
     }
 
@@ -456,7 +460,7 @@ mod tests {
             assert!(
                 matches!(
                     evaluate_ifeval(expression, &DocumentAttributes::default()),
-                    Err(Error::InvalidIfEvalDirectiveMismatchedTypes(..))
+                    Err(Error(Detail::InvalidIfEvalDirectiveMismatchedTypes(..)))
                 ),
                 "{expression}"
             );
@@ -471,7 +475,7 @@ mod tests {
         assert!(attributes.set("power".into(), "2^10".into()).is_ok());
         assert!(matches!(
             evaluate_ifeval("{power} > 1000", &attributes),
-            Err(Error::InvalidIfEvalDirectiveMismatchedTypes(..))
+            Err(Error(Detail::InvalidIfEvalDirectiveMismatchedTypes(..)))
         ));
         assert!(evaluate_ifeval("{power} == 2^10", &attributes)?);
         Ok(())
@@ -510,7 +514,7 @@ mod tests {
                 0,
                 None
             ),
-            Err(Error::InvalidIfEvalDirectiveMismatchedTypes(..))
+            Err(Error(Detail::InvalidIfEvalDirectiveMismatchedTypes(..)))
         ));
         Ok(())
     }
@@ -527,7 +531,7 @@ mod tests {
             assert!(
                 matches!(
                     parse_line(line, 1, 0, None),
-                    Err(Error::InvalidConditionalDirective(..))
+                    Err(Error(Detail::InvalidConditionalDirective(..)))
                 ),
                 "unexpected result for {line:?}"
             );
@@ -546,7 +550,7 @@ mod tests {
                     0,
                     None
                 ),
-                Err(Error::InvalidIfEvalDirectiveMismatchedTypes(..))
+                Err(Error(Detail::InvalidIfEvalDirectiveMismatchedTypes(..)))
             ));
         }
         Ok(())

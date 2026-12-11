@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- Match `Error::kind()` against `ErrorKind` and use `Error::location()` in
+  place of `source_location()`. Use `std::error::Error::source()` to inspect
+  underlying errors. Enum `FromStr` implementations now return `Error` with
+  kind `ErrorKind::InvalidValue` for unrecognized values.
+  Tree processors, checked edits, and display preparation use
+  `extensions::EditError`, which also covers target lookup failures.
+
 - Read parsed trees through `ParseResult::document()` and typed `ast::*Ref`
   handles, not public fields. Match `BlockKind` and `InlineKind`, and read
   content through `ContentRef`. See "Migrating from 0.11" in the README.

@@ -777,12 +777,12 @@ impl<'a> ParserState<'a> {
         let applied = match result {
             Ok(Some(applied)) => applied,
             Ok(None) => return None,
-            Err(Error::InvalidDocumentAttribute {
+            Err(Error(crate::error::Detail::InvalidDocumentAttribute {
                 name,
                 value: invalid_value,
                 expected,
                 location: _,
-            }) => {
+            })) => {
                 let source_location = self.create_error_source_location(location.clone());
                 self.add_warning(Warning::new(
                     WarningKind::InvalidDocumentAttribute {
@@ -1031,10 +1031,10 @@ impl<'a> ParserState<'a> {
             .block_depth
             .get_or_insert_with(|| self.arena.alloc(Cell::new(0)));
         if depth.get() >= limit {
-            return Err(Error::Parse(
+            return Err(Error(crate::error::Detail::ResourceLimit(
                 Box::new(self.create_error_source_location(self.create_location(offset, offset))),
                 format!("block nesting exceeds the limit of {limit}"),
-            ));
+            )));
         }
         depth.set(depth.get() + 1);
         Ok(BlockDepth(depth))

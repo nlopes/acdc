@@ -104,7 +104,7 @@ fn configuration_is_validated_before_parsing() -> Result<(), Error> {
     let builder = Options::builder().with_attribute("max-include-depth", "invalid");
     assert!(matches!(
         builder.clone().build(),
-        Err(acdc_parser::Error::InvalidDocumentAttribute { location: None, .. })
+        Err(error) if error.kind() == acdc_parser::ErrorKind::InvalidAttribute && error.location().is_none()
     ));
 
     let options = builder.with_attribute("max-include-depth", "064").build()?;

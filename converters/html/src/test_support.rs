@@ -1,11 +1,11 @@
 //! Parsed and extension-generated inputs for unit tests.
 
 use acdc_parser::{
-    ElementAttributes, Error, Options, ParseResult,
+    ElementAttributes, Options, ParseResult,
     ast::{AttributesRef, BlockKind, ContentRef, InlineRef},
     extensions::{
-        BlockBuilder, BlockContext, BlockStyle, DocumentEditor, InlineSpec, RawBlockContext,
-        RawBlockInput, Registry, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, BlockStyle, DocumentEditor, EditError, InlineSpec,
+        RawBlockContext, RawBlockInput, Registry, TreeProcessor, TreeProcessorRegistration,
     },
 };
 
@@ -56,7 +56,7 @@ pub(crate) fn first_inlines(parsed: &ParseResult) -> Result<Vec<InlineRef<'_>>, 
 struct ReplaceParagraph(Vec<InlineSpec>);
 
 impl TreeProcessor for ReplaceParagraph {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let target = editor
             .query()
             .select(BlockContext::Paragraph)

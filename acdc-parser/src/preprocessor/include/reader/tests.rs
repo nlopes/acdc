@@ -143,7 +143,7 @@ fn selected_content_accepts_exact_limit_and_rejects_one_more_byte() -> TestResul
             "part.adoc",
             &ContentSelection::All
         ),
-        Err(Error::IncludeSourceTooLarge(_))
+        Err(Error(Detail::IncludeSourceTooLarge(_)))
     ));
     Ok(())
 }
@@ -254,7 +254,7 @@ fn selected_limit_counts_decoded_utf8_and_newline_separators() -> TestResult {
             "part.adoc",
             &ContentSelection::All
         ),
-        Err(Error::IncludeSourceTooLarge(_))
+        Err(Error(Detail::IncludeSourceTooLarge(_)))
     ));
     // Each Windows-1252 0xe9 byte expands to two UTF-8 bytes.
     assert!(matches!(
@@ -264,7 +264,7 @@ fn selected_limit_counts_decoded_utf8_and_newline_separators() -> TestResult {
             "part.adoc",
             &ContentSelection::All
         ),
-        Err(Error::IncludeSourceTooLarge(_))
+        Err(Error(Detail::IncludeSourceTooLarge(_)))
     ));
     Ok(())
 }
@@ -293,7 +293,7 @@ fn http_transfer_limit_is_separate_from_selected_content() -> TestResult {
             "https://example.test/part.adoc",
             &ContentSelection::Lines(vec![LinesRange::Single(2)])
         ),
-        Err(Error::HttpRequest(_))
+        Err(Error(Detail::HttpRequest(_)))
     ));
     Ok(())
 }
@@ -317,7 +317,7 @@ fn tag_metadata_is_bounded_even_when_no_text_is_selected() -> TestResult {
             "part.adoc",
             &selection
         ),
-        Err(Error::IncludeSelectionTooComplex(_))
+        Err(Error(Detail::IncludeSelectionTooComplex(_)))
     ));
     Ok(())
 }
@@ -368,7 +368,7 @@ fn finite_lines_ignore_malformed_bytes_after_the_last_requested_line() -> TestRe
                     "part.adoc",
                     &ContentSelection::Lines(vec![LinesRange::Single(1)])
                 ),
-                Err(Error::UnrecognizedEncodingInFile(_))
+                Err(Error(Detail::UnrecognizedEncodingInFile(_)))
             ));
         }
     }
@@ -390,7 +390,7 @@ fn full_open_ended_and_tag_selections_validate_through_eof() {
                 "part.adoc",
                 &selection
             ),
-            Err(Error::UnrecognizedEncodingInFile(_))
+            Err(Error(Detail::UnrecognizedEncodingInFile(_)))
         ));
     }
 }

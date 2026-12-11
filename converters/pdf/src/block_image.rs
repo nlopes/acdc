@@ -102,8 +102,8 @@ fn target_file_name(target: &str) -> Result<Option<Cow<'_, str>>, Error> {
     {
         // Report an unparseable URL as the parser reports an invalid image target.
         let url = url::Url::parse(target).map_err(|error| {
-            acdc_parser::Error::Parse(
-                Box::new(SourceLocation::at_position(None, Position::default())),
+            acdc_parser::Error::syntax(
+                SourceLocation::at_position(None, Position::default()),
                 format!("invalid URL: {error}"),
             )
         })?;
@@ -183,7 +183,7 @@ mod tests {
         ));
         assert!(matches!(
             target_file_name("http://[invalid"),
-            Err(Error::Parser(acdc_parser::Error::Parse(..)))
+            Err(Error::Parser(error)) if error.kind() == acdc_parser::ErrorKind::Syntax
         ));
     }
 }

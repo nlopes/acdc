@@ -8,10 +8,10 @@ use std::{
 };
 
 use acdc_parser::{
-    Block, Error, InlineNode, Options, SafeMode, WarningKind,
+    Block, InlineNode, Options, SafeMode, WarningKind,
     extensions::{
-        BlockBuilder, BlockContext, BlockMacro, DocumentEditor, MacroTarget, Registry, TargetId,
-        TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, BlockMacro, DocumentEditor, EditError, MacroTarget, Registry,
+        TargetId, TreeProcessor, TreeProcessorRegistration,
     },
 };
 
@@ -25,14 +25,14 @@ struct Fresh {
 }
 
 impl TreeProcessor for Fresh {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         self.calls.fetch_add(1, Ordering::Relaxed);
         self.local.set(self.local.get() + 1);
         let request = editor.deferred_blocks().next().expect("pending request");
         if self.fail {
-            return Err(Error::Extension(
-                Box::new(request.invocation.location.clone()),
-                "deliberate tree failure".into(),
+            return Err(EditError::new(
+                request.invocation.location.clone(),
+                "deliberate tree failure",
             ));
         }
         let target = request.target().clone();
@@ -122,7 +122,7 @@ fn extensions_tree_errors_stop_later_processors_at_included_request() -> TestRes
     assert_eq!(drops.load(Ordering::Relaxed), 2);
     assert_eq!(
         error
-            .source_location()
+            .location()
             .expect("request location")
             .location
             .start
@@ -131,7 +131,7 @@ fn extensions_tree_errors_stop_later_processors_at_included_request() -> TestRes
     );
     assert!(
         error
-            .source_location()
+            .location()
             .and_then(|location| location.file.as_ref())
             .is_some_and(|file| file.ends_with("extension-tree-error.adoc"))
     );
@@ -144,7 +144,7 @@ fn extensions_tree_errors_stop_later_processors_at_included_request() -> TestRes
 struct CheckedEdits;
 
 impl TreeProcessor for CheckedEdits {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let target = editor
             .query()
             .select(BlockContext::Paragraph)
@@ -153,7 +153,9 @@ impl TreeProcessor for CheckedEdits {
             .target()
             .clone();
         let before = serde_json::to_string(editor.document_storage()).expect("document JSON");
-        let foreign = Registry::default().parse("Foreign", &Options::default())?;
+        let foreign = Registry::default()
+            .parse("Foreign", &Options::default())
+            .expect("valid foreign document");
         let foreign_target = foreign
             .query()
             .blocks()
@@ -225,7 +227,7 @@ fn extensions_tree_only_registry_preserves_parsing_and_checks_edits_before_mutat
 struct FillNested;
 
 impl TreeProcessor for FillNested {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let targets: Vec<_> = editor
             .deferred_blocks()
             .map(|request| request.target().clone())
@@ -302,7 +304,7 @@ fn extensions_tree_edits_follow_list_compound_and_table_cell_containers() -> Tes
 struct Producer(Arc<AtomicUsize>);
 
 impl TreeProcessor for Producer {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         self.0.fetch_add(1, Ordering::Relaxed);
         let requests: Vec<_> = editor
             .deferred_blocks()
@@ -323,7 +325,7 @@ impl TreeProcessor for Producer {
 struct Consumer(Arc<AtomicUsize>);
 
 impl TreeProcessor for Consumer {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         self.0.fetch_add(1, Ordering::Relaxed);
         let selection: Vec<_> = editor
             .query()
@@ -347,7 +349,7 @@ struct Remove(Arc<AtomicUsize>);
 struct RemoveFirstAndAssign;
 
 impl TreeProcessor for RemoveFirstAndAssign {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let first = editor
             .query()
             .select(BlockContext::Section)
@@ -397,7 +399,7 @@ fn extensions_tree_removal_preserves_duplicate_and_hidden_section_numbers() -> T
 struct RemoveAndFill;
 
 impl TreeProcessor for RemoveAndFill {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         Remove(Arc::new(AtomicUsize::new(0))).process(editor)?;
         let targets: Vec<_> = editor
             .deferred_blocks()
@@ -438,7 +440,7 @@ fn extensions_generated_captions_keep_source_labels_and_advance_past_removed_ord
 }
 
 impl TreeProcessor for Remove {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         self.0.fetch_add(1, Ordering::Relaxed);
         let targets: Vec<_> = editor
             .query()
@@ -529,7 +531,7 @@ fn extensions_tree_order_and_snapshot_selection() -> TestResult {
 struct CaptureAndRemove;
 
 impl TreeProcessor for CaptureAndRemove {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let gone = editor
             .query()
             .select(BlockContext::Section)

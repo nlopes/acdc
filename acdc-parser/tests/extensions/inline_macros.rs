@@ -107,7 +107,7 @@ fn prepare<'doc>(
     backend: &str,
     options: &Options<'_>,
     warnings: &mut Warnings,
-) -> Result<PreparedDocument<'doc>, acdc_parser::Error> {
+) -> Result<PreparedDocument<'doc>, acdc_parser::extensions::EditError> {
     PreparedDocument::with_inline_macros(
         document,
         |_| DisplayLabel::Title,

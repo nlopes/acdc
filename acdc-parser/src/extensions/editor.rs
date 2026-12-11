@@ -2,7 +2,7 @@ use super::{
     BlockBuilder, DeferredBlock, DocumentQuery, ExtensionParseResult, TargetId,
     traversal::BlockPath,
 };
-use crate::{Block, Error, SourceLocation, Warning, WarningKind};
+use crate::{Block, SourceLocation, Warning, WarningKind, extensions::EditError};
 mod transaction;
 use transaction::Edit;
 
@@ -46,7 +46,7 @@ impl<'doc> DocumentEditor<'doc> {
     ///
     /// # Errors
     /// Rejects foreign or removed targets without adding a warning.
-    pub fn warn(&mut self, target: &TargetId, message: impl Into<String>) -> Result<(), Error> {
+    pub fn warn(&mut self, target: &TargetId, message: impl Into<String>) -> Result<(), EditError> {
         self.path(target)?;
         let warning = Warning::new(
             WarningKind::Other(message.into().into()),
@@ -61,11 +61,11 @@ impl<'doc> DocumentEditor<'doc> {
     ///
     /// # Errors
     /// Rejects foreign, removed, or unreferenceable targets.
-    pub fn ensure_id(&mut self, target: &TargetId) -> Result<&str, Error> {
+    pub fn ensure_id(&mut self, target: &TargetId) -> Result<&str, EditError> {
         let location = self.location(target);
         self.result
             .ensure_id(target)
-            .map_err(|error| Error::Extension(Box::new(location), error.to_string()))
+            .map_err(|error| EditError::new(location, error.to_string()))
     }
     /// Insert content before an ordinary block or section in its own container,
     /// with a new handle.
@@ -78,7 +78,7 @@ impl<'doc> DocumentEditor<'doc> {
         &mut self,
         target: &TargetId,
         content: BlockBuilder,
-    ) -> Result<TargetId, Error> {
+    ) -> Result<TargetId, EditError> {
         self.apply(target, &Edit::Insert(content))
     }
     /// Replace an ordinary block, retaining its handle, location, title, and
@@ -87,7 +87,11 @@ impl<'doc> DocumentEditor<'doc> {
     /// # Errors
     /// Rejects placeholders owned by another registration, foreign/removed targets,
     /// sections, attribute events, and invalid content.
-    pub fn replace_block(&mut self, target: &TargetId, content: BlockBuilder) -> Result<(), Error> {
+    pub fn replace_block(
+        &mut self,
+        target: &TargetId,
+        content: BlockBuilder,
+    ) -> Result<(), EditError> {
         if let Some(Block::Extension(block)) = self.query().get(target).map(|view| view.storage()) {
             self.check_owner(target, block)?;
         }
@@ -101,7 +105,7 @@ impl<'doc> DocumentEditor<'doc> {
         &mut self,
         target: &TargetId,
         content: BlockBuilder,
-    ) -> Result<(), Error> {
+    ) -> Result<(), EditError> {
         self.pending(target)?;
         self.apply(target, &Edit::Replace(content)).map(|_| ())
     }
@@ -114,7 +118,7 @@ impl<'doc> DocumentEditor<'doc> {
         &mut self,
         target: &TargetId,
         source: impl Into<String>,
-    ) -> Result<(), Error> {
+    ) -> Result<(), EditError> {
         let source = source.into();
         let view = self
             .query()
@@ -160,7 +164,7 @@ impl<'doc> DocumentEditor<'doc> {
     ///
     /// # Errors
     /// Rejects foreign/removed targets and targets that are not sections.
-    pub fn remove_section(&mut self, target: &TargetId) -> Result<(), Error> {
+    pub fn remove_section(&mut self, target: &TargetId) -> Result<(), EditError> {
         if !self
             .query()
             .get(target)
@@ -174,11 +178,11 @@ impl<'doc> DocumentEditor<'doc> {
     ///
     /// # Errors
     /// Rejects targets outside this processor's pending requests.
-    pub fn discard_placeholder(&mut self, target: &TargetId) -> Result<(), Error> {
+    pub fn discard_placeholder(&mut self, target: &TargetId) -> Result<(), EditError> {
         self.pending(target)?;
         self.apply(target, &Edit::Remove).map(|_| ())
     }
-    fn pending(&self, target: &TargetId) -> Result<(), Error> {
+    fn pending(&self, target: &TargetId) -> Result<(), EditError> {
         match self.query().get(target).map(|view| view.storage()) {
             Some(Block::Extension(block)) => self.check_owner(target, block),
             _ => Err(self.error(target, "target is not a pending placeholder")),
@@ -189,7 +193,7 @@ impl<'doc> DocumentEditor<'doc> {
         &self,
         target: &TargetId,
         block: &super::ExtensionBlock<'_>,
-    ) -> Result<(), Error> {
+    ) -> Result<(), EditError> {
         if let super::Invocation::Macro(call) = &block.invocation
             && self.owner == Some(call.name.as_ref())
         {
@@ -201,7 +205,7 @@ impl<'doc> DocumentEditor<'doc> {
             ))
         }
     }
-    pub(super) fn path(&self, target: &TargetId) -> Result<BlockPath, Error> {
+    pub(super) fn path(&self, target: &TargetId) -> Result<BlockPath, EditError> {
         self.result
             .target_index()
             .entry(target)
@@ -223,7 +227,7 @@ impl<'doc> DocumentEditor<'doc> {
             |view| view.source_location(),
         )
     }
-    fn error(&self, target: &TargetId, message: &str) -> Error {
-        Error::Extension(Box::new(self.location(target)), message.to_owned())
+    fn error(&self, target: &TargetId, message: &str) -> EditError {
+        EditError::new(self.location(target), message)
     }
 }

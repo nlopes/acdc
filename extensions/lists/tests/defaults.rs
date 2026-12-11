@@ -1,11 +1,11 @@
 //! Library behavior through the public query, editor, and display contracts.
 
 use acdc_parser::{
-    CompatibilityMode, Error, FormatKind, Options, SafeMode, WarningKind,
+    CompatibilityMode, ErrorKind, FormatKind, Options, SafeMode, WarningKind,
     ast::{BlockKind, InlineKind},
     extensions::{
-        BlockBuilder, BlockContext, DisplayIntent, DocumentEditor, ExtensionParseResult, Registry,
-        TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, DisplayIntent, DocumentEditor, EditError, ExtensionParseResult,
+        Registry, TreeProcessor, TreeProcessorRegistration,
     },
 };
 
@@ -304,7 +304,11 @@ fn unsupported_options_fail_at_the_macro_instead_of_being_ignored() -> TestResul
                 .err()
                 .ok_or("expected option error")?;
             assert!(
-                matches!(error, Error::Extension(origin, detail) if origin.location.start.line == 3 && detail.contains(message)),
+                error.kind() == ErrorKind::Extension
+                    && error
+                        .location()
+                        .is_some_and(|origin| origin.location.start.line == 3)
+                    && error.to_string().contains(message),
                 "{mode:?}: {arguments}"
             );
         }
@@ -315,7 +319,7 @@ fn unsupported_options_fail_at_the_macro_instead_of_being_ignored() -> TestResul
 struct Rename;
 
 impl TreeProcessor for Rename {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let targets: Vec<_> = editor
             .query()
             .select(BlockContext::Image)

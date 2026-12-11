@@ -2,8 +2,9 @@ use std::{borrow::Cow, collections::HashMap, convert::Infallible};
 
 use super::ExtensionParseResult;
 use crate::{
-    Anchor, BlockMetadata, Caption, Content, DiscreteHeading, ElementId, Error, Header, Location,
-    Section, SourceLocation, TitleSlot, Warning, WarningKind,
+    Anchor, BlockMetadata, Caption, Content, DiscreteHeading, ElementId, Header, Location, Section,
+    SourceLocation, TitleSlot, Warning, WarningKind,
+    extensions::EditError,
     grammar::reference_walk::{self, ReferenceVisitor},
     model::DefinitionOrigin,
 };
@@ -84,7 +85,7 @@ impl<'a> ReferenceVisitor<'a> for Uses<'a> {
 }
 
 impl ExtensionParseResult {
-    pub(super) fn repair_after_edit(&mut self) -> Result<(), Error> {
+    pub(super) fn repair_after_edit(&mut self) -> Result<(), EditError> {
         let warnings = self.parsed.with_document_mut(|_, document| {
             repair_document(document, self.targets.get().map(Box::as_ref))
         })?;
@@ -99,7 +100,7 @@ impl ExtensionParseResult {
 pub(super) fn repair_document(
     document: &mut crate::Document<'_>,
     index: Option<&super::query::TargetIndex>,
-) -> Result<Vec<Warning>, Error> {
+) -> Result<Vec<Warning>, EditError> {
     document
         .repair_catalogs()
         .map_err(|error| failure(document, error))?;
@@ -131,15 +132,12 @@ pub(super) fn repair_document(
             ));
         }
     });
-    Ok::<_, Error>(uses.warnings)
+    Ok::<_, EditError>(uses.warnings)
 }
 
-fn failure(document: &crate::Document<'_>, error: impl std::fmt::Display) -> Error {
-    Error::Extension(
-        Box::new(crate::SourceLocation::at_location(
-            None,
-            document.location.clone(),
-        )),
+fn failure(document: &crate::Document<'_>, error: impl std::fmt::Display) -> EditError {
+    EditError::new(
+        crate::SourceLocation::at_location(None, document.location.clone()),
         error.to_string(),
     )
 }

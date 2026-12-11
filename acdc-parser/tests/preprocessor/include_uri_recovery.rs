@@ -219,7 +219,8 @@ fn transfer_limit_still_applies_before_the_requested_line() -> TestResult {
         .with_attribute("allow-uri-read", true)
         .build()?;
     match parse_file(&document.path, &options) {
-        Err(acdc_parser::Error::HttpRequest(message)) => {
+        Err(error) if error.kind() == acdc_parser::ErrorKind::Network => {
+            let message = error.to_string();
             assert!(message.contains("transfer limit"), "{message}");
         }
         Err(error) => return Err(format!("expected transfer limit, got {error:?}").into()),

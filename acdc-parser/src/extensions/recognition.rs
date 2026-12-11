@@ -22,8 +22,8 @@ pub(crate) fn recognize<'a>(
         .as_ref()
         .and_then(|r| r.find(name))
         .ok_or_else(|| {
-            Error::Extension(
-                Box::new(state.create_error_source_location(location.clone())),
+            Error::extension(
+                state.create_error_source_location(location.clone()),
                 format!("unregistered block macro: {name}"),
             )
         })?;
@@ -43,8 +43,8 @@ pub(crate) fn recognize<'a>(
     if matches!(descriptor.target, MacroTarget::Required) && target.is_empty()
         || matches!(descriptor.target, MacroTarget::Empty) && !target.is_empty()
     {
-        return Err(Error::Extension(
-            Box::new(state.create_error_source_location(location)),
+        return Err(Error::extension(
+            state.create_error_source_location(location),
             format!("invalid target for block macro {name}"),
         ));
     }

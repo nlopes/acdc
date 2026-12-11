@@ -4,12 +4,12 @@ use std::sync::{
 };
 
 use acdc_parser::{
-    CompatibilityMode, Error, FormatKind, Options, SafeMode, WarningKind,
+    CompatibilityMode, ErrorKind, FormatKind, Options, SafeMode, WarningKind,
     ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind, InlineRef},
     extensions::{
         BlockBuilder, BlockContext, BlockMacro, BlockStyle, BlockStyleOutput, DocumentEditor,
-        MAX_STYLE_NESTING, MacroExecutionContext, MacroInvocation, RawBlockContext, RawBlockInput,
-        Registry, TreeProcessor, TreeProcessorRegistration,
+        EditError, MAX_STYLE_NESTING, MacroExecutionContext, MacroInvocation, RawBlockContext,
+        RawBlockInput, Registry, TreeProcessor, TreeProcessorRegistration,
     },
 };
 
@@ -106,7 +106,7 @@ fn same_style_reenters_after_return_and_child_macros_keep_their_source() -> Test
 struct RewriteParagraph;
 
 impl TreeProcessor for RewriteParagraph {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let targets: Vec<_> = editor
             .query()
             .select(BlockContext::Paragraph)
@@ -216,11 +216,12 @@ fn nesting_limit_is_per_active_child_parse_and_errors_at_the_included_invocation
     let excessive = nested(MAX_STYLE_NESTING + 1);
     for prefix in ["", "* Item\n+\n"] {
         std::fs::write(&file, format!("{prefix}{excessive}"))?;
-        let Err(Error::Extension(origin, msg)) = registry.parse("include::nested.adoc[]", &options)
-        else {
+        let Err(error) = registry.parse("include::nested.adoc[]", &options) else {
             return Err("expected a located depth error".into());
         };
-        assert!(msg.contains("nesting limit"));
+        assert_eq!(error.kind(), ErrorKind::Extension);
+        let origin = error.location().ok_or("missing depth error location")?;
+        assert!(error.to_string().contains("nesting limit"));
         assert_eq!(origin.file.as_deref(), Some(file.as_path()));
         assert_eq!(
             origin.location.start.line as usize,
@@ -260,8 +261,16 @@ fn only_requested_bodies_execute_children() -> TestResult {
     assert!(
         matches!(kinds.as_slice(), [BlockKind::Paragraph(_), BlockKind::DelimitedOpen(empty)] if empty.blocks().count() == 0)
     );
-    assert!(
-        matches!(registry.parse("[panel]\n----\nfail::[]\n----", &Options::default()), Err(Error::Extension(origin, msg)) if origin.location.start.line == 3 && msg == "child ran")
+    let error = registry
+        .parse("[panel]\n----\nfail::[]\n----", &Options::default())
+        .err()
+        .ok_or("processor should fail")?;
+    assert_eq!(error.kind(), ErrorKind::Extension);
+    let origin = error.location().ok_or("missing processor location")?;
+    assert_eq!(origin.location.start.line, 3);
+    assert_eq!(
+        error.to_string(),
+        format!("Extension error: child ran, position: {origin}")
     );
     Ok(())
 }

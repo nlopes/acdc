@@ -1,9 +1,9 @@
 #![allow(clippy::expect_used)]
 
 use acdc_parser::{
-    CaptionKind, ElementAttributes, Error,
+    CaptionKind, ElementAttributes,
     extensions::{
-        BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DocumentEditor,
+        BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DocumentEditor, EditError,
         MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
     },
 };
@@ -81,7 +81,7 @@ pub(super) fn registry() -> Registry {
 struct Construct;
 
 impl TreeProcessor for Construct {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let requests: Vec<_> = editor
             .deferred_blocks()
             .map(|request| {
@@ -107,7 +107,7 @@ impl TreeProcessor for Construct {
 struct Query;
 
 impl TreeProcessor for Query {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let requests: Vec<_> = editor
             .deferred_blocks()
             .map(|request| request.target().clone())

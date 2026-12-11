@@ -4,7 +4,7 @@ use std::{
     sync::Arc,
 };
 
-use crate::{Anchor, Block, ReferenceTarget, grammar::reference_walk};
+use crate::{Anchor, Block, ReferenceTarget, SourceLocation, grammar::reference_walk};
 
 use super::ExtensionParseResult;
 
@@ -41,14 +41,39 @@ impl fmt::Debug for TargetId {
     }
 }
 
-/// A target cannot be used for the requested operation.
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+/// A failed target lookup, document edit, or display preparation.
+#[derive(Debug, thiserror::Error, PartialEq)]
 #[non_exhaustive]
-pub enum TargetError {
+pub enum EditError {
     #[error("target does not belong to this document or is no longer present")]
     UnknownTarget,
     #[error("this block cannot carry an output ID")]
     NotReferenceable,
+    #[error("Extension error: {message}, position: {location}")]
+    Rejected {
+        location: Box<SourceLocation>,
+        message: String,
+    },
+}
+
+impl EditError {
+    /// Report a failure at the source of the edit or processor request.
+    #[must_use]
+    pub fn new(location: SourceLocation, message: impl Into<String>) -> Self {
+        Self::Rejected {
+            location: Box::new(location),
+            message: message.into(),
+        }
+    }
+
+    /// The source position of a failed edit, when available.
+    #[must_use]
+    pub fn location(&self) -> Option<&SourceLocation> {
+        match self {
+            Self::Rejected { location, .. } => Some(location),
+            Self::UnknownTarget | Self::NotReferenceable => None,
+        }
+    }
 }
 
 impl ExtensionParseResult {
@@ -62,18 +87,18 @@ impl ExtensionParseResult {
     ///
     /// # Errors
     /// Rejects foreign or removed targets and blocks that cannot carry an ID.
-    pub fn ensure_id(&mut self, target: &TargetId) -> Result<&str, TargetError> {
+    pub fn ensure_id(&mut self, target: &TargetId) -> Result<&str, EditError> {
         let entry = self
             .target_index()
             .entry(target)
-            .ok_or(TargetError::UnknownTarget)?;
+            .ok_or(EditError::UnknownTarget)?;
         let block = entry
             .path
             .get(&self.parsed.document_storage().blocks)
-            .ok_or(TargetError::UnknownTarget)?;
+            .ok_or(EditError::UnknownTarget)?;
         if super::query::output_id(block).is_none() {
             if block.metadata().is_none() && !matches!(block, Block::ThematicBreak(_)) {
-                return Err(TargetError::NotReferenceable);
+                return Err(EditError::NotReferenceable);
             }
             let path = entry.path.clone();
             let is_section = matches!(block, Block::Section(_));
@@ -99,15 +124,12 @@ impl ExtensionParseResult {
                 let id: &str = owner.arena.alloc_str(&id);
                 let block = path
                     .get_mut(&mut document.blocks)
-                    .ok_or(TargetError::UnknownTarget)?;
+                    .ok_or(EditError::UnknownTarget)?;
                 let anchor = Anchor::new(id, block.location().clone());
                 if let Block::ThematicBreak(block) = block {
                     block.anchors.push(anchor);
                 } else {
-                    block
-                        .metadata_mut()
-                        .ok_or(TargetError::NotReferenceable)?
-                        .id = Some(anchor);
+                    block.metadata_mut().ok_or(EditError::NotReferenceable)?.id = Some(anchor);
                 }
                 if let Block::Section(section) = block {
                     section.id = Some(id.into());
@@ -149,6 +171,6 @@ impl ExtensionParseResult {
         self.query()
             .get(target)
             .and_then(|view| view.output_id())
-            .ok_or(TargetError::UnknownTarget)
+            .ok_or(EditError::UnknownTarget)
     }
 }

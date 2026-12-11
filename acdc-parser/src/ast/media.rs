@@ -141,7 +141,7 @@ impl<'doc> SourceRef<'doc> {
     pub fn kind(self) -> SourceKind<'doc> {
         match self.source {
             Source::Path(path) => SourceKind::Path(path.as_path()),
-            Source::Url(url) => SourceKind::Url(url.original()),
+            Source::Url(url) => SourceKind::Url(url.as_str()),
             Source::Name(name) => SourceKind::Name(name),
         }
     }

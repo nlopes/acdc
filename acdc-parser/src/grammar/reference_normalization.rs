@@ -51,7 +51,7 @@ impl<'a> Normalization<'a> {
                 Entry::Vacant(entry) => {
                     let source = state.create_error_source_location(location.clone());
                     let replacement = rewrite(&mut self.processors, target, &source)
-                        .map_err(|message| Error::Extension(Box::new(source), message))?;
+                        .map_err(|message| Error::extension(source, message))?;
                     *entry.insert(
                         replacement
                             .as_deref()

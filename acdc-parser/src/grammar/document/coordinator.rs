@@ -76,8 +76,8 @@ impl<'handler, F> Execution<'handler, F> {
     pub(super) fn discarded_callback(&mut self, before: usize, context: &str) -> Option<Error> {
         let location = self.block_callbacks.get(before)?.clone();
         self.failed = true;
-        Some(Error::Extension(
-            Box::new(location),
+        Some(Error::extension(
+            location,
             format!("{context}: recovery would discard content after its block processor executed"),
         ))
     }
@@ -139,8 +139,8 @@ impl<'a> BlockStepKind<'a> {
         if let Self::Block(block) = self {
             Ok(block)
         } else {
-            Err(Error::Parse(
-                Box::new(state.create_error_source_location(state.create_location(0, 0))),
+            Err(Error::syntax(
+                state.create_error_source_location(state.create_location(0, 0)),
                 "recursive block dispatch returned unfinished content".into(),
             ))
         }
@@ -415,8 +415,8 @@ fn start_block<'a>(
             (block, None)
         }
         BlockStepKind::List(_) | BlockStepKind::End(_) => {
-            return Err(Error::Parse(
-                Box::new(state.create_error_source_location(state.create_location(0, 0))),
+            return Err(Error::syntax(
+                state.create_error_source_location(state.create_location(0, 0)),
                 "block construction received an unfinished boundary".into(),
             ));
         }
@@ -450,8 +450,8 @@ where
     };
     if accepted.style_depth >= MAX_STYLE_NESTING {
         accepted.failed = true;
-        return Err(Error::Extension(
-            Box::new(location.clone()),
+        return Err(Error::extension(
+            location.clone(),
             format!("block style child parsing exceeds the nesting limit of {MAX_STYLE_NESTING}"),
         ));
     }
@@ -478,8 +478,8 @@ where
 {
     let content = parse_content(state, request, &mut CursorContent { accepted })?;
     let Some(body) = crate::extensions::compound_body_mut(block) else {
-        return Err(Error::Parse(
-            Box::new(state.create_error_source_location(block.location().clone())),
+        return Err(Error::syntax(
+            state.create_error_source_location(block.location().clone()),
             "compound builder returned no child content slot".into(),
         ));
     };

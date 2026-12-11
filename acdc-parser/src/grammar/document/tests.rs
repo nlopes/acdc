@@ -1,3 +1,5 @@
+type Error = Box<dyn std::error::Error>;
+
 use super::{
     construction::ConstructionMode,
     coordinator::{BlockCursor, BlockStepKind},
@@ -5,9 +7,9 @@ use super::{
     paragraph::paragraph_text_end,
 };
 use crate::{
-    Anchor, AttributeValue, Block, CommentKind, CompatibilityMode, Content, Document, Error, Image,
-    InlineNode, Location, Options, Plain, Position, Section, TitleSlot, WarningKind,
-    XrefCaptionLabel, XrefStyle,
+    Anchor, AttributeValue, Block, CommentKind, CompatibilityMode, Content, Document,
+    Error as ParserError, Image, InlineNode, Location, Options, Plain, Position, Section,
+    TitleSlot, WarningKind, XrefCaptionLabel, XrefStyle,
     grammar::ParserState,
     model::{Caption, CaptionKind, SectionKind},
     parse,
@@ -149,10 +151,8 @@ fn section_driver_executes_accepted_handlers_once_in_source_order()
                         1 => "outer",
                         2 => "inner",
                         _ => {
-                            return Err(Error::Extension(
-                                Box::new(
-                                    state.create_error_source_location(section.location.clone()),
-                                ),
+                            return Err(ParserError::extension(
+                                state.create_error_source_location(section.location.clone()),
                                 "unexpected section".into(),
                             ));
                         }
@@ -200,15 +200,15 @@ fn section_driver_stops_before_later_children_when_a_handler_fails()
         &mut |block, state| {
             calls += 1;
             if matches!(block, Block::Paragraph(_)) {
-                return Err(Error::Extension(
-                    Box::new(state.create_error_source_location(block.location().clone())),
+                return Err(ParserError::extension(
+                    state.create_error_source_location(block.location().clone()),
                     "deliberate accepted-handler failure".into(),
                 ));
             }
             Ok(())
         },
     )?;
-    assert!(matches!(result, Err(Error::Extension(..))));
+    assert!(matches!(result, Err(error) if error.kind() == crate::ErrorKind::Extension));
     assert_eq!(calls, 2);
     assert_eq!(state.toc_entries.len(), 1);
     assert_eq!(state.document_attributes.text("later"), None);

@@ -248,7 +248,7 @@ pub(super) fn warn_discarded_attachment(state: &ParserState<'_>, error: &Error) 
         WarningKind::ContentRecovery {
             message: format!("discarded attached content: {error}").into(),
         },
-        error.source_location().cloned(),
+        error.location().cloned(),
     ));
 }
 
@@ -380,7 +380,8 @@ impl<'a> ListItemHead<'a> {
         offset: usize,
     ) -> Result<(ListItem<'a>, usize), Error> {
         let level =
-            ListLevel::try_from(ListItem::parse_depth_from_marker(self.marker).unwrap_or(1))?;
+            ListLevel::try_from(ListItem::parse_depth_from_marker(self.marker).unwrap_or(1))
+                .map_err(crate::error::Detail::TryFromIntError)?;
         let principal = self.principal?;
         let end = if blocks.is_empty() {
             self.end

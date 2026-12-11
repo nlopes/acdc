@@ -76,10 +76,10 @@ impl<'a> ContentParser<'a> for CaptureContent<'a> {
         request: ContentRequest<'a>,
     ) -> Result<Vec<Block<'a>>, Error> {
         if self.request.is_some() {
-            return Err(Error::Parse(
-                Box::new(state.create_error_source_location(
+            return Err(Error::syntax(
+                state.create_error_source_location(
                     state.create_location(request.offset, request.offset),
-                )),
+                ),
                 "compound builder requested more than one child body".into(),
             ));
         }

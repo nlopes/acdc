@@ -164,10 +164,10 @@ fn table_limit_error(
     requested: impl std::fmt::Display,
     limit: impl std::fmt::Display,
 ) -> Error {
-    Error::Parse(
+    Error(crate::error::Detail::ResourceLimit(
         Box::new(state.create_error_source_location(location)),
         format!("table {resource} request of {requested} exceeds the maximum of {limit}"),
-    )
+    ))
 }
 
 /// Read a complete `[multiplier*][halign][.valign][width][style]` record.

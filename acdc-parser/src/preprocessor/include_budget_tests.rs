@@ -82,10 +82,13 @@ fn assert_budget_error(result: Result<String, Error>, file: &str, line: u32) -> 
         return Err("expected an include budget error".into());
     };
     assert!(
-        matches!(error, Error::IncludeExpansionTooLarge(..)),
+        matches!(
+            error,
+            Error(crate::error::Detail::IncludeExpansionTooLarge(..))
+        ),
         "{error}"
     );
-    let source = error.source_location().ok_or("missing error location")?;
+    let source = error.location().ok_or("missing error location")?;
     assert_eq!(
         source
             .file

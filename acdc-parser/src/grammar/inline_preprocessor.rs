@@ -569,7 +569,7 @@ impl ProcessedKind {
 fn to_signed(value: usize, context: &str) -> Result<i32, Error> {
     i32::try_from(value).map_err(|e| {
         tracing::error!(value, context, error = %e, "position overflow");
-        e.into()
+        Error(crate::error::Detail::TryFromIntError(e))
     })
 }
 
@@ -577,7 +577,7 @@ fn to_signed(value: usize, context: &str) -> Result<i32, Error> {
 fn to_unsigned(value: i32, context: &str) -> Result<usize, Error> {
     usize::try_from(value).map_err(|e| {
         tracing::error!(value, context, error = %e, "negative position");
-        e.into()
+        Error(crate::error::Detail::TryFromIntError(e))
     })
 }
 

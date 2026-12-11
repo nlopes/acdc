@@ -805,13 +805,15 @@ impl Display for StemNotation {
 }
 
 impl FromStr for StemNotation {
-    type Err = String;
+    type Err = crate::Error;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
             "latexmath" | "latex" | "tex" => Ok(Self::Latexmath),
             "asciimath" => Ok(Self::Asciimath),
-            _ => Err(format!("unknown stem notation: {s}")),
+            _ => Err(Self::Err::invalid_value(format!(
+                "unknown stem notation: {s}"
+            ))),
         }
     }
 }

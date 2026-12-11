@@ -747,12 +747,12 @@ pub(crate) struct InvalidAttributeValue {
 
 impl InvalidAttributeValue {
     pub(crate) fn into_error(self, name: &str, source_location: Option<SourceLocation>) -> Error {
-        Error::InvalidDocumentAttribute {
+        Error(crate::error::Detail::InvalidDocumentAttribute {
             name: name.to_string(),
             value: self.value,
             expected: self.expected,
             location: source_location.map(Box::new),
-        }
+        })
     }
 }
 

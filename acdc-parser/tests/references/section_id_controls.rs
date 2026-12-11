@@ -7,7 +7,7 @@ use acdc_parser::{
         ReferenceTargetRef, StructuralRef, TocEntryRef,
     },
     extensions::{
-        BlockBuilder, BlockContext, DocumentEditor, Registry, TreeProcessor,
+        BlockBuilder, BlockContext, DocumentEditor, EditError, Registry, TreeProcessor,
         TreeProcessorRegistration,
     },
     parse, parse_file,
@@ -543,7 +543,7 @@ fn edit<P: TreeProcessor + 'static>(
 struct InsertBefore(BlockContext);
 
 impl TreeProcessor for InsertBefore {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), acdc_parser::Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let target = editor
             .query()
             .select(self.0)
@@ -560,7 +560,7 @@ impl TreeProcessor for InsertBefore {
 struct RemoveFirstSection;
 
 impl TreeProcessor for RemoveFirstSection {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), acdc_parser::Error> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
         let target = editor
             .query()
             .select(BlockContext::Section)

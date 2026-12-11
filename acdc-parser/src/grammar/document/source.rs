@@ -53,8 +53,8 @@ pub(crate) trait SourceHandler {
         self.accepted(block, &state.document_attributes)
             .map(|assignments| (true, assignments))
             .map_err(|message| {
-                Error::Extension(
-                    Box::new(state.create_error_source_location(block.location().clone())),
+                Error::extension(
+                    state.create_error_source_location(block.location().clone()),
                     message,
                 )
             })
@@ -1180,8 +1180,8 @@ fn complete_prose_prefix(source: &str) -> bool {
 }
 
 fn source_error(state: &ParserState<'_>, offset: usize, message: &str) -> Error {
-    Error::Parse(
-        Box::new(state.create_error_source_location(state.create_location(offset, offset))),
+    Error::syntax(
+        state.create_error_source_location(state.create_location(offset, offset)),
         message.into(),
     )
 }
@@ -1193,7 +1193,7 @@ fn recognition_error(mut error: super::RecognitionError, state: &ParserState<'_>
     error.location.offset = offset;
     error.location.line = position.line as usize;
     error.location.column = position.column as usize;
-    Error::Parse(Box::new(source), error.to_string())
+    Error(crate::error::Detail::Grammar(Box::new(source), error))
 }
 
 pub(crate) fn document_from_source<'a>(

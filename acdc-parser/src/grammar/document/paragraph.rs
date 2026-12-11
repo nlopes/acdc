@@ -183,12 +183,12 @@ pub(super) fn build_paragraph<'a>(
     if let Some((variant, admonition_start, admonition_end)) = admonition {
         let Ok(parsed_variant) = AdmonitionVariant::from_str(&variant) else {
             tracing::error!("invalid admonition variant");
-            return Err(Error::InvalidAdmonitionVariant(
+            return Err(Error(crate::error::Detail::InvalidAdmonitionVariant(
                 Box::new(state.create_error_source_location(
                     state.create_location(admonition_start + offset, admonition_end + offset - 1),
                 )),
                 variant,
-            ));
+            )));
         };
         tracing::debug!("found admonition block with variant");
         Ok(Block::Admonition(Admonition::from_paragraph(

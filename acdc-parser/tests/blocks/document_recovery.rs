@@ -1,6 +1,6 @@
 use acdc_parser::{
-    ColumnStyle, ColumnWidth, CompatibilityMode, Error as ParseError, HorizontalAlignment, Options,
-    VerticalAlignment, WarningKind,
+    ColumnStyle, ColumnWidth, CompatibilityMode, HorizontalAlignment, Options, VerticalAlignment,
+    WarningKind,
     ast::{BlockKind, BlockRef, ColumnFormatRef, InlineKind, InlineRef},
     parse,
 };
@@ -206,7 +206,7 @@ fn manpage_title_fallback_warns_while_strict_mode_still_rejects_it(
                 .with_strict()
                 .build()?
         ),
-        Err(ParseError::NonConformingManpageTitle(..))
+        Err(error) if error.kind() == acdc_parser::ErrorKind::Syntax && error.to_string().contains("Non-conforming manpage title")
     ));
     Ok(())
 }

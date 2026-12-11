@@ -171,7 +171,7 @@ impl<'a> ConversionSession<'a> {
         document: DocumentRef<'_>,
         call: &RetainedInline<'doc>,
         warn: &mut impl FnMut(crate::SourceLocation, String),
-    ) -> Result<crate::InlineNode<'doc>, crate::Error> {
+    ) -> Result<crate::InlineNode<'doc>, super::EditError> {
         use crate::{FormatKind, Formatted, FormattingForm, InlineNode, LineBreak};
         let location = &call.literal.location;
         let args = &call.args;
@@ -216,7 +216,7 @@ impl<'a> ConversionSession<'a> {
                 &mut context,
             )
             .map_err(|message| {
-                crate::Error::Extension(Box::new(origin), format!("{}: {message}", args.name))
+                super::EditError::new(origin, format!("{}: {message}", args.name))
             })?;
         let text = |s: String| super::inline::plain(arena.alloc_str(&s), location);
         Ok(match output {
