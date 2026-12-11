@@ -113,10 +113,14 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
         Ok(())
     }
 
-    fn untitled(&mut self, id: &Cow<'a, str>, location: &Location) -> Result<(), Self::Error> {
+    fn untitled(
+        &mut self,
+        element: &crate::ElementId<'a>,
+        location: &Location,
+    ) -> Result<(), Self::Error> {
         self.entries
-            .entry(id.clone())
-            .or_insert_with(|| ReferenceTarget::new(id.clone(), location.clone()));
+            .entry(element.id.clone())
+            .or_insert_with(|| ReferenceTarget::new(element.id.clone(), location.clone()));
         Ok(())
     }
 

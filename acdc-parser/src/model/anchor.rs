@@ -70,12 +70,50 @@ pub(crate) enum DocumentReferenceLabel {
     Attribute,
 }
 
+/// The byte that supplied an ID before its location was mapped to the user's
+/// source. The parse result owns the input and all extension-generated text.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct DefinitionOrigin<'a>(Option<&'a u8>);
+
+// Structural equality compares document content. Only duplicate-ID diagnostics
+// compare the identity of the backing input, through `same_definition`.
+impl PartialEq for DefinitionOrigin<'_> {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl<'a> DefinitionOrigin<'a> {
+    pub(crate) fn remember(&mut self, source: &'a [u8], offset: usize) {
+        if self.0.is_none() {
+            self.0 = source.get(offset);
+        }
+    }
+
+    pub(crate) fn same_definition(
+        self,
+        location: &Location,
+        other: Self,
+        other_location: &Location,
+    ) -> bool {
+        if location != other_location {
+            return false;
+        }
+        match (self.0, other.0) {
+            (Some(left), Some(right)) => std::ptr::eq(left, right),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+}
+
 /// An `Anchor` represents an anchor in a document.
 ///
 /// An anchor is a reference point in a document that can be linked to.
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub(crate) struct Anchor<'a> {
+    pub(crate) origin: DefinitionOrigin<'a>,
     pub(crate) id: Cow<'a, str>,
     pub(crate) xreflabel: Option<Content<'a>>,
     pub(crate) location: Location,
@@ -127,6 +165,7 @@ impl<'a> Anchor<'a> {
             location,
             bibliography: false,
             reftext_source: None,
+            origin: DefinitionOrigin::default(),
             bibliography_label: None,
         }
     }
@@ -303,6 +342,7 @@ pub(crate) struct SectionReference {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub(crate) struct ReferenceTarget<'a> {
+    pub(crate) origin: DefinitionOrigin<'a>,
     pub(crate) occurrence: Option<SectionOccurrence>,
     pub(crate) document_label: Option<DocumentReferenceLabel>,
     pub(crate) target: Cow<'a, str>,
@@ -398,6 +438,7 @@ impl<'a> ReferenceTarget<'a> {
                 )));
         }
         let mut reference = Self::new(anchor.id.clone(), anchor.location.clone());
+        reference.origin = anchor.origin;
         reference.xreflabel = xreflabel;
         reference.title = title.map(|title| Content::new(title.into_inlines()));
         reference.caption = caption;
@@ -410,6 +451,7 @@ impl<'a> ReferenceTarget<'a> {
     pub(crate) fn new(target: impl Into<Cow<'a, str>>, location: Location) -> Self {
         let target = target.into();
         Self {
+            origin: DefinitionOrigin::default(),
             occurrence: None,
             document_label: None,
             target,

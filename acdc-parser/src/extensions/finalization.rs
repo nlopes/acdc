@@ -1,60 +1,84 @@
+use std::{borrow::Cow, collections::HashMap, convert::Infallible};
+
 use super::ExtensionParseResult;
 use crate::{
-    Error, Warning, WarningKind,
+    Anchor, BlockMetadata, Caption, Content, DiscreteHeading, ElementId, Error, Header, Location,
+    Section, SourceLocation, TitleSlot, Warning, WarningKind,
     grammar::reference_walk::{self, ReferenceVisitor},
+    model::DefinitionOrigin,
 };
 
 #[derive(Default)]
 struct Uses<'a> {
-    seen: std::collections::HashMap<std::borrow::Cow<'a, str>, crate::Location>,
+    seen: HashMap<Cow<'a, str>, (Location, DefinitionOrigin<'a>)>,
     warnings: Vec<Warning>,
 }
+
 impl<'a> Uses<'a> {
-    fn register(&mut self, id: std::borrow::Cow<'a, str>, location: &crate::Location) {
-        if let Some(first) = self.seen.get(&*id) {
-            self.warnings.push(Warning::new(
-                WarningKind::DuplicateId {
-                    id: id.to_string(),
-                    first: Box::new(crate::SourceLocation::at_location(None, first.clone())),
-                },
-                Some(crate::SourceLocation::at_location(None, location.clone())),
-            ));
+    fn register(&mut self, id: Cow<'a, str>, origin: DefinitionOrigin<'a>, location: &Location) {
+        if let Some((first, first_origin)) = self.seen.get(id.as_ref()) {
+            if !first_origin.same_definition(first, origin, location) {
+                self.warnings.push(Warning::duplicate_id(
+                    &id,
+                    SourceLocation::at_location(None, first.clone()),
+                    SourceLocation::at_location(None, location.clone()),
+                ));
+            }
         } else {
-            self.seen.insert(id, location.clone());
+            self.seen.insert(id, (location.clone(), origin));
         }
     }
 }
+
 impl<'a> ReferenceVisitor<'a> for Uses<'a> {
-    type Error = std::convert::Infallible;
-    fn header(&mut self, header: &crate::Header<'a>) -> Result<(), Self::Error> {
+    type Error = Infallible;
+
+    fn header(&mut self, header: &Header<'a>) -> Result<(), Self::Error> {
         if let Some(anchor) = header.metadata.heading_anchor() {
-            self.register(anchor.id.clone(), &anchor.location);
+            self.register(anchor.id.clone(), anchor.origin, &anchor.location);
         }
         Ok(())
     }
-    fn section(&mut self, section: &mut crate::Section<'a>, _: bool) -> Result<(), Self::Error> {
+
+    fn section(&mut self, section: &mut Section<'a>, _: bool) -> Result<(), Self::Error> {
         if let Some(id) = &section.id {
-            self.register(id.clone(), &section.heading_location);
+            let origin = section
+                .metadata
+                .heading_anchor()
+                .map(|anchor| anchor.origin)
+                .unwrap_or_default();
+            self.register(id.clone(), origin, &section.definition_location());
         }
         Ok(())
     }
+
+    fn discrete_heading(&mut self, heading: &mut DiscreteHeading<'a>) -> Result<(), Self::Error> {
+        if !reference_walk::discrete_heading_anchor(self, heading)?
+            && let Some(id) = &heading.id
+        {
+            self.register(id.clone(), DefinitionOrigin::default(), &heading.location);
+        }
+        Ok(())
+    }
+
     fn anchor(
         &mut self,
-        anchor: &crate::Anchor<'a>,
-        _: Option<&crate::Content<'a>>,
-        _: Option<&crate::BlockMetadata<'a>>,
-        _: Option<crate::TitleSlot<'a>>,
-        _: Option<crate::Caption<'a>>,
+        anchor: &Anchor<'a>,
+        _: Option<&Content<'a>>,
+        _: Option<&BlockMetadata<'a>>,
+        _: Option<TitleSlot<'a>>,
+        _: Option<Caption<'a>>,
     ) -> Result<(), Self::Error> {
-        self.register(anchor.id.clone(), &anchor.location);
+        self.register(anchor.id.clone(), anchor.origin, &anchor.location);
         Ok(())
     }
+
     fn untitled(
         &mut self,
-        id: &std::borrow::Cow<'a, str>,
-        location: &crate::Location,
+        element: &ElementId<'a>,
+        location: &Location,
     ) -> Result<(), Self::Error> {
-        self.register(id.clone(), location);
+        self.register(element.id.clone(), element.origin, location);
         Ok(())
     }
 }

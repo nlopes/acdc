@@ -652,15 +652,12 @@ fn apply_block_style<'input>(
                 let range = attribute.source_range(source_map, part.range)?;
                 metadata.id = Some(Anchor {
                     id: text.into(),
-                    xreflabel: None,
                     location: state.create_block_location(
                         content_start + range.start,
                         content_start + range.end,
                         offset,
                     ),
-                    reftext_source: None,
-                    bibliography_label: None,
-                    bibliography: false,
+                    ..Anchor::default()
                 });
             }
             ShorthandKind::Role => metadata.roles.push(text),
@@ -867,11 +864,8 @@ fn store_named_block_attribute<'input>(
         RESERVED_NAMED_ATTRIBUTE_ID => {
             metadata.id = Some(Anchor {
                 id: value.into(),
-                xreflabel: None,
                 location: location.unwrap_or_default(),
-                reftext_source: None,
-                bibliography_label: None,
-                bibliography: false,
+                ..Anchor::default()
             });
         }
         RESERVED_NAMED_ATTRIBUTE_ROLE | "roles" => {

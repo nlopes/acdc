@@ -251,6 +251,31 @@ impl TreeProcessor for RemoveFirst {
 }
 
 #[test]
+fn removing_a_section_clears_only_its_duplicate_ids() -> TestResult {
+    let source = "[discrete]\n== Heading\n\n[#_heading]\nKept.\n\n[#gone]\n== Removed\n\n[#_heading]\nRemoved too.";
+    let mut builder = Registry::builder();
+    builder.register_tree_processor(TreeProcessorRegistration::new("remove", || RemoveFirst))?;
+    let registry = builder.build();
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let original = acdc_parser::parse(source, &options)?;
+        let [kept, removed] = original.warnings() else {
+            return Err("expected two duplicate ID warnings".into());
+        };
+        for warning in [kept, removed] {
+            assert!(
+                matches!(&warning.kind, acdc_parser::WarningKind::DuplicateId { id, .. } if id == "_heading")
+            );
+        }
+        let mut result = registry.parse(source, &options)?;
+        assert_eq!(result.warnings(), std::slice::from_ref(kept));
+        result.normalize()?;
+        assert_eq!(result.warnings(), std::slice::from_ref(kept));
+    }
+    Ok(())
+}
+
+#[test]
 fn extensions_removal_preserves_cell_footnote_owners_and_prepared_numbers() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;

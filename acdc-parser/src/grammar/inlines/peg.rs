@@ -2290,8 +2290,7 @@ peg::parser! {
                 xreflabel,
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                 reftext_source: source,
-                bibliography_label: None,
-                bibliography: false,
+                ..Anchor::default()
             }))
         }
 

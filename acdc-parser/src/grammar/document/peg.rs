@@ -3577,11 +3577,9 @@ peg::parser! {
             // location doesn't include the newline.
             Anchor {
                 id: substituted_id.into(),
-                xreflabel: None,
                 location: state.create_location(span_start + offset, end + offset),
                 reftext_source: reftext,
-                bibliography_label: None,
-                bibliography: false,
+                ..Anchor::default()
             }
         }
 
@@ -3626,8 +3624,7 @@ peg::parser! {
                 xreflabel,
                 location: state.create_block_location(span_start, span_end, offset),
                 reftext_source: source,
-                bibliography_label: None,
-                bibliography: false,
+                ..Anchor::default()
             }))
         }
 

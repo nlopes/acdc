@@ -169,6 +169,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Extension edits and normalization preserve both source locations in duplicate ID
+  warnings, including conflicts with generated discrete heading IDs. Removing a
+  conflicting definition clears its warning.
 - Deeply nested inline markup keeps its remaining content as text and reports
   a warning after eight levels. Blocks nested beyond 12 levels return a located
   parse error. Both modes use these defaults. Callers can set either limit

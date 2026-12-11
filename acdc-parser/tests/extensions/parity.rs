@@ -107,6 +107,75 @@ fn out_of_sequence_warnings_survive_preprocessor_offset_shifts() -> TestResult {
     Ok(())
 }
 
+fn duplicate_ids(warnings: &[acdc_parser::Warning]) -> Vec<&acdc_parser::Warning> {
+    warnings
+        .iter()
+        .filter(|warning| matches!(warning.kind, WarningKind::DuplicateId { .. }))
+        .collect()
+}
+
+#[rstest::rstest]
+#[case("[discrete]\n== Heading\n\n[#_heading]\nA paragraph.", 1)]
+#[case(include_str!("../../fixtures/tests/xref_nested_duplicate_ids.adoc"), 3)]
+#[case("[[same]]\nNOTE: Content.", 0)]
+#[case("[cols=a,a]\n|===\n2*a|[#same]\nParagraph.\n|===", 0)]
+fn duplicate_ids_survive_normalization_and_an_unrelated_macro(
+    #[case] input: &str,
+    #[case] expected: usize,
+) -> TestResult {
+    let source = format!("{input}\n\ngreet::World[]\n");
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let ordinary = acdc_parser::parse(&source, &options)?;
+        let original = duplicate_ids(ordinary.warnings());
+        assert_eq!(original.len(), expected);
+        let mut normalized = Registry::default().parse(&source, &options)?;
+        normalized.normalize()?;
+        assert_eq!(duplicate_ids(normalized.warnings()), original, "{mode:?}");
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let edited = greet_registry(&calls)?.parse(&source, &options)?.finish()?;
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(duplicate_ids(edited.warnings()), original, "{mode:?}");
+    }
+    Ok(())
+}
+
+#[rstest::rstest]
+#[case::different_includes("duplicate_ids_second.adoc")]
+#[case::repeated_include("duplicate_ids_first.adoc")]
+fn duplicate_ids_in_included_files_keep_both_source_locations(#[case] second: &str) -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/preprocessor");
+    let main = directory.path().join("duplicate_ids_root.adoc");
+    let mut input = std::fs::read_to_string(fixtures.join("duplicate_ids_root.adoc"))?
+        .replace("duplicate_ids_second.adoc", second);
+    input.push_str("\n\ngreet::World[]\n");
+    std::fs::write(&main, input)?;
+    for file in ["duplicate_ids_first.adoc", "duplicate_ids_second.adoc"] {
+        std::fs::copy(fixtures.join(file), directory.path().join(file))?;
+    }
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder()
+            .with_compatibility_mode(mode)
+            .with_safe_mode(acdc_parser::SafeMode::Unsafe)
+            .build()?;
+        let ordinary = acdc_parser::parse_file(&main, &options)?;
+        let original = duplicate_ids(ordinary.warnings());
+        assert_eq!(original.len(), 1);
+        let mut normalized = Registry::default().parse_file(&main, &options)?;
+        normalized.normalize()?;
+        assert_eq!(duplicate_ids(normalized.warnings()), original, "{mode:?}");
+        let calls = Arc::new(AtomicUsize::new(0));
+        let edited = greet_registry(&calls)?
+            .parse_file(&main, &options)?
+            .finish()?;
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(duplicate_ids(edited.warnings()), original, "{mode:?}");
+    }
+    Ok(())
+}
+
 #[test]
 fn caller_leveloffset_applies_in_extension_sessions() -> TestResult {
     for source in [

@@ -497,6 +497,8 @@ fn serialize_caption_content<S: serde::Serializer>(
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
 pub(crate) struct ElementId<'a> {
+    #[serde(skip)]
+    pub(crate) origin: super::DefinitionOrigin<'a>,
     pub id: Cow<'a, str>,
     #[serde(skip_serializing_if = "Location::is_unknown")]
     pub location: Location,
@@ -507,7 +509,11 @@ impl<'a> ElementId<'a> {
     #[must_use]
     pub(crate) fn new(id: impl Into<Cow<'a, str>>, location: Location) -> Self {
         let id = id.into();
-        Self { id, location }
+        Self {
+            id,
+            location,
+            origin: super::DefinitionOrigin::default(),
+        }
     }
 }
 

@@ -11,8 +11,8 @@ use serde::{
 mod admonition;
 mod anchor;
 pub(crate) use anchor::{
-    BibliographyLabel, DocumentReferenceLabel, SectionOccurrence, SectionReference,
-    displayed_reference_label,
+    BibliographyLabel, DefinitionOrigin, DocumentReferenceLabel, SectionOccurrence,
+    SectionReference, displayed_reference_label,
 };
 mod attributes;
 mod boundaries;

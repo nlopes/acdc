@@ -34,15 +34,12 @@ fn media_metadata<'input>(
         match attribute.canonical_name() {
             Some("id") => {
                 metadata.id = Some(Anchor {
-                    reftext_source: None,
-                    bibliography_label: None,
                     id: state.intern_str(value).into(),
-                    xreflabel: None,
                     location: state.create_location(
                         start + attribute.value_start,
                         start + attribute.value_end,
                     ),
-                    bibliography: false,
+                    ..Anchor::default()
                 });
             }
             Some("role") => {
@@ -195,11 +192,10 @@ pub(super) fn insert_named_metadata<'a>(
 ) {
     match name.as_ref() {
         "id" => {
-            metadata.id = Some(ElementId {
-                id: state.intern_str(&value).into(),
-                location: state
-                    .create_location(range.start, range.end.saturating_sub(1).max(range.start)),
-            });
+            metadata.id = Some(ElementId::new(
+                state.intern_str(&value),
+                state.create_location(range.start, range.end.saturating_sub(1).max(range.start)),
+            ));
         }
         "role" => {
             metadata.roles = crate::model::split_tokens(&value)

@@ -69,17 +69,20 @@ use crate::{
 
 /// Rewrite every location in `doc` to original-source coordinates using the
 /// preprocessor's `source_ranges`. No-op when there are no ranges.
-pub(crate) fn remap_document_to_source(
-    doc: &mut Document,
+pub(crate) fn remap_document_to_source<'a>(
+    doc: &mut Document<'a>,
     ranges: &[SourceRange],
-    input: &str,
+    input: &'a str,
     line_map: &LineMap,
+    retain_id_origins: bool,
 ) {
     if ranges.is_empty() {
         return;
     }
     let remapper = Remapper::new(ranges, input, line_map);
-    walk_document_locations_mut(doc, &mut |loc| remapper.remap_one(loc));
+    walk_document_locations_mut(doc, retain_id_origins.then_some(input), &mut |loc| {
+        remapper.remap_one(loc);
+    });
 }
 
 /// Rewrite every location in a standalone inline slice (the inline-only parse

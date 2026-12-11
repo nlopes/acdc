@@ -255,7 +255,10 @@ impl BlockBuilder {
         mut inline: impl FnMut(InlineSpec) -> Result<Vec<InlineNode<'a>>, crate::Error>,
     ) -> Result<Block<'a>, crate::Error> {
         if let Some(id) = self.id {
-            metadata.id = Some(Anchor::new(&*arena.alloc_str(&id), location.clone()));
+            let id = arena.alloc_str(&id);
+            let mut anchor = Anchor::new(&*id, location.clone());
+            anchor.origin.remember(id.as_bytes(), 0);
+            metadata.id = Some(anchor);
         }
         let plain = |text: &str| {
             vec![InlineNode::Plain(Plain {

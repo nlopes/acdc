@@ -61,6 +61,16 @@ impl SourceFiles {
         };
         SourceLocation::at_location(file.cloned(), location.clone())
     }
+
+    fn duplicate_id_location(&self, location: &Location) -> SourceLocation {
+        let mut source = self.location(location);
+        // Parse-time diagnostics keep endpoint chains only for cross-file spans.
+        if source.location.start.file == source.location.end.file {
+            source.location.start.file = None;
+            source.location.end.file = None;
+        }
+        source
+    }
 }
 
 /// Owner-side of the self-referential parse cell: holds the preprocessed
@@ -327,11 +337,13 @@ impl ParseResult {
             combined.push(warning);
         }
         for mut warning in warnings {
-            if let Some(source) = &mut warning.location {
-                *source = self.source_location(&source.location);
-            }
             if let WarningKind::DuplicateId { first, .. } = &mut warning.kind {
-                **first = self.source_location(&first.location);
+                **first = self.source_files.duplicate_id_location(&first.location);
+                if let Some(source) = &mut warning.location {
+                    *source = self.source_files.duplicate_id_location(&source.location);
+                }
+            } else if let Some(source) = &mut warning.location {
+                *source = self.source_location(&source.location);
             }
             combined.push_unique_from(warning, 0);
         }

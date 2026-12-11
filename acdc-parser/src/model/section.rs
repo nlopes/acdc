@@ -408,6 +408,26 @@ impl<'a> Section<'a> {
             .then(|| self.id())
     }
 
+    /// The source span registered for a section during parsing.
+    pub(crate) fn definition_location(&self) -> Location {
+        // The target spans the section start through its title, or through the
+        // whole heading line when an anchor at its end gave the ID.
+        let mut location = self.location.clone();
+        let heading = &self.heading_location;
+        if self
+            .metadata
+            .heading_anchor()
+            .is_some_and(|anchor| anchor.location.absolute_start > heading.absolute_start)
+        {
+            location.end.clone_from(&heading.end);
+            location.absolute_end = heading.absolute_end;
+        } else if let Some(last) = self.title.as_inlines().last() {
+            location.absolute_end = last.location().absolute_end;
+            location.end = last.location().end.clone();
+        }
+        location
+    }
+
     /// Include or exclude this section from automatic numbering.
     ///
     /// [`Section::new`] disables numbering.
@@ -1232,11 +1252,8 @@ mod tests {
         let metadata = BlockMetadata {
             id: Some(Anchor {
                 id: "custom_id".into(),
-                xreflabel: None,
                 location: Location::default(),
-                bibliography: false,
-                reftext_source: None,
-                bibliography_label: None,
+                ..Anchor::default()
             }),
             ..Default::default()
         };
@@ -1249,11 +1266,8 @@ mod tests {
         let metadata = BlockMetadata {
             anchors: vec![Anchor {
                 id: "anchor_id".into(),
-                xreflabel: None,
                 location: Location::default(),
-                bibliography: false,
-                reftext_source: None,
-                bibliography_label: None,
+                ..Anchor::default()
             }],
             ..Default::default()
         };
@@ -1267,19 +1281,13 @@ mod tests {
             anchors: vec![
                 Anchor {
                     id: "first_anchor".into(),
-                    xreflabel: None,
                     location: Location::default(),
-                    bibliography: false,
-                    reftext_source: None,
-                    bibliography_label: None,
+                    ..Anchor::default()
                 },
                 Anchor {
                     id: "last_anchor".into(),
-                    xreflabel: None,
                     location: Location::default(),
-                    bibliography: false,
-                    reftext_source: None,
-                    bibliography_label: None,
+                    ..Anchor::default()
                 },
             ],
             ..Default::default()
@@ -1293,19 +1301,13 @@ mod tests {
         let metadata = BlockMetadata {
             id: Some(Anchor {
                 id: "from_id".into(),
-                xreflabel: None,
                 location: Location::default(),
-                bibliography: false,
-                reftext_source: None,
-                bibliography_label: None,
+                ..Anchor::default()
             }),
             anchors: vec![Anchor {
                 id: "from_anchors".into(),
-                xreflabel: None,
                 location: Location::default(),
-                bibliography: false,
-                reftext_source: None,
-                bibliography_label: None,
+                ..Anchor::default()
             }],
             ..Default::default()
         };
