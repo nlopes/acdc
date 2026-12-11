@@ -408,24 +408,17 @@ impl<'a> Section<'a> {
             .then(|| self.id())
     }
 
-    /// The source span registered for a section during parsing.
+    /// Span from the section's metadata through the end of the heading.
     pub(crate) fn definition_location(&self) -> Location {
-        // The target spans the section start through its title, or through the
-        // whole heading line when an anchor at its end gave the ID.
-        let mut location = self.location.clone();
-        let heading = &self.heading_location;
-        if self
-            .metadata
-            .heading_anchor()
-            .is_some_and(|anchor| anchor.location.absolute_start > heading.absolute_start)
-        {
-            location.end.clone_from(&heading.end);
-            location.absolute_end = heading.absolute_end;
-        } else if let Some(last) = self.title.as_inlines().last() {
-            location.absolute_end = last.location().absolute_end;
-            location.end = last.location().end.clone();
+        Location {
+            absolute_start: self.location.absolute_start,
+            absolute_end: self
+                .heading_location
+                .absolute_end
+                .max(self.location.absolute_start),
+            start: self.location.start.clone(),
+            end: self.heading_location.end.clone(),
         }
-        location
     }
 
     /// Include or exclude this section from automatic numbering.
