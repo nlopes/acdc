@@ -3704,12 +3704,12 @@ mod copycss {
         base: &Path,
         output: &Path,
         attributes: &[(&str, &str)],
-    ) -> Result<Vec<acdc_converters_core::Warning>, Error> {
+    ) -> Result<(String, Vec<acdc_converters_core::Warning>), Error> {
         let mut builder = ParserOptions::builder()
             .with_base_dir(base)
             .with_safe_mode(mode)
             .with_attribute("linkcss", true)
-            .with_attribute("copycss", "");
+            .with_default_attribute("copycss", "");
         for &(name, value) in attributes {
             builder = builder.with_attribute(name, value);
         }
@@ -3720,15 +3720,41 @@ mod copycss {
         )?;
         let parsed = parse("Body.\n", &builder.build()?)?;
         let source = WarningSource::new("html");
+        let mut html = Vec::new();
         let mut warnings = Vec::new();
         converter.write_to(
             parsed.document(),
-            std::io::sink(),
+            &mut html,
             None,
             Some(output),
             &mut Diagnostics::new(&source, &mut warnings),
         )?;
-        Ok(warnings)
+        Ok((String::from_utf8(html)?, warnings))
+    }
+
+    #[rstest::rstest]
+    fn url_stylesdir_links_without_writing_companion_files(
+        #[values(SafeMode::Unsafe, SafeMode::Safe)] mode: SafeMode,
+    ) -> Result<(), Error> {
+        let temp = tempdir()?;
+        let (html, warnings) = write_with_stylesheets(
+            mode,
+            temp.path(),
+            &temp.path().join("page.html"),
+            &[
+                ("stylesdir", "https://cdn.example.org/styles"),
+                ("source-highlighter", "giallo"),
+                ("highlight-css", "class"),
+            ],
+        )?;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(
+            html.contains(r#"href="https://cdn.example.org/styles/asciidoctor-light-mode.css""#)
+        );
+        #[cfg(feature = "highlighting")]
+        assert!(html.contains(r#"href="https://cdn.example.org/styles/acdc-highlight.css""#));
+        assert!(temp.path().read_dir()?.next().is_none());
+        Ok(())
     }
 
     #[rstest::rstest]
@@ -3741,13 +3767,13 @@ mod copycss {
         std::fs::create_dir(&base)?;
         std::fs::create_dir(&output)?;
         let attrs = [("stylesheet", "site.css"), ("copycss", "../theme.css")];
-        let warnings = write_with_stylesheets(mode, &base, &output.join("page.html"), &attrs)?;
+        let (_, warnings) = write_with_stylesheets(mode, &base, &output.join("page.html"), &attrs)?;
         assert!(warnings.iter().any(|w| w.message.contains("jail")));
         assert!(warnings.iter().any(|w| w.message.contains("theme.css")));
         assert!(!output.join("site.css").exists());
 
         write(base.join("theme.css"), "body {}")?;
-        let warnings = write_with_stylesheets(mode, &base, &output.join("page.html"), &attrs)?;
+        let (_, warnings) = write_with_stylesheets(mode, &base, &output.join("page.html"), &attrs)?;
         assert!(warnings.iter().any(|w| w.message.contains("jail")));
         assert_eq!(read_to_string(output.join("site.css"))?, "body {}");
         Ok(())
@@ -3758,7 +3784,7 @@ mod copycss {
         let temp = tempdir()?;
         write(temp.path().join("theme.css"), "body {}")?;
         let source = temp.path().join("styles").join("..").join("theme.css");
-        let warnings = write_with_stylesheets(
+        let (_, warnings) = write_with_stylesheets(
             SafeMode::Safe,
             temp.path(),
             &temp.path().join("page.html"),
@@ -3779,7 +3805,7 @@ mod copycss {
         std::fs::create_dir(&output)?;
         let absolute = temp.path().join("assets");
         for stylesdir in ["../assets", absolute.to_str().ok_or("expected UTF-8")?] {
-            let warnings = write_with_stylesheets(
+            let (_, warnings) = write_with_stylesheets(
                 SafeMode::Safe,
                 temp.path(),
                 &output.join("page.html"),
@@ -3815,7 +3841,7 @@ mod copycss {
         let original = temp.path().join("original.css");
         write(&original, "old css")?;
         std::fs::hard_link(&original, output.join("css/site.css"))?;
-        let warnings = write_with_stylesheets(
+        let (_, warnings) = write_with_stylesheets(
             SafeMode::Safe,
             &base,
             &output.join("page.html"),
@@ -3828,12 +3854,106 @@ mod copycss {
     }
 
     #[test]
+    fn missing_implicit_copycss_source_uses_the_installed_stylesheet() -> Result<(), Error> {
+        let temp = tempdir()?;
+        let base = temp.path().join("doc");
+        let output = temp.path().join("out");
+        std::fs::create_dir_all(base.join("css"))?;
+        std::fs::create_dir_all(output.join("css"))?;
+        let installed = output.join("css/site.css");
+        write(&installed, "body {}")?;
+
+        let attributes = [("stylesdir", "css"), ("stylesheet", "site.css")];
+        let (_, warnings) = write_with_stylesheets(
+            SafeMode::Safe,
+            &base,
+            &output.join("page.html"),
+            &attributes,
+        )?;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(read_to_string(&installed)?, "body {}");
+
+        let (_, warnings) = write_with_stylesheets(
+            SafeMode::Safe,
+            &base,
+            &output.join("page.html"),
+            &[
+                ("stylesdir", "css"),
+                ("stylesheet", "site.css"),
+                ("copycss", "missing.css"),
+            ],
+        )?;
+        assert!(warnings.iter().any(|w| w.message.contains("missing.css")));
+
+        let (_, warnings) = write_with_stylesheets(
+            SafeMode::Safe,
+            &base,
+            &output.join("page.html"),
+            &[("stylesdir", "../css"), ("stylesheet", "site.css")],
+        )?;
+        assert!(warnings.iter().any(|w| w.message.contains("jail")));
+
+        std::fs::create_dir(base.join("css/site.css"))?;
+        let (_, warnings) = write_with_stylesheets(
+            SafeMode::Safe,
+            &base,
+            &output.join("page.html"),
+            &attributes,
+        )?;
+        assert!(warnings.iter().any(|w| w.message.contains("site.css")));
+        assert_eq!(read_to_string(installed)?, "body {}");
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copycss_preserves_symlinks_inside_source_and_output_directories() -> Result<(), Error> {
+        use std::{
+            fs::{create_dir_all, read_link},
+            os::unix::fs::symlink,
+        };
+
+        let temp = tempdir()?;
+        let base = temp.path().join("doc");
+        let output = temp.path().join("out");
+        let source_assets = std::path::absolute(base.join("assets"))?;
+        create_dir_all(&source_assets)?;
+        create_dir_all(output.join("assets"))?;
+        create_dir_all(output.join("css"))?;
+        let source_link = base.join("css");
+        let output_link = output.join("css/site.css");
+        symlink(&source_assets, &source_link)?;
+        symlink("../assets/published.css", &output_link)?;
+        write(source_assets.join("site.css"), "body {}")?;
+        write(output.join("assets/published.css"), "old css")?;
+
+        let (_, warnings) = write_with_stylesheets(
+            SafeMode::Safe,
+            &base,
+            &output.join("page.html"),
+            &[("stylesdir", "css"), ("stylesheet", "site.css")],
+        )?;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(read_to_string(source_link.join("site.css"))?, "body {}");
+        assert_eq!(read_link(source_link)?, source_assets);
+        assert_eq!(
+            read_link(output_link)?,
+            Path::new("../assets/published.css")
+        );
+        assert_eq!(
+            read_to_string(output.join("assets/published.css"))?,
+            "body {}"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn copycss_recovers_the_stylesheet_filename() -> Result<(), Error> {
         let temp = tempdir()?;
         let output = temp.path().join("out");
         std::fs::create_dir(&output)?;
         write(temp.path().join("theme.css"), "p {}")?;
-        let warnings = write_with_stylesheets(
+        let (_, warnings) = write_with_stylesheets(
             SafeMode::Safe,
             temp.path(),
             &output.join("page.html"),
@@ -3842,6 +3962,28 @@ mod copycss {
         assert!(warnings.iter().any(|w| w.message.contains("jail")));
         assert_eq!(read_to_string(output.join("published.css"))?, "p {}");
         assert!(!temp.path().join("published.css").exists());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copycss_resolves_the_parent_of_a_symlinked_output_directory() -> Result<(), Error> {
+        let temp = tempdir()?;
+        let output = temp.path().join("out");
+        let nested = output.join("nested");
+        std::fs::create_dir_all(&nested)?;
+        let linked = temp.path().join("linked");
+        std::os::unix::fs::symlink(&nested, &linked)?;
+
+        let (_, warnings) = write_with_stylesheets(
+            SafeMode::Safe,
+            temp.path(),
+            &linked.join("..").join("page.html"),
+            &[],
+        )?;
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(output.join("asciidoctor-light-mode.css").is_file());
+        assert!(!temp.path().join("asciidoctor-light-mode.css").exists());
         Ok(())
     }
 
@@ -3882,7 +4024,7 @@ mod copycss {
         let output = temp.path().join("out");
         std::fs::create_dir(&output)?;
         std::os::unix::fs::symlink(temp.path(), output.join("assets"))?;
-        let warnings = write_with_stylesheets(
+        let (_, warnings) = write_with_stylesheets(
             SafeMode::Safe,
             temp.path(),
             &output.join("page.html"),

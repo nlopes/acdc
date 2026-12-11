@@ -1,7 +1,7 @@
 use std::{
     borrow::Cow,
     cell::{Cell, RefCell},
-    io::Write,
+    io::{ErrorKind, Write},
     path::{Path, PathBuf},
     rc::Rc,
 };
@@ -895,6 +895,9 @@ impl<'a> Converter<'a> {
             return;
         }
 
+        let Some(stylesdir) = local_stylesdir(attributes) else {
+            return;
+        };
         let scheme = ColorScheme::from_attributes(attributes);
         let custom_stylesheet = attributes
             .get("stylesheet")
@@ -904,10 +907,6 @@ impl<'a> Converter<'a> {
             custom_stylesheet.unwrap_or_else(|| default_stylesheet_name(self.variant, scheme));
         let output_dir = html_path.parent().unwrap_or_else(|| Path::new("."));
         let mode = self.options.safe_mode();
-        let stylesdir = attributes
-            .get("stylesdir")
-            .and_then(|value| value.text())
-            .unwrap_or(STYLESDIR_DEFAULT);
         let stylesheet_path = Path::new(stylesdir).join(stylesheet);
         let destination = if mode == SafeMode::Unsafe {
             Path::new(stylesheet)
@@ -934,32 +933,37 @@ impl<'a> Converter<'a> {
             let Some(source) = stylesheet::resolve(mode, base, target, diagnostics) else {
                 return;
             };
-            if !source.is_file() {
-                if mode >= SafeMode::Safe {
+            match source.is_file() {
+                Ok(true) => {}
+                _ if mode == SafeMode::Unsafe => return,
+                Err(error)
+                    if error.kind() == ErrorKind::NotFound
+                        && copycss_source.is_none()
+                        && matches!(dest_path.is_file(), Ok(true)) =>
+                {
+                    return;
+                }
+                result => {
+                    let detail = result.map_or_else(
+                        |error| error.to_string(),
+                        |_| "expected a regular file".to_owned(),
+                    );
                     diagnostics.warn_with_advice(
                         format!(
-                            "stylesheet does not exist or cannot be read: {}",
+                            "stylesheet does not exist or cannot be read: {}: {detail}",
                             source.display()
                         ),
                         STYLESHEET_ADVICE,
                     );
+                    return;
                 }
+            }
+            if source.same_path(&dest_path) {
                 return;
             }
-            if source == dest_path
-                || source
-                    .canonicalize()
-                    .is_ok_and(|path| dest_path.canonicalize().ok() == Some(path))
-            {
-                return;
-            }
-            stylesheet::write(&dest_path, mode, mode >= SafeMode::Safe, |path| {
-                std::fs::copy(&source, path).map(|_| ())
-            })
+            dest_path.copy_from(&source, mode >= SafeMode::Safe)
         } else {
-            stylesheet::write(&dest_path, mode, mode >= SafeMode::Safe, |path| {
-                std::fs::write(path, load_css(scheme, self.variant))
-            })
+            dest_path.write(load_css(scheme, self.variant), mode >= SafeMode::Safe)
         };
         if let Err(error) = result {
             diagnostics.warn_with_advice(
@@ -998,6 +1002,9 @@ impl<'a> Converter<'a> {
             return;
         }
 
+        let Some(stylesdir) = local_stylesdir(attributes) else {
+            return;
+        };
         let HighlightSettings {
             themes, contrast, ..
         } = crate::resolve_highlight_settings(attributes, Some(&mut *diagnostics));
@@ -1008,20 +1015,13 @@ impl<'a> Converter<'a> {
 
         let output_dir = html_path.parent().unwrap_or_else(|| Path::new("."));
 
-        let stylesdir = attributes
-            .get("stylesdir")
-            .and_then(|value| value.text())
-            .unwrap_or(STYLESDIR_DEFAULT);
-
         let target = Path::new(stylesdir).join(HIGHLIGHT_STYLESHEET);
         let Some(dest_path) =
             stylesheet::resolve(self.options.safe_mode(), output_dir, &target, diagnostics)
         else {
             return;
         };
-        if let Err(e) = stylesheet::write(&dest_path, self.options.safe_mode(), true, |path| {
-            std::fs::write(path, css)
-        }) {
+        if let Err(e) = dest_path.write(css, true) {
             diagnostics.warn_with_advice(
                 format!(
                     "could not write syntax highlighting stylesheet {}: {e}",
@@ -1036,6 +1036,18 @@ impl<'a> Converter<'a> {
             );
         }
     }
+}
+
+/// Return the directory for local writes. The HTML can still link to a URL.
+fn local_stylesdir(attributes: DocumentAttributesRef<'_>) -> Option<&str> {
+    let stylesdir = attributes
+        .get("stylesdir")
+        .and_then(|value| value.text())
+        .unwrap_or(STYLESDIR_DEFAULT);
+    // A single letter scheme can be a Windows drive letter.
+    let is_url = stylesdir.starts_with("//")
+        || url::Url::parse(stylesdir).is_ok_and(|url| url.scheme().len() > 1);
+    (!is_url).then_some(stylesdir)
 }
 
 fn write_element_id<W: std::io::Write + ?Sized>(

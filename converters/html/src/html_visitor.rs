@@ -95,7 +95,7 @@ fn resolve_custom_css(
         diagnostics,
     )?;
 
-    match std::fs::read_to_string(&path) {
+    match path.read_to_string() {
         Ok(contents) => Some(contents),
         Err(e) => {
             diagnostics.warn_with_advice(

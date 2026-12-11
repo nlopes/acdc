@@ -94,6 +94,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CSS, are written under the HTML output directory. Paths that leave either
   directory produce a warning. In secure mode, acdc can still write linked
   CSS inside the output directory. Asciidoctor skips stylesheet writes in that mode.
+- With `linkcss`, a URL in `stylesdir` links to the remote stylesheet and
+  skips local CSS copies. If a custom stylesheet is already installed in the
+  output directory, an implicit `copycss` succeeds without a source copy.
+  Regenerating an existing stylesheet in safe, server, or secure mode
+  preserves its Unix read, write, and execute permissions.
 
 - Both HTML variants emit an anchor before a passthrough block that has an ID.
   Asciidoctor emits only the raw block content.
