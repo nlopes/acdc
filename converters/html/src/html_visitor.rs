@@ -1028,7 +1028,8 @@ impl<'a, W: Write> acdc_converters_core::visitor::DocumentVisitor<'a> for HtmlVi
             body_classes.extend(header.roles().iter().map(str::to_owned));
         }
 
-        let body_class = crate::inlines::escape_role(&body_classes.join(" "));
+        let body_class =
+            crate::inlines::escape_attribute_preserving_references(&body_classes.join(" "));
 
         if let Some(id) = doc.id() {
             let id = crate::inlines::escape_attribute(id.as_str());
@@ -1241,10 +1242,12 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                     writeln!(
                         self.writer,
                         "{}</span><br>",
-                        crate::inlines::escape_role(&acdc_converters_core::author_name(author))
+                        crate::inlines::escape_attribute_preserving_references(
+                            &acdc_converters_core::author_name(author)
+                        )
                     )?;
                     if let Some(email) = author.email() {
-                        let email = crate::inlines::escape_role(email);
+                        let email = crate::inlines::escape_attribute_preserving_references(email);
                         // Emit on a single line, like asciidoctor: a newline
                         // inside the span renders as a leading space that shifts
                         // the email right of the `–` separator.

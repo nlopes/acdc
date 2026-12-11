@@ -1074,7 +1074,7 @@ fn build_class(base: &str, roles: impl IntoIterator<Item = impl AsRef<str>>) -> 
         separator = " ";
     }
     if class.contains(['&', '<', '>', '"']) {
-        inlines::escape_role(&class)
+        inlines::escape_attribute_preserving_references(&class)
     } else {
         class
     }
@@ -1255,21 +1255,28 @@ fn render_pre_code<'a, W: std::io::Write>(
     source_indent: Option<u16>,
 ) -> Result<(), Error> {
     let explicit_language = attributes.and_then(acdc_converters_core::code::source_language);
-    let language = explicit_language.or_else(|| {
-        matches!(
-            attributes.and_then(|attributes| attributes.get("style")),
-            Some(AttributeValueRef::Text("source"))
+    let (language, quoted_language) = if let Some(label) = explicit_language {
+        (
+            Some(label),
+            Some(Cow::Owned(inlines::escape_attribute_preserving_references(
+                label,
+            ))),
         )
-        .then(|| traversal.get("source-language")?.text())
-        .flatten()
-    });
-    let quoted_language = language.map(|name| {
-        if explicit_language.is_some() || document_supplied_setting(traversal, "source-language") {
-            Cow::Owned(inlines::escape_attribute(name))
+    } else if matches!(
+        attributes.and_then(|attributes| attributes.get("style")),
+        Some(AttributeValueRef::Text("source"))
+    ) && let Some(value) = traversal.get("source-language")
+        && let Some(label) = value.text()
+    {
+        let quoted = if document_supplied_setting(traversal, "source-language") {
+            Cow::Owned(inlines::render_quoted_setting(value))
         } else {
-            Cow::Borrowed(name)
-        }
-    });
+            Cow::Borrowed(label)
+        };
+        (Some(label), Some(quoted))
+    } else {
+        (None, None)
+    };
     source::with_source_inlines(
         content,
         attributes,
@@ -1328,7 +1335,7 @@ fn render_pre_code<'a, W: std::io::Write>(
             }
 
             #[cfg(not(feature = "highlighting"))]
-            let _ = subs;
+            let _ = (subs, language);
             if let Some(lang) = quoted_language {
                 write!(
                     visitor.writer,

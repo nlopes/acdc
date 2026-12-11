@@ -193,10 +193,10 @@ fn toc_class(toc_macro: Option<TableOfContentsRef<'_>>, default: &str, embedded:
                 }
                 class.push_str(role);
             }
-            return crate::inlines::escape_role(&class);
+            return crate::inlines::escape_attribute_preserving_references(&class);
         }
     }
-    crate::inlines::escape_role(if embedded && default == "toc2" {
+    crate::inlines::escape_attribute_preserving_references(if embedded && default == "toc2" {
         "toc"
     } else {
         default

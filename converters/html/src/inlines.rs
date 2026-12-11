@@ -150,9 +150,9 @@ pub(crate) fn escape_attribute(text: &str) -> String {
     escape_pcdata(text).replace('"', "&quot;")
 }
 
-pub(crate) fn escape_role(role: &str) -> String {
-    // Roles retain source entity references, including an authored &amp;.
-    escape_ampersands(role)
+/// Escape a quoted HTML attribute that can already contain character references.
+pub(crate) fn escape_attribute_preserving_references(text: &str) -> String {
+    escape_ampersands(text)
         .replace('<', "&lt;")
         .replace('>', "&gt;")
         .replace('"', "&quot;")
@@ -176,7 +176,7 @@ fn link_class_attr(roles: TokensRef<'_>, bare: bool) -> String {
         }
         role.push_str(token);
     }
-    let role = (!role.is_empty()).then(|| escape_role(&role));
+    let role = (!role.is_empty()).then(|| escape_attribute_preserving_references(&role));
     match (bare, role) {
         (true, Some(role)) => format!(" class=\"bare {role}\""),
         (true, None) => " class=\"bare\"".to_string(),
@@ -231,7 +231,7 @@ fn write_tag_with_attrs<W: Write + ?Sized>(
     id: Option<&str>,
     role: Option<&str>,
 ) -> io::Result<()> {
-    let role = role.map(escape_role);
+    let role = role.map(escape_attribute_preserving_references);
     match (id.map(escape_attribute), role) {
         (Some(id), Some(role)) => write!(writer, "<{tag} id=\"{id}\" class=\"{role}\">"),
         (Some(id), None) => write!(writer, "<{tag} id=\"{id}\">"),
@@ -951,7 +951,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             .filter(|_| !self.render_options.toc_mode);
         let w = self.writer_mut();
         if has_wrapper {
-            write!(w, "<span class=\"{}\">", escape_role(&classes.join(" ")))?;
+            write!(
+                w,
+                "<span class=\"{}\">",
+                escape_attribute_preserving_references(&classes.join(" "))
+            )?;
         }
 
         let link_controls = image_link_control_attributes(image.attributes(), image.options());
@@ -1192,7 +1196,9 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         } else {
             format!(
                 " class=\"{}\"",
-                escape_role(&xref.roles().iter().collect::<Vec<_>>().join(" "))
+                escape_attribute_preserving_references(
+                    &xref.roles().iter().collect::<Vec<_>>().join(" ")
+                )
             )
         };
         if !xref.target_is_local() {

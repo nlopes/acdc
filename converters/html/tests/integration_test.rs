@@ -4936,3 +4936,28 @@ fn toc_signifiers_apply_retained_substitutions_before_numbering(
     }
     Ok(())
 }
+
+#[rstest::rstest]
+fn explicit_source_language_keeps_references_and_escapes_delimiters(
+    #[values(HtmlVariant::Standard, HtmlVariant::Semantic)] variant: HtmlVariant,
+) -> Result<(), Error> {
+    let source = "= Doc\n\n[source]\n----\nx\n----\n\n[source,{source-language}]\n----\ny\n----\n\n[source,{label}]\n----\nz\n----\n";
+    let attributes = [
+        (
+            "source-language",
+            AttributeValue::String("c&#43;&#43;".into()),
+        ),
+        (
+            "label",
+            AttributeValue::String(r#"x&#x2b;&amp;&"<>"#.into()),
+        ),
+    ];
+    let html = convert_string_with_variant(source, &attributes, variant)?;
+    assert_eq!(
+        html.matches(r#"class="language-c&#43;&#43;" data-lang="c&#43;&#43;""#)
+            .count(),
+        2
+    );
+    assert!(html.contains(r#"data-lang="x&#x2b;&amp;&amp;&quot;&lt;&gt;""#));
+    Ok(())
+}
