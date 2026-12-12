@@ -30,6 +30,9 @@
 //!
 //! [`RegistryBuilder::register`] accepts a descriptor for each processor kind.
 //! Pass a closure or implement the corresponding trait.
+//! Rust may need help inferring closure parameters through a processor trait.
+//! Give each parameter its type, including unused ones. For a block macro, use
+//! `|call: &MacroInvocation<'_>, _: &mut MacroExecutionContext|`.
 //!
 //! | Register with | Implement | Factory alternative |
 //! | --- | --- | --- |
@@ -41,8 +44,10 @@
 //! | [`Extension::deferred_processor`] | [`TreeProcessor`] | [`Extension::deferred_processor_with_factory`] |
 //! | [`Extension::inline_macro`] | [`InlineMacroProcessor`] | [`Extension::inline_macro_with_factory`] |
 //!
-//! Use [`BlockMacro`] or [`BlockStyle`] directly when configuring syntax or
-//! attribute defaults. Both convert to [`Extension`] with `into()`.
+//! Pass a [`BlockMacro`] or [`BlockStyle`] directly to [`RegistryBuilder::register`]
+//! to configure syntax or attribute defaults. Use `.into()` when storing a
+//! configured descriptor in a collection of [`Extension`] values.
+//! Use [`RegistryBuilder::replace_block_macro`] to change an existing block macro.
 //!
 //! Each parse clones its processors. A clone shares any state held in an
 //! [`Arc`](std::sync::Arc). Use a factory to create independent state or a

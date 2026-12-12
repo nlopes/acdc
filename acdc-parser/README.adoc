@@ -2094,14 +2094,22 @@ to preserve their isolation. The fixture runner's case names are unchanged.
 [#registered-extensions]
 == Registered extensions
 
-Use `extensions::Extension` to register a processor or closure.
-For example, given five processors, you can register them together.
+Use `extensions::Extension` to register a processor or closure. Rust may need
+explicit types for every closure parameter, even an unused one such as
+`_: &mut MacroExecutionContext`.
+
+Keep the builder in a mutable variable. You can chain calls to `register`
+because each call returns a mutable borrow. Call `builder.build()` in a
+separate statement to consume the builder and create the registry.
 
 [source,rust]
 ----
+let greet = |call: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
+    Ok(BlockMacroOutput::Paragraph(format!("Hello, {}!", call.target)))
+};
 let mut builder = Registry::builder();
 builder
-    .register(Extension::block_macro("greet", Greeting))?
+    .register(Extension::block_macro("greet", greet))?
     .register(Extension::inline_macro("label", InlineMatcher::Full, Label))?
     .register(Extension::raw_block("sketch", [RawBlockContext::Listing], Sketch))?
     .register(Extension::tree_processor("draft", DraftNotice))?
@@ -2109,16 +2117,23 @@ builder
 let registry = builder.build();
 ----
 
-`DraftNotice` implements `TreeProcessor`. It can inspect or edit the document.
-`Aliases` implements `ReferenceNormalizer`. It can rewrite cross-reference
-targets before resolution. Register a deferred processor with
+In this example, `Label` implements `InlineMacroProcessor` and `Sketch`
+implements `RawBlockProcessor`. `DraftNotice` implements `TreeProcessor` to
+inspect or edit the document. `Aliases` implements `ReferenceNormalizer` to
+rewrite cross-reference targets before resolution.
+
+Register a deferred processor with
 `Extension::deferred_processor` after its block macro. A duplicate registration
 returns `RegistrationError::Duplicate` with the processor kind and name.
 
 To configure syntax or attributes, pass a `BlockMacro` or `BlockStyle` directly
-to `register`. For example, `BlockMacro::new("greet", Greeting).with_target(MacroTarget::Required)`
+to `register`. For example, `BlockMacro::new("greet", greet).with_target(MacroTarget::Required)`
 requires a target. Use `.into()` to store a configured descriptor in a collection
 of `Extension` values.
+
+To change a registered block macro, call `builder.replace_block_macro(...)`
+with a new `BlockMacro` of the same name before `build()`. The replacement
+keeps the original position and any deferred processor.
 
 Each parse clones its processors from the registered prototypes.
 A prototype must implement `Clone`, `Send`, and `Sync`. A clone still shares

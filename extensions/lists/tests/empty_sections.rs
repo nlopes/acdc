@@ -161,7 +161,7 @@ fn actual_false_and_nil_attribute_defaults_are_disabled() -> TestResult {
         defaults.set("hide_empty_section".into(), value);
         let mut builder = Registry::builder();
         builder.extend(&acdc_extensions_lists::registry()?)?;
-        builder.replace(
+        builder.replace_block_macro(
             BlockMacro::new(
                 "list-of",
                 |_: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
