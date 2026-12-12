@@ -236,6 +236,10 @@ fn extensions_registry_rejects_ambiguous_names_and_replaces_explicitly() -> Test
     let total = Arc::new(AtomicUsize::new(0));
     let drops = Arc::new(AtomicUsize::new(0));
     let mut builder = Registry::builder();
+    assert!(matches!(
+        builder.replace_block_macro(counter_macro(&total, &drops)),
+        Err(RegistrationError::UnknownName(name)) if name == "count"
+    ));
     builder.register(counter_macro(&total, &drops))?;
     assert!(matches!(
         builder.register(counter_macro(&total, &drops)),
@@ -244,7 +248,7 @@ fn extensions_registry_rejects_ambiguous_names_and_replaces_explicitly() -> Test
             ..
         })
     ));
-    builder.replace(counter_macro(&total, &drops).with_target(MacroTarget::Empty))?;
+    builder.replace_block_macro(counter_macro(&total, &drops).with_target(MacroTarget::Empty))?;
     assert!(
         builder
             .build()

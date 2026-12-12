@@ -159,6 +159,10 @@ pub enum RegistrationError {
 }
 
 /// Builds a registry without modifying existing registry snapshots.
+///
+/// Keep the builder in a mutable variable. [`register`](Self::register) and
+/// [`extend`](Self::extend) return a mutable borrow so you can chain calls.
+/// Call [`build`](Self::build) separately because it consumes the builder.
 #[derive(Debug, Default)]
 pub struct RegistryBuilder {
     styles: Vec<BlockStyle>,
@@ -328,11 +332,32 @@ impl RegistryBuilder {
         Ok(self)
     }
 
-    /// Replace a macro explicitly, preserving its registration position and deferred processor.
+    /// Replace a registered block macro by name, keeping its position and deferred processor.
+    ///
+    /// Pass a [`BlockMacro`] directly, as you would when configuring a new macro.
+    ///
+    /// ```
+    /// use acdc_parser::extensions::{
+    ///     BlockMacro, BlockMacroOutput, MacroExecutionContext, MacroInvocation, MacroTarget, Registry,
+    /// };
+    ///
+    /// let greet = |call: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
+    ///     Ok(BlockMacroOutput::Paragraph(format!("Hello, {}!", call.target)))
+    /// };
+    /// let mut builder = Registry::builder();
+    /// builder.register(BlockMacro::new("greet", greet))?;
+    /// builder.replace_block_macro(BlockMacro::new("greet", greet).with_target(MacroTarget::Required))?;
+    /// let registry = builder.build();
+    /// assert!(registry.parse("greet::[]", &acdc_parser::Options::default()).is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     ///
     /// # Errors
-    /// Rejects names that have not been registered.
-    pub fn replace(&mut self, descriptor: BlockMacro) -> Result<&mut Self, RegistrationError> {
+    /// Returns [`RegistrationError::UnknownName`] if the block macro is not registered.
+    pub fn replace_block_macro(
+        &mut self,
+        descriptor: BlockMacro,
+    ) -> Result<&mut Self, RegistrationError> {
         let index = *self
             .names
             .get(&descriptor.name)
@@ -343,6 +368,7 @@ impl RegistryBuilder {
         Ok(self)
     }
 
+    /// Consume the builder and return the immutable registry.
     #[must_use]
     pub fn build(self) -> Registry {
         let mut inline_names = HashMap::new();

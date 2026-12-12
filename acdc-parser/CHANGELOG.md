@@ -120,7 +120,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inline macros, styles for listing and literal blocks, cross-reference
   rewrites and tree processors. Pass a processor or closure directly to a
   constructor such as `Extension::block_macro("greet", Greeting)` and call
-  `RegistryBuilder::register`. Each parse gets fresh processors. Inline macros
+  `RegistryBuilder::register`. Use `RegistryBuilder::replace_block_macro` to
+  replace a block macro without changing its position or deferred processor.
+  Each parse gets fresh processors. Inline macros
   get theirs on first use per conversion. Factory constructors such as
   `Extension::block_macro_with_factory` support processors that cannot be
   cloned or shared across threads. Processors can propagate
