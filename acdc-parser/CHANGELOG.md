@@ -11,8 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Match `Error::kind()` against `ErrorKind` and use `Error::location()` in
   place of `source_location()`. Use `std::error::Error::source()` to inspect
-  underlying errors. Enum `FromStr` implementations now return `Error` with
-  kind `ErrorKind::InvalidValue` for unrecognized values.
+  underlying errors. Enum `FromStr` implementations now return `ParseEnumError`
+  for unrecognized values. You can still use `?` in functions that return
+  `Result<_, acdc_parser::Error>`.
   Checked edits and display preparation use
   `extensions::EditError`, which also covers target lookup failures.
 

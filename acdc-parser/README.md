@@ -513,7 +513,9 @@ Use `error.location()` in place of `error.source_location()` and keep using
 `error.advice()` for recovery guidance. Use `std::error::Error::source()`
 to inspect the underlying cause. If a string does not match a `SafeMode`,
 `CompatibilityMode`, `StemNotation`, or `AdmonitionVariant` value, `FromStr`
-returns an `Error` with kind `ErrorKind::InvalidValue`.
+returns `ParseEnumError`. In a function that returns `Result<_, acdc_parser::Error>`,
+`?` converts it to an `Error` with kind `ErrorKind::InvalidValue` and preserves
+the original error as the source.
 Document edits and display preparation return
 `acdc_parser::extensions::EditError` on failure.
 
