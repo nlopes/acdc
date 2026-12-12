@@ -5,10 +5,14 @@ use std::rc::Rc;
 use bumpalo::Bump;
 
 use crate::{
-    BlockMetadata, Content, Error, FootnoteDefinition, Location, Options, SourceLocation,
-    TitleSlot, Warning,
-    extensions::{BlockBuilder, ExtensionBlock, SourceContext},
-    grammar::{BlockAttributeMode, ParserState},
+    AttributeValue, BlockMetadata, Content, Error, FootnoteDefinition, Location, Options,
+    SourceLocation, TitleSlot, Warning,
+    extensions::{BlockBuilder, BuilderAttribute, ExtensionBlock, SourceContext},
+    grammar::{
+        BlockAttributeMode, ParserState,
+        attributes::{ScannedAttribute, valid_attribute_name},
+        inline_preprocessor::SourceMap,
+    },
 };
 
 use super::{
@@ -92,20 +96,19 @@ pub(crate) fn prepare<'a>(
     location: &Location,
     make_state: impl FnOnce(&'a str) -> Result<ParserState<'a>, Error>,
 ) -> Result<Prepared<'a>, Error> {
-    let sources: Vec<_> = builder.defaults.iter().chain(&builder.attributes).collect();
+    let sources: Vec<_> = builder
+        .defaults
+        .as_deref()
+        .into_iter()
+        .chain(builder.attributes.iter().map(BuilderAttribute::source))
+        .collect();
     if sources.iter().any(|source| source.contains(['\n', '\r'])) {
         return Err(Error::extension(
             origin.clone(),
             "generated attribute lists must fit on one line".into(),
         ));
     }
-    let input = arena.alloc_str(
-        &sources
-            .iter()
-            .map(|source| source.as_str())
-            .collect::<Vec<_>>()
-            .join("\n"),
-    );
+    let input = arena.alloc_str(&sources.join("\n"));
     let mut state = make_state(input)?;
     let mode = if builder.is_image() {
         BlockAttributeMode::Macro
@@ -134,9 +137,18 @@ pub(crate) fn prepare<'a>(
     let previous = inherited.clone();
     attributes.overlay_prepared(inherited, state.options.compatibility_mode);
     let mut explicit_alt = builder.unsets.iter().any(|name| name == "alt");
-    for source in &builder.attributes {
-        let source = input.get(offset..offset + source.len()).unwrap_or_default();
-        let parsed = metadata::parse_block_attribute_list(&mut state, source, offset, mode, 0)?;
+    for attribute in &builder.attributes {
+        let source = input
+            .get(offset..offset + attribute.source().len())
+            .unwrap_or_default();
+        let parsed = match attribute {
+            BuilderAttribute::List(_) => {
+                metadata::parse_block_attribute_list(&mut state, source, offset, mode, 0)?
+            }
+            BuilderAttribute::Named(name, value) => {
+                named_attribute(&mut state, origin, name, value, offset, mode)?
+            }
+        };
         explicit_alt |=
             parsed.metadata.first_source.is_some() || parsed.metadata.alt_source.is_some();
         attributes.merge(parsed, state.options.compatibility_mode);
@@ -160,6 +172,45 @@ pub(crate) fn prepare<'a>(
     }
     remap(&mut prepared, &previous, explicit_title, location, input);
     Ok(prepared)
+}
+
+fn named_attribute<'a>(
+    state: &mut ParserState<'a>,
+    origin: &SourceLocation,
+    name: &str,
+    value: &AttributeValue<'static>,
+    offset: usize,
+    mode: BlockAttributeMode,
+) -> Result<ParsedAttributeList<'a>, Error> {
+    if !valid_attribute_name(name) {
+        return Err(Error::extension(
+            origin.clone(),
+            format!("invalid block attribute name '{name}'"),
+        ));
+    }
+    let name = crate::model::canonical_attribute_name(name);
+    if let AttributeValue::String(text) = value {
+        return metadata::parse_scanned_attributes(
+            state,
+            &[ScannedAttribute::literal(name, text)],
+            &SourceMap::default(),
+            offset,
+            mode,
+            0,
+        );
+    }
+    let mut parsed = ParsedAttributeList::default();
+    parsed
+        .metadata
+        .attributes
+        .set(state.intern_str(name).into(), value.clone());
+    parsed.metadata.validate_attributes(&["alt"]).map_err(|_| {
+        Error::extension(
+            origin.clone(),
+            format!("block attribute '{name}' requires text"),
+        )
+    })?;
+    Ok(parsed)
 }
 
 fn finish<'a>(

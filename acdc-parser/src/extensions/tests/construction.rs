@@ -2,7 +2,7 @@ use super::{TestResult, support};
 use crate::FormatKind;
 use acdc_parser::{
     CaptionKind, CompatibilityMode, Options, WarningKind,
-    ast::{BlockKind, CaptionRef, InlineKind},
+    ast::{AttributeValueRef, BlockKind, CaptionRef, InlineKind},
     extensions::{BlockBuilder, BlockContext, DocumentEditor, InlineSpec},
 };
 
@@ -793,5 +793,86 @@ fn replacement_source_inherits_inline_nesting_limit() -> TestResult {
         |warning| matches!(&warning.kind, WarningKind::ContentRecovery { message }
         if message.contains("inline nesting exceeds the limit of 1"))
     ));
+    Ok(())
+}
+
+#[test]
+fn extensions_typed_attributes_keep_values_separate_from_list_syntax() -> TestResult {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let mut result = support::registry().parse(":color: red\n\nBefore.", &options)?;
+        let target = result
+            .query()
+            .blocks()
+            .next()
+            .ok_or("target")?
+            .target()
+            .clone();
+        let value = r#"a,"b",role=injected,{color}"#;
+        let mut editor = DocumentEditor::new(&mut result, None);
+        editor.replace_block(
+            &target,
+            BlockBuilder::paragraph("After.")
+                .with_default_attributes("width=10")
+                .with_attribute("width", "20")
+                .with_attributes("width=30,flag=old")
+                .with_attribute("flag", false)
+                .with_attribute("marker", ())
+                .with_attribute("roles", "one two")
+                .with_attribute("title", "One, two")
+                .with_attribute("data", value),
+        )?;
+        let query = editor.query();
+        let block = query.get(&target).ok_or("replacement")?;
+        let metadata = block.metadata();
+        assert_eq!(metadata.roles().iter().collect::<Vec<_>>(), ["one", "two"]);
+        let attributes = metadata.attributes();
+        assert_eq!(attributes.get("width"), Some(AttributeValueRef::Text("30")));
+        assert_eq!(attributes.get("flag"), Some(AttributeValueRef::Bool(false)));
+        assert_eq!(attributes.get("marker"), Some(AttributeValueRef::None));
+        assert_eq!(attributes.get("data"), Some(AttributeValueRef::Text(value)));
+        let title = metadata.title().ok_or("title")?;
+        let mut nodes = title.inlines();
+        let text = match (mode, nodes.next().ok_or("title text")?.kind()) {
+            (CompatibilityMode::Asciidoctor, InlineKind::Plain(text)) => text.text(),
+            (CompatibilityMode::Draft, InlineKind::Raw(text)) => text.text(),
+            _ => return Err("unexpected title representation".into()),
+        };
+        assert_eq!(text, "One, two");
+        assert!(nodes.next().is_none());
+    }
+    Ok(())
+}
+
+#[test]
+fn extensions_reject_invalid_typed_attributes_before_editing() -> TestResult {
+    let mut result = support::registry().parse("Original.", &Options::default())?;
+    let target = result
+        .query()
+        .blocks()
+        .next()
+        .ok_or("target")?
+        .target()
+        .clone();
+    let mut editor = DocumentEditor::new(&mut result, None);
+    for block in [
+        BlockBuilder::image("x.svg").with_attribute("alt", true),
+        BlockBuilder::paragraph("Invalid").with_attribute("id", false),
+        BlockBuilder::paragraph("Invalid").with_attribute("key,role", "notice"),
+    ] {
+        let error = editor
+            .replace_block(&target, block)
+            .err()
+            .ok_or("invalid attribute accepted")?;
+        assert_eq!(error.location().ok_or("origin")?.location.start.line, 1);
+    }
+    let parsed = result.finish()?;
+    let BlockKind::Paragraph(paragraph) = parsed.document().blocks().next().ok_or("block")?.kind()
+    else {
+        return Err("expected original paragraph".into());
+    };
+    assert!(
+        matches!(paragraph.content().inlines().next().ok_or("text")?.kind(), InlineKind::Plain(text) if text.text() == "Original.")
+    );
     Ok(())
 }

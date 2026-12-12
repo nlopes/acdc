@@ -116,6 +116,17 @@ pub(crate) struct ScannedAttribute {
 }
 
 impl ScannedAttribute {
+    pub(super) fn literal(name: &str, value: &str) -> Self {
+        Self {
+            name: Some(name.to_owned()),
+            value: value.to_owned(),
+            quote: AttributeQuote::Double,
+            value_start: 0,
+            value_end: value.len(),
+            value_map: SourceMap::default(),
+        }
+    }
+
     pub(crate) fn is_empty_slot(&self) -> bool {
         self.quote == AttributeQuote::Unquoted && self.value.is_empty()
     }
@@ -208,6 +219,11 @@ fn is_attribute_name_start(character: char) -> bool {
 
 fn is_attribute_name_continue(character: char) -> bool {
     is_attribute_name_start(character) || matches!(character, '-' | '.')
+}
+
+pub(super) fn valid_attribute_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(is_attribute_name_start) && chars.all(is_attribute_name_continue)
 }
 
 fn named_attribute_parts(value: &str) -> Option<(&str, usize)> {

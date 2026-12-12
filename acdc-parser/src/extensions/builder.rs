@@ -4,9 +4,9 @@ use super::{ExtensionBlock, InlineSpec};
 use bumpalo::Bump;
 
 use crate::{
-    Anchor, Block, BlockMetadata, Caption, CaptionKind, CompatibilityMode, DocumentAttributes,
-    Error, Image, InlineNode, ListItem, Location, Paragraph, Plain, Source, TitleSlot,
-    UnorderedList, Verbatim, grammar::ParserState, model::Delimited,
+    Anchor, AttributeValue, Block, BlockMetadata, Caption, CaptionKind, CompatibilityMode,
+    DocumentAttributes, Error, Image, InlineNode, ListItem, Location, Paragraph, Plain, Source,
+    TitleSlot, UnorderedList, Verbatim, grammar::ParserState, model::Delimited,
 };
 
 #[derive(Clone, Debug)]
@@ -36,11 +36,27 @@ impl<'a> SourceContext<'a> {
 pub struct BlockBuilder {
     pub(crate) content: BuilderBody,
     pub(super) id: Option<String>,
-    pub(crate) attributes: Vec<String>,
+    pub(crate) attributes: Vec<BuilderAttribute>,
     pub(crate) defaults: Option<String>,
     pub(crate) unsets: Vec<String>,
     caption: Option<CaptionKind>,
     pub(crate) source_body: bool,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum BuilderAttribute {
+    List(String),
+    Named(String, AttributeValue<'static>),
+}
+
+impl BuilderAttribute {
+    pub(crate) fn source(&self) -> &str {
+        match self {
+            Self::List(list) => list,
+            Self::Named(_, AttributeValue::String(value)) => value,
+            Self::Named(_, _) => "",
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -163,12 +179,28 @@ impl BlockBuilder {
         Self::new(BuilderBody::Listing(text.into()))
     }
 
+    /// Commas and quotes in a value cannot introduce another attribute.
+    /// Scalar text stays literal. Dedicated fields such as `role` and `title`
+    /// require text and follow the rules for double-quoted values.
+    #[must_use]
+    pub fn with_attribute<'a>(
+        mut self,
+        name: impl Into<String>,
+        value: impl Into<AttributeValue<'a>>,
+    ) -> Self {
+        self.attributes.push(BuilderAttribute::Named(
+            name.into(),
+            value.into().into_static(),
+        ));
+        self
+    }
+
     /// Interpret an attribute list through the parser's ordinary attribute rules.
     /// Supply the list contents without square brackets. This interprets metadata,
     /// not the generated body, and never invokes block processors.
     #[must_use]
     pub fn with_attributes(mut self, source: impl Into<String>) -> Self {
-        self.attributes.push(source.into());
+        self.attributes.push(BuilderAttribute::List(source.into()));
         self
     }
 

@@ -949,10 +949,28 @@ pub(super) fn parse_block_attribute_list<'input>(
         &state.document_attributes,
         state.options.compatibility_mode,
     );
-    let mut parsed = ParsedAttributeList::default();
     let scanned = scan_block_attribute_list(&expanded.text, state.options.compatibility_mode, mode);
+    parse_scanned_attributes(
+        state,
+        &scanned,
+        &expanded.source_map,
+        content_start,
+        mode,
+        offset,
+    )
+}
+
+pub(super) fn parse_scanned_attributes<'input>(
+    state: &mut ParserState<'input>,
+    scanned: &[ScannedAttribute],
+    source_map: &SourceMap,
+    content_start: usize,
+    mode: BlockAttributeMode,
+    offset: usize,
+) -> Result<ParsedAttributeList<'input>, Error> {
+    let mut parsed = ParsedAttributeList::default();
     for (slot, attribute) in
-        block_attribute_entries(&scanned, state.options.compatibility_mode, mode)
+        block_attribute_entries(scanned, state.options.compatibility_mode, mode)
     {
         if attribute.is_ignored(state.options.compatibility_mode) {
             continue;
@@ -964,7 +982,7 @@ pub(super) fn parse_block_attribute_list<'input>(
             list_start: content_start + offset,
             slot,
         };
-        let span = attribute.source_range(&expanded.source_map, 0..attribute.value.len())?;
+        let span = attribute.source_range(source_map, 0..attribute.value.len())?;
         let location = Some(state.create_block_location(
             content_start + span.start,
             content_start + span.end,
@@ -976,7 +994,7 @@ pub(super) fn parse_block_attribute_list<'input>(
             record_attribute_position(&mut parsed.metadata, name, position);
             let value_source = attribute.resolve_content(
                 value,
-                &expanded.source_map,
+                source_map,
                 content_start + offset,
                 Rc::clone(&state.document_attributes),
             )?;
@@ -989,7 +1007,7 @@ pub(super) fn parse_block_attribute_list<'input>(
             let value = state.intern_str(&attribute.value);
             let source = attribute.resolve_content(
                 value,
-                &expanded.source_map,
+                source_map,
                 content_start + offset,
                 Rc::clone(&state.document_attributes),
             )?;
@@ -1014,19 +1032,14 @@ pub(super) fn parse_block_attribute_list<'input>(
                 mode,
                 content_start,
                 offset,
-                &expanded.source_map,
+                source_map,
             )?;
         } else {
             ensure_positional_slot(&mut parsed.metadata, slot);
             if let Some(positional) = parsed.metadata.positional_attributes.get_mut(slot - 1) {
-                *positional = parsed.quote_sources.capture_positional(
-                    state,
-                    attribute,
-                    position,
-                    location,
-                    mode,
-                    &expanded.source_map,
-                )?;
+                *positional = parsed
+                    .quote_sources
+                    .capture_positional(state, attribute, position, location, mode, source_map)?;
             }
         }
         record_attribute_position(&mut parsed.metadata, name, position);

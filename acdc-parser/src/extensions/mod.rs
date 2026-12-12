@@ -229,7 +229,7 @@ pub use block_macro::{
     MacroInvocation, MacroTarget,
 };
 pub use builder::BlockBuilder;
-pub(crate) use builder::SourceContext;
+pub(crate) use builder::{BuilderAttribute, SourceContext};
 pub use deferred::{DeferredBlock, ExtensionBlock, PlaceholderId};
 pub use display::{
     CapturedTarget, DisplayIntent, DisplayLabel, DisplayRequest, GeneratedDisplayRef,

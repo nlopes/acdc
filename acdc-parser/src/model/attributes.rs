@@ -1838,14 +1838,7 @@ impl<'a> ElementAttributes<'a> {
                 .into_iter()
                 .map(|(k, v)| {
                     let key: Cow<'static, str> = Cow::Owned(k.into_owned());
-                    let val = match v {
-                        AttributeValue::String(s) => {
-                            AttributeValue::String(Cow::Owned(s.into_owned()))
-                        }
-                        AttributeValue::Bool(b) => AttributeValue::Bool(b),
-                        AttributeValue::None => AttributeValue::None,
-                    };
-                    (key, val)
+                    (key, v.into_static())
                 })
                 .collect(),
         )
@@ -1972,6 +1965,16 @@ pub enum AttributeValue<'a> {
     Bool(bool),
     /// No value (or it was unset)
     None,
+}
+
+impl AttributeValue<'_> {
+    pub(crate) fn into_static(self) -> AttributeValue<'static> {
+        match self {
+            Self::String(text) => AttributeValue::from(text.into_owned()),
+            Self::Bool(flag) => AttributeValue::Bool(flag),
+            Self::None => AttributeValue::None,
+        }
+    }
 }
 
 impl std::fmt::Display for AttributeValue<'_> {

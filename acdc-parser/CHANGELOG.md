@@ -135,6 +135,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   export. Parsing without extensions is unchanged. A registry, its builder
   and its registrations are `Send` and `Sync`, so parallel parses can share
   one registry.
+- Use `BlockBuilder::with_attribute` to set a single attribute without quoting
+  commas in its value. Use `with_attributes` for AsciiDoc
+  attribute lists.
 - Block macros run as their blocks commit, so attribute changes they make
   apply to later conditionals, includes and substitutions. They follow
   Asciidoctor's line rules. In unsafe mode, they can read relative local
