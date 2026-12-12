@@ -66,23 +66,16 @@ where
 }
 
 impl Extension {
-    /// Clone this normalizer once per document.
+    /// Rewrite cross-reference targets before resolution. Display text stays as authored.
     ///
-    /// Rewrite cross-reference targets before the parser resolves them, for
-    /// example relative to the file that holds each reference.
+    /// Each document gets a clone of the normalizer. Normalizers run in registration
+    /// order after parsing and before tree processors. [`ReferenceContext`] supplies
+    /// the current target and the location of the reference in its original file.
+    /// Return `Ok(None)` to leave the current target unchanged.
     ///
-    /// Normalizers run in registration order once the whole document is parsed,
-    /// and each document gets fresh instances. Each one receives a
-    /// [`ReferenceContext`] with the current target and
-    /// the authored reference's source location, inside includes too. Return
-    /// `Ok(Some(target))` to rewrite the target or `Ok(None)` to keep it. Targets
-    /// with a URI scheme or starting with `//` skip the remaining normalizers.
+    /// Targets with a URI scheme or starting with `//` skip the remaining normalizers.
     /// [`with_force_local_file_xrefs()`](crate::OptionsBuilder::with_force_local_file_xrefs)
-    /// applies after the last one. Display text stays as authored.
-    ///
-    /// Normalizers run before the reference catalog is built and before tree
-    /// processors, and can't read the catalog. They can't decide whether a target
-    /// such as `knuth84` resolves to a local anchor.
+    /// applies after the last one.
     ///
     /// ```
     /// use acdc_parser::{
