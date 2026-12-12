@@ -52,7 +52,7 @@ impl BlockMacroProcessor for Counter {
         match invocation.target.as_ref() {
             "fail" => Err("deliberate failure".into()),
             "skip" => Ok(BlockMacroOutput::None),
-            _ => Ok(BlockMacroOutput::Paragraph(self.calls.get().to_string())),
+            _ => Ok(BlockMacroOutput::paragraph(self.calls.get().to_string())),
         }
     }
 }

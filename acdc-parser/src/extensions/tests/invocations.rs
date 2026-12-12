@@ -30,7 +30,7 @@ fn extensions_invocations_preserve_source_before_target_expansion() -> TestResul
                         .collect::<Vec<_>>(),
                     vec![Some("first"), None, Some("third,slot")]
                 );
-                Ok(BlockMacroOutput::Paragraph(invocation.source.to_string()))
+                Ok(BlockMacroOutput::paragraph(invocation.source.as_ref()))
             },
         ))?;
         let options = Options::builder().with_compatibility_mode(mode).build()?;
@@ -104,7 +104,7 @@ fn local_macro_target_uses_include_provider_origin_and_shared_budget() -> TestRe
         {
             Ok((path, text)) => {
                 assert!(path.ends_with(call.target.as_ref()));
-                Ok(BlockMacroOutput::Paragraph(text))
+                Ok(BlockMacroOutput::paragraph(text))
             }
             Err(err) => {
                 ctx.warn(err.to_string());

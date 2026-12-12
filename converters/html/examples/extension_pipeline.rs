@@ -24,7 +24,7 @@ impl BlockMacroProcessor for Greeting {
         invocation: &MacroInvocation<'_>,
         _: &mut MacroExecutionContext,
     ) -> Result<BlockMacroOutput, ProcessorError> {
-        Ok(BlockMacroOutput::Paragraph(format!(
+        Ok(BlockMacroOutput::paragraph(format!(
             "Hello, {}!",
             invocation.target
         )))

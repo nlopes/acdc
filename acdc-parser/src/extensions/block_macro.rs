@@ -271,9 +271,6 @@ impl MacroExecutionContext<'_> {
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum BlockMacroOutput {
-    /// Emit one plain-text node in a paragraph, preserving the macro's outer
-    /// title and metadata. The text is not parsed as inline markup.
-    Paragraph(String),
     /// Construct an ordinary block at the invocation, inheriting its title and metadata.
     /// Captured target displays require the document available during tree processing.
     Block(super::BlockBuilder),
@@ -281,6 +278,14 @@ pub enum BlockMacroOutput {
     None,
     /// Retain a placeholder and its arguments for document-level construction.
     Deferred,
+}
+
+impl BlockMacroOutput {
+    /// Emit literal text in a paragraph with the invocation's title and metadata.
+    #[must_use]
+    pub fn paragraph(text: impl Into<String>) -> Self {
+        super::BlockBuilder::paragraph(text).into()
+    }
 }
 
 impl From<super::BlockBuilder> for BlockMacroOutput {

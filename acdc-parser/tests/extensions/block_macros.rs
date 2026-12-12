@@ -21,7 +21,7 @@ fn processor_errors_keep_their_source_and_invocation_location() -> TestResult {
         "read",
         |_: &MacroInvocation<'_>, context: &mut MacroExecutionContext| {
             let (_, text) = context.read_local_target()?;
-            Ok(BlockMacroOutput::Paragraph(text))
+            Ok(BlockMacroOutput::paragraph(text))
         },
     ))?;
     builder.register(Extension::tree_processor(
