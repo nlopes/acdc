@@ -4,7 +4,7 @@ use std::collections::{HashMap, hash_map::Entry};
 
 use crate::{
     Document, Error, InlineNode, Options, SourceLocation,
-    extensions::{ExtensionError, ReferenceContext, ReferenceNormalizer, Registry},
+    extensions::{ProcessorError, ReferenceContext, ReferenceNormalizer, Registry},
     model::XrefSourceSyntax,
 };
 
@@ -79,7 +79,7 @@ fn rewrite(
     processors: &mut [Box<dyn ReferenceNormalizer>],
     target: &str,
     location: &SourceLocation,
-) -> Result<Option<String>, ExtensionError> {
+) -> Result<Option<String>, ProcessorError> {
     let mut replacement = None;
     for processor in processors {
         let current = replacement.as_deref().unwrap_or(target);

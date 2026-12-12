@@ -8,8 +8,8 @@ use acdc_converters_html::{Converter, HtmlVariant};
 use acdc_parser::{
     Options as ParserOptions,
     extensions::{
-        Extension, ExtensionError, InlineConversionContext, InlineInvocation, InlineMacroOutput,
-        InlineMacroProcessor, InlineMatcher, Registry,
+        Extension, InlineConversionContext, InlineInvocation, InlineMacroOutput,
+        InlineMacroProcessor, InlineMatcher, ProcessorError, Registry,
     },
 };
 
@@ -20,7 +20,7 @@ impl InlineMacroProcessor for Count {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ExtensionError> {
+    ) -> Result<InlineMacroOutput, ProcessorError> {
         if call.body == "fail" {
             return Err("processor failed".into());
         }
@@ -157,7 +157,7 @@ impl acdc_parser::extensions::TreeProcessor for RemoveSection {
     fn process(
         &mut self,
         editor: &mut acdc_parser::extensions::DocumentEditor<'_>,
-    ) -> Result<(), ExtensionError> {
+    ) -> Result<(), ProcessorError> {
         let target = editor
             .query()
             .select(acdc_parser::extensions::BlockContext::Section)
@@ -248,7 +248,7 @@ impl InlineMacroProcessor for Settings {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ExtensionError> {
+    ) -> Result<InlineMacroOutput, ProcessorError> {
         let read = |name| {
             ctx.attribute(name)
                 .and_then(|value| value.as_str())

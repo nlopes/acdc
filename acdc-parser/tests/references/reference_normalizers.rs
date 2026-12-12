@@ -12,8 +12,8 @@ use acdc_parser::{
     CompatibilityMode, ErrorKind, Options, ParseResult, SafeMode, Warning, WarningKind,
     ast::{BlockKind, BlockRef, CrossReferenceRef, InlineKind},
     extensions::{
-        Extension, ExtensionError, ExtensionKind, InlineConversionContext, InlineInvocation,
-        InlineMacroOutput, InlineMatcher, ReferenceContext, ReferenceNormalizer, RegistrationError,
+        Extension, ExtensionKind, InlineConversionContext, InlineInvocation, InlineMacroOutput,
+        InlineMatcher, ProcessorError, ReferenceContext, ReferenceNormalizer, RegistrationError,
         Registry,
     },
 };
@@ -25,7 +25,7 @@ type Call = (String, Option<PathBuf>, u32, u32);
 
 type Calls = Arc<Mutex<Vec<Call>>>;
 
-fn record(calls: &Calls, reference: &ReferenceContext<'_>) -> Result<(), ExtensionError> {
+fn record(calls: &Calls, reference: &ReferenceContext<'_>) -> Result<(), ProcessorError> {
     let source = reference.location();
     calls.lock().map_err(|error| error.to_string())?.push((
         reference.target().to_owned(),
@@ -111,7 +111,7 @@ fn column(line: &str, needle: &str) -> Result<u32, Box<dyn std::error::Error>> {
 fn site_relative(
     root: &Path,
     reference: &ReferenceContext<'_>,
-) -> Result<Option<String>, ExtensionError> {
+) -> Result<Option<String>, ProcessorError> {
     let Some((path, fragment)) = reference.target().split_once('#') else {
         return Ok(None);
     };
@@ -277,7 +277,7 @@ impl ReferenceNormalizer for Aliases {
     fn normalize(
         &mut self,
         reference: &ReferenceContext<'_>,
-    ) -> Result<Option<String>, ExtensionError> {
+    ) -> Result<Option<String>, ProcessorError> {
         Ok((reference.target() == "old").then(|| "step-two".to_owned()))
     }
 }

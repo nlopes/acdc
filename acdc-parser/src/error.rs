@@ -2,7 +2,7 @@ use std::{fmt, path::PathBuf};
 
 use crate::{
     IncludeSourceError,
-    extensions::{EditError, ExtensionError},
+    extensions::{EditError, ProcessorError},
     model::{Location, Position, SectionLevel},
 };
 
@@ -126,10 +126,10 @@ pub(crate) enum Detail {
     Edit(#[source] EditError),
 
     #[error("Extension error: {1}, position: {0}")]
-    Processor(Box<SourceLocation>, #[source] ExtensionError),
+    Processor(Box<SourceLocation>, #[source] ProcessorError),
 
     #[error("Tree processor {0}: {1}")]
-    TreeProcessor(String, #[source] ExtensionError),
+    TreeProcessor(String, #[source] ProcessorError),
 
     #[error("Invalid ifeval directive, position: {0}")]
     InvalidIfEvalDirectiveMismatchedTypes(Box<SourceLocation>),
@@ -181,11 +181,11 @@ impl Error {
         Self(Detail::Extension(Box::new(location), message))
     }
 
-    pub(crate) fn processor(location: SourceLocation, source: ExtensionError) -> Self {
+    pub(crate) fn processor(location: SourceLocation, source: ProcessorError) -> Self {
         Self(Detail::Processor(Box::new(location), source))
     }
 
-    pub(crate) fn tree_processor(name: &str, source: ExtensionError) -> Self {
+    pub(crate) fn tree_processor(name: &str, source: ProcessorError) -> Self {
         // An editor failure already identifies the affected target and its location.
         match source.downcast::<EditError>() {
             Ok(error) => Self::from(*error),

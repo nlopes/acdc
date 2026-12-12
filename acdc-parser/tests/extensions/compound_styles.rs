@@ -8,7 +8,7 @@ use acdc_parser::{
     ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind, InlineRef},
     extensions::{
         BlockBuilder, BlockContext, BlockStyle, BlockStyleOutput, DocumentEditor, Extension,
-        ExtensionError, MAX_STYLE_NESTING, MacroExecutionContext, MacroInvocation, RawBlockContext,
+        MAX_STYLE_NESTING, MacroExecutionContext, MacroInvocation, ProcessorError, RawBlockContext,
         RawBlockInput, Registry, TreeProcessor,
     },
 };
@@ -107,7 +107,7 @@ fn same_style_reenters_after_return_and_child_macros_keep_their_source() -> Test
 struct RewriteParagraph;
 
 impl TreeProcessor for RewriteParagraph {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let targets: Vec<_> = editor
             .query()
             .select(BlockContext::Paragraph)

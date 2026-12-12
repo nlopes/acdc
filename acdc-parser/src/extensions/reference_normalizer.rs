@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::SourceLocation;
 
 use super::{
-    Extension, ExtensionError,
+    Extension, ProcessorError,
     registry::{ProcessorFactory, Registration},
 };
 
@@ -50,17 +50,17 @@ pub trait ReferenceNormalizer {
     fn normalize(
         &mut self,
         reference: &ReferenceContext<'_>,
-    ) -> Result<Option<String>, ExtensionError>;
+    ) -> Result<Option<String>, ProcessorError>;
 }
 
 impl<F> ReferenceNormalizer for F
 where
-    F: FnMut(&ReferenceContext<'_>) -> Result<Option<String>, ExtensionError>,
+    F: FnMut(&ReferenceContext<'_>) -> Result<Option<String>, ProcessorError>,
 {
     fn normalize(
         &mut self,
         reference: &ReferenceContext<'_>,
-    ) -> Result<Option<String>, ExtensionError> {
+    ) -> Result<Option<String>, ProcessorError> {
         self(reference)
     }
 }

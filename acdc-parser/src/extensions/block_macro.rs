@@ -12,7 +12,7 @@ use crate::{
     IncludeSourceTarget, Options, SafeMode, SourceLocation,
 };
 
-use super::ExtensionError;
+use super::ProcessorError;
 
 /// The parser scope in which a block macro can be recognized.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,7 +143,7 @@ pub trait BlockMacroProcessor {
         &mut self,
         invocation: &MacroInvocation<'_>,
         context: &mut MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, ExtensionError>;
+    ) -> Result<BlockMacroOutput, ProcessorError>;
 }
 
 impl<F> BlockMacroProcessor for F
@@ -151,13 +151,13 @@ where
     F: FnMut(
         &MacroInvocation<'_>,
         &mut MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, ExtensionError>,
+    ) -> Result<BlockMacroOutput, ProcessorError>,
 {
     fn process(
         &mut self,
         invocation: &MacroInvocation<'_>,
         context: &mut MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, ExtensionError> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         self(invocation, context)
     }
 }

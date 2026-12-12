@@ -12,7 +12,7 @@ use acdc_parser::{
     Block, InlineNode, Options, SafeMode, WarningKind,
     extensions::{
         BlockBuilder, BlockContext, BlockMacro, DocumentEditor, EditError, Extension,
-        ExtensionError, ExtensionKind, MacroTarget, RegistrationError, Registry, TargetId,
+        ExtensionKind, MacroTarget, ProcessorError, RegistrationError, Registry, TargetId,
         TreeProcessor,
     },
 };
@@ -27,7 +27,7 @@ struct Fresh {
 }
 
 impl TreeProcessor for Fresh {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         self.calls.fetch_add(1, Ordering::Relaxed);
         self.local.set(self.local.get() + 1);
         let request = editor.deferred_blocks().next().expect("pending request");
@@ -156,7 +156,7 @@ fn extensions_tree_errors_stop_later_processors_at_included_request() -> TestRes
 struct CheckedEdits;
 
 impl TreeProcessor for CheckedEdits {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let target = editor
             .query()
             .select(BlockContext::Paragraph)
@@ -244,7 +244,7 @@ fn extensions_tree_only_registry_preserves_parsing_and_checks_edits_before_mutat
 struct FillNested;
 
 impl TreeProcessor for FillNested {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let targets: Vec<_> = editor
             .deferred_blocks()
             .map(|request| request.target().clone())
@@ -321,7 +321,7 @@ fn extensions_tree_edits_follow_list_compound_and_table_cell_containers() -> Tes
 struct Producer(Arc<AtomicUsize>);
 
 impl TreeProcessor for Producer {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         self.0.fetch_add(1, Ordering::Relaxed);
         let requests: Vec<_> = editor
             .deferred_blocks()
@@ -343,7 +343,7 @@ impl TreeProcessor for Producer {
 struct Consumer(Arc<AtomicUsize>);
 
 impl TreeProcessor for Consumer {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         self.0.fetch_add(1, Ordering::Relaxed);
         let selection: Vec<_> = editor
             .query()
@@ -369,7 +369,7 @@ struct Remove(Arc<AtomicUsize>);
 struct RemoveFirstAndAssign;
 
 impl TreeProcessor for RemoveFirstAndAssign {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let first = editor
             .query()
             .select(BlockContext::Section)
@@ -418,7 +418,7 @@ fn extensions_tree_removal_preserves_duplicate_and_hidden_section_numbers() -> T
 struct RemoveAndFill;
 
 impl TreeProcessor for RemoveAndFill {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         Remove(Arc::new(AtomicUsize::new(0))).process(editor)?;
         let targets: Vec<_> = editor
             .deferred_blocks()
@@ -457,7 +457,7 @@ fn extensions_generated_captions_keep_source_labels_and_advance_past_removed_ord
 }
 
 impl TreeProcessor for Remove {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         self.0.fetch_add(1, Ordering::Relaxed);
         let targets: Vec<_> = editor
             .query()
@@ -545,7 +545,7 @@ fn extensions_tree_order_and_snapshot_selection() -> TestResult {
 struct CaptureAndRemove;
 
 impl TreeProcessor for CaptureAndRemove {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let gone = editor
             .query()
             .select(BlockContext::Section)

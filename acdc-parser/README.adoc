@@ -594,7 +594,7 @@ Documents are read-only. To change one after parsing, register a tree processor:
 use acdc_parser::{
     Options,
     extensions::{
-        BlockBuilder, BlockContext, DocumentEditor, Extension, ExtensionError, Registry,
+        BlockBuilder, BlockContext, DocumentEditor, Extension, ProcessorError, Registry,
         TreeProcessor,
     },
 };
@@ -603,7 +603,7 @@ use acdc_parser::{
 struct DraftNotice;
 
 impl TreeProcessor for DraftNotice {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let first = editor
             .query()
             .select(BlockContext::Paragraph)
@@ -2120,7 +2120,7 @@ or shared across threads, use the corresponding factory constructor, such as
 Each conversion creates its own inline processors on the first surviving call
 to each macro, after tree edits.
 
-All processors return `Result<_, ExtensionError>`. Use `?` to propagate an
+All processors return `Result<_, ProcessorError>`. Use `?` to propagate an
 I/O error or an `EditError` from `DocumentEditor`. To inspect the cause, use
 `std::error::Error::source()` on the parser or preparation error.
 

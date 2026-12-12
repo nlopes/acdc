@@ -2,7 +2,7 @@
 
 use acdc_parser::extensions::{
     BlockBuilder, BlockMacroOutput, BlockMacroProcessor, DisplayIntent, DocumentEditor, EditError,
-    Extension, ExtensionError, MacroExecutionContext, MacroInvocation, RegistrationError,
+    Extension, MacroExecutionContext, MacroInvocation, ProcessorError, RegistrationError,
     RegistryBuilder, TreeProcessor,
 };
 
@@ -20,7 +20,7 @@ impl BlockMacroProcessor for Defer {
         &mut self,
         _: &MacroInvocation<'_>,
         _: &mut MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, ExtensionError> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         Ok(BlockMacroOutput::Deferred)
     }
 }
@@ -29,7 +29,7 @@ impl BlockMacroProcessor for Defer {
 struct Display;
 
 impl TreeProcessor for Display {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let requests: Vec<_> = editor
             .deferred_blocks()
             .map(|request| {

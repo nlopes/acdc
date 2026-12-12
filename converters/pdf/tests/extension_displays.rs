@@ -5,7 +5,7 @@ use acdc_converters_pdf::{Converter, PdfOptions};
 use acdc_parser::{
     Options as ParserOptions, SafeMode,
     extensions::{
-        BlockBuilder, DisplayIntent, DocumentEditor, Extension, ExtensionError, Registry,
+        BlockBuilder, DisplayIntent, DocumentEditor, Extension, ProcessorError, Registry,
         TreeProcessor,
     },
 };
@@ -14,7 +14,7 @@ use acdc_parser::{
 struct Snapshot;
 
 impl TreeProcessor for Snapshot {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let targets: Vec<_> = editor
             .query()
             .blocks()

@@ -6,7 +6,7 @@ use std::{
 
 use crate::{Anchor, Block, ReferenceTarget, SourceLocation, grammar::reference_walk};
 
-use super::{ExtensionError, ExtensionParseResult};
+use super::{ExtensionParseResult, ProcessorError};
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct DocumentIdentity(Arc<()>);
@@ -60,7 +60,7 @@ pub enum EditError {
         location: Box<SourceLocation>,
         message: String,
         #[source]
-        source: ExtensionError,
+        source: ProcessorError,
     },
 }
 

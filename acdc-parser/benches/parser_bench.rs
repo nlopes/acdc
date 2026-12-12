@@ -3,9 +3,9 @@ use std::{fmt::Write as _, fs, hint::black_box, time::Duration};
 use acdc_parser::{
     Options, Parser,
     extensions::{
-        BlockMacroOutput, BlockMacroProcessor, Extension, ExtensionError, InlineConversionContext,
+        BlockMacroOutput, BlockMacroProcessor, Extension, InlineConversionContext,
         InlineInvocation, InlineMacroOutput, InlineMacroProcessor, InlineMatcher, MacroInvocation,
-        Registry,
+        ProcessorError, Registry,
     },
     parse, parse_file,
 };
@@ -217,7 +217,7 @@ impl BlockMacroProcessor for CheapMacro {
         &mut self,
         invocation: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, ExtensionError> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         black_box(invocation);
         Ok(BlockMacroOutput::None)
     }
@@ -228,7 +228,7 @@ impl InlineMacroProcessor for CheapMacro {
         &mut self,
         _: &InlineInvocation<'_>,
         _: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ExtensionError> {
+    ) -> Result<InlineMacroOutput, ProcessorError> {
         Ok(InlineMacroOutput::LineBreak)
     }
 }

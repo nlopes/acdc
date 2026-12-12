@@ -12,8 +12,8 @@ use std::rc::Rc;
 use acdc_parser::{
     Options,
     extensions::{
-        BlockBuilder, BlockContext, BlockMacro, DocumentEditor, Extension, ExtensionError,
-        MacroExecutionContext, MacroInvocation, MacroTarget, RawBlockContext, RawBlockInput,
+        BlockBuilder, BlockContext, BlockMacro, DocumentEditor, Extension, MacroExecutionContext,
+        MacroInvocation, MacroTarget, ProcessorError, RawBlockContext, RawBlockInput,
         ReferenceContext, Registry, TreeProcessor,
     },
 };
@@ -25,7 +25,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 struct ObserveLogo;
 
 impl TreeProcessor for ObserveLogo {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         assert_eq!(editor.query().select(BlockContext::Image).count(), 1);
         assert_eq!(editor.query().select(BlockContext::Extension).count(), 0);
         Ok(())
