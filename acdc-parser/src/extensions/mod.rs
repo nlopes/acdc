@@ -28,11 +28,9 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
-//! [`RegistryBuilder::register`] accepts a descriptor for each processor kind.
-//! Pass a closure or implement the corresponding trait.
-//! Rust may need help inferring closure parameters through a processor trait.
-//! Give each parameter its type, including unused ones. For a block macro, use
-//! `|call: &MacroInvocation<'_>, _: &mut MacroExecutionContext|`.
+//! [`RegistryBuilder::register`] accepts processors and closures through the
+//! constructors below. Rust may require explicit types even for unused closure
+//! parameters such as `_: &mut MacroExecutionContext`.
 //!
 //! | Register with | Implement | Factory alternative |
 //! | --- | --- | --- |
@@ -53,7 +51,6 @@
 //! [`Arc`](std::sync::Arc). Use a factory to create independent state or a
 //! processor that cannot be cloned or shared across threads. Inline processors
 //! are created on first use per conversion, after tree edits.
-//! [`ProcessorError`] lets processors propagate standard errors with `?`.
 //!
 //! Each accepted macro runs once at its committed block boundary, in source order.
 //! Its attribute snapshot reflects the macro's position. The callback's mutable
@@ -253,8 +250,7 @@ pub use target::{EditError, TargetId};
 pub use title::TitleSource;
 pub use tree_processor::TreeProcessor;
 
-/// A processor failure. Use `?` to propagate I/O errors or [`EditError`],
-/// or return a message with `Err("invalid input".into())`.
+/// The parser and display preparation retain this error in their source chains.
 pub type ProcessorError = Box<dyn std::error::Error + Send + Sync>;
 
 pub(crate) use recognition::recognize;

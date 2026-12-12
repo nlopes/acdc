@@ -42,9 +42,6 @@ impl fmt::Debug for TargetId {
 }
 
 /// A failed target lookup, document edit, or display preparation.
-///
-/// Match the variant to handle a specific failure. For example, use
-/// `matches!(result, Err(EditError::UnknownTarget))` to detect a stale target.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum EditError {

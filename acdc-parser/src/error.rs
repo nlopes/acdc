@@ -10,7 +10,7 @@ use crate::{
 /// [`CompatibilityMode`](crate::CompatibilityMode), [`StemNotation`](crate::StemNotation),
 /// or [`AdmonitionVariant`](crate::AdmonitionVariant).
 ///
-/// Use `?` to propagate this error as an [`Error`] with kind [`ErrorKind::InvalidValue`].
+/// Conversion to [`Error`] preserves the cause and sets [`ErrorKind::InvalidValue`].
 ///
 /// ```
 /// use acdc_parser::{Error, ParseEnumError, SafeMode};
@@ -48,11 +48,9 @@ pub enum OptionsError {
     /// An attribute supplied by the caller or as a default has an invalid value.
     #[error("Invalid document attribute `{name}` value `{value}`: expected {expected}")]
     InvalidAttribute {
-        /// Attribute name.
         name: String,
         /// Value as supplied.
         value: String,
-        /// Description of the accepted values.
         expected: &'static str,
     },
 }

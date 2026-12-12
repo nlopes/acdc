@@ -525,14 +525,13 @@ Use `error.location()` in place of `error.source_location()` and keep using
 `error.advice()` for recovery guidance. Use `std::error::Error::source()`
 to inspect the underlying cause. If a string does not match a `SafeMode`,
 `CompatibilityMode`, `StemNotation`, or `AdmonitionVariant` value, `FromStr`
-returns `ParseEnumError`. In a function that returns `Result<_, acdc_parser::Error>`,
-`?` converts it to an `Error` with kind `ErrorKind::InvalidValue` and preserves
-the original error as the source.
+returns `ParseEnumError`. Conversion to `acdc_parser::Error` preserves the
+cause and reports `ErrorKind::InvalidValue`.
 
 `OptionsBuilder::build()` and `Options::with_attributes()` return `OptionsError`.
-Match `OptionsError::InvalidAttribute { name, value, expected }` to inspect a
-rejected attribute or default. Converting it to `acdc_parser::Error` preserves
-the cause and reports `ErrorKind::InvalidAttribute`.
+`OptionsError::InvalidAttribute` identifies the rejected attribute or default.
+Conversion to `acdc_parser::Error` preserves the cause and reports
+`ErrorKind::InvalidAttribute`.
 
 Document edits and display preparation return
 `acdc_parser::extensions::EditError` on failure.
@@ -2098,10 +2097,6 @@ Use `extensions::Extension` to register a processor or closure. Rust may need
 explicit types for every closure parameter, even an unused one such as
 `_: &mut MacroExecutionContext`.
 
-Keep the builder in a mutable variable. You can chain calls to `register`
-because each call returns a mutable borrow. Call `builder.build()` in a
-separate statement to consume the builder and create the registry.
-
 [source,rust]
 ----
 let greet = |call: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
@@ -2117,23 +2112,17 @@ builder
 let registry = builder.build();
 ----
 
-In this example, `Label` implements `InlineMacroProcessor` and `Sketch`
-implements `RawBlockProcessor`. `DraftNotice` implements `TreeProcessor` to
-inspect or edit the document. `Aliases` implements `ReferenceNormalizer` to
-rewrite cross-reference targets before resolution.
-
-Register a deferred processor with
-`Extension::deferred_processor` after its block macro. A duplicate registration
+Register `Extension::deferred_processor` after its block macro. A duplicate registration
 returns `RegistrationError::Duplicate` with the processor kind and name.
 
 To configure syntax or attributes, pass a `BlockMacro` or `BlockStyle` directly
-to `register`. For example, `BlockMacro::new("greet", greet).with_target(MacroTarget::Required)`
-requires a target. Use `.into()` to store a configured descriptor in a collection
+to `register`. For example, register
+`BlockMacro::new("greet", greet).with_target(MacroTarget::Required)` to reject
+`greet::[]`. Use `.into()` to store a configured descriptor in a collection
 of `Extension` values.
 
-To change a registered block macro, call `builder.replace_block_macro(...)`
-with a new `BlockMacro` of the same name before `build()`. The replacement
-keeps the original position and any deferred processor.
+`builder.replace_block_macro(...)` matches by name and preserves the macro's
+position and any deferred processor.
 
 Each parse clones its processors from the registered prototypes.
 A prototype must implement `Clone`, `Send`, and `Sync`. A clone still shares
@@ -2143,9 +2132,8 @@ or shared across threads, use the corresponding factory constructor, such as
 Each conversion creates its own inline processors on the first surviving call
 to each macro, after tree edits.
 
-All processors return `Result<_, ProcessorError>`. Use `?` to propagate an
-I/O error or an `EditError` from `DocumentEditor`. To inspect the cause, use
-`std::error::Error::source()` on the parser or preparation error.
+The parser or preparation error retains the original `ProcessorError` in
+its error chain.
 
 Block macro callbacks run once when their block commits. `MacroExecutionContext::set_attribute`
 and `unset_attribute` request changes before subsequent conditionals and includes,

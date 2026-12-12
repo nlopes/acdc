@@ -135,10 +135,10 @@ pub struct MacroInvocation<'a> {
 
 /// A processor instance is used only within one document session.
 pub trait BlockMacroProcessor {
-    /// Process an accepted invocation. Returning an error stops the parse.
+    /// Process an accepted invocation.
     ///
     /// # Errors
-    /// Return an error describing why this invocation cannot be processed.
+    /// An error stops parsing at the macro invocation.
     fn process(
         &mut self,
         invocation: &MacroInvocation<'_>,

@@ -159,10 +159,6 @@ pub enum RegistrationError {
 }
 
 /// Builds a registry without modifying existing registry snapshots.
-///
-/// Keep the builder in a mutable variable. [`register`](Self::register) and
-/// [`extend`](Self::extend) return a mutable borrow so you can chain calls.
-/// Call [`build`](Self::build) separately because it consumes the builder.
 #[derive(Debug, Default)]
 pub struct RegistryBuilder {
     styles: Vec<BlockStyle>,
@@ -261,10 +257,9 @@ impl RegistryBuilder {
         self
     }
 
-    /// Register one descriptor in its processor's execution order.
+    /// Register a block macro before its deferred processor.
     ///
-    /// Names match `[A-Za-z][A-Za-z0-9_-]*`. Each [`ExtensionKind`] has its own
-    /// namespace. Register a block macro before its deferred processor.
+    /// Names must match `[A-Za-z][A-Za-z0-9_-]*` and be unique within each [`ExtensionKind`].
     /// Registration and registry composition never clone a processor or run a factory.
     ///
     /// ```
@@ -334,8 +329,6 @@ impl RegistryBuilder {
 
     /// Replace a registered block macro by name, keeping its position and deferred processor.
     ///
-    /// Pass a [`BlockMacro`] directly, as you would when configuring a new macro.
-    ///
     /// ```
     /// use acdc_parser::extensions::{
     ///     BlockMacro, BlockMacroOutput, MacroExecutionContext, MacroInvocation, MacroTarget, Registry,
@@ -368,7 +361,6 @@ impl RegistryBuilder {
         Ok(self)
     }
 
-    /// Consume the builder and return the immutable registry.
     #[must_use]
     pub fn build(self) -> Registry {
         let mut inline_names = HashMap::new();
