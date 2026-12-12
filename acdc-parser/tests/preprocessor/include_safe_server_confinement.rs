@@ -72,7 +72,7 @@ impl FileTree {
     }
 }
 
-fn options(safe_mode: SafeMode) -> Result<Options<'static>, acdc_parser::Error> {
+fn options(safe_mode: SafeMode) -> Result<Options<'static>, acdc_parser::OptionsError> {
     Options::builder().with_safe_mode(safe_mode).build()
 }
 

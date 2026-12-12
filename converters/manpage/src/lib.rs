@@ -179,7 +179,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         parser_options =
             MANPAGE_BACKEND.apply(parser_options, Doctype::Manpage, options.embedded());
 
-        let parser_options = parser_options.build()?;
+        let parser_options = parser_options.build().map_err(acdc_parser::Error::from)?;
         Ok(Self {
             options,
             parser_options,

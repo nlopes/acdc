@@ -113,7 +113,10 @@ impl Document {
         for (name, value) in config.attributes().iter().chain(attributes) {
             options = options.with_attribute(name.clone(), value.clone());
         }
-        let options = options.with_attribute("allow-uri-read", false).build()?;
+        let options = options
+            .with_attribute("allow-uri-read", false)
+            .build()
+            .map_err(acdc_parser::Error::from)?;
         let parsed = acdc_parser::parse(text, &options)?;
         if cancelled.is_cancelled() {
             return Err(Error::Cancelled);

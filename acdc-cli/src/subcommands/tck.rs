@@ -62,7 +62,8 @@ pub(crate) fn run(_args: &Args) -> Result<(), Error> {
     let parser_options = acdc_parser::Options::builder()
         .with_compatibility_mode(acdc_parser::CompatibilityMode::Draft)
         .with_safe_mode(acdc_parser::SafeMode::Unsafe)
-        .build()?;
+        .build()
+        .map_err(acdc_parser::Error::from)?;
 
     let asg = match tck_input.r#type.as_str() {
         "block" => {

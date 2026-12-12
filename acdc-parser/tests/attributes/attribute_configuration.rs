@@ -1,4 +1,9 @@
-use acdc_parser::{AttributeValue, DocumentAttributeValue, DocumentAttributes, Options, parse};
+use std::error::Error as _;
+
+use acdc_parser::{
+    AttributeValue, DocumentAttributeValue, DocumentAttributes, ErrorKind, Options, OptionsError,
+    parse,
+};
 
 type Error = Box<dyn std::error::Error>;
 
@@ -102,10 +107,31 @@ fn reopening_options_preserves_defaults_overrides_and_parse_settings() -> Result
 #[test]
 fn configuration_is_validated_before_parsing() -> Result<(), Error> {
     let builder = Options::builder().with_attribute("max-include-depth", "invalid");
-    assert!(matches!(
-        builder.clone().build(),
-        Err(error) if error.kind() == acdc_parser::ErrorKind::InvalidAttribute && error.location().is_none()
-    ));
+    let expected = OptionsError::InvalidAttribute {
+        name: "max-include-depth".into(),
+        value: "invalid".into(),
+        expected: "a complete non-negative integer",
+    };
+    assert_eq!(builder.clone().build().err().as_ref(), Some(&expected));
+    let error = Options::with_attributes([("max-include-depth", "invalid")])
+        .err()
+        .ok_or("accepted an invalid attribute")?;
+    assert_eq!(error, expected);
+
+    let error = acdc_parser::Error::from(error);
+    assert_eq!(error.kind(), ErrorKind::InvalidAttribute);
+    assert!(error.location().is_none());
+    assert_eq!(
+        error.advice(),
+        Some("Use a value in the attribute's documented domain")
+    );
+    assert_eq!(error.to_string(), expected.to_string());
+    assert_eq!(
+        error
+            .source()
+            .and_then(|cause| cause.downcast_ref::<OptionsError>()),
+        Some(&expected)
+    );
 
     let options = builder.with_attribute("max-include-depth", "064").build()?;
     assert_eq!(

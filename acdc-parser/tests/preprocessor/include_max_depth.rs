@@ -64,7 +64,7 @@ impl Drop for IncludeTree {
     }
 }
 
-fn options(max_depth: &str) -> Result<Options<'_>, acdc_parser::Error> {
+fn options(max_depth: &str) -> Result<Options<'_>, acdc_parser::OptionsError> {
     Options::builder()
         .with_safe_mode(acdc_parser::SafeMode::Unsafe)
         .with_attribute("max-include-depth", max_depth)
@@ -305,8 +305,11 @@ fn malformed_caller_values_return_a_structured_configuration_error() -> TestResu
         let Err(error) = options(supplied) else {
             return Err(format!("expected `{supplied}` to be rejected").into());
         };
-        assert_eq!(error.kind(), acdc_parser::ErrorKind::InvalidAttribute);
-        assert!(error.location().is_none());
+        assert!(matches!(
+            &error,
+            acdc_parser::OptionsError::InvalidAttribute { name, value, .. }
+                if name == "max-include-depth" && value == supplied
+        ));
         assert_eq!(
             error.to_string(),
             format!(

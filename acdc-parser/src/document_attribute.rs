@@ -16,7 +16,7 @@ use rustc_hash::FxHashMap;
 
 use crate::{
     AttributeValue, CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue,
-    DocumentAttributes, Error, SafeMode, SourceLocation, model::RawAttributes,
+    DocumentAttributes, Error, OptionsError, SafeMode, SourceLocation, model::RawAttributes,
 };
 
 pub(crate) fn parse_ruby_integer_magnitude(value: &str) -> usize {
@@ -593,7 +593,7 @@ fn initialize_convenience_attributes(defaults: &mut RawAttributes<'_>) {
 pub(crate) fn initialize_configuration<'a>(
     mut caller: RawAttributes<'a>,
     mut defaults: RawAttributes<'a>,
-) -> Result<DocumentAttributes<'a>, Error> {
+) -> Result<DocumentAttributes<'a>, OptionsError> {
     if defaults.contains_key("backend") {
         caller.retain(|name, _| !backend_owns_attribute(name));
     }

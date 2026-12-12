@@ -7,7 +7,7 @@ use serde::{
 };
 
 use crate::{
-    CompatibilityMode, Error, SourceLocation,
+    CompatibilityMode, Error, OptionsError, SourceLocation,
     ast::TextPartRef,
     document_attribute::{
         AssignmentDecision, AssignmentRequest, AssignmentState, AttributeLock, AttributeOrigin,
@@ -612,7 +612,7 @@ impl<'a> DocumentAttributes<'a> {
     pub(crate) fn from_inputs(
         inputs: RawAttributes<'a>,
         state: AssignmentState,
-    ) -> Result<DocumentAttributes<'a>, Error> {
+    ) -> Result<DocumentAttributes<'a>, OptionsError> {
         let mut attributes = DocumentAttributes::default();
         attributes.entries.reserve(inputs.len());
         for (name, value) in inputs {
@@ -620,8 +620,13 @@ impl<'a> DocumentAttributes<'a> {
                 continue;
             }
             validate_bounded_attribute(&name, &value);
-            let entry = validate_assignment_value(&name, RawAttributeValue::from(value))
-                .map_err(|invalid| invalid.into_error(&name, None))?;
+            let entry = validate_assignment_value(&name, RawAttributeValue::from(value)).map_err(
+                |invalid| OptionsError::InvalidAttribute {
+                    name: name.to_string(),
+                    value: invalid.value,
+                    expected: invalid.expected,
+                },
+            )?;
             attributes.set_entry(name, entry, state);
         }
         Ok(attributes)
@@ -1745,12 +1750,11 @@ mod document_attribute_tests {
             crate::Options::builder().with_default_attribute(MAX_INCLUDE_DEPTH_ATTR, "2junk");
         assert!(matches!(
             inputs.clone().build(),
-            Err(Error(crate::error::Detail::InvalidDocumentAttribute {
+            Err(OptionsError::InvalidAttribute {
                 ref name,
                 ref value,
                 expected: "a complete non-negative integer",
-                location: None,
-            })) if name == MAX_INCLUDE_DEPTH_ATTR && value == "2junk"
+            }) if name == MAX_INCLUDE_DEPTH_ATTR && value == "2junk"
         ));
 
         let attributes = inputs

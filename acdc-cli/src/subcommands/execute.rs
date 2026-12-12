@@ -90,7 +90,7 @@ pub(crate) fn run(args: &Args) -> miette::Result<()> {
         .with_max_total_include_bytes(args.max_total_include_bytes)
         .with_nesting_limits(args.nesting.limits())
         .build()
-        .map_err(parser_report)?;
+        .map_err(|error| parser_report(error.into()))?;
     let parsed = acdc_parser::parse_file(&args.file, &parser_options).map_err(parser_report)?;
     let graph = CommandGraph::try_from(&parsed).map_err(|error| {
         let locations = error

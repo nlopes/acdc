@@ -256,7 +256,8 @@ impl<'a> Converter<'a> {
                 self.options.doctype(),
                 self.options.embedded(),
             )
-            .build()?;
+            .build()
+            .map_err(acdc_parser::Error::from)?;
         Ok(self)
     }
 
@@ -838,7 +839,7 @@ impl<'a> Converter<'a> {
                 .backend_profile()
                 .apply(parser_options, options.doctype(), options.embedded());
 
-        let parser_options = parser_options.build()?;
+        let parser_options = parser_options.build().map_err(acdc_parser::Error::from)?;
         Ok(Self {
             options,
             parser_options,
