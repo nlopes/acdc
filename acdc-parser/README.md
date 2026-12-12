@@ -548,7 +548,7 @@ Document edits and display preparation return
 | The `role` field on formatting spans | `FormattedRef::roles()` tokens, split on spaces, tabs, and line breaks |
 | `Title`, `Subtitle`, `Attribution`, and `CiteTitle` | `Option<ContentRef>` reads: `None` is absent, and content with no inlines is present but empty |
 | `Vec<InlineNode>` content, such as paragraph bodies, link text, span content, list principals, footnote bodies, and index terms | `ContentRef`; `inlines()` reads the nodes |
-| Writes to `BlockMetadata::attributes` | `metadata().attributes()` returns an `AttributesRef` to read. Extensions set attributes on the blocks they build with `BlockBuilder::with_attributes()` |
+| Writes to `BlockMetadata::attributes` | `metadata().attributes()` returns an `AttributesRef` to read. Extensions set individual attributes with `BlockBuilder::with_attribute()` |
 | `Author::from_parts()` | No replacement: authors and headers come only from parsing; read them through `AuthorRef` and `HeaderRef` |
 | Building a `Document`, writing its fields, `renumber_sections()`, and `renumber_captions()` | Documents are read-only. Change one with a tree processor, whose `DocumentEditor` repairs footnotes and references, or edit the source and parse it again. Read the catalogs with `DocumentRef::footnotes()`, `toc_entries()`, `references()`, and `reference(id)` |
 | The `Role` and `AttributeName` aliases | Removed; reads return `&str`, and roles read as `TokensRef` |
@@ -1865,8 +1865,8 @@ section in the same document scope; a cell starts a new scope.
 `BlockView::title_source()` exposes raw title input after document preprocessing,
 inline substitution order, original location, and attributes captured before
 title interpretation. It preserves titles that expand to empty content and the
-quote-dependent policy of attribute titles. `caption()` reads the host's resolved
-prefix and ordinal. Ordinary parser entry points retain no extension title snapshots.
+quote-dependent policy of attribute titles. `metadata().caption()` reads the
+host's resolved prefix and ordinal. Ordinary parser entry points retain no extension title snapshots.
 Queries and borrowed title views end before an edit or ID assignment; query again
 afterward to observe the repaired tree. Copied handle selections remain snapshots.
 Document-local `TargetId` handles survive insertions and ordinary-block replacement;
@@ -1885,6 +1885,9 @@ this source as literal text without reconstructing the call from resolved values
 
 `BlockBuilder` builds paragraphs, unordered lists, images, listings, and literal
 blocks. Body strings remain literal and converters apply ordinary output escaping.
+Use `with_attribute("role", "notice")` to set one named attribute. A comma or
+quote in a text value cannot introduce another attribute. Scalar attributes
+also accept booleans and valueless entries (`()`). Calls apply in order.
 `with_attributes()` interprets one attribute-list line, without square brackets,
 using the parser's rules and the target's source-position document attributes.
 `with_default_attributes()` supplies weak defaults; inherited metadata then explicit
