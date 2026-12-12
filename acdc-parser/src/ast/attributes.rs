@@ -1,8 +1,7 @@
 use crate::{
-    Admonition, Audio, BlockMetadata, CalloutList, CrossReference, DescriptionList,
-    DiscreteHeading, ElementAttributes, Formatted, Header, Icon, Image, IndexTerm,
-    IndexTermRelationship, InlineImage, Link, Mailto, OrderedList, PageBreak, Paragraph, Raw,
-    Section, TableOfContents, ThematicBreak, UnorderedList, UrlMacro, Video,
+    BlockMetadata, CrossReference, DiscreteHeading, ElementAttributes, Formatted, Header, Icon,
+    Image, IndexTerm, IndexTermRelationship, InlineImage, Link, Mailto, Raw, Section,
+    TableOfContents, ThematicBreak, TitleSlot, UrlMacro,
 };
 
 use super::{
@@ -56,27 +55,10 @@ pub struct AttributesRef<'doc> {
 
 #[derive(Clone, Copy, Debug)]
 enum Owner<'doc> {
-    /// A block that retains no metadata, such as a line comment.
-    Empty,
-    Extension(&'doc crate::extensions::ExtensionBlock<'doc>),
+    /// A block or the document header.
+    Block(BlockOwner<'doc>),
     Raw(&'doc Raw<'doc>),
     Formatted(&'doc Formatted<'doc>),
-
-    Header(&'doc Header<'doc>),
-    Paragraph(&'doc Paragraph<'doc>),
-    Section(&'doc Section<'doc>),
-    Delimited {
-        metadata: &'doc BlockMetadata<'doc>,
-        title: &'doc crate::TitleSlot<'doc>,
-    },
-    /// Block metadata without its block, such as a raw style invocation's.
-    Metadata(&'doc BlockMetadata<'doc>),
-    Admonition(&'doc Admonition<'doc>),
-    UnorderedList(&'doc UnorderedList<'doc>),
-    OrderedList(&'doc OrderedList<'doc>),
-    DescriptionList(&'doc DescriptionList<'doc>),
-    CalloutList(&'doc CalloutList<'doc>),
-    Image(&'doc Image<'doc>),
     InlineImage(&'doc InlineImage<'doc>),
     Icon(&'doc Icon<'doc>),
     CrossReference(&'doc CrossReference<'doc>),
@@ -84,12 +66,33 @@ enum Owner<'doc> {
     Link(&'doc Link<'doc>),
     UrlMacro(&'doc UrlMacro<'doc>),
     Mailto(&'doc Mailto<'doc>),
-    Audio(&'doc Audio<'doc>),
-    Video(&'doc Video<'doc>),
-    TableOfContents(&'doc TableOfContents<'doc>),
+}
+
+/// A block's metadata and title. A block that retains neither, such as a line
+/// comment, reads as empty.
+#[derive(Clone, Copy, Debug)]
+struct BlockOwner<'doc> {
+    metadata: Option<&'doc BlockMetadata<'doc>>,
+    /// `None` when the block has no title slot, so `title` reads from the map.
+    title: Option<&'doc TitleSlot<'doc>>,
+    shape: BlockShape<'doc>,
+}
+
+/// Where a block's reads differ from the common block rules.
+#[derive(Clone, Copy, Debug)]
+enum BlockShape<'doc> {
+    /// The ID is the metadata's primary anchor.
+    Common,
+    /// The ID is the heading anchor.
+    Header,
+    /// The ID is the heading anchor, else the assigned ID.
+    Section(&'doc Section<'doc>),
+    /// The ID is the metadata's primary anchor, else the generated ID.
     DiscreteHeading(&'doc DiscreteHeading<'doc>),
-    PageBreak(&'doc PageBreak<'doc>),
+    /// Anchors and a title, without block metadata.
     ThematicBreak(&'doc ThematicBreak<'doc>),
+    /// The common rules, plus alt text.
+    Image(&'doc Image<'doc>),
 }
 
 #[derive(Clone, Copy)]
@@ -134,16 +137,72 @@ impl Field {
 }
 
 impl<'doc> AttributesRef<'doc> {
-    pub(super) fn empty() -> Self {
+    fn from_block(
+        metadata: Option<&'doc BlockMetadata<'doc>>,
+        title: Option<&'doc TitleSlot<'doc>>,
+        shape: BlockShape<'doc>,
+    ) -> Self {
         Self {
-            owner: Owner::Empty,
+            owner: Owner::Block(BlockOwner {
+                metadata,
+                title,
+                shape,
+            }),
         }
     }
 
-    pub(super) fn extension(node: &'doc crate::extensions::ExtensionBlock<'doc>) -> Self {
-        Self {
-            owner: Owner::Extension(node),
-        }
+    pub(super) fn empty() -> Self {
+        Self::from_block(None, None, BlockShape::Common)
+    }
+
+    /// A block that follows the common block rules.
+    pub(super) fn block(metadata: &'doc BlockMetadata<'doc>, title: &'doc TitleSlot<'doc>) -> Self {
+        Self::from_block(Some(metadata), Some(title), BlockShape::Common)
+    }
+
+    /// Block metadata read without its block, which supplies no title.
+    pub(crate) fn block_metadata(metadata: &'doc BlockMetadata<'doc>) -> Self {
+        Self::from_block(Some(metadata), None, BlockShape::Common)
+    }
+
+    pub(super) fn table_of_contents(owner: &'doc TableOfContents<'doc>) -> Self {
+        Self::block_metadata(&owner.metadata)
+    }
+
+    pub(super) fn header(owner: &'doc Header<'doc>) -> Self {
+        Self::from_block(
+            Some(&owner.metadata),
+            Some(&owner.title),
+            BlockShape::Header,
+        )
+    }
+
+    pub(super) fn section(owner: &'doc Section<'doc>) -> Self {
+        Self::from_block(
+            Some(&owner.metadata),
+            Some(&owner.title),
+            BlockShape::Section(owner),
+        )
+    }
+
+    pub(super) fn discrete_heading(owner: &'doc DiscreteHeading<'doc>) -> Self {
+        Self::from_block(
+            Some(&owner.metadata),
+            Some(&owner.title),
+            BlockShape::DiscreteHeading(owner),
+        )
+    }
+
+    pub(super) fn thematic_break(owner: &'doc ThematicBreak<'doc>) -> Self {
+        Self::from_block(None, Some(&owner.title), BlockShape::ThematicBreak(owner))
+    }
+
+    pub(super) fn image(owner: &'doc Image<'doc>) -> Self {
+        Self::from_block(
+            Some(&owner.metadata),
+            Some(&owner.title),
+            BlockShape::Image(owner),
+        )
     }
 
     pub(super) fn index_term(owner: &'doc IndexTerm<'doc>) -> Self {
@@ -185,112 +244,6 @@ impl<'doc> AttributesRef<'doc> {
     pub(super) fn formatted(owner: &'doc Formatted<'doc>) -> Self {
         Self {
             owner: Owner::Formatted(owner),
-        }
-    }
-
-    pub(super) fn audio(owner: &'doc Audio<'doc>) -> Self {
-        Self {
-            owner: Owner::Audio(owner),
-        }
-    }
-
-    pub(super) fn video(owner: &'doc Video<'doc>) -> Self {
-        Self {
-            owner: Owner::Video(owner),
-        }
-    }
-
-    pub(super) fn table_of_contents(owner: &'doc TableOfContents<'doc>) -> Self {
-        Self {
-            owner: Owner::TableOfContents(owner),
-        }
-    }
-
-    pub(super) fn discrete_header(owner: &'doc DiscreteHeading<'doc>) -> Self {
-        Self {
-            owner: Owner::DiscreteHeading(owner),
-        }
-    }
-
-    pub(super) fn page_break(owner: &'doc PageBreak<'doc>) -> Self {
-        Self {
-            owner: Owner::PageBreak(owner),
-        }
-    }
-
-    pub(super) fn thematic_break(owner: &'doc ThematicBreak<'doc>) -> Self {
-        Self {
-            owner: Owner::ThematicBreak(owner),
-        }
-    }
-
-    pub(super) fn header(owner: &'doc Header<'doc>) -> Self {
-        Self {
-            owner: Owner::Header(owner),
-        }
-    }
-
-    pub(super) fn paragraph(owner: &'doc Paragraph<'doc>) -> Self {
-        Self {
-            owner: Owner::Paragraph(owner),
-        }
-    }
-
-    pub(super) fn section(owner: &'doc Section<'doc>) -> Self {
-        Self {
-            owner: Owner::Section(owner),
-        }
-    }
-
-    pub(super) fn delimited<B>(owner: &'doc crate::model::Delimited<'doc, B>) -> Self {
-        Self {
-            owner: Owner::Delimited {
-                metadata: &owner.metadata,
-                title: &owner.title,
-            },
-        }
-    }
-
-    /// Block metadata read without its block, which supplies no title.
-    pub(crate) fn block_metadata(metadata: &'doc BlockMetadata<'doc>) -> Self {
-        Self {
-            owner: Owner::Metadata(metadata),
-        }
-    }
-
-    pub(super) fn admonition(owner: &'doc Admonition<'doc>) -> Self {
-        Self {
-            owner: Owner::Admonition(owner),
-        }
-    }
-
-    pub(super) fn unordered_list(owner: &'doc UnorderedList<'doc>) -> Self {
-        Self {
-            owner: Owner::UnorderedList(owner),
-        }
-    }
-
-    pub(super) fn ordered_list(owner: &'doc OrderedList<'doc>) -> Self {
-        Self {
-            owner: Owner::OrderedList(owner),
-        }
-    }
-
-    pub(super) fn description_list(owner: &'doc DescriptionList<'doc>) -> Self {
-        Self {
-            owner: Owner::DescriptionList(owner),
-        }
-    }
-
-    pub(super) fn callout_list(owner: &'doc CalloutList<'doc>) -> Self {
-        Self {
-            owner: Owner::CalloutList(owner),
-        }
-    }
-
-    pub(super) fn image(owner: &'doc Image<'doc>) -> Self {
-        Self {
-            owner: Owner::Image(owner),
         }
     }
 
@@ -358,67 +311,14 @@ impl<'doc> AttributesRef<'doc> {
     }
 
     fn fields(self) -> &'static [Field] {
-        use Field::{
-            Alt, Attribution, Caption, CiteTitle, Id, Options, Reftext, Roles, Style,
-            Substitutions, Title,
-        };
+        use Field::{Alt, Id, Options, Roles, Title};
         match self.owner {
-            Owner::Empty => &[],
+            Owner::Block(block) => block.fields(),
             Owner::Raw(_) | Owner::Formatted(_) => &[Id, Roles],
-            Owner::Image(_) => &[
-                Title,
-                Id,
-                Roles,
-                Options,
-                Style,
-                Alt,
-                Attribution,
-                CiteTitle,
-                Caption,
-                Reftext,
-                Substitutions,
-            ],
             Owner::InlineImage(_) | Owner::Icon(_) => &[Title, Id, Roles, Options, Alt],
             Owner::Link(_) | Owner::UrlMacro(_) | Owner::Mailto(_) => &[Title, Id, Roles, Options],
             Owner::CrossReference(_) => &[Id, Roles, Options, Field::XrefStyle],
             Owner::IndexTerm(_) => &[Id, Roles, Options, Field::Terms, Field::See, Field::SeeAlso],
-            Owner::ThematicBreak(_) => &[Title, Id],
-            Owner::TableOfContents(_) | Owner::Metadata(_) => &[
-                Id,
-                Roles,
-                Options,
-                Style,
-                Attribution,
-                CiteTitle,
-                Caption,
-                Reftext,
-                Substitutions,
-            ],
-            Owner::Header(_)
-            | Owner::Extension(_)
-            | Owner::Paragraph(_)
-            | Owner::Section(_)
-            | Owner::Delimited { .. }
-            | Owner::Admonition(_)
-            | Owner::UnorderedList(_)
-            | Owner::OrderedList(_)
-            | Owner::DescriptionList(_)
-            | Owner::CalloutList(_)
-            | Owner::Audio(_)
-            | Owner::Video(_)
-            | Owner::DiscreteHeading(_)
-            | Owner::PageBreak(_) => &[
-                Title,
-                Id,
-                Roles,
-                Options,
-                Style,
-                Attribution,
-                CiteTitle,
-                Caption,
-                Reftext,
-                Substitutions,
-            ],
         }
     }
 
@@ -505,33 +405,16 @@ impl<'doc> AttributesRef<'doc> {
 
     pub(super) fn metadata(self) -> Option<&'doc BlockMetadata<'doc>> {
         match self.owner {
-            Owner::Header(node) => Some(&node.metadata),
-            Owner::Extension(node) => Some(&node.metadata),
-            Owner::Paragraph(node) => Some(&node.metadata),
-            Owner::Section(node) => Some(&node.metadata),
-            Owner::Delimited { metadata, .. } | Owner::Metadata(metadata) => Some(metadata),
-            Owner::Admonition(node) => Some(&node.metadata),
-            Owner::UnorderedList(node) => Some(&node.metadata),
-            Owner::OrderedList(node) => Some(&node.metadata),
-            Owner::DescriptionList(node) => Some(&node.metadata),
-            Owner::CalloutList(node) => Some(&node.metadata),
-            Owner::Image(node) => Some(&node.metadata),
-            Owner::Audio(node) => Some(&node.metadata),
-            Owner::Video(node) => Some(&node.metadata),
-            Owner::TableOfContents(node) => Some(&node.metadata),
-            Owner::DiscreteHeading(node) => Some(&node.metadata),
-            Owner::PageBreak(node) => Some(&node.metadata),
-            Owner::Empty
-            | Owner::Raw(_)
-            | Owner::CrossReference(_)
-            | Owner::IndexTerm(_)
+            Owner::Block(block) => block.metadata,
+            Owner::Raw(_)
+            | Owner::Formatted(_)
             | Owner::InlineImage(_)
             | Owner::Icon(_)
+            | Owner::CrossReference(_)
+            | Owner::IndexTerm(_)
             | Owner::Link(_)
             | Owner::UrlMacro(_)
-            | Owner::Mailto(_)
-            | Owner::ThematicBreak(_)
-            | Owner::Formatted(_) => None,
+            | Owner::Mailto(_) => None,
         }
     }
 
@@ -556,41 +439,26 @@ impl<'doc> AttributesRef<'doc> {
     }
 
     pub(super) fn title(self) -> Option<ContentRef<'doc>> {
-        let title = match self.owner {
-            Owner::Header(node) => &node.title,
-            Owner::Extension(node) => &node.title,
-            Owner::Paragraph(node) => &node.title,
-            Owner::Section(node) => &node.title,
-            Owner::Delimited { title, .. } => title,
-            Owner::Admonition(node) => &node.title,
-            Owner::UnorderedList(node) => &node.title,
-            Owner::OrderedList(node) => &node.title,
-            Owner::DescriptionList(node) => &node.title,
-            Owner::CalloutList(node) => &node.title,
-            Owner::Image(node) => &node.title,
-            Owner::Audio(node) => &node.title,
-            Owner::Video(node) => &node.title,
-            Owner::DiscreteHeading(node) => &node.title,
-            Owner::PageBreak(node) => &node.title,
-            Owner::ThematicBreak(node) => &node.title,
-            Owner::Empty
-            | Owner::Raw(_)
+        match self.owner {
+            Owner::Block(block) => block.title.and_then(TitleSlot::content),
+            Owner::Raw(_)
+            | Owner::Formatted(_)
             | Owner::CrossReference(_)
-            | Owner::IndexTerm(_)
-            | Owner::TableOfContents(_)
-            | Owner::Metadata(_)
-            | Owner::Formatted(_) => return None,
-            Owner::InlineImage(node) => return node.tooltip.as_ref().map(ContentRef::from),
-            Owner::Icon(node) => return node.tooltip.as_ref().map(ContentRef::from),
-            Owner::Link(node) => return node.tooltip.as_ref().map(ContentRef::from),
-            Owner::UrlMacro(node) => return node.tooltip.as_ref().map(ContentRef::from),
-            Owner::Mailto(node) => return node.tooltip.as_ref().map(ContentRef::from),
-        };
-        title.content()
+            | Owner::IndexTerm(_) => None,
+            Owner::InlineImage(node) => node.tooltip.as_ref().map(ContentRef::from),
+            Owner::Icon(node) => node.tooltip.as_ref().map(ContentRef::from),
+            Owner::Link(node) => node.tooltip.as_ref().map(ContentRef::from),
+            Owner::UrlMacro(node) => node.tooltip.as_ref().map(ContentRef::from),
+            Owner::Mailto(node) => node.tooltip.as_ref().map(ContentRef::from),
+        }
     }
 
     fn alt(self) -> Option<ContentRef<'doc>> {
-        if let Owner::Image(node) = self.owner {
+        if let Owner::Block(BlockOwner {
+            shape: BlockShape::Image(node),
+            ..
+        }) = self.owner
+        {
             node.alt.as_ref().map(ContentRef::from)
         } else if let Owner::InlineImage(node) = self.owner {
             node.alt.as_ref().map(ContentRef::from)
@@ -603,7 +471,7 @@ impl<'doc> AttributesRef<'doc> {
 
     pub(super) fn id(self) -> Option<ElementIdRef<'doc>> {
         match self.owner {
-            Owner::Empty => None,
+            Owner::Block(block) => block.id(),
             Owner::Raw(node) => node
                 .metadata
                 .as_ref()
@@ -617,69 +485,23 @@ impl<'doc> AttributesRef<'doc> {
             Owner::Link(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
             Owner::UrlMacro(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
             Owner::Mailto(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
-            Owner::Section(node) => node
-                .metadata
-                .heading_anchor()
-                .map(ElementIdRef::from)
-                .or_else(|| {
-                    node.id.as_deref().map(|id| {
-                        ElementIdRef::without_location(
-                            id,
-                            if node.id_generated {
-                                IdOrigin::Generated
-                            } else {
-                                IdOrigin::Explicit
-                            },
-                        )
-                    })
-                }),
-            Owner::DiscreteHeading(node) => node
-                .metadata
-                .id_anchor()
-                .map(ElementIdRef::from)
-                .or_else(|| {
-                    // The parser assigns only generated IDs to discrete headings.
-                    node.id
-                        .as_deref()
-                        .map(|id| ElementIdRef::without_location(id, IdOrigin::Generated))
-                }),
-            Owner::Header(node) => node.metadata.heading_anchor().map(ElementIdRef::from),
-            Owner::ThematicBreak(node) => node.primary_anchor().map(ElementIdRef::from),
-            Owner::Extension(_)
-            | Owner::Paragraph(_)
-            | Owner::Delimited { .. }
-            | Owner::Metadata(_)
-            | Owner::Admonition(_)
-            | Owner::UnorderedList(_)
-            | Owner::OrderedList(_)
-            | Owner::DescriptionList(_)
-            | Owner::CalloutList(_)
-            | Owner::Image(_)
-            | Owner::Audio(_)
-            | Owner::Video(_)
-            | Owner::TableOfContents(_)
-            | Owner::PageBreak(_) => self
-                .metadata()
-                .and_then(BlockMetadata::id_anchor)
-                .map(ElementIdRef::from),
         }
     }
 
     pub(super) fn primary_anchor(self) -> Option<AnchorRef<'doc>> {
-        if let Owner::ThematicBreak(node) = self.owner {
-            return node.primary_anchor().map(AnchorRef::from);
-        }
-        let metadata = self.metadata()?;
-        let anchor = if matches!(self.owner, Owner::Section(_) | Owner::Header(_)) {
-            metadata.heading_anchor()
+        if let Owner::Block(block) = self.owner {
+            block.primary_anchor()
         } else {
-            metadata.id_anchor()
-        };
-        anchor.map(AnchorRef::from)
+            None
+        }
     }
 
     pub(super) fn anchors(self) -> impl Iterator<Item = AnchorRef<'doc>> + Send + Sync + 'doc {
-        let (id, anchors) = if let Owner::ThematicBreak(node) = self.owner {
+        let (id, anchors) = if let Owner::Block(BlockOwner {
+            shape: BlockShape::ThematicBreak(node),
+            ..
+        }) = self.owner
+        {
             (None, node.anchors.as_slice())
         } else if let Some(metadata) = self.metadata() {
             (metadata.id.as_ref(), metadata.anchors.as_slice())
@@ -691,6 +513,7 @@ impl<'doc> AttributesRef<'doc> {
 
     pub(super) fn roles(self) -> TokensRef<'doc> {
         match self.owner {
+            Owner::Block(block) => TokensRef::new(block.metadata.map(|metadata| &metadata.roles)),
             Owner::Raw(node) => {
                 TokensRef::new(node.metadata.as_ref().map(|metadata| &metadata.roles))
             }
@@ -702,26 +525,6 @@ impl<'doc> AttributesRef<'doc> {
             Owner::Link(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::UrlMacro(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::Mailto(node) => TokensRef::new(Some(&node.metadata.roles)),
-            Owner::Empty | Owner::ThematicBreak(_) => TokensRef::new(None),
-            Owner::Header(_)
-            | Owner::Extension(_)
-            | Owner::Paragraph(_)
-            | Owner::Section(_)
-            | Owner::Delimited { .. }
-            | Owner::Metadata(_)
-            | Owner::Admonition(_)
-            | Owner::UnorderedList(_)
-            | Owner::OrderedList(_)
-            | Owner::DescriptionList(_)
-            | Owner::CalloutList(_)
-            | Owner::Image(_)
-            | Owner::Audio(_)
-            | Owner::Video(_)
-            | Owner::TableOfContents(_)
-            | Owner::DiscreteHeading(_)
-            | Owner::PageBreak(_) => {
-                TokensRef::new(self.metadata().map(|metadata| &metadata.roles))
-            }
         }
     }
 
@@ -749,5 +552,107 @@ impl<'doc> AttributesRef<'doc> {
     pub(super) fn style(self) -> Option<&'doc str> {
         self.metadata()
             .and_then(|metadata| metadata.style.as_deref())
+    }
+}
+
+impl<'doc> BlockOwner<'doc> {
+    fn fields(self) -> &'static [Field] {
+        use Field::{
+            Alt, Attribution, Caption, CiteTitle, Id, Options, Reftext, Roles, Style,
+            Substitutions, Title,
+        };
+        match self.shape {
+            BlockShape::ThematicBreak(_) => &[Title, Id],
+            BlockShape::Image(_) => &[
+                Title,
+                Id,
+                Roles,
+                Options,
+                Style,
+                Alt,
+                Attribution,
+                CiteTitle,
+                Caption,
+                Reftext,
+                Substitutions,
+            ],
+            BlockShape::Common
+            | BlockShape::Header
+            | BlockShape::Section(_)
+            | BlockShape::DiscreteHeading(_) => match self.title {
+                Some(_) => &[
+                    Title,
+                    Id,
+                    Roles,
+                    Options,
+                    Style,
+                    Attribution,
+                    CiteTitle,
+                    Caption,
+                    Reftext,
+                    Substitutions,
+                ],
+                // Without a title slot, `title` stays an ordinary map entry.
+                None => &[
+                    Id,
+                    Roles,
+                    Options,
+                    Style,
+                    Attribution,
+                    CiteTitle,
+                    Caption,
+                    Reftext,
+                    Substitutions,
+                ],
+            },
+        }
+    }
+
+    fn id(self) -> Option<ElementIdRef<'doc>> {
+        match self.shape {
+            BlockShape::Common | BlockShape::Image(_) => {
+                self.metadata?.id_anchor().map(ElementIdRef::from)
+            }
+            BlockShape::Header => self.metadata?.heading_anchor().map(ElementIdRef::from),
+            BlockShape::Section(node) => node
+                .metadata
+                .heading_anchor()
+                .map(ElementIdRef::from)
+                .or_else(|| {
+                    node.id.as_deref().map(|id| {
+                        ElementIdRef::without_location(
+                            id,
+                            if node.id_generated {
+                                IdOrigin::Generated
+                            } else {
+                                IdOrigin::Explicit
+                            },
+                        )
+                    })
+                }),
+            BlockShape::DiscreteHeading(node) => node
+                .metadata
+                .id_anchor()
+                .map(ElementIdRef::from)
+                .or_else(|| {
+                    // The parser assigns only generated IDs to discrete headings.
+                    node.id
+                        .as_deref()
+                        .map(|id| ElementIdRef::without_location(id, IdOrigin::Generated))
+                }),
+            BlockShape::ThematicBreak(node) => node.primary_anchor().map(ElementIdRef::from),
+        }
+    }
+
+    fn primary_anchor(self) -> Option<AnchorRef<'doc>> {
+        match self.shape {
+            BlockShape::ThematicBreak(node) => node.primary_anchor().map(AnchorRef::from),
+            BlockShape::Header | BlockShape::Section(_) => {
+                self.metadata?.heading_anchor().map(AnchorRef::from)
+            }
+            BlockShape::Common | BlockShape::Image(_) | BlockShape::DiscreteHeading(_) => {
+                self.metadata?.id_anchor().map(AnchorRef::from)
+            }
+        }
     }
 }

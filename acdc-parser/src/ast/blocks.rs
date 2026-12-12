@@ -251,44 +251,51 @@ impl<'doc> BlockRef<'doc> {
 }
 
 macro_rules! metadata_reads {
-    ($($name:ident => $attributes:ident),+ $(,)?) => { $(
+    (@attributes $node:expr) => {
+        AttributesRef::block(&$node.metadata, &$node.title)
+    };
+    (@attributes $node:expr => $attributes:ident) => {
+        AttributesRef::$attributes($node)
+    };
+    ($($name:ident $(=> $attributes:ident)?),+ $(,)?) => { $(
         impl<'doc> $name<'doc> {
             /// Common block metadata: ID, anchors, attributes, roles, options,
             /// style, title, and caption.
             #[must_use]
             pub fn metadata(self) -> BlockMetadataRef<'doc> {
-                BlockMetadataRef::new(AttributesRef::$attributes(self.node))
+                BlockMetadataRef::new(metadata_reads!(@attributes self.node $(=> $attributes)?))
             }
         }
     )+ };
 }
 
+// Kinds with their own ID, anchor, title, or alt rules name their reader.
 metadata_reads!(
-    ExtensionRef => extension,
     TableOfContentsRef => table_of_contents,
-    AdmonitionRef => admonition,
-    DiscreteHeadingRef => discrete_header,
+    DiscreteHeadingRef => discrete_heading,
     ThematicBreakRef => thematic_break,
-    PageBreakRef => page_break,
-    UnorderedListRef => unordered_list,
-    OrderedListRef => ordered_list,
-    CalloutListRef => callout_list,
-    DescriptionListRef => description_list,
     SectionRef => section,
-    ParagraphRef => paragraph,
     ImageRef => image,
-    AudioRef => audio,
-    VideoRef => video,
-    DelimitedCommentRef => delimited,
-    ExampleRef => delimited,
-    ListingRef => delimited,
-    LiteralRef => delimited,
-    OpenRef => delimited,
-    SidebarRef => delimited,
-    PassthroughRef => delimited,
-    QuoteRef => delimited,
-    VerseRef => delimited,
-    StemBlockRef => delimited,
+    ExtensionRef,
+    AdmonitionRef,
+    PageBreakRef,
+    UnorderedListRef,
+    OrderedListRef,
+    CalloutListRef,
+    DescriptionListRef,
+    ParagraphRef,
+    AudioRef,
+    VideoRef,
+    DelimitedCommentRef,
+    ExampleRef,
+    ListingRef,
+    LiteralRef,
+    OpenRef,
+    SidebarRef,
+    PassthroughRef,
+    QuoteRef,
+    VerseRef,
+    StemBlockRef,
 );
 
 impl<'doc> TableRef<'doc> {
@@ -296,7 +303,10 @@ impl<'doc> TableRef<'doc> {
     /// title, and caption.
     #[must_use]
     pub fn metadata(self) -> BlockMetadataRef<'doc> {
-        BlockMetadataRef::new(AttributesRef::delimited(self.block))
+        BlockMetadataRef::new(AttributesRef::block(
+            &self.block.metadata,
+            &self.block.title,
+        ))
     }
 }
 
