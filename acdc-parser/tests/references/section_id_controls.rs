@@ -254,7 +254,7 @@ fn unset_sectids_leave_headings_without_generated_ids() -> Result<(), Error> {
             .blocks()
             .filter_map(|block| {
                 if let BlockKind::Section(section) = block.kind() {
-                    Some(section.id().map(ElementIdRef::as_str))
+                    Some(section.metadata().id().map(ElementIdRef::as_str))
                 } else {
                     None
                 }
@@ -593,7 +593,7 @@ fn block_ids_include_generated_discrete_heading_ids() -> Result<(), Error> {
                         BlockKind::Section(_) | BlockKind::DiscreteHeading(_)
                     )
                 {
-                    Some(block.id().map(|id| (id.as_str(), id.origin())))
+                    Some(block.metadata().id().map(|id| (id.as_str(), id.origin())))
                 } else {
                     None
                 }
@@ -707,7 +707,7 @@ fn trailing_anchors_give_headings_their_ids() -> Result<(), Error> {
                 if let StructuralRef::Block(block) = node
                     && matches!(block.kind(), BlockKind::DiscreteHeading(_))
                 {
-                    heading_ids.push(block.id().map(|id| (id.as_str(), id.origin())));
+                    heading_ids.push(block.metadata().id().map(|id| (id.as_str(), id.origin())));
                 }
             }
             assert_eq!(heading_ids, [Some(("disc", IdOrigin::Explicit))]);

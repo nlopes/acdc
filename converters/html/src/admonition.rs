@@ -3,7 +3,7 @@ use std::io::Write;
 use acdc_converters_core::TraversalContext;
 use acdc_parser::{
     AdmonitionVariant,
-    ast::{AdmonitionRef, AttributeValueRef, BlockKind},
+    ast::{AdmonitionRef, AttributeValueRef, BlockKind, CaptionRef},
 };
 
 use crate::{Error, HtmlVariant, HtmlVisitor, build_class, write_element_id};
@@ -31,7 +31,13 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             .and_then(|value| value.text())
             .ok_or(Error::InvalidAdmonitionCaption(caption_attr.to_string()))?
             .to_string();
-        let plain_caption = admon.caption_content().map_or_else(
+        let custom_caption =
+            if let Some(CaptionRef::CustomContent(content)) = admon.metadata().caption() {
+                Some(content)
+            } else {
+                None
+            };
+        let plain_caption = custom_caption.map_or_else(
             || caption.clone(),
             |content| {
                 acdc_converters_core::InlineTextTransform::default()
@@ -40,7 +46,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                     .content_to_string(content)
             },
         );
-        let caption = match admon.caption_content() {
+        let caption = match custom_caption {
             Some(content) => self.content_html(traversal, content)?,
             None => crate::inlines::escape_attribute(&caption),
         };
@@ -52,10 +58,10 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
 
         let class = build_class(
             &format!("admonitionblock {}", admon.variant()),
-            admon.roles().iter(),
+            admon.metadata().roles().iter(),
         );
         write!(self.writer, "<div")?;
-        write_element_id(&mut self.writer, admon.id())?;
+        write_element_id(&mut self.writer, admon.metadata().id())?;
         writeln!(self.writer, " class=\"{class}\">")?;
         writeln!(self.writer, "<table>")?;
         writeln!(self.writer, "<tr>")?;
@@ -68,9 +74,9 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         }
         writeln!(self.writer, "</td>")?;
         writeln!(self.writer, "<td class=\"content\">")?;
-        if admon.title().is_some() {
+        if admon.metadata().title().is_some() {
             write!(self.writer, "<div class=\"title\">")?;
-            self.visit_title(traversal, admon.title())?;
+            self.visit_title(traversal, admon.metadata().title())?;
             writeln!(self.writer, "</div>")?;
         }
 
@@ -105,23 +111,23 @@ fn visit_admonition_semantic<'a, W: Write>(
     let mut writer = visitor.writer_mut();
     // Build class: "admonition-block {variant}" + roles
     let base_class = format!("admonition-block {}", admon.variant());
-    let class = crate::build_class(&base_class, admon.roles().iter());
+    let class = crate::build_class(&base_class, admon.metadata().roles().iter());
     write!(writer, "<{tag} class=\"{class}\"")?;
-    if let Some(id) = admon.id() {
+    if let Some(id) = admon.metadata().id() {
         crate::write_element_id(writer, Some(id))?;
     }
     writeln!(writer, " role=\"{role}\">")?;
 
     if let Some(icon) = icon {
         writeln!(writer, "<h6 class=\"block-title label-only\">{icon}</h6>")?;
-        if admon.title().is_some() {
+        if admon.metadata().title().is_some() {
             write!(writer, "<h6 class=\"block-title\">")?;
             let _ = writer;
-            visitor.visit_title(traversal, admon.title())?;
+            visitor.visit_title(traversal, admon.metadata().title())?;
             writer = visitor.writer_mut();
             writeln!(writer, "</h6>")?;
         }
-    } else if admon.title().is_none() {
+    } else if admon.metadata().title().is_none() {
         // Label-only: no trailing space after colon
         writeln!(
             writer,
@@ -134,7 +140,7 @@ fn visit_admonition_semantic<'a, W: Write>(
             "<h6 class=\"block-title\"><span class=\"title-label\">{caption}: </span>"
         )?;
         let _ = writer;
-        visitor.visit_title(traversal, admon.title())?;
+        visitor.visit_title(traversal, admon.metadata().title())?;
         writer = visitor.writer_mut();
         writeln!(writer, "</h6>")?;
     }
@@ -190,6 +196,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         use acdc_converters_core::icon::{IconMode, custom_image_source};
         let caption = crate::inlines::escape_attribute(caption);
         let custom = admon
+            .metadata()
             .attributes()
             .get("icon")
             .and_then(AttributeValueRef::as_str);

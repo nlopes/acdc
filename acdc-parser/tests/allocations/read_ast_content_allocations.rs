@@ -19,7 +19,7 @@ fn direct_field_reads_do_not_allocate() -> Result<(), Box<dyn Error>> {
         return Err("paragraph".into());
     };
     let anchor_block = parsed.document().blocks().nth(1).ok_or("anchor block")?;
-    let anchor = anchor_block.primary_anchor().ok_or("anchor")?;
+    let anchor = anchor_block.metadata().primary_anchor().ok_or("anchor")?;
     let region = Region::new(ALLOCATOR);
     for _ in 0..32 {
         for field in StructuralRef::from(block)
@@ -55,7 +55,7 @@ fn typed_content_reads_do_not_allocate() -> Result<(), Box<dyn Error>> {
         return Err("paragraph".into());
     };
     let content = paragraph.content();
-    let title = block.title().ok_or("title")?;
+    let title = block.metadata().title().ok_or("title")?;
     let region = Region::new(ALLOCATOR);
     for _ in 0..32 {
         black_box(content.inlines().count());

@@ -342,7 +342,7 @@ fn block_substitutions_use_the_supplied_baseline(
         .unwrap_or_default();
     let input = format!("[source,sh{attribute}]\n----\n{{shell}} --version\n----\n");
     let parsed = parse(&input, &Options::default())?;
-    let substitutions = match listing(&parsed)?.attributes().get("subs") {
+    let substitutions = match listing(&parsed)?.metadata().attributes().get("subs") {
         Some(AttributeValueRef::Substitutions(spec)) => spec.resolve(acdc_parser::VERBATIM),
         _ => acdc_parser::VERBATIM.to_vec(),
     };

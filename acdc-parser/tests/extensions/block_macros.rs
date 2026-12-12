@@ -166,8 +166,11 @@ fn extensions_finish_checks_pending_requests_and_returns_normal_parse_result() -
             .parse(".A *title*\n[#list]\nrequest::[]", &options)?
             .finish()?;
         let block = parsed.document().blocks().next().ok_or("list")?;
-        assert_eq!(block.id().map(ElementIdRef::as_str), Some("list"));
-        assert!(block.title().is_some_and(|title| {
+        assert_eq!(
+            block.metadata().id().map(ElementIdRef::as_str),
+            Some("list")
+        );
+        assert!(block.metadata().title().is_some_and(|title| {
             title
                 .inlines()
                 .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
@@ -209,12 +212,12 @@ fn extensions_typed_queries_preserve_prepared_reference_labels() -> TestResult {
         let query = result.query();
         let image = query.get(&target).ok_or("target")?;
         assert!(matches!(image.block().kind(), BlockKind::Image(_)));
-        assert!(image.title().is_some_and(|title| {
+        assert!(image.metadata().title().is_some_and(|title| {
             title
                 .inlines()
                 .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
         }));
-        assert!(image.attributes().is_some());
+        assert!(!image.metadata().attributes().is_empty());
         let parsed = result.finish()?;
         let label = parsed
             .document()
@@ -454,7 +457,7 @@ fn committed_macro_returns_an_ordinary_image_at_its_include_location() -> TestRe
                 logo.title_source().map(TitleSource::raw_source),
                 Some("The *logo*")
             );
-            assert!(logo.title().is_some_and(|title| {
+            assert!(logo.metadata().title().is_some_and(|title| {
                 title
                     .inlines()
                     .any(|inline| matches!(inline.kind(), InlineKind::Formatted(span) if span.kind() == FormatKind::Bold))
@@ -462,10 +465,10 @@ fn committed_macro_returns_an_ordinary_image_at_its_include_location() -> TestRe
             let BlockKind::Image(image) = logo.block().kind() else {
                 return Err("missing image".into());
             };
-            assert!(image.roles().contains("wide"));
+            assert!(image.metadata().roles().contains("wide"));
             assert_eq!(image.source().to_string(), "acme.svg");
             assert!(
-                matches!(logo.caption(), Some(CaptionRef::Numbered { number: Some(n), .. }) if n.get() == 1)
+                matches!(logo.metadata().caption(), Some(CaptionRef::Numbered { number: Some(n), .. }) if n.get() == 1)
             );
             let parsed = result.finish()?;
             assert_eq!(parsed.warnings(), []);
@@ -499,7 +502,7 @@ fn committed_macro_interprets_builder_attributes_at_the_invocation() -> TestResu
         let BlockKind::Image(image) = logo.block().kind() else {
             return Err("missing image".into());
         };
-        assert!(image.roles().contains("wide"));
+        assert!(image.metadata().roles().contains("wide"));
         assert_eq!(logo.output_id(), Some("brand"));
         let alt = image
             .alt()

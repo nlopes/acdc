@@ -21,13 +21,13 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         }
 
         write!(self.writer, "<div")?;
-        write_element_id(&mut self.writer, audio.id())?;
-        let class = build_class("audioblock", audio.roles().iter());
+        write_element_id(&mut self.writer, audio.metadata().id())?;
+        let class = build_class("audioblock", audio.metadata().roles().iter());
         writeln!(self.writer, " class=\"{class}\">")?;
 
-        if audio.title().is_some() {
+        if audio.metadata().title().is_some() {
             write!(self.writer, "<div class=\"title\">")?;
-            self.visit_title(traversal, audio.title())?;
+            self.visit_title(traversal, audio.metadata().title())?;
             writeln!(self.writer, "</div>")?;
         }
 
@@ -44,7 +44,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
 fn audio_target(audio: AudioRef<'_>, attributes: &TraversalContext<'_>) -> String {
     with_time_range_from_attributes(
         &resolve_target(&audio.source().to_string(), attributes),
-        audio.attributes(),
+        audio.metadata().attributes(),
     )
 }
 
@@ -57,15 +57,15 @@ fn render_audio_element(
 
     write!(w, "<audio src=\"{}\"", escape_attribute(&src))?;
 
-    if audio.options().contains("autoplay") {
+    if audio.metadata().options().contains("autoplay") {
         write!(w, " autoplay")?;
     }
 
-    if audio.options().contains("loop") {
+    if audio.metadata().options().contains("loop") {
         write!(w, " loop")?;
     }
 
-    if !audio.options().contains("nocontrols") {
+    if !audio.metadata().options().contains("nocontrols") {
         write!(w, " controls")?;
     }
 
@@ -81,12 +81,12 @@ fn visit_audio_semantic<'a, W: Write>(
     audio: AudioRef<'_>,
     visitor: &mut HtmlVisitor<'a, '_, W>,
 ) -> Result<(), Error> {
-    let has_title = audio.title().is_some();
+    let has_title = audio.metadata().title().is_some();
 
     let tag = if has_title { "figure" } else { "div" };
-    let class = build_class("audio-block", audio.roles().iter());
+    let class = build_class("audio-block", audio.metadata().roles().iter());
     write!(visitor.writer, "<{tag}")?;
-    write_element_id(&mut visitor.writer, audio.id())?;
+    write_element_id(&mut visitor.writer, audio.metadata().id())?;
     write!(visitor.writer, " class=\"{class}\"")?;
     writeln!(visitor.writer, ">")?;
 
@@ -94,7 +94,7 @@ fn visit_audio_semantic<'a, W: Write>(
 
     if has_title {
         write!(visitor.writer, "<figcaption>")?;
-        visitor.visit_title(traversal, audio.title())?;
+        visitor.visit_title(traversal, audio.metadata().title())?;
         writeln!(visitor.writer, "</figcaption>")?;
     }
 

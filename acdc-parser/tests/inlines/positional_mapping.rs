@@ -74,7 +74,7 @@ fn includes_and_table_cells_keep_selected_content_and_locations() -> Result<(), 
             .document()
             .blocks()
             .nth(2)
-            .and_then(BlockRef::attributes)
+            .map(|block| block.metadata().attributes())
             .and_then(|attributes| content(attributes, "attribution"))
             .and_then(|value| value.inlines().next())
             .ok_or("missing included attribution")?;
@@ -102,7 +102,7 @@ fn includes_and_table_cells_keep_selected_content_and_locations() -> Result<(), 
             .next()
             .and_then(|row| row.cells().next())
             .and_then(|cell| cell.blocks().next())
-            .and_then(BlockRef::attributes)
+            .map(|block| block.metadata().attributes())
             .and_then(|attributes| content(attributes, "attribution"))
             .and_then(|value| value.inlines().next())
             .ok_or("missing nested attribution")?;
@@ -132,7 +132,7 @@ fn quoted_empty_media_dimensions_clear_only_in_compatible_mode() -> Result<(), E
                 .document()
                 .blocks()
                 .next()
-                .and_then(BlockRef::attributes)
+                .map(|block| block.metadata().attributes())
                 .ok_or("missing image")?;
             assert_eq!(
                 text_value(metadata, "width"),
@@ -162,7 +162,7 @@ fn delimiter_supplies_the_mapping_when_style_is_absent() -> Result<(), Error> {
                 .document()
                 .blocks()
                 .next()
-                .and_then(BlockRef::attributes)
+                .map(|block| block.metadata().attributes())
                 .ok_or("missing block")?;
             if name == "attribution" {
                 assert!(content(metadata, "attribution").is_some());
@@ -191,7 +191,7 @@ fn macro_dimensions_follow_the_last_authored_value() -> Result<(), Error> {
                     .document()
                     .blocks()
                     .next()
-                    .and_then(BlockRef::attributes)
+                    .map(|block| block.metadata().attributes())
                     .ok_or("missing media")?;
                 assert_eq!(text_value(metadata, "width"), Some(width));
             }
@@ -211,7 +211,7 @@ fn compatible_video_does_not_map_preceding_style_to_poster() -> Result<(), Error
             .document()
             .blocks()
             .next()
-            .and_then(BlockRef::attributes)
+            .map(|block| block.metadata().attributes())
             .ok_or("missing video")?;
         assert_eq!(
             text_value(metadata, "poster"),

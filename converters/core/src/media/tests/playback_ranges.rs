@@ -29,14 +29,20 @@ fn ranges_keep_absent_empty_and_quoted_values() -> Result<(), Box<dyn std::error
             return Err(format!("expected audio: {source}").into());
         };
         assert_eq!(
-            with_time_range_from_attributes(&audio.source().to_string(), audio.attributes()),
+            with_time_range_from_attributes(
+                &audio.source().to_string(),
+                audio.metadata().attributes()
+            ),
             expected.replace("clip,audio.ogg?x=1#part", "clip.ogg")
         );
         let Some(BlockKind::Video(video)) = blocks.next() else {
             return Err(format!("expected video: {source}").into());
         };
         assert_eq!(
-            with_time_range_from_attributes(&video.source().to_string(), video.attributes()),
+            with_time_range_from_attributes(
+                &video.source().to_string(),
+                video.metadata().attributes()
+            ),
             expected
         );
         assert_eq!(video.try_url(false)?, expected);

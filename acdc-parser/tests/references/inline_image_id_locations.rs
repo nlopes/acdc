@@ -48,7 +48,7 @@ fn ids(parsed: &ParseResult) -> Vec<ElementIdRef<'_>> {
     let mut ids = Vec::new();
     for node in parsed.document().descendants() {
         if let StructuralRef::Block(block) = node {
-            if let Some(title) = block.title() {
+            if let Some(title) = block.metadata().title() {
                 content_ids(title, &mut ids);
             }
             if let BlockKind::Paragraph(paragraph) = block.kind() {

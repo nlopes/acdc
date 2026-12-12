@@ -7,8 +7,8 @@
 use acdc_parser::{
     AdmonitionVariant, FormatKind, FormattingForm,
     ast::{
-        AttributesRef, BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, InlineRef,
-        ListItemRef, LocationRef, SectionRef, StructuralRef,
+        BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, InlineRef, ListItemRef,
+        LocationRef, SectionRef, StructuralRef,
     },
 };
 
@@ -97,23 +97,23 @@ fn collect_block_spans(input: &str, block: BlockRef<'_>, spans: &mut Vec<Span>) 
         BlockKind::Comment(_) => push_block_span(input, spans, block.location(), "adoc-comment"),
         BlockKind::ThematicBreak(_) => {
             push_block_span(input, spans, block.location(), "adoc-thematic-break");
-            collect_block_title_spans(input, block.title(), spans);
+            collect_block_title_spans(input, block.metadata().title(), spans);
         }
         BlockKind::PageBreak(_) => {
             push_block_span(input, spans, block.location(), "adoc-page-break");
-            collect_block_title_spans(input, block.title(), spans);
+            collect_block_title_spans(input, block.metadata().title(), spans);
         }
         BlockKind::Admonition(admonition) => {
             collect_block_metadata_spans(input, block, spans);
             collect_admonition_label(input, admonition.variant(), admonition.location(), spans);
-            collect_block_title_spans(input, block.title(), spans);
+            collect_block_title_spans(input, block.metadata().title(), spans);
             collect_children(input, block.into(), spans);
         }
         BlockKind::UnorderedList(_)
         | BlockKind::OrderedList(_)
         | BlockKind::CalloutList(_)
         | BlockKind::DescriptionList(_) => {
-            collect_block_title_spans(input, block.title(), spans);
+            collect_block_title_spans(input, block.metadata().title(), spans);
             collect_children(input, block.into(), spans);
         }
         BlockKind::DelimitedExample(_)
@@ -128,11 +128,11 @@ fn collect_block_spans(input: &str, block: BlockRef<'_>, spans: &mut Vec<Span>) 
         | BlockKind::DelimitedTable(_)
         | BlockKind::DelimitedStem(_) => {
             collect_delimited_block_spans(input, block, spans);
-            collect_block_title_spans(input, block.title(), spans);
+            collect_block_title_spans(input, block.metadata().title(), spans);
         }
         BlockKind::Paragraph(paragraph) => {
             collect_block_metadata_spans(input, block, spans);
-            collect_block_title_spans(input, block.title(), spans);
+            collect_block_title_spans(input, block.metadata().title(), spans);
             collect_inline_spans(input, paragraph.content(), spans);
         }
         BlockKind::Image(_) | BlockKind::Audio(_) | BlockKind::Video(_) => {
@@ -566,10 +566,10 @@ fn collect_table_spans(
 
 /// Highlight entry-file block attributes and anchors.
 fn collect_block_metadata_spans(input: &str, block: BlockRef<'_>, spans: &mut Vec<Span>) {
-    for anchor in block.anchors() {
+    for anchor in block.metadata().anchors() {
         push_block_span(input, spans, anchor.location(), "adoc-anchor");
     }
-    if let Some(location) = block.attributes().and_then(AttributesRef::location) {
+    if let Some(location) = block.metadata().location() {
         push_block_span(input, spans, location, "adoc-attribute");
     }
 }

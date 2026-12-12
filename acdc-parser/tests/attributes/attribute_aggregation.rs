@@ -43,7 +43,7 @@ fn named_roles_replace_in_compatible_mode_and_accumulate_in_draft() -> Result<()
                 .document()
                 .blocks()
                 .next()
-                .and_then(BlockRef::attributes)
+                .map(|block| block.metadata().attributes())
                 .ok_or("missing metadata")?;
             assert_eq!(
                 tokens(metadata, "role")?,
@@ -76,7 +76,7 @@ fn media_options_keep_preceding_options_in_both_modes() -> Result<(), Error> {
                 .document()
                 .blocks()
                 .next()
-                .and_then(BlockRef::attributes)
+                .map(|block| block.metadata().attributes())
                 .ok_or("missing metadata")?;
             assert_eq!(tokens(metadata, "opts")?, ["one", "two"]);
         }
@@ -147,7 +147,7 @@ fn option_splitting_follows_the_selected_mode() -> Result<(), Error> {
                 .document()
                 .blocks()
                 .next()
-                .and_then(BlockRef::attributes)
+                .map(|block| block.metadata().attributes())
                 .ok_or("missing metadata")?;
             assert_eq!(
                 tokens(metadata, "opts")?,

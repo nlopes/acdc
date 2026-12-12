@@ -17,7 +17,7 @@ use std::{
 
 use crate::{Block, Document, Paragraph, Section, model::Delimited};
 
-use super::{AttributesRef, ContentRef, ElementIdRef, ImageRef, LocationRef, TableRef, TokensRef};
+use super::{AttributesRef, BlockMetadataRef, ContentRef, ImageRef, LocationRef, TableRef};
 
 macro_rules! delimited_ref {
     ($name:ident<$lifetime:lifetime>, $body:ty, $doc:literal) => {
@@ -211,6 +211,93 @@ impl<'doc> BlockRef<'doc> {
             BlockKind::DelimitedStem(node) => node.location(),
         }
     }
+
+    /// Common metadata, without matching the block's kind.
+    ///
+    /// Line comments and document attribute entries retain no metadata and
+    /// read as empty.
+    #[must_use]
+    pub fn metadata(self) -> BlockMetadataRef<'doc> {
+        match self.kind {
+            BlockKind::Extension(node) => node.metadata(),
+            BlockKind::TableOfContents(node) => node.metadata(),
+            BlockKind::Admonition(node) => node.metadata(),
+            BlockKind::DiscreteHeading(node) => node.metadata(),
+            BlockKind::ThematicBreak(node) => node.metadata(),
+            BlockKind::PageBreak(node) => node.metadata(),
+            BlockKind::UnorderedList(node) => node.metadata(),
+            BlockKind::OrderedList(node) => node.metadata(),
+            BlockKind::CalloutList(node) => node.metadata(),
+            BlockKind::DescriptionList(node) => node.metadata(),
+            BlockKind::Section(node) => node.metadata(),
+            BlockKind::Paragraph(node) => node.metadata(),
+            BlockKind::Image(node) => node.metadata(),
+            BlockKind::Audio(node) => node.metadata(),
+            BlockKind::Video(node) => node.metadata(),
+            BlockKind::DelimitedComment(node) => node.metadata(),
+            BlockKind::DelimitedExample(node) => node.metadata(),
+            BlockKind::DelimitedListing(node) => node.metadata(),
+            BlockKind::DelimitedLiteral(node) => node.metadata(),
+            BlockKind::DelimitedOpen(node) => node.metadata(),
+            BlockKind::DelimitedSidebar(node) => node.metadata(),
+            BlockKind::DelimitedTable(node) => node.metadata(),
+            BlockKind::DelimitedPassthrough(node) => node.metadata(),
+            BlockKind::DelimitedQuote(node) => node.metadata(),
+            BlockKind::DelimitedVerse(node) => node.metadata(),
+            BlockKind::DelimitedStem(node) => node.metadata(),
+            BlockKind::DocumentAttribute(_) | BlockKind::Comment(_) => BlockMetadataRef::empty(),
+        }
+    }
+}
+
+macro_rules! metadata_reads {
+    ($($name:ident => $attributes:ident),+ $(,)?) => { $(
+        impl<'doc> $name<'doc> {
+            /// Common block metadata: ID, anchors, attributes, roles, options,
+            /// style, title, and caption.
+            #[must_use]
+            pub fn metadata(self) -> BlockMetadataRef<'doc> {
+                BlockMetadataRef::new(AttributesRef::$attributes(self.node))
+            }
+        }
+    )+ };
+}
+
+metadata_reads!(
+    ExtensionRef => extension,
+    TableOfContentsRef => table_of_contents,
+    AdmonitionRef => admonition,
+    DiscreteHeadingRef => discrete_header,
+    ThematicBreakRef => thematic_break,
+    PageBreakRef => page_break,
+    UnorderedListRef => unordered_list,
+    OrderedListRef => ordered_list,
+    CalloutListRef => callout_list,
+    DescriptionListRef => description_list,
+    SectionRef => section,
+    ParagraphRef => paragraph,
+    ImageRef => image,
+    AudioRef => audio,
+    VideoRef => video,
+    DelimitedCommentRef => delimited,
+    ExampleRef => delimited,
+    ListingRef => delimited,
+    LiteralRef => delimited,
+    OpenRef => delimited,
+    SidebarRef => delimited,
+    PassthroughRef => delimited,
+    QuoteRef => delimited,
+    VerseRef => delimited,
+    StemBlockRef => delimited,
+);
+
+impl<'doc> TableRef<'doc> {
+    /// Common block metadata: ID, anchors, attributes, roles, options, style,
+    /// title, and caption.
+    #[must_use]
+    pub fn metadata(self) -> BlockMetadataRef<'doc> {
+        BlockMetadataRef::new(AttributesRef::delimited(self.block))
+    }
 }
 
 impl<'doc> DocumentRef<'doc> {
@@ -276,37 +363,6 @@ impl Hash for SectionRef<'_> {
 }
 
 impl<'doc> SectionRef<'doc> {
-    /// Read this element's attributes.
-    #[must_use]
-    pub fn attributes(self) -> AttributesRef<'doc> {
-        AttributesRef::section(self.node)
-    }
-
-    /// Role tokens in their retained order.
-    #[must_use]
-    pub fn roles(self) -> TokensRef<'doc> {
-        self.attributes().roles()
-    }
-
-    /// Option tokens in their retained order.
-    #[must_use]
-    pub fn options(self) -> TokensRef<'doc> {
-        self.attributes().options()
-    }
-
-    /// The retained block style, including an explicitly empty style.
-    #[must_use]
-    pub fn style(self) -> Option<&'doc str> {
-        self.attributes().style()
-    }
-
-    /// The explicit or parser-assigned section ID. Caller-built sections without
-    /// an explicit ID have no assigned value; this read does not generate one.
-    #[must_use]
-    pub fn id(self) -> Option<ElementIdRef<'doc>> {
-        self.attributes().id()
-    }
-
     /// Return the explicit or assigned ID, or derive one from the title.
     ///
     /// Caller-built sections use a fallback without collision checks. This does
@@ -352,7 +408,9 @@ impl<'doc> SectionRef<'doc> {
         self.node.content.iter().map(BlockRef::from)
     }
 
-    /// Read the section title; a supplied empty title remains present.
+    /// Read the section heading; a supplied empty heading remains present.
+    ///
+    /// The same content as `metadata().title()`.
     #[must_use]
     pub fn title(self) -> Option<ContentRef<'doc>> {
         self.node.title.content()
@@ -379,36 +437,6 @@ impl<'doc> SectionRef<'doc> {
 }
 
 impl<'doc> ParagraphRef<'doc> {
-    /// Read this element's attributes.
-    #[must_use]
-    pub fn attributes(self) -> AttributesRef<'doc> {
-        AttributesRef::paragraph(self.node)
-    }
-
-    /// Role tokens in their retained order.
-    #[must_use]
-    pub fn roles(self) -> TokensRef<'doc> {
-        self.attributes().roles()
-    }
-
-    /// Option tokens in their retained order.
-    #[must_use]
-    pub fn options(self) -> TokensRef<'doc> {
-        self.attributes().options()
-    }
-
-    /// The retained block style, including an explicitly empty style.
-    #[must_use]
-    pub fn style(self) -> Option<&'doc str> {
-        self.attributes().style()
-    }
-
-    /// The primary ID, if present.
-    #[must_use]
-    pub fn id(self) -> Option<ElementIdRef<'doc>> {
-        self.attributes().id()
-    }
-
     /// Read the paragraph body in inline order.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {
@@ -421,12 +449,6 @@ impl<'doc> ParagraphRef<'doc> {
     #[must_use]
     pub fn source_text(self) -> Option<&'doc str> {
         self.node.source_text()
-    }
-
-    /// Read the paragraph title; a supplied empty title remains present.
-    #[must_use]
-    pub fn title(self) -> Option<ContentRef<'doc>> {
-        self.node.title.content()
     }
 }
 

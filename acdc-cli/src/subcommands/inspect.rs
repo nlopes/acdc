@@ -357,9 +357,7 @@ impl<W: Write> TreeVisitor<W> {
 
     fn print_delimited(&mut self, block: BlockRef<'_>, name: &str) -> io::Result<()> {
         self.print_tree_line("DelimitedBlock", Some(name), Some(block.location()))?;
-        let Some(attributes) = block.attributes() else {
-            return Ok(());
-        };
+        let attributes = block.metadata().attributes();
         let style = match attributes.get("style") {
             Some(AttributeValueRef::Text(style)) => Some(style),
             _ => None,

@@ -86,7 +86,10 @@ fn parsed_snapshots_retain_prepared_fragments_and_definition_time_references() -
         else {
             return Err("expected two paragraphs".into());
         };
-        for nodes in [titled.title().ok_or("missing title")?, body.content()] {
+        for nodes in [
+            titled.metadata().title().ok_or("missing title")?,
+            body.content(),
+        ] {
             assert!(nodes.inlines().any(|node| matches!(node.kind(), InlineKind::Formatted(bold) if bold.kind() == FormatKind::Bold && matches!(&*bold.content().inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(text)] if text.text() == "Early"))));
             assert!(nodes.inlines().any(|node| matches!(node.kind(), InlineKind::Raw(text) if text.text() == "<raw> &" && text.substitutions().next().is_none())));
         }

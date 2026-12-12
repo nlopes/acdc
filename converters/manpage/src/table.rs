@@ -355,7 +355,7 @@ pub(crate) fn visit_table<'a, W: Write>(
     let num_cols = column_count(table);
     let grid = grid_rows(table, num_cols);
     let presentation = table.presentation().unwrap_or_else(|| {
-        TablePresentation::resolve_with(Some(table.attributes()), |name| {
+        TablePresentation::resolve_with(Some(table.metadata().attributes()), |name| {
             (converter.parser_options.document_attributes()).get(name)
         })
     });
@@ -375,11 +375,11 @@ pub(crate) fn visit_table<'a, W: Write>(
             "Use `grid=cols` or avoid row spans when uninterrupted spanning cells are required.",
         );
     }
-    let centered = table_is_centered(table.attributes(), &mut visitor.diagnostics);
+    let centered = table_is_centered(table.metadata().attributes(), &mut visitor.diagnostics);
     let width_plan = width_plan(
         table,
         num_cols,
-        table.attributes(),
+        table.metadata().attributes(),
         &mut visitor.diagnostics,
     );
 

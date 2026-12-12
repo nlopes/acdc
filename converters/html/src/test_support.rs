@@ -22,7 +22,7 @@ pub(crate) fn first_attributes(parsed: &ParseResult) -> Result<AttributesRef<'_>
         .document()
         .blocks()
         .next()
-        .and_then(acdc_parser::ast::BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
         .ok_or("expected block attributes")?)
 }
 

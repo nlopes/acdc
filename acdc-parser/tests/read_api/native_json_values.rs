@@ -87,7 +87,7 @@ fn scalar_metadata_does_not_apply_document_toc_encoding() -> Result<(), TestErro
         .finish()?;
     let block = parsed.document().blocks().next().ok_or("paragraph")?;
     assert_eq!(
-        block.attributes().ok_or("attributes")?.get("toc"),
+        block.metadata().attributes().get("toc"),
         Some(AttributeValueRef::Bool(true))
     );
     let value = serde_json::to_value(parsed.document())?;

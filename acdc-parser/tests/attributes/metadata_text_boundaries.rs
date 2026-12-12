@@ -38,9 +38,7 @@ fn content_attribute_edges_are_independent_of_body_substitutions(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let block = parsed.document().blocks().last().ok_or("block")?;
-    let Some(AttributeValueRef::Content(content)) =
-        block.attributes().and_then(|attrs| attrs.get(name))
-    else {
+    let Some(AttributeValueRef::Content(content)) = block.metadata().attributes().get(name) else {
         return Err(format!("missing {name}").into());
     };
     let formatted = quote == "'" || (name == "title" && mode == CompatibilityMode::Asciidoctor);
@@ -75,9 +73,8 @@ fn isolated_attribute_edges_do_not_leak_into_nested_link_labels(
         &Options::builder().with_compatibility_mode(mode).build()?,
     )?;
     let block = parsed.document().blocks().next().ok_or("block")?;
-    let Some(AttributeValueRef::Content(content)) = block
-        .attributes()
-        .and_then(|attrs| attrs.get("attribution"))
+    let Some(AttributeValueRef::Content(content)) =
+        block.metadata().attributes().get("attribution")
     else {
         return Err("attribution".into());
     };

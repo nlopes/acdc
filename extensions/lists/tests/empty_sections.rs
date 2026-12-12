@@ -191,7 +191,7 @@ fn removed_section_repairs_catalogs_footnotes_and_preserves_surviving_ordinals()
             .next()
             .ok_or("image")?;
         assert!(
-            matches!(image.caption(), Some(CaptionRef::Numbered {number: Some(number), ..}) if number.get() == 2)
+            matches!(image.metadata().caption(), Some(CaptionRef::Numbered {number: Some(number), ..}) if number.get() == 2)
         );
         let parsed = result.finish()?;
         let document = parsed.document();

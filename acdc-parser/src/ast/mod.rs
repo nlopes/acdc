@@ -146,7 +146,7 @@
 //! let block = parsed.document().blocks().next().unwrap();
 //! if let BlockKind::Video(video) = block.kind() {
 //!     assert_eq!(video.source().kind(), SourceKind::Name("one,,three"));
-//!     assert_eq!(video.attributes().get("poster"), Some(AttributeValueRef::Text("youtube")));
+//!     assert_eq!(video.metadata().attributes().get("poster"), Some(AttributeValueRef::Text("youtube")));
 //! }
 //! # Ok::<(), acdc_parser::Error>(())
 //! ```
@@ -203,6 +203,7 @@ macro_rules! node_ref {
 }
 
 mod attributes;
+mod block_metadata;
 mod blocks;
 mod captions;
 mod catalogs;
@@ -222,6 +223,7 @@ mod traversal;
 mod values;
 
 pub use attributes::AttributesRef;
+pub use block_metadata::BlockMetadataRef;
 pub use blocks::*;
 pub use captions::CaptionRef;
 pub use catalogs::{ReferenceTargetRef, ReferencesRef, TocEntryRef};

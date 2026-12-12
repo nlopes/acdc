@@ -100,7 +100,7 @@ fn current_caption_context_does_not_replace_the_stored_caption() -> Result<(), E
     assert_eq!(kind, Some(Example));
     assert_eq!(
         CaptionRef::resolve(
-            block.attributes().ok_or("block attributes")?,
+            block.metadata().attributes(),
             parsed.document().attributes(),
             kind,
         ),

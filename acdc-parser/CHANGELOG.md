@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Read parsed trees through `ParseResult::document()` and typed `ast::*Ref`
   handles, not public fields. Match `BlockKind` and `InlineKind`, and read
   content through `ContentRef`. See "Migrating from 0.11" in the README.
+- Read block metadata through `metadata()` on `BlockRef` or any block view.
+  It returns a `BlockMetadataRef` with the ID, anchors, attributes, roles,
+  options, style, title and caption. Quote and verse also have `attribution()`
+  and `citetitle()`.
 - Many public types, methods and enum variants are renamed. For example,
   `TableColumn` is now `TableCell`. The README migration table lists every
   rename.

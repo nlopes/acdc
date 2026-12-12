@@ -61,12 +61,11 @@ impl<'doc> BlockVisitor<'doc> for CommandCollector<'doc> {
         traversal: &mut TraversalContext<'doc>,
         block: BlockRef<'doc>,
     ) -> Result<(), Self::Error> {
-        if let Some(attributes) = block.attributes()
-            && matches!(attributes.get("role"), Some(AttributeValueRef::Tokens(roles)) if roles.contains("command"))
-        {
+        let metadata = block.metadata();
+        if metadata.roles().contains("command") {
             let (mut command, dependencies) = parse_command_block(
                 block,
-                attributes,
+                metadata.attributes(),
                 self.parsed.resolve_location(block.location()),
                 self.parsed.document().attributes(),
                 traversal,
@@ -153,6 +152,7 @@ fn parse_command_block(
     traversal: &TraversalContext<'_>,
 ) -> Result<(CommandBlock, Vec<CommandId>), DiscoveryError> {
     let anchor = block
+        .metadata()
         .primary_anchor()
         .ok_or_else(|| DiscoveryError::MissingId {
             location: Box::new(location.clone()),
@@ -161,7 +161,7 @@ fn parse_command_block(
     let source_text = if let BlockKind::DelimitedListing(listing) = block.kind() {
         listing.source_text()
     } else if let BlockKind::Paragraph(paragraph) = block.kind()
-        && matches!(paragraph.style(), Some("source" | "listing"))
+        && matches!(paragraph.metadata().style(), Some("source" | "listing"))
     {
         paragraph.source_text()
     } else {
@@ -1184,7 +1184,7 @@ mod tests {
         let parsed =
             acdc_parser::parse("[interpreter=\"bad\0name\"]\nText.\n", &Options::default())?;
         let block = parsed.document().blocks().next().ok_or("paragraph")?;
-        let attributes = block.attributes().ok_or("attributes")?;
+        let attributes = block.metadata().attributes();
         assert_eq!(
             attributes.get("interpreter"),
             Some(AttributeValueRef::Text("bad\0name"))
@@ -1206,7 +1206,7 @@ mod tests {
             .parse("[flagged]\n----\nbody\n----\n", &Options::default())?
             .finish()?;
         let block = parsed.document().blocks().next().ok_or("paragraph")?;
-        let attributes = block.attributes().ok_or("attributes")?;
+        let attributes = block.metadata().attributes();
         assert_eq!(
             attributes.get("interpreter"),
             Some(AttributeValueRef::Bool(true))

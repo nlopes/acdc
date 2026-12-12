@@ -209,7 +209,7 @@ fn description_child_metadata_and_separators_keep_their_owners(
         })
         .ok_or("description")?;
     assert_eq!(
-        list.id().map(ElementIdRef::as_str),
+        list.metadata().id().map(ElementIdRef::as_str),
         if gap.contains("nested") {
             Some("nested")
         } else {

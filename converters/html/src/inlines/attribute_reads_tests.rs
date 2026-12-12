@@ -160,19 +160,25 @@ fn media_link_controls_keep_their_own_window_and_option_rules() -> Result<(), Te
         let both = image(&window, "nofollow,noopener")?;
         let both = first_image(&both)?;
         assert_eq!(
-            both.options().iter().collect::<Vec<_>>(),
+            both.metadata().options().iter().collect::<Vec<_>>(),
             ["nofollow", "noopener"]
         );
         assert_eq!(
-            image_link_control_attributes(both.attributes(), both.options()),
+            image_link_control_attributes(both.metadata().attributes(), both.metadata().options()),
             expected
         );
         let noopener = image(&window, "noopener")?;
         let noopener = first_image(&noopener)?;
-        assert_eq!(noopener.options().iter().collect::<Vec<_>>(), ["noopener"]);
+        assert_eq!(
+            noopener.metadata().options().iter().collect::<Vec<_>>(),
+            ["noopener"]
+        );
         if expected == " rel=\"nofollow\"" {
             assert_eq!(
-                image_link_control_attributes(noopener.attributes(), noopener.options()),
+                image_link_control_attributes(
+                    noopener.metadata().attributes(),
+                    noopener.metadata().options()
+                ),
                 ""
             );
         }
@@ -252,6 +258,7 @@ fn shared_scalar_reads_preserve_decoded_text() -> Result<(), TestError> {
         let parsed = parse(&format!("image::sample.png[align={align}]\n"))?;
         assert_eq!(
             first_image(&parsed)?
+                .metadata()
                 .attributes()
                 .get("align")
                 .and_then(AttributeValueRef::as_str),

@@ -41,7 +41,12 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
             return Ok(());
         }
 
-        if !section.options().iter().any(|option| option == "notitle") {
+        if !section
+            .metadata()
+            .options()
+            .iter()
+            .any(|option| option == "notitle")
+        {
             // Level 1 sections use .SH, level 2+ use .SS
             // Manpage convention: uppercase section titles for level 1
             let w = self.writer_mut();

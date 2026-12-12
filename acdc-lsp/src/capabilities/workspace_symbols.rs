@@ -81,7 +81,7 @@ fn extract_block_symbols(block: BlockRef<'_>, symbols: &mut Vec<IndexedSymbol>) 
         | BlockKind::DelimitedVerse(_)
         | BlockKind::DelimitedStem(_)
         | BlockKind::DelimitedComment(_) => {
-            let title = title_text(block.title());
+            let title = title_text(block.metadata().title());
             if !title.is_empty() {
                 symbols.push(IndexedSymbol {
                     name: title,
@@ -121,7 +121,7 @@ fn extract_section_symbols(
         detail: Some(format!("Level {}", section.level())),
     });
     extract_anchors(block, (&heading).into(), symbols);
-    if let Some(id) = section.id() {
+    if let Some(id) = section.metadata().id() {
         symbols.push(IndexedSymbol {
             name: id.as_str().to_string(),
             kind: SymbolKind::KEY,
@@ -136,7 +136,7 @@ fn extract_anchors(
     fallback: LocationRef<'_>,
     symbols: &mut Vec<IndexedSymbol>,
 ) {
-    for anchor in block.anchors() {
+    for anchor in block.metadata().anchors() {
         let location: Location = anchor.location().into();
         symbols.push(IndexedSymbol {
             name: anchor.id().to_string(),

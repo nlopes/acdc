@@ -82,18 +82,8 @@ fn styled_open_blocks_select_one_content_model(
     assert_eq!(block.location().absolute_start(), 0);
     assert_eq!(block.location().absolute_end() + 1, source.len());
     if matches!(expected, "quote" | "verse") {
-        assert!(
-            block
-                .attributes()
-                .ok_or("missing attributes")?
-                .contains("attribution")
-        );
-        assert!(
-            block
-                .attributes()
-                .ok_or("missing attributes")?
-                .contains("citetitle")
-        );
+        assert!(block.metadata().attributes().contains("attribution"));
+        assert!(block.metadata().attributes().contains("citetitle"));
     }
     assert_eq!(parsed.document().footnotes().count(), footnotes);
     assert_eq!(parsed.warnings(), []);

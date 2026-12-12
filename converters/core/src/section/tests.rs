@@ -3,7 +3,7 @@
 use crate::section::contains_index_section;
 use acdc_parser::{
     CompatibilityMode, Options,
-    ast::{BlockKind, DocumentRef, SectionRef},
+    ast::{BlockKind, DocumentRef},
     parse,
 };
 
@@ -30,7 +30,7 @@ fn last_section_style(document: DocumentRef<'_>) -> Option<&str> {
             }
         })
         .last()
-        .and_then(SectionRef::style)
+        .and_then(|section| section.metadata().style())
 }
 
 #[test]

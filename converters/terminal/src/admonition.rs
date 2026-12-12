@@ -1,7 +1,10 @@
 use std::io::Write;
 
 use acdc_converters_core::{TraversalContext, icon::IconMode};
-use acdc_parser::{AdmonitionVariant, ast::AdmonitionRef};
+use acdc_parser::{
+    AdmonitionVariant,
+    ast::{AdmonitionRef, CaptionRef},
+};
 use crossterm::{
     QueueableCommand,
     style::{PrintStyledContent, Stylize},
@@ -52,7 +55,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             .ok_or(Error::InvalidAdmonitionCaption(caption_attr.to_string()))?
             .to_string();
 
-        let caption = if let Some(content) = admon.caption_content() {
+        let caption = if let Some(CaptionRef::CustomContent(content)) = admon.metadata().caption() {
             self.capture(|visitor| visitor.write_content(traversal, content))?
         } else {
             caption
@@ -76,7 +79,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         QueueableCommand::queue(w, PrintStyledContent(styled_caption))?;
 
         // Title on same line if present
-        if let Some(title) = admon.title() {
+        if let Some(title) = admon.metadata().title() {
             write!(w, " ")?;
             let title = self.capture(|visitor| visitor.write_content(traversal, title))?;
             writeln!(self.writer_mut(), "{}", title.trim())?;

@@ -50,6 +50,7 @@ fn all_value_kinds_keep_their_semantics_without_allocating() -> Result<(), Error
         index.attributes().get("terms").ok_or("terms")?,
         AttributeValueRef::Tokens(image.roles()),
         substituted
+            .metadata()
             .attributes()
             .get("subs")
             .ok_or("substitutions")?,

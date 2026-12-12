@@ -120,7 +120,7 @@ fn block_substitutions_are_available_in_both_modes_and_every_build() -> Result<(
             matches!(&*block.content().inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Plain(text)] if text.text() == "*Bold*")
         );
         assert_eq!(
-            block.attributes().get("subs"),
+            block.metadata().attributes().get("subs"),
             Some(AttributeValueRef::Substitutions(SubstitutionSpecRef::from(
                 &SubstitutionSpec::Explicit(Vec::new())
             )))

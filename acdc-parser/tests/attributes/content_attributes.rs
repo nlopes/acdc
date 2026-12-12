@@ -79,12 +79,12 @@ fn named_titles_use_the_attributes_at_their_declaration() -> Result<(), Error> {
 
             if mode == CompatibilityMode::Draft && quote == "\"" {
                 assert!(
-                    matches!(&*block.title().ok_or("title")?.inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(text)]
+                    matches!(&*block.metadata().title().ok_or("title")?.inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(text)]
                     if text.text() == "Before footnote:[Selected.]")
                 );
             } else {
                 assert!(
-                    matches!(block.title().ok_or("title")?.inlines().next().map(InlineRef::kind), Some(InlineKind::Plain(text))
+                    matches!(block.metadata().title().ok_or("title")?.inlines().next().map(InlineRef::kind), Some(InlineKind::Plain(text))
                     if text.text().starts_with("Before"))
                 );
             }

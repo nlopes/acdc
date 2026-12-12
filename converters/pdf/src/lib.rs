@@ -34,9 +34,9 @@ use acdc_converters_core::{
 use acdc_parser::{
     CaptionKind, DocumentAttributes, Location, Options as ParserOptions, SafeMode, SourceLocation,
     ast::{
-        AdmonitionRef, AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef,
-        ContentRole, DocumentAttributesRef, DocumentRef, IndexTermRef, IndexTermRelationshipRef,
-        InlineKind, LocationRef, ParagraphRef,
+        AdmonitionRef, AttributeValueRef, AttributesRef, BlockKind, BlockRef, CaptionRef,
+        ContentRef, ContentRole, DocumentAttributesRef, DocumentRef, IndexTermRef,
+        IndexTermRelationshipRef, InlineKind, LocationRef, ParagraphRef,
     },
 };
 use acdc_pdf_images::{
@@ -1384,18 +1384,24 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
             BlockKind::Paragraph(paragraph) => {
                 preparation.has_unbreakable_blocks |= is_unbreakable_paragraph(paragraph);
                 preparation.has_autofit_blocks |=
-                    matches!(paragraph.style(), Some("listing" | "literal" | "source"))
-                        && has_autofit_option(paragraph.options().iter(), traversal);
-                collect_metadata_preparation(paragraph.attributes(), traversal, preparation);
+                    matches!(
+                        paragraph.metadata().style(),
+                        Some("listing" | "literal" | "source")
+                    ) && has_autofit_option(paragraph.metadata().options().iter(), traversal);
+                collect_metadata_preparation(
+                    paragraph.metadata().attributes(),
+                    traversal,
+                    preparation,
+                );
             }
             BlockKind::DescriptionList(_) | BlockKind::CalloutList(_) => {
-                collect_optional_preparation(block.title(), traversal, preparation);
+                collect_optional_preparation(block.metadata().title(), traversal, preparation);
             }
             BlockKind::Admonition(admonition) => {
                 collect_admonition_preparation(admonition, traversal, preparation);
             }
             BlockKind::Image(image) => {
-                collect_optional_preparation(image.title(), traversal, preparation);
+                collect_optional_preparation(image.metadata().title(), traversal, preparation);
                 collect_optional_preparation(image.alt(), traversal, preparation);
                 preparation.insert_image(
                     resolve_target(&image.source().to_string(), traversal),
@@ -1403,11 +1409,12 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
                 );
             }
             BlockKind::Audio(audio) => {
-                collect_optional_preparation(audio.title(), traversal, preparation);
+                collect_optional_preparation(audio.metadata().title(), traversal, preparation);
             }
             BlockKind::Video(video) => {
-                collect_optional_preparation(video.title(), traversal, preparation);
-                if let Some(AttributeValueRef::Text(poster)) = video.attributes().get("poster")
+                collect_optional_preparation(video.metadata().title(), traversal, preparation);
+                if let Some(AttributeValueRef::Text(poster)) =
+                    video.metadata().attributes().get("poster")
                     && !poster.is_empty()
                     && !matches!(poster, "youtube" | "vimeo")
                 {
@@ -1426,18 +1433,14 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
             | BlockKind::DelimitedVerse(_)
             | BlockKind::DelimitedStem(_) => {
                 preparation.has_unbreakable_blocks |= is_unbreakable_delimited_block(block);
-                if let Some(attributes) = block.attributes() {
-                    preparation.has_autofit_blocks |=
-                        if let BlockKind::DelimitedListing(listing) = block.kind() {
-                            has_autofit_option(listing.options().iter(), traversal)
-                        } else if let BlockKind::DelimitedLiteral(literal) = block.kind() {
-                            has_autofit_option(literal.options().iter(), traversal)
-                        } else {
-                            false
-                        };
-                    collect_optional_preparation(block.title(), traversal, preparation);
-                    collect_metadata_preparation(attributes, traversal, preparation);
-                }
+                let metadata = block.metadata();
+                preparation.has_autofit_blocks |=
+                    matches!(
+                        block.kind(),
+                        BlockKind::DelimitedListing(_) | BlockKind::DelimitedLiteral(_)
+                    ) && has_autofit_option(metadata.options().iter(), traversal);
+                collect_optional_preparation(metadata.title(), traversal, preparation);
+                collect_metadata_preparation(metadata.attributes(), traversal, preparation);
                 let content = if let BlockKind::DelimitedListing(listing) = block.kind() {
                     Some(listing.content())
                 } else if let BlockKind::DelimitedLiteral(literal) = block.kind() {
@@ -1474,6 +1477,7 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
         traversal: &mut TraversalContext<'doc>,
         block: BlockRef<'doc>,
     ) -> Result<(), Self::Error> {
+        let metadata = block.metadata();
         match block.kind() {
             BlockKind::Section(section) => {
                 collect_optional_preparation(section.title(), traversal, &mut self.preparation);
@@ -1488,7 +1492,7 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
                 }
             }
             BlockKind::Paragraph(paragraph) => {
-                collect_optional_preparation(paragraph.title(), traversal, &mut self.preparation);
+                collect_optional_preparation(metadata.title(), traversal, &mut self.preparation);
                 collect_inline_preparation(paragraph.content(), traversal, &mut self.preparation);
             }
             BlockKind::DelimitedExample(block) => traversal.visit_blocks(self, block.blocks())?,
@@ -1521,14 +1525,14 @@ impl<'doc> BlockVisitor<'doc> for PreparationVisitor<'doc> {
                 }
             }
             BlockKind::OrderedList(list) => {
-                collect_optional_preparation(list.title(), traversal, &mut self.preparation);
+                collect_optional_preparation(metadata.title(), traversal, &mut self.preparation);
                 for item in list.items() {
                     collect_inline_preparation(item.principal(), traversal, &mut self.preparation);
                     traversal.visit_blocks(self, item.blocks())?;
                 }
             }
             BlockKind::UnorderedList(list) => {
-                collect_optional_preparation(list.title(), traversal, &mut self.preparation);
+                collect_optional_preparation(metadata.title(), traversal, &mut self.preparation);
                 for item in list.items() {
                     collect_inline_preparation(item.principal(), traversal, &mut self.preparation);
                     traversal.visit_blocks(self, item.blocks())?;
@@ -1571,10 +1575,13 @@ fn collect_admonition_preparation(
     attributes: &TraversalContext<'_>,
     preparation: &mut PdfPreparation<'_>,
 ) {
-    preparation.has_unbreakable_blocks |= admonition.options().contains("unbreakable");
-    preparation.needs_admonition_label_helper |= admonition.caption_content().is_some();
+    preparation.has_unbreakable_blocks |= admonition.metadata().options().contains("unbreakable");
+    preparation.needs_admonition_label_helper |= matches!(
+        admonition.metadata().caption(),
+        Some(CaptionRef::CustomContent(_))
+    );
     if IconMode::from_attributes(attributes) != IconMode::Text
-        && let Some(AttributeValueRef::Text(icon)) = admonition.attributes().get("icon")
+        && let Some(AttributeValueRef::Text(icon)) = admonition.metadata().attributes().get("icon")
         && !icon.is_empty()
     {
         preparation.needs_admonition_label_helper = true;
@@ -1582,24 +1589,24 @@ fn collect_admonition_preparation(
             admonition_icon_source(attributes, icon),
             icon.to_owned(),
             admonition
-                .attributes()
+                .metadata()
                 .location()
                 .unwrap_or_else(|| admonition.location()),
         );
     }
-    collect_optional_preparation(admonition.title(), attributes, preparation);
+    collect_optional_preparation(admonition.metadata().title(), attributes, preparation);
 }
 
 fn is_unbreakable_paragraph(paragraph: ParagraphRef<'_>) -> bool {
-    paragraph.options().contains("unbreakable")
+    paragraph.metadata().options().contains("unbreakable")
         && matches!(
-            paragraph.style(),
+            paragraph.metadata().style(),
             Some("example" | "listing" | "literal" | "quote" | "sidebar" | "source" | "verse")
         )
 }
 
 fn is_unbreakable_delimited_block(block: BlockRef<'_>) -> bool {
-    matches!(block.attributes().and_then(|attributes| attributes.get("opts")), Some(AttributeValueRef::Tokens(options)) if options.contains("unbreakable"))
+    block.metadata().options().contains("unbreakable")
         && matches!(
             block.kind(),
             BlockKind::DelimitedExample(_)
@@ -1615,7 +1622,7 @@ fn is_unbreakable_delimited_block(block: BlockRef<'_>) -> bool {
 }
 
 fn is_page_breakable_table(block: BlockRef<'_>) -> bool {
-    matches!(block.kind(), BlockKind::DelimitedTable(table) if !table.options().contains("unbreakable"))
+    matches!(block.kind(), BlockKind::DelimitedTable(table) if !table.metadata().options().contains("unbreakable"))
 }
 
 fn has_autofit_option<'a>(

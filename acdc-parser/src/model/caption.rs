@@ -82,15 +82,17 @@ impl CaptionKind {
     #[must_use]
     pub fn for_block(block: BlockRef<'_>) -> Option<Self> {
         match block.kind() {
-            BlockKind::Paragraph(paragraph) => Self::for_style(paragraph.style()),
+            BlockKind::Paragraph(paragraph) => Self::for_style(paragraph.metadata().style()),
             BlockKind::Image(_) => Some(Self::Figure),
             BlockKind::DelimitedExample(_) => Some(Self::Example),
             BlockKind::DelimitedTable(_) => Some(Self::Table),
             BlockKind::DelimitedListing(listing) => {
-                Self::for_verbatim(listing.style(), Some(Self::Listing))
+                Self::for_verbatim(listing.metadata().style(), Some(Self::Listing))
             }
-            BlockKind::DelimitedLiteral(literal) => Self::for_verbatim(literal.style(), None),
-            BlockKind::DelimitedOpen(open) => Self::for_style(open.style()),
+            BlockKind::DelimitedLiteral(literal) => {
+                Self::for_verbatim(literal.metadata().style(), None)
+            }
+            BlockKind::DelimitedOpen(open) => Self::for_style(open.metadata().style()),
             BlockKind::Section(_)
             | BlockKind::Admonition(_)
             | BlockKind::DiscreteHeading(_)

@@ -44,6 +44,7 @@ fn titled_paragraph_macros_register_once() -> Result<(), Error> {
             return Err("expected titled paragraph".into());
         };
         let note = paragraph
+            .metadata()
             .title()
             .ok_or("missing title")?
             .inlines()

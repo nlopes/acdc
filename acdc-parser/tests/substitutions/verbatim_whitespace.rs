@@ -46,7 +46,7 @@ fn explicit_verbatim_paragraph_styles_preserve_indentation() -> Result<(), Error
             return Err(format!("expected a {style} paragraph").into());
         };
 
-        assert_eq!(paragraph.style(), style.split(',').next());
+        assert_eq!(paragraph.metadata().style(), style.split(',').next());
         assert_eq!(inline_text(paragraph.content()), "  indented");
     }
     Ok(())
@@ -120,7 +120,7 @@ fn explicit_verbatim_styles_override_block_syntax() -> Result<(), Error> {
             else {
                 return Err(format!("expected one styled paragraph for {source:?}").into());
             };
-            assert_eq!(paragraph.style(), style.split(',').next());
+            assert_eq!(paragraph.metadata().style(), style.split(',').next());
             assert_eq!(inline_text(paragraph.content()), content, "{source:?}");
             assert!(
                 parsed.warnings().is_empty(),
@@ -210,7 +210,7 @@ fn indented_callouts_keep_source_spans_after_dedenting() -> Result<(), Error> {
                 else {
                     return Err("expected a literal paragraph and callout list".into());
                 };
-                assert_eq!(paragraph.style(), Some("literal"));
+                assert_eq!(paragraph.metadata().style(), Some("literal"));
                 assert_eq!(
                     inline_text(paragraph.content()),
                     if indent.is_empty() {

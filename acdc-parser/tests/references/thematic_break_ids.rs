@@ -32,12 +32,19 @@ fn source_ids_and_labels_survive_reads_and_exports(
     let read = parsed.document();
     let before = serde_json::to_value(read)?;
     let block = read.blocks().next().ok_or("thematic break")?;
-    assert_eq!(block.id().ok_or("primary ID")?.as_str(), "second");
-    let primary = block.primary_anchor().ok_or("primary anchor")?;
+    assert_eq!(
+        block.metadata().id().ok_or("primary ID")?.as_str(),
+        "second"
+    );
+    let primary = block.metadata().primary_anchor().ok_or("primary anchor")?;
     assert_eq!(primary.id(), "second");
     assert_eq!(label_text(primary.reftext()).as_deref(), label);
     assert_eq!(
-        block.anchors().map(AnchorRef::id).collect::<Vec<_>>(),
+        block
+            .metadata()
+            .anchors()
+            .map(AnchorRef::id)
+            .collect::<Vec<_>>(),
         declarations
     );
     let location = primary.location();

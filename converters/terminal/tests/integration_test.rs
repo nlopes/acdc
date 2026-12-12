@@ -29,7 +29,7 @@ fn ansi_listing_helpers_accept_owned_document_attributes() -> Result<(), Error> 
         ConverterOptions::default(),
         document.attributes().into(),
         listing.content(),
-        listing.attributes(),
+        listing.metadata().attributes(),
         80,
         false,
     )?;
@@ -39,7 +39,7 @@ fn ansi_listing_helpers_accept_owned_document_attributes() -> Result<(), Error> 
         ConverterOptions::default(),
         document.attributes().into(),
         listing.content(),
-        listing.attributes(),
+        listing.metadata().attributes(),
         80,
         false,
         &mut Diagnostics::new(&source, &mut warnings),

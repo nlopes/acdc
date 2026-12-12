@@ -63,19 +63,23 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         block: ExampleRef<'a>,
     ) -> Result<(), Error> {
-        let is_collapsible = block.options().contains("collapsible");
+        let is_collapsible = block.metadata().options().contains("collapsible");
 
         if is_collapsible {
             return self.write_example_block_collapsible(traversal, block);
         }
 
-        write_block_div_open(&mut self.writer, Some(block.attributes()), "exampleblock")?;
+        write_block_div_open(
+            &mut self.writer,
+            Some(block.metadata().attributes()),
+            "exampleblock",
+        )?;
 
-        if block.title().is_some() {
+        if block.metadata().title().is_some() {
             self.render_captioned_title_with_wrapper(
                 traversal,
-                block.title(),
-                Some(block.attributes()),
+                block.metadata().title(),
+                Some(block.metadata().attributes()),
                 Some(CaptionKind::Example),
                 "<div class=\"title\">",
                 "</div>\n",
@@ -96,15 +100,15 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         block: ExampleRef<'a>,
     ) -> Result<(), Error> {
-        let is_open = block.options().contains("open");
+        let is_open = block.metadata().options().contains("open");
 
         write!(self.writer, "<details")?;
-        write_element_id(&mut self.writer, block.id())?;
-        if !block.roles().is_empty() {
+        write_element_id(&mut self.writer, block.metadata().id())?;
+        if !block.metadata().roles().is_empty() {
             write!(
                 self.writer,
                 " class=\"{}\"",
-                build_class("", block.roles().iter())
+                build_class("", block.metadata().roles().iter())
             )?;
         }
         if is_open {
@@ -113,10 +117,10 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             writeln!(self.writer, ">")?;
         }
 
-        if block.title().is_some() {
+        if block.metadata().title().is_some() {
             self.render_title_content(
                 traversal,
-                block.title(),
+                block.metadata().title(),
                 "<summary class=\"title\">",
                 "</summary>\n",
             )?;
@@ -138,20 +142,20 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         block: ExampleRef<'a>,
     ) -> Result<(), Error> {
-        let is_collapsible = block.options().contains("collapsible");
-        let is_open = block.options().contains("open");
+        let is_collapsible = block.metadata().options().contains("collapsible");
+        let is_open = block.metadata().options().contains("open");
 
         if is_collapsible {
             // Collapsible: <details> with no class (unless id/roles)
             write!(self.writer, "<details")?;
-            if !block.roles().is_empty() {
+            if !block.metadata().roles().is_empty() {
                 write!(
                     self.writer,
                     " class=\"{}\"",
-                    build_class("", block.roles().iter())
+                    build_class("", block.metadata().roles().iter())
                 )?;
             }
-            if let Some(id) = block.id() {
+            if let Some(id) = block.metadata().id() {
                 crate::write_element_id(&mut self.writer, Some(id))?;
             }
             if is_open {
@@ -159,11 +163,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             } else {
                 writeln!(self.writer, ">")?;
             }
-            if block.title().is_some() {
+            if block.metadata().title().is_some() {
                 self.render_captioned_title_with_wrapper(
                     traversal,
-                    block.title(),
-                    Some(block.attributes()),
+                    block.metadata().title(),
+                    Some(block.metadata().attributes()),
                     Some(CaptionKind::Example),
                     "<summary>",
                     "</summary>\n",
@@ -176,18 +180,18 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             }
             writeln!(self.writer, "</div>")?;
             writeln!(self.writer, "</details>")?;
-        } else if block.title().is_some() {
+        } else if block.metadata().title().is_some() {
             // Titled: use figure/figcaption with inner div.example
             write_semantic_tag_open(
                 &mut self.writer,
                 "figure",
-                Some(block.attributes()),
+                Some(block.metadata().attributes()),
                 "example-block",
             )?;
             self.render_captioned_title_with_wrapper(
                 traversal,
-                block.title(),
-                Some(block.attributes()),
+                block.metadata().title(),
+                Some(block.metadata().attributes()),
                 Some(CaptionKind::Example),
                 "<figcaption>",
                 "</figcaption>\n",
@@ -203,7 +207,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             write_semantic_tag_open(
                 &mut self.writer,
                 "div",
-                Some(block.attributes()),
+                Some(block.metadata().attributes()),
                 "example-block",
             )?;
             writeln!(self.writer, "<div class=\"example\">")?;
@@ -226,22 +230,22 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         block: BlockRef<'a>,
     ) -> Result<(), Error> {
         let converter = self.converter.clone();
-        let attributes = block.attributes();
+        let attributes = Some(block.metadata().attributes());
         let caption_kind = CaptionKind::for_block(block);
         match block.kind() {
             BlockKind::DelimitedQuote(data) => {
                 if converter.variant() == HtmlVariant::Semantic {
-                    let has_title = data.title().is_some();
+                    let has_title = data.metadata().title().is_some();
                     if has_title {
                         write_semantic_tag_open(
                             &mut self.writer,
                             "section",
-                            Some(data.attributes()),
+                            Some(data.metadata().attributes()),
                             "quote-block",
                         )?;
                         self.render_title_content(
                             traversal,
-                            data.title(),
+                            data.metadata().title(),
                             "<h6 class=\"block-title\">",
                             "</h6>\n",
                         )?;
@@ -249,7 +253,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                         write_semantic_tag_open(
                             &mut self.writer,
                             "div",
-                            Some(data.attributes()),
+                            Some(data.metadata().attributes()),
                             "quote-block",
                         )?;
                     }
@@ -258,7 +262,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                         traversal.visit_block(self, nested_block)?;
                     }
                     // Attribution goes inside blockquote as <footer>
-                    write_semantic_attribution(traversal, self, Some(data.attributes()))?;
+                    write_semantic_attribution(
+                        traversal,
+                        self,
+                        Some(data.metadata().attributes()),
+                    )?;
                     writeln!(self.writer, "</blockquote>")?;
                     if has_title {
                         writeln!(self.writer, "</section>")?;
@@ -266,15 +274,19 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                         writeln!(self.writer, "</div>")?;
                     }
                 } else {
-                    let base_class = if let Some(style) = data.style() {
+                    let base_class = if let Some(style) = data.metadata().style() {
                         format!("{style}block")
                     } else {
                         "quoteblock".to_string()
                     };
-                    write_block_div_open(&mut self.writer, Some(data.attributes()), &base_class)?;
+                    write_block_div_open(
+                        &mut self.writer,
+                        Some(data.metadata().attributes()),
+                        &base_class,
+                    )?;
                     self.render_title_content(
                         traversal,
-                        data.title(),
+                        data.metadata().title(),
                         "<div class=\"title\">",
                         "</div>\n",
                     )?;
@@ -283,27 +295,28 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                         traversal.visit_block(self, nested_block)?;
                     }
                     writeln!(self.writer, "</blockquote>")?;
-                    write_attribution(traversal, self, Some(data.attributes()))?;
+                    write_attribution(traversal, self, Some(data.metadata().attributes()))?;
                     writeln!(self.writer, "</div>")?;
                 }
             }
             BlockKind::DelimitedOpen(data) => {
                 if converter.variant() == HtmlVariant::Semantic {
-                    let is_abstract = data.style() == Some("abstract");
+                    let is_abstract = data.metadata().style() == Some("abstract");
                     if is_abstract {
                         // Abstract style: render as quote-block abstract
-                        let has_title = data.title().is_some();
+                        let has_title = data.metadata().title().is_some();
                         if has_title {
-                            let base = build_class("quote-block abstract", data.roles().iter());
+                            let base =
+                                build_class("quote-block abstract", data.metadata().roles().iter());
                             write!(self.writer, "<section class=\"{base}\"")?;
-                            if let Some(id) = data.id() {
+                            if let Some(id) = data.metadata().id() {
                                 crate::write_element_id(&mut self.writer, Some(id))?;
                             }
                             writeln!(self.writer, ">")?;
                             self.render_captioned_title_with_wrapper(
                                 traversal,
-                                data.title(),
-                                Some(data.attributes()),
+                                data.metadata().title(),
+                                Some(data.metadata().attributes()),
                                 caption_kind,
                                 "<h6 class=\"block-title\">",
                                 "</h6>\n",
@@ -312,7 +325,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                             write_semantic_tag_open(
                                 &mut self.writer,
                                 "div",
-                                Some(data.attributes()),
+                                Some(data.metadata().attributes()),
                                 "quote-block abstract",
                             )?;
                         }
@@ -328,18 +341,18 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                         }
                     } else {
                         // Regular open block in semantic mode
-                        let has_title = data.title().is_some();
+                        let has_title = data.metadata().title().is_some();
                         if has_title {
                             write_semantic_tag_open(
                                 &mut self.writer,
                                 "section",
-                                Some(data.attributes()),
+                                Some(data.metadata().attributes()),
                                 "open-block",
                             )?;
                             self.render_captioned_title_with_wrapper(
                                 traversal,
-                                data.title(),
-                                Some(data.attributes()),
+                                data.metadata().title(),
+                                Some(data.metadata().attributes()),
                                 caption_kind,
                                 "<h6 class=\"block-title\">",
                                 "</h6>\n",
@@ -348,7 +361,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                             write_semantic_tag_open(
                                 &mut self.writer,
                                 "div",
-                                Some(data.attributes()),
+                                Some(data.metadata().attributes()),
                                 "open-block",
                             )?;
                         }
@@ -364,11 +377,15 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                         }
                     }
                 } else {
-                    write_block_div_open(&mut self.writer, Some(data.attributes()), "openblock")?;
+                    write_block_div_open(
+                        &mut self.writer,
+                        Some(data.metadata().attributes()),
+                        "openblock",
+                    )?;
                     self.render_captioned_title_with_wrapper(
                         traversal,
-                        data.title(),
-                        Some(data.attributes()),
+                        data.metadata().title(),
+                        Some(data.metadata().attributes()),
                         caption_kind,
                         "<div class=\"title\">",
                         "</div>\n",
@@ -391,8 +408,8 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             BlockKind::DelimitedSidebar(data) => {
                 self.render_sidebar_content(
                     traversal,
-                    data.title(),
-                    data.attributes(),
+                    data.metadata().title(),
+                    data.metadata().attributes(),
                     |visitor, traversal| traversal.visit_blocks(visitor, data.blocks()),
                 )?;
             }
@@ -402,7 +419,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                 crate::table::render_table(traversal, data, self, &converter)?;
             }
             BlockKind::DelimitedPassthrough(data) => {
-                if let Some(id) = data.id() {
+                if let Some(id) = data.metadata().id() {
                     write!(self.writer, "<a")?;
                     write_element_id(&mut self.writer, Some(id))?;
                     write!(self.writer, "></a>")?;
@@ -425,7 +442,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                 write_block_div_open(&mut self.writer, attributes, "stemblock")?;
                 self.render_title_content(
                     traversal,
-                    data.title(),
+                    data.metadata().title(),
                     "<div class=\"title\">",
                     "</div>\n",
                 )?;
@@ -446,7 +463,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                 write_block_div_open(&mut self.writer, attributes, "verseblock")?;
                 self.render_title_content(
                     traversal,
-                    data.title(),
+                    data.metadata().title(),
                     "<div class=\"title\">",
                     "</div>\n",
                 )?;
@@ -507,8 +524,8 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         caption_kind: Option<CaptionKind>,
     ) -> Result<(), Error> {
         let content = data.content();
-        let title = data.title();
-        let attributes = Some(data.attributes());
+        let title = data.metadata().title();
+        let attributes = Some(data.metadata().attributes());
 
         let converter = self.converter.clone();
         if converter.variant() == HtmlVariant::Semantic {
@@ -540,8 +557,8 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         caption_kind: Option<CaptionKind>,
     ) -> Result<(), Error> {
         let content = data.content();
-        let title = data.title();
-        let attributes = Some(data.attributes());
+        let title = data.metadata().title();
+        let attributes = Some(data.metadata().attributes());
 
         if title.is_some() {
             // Titled: use figure/figcaption
@@ -595,8 +612,8 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         caption_kind: Option<CaptionKind>,
     ) -> Result<(), Error> {
         let content = data.content();
-        let title = data.title();
-        let attributes = Some(data.attributes());
+        let title = data.metadata().title();
+        let attributes = Some(data.metadata().attributes());
 
         let base_class = if let Some(style) = attributes
             .and_then(|attributes| attributes.get("style").and_then(AttributeValueRef::as_str))
@@ -692,7 +709,7 @@ fn render_stem_content_semantic<W: Write + ?Sized>(
 }
 
 fn stem_html(stem: StemBlockRef<'_>) -> Cow<'_, str> {
-    let special_chars = match stem.attributes().get("subs") {
+    let special_chars = match stem.metadata().attributes().get("subs") {
         Some(AttributeValueRef::Substitutions(spec)) => spec
             .resolve(&[Substitution::SpecialChars])
             .contains(&Substitution::SpecialChars),
@@ -712,13 +729,13 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         data: LiteralRef<'_>,
         caption_kind: Option<CaptionKind>,
     ) -> Result<(), Error> {
-        let attributes = Some(data.attributes());
-        let has_title = data.title().is_some();
+        let attributes = Some(data.metadata().attributes());
+        let has_title = data.metadata().title().is_some();
         if has_title {
             write_semantic_tag_open(&mut self.writer, "section", attributes, "literal-block")?;
             self.render_captioned_title_with_wrapper(
                 traversal,
-                data.title(),
+                data.metadata().title(),
                 attributes,
                 caption_kind,
                 "<h6 class=\"block-title\">",
@@ -744,11 +761,16 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         data: StemBlockRef<'_>,
     ) -> Result<(), Error> {
-        let attributes = Some(data.attributes());
-        let has_title = data.title().is_some();
+        let attributes = Some(data.metadata().attributes());
+        let has_title = data.metadata().title().is_some();
         if has_title {
             write_semantic_tag_open(&mut self.writer, "figure", attributes, "stem-block")?;
-            self.render_title_content(traversal, data.title(), "<figcaption>", "</figcaption>\n")?;
+            self.render_title_content(
+                traversal,
+                data.metadata().title(),
+                "<figcaption>",
+                "</figcaption>\n",
+            )?;
         } else {
             write_semantic_tag_open(&mut self.writer, "div", attributes, "stem-block")?;
         }
@@ -767,8 +789,8 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         block: VerseRef<'_>,
     ) -> Result<(), Error> {
-        let title = block.title();
-        let attributes = Some(block.attributes());
+        let title = block.metadata().title();
+        let attributes = Some(block.metadata().attributes());
         let has_title = title.is_some();
         let has_attribution = block.attribution().is_some() || block.citetitle().is_some();
 
@@ -1088,7 +1110,10 @@ mod tests {
             .next()
             .ok_or("expected a block")?;
         assert_eq!(
-            block.primary_anchor().map(acdc_parser::ast::AnchorRef::id),
+            block
+                .metadata()
+                .primary_anchor()
+                .map(acdc_parser::ast::AnchorRef::id),
             Some("anchor-fallback")
         );
         let html = render_block(&create_test_converter(), block)?;

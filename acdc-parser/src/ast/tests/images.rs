@@ -56,7 +56,10 @@ fn images_preserve_independent_content_and_identity(
     let Some(BlockKind::Image(image)) = blocks.next().map(BlockRef::kind) else {
         return Err("missing block image".into());
     };
-    assert_eq!(plain(image.title().ok_or("missing caption")?)?, "Caption");
+    assert_eq!(
+        plain(image.metadata().title().ok_or("missing caption")?)?,
+        "Caption"
+    );
     let alt = image
         .alt()
         .ok_or("missing alt")?
@@ -76,9 +79,13 @@ fn images_preserve_independent_content_and_identity(
         assert_eq!(alt.kind(), FormatKind::Bold);
         assert_eq!(bold_word(alt)?, "Bird");
     }
-    assert_eq!(image.id().ok_or("missing block ID")?.as_str(), "block");
+    assert_eq!(
+        image.metadata().id().ok_or("missing block ID")?.as_str(),
+        "block"
+    );
     assert_eq!(
         image
+            .metadata()
             .id()
             .ok_or("missing block ID")?
             .location()
@@ -117,12 +124,16 @@ fn images_preserve_independent_content_and_identity(
     );
     let table = table(blocks.next().ok_or("missing titled table")?)?;
     assert_eq!(
-        plain(table.title().ok_or("missing table title")?)?,
+        plain(table.metadata().title().ok_or("missing table title")?)?,
         "Table title"
     );
-    assert_eq!(table.id().ok_or("missing table ID")?.as_str(), "table");
+    assert_eq!(
+        table.metadata().id().ok_or("missing table ID")?.as_str(),
+        "table"
+    );
     assert_eq!(
         table
+            .metadata()
             .id()
             .ok_or("missing table ID")?
             .location()
@@ -134,7 +145,7 @@ fn images_preserve_independent_content_and_identity(
 
     let mut image = Image::new(Source::name("bird"), Location::default());
     assert!(ImageRef::from(&image).alt().is_none());
-    assert!(ImageRef::from(&image).title().is_none());
+    assert!(ImageRef::from(&image).metadata().title().is_none());
     image.alt = Some(Content::default());
     assert!(
         ImageRef::from(&image)

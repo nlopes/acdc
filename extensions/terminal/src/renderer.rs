@@ -15,10 +15,10 @@ impl BlockRenderProcessor for Terminal {
         context: &mut dyn RenderContext,
     ) -> Result<bool, RenderError> {
         let matches = if let BlockKind::DelimitedListing(data) = block.kind() {
-            is_terminal_session(data.attributes())
-                || is_terminal_listing(context.document_attributes(), data.attributes())
+            is_terminal_session(data.metadata().attributes())
+                || is_terminal_listing(context.document_attributes(), data.metadata().attributes())
         } else if let BlockKind::DelimitedLiteral(data) = block.kind() {
-            is_terminal_session(data.attributes())
+            is_terminal_session(data.metadata().attributes())
         } else {
             false
         };
@@ -34,16 +34,16 @@ impl BlockRenderProcessor for Terminal {
     }
     fn render(&self, block: BlockRef<'_>, mut next: Next<'_, '_>) -> Result<(), RenderError> {
         let (content, attributes) = if let BlockKind::DelimitedListing(data) = block.kind() {
-            (data.content(), data.attributes())
+            (data.content(), data.metadata().attributes())
         } else if let BlockKind::DelimitedLiteral(data) = block.kind() {
-            (data.content(), data.attributes())
+            (data.content(), data.metadata().attributes())
         } else {
             return Err("unsupported terminal block".into());
         };
         let session = is_terminal_session(attributes);
         let host = next.host();
         let semantic = host.variant() == "semantic";
-        let titled = block.title().is_some();
+        let titled = block.metadata().title().is_some();
         let tag = if semantic && titled { "figure" } else { "div" };
         let classes = match (semantic, session) {
             (false, true) => "terminalblock terminal-block",

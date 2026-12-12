@@ -46,9 +46,9 @@ fn attribute_meaning_agrees_across_reads_native_json_and_checked_export() -> Res
         let Some(BlockKind::Paragraph(paragraph)) = blocks.next().map(BlockRef::kind) else {
             return Err("paragraph".into());
         };
-        let title = paragraph.title().ok_or("title")?;
+        let title = paragraph.metadata().title().ok_or("title")?;
         assert_eq!(
-            paragraph.attributes().get("title"),
+            paragraph.metadata().attributes().get("title"),
             Some(AttributeValueRef::Content(title))
         );
         assert!(matches!(
@@ -59,7 +59,11 @@ fn attribute_meaning_agrees_across_reads_native_json_and_checked_export() -> Res
             return Err("example".into());
         };
         assert!(matches!(
-            CaptionRef::resolve(example.attributes(), parsed.document().attributes(), None),
+            CaptionRef::resolve(
+                example.metadata().attributes(),
+                parsed.document().attributes(),
+                None
+            ),
             Some(CaptionRef::CustomContent(_))
         ));
         for (native_path, graph_path) in [

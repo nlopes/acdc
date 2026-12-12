@@ -1,14 +1,22 @@
 use acdc_parser::{
     AdmonitionVariant, CompatibilityMode, FormatKind, Options, SafeMode, StemNotation,
     ast::{
-        AttributeValueRef, BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, StructuralRef,
-        TocEntryRef,
+        AttributeValueRef, BlockKind, BlockMetadataRef, BlockRef, CaptionRef, ContentRef,
+        DocumentRef, InlineKind, StructuralRef, TocEntryRef,
     },
     extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
     parse, parse_file,
 };
 
 type Error = Box<dyn std::error::Error>;
+
+fn custom_caption(metadata: BlockMetadataRef<'_>) -> Option<ContentRef<'_>> {
+    if let Some(CaptionRef::CustomContent(content)) = metadata.caption() {
+        Some(content)
+    } else {
+        None
+    }
+}
 
 fn section_numbers(document: DocumentRef<'_>) -> Vec<Option<&str>> {
     document
@@ -121,14 +129,17 @@ fn compound_blocks_expose_nested_content_and_distinct_metadata(
     else {
         return Err("example".into());
     };
-    assert_eq!(text(example.title().ok_or("title")?)?, "Outer");
-    assert_eq!(text(example.caption_content().ok_or("caption")?)?, "Prefix");
-    assert_eq!(example.id().ok_or("id")?.as_str(), "outer");
-    assert!(example.roles().contains("container"));
-    assert!(example.options().contains("custom"));
+    assert_eq!(text(example.metadata().title().ok_or("title")?)?, "Outer");
     assert_eq!(
-        example.attributes().get("title"),
-        example.title().map(AttributeValueRef::Content)
+        text(custom_caption(example.metadata()).ok_or("caption")?)?,
+        "Prefix"
+    );
+    assert_eq!(example.metadata().id().ok_or("id")?.as_str(), "outer");
+    assert!(example.metadata().roles().contains("container"));
+    assert!(example.metadata().options().contains("custom"));
+    assert_eq!(
+        example.metadata().attributes().get("title"),
+        example.metadata().title().map(AttributeValueRef::Content)
     );
     assert_eq!(example.delimiter(), "====");
     let BlockKind::DelimitedOpen(open) = example.blocks().next().ok_or("open")?.kind() else {
@@ -142,8 +153,8 @@ fn compound_blocks_expose_nested_content_and_distinct_metadata(
     };
     assert_eq!(text(quote.attribution().ok_or("attribution")?)?, "Ada");
     assert_eq!(text(quote.citetitle().ok_or("citation")?)?, "Notes");
-    assert!(quote.title().is_none());
-    assert!(quote.caption_content().is_none());
+    assert!(quote.metadata().title().is_none());
+    assert!(custom_caption(quote.metadata()).is_none());
     let BlockKind::Paragraph(body) = quote.blocks().next().ok_or("body")?.kind() else {
         return Err("paragraph".into());
     };
@@ -170,9 +181,9 @@ fn inline_and_math_bodies_keep_their_content_kinds(
     let BlockKind::DelimitedListing(listing) = blocks.next().ok_or("listing")?.kind() else {
         return Err("listing".into());
     };
-    assert_eq!(listing.style(), Some("source"));
+    assert_eq!(listing.metadata().style(), Some("source"));
     assert_eq!(
-        listing.attributes().get("language"),
+        listing.metadata().attributes().get("language"),
         Some(AttributeValueRef::Text("rust"))
     );
     assert_eq!(text(listing.content())?, "  *code* <tag>");
@@ -245,7 +256,7 @@ fn reads_preserve_mode_policy_and_explicit_body_substitutions(
     let BlockKind::DelimitedListing(listing) = blocks.next().ok_or("listing")?.kind() else {
         return Err("listing".into());
     };
-    let title = listing.title().ok_or("title")?;
+    let title = listing.metadata().title().ok_or("title")?;
     let kind = title.inlines().next().ok_or("title inline")?.kind();
     match mode {
         CompatibilityMode::Asciidoctor => {
@@ -268,7 +279,7 @@ fn reads_preserve_mode_policy_and_explicit_body_substitutions(
     assert!(verse.attribution().ok_or("empty attribution")?.is_empty());
     assert!(verse.citetitle().ok_or("empty citation")?.is_empty());
     assert_eq!(text(verse.content())?, "*Literal*");
-    assert!(verse.title().is_none());
+    assert!(verse.metadata().title().is_none());
     assert_eq!(serde_json::to_value(parsed.document())?, before);
     Ok(())
 }
@@ -284,9 +295,9 @@ fn admonitions_expose_kind_metadata_and_children() -> Result<(), Error> {
         return Err("warning".into());
     };
     assert_eq!(warning.variant(), AdmonitionVariant::Warning);
-    assert_eq!(warning.id().ok_or("id")?.as_str(), "warning");
-    assert!(warning.roles().contains("alert"));
-    assert_eq!(text(warning.title().ok_or("title")?)?, "Careful");
+    assert_eq!(warning.metadata().id().ok_or("id")?.as_str(), "warning");
+    assert!(warning.metadata().roles().contains("alert"));
+    assert_eq!(text(warning.metadata().title().ok_or("title")?)?, "Careful");
     assert_eq!(warning.blocks().count(), 2);
     let BlockKind::Admonition(note) = blocks.next().ok_or("note")?.kind() else {
         return Err("note".into());
@@ -316,7 +327,11 @@ fn empty_blocks_keep_empty_content_and_optional_source() -> Result<(), Error> {
     };
     assert!(quote.attribution().ok_or("attribution")?.is_empty());
     assert!(quote.citetitle().is_none());
-    assert!(quote.caption_content().ok_or("caption")?.is_empty());
+    assert!(
+        custom_caption(quote.metadata())
+            .ok_or("caption")?
+            .is_empty()
+    );
     assert!(quote.blocks().next().is_none());
     assert_eq!(quote.delimiter(), "____");
     let children = shared(quote.blocks());

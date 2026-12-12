@@ -23,7 +23,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         para: ParagraphRef<'_>,
     ) -> Result<(), Error> {
-        if let Some(style) = para.style() {
+        if let Some(style) = para.metadata().style() {
             match style {
                 "quote" => return self.render_quote_paragraph(traversal, para),
                 "verse" => return self.render_verse_paragraph(traversal, para),
@@ -31,7 +31,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
                 "sidebar" => {
                     return self.render_sidebar_content(
                         traversal,
-                        para.title(),
+                        para.metadata().title(),
                         |visitor, traversal| visitor.write_content(traversal, para.content()),
                     );
                 }
@@ -51,9 +51,9 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         // Regular paragraph rendering
         self.render_captioned_title_with_wrapper(
             traversal,
-            para.title(),
-            para.attributes(),
-            CaptionKind::for_style(para.style()),
+            para.metadata().title(),
+            para.metadata().attributes(),
+            CaptionKind::for_style(para.metadata().style()),
             "",
             "",
         )?;
@@ -70,7 +70,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         para: ParagraphRef<'_>,
     ) -> Result<(), Error> {
         // Render title if present
-        self.render_title_with_wrapper(traversal, para.title(), "", "\n")?;
+        self.render_title_with_wrapper(traversal, para.metadata().title(), "", "\n")?;
 
         // Render content to temporary buffer for processing
         let content = self.capture(|visitor| visitor.write_content(traversal, para.content()))?;
@@ -79,7 +79,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         writeln!(w)?;
 
         // Render attribution if present
-        self.render_attribution(para.attributes())?;
+        self.render_attribution(para.metadata().attributes())?;
 
         // Add final newline
         let w = self.writer_mut();
@@ -101,7 +101,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         QueueableCommand::queue(w, PrintStyledContent(styled_label))?;
         writeln!(w)?;
 
-        self.render_title_with_wrapper(traversal, para.title(), "", "\n\n")?;
+        self.render_title_with_wrapper(traversal, para.metadata().title(), "", "\n\n")?;
 
         // Render verse content
         self.write_content(traversal, para.content())?;
@@ -109,7 +109,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         writeln!(w)?;
 
         // Render attribution if present
-        self.render_attribution(para.attributes())?;
+        self.render_attribution(para.metadata().attributes())?;
 
         // End marker with three dots
         let w = self.writer_mut();
@@ -127,8 +127,8 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         self.render_captioned_title_with_wrapper(
             traversal,
-            para.title(),
-            para.attributes(),
+            para.metadata().title(),
+            para.metadata().attributes(),
             Some(CaptionKind::Example),
             "",
             "\n",
@@ -144,7 +144,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         para: ParagraphRef<'_>,
     ) -> Result<(), Error> {
-        self.render_title_with_wrapper(traversal, para.title(), "", "\n")?;
+        self.render_title_with_wrapper(traversal, para.metadata().title(), "", "\n")?;
         self.writer_mut()
             .queue(PrintStyledContent("ABSTRACT ".magenta().bold()))?;
         self.writer_mut().queue(SetAttribute(Attribute::Italic))?;
@@ -161,9 +161,9 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         self.render_captioned_title_with_wrapper(
             traversal,
-            para.title(),
-            para.attributes(),
-            CaptionKind::for_style(para.style()),
+            para.metadata().title(),
+            para.metadata().attributes(),
+            CaptionKind::for_style(para.metadata().style()),
             "\n",
             "\n",
         )?;
@@ -193,7 +193,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         para: ParagraphRef<'_>,
     ) -> Result<(), Error> {
-        let roles = para.roles();
+        let roles = para.metadata().roles();
         let strong = roles.iter().any(|role| matches!(role, "lead" | "big"));
         let dim = roles.iter().any(|role| role == "small");
         let italic = roles.iter().any(|role| role == "subtitle");

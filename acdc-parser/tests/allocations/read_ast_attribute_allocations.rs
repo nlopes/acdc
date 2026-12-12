@@ -29,7 +29,7 @@ fn block_content_and_substitution_reads_do_not_allocate() -> Result<(), Error> {
     let BlockKind::Paragraph(paragraph) = block.kind() else {
         return Err("paragraph".into());
     };
-    let attributes = paragraph.attributes();
+    let attributes = paragraph.metadata().attributes();
     for name in ["attribution", "citetitle", "reftext", "caption"] {
         assert!(
             matches!(attributes.get(name), Some(AttributeValueRef::Content(_))),
@@ -41,7 +41,7 @@ fn block_content_and_substitution_reads_do_not_allocate() -> Result<(), Error> {
         Some(AttributeValueRef::Substitutions(_))
     ));
     let region = Region::new(ALLOCATOR);
-    let attributes = paragraph.attributes();
+    let attributes = paragraph.metadata().attributes();
     for (name, value) in attributes.iter() {
         black_box(attributes.get(name));
         black_box(attributes.contains(name));

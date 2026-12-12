@@ -2,7 +2,7 @@
 
 use acdc_parser::{
     ElementAttributes, Options, ParseResult,
-    ast::{AttributesRef, BlockRef},
+    ast::AttributesRef,
     extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
 };
 
@@ -19,7 +19,7 @@ pub(crate) fn first_attributes(parsed: &ParseResult) -> Result<AttributesRef<'_>
         .document()
         .blocks()
         .next()
-        .and_then(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
         .ok_or("expected block attributes")?)
 }
 

@@ -109,11 +109,11 @@ fn nested_reads_preserve_structure_content_and_declarations(
     assert!(!stored.contains_key("alt"));
     assert!(!stored.contains_key("title"));
     assert_eq!(
-        table.attributes().get("frame"),
+        table.metadata().attributes().get("frame"),
         Some(AttributeValueRef::Text("none"))
     );
     assert_eq!(
-        table.attributes().get("grid"),
+        table.metadata().attributes().get("grid"),
         Some(AttributeValueRef::Text("none"))
     );
     let presentation = table.presentation().ok_or("missing table presentation")?;

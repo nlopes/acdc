@@ -24,7 +24,7 @@ fn block_anchor_bracket_escapes_follow_the_mode(
     else {
         return Err("expected a paragraph".into());
     };
-    let anchor = block.anchors().next().ok_or("missing anchor")?;
+    let anchor = block.metadata().anchors().next().ok_or("missing anchor")?;
     assert_eq!(label_text(anchor.reftext()), Some(expected.to_owned()));
     assert!(parsed.document().references().contains("bracket"));
     Ok(())
@@ -117,7 +117,7 @@ fn even_backslashes_before_a_reference_follow_the_mode(
     else {
         return Err("expected a paragraph".into());
     };
-    let Some(AttributeValueRef::Text(value)) = block.attributes().get("data") else {
+    let Some(AttributeValueRef::Text(value)) = block.metadata().attributes().get("data") else {
         return Err("missing data attribute".into());
     };
     assert_eq!(value, expected);
@@ -211,6 +211,7 @@ fn block_anchor_reftext_expands_saved_references_once() -> Result<(), Error> {
         };
         assert_eq!(
             block
+                .metadata()
                 .anchors()
                 .next()
                 .ok_or("missing anchor")?

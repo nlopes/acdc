@@ -18,9 +18,10 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         }
 
         write!(self.writer, "<div")?;
-        write_element_id(&mut self.writer, video.id())?;
-        let mut class = build_class("videoblock", video.roles().iter());
+        write_element_id(&mut self.writer, video.metadata().id())?;
+        let mut class = build_class("videoblock", video.metadata().roles().iter());
         if let Some(align) = video
+            .metadata()
             .attributes()
             .get("align")
             .and_then(AttributeValueRef::as_str)
@@ -29,6 +30,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             class.push_str(align);
         }
         if let Some(float) = video
+            .metadata()
             .attributes()
             .get("float")
             .and_then(AttributeValueRef::as_str)
@@ -38,20 +40,22 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         }
         writeln!(self.writer, " class=\"{class}\">")?;
 
-        if video.title().is_some() {
+        if video.metadata().title().is_some() {
             write!(self.writer, "<div class=\"title\">")?;
-            self.visit_title(traversal, video.title())?;
+            self.visit_title(traversal, video.metadata().title())?;
             writeln!(self.writer, "</div>")?;
         }
 
         writeln!(self.writer, "<div class=\"content\">")?;
 
         let is_youtube = video
+            .metadata()
             .attributes()
             .get("poster")
             .and_then(AttributeValueRef::as_str)
             == Some("youtube");
         let is_vimeo = video
+            .metadata()
             .attributes()
             .get("poster")
             .and_then(AttributeValueRef::as_str)
@@ -90,15 +94,15 @@ fn render_iframe_video<W: Write + ?Sized>(
             url = format!("{prefix}{target}");
         }
     }
-    let allow_fullscreen = !video.options().contains("nofullscreen");
+    let allow_fullscreen = !video.metadata().options().contains("nofullscreen");
 
     write!(w, "<iframe")?;
 
-    if let Some(AttributeValueRef::Text(width)) = video.attributes().get("width") {
+    if let Some(AttributeValueRef::Text(width)) = video.metadata().attributes().get("width") {
         write!(w, " width=\"{}\"", escape_attribute(width))?;
     }
 
-    if let Some(AttributeValueRef::Text(height)) = video.attributes().get("height") {
+    if let Some(AttributeValueRef::Text(height)) = video.metadata().attributes().get("height") {
         write!(w, " height=\"{}\"", escape_attribute(height))?;
     }
 
@@ -123,15 +127,16 @@ fn render_local_video<W: Write + ?Sized>(
 
     write!(w, "<video src=\"{}\"", escape_attribute(&src))?;
 
-    if let Some(AttributeValueRef::Text(width)) = video.attributes().get("width") {
+    if let Some(AttributeValueRef::Text(width)) = video.metadata().attributes().get("width") {
         write!(w, " width=\"{}\"", escape_attribute(width))?;
     }
 
-    if let Some(AttributeValueRef::Text(height)) = video.attributes().get("height") {
+    if let Some(AttributeValueRef::Text(height)) = video.metadata().attributes().get("height") {
         write!(w, " height=\"{}\"", escape_attribute(height))?;
     }
 
     if let Some(poster) = video
+        .metadata()
         .attributes()
         .get("poster")
         .and_then(AttributeValueRef::as_str)
@@ -142,6 +147,7 @@ fn render_local_video<W: Write + ?Sized>(
     }
 
     if let Some(preload) = video
+        .metadata()
         .attributes()
         .get("preload")
         .and_then(AttributeValueRef::as_str)
@@ -150,20 +156,20 @@ fn render_local_video<W: Write + ?Sized>(
         write!(w, " preload=\"{}\"", escape_attribute(preload))?;
     }
 
-    if video.options().contains("autoplay") {
+    if video.metadata().options().contains("autoplay") {
         write!(w, " autoplay")?;
     }
 
-    if video.options().contains("muted") {
+    if video.metadata().options().contains("muted") {
         write!(w, " muted")?;
     }
 
     // Add nocontrols option check - if present, don't add controls
-    if !video.options().contains("nocontrols") {
+    if !video.metadata().options().contains("nocontrols") {
         write!(w, " controls")?;
     }
 
-    if video.options().contains("loop") {
+    if video.metadata().options().contains("loop") {
         write!(w, " loop")?;
     }
 
@@ -179,15 +185,16 @@ fn visit_video_semantic<'a, W: Write>(
     video: VideoRef<'_>,
     visitor: &mut HtmlVisitor<'a, '_, W>,
 ) -> Result<(), Error> {
-    let has_title = video.title().is_some();
+    let has_title = video.metadata().title().is_some();
 
     let tag = if has_title { "figure" } else { "div" };
-    let class = build_class("video-block", video.roles().iter());
+    let class = build_class("video-block", video.metadata().roles().iter());
     write!(visitor.writer, "<{tag}")?;
-    write_element_id(&mut visitor.writer, video.id())?;
+    write_element_id(&mut visitor.writer, video.metadata().id())?;
     write!(visitor.writer, " class=\"{class}\"")?;
     let mut styles = Vec::new();
     if let Some(align) = video
+        .metadata()
         .attributes()
         .get("align")
         .and_then(AttributeValueRef::as_str)
@@ -195,6 +202,7 @@ fn visit_video_semantic<'a, W: Write>(
         styles.push(format!("text-align: {align}"));
     }
     if let Some(float) = video
+        .metadata()
         .attributes()
         .get("float")
         .and_then(AttributeValueRef::as_str)
@@ -216,11 +224,13 @@ fn visit_video_semantic<'a, W: Write>(
     }
 
     let is_youtube = video
+        .metadata()
         .attributes()
         .get("poster")
         .and_then(AttributeValueRef::as_str)
         == Some("youtube");
     let is_vimeo = video
+        .metadata()
         .attributes()
         .get("poster")
         .and_then(AttributeValueRef::as_str)
@@ -234,7 +244,7 @@ fn visit_video_semantic<'a, W: Write>(
 
     if has_title {
         write!(visitor.writer, "<figcaption>")?;
-        visitor.visit_title(traversal, video.title())?;
+        visitor.visit_title(traversal, video.metadata().title())?;
         writeln!(visitor.writer, "</figcaption>")?;
     }
 

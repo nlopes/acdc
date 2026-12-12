@@ -920,7 +920,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             BlockKind::TableOfContents(toc) => self.render_toc(context, Some(toc), "macro"),
             BlockKind::ThematicBreak(br) => {
                 write!(self.writer, "<hr")?;
-                if let Some(id) = br.id() {
+                if let Some(id) = br.metadata().id() {
                     crate::write_element_id(&mut self.writer, Some(id))?;
                 }
                 writeln!(self.writer, ">")?;
@@ -1315,8 +1315,10 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         section: SectionRef<'_>,
         render: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        let previous_style =
-            std::mem::replace(&mut self.section_style, section.style().map(str::to_owned));
+        let previous_style = std::mem::replace(
+            &mut self.section_style,
+            section.metadata().style().map(str::to_owned),
+        );
         // Set before rendering the header so index terms in the section's own
         // title attribute to this section; restore the parent (or None) on exit
         // so nested sections pop back correctly.
@@ -1340,12 +1342,13 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         // Paragraphs with [literal], [listing], or [source] style are verbatim
         let data = para;
         let is_verbatim = data
+            .metadata()
             .style()
             .is_some_and(|s| matches!(s, "literal" | "listing" | "source"));
 
         // Compute effective substitutions for this paragraph
         let new_subs = effective_subs(
-            match data.attributes().get("subs") {
+            match data.metadata().attributes().get("subs") {
                 Some(AttributeValueRef::Substitutions(spec)) => Some(spec),
                 _ => None,
             },
@@ -1384,10 +1387,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
 
         // Compute effective substitutions for this block
         let new_subs = effective_subs(
-            match block
-                .attributes()
-                .and_then(|attributes| attributes.get("subs"))
-            {
+            match block.metadata().attributes().get("subs") {
                 Some(AttributeValueRef::Substitutions(spec)) => Some(spec),
                 _ => None,
             },
@@ -2044,7 +2044,7 @@ mod title_media_tests {
                 .document()
                 .blocks()
                 .last()
-                .and_then(BlockRef::attributes)
+                .map(|block| block.metadata().attributes())
                 .ok_or("expected block attributes")?;
             assert_eq!(
                 CaptionRef::resolve(attributes, parsed.document().attributes(), None),

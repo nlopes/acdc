@@ -370,7 +370,7 @@ pub(crate) fn render_table<'a, W: Write>(
     visitor: &mut HtmlVisitor<'a, '_, W>,
     converter: &Converter<'_>,
 ) -> Result<(), Error> {
-    let attributes = Some(table.attributes());
+    let attributes = Some(table.metadata().attributes());
     let semantic = converter.variant() == HtmlVariant::Semantic;
     let writer = visitor.writer_mut();
 
@@ -381,7 +381,7 @@ pub(crate) fn render_table<'a, W: Write>(
     });
     let frame = frame_class(presentation.frame());
     let grid = grid_class(presentation.grid());
-    let (sizing, width_style) = table_sizing(table.attributes());
+    let (sizing, width_style) = table_sizing(table.metadata().attributes());
 
     // Semantic mode: wrap in <div class="table-block">, no "tableblock" prefix on table
     let mut class_parts = if semantic {
@@ -405,6 +405,7 @@ pub(crate) fn render_table<'a, W: Write>(
 
     // Add float class (e.g. `center`) if specified
     if let Some(float) = table
+        .metadata()
         .attributes()
         .get("float")
         .and_then(AttributeValueRef::as_str)
@@ -414,13 +415,13 @@ pub(crate) fn render_table<'a, W: Write>(
     }
 
     // Add custom roles/classes from metadata
-    for role in table.roles().iter() {
+    for role in table.metadata().roles().iter() {
         class_parts.push(' ');
         class_parts.push_str(role);
     }
 
     write!(writer, "<table")?;
-    crate::write_element_id(writer, table.id())?;
+    crate::write_element_id(writer, table.metadata().id())?;
     let class_parts = crate::inlines::escape_attribute_preserving_references(&class_parts);
     writeln!(writer, " class=\"{class_parts}\"{width_style}>")?;
 
@@ -428,7 +429,7 @@ pub(crate) fn render_table<'a, W: Write>(
     let _ = writer;
     visitor.render_captioned_title_with_wrapper(
         traversal,
-        table.title(),
+        table.metadata().title(),
         attributes,
         Some(CaptionKind::Table),
         "<caption class=\"title\">",

@@ -183,13 +183,17 @@ impl<W: Write> HtmlRenderHost for Host<'_, '_, '_, W> {
             write_semantic_tag_open(
                 &mut self.visitor.writer,
                 element,
-                block.attributes(),
+                Some(block.metadata().attributes()),
                 classes,
             )
             .map_err(HostError)?;
         } else {
-            write_block_div_open(&mut self.visitor.writer, block.attributes(), classes)
-                .map_err(HostError)?;
+            write_block_div_open(
+                &mut self.visitor.writer,
+                Some(block.metadata().attributes()),
+                classes,
+            )
+            .map_err(HostError)?;
         }
         Ok(())
     }
@@ -203,8 +207,8 @@ impl<W: Write> HtmlRenderHost for Host<'_, '_, '_, W> {
         self.visitor
             .render_captioned_title_with_wrapper(
                 self.traversal,
-                block.title(),
-                block.attributes(),
+                block.metadata().title(),
+                Some(block.metadata().attributes()),
                 CaptionKind::for_block(block),
                 prefix,
                 suffix,

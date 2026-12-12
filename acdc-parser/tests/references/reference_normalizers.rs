@@ -532,7 +532,11 @@ fn each_parse_gets_fresh_normalizers_shared_by_title_copies() -> TestResult {
             return Err("expected a section".into());
         };
         assert_eq!(
-            section.id().ok_or("missing section ID")?.as_str(),
+            section
+                .metadata()
+                .id()
+                .ok_or("missing section ID")?
+                .as_str(),
             "_see_entry_1"
         );
         let toc = parsed

@@ -137,9 +137,9 @@ impl TreeProcessor for Lists {
                 .select(block_context)
                 .filter_map(|view| {
                     found = true;
-                    let intent = if has_caption(view.caption()) {
+                    let intent = if has_caption(view.metadata().caption()) {
                         DisplayIntent::CaptionAndTitle
-                    } else if view.title().is_some_and(has_label_text) {
+                    } else if view.metadata().title().is_some_and(has_label_text) {
                         DisplayIntent::Title
                     } else {
                         return None;

@@ -23,7 +23,7 @@ fn decoration(value: TablePresentation) -> Decoration {
 /// Resolve a block's local declarations against a document snapshot, checking
 /// that the snapshot and lookup forms agree.
 fn resolve(block: BlockRef<'_>, document: DocumentAttributesRef<'_>) -> TablePresentation {
-    let attributes = block.attributes();
+    let attributes = Some(block.metadata().attributes());
     let actual = TablePresentation::resolve(attributes, document);
     assert_eq!(
         TablePresentation::resolve_with(attributes, |name| document.get(name)),
@@ -207,7 +207,8 @@ fn lookup_resolution_uses_body_assignments_and_unsets_without_updating_tables(
                     .unwrap_or_else(|| header.get(name))
             };
             let stored = table.presentation();
-            let resolved = TablePresentation::resolve_with(Some(table.attributes()), lookup);
+            let resolved =
+                TablePresentation::resolve_with(Some(table.metadata().attributes()), lookup);
             assert_eq!(Some(resolved), stored);
             assert_eq!(table.presentation(), stored);
             actual.push(decoration(resolved));
@@ -244,10 +245,11 @@ fn local_values_mask_lookup_defaults_without_requesting_them() -> Result<(), Err
         (valueless, DEFAULTS),
     ] {
         let mut requested = Vec::new();
-        let resolved = TablePresentation::resolve_with(block.attributes(), |name| {
-            requested.push(name.to_owned());
-            None
-        });
+        let resolved =
+            TablePresentation::resolve_with(Some(block.metadata().attributes()), |name| {
+                requested.push(name.to_owned());
+                None
+            });
         assert_eq!(requested, [] as [String; 0]);
         assert_eq!(decoration(resolved), expected);
     }

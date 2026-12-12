@@ -53,39 +53,48 @@ fn blocks_select_the_same_primary_id_as_reference_resolution(
         .collect::<Vec<_>>();
     let ids = blocks
         .iter()
-        .filter_map(|block| block.id().map(ElementIdRef::as_str))
+        .filter_map(|block| block.metadata().id().map(ElementIdRef::as_str))
         .collect::<Vec<_>>();
     assert_eq!(ids, ["section-last", "paragraph-last", "dedicated"]);
     for block in &blocks {
-        if let Some(id) = block.id() {
+        if let Some(id) = block.metadata().id() {
             assert_eq!(id.origin(), IdOrigin::Explicit);
             assert!(parsed.document().references().contains(id.as_str()));
-            assert_eq!(block.primary_anchor().map(AnchorRef::id), Some(id.as_str()));
+            assert_eq!(
+                block.metadata().primary_anchor().map(AnchorRef::id),
+                Some(id.as_str())
+            );
         }
     }
     let BlockKind::Section(section) = blocks.first().ok_or("first section")?.kind() else {
         return Err("section".into());
     };
     assert_eq!(
-        section.attributes().get("id"),
+        section.metadata().attributes().get("id"),
         Some(AttributeValueRef::Text("section-last"))
     );
     assert_eq!(
-        section.id().map(ElementIdRef::as_str),
+        section.metadata().id().map(ElementIdRef::as_str),
         blocks
             .first()
             .ok_or("first section")?
+            .metadata()
             .id()
             .map(ElementIdRef::as_str)
     );
     assert_eq!(
-        section.anchors().map(AnchorRef::id).collect::<Vec<_>>(),
+        section
+            .metadata()
+            .anchors()
+            .map(AnchorRef::id)
+            .collect::<Vec<_>>(),
         ["section-first", "section-last"]
     );
     assert_eq!(
         blocks
             .get(2)
             .ok_or("second section")?
+            .metadata()
             .anchors()
             .map(AnchorRef::id)
             .collect::<Vec<_>>(),
@@ -109,17 +118,20 @@ fn generated_section_ids_are_retained_collision_checked_and_not_authored_anchors
         let BlockKind::Section(section) = block.kind() else {
             return Err("section".into());
         };
-        let id = block.id().ok_or("generated ID")?;
+        let id = block.metadata().id().ok_or("generated ID")?;
         assert_eq!(id.as_str(), expected);
         assert_eq!(id.origin(), IdOrigin::Generated);
         assert!(id.location().is_none());
-        assert_eq!(section.id().ok_or("typed ID")?.as_str(), expected);
         assert_eq!(
-            section.attributes().get("id"),
+            section.metadata().id().ok_or("typed ID")?.as_str(),
+            expected
+        );
+        assert_eq!(
+            section.metadata().attributes().get("id"),
             Some(AttributeValueRef::Text(expected))
         );
-        assert!(block.primary_anchor().is_none());
-        assert!(block.anchors().next().is_none());
+        assert!(block.metadata().primary_anchor().is_none());
+        assert!(block.metadata().anchors().next().is_none());
         assert_eq!(
             parsed
                 .document()
@@ -171,22 +183,30 @@ fn common_block_reads_cover_all_metadata_owners(
     )?;
     let block = parsed.document().blocks().next().ok_or("block")?;
     assert_eq!(
-        block.id().ok_or("primary ID")?.as_str(),
+        block.metadata().id().ok_or("primary ID")?.as_str(),
         "primary",
         "{body}"
     );
     assert_eq!(
-        block.primary_anchor().ok_or("primary anchor")?.id(),
+        block
+            .metadata()
+            .primary_anchor()
+            .ok_or("primary anchor")?
+            .id(),
         "primary"
     );
     assert_eq!(
-        block.anchors().map(AnchorRef::id).collect::<Vec<_>>(),
+        block
+            .metadata()
+            .anchors()
+            .map(AnchorRef::id)
+            .collect::<Vec<_>>(),
         ["primary", "alias"]
     );
     if matches!(block.kind(), BlockKind::TableOfContents(_)) {
-        assert!(block.title().is_none());
+        assert!(block.metadata().title().is_none());
     } else {
-        assert!(block.title().is_some(), "{body}");
+        assert!(block.metadata().title().is_some(), "{body}");
     }
     Ok(())
 }
@@ -198,17 +218,20 @@ fn restricted_and_absent_owners_do_not_synthesize_metadata() -> Result<(), Error
     )?;
     let mut blocks = parsed.document().blocks();
     let rule = blocks.next().ok_or("rule")?;
-    assert_eq!(rule.id().ok_or("rule ID")?.as_str(), "second");
+    assert_eq!(rule.metadata().id().ok_or("rule ID")?.as_str(), "second");
     assert_eq!(
-        rule.anchors().map(AnchorRef::id).collect::<Vec<_>>(),
+        rule.metadata()
+            .anchors()
+            .map(AnchorRef::id)
+            .collect::<Vec<_>>(),
         ["first", "second"]
     );
-    assert!(rule.title().is_some());
+    assert!(rule.metadata().title().is_some());
     for block in blocks {
-        assert!(block.id().is_none());
-        assert!(block.title().is_none());
-        assert!(block.primary_anchor().is_none());
-        assert!(block.anchors().next().is_none());
+        assert!(block.metadata().id().is_none());
+        assert!(block.metadata().title().is_none());
+        assert!(block.metadata().primary_anchor().is_none());
+        assert!(block.metadata().anchors().next().is_none());
     }
     let parsed = parse("Text.", &Options::default())?;
     assert!(parsed.document().id().is_none());
@@ -306,9 +329,14 @@ fn expanded_unicode_ids_keep_include_and_table_source_provenance(
         .collect::<Vec<_>>();
     let section = blocks
         .iter()
-        .find(|block| block.id().is_some_and(|id| id.as_str() == "café"))
+        .find(|block| {
+            block
+                .metadata()
+                .id()
+                .is_some_and(|id| id.as_str() == "café")
+        })
         .ok_or("section")?;
-    let id = section.id().ok_or("expanded ID")?;
+    let id = section.metadata().id().ok_or("expanded ID")?;
     assert_eq!(id.origin(), IdOrigin::Explicit);
     assert_eq!(id.location().ok_or("ID source location")?.start().line(), 3);
     assert!(
@@ -320,10 +348,16 @@ fn expanded_unicode_ids_keep_include_and_table_source_provenance(
     );
     let table_paragraph = blocks
         .iter()
-        .find(|block| block.id().is_some_and(|id| id.as_str() == "table-id"))
+        .find(|block| {
+            block
+                .metadata()
+                .id()
+                .is_some_and(|id| id.as_str() == "table-id")
+        })
         .ok_or("table paragraph")?;
     assert_eq!(
         table_paragraph
+            .metadata()
             .id()
             .ok_or("table ID")?
             .location()
@@ -367,10 +401,10 @@ fn identity_and_title_reads_do_not_allocate_or_rebuild_catalogs() -> Result<(), 
     let region = Region::new(ALLOCATOR);
     for _ in 0..100 {
         for block in &blocks {
-            black_box(block.id());
-            black_box(block.title());
-            black_box(block.primary_anchor());
-            for anchor in block.anchors() {
+            black_box(block.metadata().id());
+            black_box(block.metadata().title());
+            black_box(block.metadata().primary_anchor());
+            for anchor in block.metadata().anchors() {
                 black_box(anchor.element_id());
             }
         }
@@ -387,11 +421,13 @@ fn explicit_underscore_ids_are_not_mistaken_for_generated_ids() -> Result<(), Er
     let explicit = blocks
         .next()
         .ok_or("explicit section")?
+        .metadata()
         .id()
         .ok_or("explicit ID")?;
     let generated = blocks
         .next()
         .ok_or("generated section")?
+        .metadata()
         .id()
         .ok_or("generated ID")?;
     assert_eq!(

@@ -53,7 +53,7 @@ fn unsupported_substitutions_preserve_source_and_report_recovery(
         return Err("expected two paragraphs and a STEM block".into());
     };
     assert_eq!(
-        first.attributes().get("subs"),
+        first.metadata().attributes().get("subs"),
         Some(AttributeValueRef::Substitutions(SubstitutionSpecRef::from(
             &SubstitutionSpec::Source(vec!["header".into(), "+quotes".into(), "typo".into()])
         )))

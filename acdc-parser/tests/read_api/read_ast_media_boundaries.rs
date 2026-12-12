@@ -2,11 +2,22 @@ use std::path::Path;
 
 use acdc_parser::{
     CommentKind, CompatibilityMode, FormatKind, Options, SafeMode,
-    ast::{AnchorRef, AttributeValueRef, BlockKind, BlockRef, ContentRef, InlineKind, SourceKind},
+    ast::{
+        AnchorRef, AttributeValueRef, BlockKind, BlockMetadataRef, BlockRef, CaptionRef,
+        ContentRef, InlineKind, SourceKind,
+    },
     parse, parse_file,
 };
 
 type Error = Box<dyn std::error::Error>;
+
+fn custom_caption(metadata: BlockMetadataRef<'_>) -> Option<ContentRef<'_>> {
+    if let Some(CaptionRef::CustomContent(content)) = metadata.caption() {
+        Some(content)
+    } else {
+        None
+    }
+}
 
 fn text(content: ContentRef<'_>) -> Result<String, Error> {
     let mut result = String::new();
@@ -47,14 +58,17 @@ fn media_reads_keep_complete_operands_controls_titles_and_captions(
         audio.source().kind(),
         SourceKind::Path(Path::new("music.ogg"))
     );
-    assert_eq!(text(audio.title().ok_or("title")?)?, "Music");
-    assert_eq!(text(audio.caption_content().ok_or("caption")?)?, "Prefix");
-    assert_eq!(audio.id().ok_or("id")?.as_str(), "song");
-    assert!(audio.roles().contains("audio"));
-    assert!(audio.options().contains("loop"));
+    assert_eq!(text(audio.metadata().title().ok_or("title")?)?, "Music");
     assert_eq!(
-        audio.attributes().get("title"),
-        audio.title().map(AttributeValueRef::Content)
+        text(custom_caption(audio.metadata()).ok_or("caption")?)?,
+        "Prefix"
+    );
+    assert_eq!(audio.metadata().id().ok_or("id")?.as_str(), "song");
+    assert!(audio.metadata().roles().contains("audio"));
+    assert!(audio.metadata().options().contains("loop"));
+    assert_eq!(
+        audio.metadata().attributes().get("title"),
+        audio.metadata().title().map(AttributeValueRef::Content)
     );
     let BlockKind::Video(video) = blocks.next().ok_or("video")?.kind() else {
         return Err("video".into());
@@ -64,18 +78,24 @@ fn media_reads_keep_complete_operands_controls_titles_and_captions(
         SourceKind::Name("RvRhUHTV_8k,,SGqg_ZzThDU")
     );
     assert_eq!(
-        video.attributes().get("poster"),
+        video.metadata().attributes().get("poster"),
         Some(AttributeValueRef::Text("youtube"))
     );
     assert_eq!(
-        video.attributes().get("width"),
+        video.metadata().attributes().get("width"),
         Some(AttributeValueRef::Text("640"))
     );
-    assert!(video.options().contains("controls"));
-    assert!(video.roles().contains("video"));
-    assert_eq!(video.id().ok_or("video id")?.as_str(), "playlist");
-    assert_eq!(text(video.title().ok_or("video title")?)?, "Playlist");
-    assert!(video.caption_content().is_none());
+    assert!(video.metadata().options().contains("controls"));
+    assert!(video.metadata().roles().contains("video"));
+    assert_eq!(
+        video.metadata().id().ok_or("video id")?.as_str(),
+        "playlist"
+    );
+    assert_eq!(
+        text(video.metadata().title().ok_or("video title")?)?,
+        "Playlist"
+    );
+    assert!(custom_caption(video.metadata()).is_none());
     let BlockKind::Video(local) = blocks.next().ok_or("local video")?.kind() else {
         return Err("local video".into());
     };
@@ -84,7 +104,7 @@ fn media_reads_keep_complete_operands_controls_titles_and_captions(
         SourceKind::Path(Path::new("one.mp4,two.mp4"))
     );
     assert_eq!(
-        local.attributes().get("poster"),
+        local.metadata().attributes().get("poster"),
         Some(AttributeValueRef::Text("thumb.png"))
     );
     assert_eq!(serde_json::to_value(parsed.document())?, before);
@@ -105,43 +125,59 @@ fn toc_discrete_and_page_break_reads_keep_ids_and_aliases(
     let BlockKind::TableOfContents(toc) = blocks.next().ok_or("toc")?.kind() else {
         return Err("toc".into());
     };
-    assert_eq!(toc.id().ok_or("toc id")?.as_str(), "contents");
+    assert_eq!(toc.metadata().id().ok_or("toc id")?.as_str(), "contents");
     assert_eq!(
-        toc.anchors().map(AnchorRef::id).collect::<Vec<_>>(),
+        toc.metadata()
+            .anchors()
+            .map(AnchorRef::id)
+            .collect::<Vec<_>>(),
         ["contents", "toc-alias"]
     );
-    assert!(toc.roles().contains("nav"));
-    assert!(toc.options().contains("custom"));
+    assert!(toc.metadata().roles().contains("nav"));
+    assert!(toc.metadata().options().contains("custom"));
     assert_eq!(
-        toc.attributes().get("levels"),
+        toc.metadata().attributes().get("levels"),
         Some(AttributeValueRef::Text("2"))
     );
-    assert!(!toc.attributes().contains("title"));
+    assert!(!toc.metadata().attributes().contains("title"));
     let BlockKind::DiscreteHeading(heading) = blocks.next().ok_or("heading")?.kind() else {
         return Err("discrete heading".into());
     };
     assert_eq!(heading.level(), 1);
-    assert_eq!(heading.style(), Some("discrete"));
+    assert_eq!(heading.metadata().style(), Some("discrete"));
     assert_eq!(
         text(heading.title().ok_or("heading title")?)?,
         "Loose heading"
     );
-    assert_eq!(heading.id().ok_or("heading id")?.as_str(), "loose");
     assert_eq!(
-        heading.anchors().map(AnchorRef::id).collect::<Vec<_>>(),
+        heading.metadata().id().ok_or("heading id")?.as_str(),
+        "loose"
+    );
+    assert_eq!(
+        heading
+            .metadata()
+            .anchors()
+            .map(AnchorRef::id)
+            .collect::<Vec<_>>(),
         ["loose", "heading-alias"]
     );
     let BlockKind::PageBreak(page) = blocks.next().ok_or("page")?.kind() else {
         return Err("page break".into());
     };
-    assert_eq!(text(page.title().ok_or("page title")?)?, "New page");
-    assert_eq!(page.id().ok_or("page id")?.as_str(), "page");
     assert_eq!(
-        page.anchors().map(AnchorRef::id).collect::<Vec<_>>(),
+        text(page.metadata().title().ok_or("page title")?)?,
+        "New page"
+    );
+    assert_eq!(page.metadata().id().ok_or("page id")?.as_str(), "page");
+    assert_eq!(
+        page.metadata()
+            .anchors()
+            .map(AnchorRef::id)
+            .collect::<Vec<_>>(),
         ["page", "page-alias"]
     );
-    assert!(page.roles().contains("print"));
-    assert!(page.options().contains("custom"));
+    assert!(page.metadata().roles().contains("print"));
+    assert!(page.metadata().options().contains("custom"));
     assert!(matches!(
         blocks.next().ok_or("after")?.kind(),
         BlockKind::Paragraph(_)
@@ -162,15 +198,19 @@ fn thematic_break_inventory_contains_only_retained_title_and_identity(
     else {
         return Err("thematic break".into());
     };
-    assert_eq!(text(rule.title().ok_or("title")?)?, "Pause");
-    assert_eq!(rule.id().ok_or("id")?.as_str(), "last");
+    assert_eq!(text(rule.metadata().title().ok_or("title")?)?, "Pause");
+    assert_eq!(rule.metadata().id().ok_or("id")?.as_str(), "last");
     assert_eq!(
-        rule.anchors().map(AnchorRef::id).collect::<Vec<_>>(),
+        rule.metadata()
+            .anchors()
+            .map(AnchorRef::id)
+            .collect::<Vec<_>>(),
         ["first", "last"]
     );
     assert_eq!(
         text(
-            rule.anchors()
+            rule.metadata()
+                .anchors()
                 .nth(1)
                 .ok_or("anchor")?
                 .reftext()
@@ -179,18 +219,18 @@ fn thematic_break_inventory_contains_only_retained_title_and_identity(
         "Label"
     );
     assert_eq!(
-        rule.attributes().get("title"),
-        rule.title().map(AttributeValueRef::Content)
+        rule.metadata().attributes().get("title"),
+        rule.metadata().title().map(AttributeValueRef::Content)
     );
     assert_eq!(
-        rule.attributes().get("id"),
+        rule.metadata().attributes().get("id"),
         Some(AttributeValueRef::Text("last"))
     );
-    assert!(!rule.attributes().contains("role"));
-    assert!(!rule.attributes().contains("width"));
-    assert_eq!(rule.attributes().iter().count(), 2);
-    for (name, value) in rule.attributes().iter() {
-        assert_eq!(rule.attributes().get(name), Some(value));
+    assert!(!rule.metadata().attributes().contains("role"));
+    assert!(!rule.metadata().attributes().contains("width"));
+    assert_eq!(rule.metadata().attributes().iter().count(), 2);
+    for (name, value) in rule.metadata().attributes().iter() {
+        assert_eq!(rule.metadata().attributes().get(name), Some(value));
     }
     Ok(())
 }
@@ -301,39 +341,43 @@ fn untitled_media_and_rules_keep_empty_content_and_scalar_controls() -> Result<(
         read.source().kind(),
         SourceKind::Url("https://EXAMPLE.org:443/music")
     );
-    assert!(read.title().is_none());
-    assert!(read.caption_content().ok_or("empty caption")?.is_empty());
+    assert!(read.metadata().title().is_none());
+    assert!(
+        custom_caption(read.metadata())
+            .ok_or("empty caption")?
+            .is_empty()
+    );
     assert_eq!(
-        read.attributes().get("custom"),
+        read.metadata().attributes().get("custom"),
         Some(AttributeValueRef::Text("kept"))
     );
-    assert_eq!(read.attributes().get("title"), None);
-    assert_eq!(read.id().ok_or("id")?.as_str(), "primary");
+    assert_eq!(read.metadata().attributes().get("title"), None);
+    assert_eq!(read.metadata().id().ok_or("id")?.as_str(), "primary");
     shared(read);
     std::thread::scope(|scope| {
-        let anchors = read.anchors();
+        let anchors = read.metadata().anchors();
         scope.spawn(move || assert_eq!(anchors.count(), 2));
     });
     let BlockKind::Video(video) = blocks.next().ok_or("video")?.kind() else {
         return Err("video".into());
     };
     assert_eq!(video.source().kind(), SourceKind::Name("clip"));
-    assert!(video.title().is_none());
+    assert!(video.metadata().title().is_none());
     shared(video);
     let BlockKind::ThematicBreak(rule) = blocks.next().ok_or("thematic break")?.kind() else {
         return Err("thematic break".into());
     };
-    assert!(rule.attributes().is_empty());
-    assert!(rule.id().is_none());
+    assert!(rule.metadata().attributes().is_empty());
+    assert!(rule.metadata().id().is_none());
     shared(rule);
     let parsed = parse("[title=\"\"]\naudio::music.mp3[]", &Options::default())?;
     let Some(BlockKind::Audio(read)) = parsed.document().blocks().next().map(BlockRef::kind) else {
         return Err("audio".into());
     };
-    assert!(read.title().ok_or("empty title")?.is_empty());
+    assert!(read.metadata().title().ok_or("empty title")?.is_empty());
     assert_eq!(
-        read.attributes().get("title"),
-        read.title().map(AttributeValueRef::Content)
+        read.metadata().attributes().get("title"),
+        read.metadata().title().map(AttributeValueRef::Content)
     );
     Ok(())
 }

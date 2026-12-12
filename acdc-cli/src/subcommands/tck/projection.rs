@@ -15,7 +15,7 @@ pub(super) fn document(document: DocumentRef<'_>) -> Result<Value, Error> {
         .descendants()
         .filter_map(|node| {
             if let StructuralRef::Block(block) = node {
-                block.id()
+                block.metadata().id()
             } else {
                 None
             }

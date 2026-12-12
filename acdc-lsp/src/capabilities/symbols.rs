@@ -155,43 +155,43 @@ fn block_to_symbol(block: BlockRef<'_>, range: Range) -> Option<DocumentSymbol> 
         BlockKind::Paragraph(para) => Some(paragraph_to_symbol(para, range)),
         BlockKind::Admonition(adm) => Some(admonition_to_symbol(adm, range)),
         BlockKind::UnorderedList(list) => Some(list_to_symbol(
-            list.title(),
+            list.metadata().title(),
             "Unordered list",
             list.items().count(),
             range,
         )),
         BlockKind::OrderedList(list) => Some(list_to_symbol(
-            list.title(),
+            list.metadata().title(),
             "Ordered list",
             list.items().count(),
             range,
         )),
         BlockKind::DescriptionList(list) => Some(list_to_symbol(
-            list.title(),
+            list.metadata().title(),
             "Description list",
             list.items().count(),
             range,
         )),
         BlockKind::CalloutList(list) => Some(list_to_symbol(
-            list.title(),
+            list.metadata().title(),
             "Callout list",
             list.items().count(),
             range,
         )),
         BlockKind::Image(image) => Some(make_symbol(
-            title_or_source(image.title(), image.source()),
+            title_or_source(image.metadata().title(), image.source()),
             SymbolKind::FILE,
             range,
             Some("Image".to_string()),
         )),
         BlockKind::Audio(audio) => Some(make_symbol(
-            title_or_source(audio.title(), audio.source()),
+            title_or_source(audio.metadata().title(), audio.source()),
             SymbolKind::FILE,
             range,
             Some("Audio".to_string()),
         )),
         BlockKind::Video(video) => Some(make_symbol(
-            title_or_source(video.title(), video.source()),
+            title_or_source(video.metadata().title(), video.source()),
             SymbolKind::FILE,
             range,
             Some("Video".to_string()),
@@ -242,15 +242,19 @@ fn block_to_symbol(block: BlockRef<'_>, range: Range) -> Option<DocumentSymbol> 
 }
 
 fn paragraph_to_symbol(para: ParagraphRef<'_>, range: Range) -> DocumentSymbol {
-    let name = para.title().filter(|title| !title.is_empty()).map_or_else(
-        || {
-            truncate(
-                &InlineTextTransform::default().content_to_string(para.content()),
-                PARAGRAPH_PREVIEW_LEN,
-            )
-        },
-        |title| InlineTextTransform::default().content_to_string(title),
-    );
+    let name = para
+        .metadata()
+        .title()
+        .filter(|title| !title.is_empty())
+        .map_or_else(
+            || {
+                truncate(
+                    &InlineTextTransform::default().content_to_string(para.content()),
+                    PARAGRAPH_PREVIEW_LEN,
+                )
+            },
+            |title| InlineTextTransform::default().content_to_string(title),
+        );
     make_symbol(
         name,
         SymbolKind::STRING,
@@ -261,15 +265,19 @@ fn paragraph_to_symbol(para: ParagraphRef<'_>, range: Range) -> DocumentSymbol {
 
 fn admonition_to_symbol(adm: AdmonitionRef<'_>, range: Range) -> DocumentSymbol {
     let label = adm.variant().to_string().to_uppercase();
-    let name = adm.title().filter(|title| !title.is_empty()).map_or_else(
-        || label.clone(),
-        |title| {
-            format!(
-                "{label}: {}",
-                InlineTextTransform::default().content_to_string(title)
-            )
-        },
-    );
+    let name = adm
+        .metadata()
+        .title()
+        .filter(|title| !title.is_empty())
+        .map_or_else(
+            || label.clone(),
+            |title| {
+                format!(
+                    "{label}: {}",
+                    InlineTextTransform::default().content_to_string(title)
+                )
+            },
+        );
     make_symbol(
         name,
         SymbolKind::EVENT,
@@ -324,7 +332,7 @@ fn delimited_block_to_symbol(block: BlockRef<'_>, range: Range) -> DocumentSymbo
         | _ => ("Block", SymbolKind::STRING),
     };
     make_symbol(
-        title_or_default(block.title(), default_name),
+        title_or_default(block.metadata().title(), default_name),
         kind,
         range,
         Some(default_name.to_string()),
@@ -333,16 +341,18 @@ fn delimited_block_to_symbol(block: BlockRef<'_>, range: Range) -> DocumentSymbo
 
 fn listing_to_symbol(block: BlockRef<'_>, range: Range) -> DocumentSymbol {
     let language = block
+        .metadata()
         .attributes()
-        .and_then(|attributes| attributes.get("language"))
+        .get("language")
         .and_then(AttributeValueRef::as_str)
         .map(str::trim)
         .filter(|language| !language.is_empty());
     let label = language.map_or_else(
         || {
             if block
+                .metadata()
                 .attributes()
-                .and_then(|attributes| attributes.get("style"))
+                .get("style")
                 .and_then(AttributeValueRef::as_str)
                 == Some("source")
             {
@@ -354,7 +364,7 @@ fn listing_to_symbol(block: BlockRef<'_>, range: Range) -> DocumentSymbol {
         |language| format!("Source ({language})"),
     );
     make_symbol(
-        title_or_default(block.title(), &label),
+        title_or_default(block.metadata().title(), &label),
         SymbolKind::STRING,
         range,
         Some(label),

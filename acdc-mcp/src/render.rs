@@ -231,6 +231,7 @@ pub(super) fn render_block(
     include_subsections: bool,
 ) -> String {
     let title = block
+        .metadata()
         .title()
         .map_or_else(String::new, |t| inline_text(t, format));
     let mut body = match block.kind() {
@@ -307,7 +308,7 @@ pub(super) fn render_block(
         if !title.is_empty() && !matches!(block.kind(), BlockKind::DiscreteHeading(_)) {
             body = format!(".{title}\n{body}");
         }
-        if let Some(id) = block.id() {
+        if let Some(id) = block.metadata().id() {
             body = format!("[#{}]\n{body}", id.as_str());
         }
     } else if !title.is_empty() && !matches!(block.kind(), BlockKind::DiscreteHeading(_)) {
@@ -374,10 +375,10 @@ fn render_delimited(block: BlockRef<'_>, format: Format) -> String {
     } else {
         authored_delimiter
     };
-    let attributes = block.attributes();
+    let attributes = block.metadata().attributes();
     let value = |name| {
         attributes
-            .and_then(|attributes| attributes.get(name))
+            .get(name)
             .and_then(|value| {
                 if let AttributeValueRef::Text(text) = value {
                     Some(text)

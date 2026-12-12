@@ -24,7 +24,12 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         section: SectionRef<'a>,
     ) -> Result<(), crate::Error> {
-        if section.options().iter().any(|value| value == "notitle") {
+        if section
+            .metadata()
+            .options()
+            .iter()
+            .any(|value| value == "notitle")
+        {
             return Ok(());
         }
 

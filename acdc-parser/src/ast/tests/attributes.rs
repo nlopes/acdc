@@ -53,22 +53,22 @@ fn parser_tokens_and_identity_follow_existing_mode_semantics(
         return Err("missing paragraph owner".into());
     };
     assert_eq!(
-        paragraph.roles().iter().collect::<Vec<_>>(),
+        paragraph.metadata().roles().iter().collect::<Vec<_>>(),
         owner.metadata.roles.as_slice()
     );
     assert_eq!(
-        paragraph.options().iter().collect::<Vec<_>>(),
+        paragraph.metadata().options().iter().collect::<Vec<_>>(),
         owner.metadata.options.as_slice()
     );
     assert_eq!(
-        paragraph.attributes().get("id"),
+        paragraph.metadata().attributes().get("id"),
         Some(AttributeValueRef::Text("anchor"))
     );
     assert_eq!(
-        paragraph.attributes().get("style"),
-        paragraph.style().map(AttributeValueRef::Text)
+        paragraph.metadata().attributes().get("style"),
+        paragraph.metadata().style().map(AttributeValueRef::Text)
     );
-    assert_inventory(paragraph.attributes());
+    assert_inventory(paragraph.metadata().attributes());
     let Some(BlockKind::Image(image)) = blocks.next().map(BlockRef::kind) else {
         return Err("missing image".into());
     };
@@ -76,14 +76,14 @@ fn parser_tokens_and_identity_follow_existing_mode_semantics(
         return Err("missing image owner".into());
     };
     assert_eq!(
-        image.roles().iter().collect::<Vec<_>>(),
+        image.metadata().roles().iter().collect::<Vec<_>>(),
         owner.metadata.roles.as_slice()
     );
     assert_eq!(
-        image.options().iter().collect::<Vec<_>>(),
+        image.metadata().options().iter().collect::<Vec<_>>(),
         owner.metadata.options.as_slice()
     );
-    assert_inventory(image.attributes());
+    assert_inventory(image.metadata().attributes());
     assert_eq!(serde_json::to_value(parsed.document_storage())?, before);
     assert_eq!(format!("{:?}", parsed.warnings()), warnings);
     assert_eq!(parsed.document_storage().footnotes.len(), footnotes);
@@ -101,40 +101,44 @@ fn dedicated_presence_suppresses_stale_map_entries() {
             .set(name.into(), "stale".into());
     }
     let empty = ParagraphRef::from(&paragraph);
-    assert_inventory(empty.attributes());
-    assert!(empty.attributes().is_empty());
-    assert!(empty.id().is_none());
-    assert!(empty.roles().is_empty());
-    assert!(empty.options().is_empty());
-    assert_eq!(empty.style(), None);
+    assert_inventory(empty.metadata().attributes());
+    assert!(empty.metadata().attributes().is_empty());
+    assert!(empty.metadata().id().is_none());
+    assert!(empty.metadata().roles().is_empty());
+    assert!(empty.metadata().options().is_empty());
+    assert_eq!(empty.metadata().style(), None);
 
     paragraph.title = TitleSlot::new(Vec::new());
     paragraph.metadata.roles = vec!["one", "one", "two"].into();
     paragraph.metadata.options = vec!["first", "second"].into();
     paragraph.metadata.replace_style("");
     let node = ParagraphRef::from(&paragraph);
-    assert_inventory(node.attributes());
-    assert_content(node.attributes(), "title", node.title());
-    assert!(node.title().is_some_and(ContentRef::is_empty));
+    assert_inventory(node.metadata().attributes());
+    assert_content(
+        node.metadata().attributes(),
+        "title",
+        node.metadata().title(),
+    );
+    assert!(node.metadata().title().is_some_and(ContentRef::is_empty));
     assert_eq!(
-        node.attributes().get("style"),
+        node.metadata().attributes().get("style"),
         Some(AttributeValueRef::Text(""))
     );
     assert_eq!(
-        node.roles().iter().collect::<Vec<_>>(),
+        node.metadata().roles().iter().collect::<Vec<_>>(),
         ["one", "one", "two"]
     );
-    assert!(node.roles().contains("one"));
-    assert!(!node.roles().contains("missing"));
+    assert!(node.metadata().roles().contains("one"));
+    assert!(!node.metadata().roles().contains("missing"));
     assert_eq!(
-        node.attributes().get("role"),
-        Some(AttributeValueRef::Tokens(node.roles()))
+        node.metadata().attributes().get("role"),
+        Some(AttributeValueRef::Tokens(node.metadata().roles()))
     );
     assert_eq!(
-        node.attributes().get("opts"),
-        Some(AttributeValueRef::Tokens(node.options()))
+        node.metadata().attributes().get("opts"),
+        Some(AttributeValueRef::Tokens(node.metadata().options()))
     );
-    assert_eq!(node.attributes().iter().count(), 4);
+    assert_eq!(node.metadata().attributes().iter().count(), 4);
 }
 
 fn assert_content(attributes: AttributesRef<'_>, name: &str, content: Option<ContentRef<'_>>) {
@@ -149,14 +153,18 @@ fn assert_content(attributes: AttributesRef<'_>, name: &str, content: Option<Con
 fn block_image_fields_keep_absent_empty_and_contextual_names_distinct() {
     let mut block = Image::new(Source::name("bird"), Location::default());
     block.metadata.attributes.set("alt".into(), "stale".into());
-    assert!(ImageRef::from(&block).attributes().is_empty());
+    assert!(ImageRef::from(&block).metadata().attributes().is_empty());
     block.alt = Some(Content::default());
     block.title = TitleSlot::new(Vec::new());
     let image = ImageRef::from(&block);
-    assert_inventory(image.attributes());
-    assert_content(image.attributes(), "alt", image.alt());
-    assert_content(image.attributes(), "title", image.title());
-    assert_eq!(image.attributes().iter().count(), 2);
+    assert_inventory(image.metadata().attributes());
+    assert_content(image.metadata().attributes(), "alt", image.alt());
+    assert_content(
+        image.metadata().attributes(),
+        "title",
+        image.metadata().title(),
+    );
+    assert_eq!(image.metadata().attributes().iter().count(), 2);
 }
 
 #[test]
@@ -173,8 +181,12 @@ fn block_audio_title_content_suppresses_stale_scalar_metadata() -> Result<(), Er
         .attributes
         .set("title".into(), "stale title".into());
     let read = crate::ast::AudioRef::from(&audio);
-    assert!(read.title().is_some_and(ContentRef::is_empty));
-    assert_content(read.attributes(), "title", read.title());
+    assert!(read.metadata().title().is_some_and(ContentRef::is_empty));
+    assert_content(
+        read.metadata().attributes(),
+        "title",
+        read.metadata().title(),
+    );
     Ok(())
 }
 
@@ -204,10 +216,21 @@ fn delimited_quote_content_suppresses_stale_scalar_attribution() -> Result<(), E
         };
         assert_eq!(quote.attribution().is_some(), author);
         assert_eq!(quote.citetitle().is_some(), citation);
-        assert_eq!(quote.roles().iter().collect::<Vec<_>>(), ["", "one", "one"]);
-        assert_content(quote.attributes(), "attribution", quote.attribution());
-        assert_content(quote.attributes(), "citetitle", quote.citetitle());
-        assert_inventory(quote.attributes());
+        assert_eq!(
+            quote.metadata().roles().iter().collect::<Vec<_>>(),
+            ["", "one", "one"]
+        );
+        assert_content(
+            quote.metadata().attributes(),
+            "attribution",
+            quote.attribution(),
+        );
+        assert_content(
+            quote.metadata().attributes(),
+            "citetitle",
+            quote.citetitle(),
+        );
+        assert_inventory(quote.metadata().attributes());
     }
     Ok(())
 }

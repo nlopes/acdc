@@ -16,7 +16,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         para: ParagraphRef<'_>,
     ) -> Result<(), Error> {
-        if let Some(style) = para.style() {
+        if let Some(style) = para.metadata().style() {
             match style {
                 "quote" => return self.render_quote_paragraph(traversal, para),
                 "verse" => return self.render_verse_paragraph(traversal, para),
@@ -43,7 +43,11 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
             writeln!(w, ".sp")?;
         }
 
-        self.render_captioned_title(traversal, para.title(), para.attributes())?;
+        self.render_captioned_title(
+            traversal,
+            para.metadata().title(),
+            para.metadata().attributes(),
+        )?;
 
         // Paragraph content
         self.write_content(traversal, para.content())?;
@@ -60,7 +64,11 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         para: ParagraphRef<'_>,
     ) -> Result<(), Error> {
         self.write_sp()?;
-        self.render_captioned_title(traversal, para.title(), para.attributes())?;
+        self.render_captioned_title(
+            traversal,
+            para.metadata().title(),
+            para.metadata().attributes(),
+        )?;
 
         let w = self.writer_mut();
         writeln!(w, ".RS 4")?;
@@ -94,9 +102,13 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         para: ParagraphRef<'_>,
     ) -> Result<(), Error> {
-        if para.title().is_some() {
+        if para.metadata().title().is_some() {
             self.write_sp()?;
-            self.render_captioned_title(traversal, para.title(), para.attributes())?;
+            self.render_captioned_title(
+                traversal,
+                para.metadata().title(),
+                para.metadata().attributes(),
+            )?;
         }
         let w = self.writer_mut();
 
@@ -117,7 +129,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         // Render attribution if present
         self.render_attribution(
             traversal,
-            para.attributes(),
+            para.metadata().attributes(),
             &[".RS 5", ".ll -.10i"],
             &[".RE", ".ll"],
         )?;
@@ -147,13 +159,17 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         para: ParagraphRef<'_>,
     ) -> Result<(), Error> {
         self.write_sp()?;
-        self.render_captioned_title(traversal, para.title(), para.attributes())?;
+        self.render_captioned_title(
+            traversal,
+            para.metadata().title(),
+            para.metadata().attributes(),
+        )?;
         self.render_verse_content(traversal, para.content())?;
 
         // Render attribution if present
         self.render_attribution(
             traversal,
-            para.attributes(),
+            para.metadata().attributes(),
             &[".br", ".in +.5i", ".ll -.5i"],
             &[".in", ".ll"],
         )?;
@@ -202,8 +218,13 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         self.collect_index_terms_from_inlines(traversal, para.content())?;
         self.write_sp()?;
-        self.render_captioned_title(traversal, para.title(), para.attributes())?;
-        let content = self.verbatim_content(traversal, para.content(), para.attributes())?;
+        self.render_captioned_title(
+            traversal,
+            para.metadata().title(),
+            para.metadata().attributes(),
+        )?;
+        let content =
+            self.verbatim_content(traversal, para.content(), para.metadata().attributes())?;
         let w = self.writer_mut();
         writeln!(w, ".if n .RS 4")?;
         writeln!(w, ".nf")?;

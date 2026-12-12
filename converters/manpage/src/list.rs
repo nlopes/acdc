@@ -88,12 +88,12 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         list: UnorderedListRef<'a>,
     ) -> Result<(), Error> {
-        if list.style() == Some("bibliography") {
+        if list.metadata().style() == Some("bibliography") {
             return self.render_bibliography_list(traversal, list);
         }
 
-        let suppress_marker = style_suppresses_marker(list.style());
-        self.with_list_scope(traversal, list.title(), |visitor, traversal| {
+        let suppress_marker = style_suppresses_marker(list.metadata().style());
+        self.with_list_scope(traversal, list.metadata().title(), |visitor, traversal| {
             for item in list.items() {
                 let w = visitor.writer_mut();
                 if suppress_marker {
@@ -135,12 +135,17 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         list: OrderedListRef<'a>,
     ) -> Result<(), Error> {
-        let suppress_marker =
-            style_suppresses_marker(list.style()) || list.style() == Some("unnumbered");
-        let numbering = OrderedListNumbering::resolve(list.style(), list.marker());
-        let reversed = list.options().iter().any(|option| option == "reversed");
+        let suppress_marker = style_suppresses_marker(list.metadata().style())
+            || list.metadata().style() == Some("unnumbered");
+        let numbering = OrderedListNumbering::resolve(list.metadata().style(), list.marker());
+        let reversed = list
+            .metadata()
+            .options()
+            .iter()
+            .any(|option| option == "reversed");
         let item_count = list.items().count();
         let start = list
+            .metadata()
             .attributes()
             .get("start")
             .and_then(AttributeValueRef::as_str)
@@ -167,7 +172,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
             .iter()
             .map(|marker| marker.chars().count() + 1)
             .fold(ORDERED_ITEM_INDENT, usize::max);
-        self.with_list_scope(traversal, list.title(), |visitor, traversal| {
+        self.with_list_scope(traversal, list.metadata().title(), |visitor, traversal| {
             for (i, item) in list.items().enumerate() {
                 let w = visitor.writer_mut();
                 match markers.get(i) {
@@ -199,9 +204,9 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         list: DescriptionListRef<'a>,
     ) -> Result<(), Error> {
-        self.with_list_scope(traversal, list.title(), |visitor, traversal| {
+        self.with_list_scope(traversal, list.metadata().title(), |visitor, traversal| {
             for (index, item) in list.items().enumerate() {
-                match list.style() {
+                match list.metadata().style() {
                     Some("horizontal") => {
                         visitor.render_horizontal_description_item(traversal, item)?;
                     }
@@ -229,7 +234,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         list: UnorderedListRef<'a>,
     ) -> Result<(), Error> {
-        self.with_list_scope(traversal, list.title(), |visitor, traversal| {
+        self.with_list_scope(traversal, list.metadata().title(), |visitor, traversal| {
             for item in list.items() {
                 let mut content = item.principal().inlines();
                 let Some(InlineKind::Anchor(anchor)) = content.next().map(InlineRef::kind) else {
@@ -394,7 +399,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         list: CalloutListRef<'a>,
     ) -> Result<(), Error> {
-        self.with_list_scope(traversal, list.title(), |visitor, traversal| {
+        self.with_list_scope(traversal, list.metadata().title(), |visitor, traversal| {
             for item in list.items() {
                 let w = visitor.writer_mut();
                 writeln!(w, ".IP \\fB({})\\fP 4", item.callout().number())?;

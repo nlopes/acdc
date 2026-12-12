@@ -28,6 +28,7 @@ pub(crate) fn occurrences(doc: DocumentRef<'_>) -> impl Iterator<Item = IdOccurr
         .flat_map(|block| {
             // Sections and discrete headings carry parser-generated IDs.
             let generated = block
+                .metadata()
                 .id()
                 .filter(|id| id.origin() == IdOrigin::Generated)
                 .map(|id| {
@@ -38,9 +39,12 @@ pub(crate) fn occurrences(doc: DocumentRef<'_>) -> impl Iterator<Item = IdOccurr
                     };
                     (id, Some(location))
                 });
-            generated
-                .into_iter()
-                .chain(block.anchors().map(|anchor| (anchor.element_id(), None)))
+            generated.into_iter().chain(
+                block
+                    .metadata()
+                    .anchors()
+                    .map(|anchor| (anchor.element_id(), None)),
+            )
         });
     let terms = doc
         .descendants()

@@ -425,7 +425,7 @@ fn image_title_ids(document: DocumentRef<'_>) -> Result<Vec<String>, Box<dyn std
         .find(|block| matches!(block.kind(), BlockKind::Image(_)))
         .ok_or("image")?;
     let mut found = Vec::new();
-    collect_id_bearing(block.title().ok_or("image title")?, &mut found);
+    collect_id_bearing(block.metadata().title().ok_or("image title")?, &mut found);
     Ok(found)
 }
 
@@ -466,6 +466,7 @@ fn extensions_display_title_copies_leave_footnotes_with_the_original() -> TestRe
             .find(|block| matches!(block.kind(), BlockKind::Image(_)))
             .ok_or("image")?;
         let note = block
+            .metadata()
             .title()
             .ok_or("image title")?
             .inlines()

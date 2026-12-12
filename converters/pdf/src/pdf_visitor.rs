@@ -23,13 +23,14 @@ use acdc_parser::{
     CaptionKind, ColumnStyle, ColumnWidth, FormatKind, HorizontalAlignment, Location, SectionKind,
     Substitution, TableFrame, TableGrid, TablePresentation, TableStripes, VerticalAlignment,
     ast::{
-        AnchorRef, AttributeValueRef, AttributesRef, AutolinkRef, BlockKind, BlockRef, CaptionRef,
-        ColumnFormatRef, ContentRef, CrossReferenceRef, DescriptionListDefinitionRef,
-        DescriptionListRef, DescriptionListTermRef, DocumentRef, ElementIdRef,
-        FootnoteDefinitionRef, FootnoteRef, IconRef, IndexTermRef, IndexTermRelationshipRef,
-        InlineImageRef, InlineKind, InlineRef, ListItemRef, LocationRef, MenuPathRef, PageBreakRef,
-        ParagraphRef, RawRef, ReferenceTargetRef, SectionRef, SourceRef, TableCellRef,
-        TableOfContentsRef, TableRef, TableRowRef, TextPartRef, TokensRef, UnorderedListRef,
+        AnchorRef, AttributeValueRef, AttributesRef, AutolinkRef, BlockKind, BlockMetadataRef,
+        BlockRef, CaptionRef, ColumnFormatRef, ContentRef, CrossReferenceRef,
+        DescriptionListDefinitionRef, DescriptionListRef, DescriptionListTermRef, DocumentRef,
+        ElementIdRef, FootnoteDefinitionRef, FootnoteRef, IconRef, IndexTermRef,
+        IndexTermRelationshipRef, InlineImageRef, InlineKind, InlineRef, ListItemRef, LocationRef,
+        MenuPathRef, PageBreakRef, ParagraphRef, RawRef, ReferenceTargetRef, SectionRef, SourceRef,
+        TableCellRef, TableOfContentsRef, TableRef, TableRowRef, TextPartRef, TokensRef,
+        UnorderedListRef,
     },
 };
 use acdc_pdf_images::ImageMap;
@@ -657,16 +658,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         }
 
         self.toc_written = true;
-        let suppress_header = toc_macro.is_some_and(|toc| toc.options().contains("noheader"));
-        let suppress_footer = toc_macro.is_some_and(|toc| toc.options().contains("nofooter"));
-        match (suppress_header, suppress_footer) {
-            (true, true) => self
-                .writer
-                .write_raw_markup("#page(header: none, footer: none)[\n"),
-            (true, false) => self.writer.write_raw_markup("#page(header: none)[\n"),
-            (false, true) => self.writer.write_raw_markup("#page(footer: none)[\n"),
-            (false, false) => {}
-        }
+        let page_opened = self.open_toc_page(toc_macro);
         if let Some(title) = config.title().filter(|title| !title.is_empty()) {
             self.writer
                 .write_raw_markup("#heading(outlined: false, bookmarked: false)[");
@@ -732,13 +724,30 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             self.writer.write_raw_markup("])\n");
         }
         self.writer.write_raw_markup("#pagebreak()\n\n");
-        if suppress_header || suppress_footer {
+        if page_opened {
             self.writer.write_raw_markup("]\n\n");
         }
         if placement == "auto" && self.page_numbering.plan.starts_after_toc() {
             self.page_numbering.start_arabic(&mut self.writer);
         }
         Ok(())
+    }
+
+    /// Open a page without the header or footer the TOC macro suppresses.
+    /// Returns whether a page was opened, which the caller closes after the TOC.
+    fn open_toc_page(&mut self, toc_macro: Option<TableOfContentsRef<'_>>) -> bool {
+        let options = toc_macro.map(|toc| toc.metadata().options());
+        let suppress_header = options.is_some_and(|options| options.contains("noheader"));
+        let suppress_footer = options.is_some_and(|options| options.contains("nofooter"));
+        match (suppress_header, suppress_footer) {
+            (true, true) => self
+                .writer
+                .write_raw_markup("#page(header: none, footer: none)[\n"),
+            (true, false) => self.writer.write_raw_markup("#page(header: none)[\n"),
+            (false, true) => self.writer.write_raw_markup("#page(footer: none)[\n"),
+            (false, false) => {}
+        }
+        suppress_header || suppress_footer
     }
 
     pub(crate) fn write_blocks(
@@ -758,14 +767,16 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         block: BlockRef<'a>,
     ) -> Result<(), Error> {
         let fallback = CaptionKind::for_block(block);
-        let attributes = block.attributes();
+        let metadata = block.metadata();
+        let attributes = Some(metadata.attributes());
         let collapsible_example = is_collapsible_example(attributes, fallback);
         let table = matches!(block.kind(), BlockKind::DelimitedTable(_));
-        if table && self.omit_zero_width_table(attributes) {
+        if table && self.omit_zero_width_table(metadata) {
             return Ok(());
         }
-        let intrinsic_table =
-            table && block.title().is_some() && Self::table_has_intrinsic_width(attributes);
+        let intrinsic_table = table
+            && block.metadata().title().is_some()
+            && Self::table_has_intrinsic_width(attributes);
         if intrinsic_table {
             self.write_intrinsic_table_start();
         }
@@ -781,12 +792,12 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         {
             let sticky_title = table
                 && !has_attribute_token(attributes, "options", "unbreakable")
-                && block.title().is_some();
+                && block.metadata().title().is_some();
             if sticky_title {
                 self.writer
                     .write_raw_markup("#block(sticky: true, above: 0pt, below: 0pt)[\n");
             }
-            self.write_block_heading(traversal, block.title(), attributes, fallback)?;
+            self.write_block_heading(traversal, block.metadata().title(), attributes, fallback)?;
             if sticky_title {
                 self.writer.write_raw_markup("]\n");
             }
@@ -805,26 +816,26 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         block: BlockRef<'a>,
         collapsible: bool,
     ) -> Result<(), Error> {
-        let attributes = block.attributes();
+        let attributes = Some(block.metadata().attributes());
         match block.kind() {
             BlockKind::DelimitedExample(example) if collapsible => {
-                self.write_disclosure(traversal, block.title(), |visitor, traversal| {
+                self.write_disclosure(traversal, block.metadata().title(), |visitor, traversal| {
                     visitor.write_blocks(traversal, example.blocks())
                 })
             }
             BlockKind::DelimitedOpen(open) if collapsible => {
-                self.write_disclosure(traversal, block.title(), |visitor, traversal| {
+                self.write_disclosure(traversal, block.metadata().title(), |visitor, traversal| {
                     visitor.write_blocks(traversal, open.blocks())
                 })
             }
             BlockKind::DelimitedExample(example) => self.write_example(traversal, example.blocks()),
             BlockKind::DelimitedSidebar(sidebar) => {
-                self.write_sidebar(traversal, block.title(), sidebar.blocks())
+                self.write_sidebar(traversal, block.metadata().title(), sidebar.blocks())
             }
-            BlockKind::DelimitedOpen(open) if open.style() == Some("abstract") => self
+            BlockKind::DelimitedOpen(open) if open.metadata().style() == Some("abstract") => self
                 .write_abstract(
                     traversal,
-                    block.title(),
+                    block.metadata().title(),
                     true,
                     attributes,
                     |visitor, traversal| visitor.write_blocks(traversal, open.blocks()),
@@ -840,12 +851,16 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             BlockKind::DelimitedVerse(verse) => {
                 self.write_verse_block(traversal, verse.content().inlines(), attributes)
             }
-            BlockKind::DelimitedListing(listing) => {
-                self.write_verbatim_block(traversal, listing.content().inlines(), attributes)
-            }
-            BlockKind::DelimitedLiteral(literal) => {
-                self.write_verbatim_block(traversal, literal.content().inlines(), attributes)
-            }
+            BlockKind::DelimitedListing(listing) => self.write_verbatim_block(
+                traversal,
+                listing.content().inlines(),
+                listing.metadata(),
+            ),
+            BlockKind::DelimitedLiteral(literal) => self.write_verbatim_block(
+                traversal,
+                literal.content().inlines(),
+                literal.metadata(),
+            ),
             BlockKind::DelimitedPassthrough(pass) => {
                 self.write_passthrough_block(pass.content());
                 Ok(())
@@ -853,7 +868,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             BlockKind::DelimitedTable(table) => self.write_table(traversal, table, attributes),
             BlockKind::DelimitedStem(stem) => {
                 let location = Location::from(
-                    stem.attributes()
+                    stem.metadata()
                         .location()
                         .unwrap_or_else(|| stem.location()),
                 );
@@ -1478,37 +1493,52 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         write_title: bool,
         automatic_lead: bool,
     ) -> Result<(), Error> {
-        if para.style() == Some("pass") {
+        if para.metadata().style() == Some("pass") {
             self.write_passthrough_block(para.content());
             return Ok(());
         }
-        if para.style() == Some("sidebar") {
-            return self.write_sidebar_content(traversal, para.title(), |visitor, traversal| {
-                visitor.write_paragraph_alignment(Some(para.attributes()), |visitor| {
-                    visitor.write_content(traversal, para.content())
-                })
-            });
+        if para.metadata().style() == Some("sidebar") {
+            return self.write_sidebar_content(
+                traversal,
+                para.metadata().title(),
+                |visitor, traversal| {
+                    visitor
+                        .write_paragraph_alignment(Some(para.metadata().attributes()), |visitor| {
+                            visitor.write_content(traversal, para.content())
+                        })
+                },
+            );
         }
 
-        let fallback = CaptionKind::for_style(para.style());
-        if is_collapsible_example(Some(para.attributes()), fallback) {
-            return self.write_disclosure(traversal, para.title(), |visitor, traversal| {
-                visitor.write_paragraph_alignment(Some(para.attributes()), |visitor| {
-                    visitor.write_content(traversal, para.content())
-                })
-            });
+        let fallback = CaptionKind::for_style(para.metadata().style());
+        if is_collapsible_example(Some(para.metadata().attributes()), fallback) {
+            return self.write_disclosure(
+                traversal,
+                para.metadata().title(),
+                |visitor, traversal| {
+                    visitor
+                        .write_paragraph_alignment(Some(para.metadata().attributes()), |visitor| {
+                            visitor.write_content(traversal, para.content())
+                        })
+                },
+            );
         }
-        if para.style() == Some("abstract") {
+        if para.metadata().style() == Some("abstract") {
             return self.write_abstract(
                 traversal,
-                para.title(),
+                para.metadata().title(),
                 write_title,
-                Some(para.attributes()),
+                Some(para.metadata().attributes()),
                 |visitor, traversal| visitor.write_content(traversal, para.content()),
             );
         }
         if write_title {
-            self.write_block_heading(traversal, para.title(), Some(para.attributes()), fallback)?;
+            self.write_block_heading(
+                traversal,
+                para.metadata().title(),
+                Some(para.metadata().attributes()),
+                fallback,
+            )?;
         }
         self.write_paragraph_body(traversal, para, automatic_lead)
     }
@@ -1685,27 +1715,28 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         para: ParagraphRef<'_>,
         automatic_lead: bool,
     ) -> Result<(), Error> {
-        match para.style() {
-            Some("quote") => {
-                self.write_quote_block(traversal, Some(para.attributes()), |visitor, traversal| {
-                    visitor.write_paragraph_alignment(Some(para.attributes()), |visitor| {
-                        visitor.write_content(traversal, para.content())
-                    })
-                })
-            }
+        match para.metadata().style() {
+            Some("quote") => self.write_quote_block(
+                traversal,
+                Some(para.metadata().attributes()),
+                |visitor, traversal| {
+                    visitor
+                        .write_paragraph_alignment(Some(para.metadata().attributes()), |visitor| {
+                            visitor.write_content(traversal, para.content())
+                        })
+                },
+            ),
             Some("verse") => {
-                self.write_aligned_paragraph_body(Some(para.attributes()), |visitor| {
+                self.write_aligned_paragraph_body(Some(para.metadata().attributes()), |visitor| {
                     visitor.write_verse_content(traversal, para.content().inlines())
                 })?;
-                self.write_attribution(traversal, Some(para.attributes()))
+                self.write_attribution(traversal, Some(para.metadata().attributes()))
             }
-            Some("literal" | "listing" | "source") => self.write_verbatim_block(
-                traversal,
-                para.content().inlines(),
-                Some(para.attributes()),
-            ),
+            Some("literal" | "listing" | "source") => {
+                self.write_verbatim_block(traversal, para.content().inlines(), para.metadata())
+            }
             Some("example") => {
-                self.write_aligned_paragraph_body(Some(para.attributes()), |visitor| {
+                self.write_aligned_paragraph_body(Some(para.metadata().attributes()), |visitor| {
                     visitor.writer.write_raw_markup("#examplebox[\n");
                     visitor.write_content(traversal, para.content())?;
                     visitor.writer.write_raw_markup("\n]");
@@ -1713,9 +1744,11 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 })
             }
             _ => {
-                let wrappers =
-                    self.write_paragraph_roles_start(Some(para.attributes()), automatic_lead);
-                self.write_paragraph_alignment(Some(para.attributes()), |visitor| {
+                let wrappers = self.write_paragraph_roles_start(
+                    Some(para.metadata().attributes()),
+                    automatic_lead,
+                );
+                self.write_paragraph_alignment(Some(para.metadata().attributes()), |visitor| {
                     visitor.write_content(traversal, para.content())
                 })?;
                 self.write_paragraph_roles_end(wrappers);
@@ -1860,8 +1893,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         &mut self,
         traversal: &mut TraversalContext<'a>,
         nodes: impl DoubleEndedIterator<Item = InlineRef<'inline>> + ExactSizeIterator + Clone,
-        attributes: Option<AttributesRef<'_>>,
+        metadata: BlockMetadataRef<'_>,
     ) -> Result<(), Error> {
+        let attributes = Some(metadata.attributes());
         if has_attribute_token(attributes, "options", "mixed")
             && Self::source_language(traversal, attributes) == Some("php")
         {
@@ -1869,7 +1903,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 "php-mixed-highlighting",
                 "PHP source block mixed-mode highlighting is not supported by the PDF backend; rendering with Typst's normal PHP highlighter",
                 "Use the `html+php` source language when it gives acceptable highlighting, or use Asciidoctor PDF for explicit `%mixed` highlighting.",
-                attributes.and_then(AttributesRef::location).map(Location::from).as_ref(),
+                metadata.location().map(Location::from).as_ref(),
             );
         }
         let tab_size = Self::code_tab_size(traversal, attributes);
@@ -2594,6 +2628,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
 
     pub(crate) fn write_page_layout_change(&mut self, br: PageBreakRef<'_>) {
         let layout = if let Some(value) = br
+            .metadata()
             .attributes()
             .get("page-layout")
             .and_then(AttributeValueRef::as_str)
@@ -2606,7 +2641,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                     warn_with_advice_at(
                         &mut self.diagnostics,
                         Some(&Location::from(
-                            br.attributes().location().unwrap_or(br.location()),
+                            br.metadata().location().unwrap_or(br.location()),
                         )),
                         format!(
                             "unsupported page-break layout '{value}', keeping the current page layout"
@@ -2618,8 +2653,16 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             }
         } else {
             // Asciidoctor ignores repeated role names before selecting a layout.
-            let portrait = br.roles().iter().position(|role| role == "portrait");
-            let landscape = br.roles().iter().position(|role| role == "landscape");
+            let portrait = br
+                .metadata()
+                .roles()
+                .iter()
+                .position(|role| role == "portrait");
+            let landscape = br
+                .metadata()
+                .roles()
+                .iter()
+                .position(|role| role == "landscape");
             match (portrait, landscape) {
                 (Some(portrait), Some(landscape)) if portrait > landscape => {
                     Some(PageOrientation::Portrait)
@@ -2640,7 +2683,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             warn_with_advice_at(
                 &mut self.diagnostics,
                 Some(&Location::from(
-                    br.attributes().location().unwrap_or(br.location()),
+                    br.metadata().location().unwrap_or(br.location()),
                 )),
                 "page-break layout leaves no room inside the configured margins, keeping the current page layout",
                 "Reduce `pdf-page-margin` or choose a larger page size before switching the layout.",
@@ -2862,7 +2905,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         for item in list.items() {
             let item_indent = "  ".repeat(self.list_depth);
             let _ = write!(self.writer, "{item_indent}- #block(width: 100%)[");
-            self.write_paragraph_alignment(Some(list.attributes()), |visitor| {
+            self.write_paragraph_alignment(Some(list.metadata().attributes()), |visitor| {
                 visitor.write_bibliography_principal(traversal, item)
             })?;
             if item.blocks().next().is_some() {
@@ -3017,7 +3060,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             let _ = write!(self.writer, "{indent}  + #block(width: 100%)[");
             self.writer
                 .write_raw_markup("#block(width: 100%, breakable: false)[");
-            self.write_paragraph_alignment(Some(list.attributes()), |visitor| {
+            self.write_paragraph_alignment(Some(list.metadata().attributes()), |visitor| {
                 visitor.write_qanda_description_terms(traversal, item.terms())?;
                 if let Some(principal) = item
                     .definition()
@@ -3052,9 +3095,10 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         }
 
         let node = list;
-        let ordered = node.style() == Some("ordered");
-        let stacked = node.roles().contains("stack");
+        let ordered = node.metadata().style() == Some("ordered");
+        let stacked = node.metadata().roles().contains("stack");
         let subject_stop = node
+            .metadata()
             .attributes()
             .get("subject-stop")
             .and_then(AttributeValueRef::as_str);
@@ -3482,20 +3526,20 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         block: BlockRef<'_>,
         fallback: Option<CaptionKind>,
     ) -> Result<(), Error> {
-        let attributes = block.attributes();
+        let attributes = Some(block.metadata().attributes());
         let alignment = table_alignment(attributes, self.table_theme.align);
         let _ = writeln!(
             self.writer,
             "]\nalign({}, [\n#context block(width: measure(acdc-table-body).width)[",
             typst_table_alignment(alignment)
         );
-        let sticky_title =
-            !has_attribute_token(attributes, "options", "unbreakable") && block.title().is_some();
+        let sticky_title = !has_attribute_token(attributes, "options", "unbreakable")
+            && block.metadata().title().is_some();
         if sticky_title {
             self.writer
                 .write_raw_markup("#block(sticky: true, above: 0pt, below: 0pt)[\n");
         }
-        self.write_captioned_title(traversal, block.title(), attributes, fallback)?;
+        self.write_captioned_title(traversal, block.metadata().title(), attributes, fallback)?;
         if sticky_title {
             self.writer.write_raw_markup("]\n");
         }
@@ -3516,13 +3560,11 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         }
     }
 
-    fn omit_zero_width_table(&mut self, attributes: Option<AttributesRef<'_>>) -> bool {
-        if table_width(attributes) != Some(0) {
+    fn omit_zero_width_table(&mut self, metadata: BlockMetadataRef<'_>) -> bool {
+        if table_width(Some(metadata.attributes())) != Some(0) {
             return false;
         }
-        let location = attributes
-            .and_then(AttributesRef::location)
-            .map(Location::from);
+        let location = metadata.location().map(Location::from);
         warn_with_advice_at(
             &mut self.diagnostics,
             location.as_ref(),
@@ -5573,7 +5615,7 @@ mod tests {
         else {
             return Err("expected a block image".into());
         };
-        Ok(image.attributes())
+        Ok(image.metadata().attributes())
     }
 
     fn parsed_image_width(

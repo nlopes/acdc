@@ -27,22 +27,22 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         block: BlockRef<'a>,
     ) -> Result<(), Error> {
         if !matches!(block.kind(), BlockKind::DelimitedPassthrough(_))
-            && block.title().is_some()
-            && let Some(attributes) = block.attributes()
+            && block.metadata().title().is_some()
         {
             writeln!(self.writer_mut(), ".sp")?;
-            self.render_captioned_title(traversal, block.title(), attributes)?;
+            let metadata = block.metadata();
+            self.render_captioned_title(traversal, metadata.title(), metadata.attributes())?;
         }
 
         match block.kind() {
             BlockKind::DelimitedListing(node) => {
                 self.collect_index_terms_from_inlines(traversal, node.content())?;
-                self.render_listing_block(traversal, node.content(), node.attributes())
+                self.render_listing_block(traversal, node.content(), node.metadata().attributes())
             }
             BlockKind::DelimitedLiteral(node) => {
                 self.collect_index_terms_from_inlines(traversal, node.content())?;
                 let content =
-                    self.verbatim_content(traversal, node.content(), node.attributes())?;
+                    self.verbatim_content(traversal, node.content(), node.metadata().attributes())?;
                 self.render_literal_block(&content)
             }
             BlockKind::DelimitedExample(node) => {
@@ -56,7 +56,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
                 self.render_indented_blocks(traversal, node.blocks(), 4)?;
                 self.render_attribution(
                     traversal,
-                    node.attributes(),
+                    node.metadata().attributes(),
                     &[".RS 5", ".ll -.10i"],
                     &[".RE", ".ll"],
                 )
@@ -65,7 +65,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
                 self.render_verse_content(traversal, node.content())?;
                 self.render_attribution(
                     traversal,
-                    node.attributes(),
+                    node.metadata().attributes(),
                     &[".br", ".in +.5i", ".ll -.5i"],
                     &[".in", ".ll"],
                 )

@@ -28,7 +28,7 @@ fn cloned_owners_preserve_empty_lists_items_and_anchor_content() -> Result<(), E
     list.items.clear();
     let read = UnorderedListRef::new(&list);
     assert!(read.items().next().is_none());
-    assert!(read.title().ok_or("empty title")?.is_empty());
+    assert!(read.metadata().title().ok_or("empty title")?.is_empty());
     shared(read);
     let owner = parsed
         .document_storage()

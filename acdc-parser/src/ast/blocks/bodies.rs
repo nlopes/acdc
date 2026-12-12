@@ -1,51 +1,15 @@
 use crate::{AdmonitionForm, AdmonitionVariant, Block, StemNotation};
 
 use super::{
-    AdmonitionRef, AttributesRef, BlockRef, ContentRef, DelimitedCommentRef, ElementIdRef,
-    ExampleRef, ListingRef, LiteralRef, LocationRef, OpenRef, ParagraphRef, PassthroughRef,
-    QuoteRef, SidebarRef, StemBlockRef, TokensRef, VerseRef,
+    AdmonitionRef, BlockRef, ContentRef, DelimitedCommentRef, ExampleRef, ListingRef, LiteralRef,
+    LocationRef, OpenRef, ParagraphRef, PassthroughRef, QuoteRef, SidebarRef, StemBlockRef,
+    VerseRef,
 };
 
-macro_rules! block_metadata {
-    ($($name:ident => $attributes:ident),+ $(,)?) => {
+macro_rules! quotation_reads {
+    ($($name:ident),+ $(,)?) => {
         $(
             impl<'doc> $name<'doc> {
-                /// Read this element's attributes.
-                #[must_use]
-                pub fn attributes(self) -> AttributesRef<'doc> {
-                    AttributesRef::$attributes(self.node)
-                }
-
-                /// The title, including an explicitly empty title.
-                #[must_use]
-                pub fn title(self) -> Option<ContentRef<'doc>> {
-                    self.node.title.content()
-                }
-
-                /// The primary ID, if present.
-                #[must_use]
-                pub fn id(self) -> Option<ElementIdRef<'doc>> {
-                    self.attributes().id()
-                }
-
-                /// Role tokens in their retained order.
-                #[must_use]
-                pub fn roles(self) -> TokensRef<'doc> {
-                    self.attributes().roles()
-                }
-
-                /// Option tokens in their retained order.
-                #[must_use]
-                pub fn options(self) -> TokensRef<'doc> {
-                    self.attributes().options()
-                }
-
-                /// The retained block style, including an explicitly empty style.
-                #[must_use]
-                pub fn style(self) -> Option<&'doc str> {
-                    self.attributes().style()
-                }
-
                 /// The attribution, including an explicitly empty value.
                 #[must_use]
                 pub fn attribution(self) -> Option<ContentRef<'doc>> {
@@ -57,30 +21,12 @@ macro_rules! block_metadata {
                 pub fn citetitle(self) -> Option<ContentRef<'doc>> {
                     self.node.metadata.citetitle.as_ref().map(ContentRef::from)
                 }
-
-                /// Authored caption content, excluding generated labels and counters.
-                #[must_use]
-                pub fn caption_content(self) -> Option<ContentRef<'doc>> {
-                    self.node.metadata.caption_content().map(ContentRef::from)
-                }
             }
         )+
     };
 }
 
-block_metadata!(
-    AdmonitionRef => admonition,
-    ExampleRef => delimited,
-    OpenRef => delimited,
-    SidebarRef => delimited,
-    QuoteRef => delimited,
-    VerseRef => delimited,
-    ListingRef => delimited,
-    LiteralRef => delimited,
-    PassthroughRef => delimited,
-    DelimitedCommentRef => delimited,
-    StemBlockRef => delimited,
-);
+quotation_reads!(QuoteRef, VerseRef);
 
 macro_rules! delimited_source {
     ($($name:ident),+ $(,)?) => {

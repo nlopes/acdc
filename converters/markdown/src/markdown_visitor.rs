@@ -33,7 +33,7 @@ use acdc_parser::{
     ListItemCheckedStatus, Location, SectionKind, SourceLocation, Substitution, VerticalAlignment,
     ast::{
         AdmonitionRef, AnchorRef, AttributeValueRef, AttributesRef, AudioRef, AuthorRef,
-        AutolinkRef, BlockKind, BlockRef, CalloutListRef, ColumnFormatRef, ContentRef,
+        AutolinkRef, BlockKind, BlockRef, CalloutListRef, CaptionRef, ColumnFormatRef, ContentRef,
         CrossReferenceRef, DescriptionListDefinitionRef, DescriptionListRef, DiscreteHeadingRef,
         DocumentRef, ElementIdRef, FootnoteDefinitionRef, FootnoteRef, HeaderRef, IconRef,
         ImageRef, IndexTermRef, IndexTermRelationshipRef, InlineImageRef, InlineKind, InlineRef,
@@ -1345,7 +1345,8 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
                     || table.footer().is_some()
             }
             BlockKind::TableOfContents(toc) => {
-                toc.primary_anchor().is_some() || self.toc_will_render(Some(toc), "macro")
+                toc.metadata().primary_anchor().is_some()
+                    || self.toc_will_render(Some(toc), "macro")
             }
             BlockKind::Comment(_)
             | BlockKind::DocumentAttribute(_)
@@ -1568,7 +1569,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             );
             }
 
-            if !section.options().contains("notitle") {
+            if !section.metadata().options().contains("notitle") {
                 let hashes = "#".repeat(level as usize);
                 write!(
                     self.writer,
@@ -1604,16 +1605,18 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         paragraph: ParagraphRef<'_>,
     ) -> Result<(), Error> {
-        self.write_metadata_anchor(paragraph.primary_anchor())?;
-        if paragraph.style() == Some("pass") {
+        self.write_metadata_anchor(paragraph.metadata().primary_anchor())?;
+        if paragraph.metadata().style() == Some("pass") {
             return self.write_raw_block_content(paragraph.content());
         }
 
-        if paragraph.style() == Some("example") && paragraph.options().contains("collapsible") {
-            let is_open = paragraph.options().contains("open");
+        if paragraph.metadata().style() == Some("example")
+            && paragraph.metadata().options().contains("collapsible")
+        {
+            let is_open = paragraph.metadata().options().contains("open");
             return self.write_collapsible(
                 traversal,
-                paragraph.title(),
+                paragraph.metadata().title(),
                 is_open,
                 |v, traversal| {
                     v.write_content(traversal, paragraph.content())?;
@@ -1625,14 +1628,14 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
 
         self.write_block_title(
             traversal,
-            paragraph.title(),
-            paragraph.attributes(),
-            CaptionKind::for_style(paragraph.style()),
+            paragraph.metadata().title(),
+            paragraph.metadata().attributes(),
+            CaptionKind::for_style(paragraph.metadata().style()),
         )?;
-        match paragraph.style() {
+        match paragraph.metadata().style() {
             Some("quote" | "verse") => {
                 self.write_blockquote_inlines(traversal, paragraph.content())?;
-                self.write_attribution(traversal, paragraph.attributes(), "> ")?;
+                self.write_attribution(traversal, paragraph.metadata().attributes(), "> ")?;
             }
             Some("abstract") => self.write_blockquote_inlines(traversal, paragraph.content())?,
             Some("sidebar") => {
@@ -1642,7 +1645,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             Some("literal" | "listing" | "source") => {
                 self.write_fenced_code_block(
                     traversal,
-                    paragraph.attributes(),
+                    paragraph.metadata().attributes(),
                     paragraph.content(),
                 )?;
             }
@@ -1667,14 +1670,19 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         list: UnorderedListRef<'a>,
     ) -> Result<(), Error> {
-        self.write_metadata_anchor(list.primary_anchor())?;
-        self.write_block_title(traversal, list.title(), list.attributes(), None)?;
+        self.write_metadata_anchor(list.metadata().primary_anchor())?;
+        self.write_block_title(
+            traversal,
+            list.metadata().title(),
+            list.metadata().attributes(),
+            None,
+        )?;
         self.visit_list_items(
             traversal,
             list.items(),
             "-",
             1,
-            suppresses_list_marker(list.style(), false),
+            suppresses_list_marker(list.metadata().style(), false),
         )
     }
 
@@ -1683,13 +1691,19 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         list: OrderedListRef<'a>,
     ) -> Result<(), Error> {
-        self.write_metadata_anchor(list.primary_anchor())?;
-        self.write_block_title(traversal, list.title(), list.attributes(), None)?;
+        self.write_metadata_anchor(list.metadata().primary_anchor())?;
+        self.write_block_title(
+            traversal,
+            list.metadata().title(),
+            list.metadata().attributes(),
+            None,
+        )?;
 
         // Markdown (CommonMark/GFM) can only express numeric ordered markers.
         // An explicit numbering style that isn't already numeric (arabic/decimal)
         // is rendered numerically, with a warning.
         if let Some(numbering) = list
+            .metadata()
             .style()
             .and_then(OrderedListNumbering::from_explicit_style)
             && !matches!(
@@ -1704,15 +1718,15 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 "rendering numerically",
             )?;
         }
-        let markerless = suppresses_list_marker(list.style(), true);
+        let markerless = suppresses_list_marker(list.metadata().style(), true);
         if !markerless {
-            self.write_reversed_list_warning(list.attributes())?;
+            self.write_reversed_list_warning(list.metadata().attributes())?;
         }
         self.visit_list_items(
             traversal,
             list.items(),
             "1.",
-            list_start(list.attributes()),
+            list_start(list.metadata().attributes()),
             markerless,
         )
     }
@@ -1722,7 +1736,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         _traversal: &mut TraversalContext<'a>,
         br: ThematicBreakRef<'_>,
     ) -> Result<(), Error> {
-        if let Some(anchor) = br.anchors().next() {
+        if let Some(anchor) = br.metadata().anchors().next() {
             self.write_block_anchor(anchor.id())?;
         }
         writeln!(self.writer, "---")?;
@@ -1734,7 +1748,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         _traversal: &mut TraversalContext<'a>,
         page_break: PageBreakRef<'_>,
     ) -> Result<(), Error> {
-        self.write_metadata_anchor(page_break.primary_anchor())?;
+        self.write_metadata_anchor(page_break.metadata().primary_anchor())?;
         // Page breaks don't exist in Markdown; use thematic break as fallback
         self.write_warning("page-breaks", "page breaks", "using horizontal rule")?;
         writeln!(self.writer, "---")?;
@@ -1746,7 +1760,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         toc: TableOfContentsRef<'_>,
     ) -> Result<(), Error> {
-        self.write_metadata_anchor(toc.primary_anchor())?;
+        self.write_metadata_anchor(toc.metadata().primary_anchor())?;
         self.with_index_collection(false, |visitor| {
             visitor.render_toc(traversal, Some(toc), "macro")
         })?;
@@ -1758,48 +1772,49 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         block: BlockRef<'a>,
     ) -> Result<(), Error> {
-        self.write_metadata_anchor(block.primary_anchor())?;
+        let metadata = block.metadata();
+        self.write_metadata_anchor(metadata.primary_anchor())?;
         let kind = block.kind();
         let fallback = if matches!(kind, BlockKind::DelimitedExample(_)) {
             Some(CaptionKind::Example)
-        } else if let BlockKind::DelimitedListing(node) = kind {
-            (node.style() != Some("literal")).then_some(CaptionKind::Listing)
-        } else if let BlockKind::DelimitedLiteral(node) = kind {
-            matches!(node.style(), Some("listing" | "source")).then_some(CaptionKind::Listing)
-        } else if let BlockKind::DelimitedOpen(node) = kind {
-            CaptionKind::for_style(node.style())
+        } else if matches!(kind, BlockKind::DelimitedListing(_)) {
+            (metadata.style() != Some("literal")).then_some(CaptionKind::Listing)
+        } else if matches!(kind, BlockKind::DelimitedLiteral(_)) {
+            matches!(metadata.style(), Some("listing" | "source")).then_some(CaptionKind::Listing)
+        } else if matches!(kind, BlockKind::DelimitedOpen(_)) {
+            CaptionKind::for_style(metadata.style())
         } else if matches!(kind, BlockKind::DelimitedTable(_)) {
             Some(CaptionKind::Table)
         } else {
             None
         };
-        let collapsible = matches!(kind, BlockKind::DelimitedExample(node) if node.options().contains("collapsible"));
+        let collapsible = matches!(kind, BlockKind::DelimitedExample(_))
+            && metadata.options().contains("collapsible");
         if !collapsible
             && !matches!(
                 kind,
                 BlockKind::DelimitedPassthrough(_) | BlockKind::DelimitedComment(_)
             )
-            && let Some(attributes) = block.attributes()
         {
-            self.write_block_title(traversal, block.title(), attributes, fallback)?;
+            self.write_block_title(traversal, metadata.title(), metadata.attributes(), fallback)?;
         }
         match kind {
             BlockKind::DelimitedListing(node) => {
-                self.write_fenced_code_block(traversal, node.attributes(), node.content())?;
+                self.write_fenced_code_block(traversal, metadata.attributes(), node.content())?;
             }
             BlockKind::DelimitedLiteral(node) => {
-                self.write_fenced_code_block(traversal, node.attributes(), node.content())?;
+                self.write_fenced_code_block(traversal, metadata.attributes(), node.content())?;
             }
             BlockKind::DelimitedQuote(node) => {
                 self.visit_blockquote_blocks(traversal, node.blocks())?;
-                self.write_attribution(traversal, node.attributes(), "> ")?;
+                self.write_attribution(traversal, metadata.attributes(), "> ")?;
             }
             BlockKind::DelimitedExample(node) => {
                 if collapsible {
                     self.write_collapsible(
                         traversal,
-                        node.title(),
-                        node.options().contains("open"),
+                        metadata.title(),
+                        metadata.options().contains("open"),
                         |v, traversal| v.visit_separated_blocks(traversal, node.blocks(), false),
                     )?;
                 } else {
@@ -1822,11 +1837,11 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 self.write_raw_block_content(node.content())?;
             }
             BlockKind::DelimitedTable(node) => {
-                self.visit_table_inner(traversal, node, node.attributes())?;
+                self.visit_table_inner(traversal, node, metadata.attributes())?;
             }
             BlockKind::DelimitedVerse(node) => {
                 self.write_blockquote_inlines(traversal, node.content())?;
-                self.write_attribution(traversal, node.attributes(), "> ")?;
+                self.write_attribution(traversal, metadata.attributes(), "> ")?;
             }
             BlockKind::DelimitedStem(node) => {
                 self.warn_once("stem-blocks", "block STEM is not supported by the Markdown backend; preserving the expression as fenced code", "Use a Markdown renderer with a math extension, or use a backend that supports STEM rendering.");
@@ -1859,8 +1874,13 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         admonition: AdmonitionRef<'a>,
     ) -> Result<(), Error> {
-        self.write_metadata_anchor(admonition.primary_anchor())?;
-        self.write_block_title(traversal, admonition.title(), admonition.attributes(), None)?;
+        self.write_metadata_anchor(admonition.metadata().primary_anchor())?;
+        self.write_block_title(
+            traversal,
+            admonition.metadata().title(),
+            admonition.metadata().attributes(),
+            None,
+        )?;
 
         // GitHub Flavored Markdown supports Alerts syntax (> [!TYPE])
         // CommonMark falls back to blockquote with bold label
@@ -1872,7 +1892,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             AdmonitionVariant::Caution => "CAUTION",
         };
 
-        if let Some(content) = admonition.caption_content() {
+        if let Some(CaptionRef::CustomContent(content)) = admonition.metadata().caption() {
             write!(self.writer, "> **")?;
             self.write_content(traversal, content)?;
             writeln!(self.writer, "**")?;
@@ -1937,16 +1957,22 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         image: ImageRef<'_>,
     ) -> Result<(), Error> {
-        self.write_metadata_anchor(image.primary_anchor())?;
+        self.write_metadata_anchor(image.metadata().primary_anchor())?;
         let alt = acdc_converters_core::media::image_alt_from_content(image.source(), image.alt());
-        self.write_image(traversal, image.source(), image.attributes(), &alt, None)?;
+        self.write_image(
+            traversal,
+            image.source(),
+            image.metadata().attributes(),
+            &alt,
+            None,
+        )?;
         writeln!(self.writer)?;
-        if image.title().is_some() {
+        if image.metadata().title().is_some() {
             writeln!(self.writer)?;
             self.write_block_title_line(
                 traversal,
-                image.title(),
-                image.attributes(),
+                image.metadata().title(),
+                image.metadata().attributes(),
                 Some(CaptionKind::Figure),
             )?;
         }
@@ -1958,11 +1984,16 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         video: VideoRef<'_>,
     ) -> Result<(), Error> {
-        self.write_metadata_anchor(video.primary_anchor())?;
-        self.write_block_title(traversal, video.title(), video.attributes(), None)?;
+        self.write_metadata_anchor(video.metadata().primary_anchor())?;
+        self.write_block_title(
+            traversal,
+            video.metadata().title(),
+            video.metadata().attributes(),
+            None,
+        )?;
         self.warn_static_media_fallback();
 
-        let title = if let Some(title) = video.title() {
+        let title = if let Some(title) = video.metadata().title() {
             InlineTextTransform::default()
                 .decode_char_refs(true)
                 .content_to_string(title)
@@ -1973,6 +2004,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 .map_or_else(|| "video".to_owned(), str::to_owned)
         };
         if let Some(poster) = video
+            .metadata()
             .attributes()
             .get("poster")
             .and_then(AttributeValueRef::as_str)
@@ -2008,14 +2040,19 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         audio: AudioRef<'_>,
     ) -> Result<(), Error> {
-        self.write_metadata_anchor(audio.primary_anchor())?;
-        self.write_block_title(traversal, audio.title(), audio.attributes(), None)?;
+        self.write_metadata_anchor(audio.metadata().primary_anchor())?;
+        self.write_block_title(
+            traversal,
+            audio.metadata().title(),
+            audio.metadata().attributes(),
+            None,
+        )?;
         self.warn_static_media_fallback();
         let target = with_time_range_from_attributes(
             &resolve_target(&audio.source().to_string(), traversal),
-            audio.attributes(),
+            audio.metadata().attributes(),
         );
-        let title = if let Some(title) = audio.title() {
+        let title = if let Some(title) = audio.metadata().title() {
             InlineTextTransform::default()
                 .decode_char_refs(true)
                 .content_to_string(title)
@@ -2039,9 +2076,14 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         list: DescriptionListRef<'a>,
     ) -> Result<(), Error> {
-        self.write_metadata_anchor(list.primary_anchor())?;
-        self.write_block_title(traversal, list.title(), list.attributes(), None)?;
-        match list.style() {
+        self.write_metadata_anchor(list.metadata().primary_anchor())?;
+        self.write_block_title(
+            traversal,
+            list.metadata().title(),
+            list.metadata().attributes(),
+            None,
+        )?;
+        match list.metadata().style() {
             Some("horizontal") => self.visit_horizontal_description_list(traversal, list),
             Some("qanda") => self.visit_qanda_description_list(traversal, list),
             _ => self.visit_regular_description_list(traversal, list),
@@ -2053,8 +2095,13 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         list: CalloutListRef<'a>,
     ) -> Result<(), Error> {
-        self.write_metadata_anchor(list.primary_anchor())?;
-        self.write_block_title(traversal, list.title(), list.attributes(), None)?;
+        self.write_metadata_anchor(list.metadata().primary_anchor())?;
+        self.write_block_title(
+            traversal,
+            list.metadata().title(),
+            list.metadata().attributes(),
+            None,
+        )?;
         for item in list.items() {
             self.write_list_indent()?;
             write!(self.writer, "- **({})** ", item.callout().number())?;
@@ -2148,9 +2195,9 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         list: DescriptionListRef<'a>,
     ) -> Result<(), Error> {
-        self.write_reversed_list_warning(list.attributes())?;
+        self.write_reversed_list_warning(list.metadata().attributes())?;
         let item_count = list.items().count();
-        let start = list_start(list.attributes());
+        let start = list_start(list.metadata().attributes());
         for (index, item) in list.items().enumerate() {
             let number = start.saturating_add(index);
             self.write_list_indent()?;
@@ -2791,11 +2838,11 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
     fn is_marker_list(block: BlockRef<'_>) -> bool {
         let kind = block.kind();
         if let BlockKind::OrderedList(list) = kind {
-            !suppresses_list_marker(list.style(), true)
+            !suppresses_list_marker(list.metadata().style(), true)
         } else if let BlockKind::UnorderedList(list) = kind {
-            !suppresses_list_marker(list.style(), false)
+            !suppresses_list_marker(list.metadata().style(), false)
         } else if let BlockKind::DescriptionList(list) = kind {
-            !matches!(list.style(), Some("horizontal" | "qanda"))
+            !matches!(list.metadata().style(), Some("horizontal" | "qanda"))
         } else {
             matches!(kind, BlockKind::CalloutList(_))
         }

@@ -249,6 +249,7 @@ fn find_section_title_in_block(block: BlockRef<'_>, target_loc: &Location) -> Op
         };
     if same_start
         || section
+            .metadata()
             .anchors()
             .any(|anchor| Location::from(anchor.location()) == *target_loc)
     {

@@ -12,9 +12,9 @@ use acdc_parser::{
     AdmonitionVariant, FormatKind, SectionKind,
     ast::{
         AdmonitionRef, AttributeValueRef, AudioRef, BlockKind, BlockRef, CalloutListRef,
-        ContentRef, DescriptionListRef, DiscreteHeadingRef, DocumentRef, FormattedRef, HeaderRef,
-        ImageRef, InlineKind, InlineRef, OrderedListRef, PageBreakRef, ParagraphRef, SectionRef,
-        TableOfContentsRef, ThematicBreakRef, UnorderedListRef, VideoRef,
+        CaptionRef, ContentRef, DescriptionListRef, DiscreteHeadingRef, DocumentRef, FormattedRef,
+        HeaderRef, ImageRef, InlineKind, InlineRef, OrderedListRef, PageBreakRef, ParagraphRef,
+        SectionRef, TableOfContentsRef, ThematicBreakRef, UnorderedListRef, VideoRef,
     },
 };
 
@@ -279,7 +279,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
             return result;
         }
 
-        let hidden_title = section.options().contains("notitle");
+        let hidden_title = section.metadata().options().contains("notitle");
         if is_index_section && hidden_title {
             if !id.is_empty() {
                 let _ = writeln!(self.writer, "#metadata(none) <{label}>");
@@ -329,13 +329,13 @@ impl<'a> PdfVisitor<'a, '_, '_> {
     ) -> Result<(), Error> {
         let automatic_lead = self.automatic_preamble_lead_state
             == AutomaticPreambleLeadState::Pending
-            && para.roles().is_empty();
+            && para.metadata().roles().is_empty();
         self.automatic_preamble_lead_state = AutomaticPreambleLeadState::Inactive;
         let unbreakable = is_unbreakable_paragraph(para);
         if unbreakable {
             self.writer.write_raw_markup("#_acdc_unbreakable[\n");
         }
-        self.write_block_anchor(para.primary_anchor());
+        self.write_block_anchor(para.metadata().primary_anchor());
         let result = self.write_paragraph_content(traversal, para, true, automatic_lead);
         if unbreakable {
             self.writer.write_raw_markup("]\n\n");
@@ -352,12 +352,13 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         if unbreakable {
             self.writer.write_raw_markup("#_acdc_unbreakable[\n");
         }
-        let sticky_anchor = is_page_breakable_table(block) && block.primary_anchor().is_some();
+        let sticky_anchor =
+            is_page_breakable_table(block) && block.metadata().primary_anchor().is_some();
         if sticky_anchor {
             self.writer
                 .write_raw_markup("#block(sticky: true, above: 0pt, below: 0pt)[\n");
         }
-        self.write_block_anchor(block.primary_anchor());
+        self.write_block_anchor(block.metadata().primary_anchor());
         if sticky_anchor {
             self.writer.write_raw_markup("]\n");
         }
@@ -376,9 +377,9 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         traversal: &mut TraversalContext<'a>,
         list: OrderedListRef<'a>,
     ) -> Result<(), Error> {
-        self.write_block_anchor(list.primary_anchor());
-        self.write_block_title(traversal, list.title())?;
-        self.write_ordered_list_start(Some(list.attributes()), list.marker());
+        self.write_block_anchor(list.metadata().primary_anchor());
+        self.write_block_title(traversal, list.metadata().title())?;
+        self.write_ordered_list_start(Some(list.metadata().attributes()), list.marker());
         self.list_depth += 1;
         for item in list.items() {
             self.write_list_item(traversal, "+", item)?;
@@ -386,7 +387,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         self.list_depth -= 1;
         let indent = "  ".repeat(self.list_depth);
         let _ = writeln!(self.writer, "{indent}]");
-        self.write_ordered_list_end(Some(list.attributes()));
+        self.write_ordered_list_end(Some(list.metadata().attributes()));
         self.writer.write_raw_markup("\n");
         Ok(())
     }
@@ -396,12 +397,12 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         traversal: &mut TraversalContext<'a>,
         list: UnorderedListRef<'a>,
     ) -> Result<(), Error> {
-        self.write_block_anchor(list.primary_anchor());
-        self.write_block_title(traversal, list.title())?;
-        if list.style() == Some("bibliography") {
+        self.write_block_anchor(list.metadata().primary_anchor());
+        self.write_block_title(traversal, list.metadata().title())?;
+        if list.metadata().style() == Some("bibliography") {
             return self.write_bibliography_list(traversal, list);
         }
-        let styled = self.write_unordered_list_start(Some(list.attributes()));
+        let styled = self.write_unordered_list_start(Some(list.metadata().attributes()));
         self.list_depth += 1;
         self.unordered_list_depth += 1;
         for item in list.items() {
@@ -423,15 +424,15 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         traversal: &mut TraversalContext<'a>,
         list: DescriptionListRef<'a>,
     ) -> Result<(), Error> {
-        self.write_block_anchor(list.primary_anchor());
-        if matches!(list.style(), Some("ordered" | "unordered")) {
+        self.write_block_anchor(list.metadata().primary_anchor());
+        if matches!(list.metadata().style(), Some("ordered" | "unordered")) {
             return self.write_marker_description_list(traversal, list);
         }
-        self.write_block_title(traversal, list.title())?;
-        if list.style() == Some("horizontal") {
+        self.write_block_title(traversal, list.metadata().title())?;
+        if list.metadata().style() == Some("horizontal") {
             return self.write_horizontal_description_list(traversal, list);
         }
-        if list.style() == Some("qanda") {
+        if list.metadata().style() == Some("qanda") {
             return self.write_qanda_description_list(traversal, list);
         }
         self.write_description_list(traversal, list)
@@ -442,8 +443,8 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         traversal: &mut TraversalContext<'a>,
         list: CalloutListRef<'a>,
     ) -> Result<(), Error> {
-        self.write_block_anchor(list.primary_anchor());
-        self.write_block_title(traversal, list.title())?;
+        self.write_block_anchor(list.metadata().primary_anchor());
+        self.write_block_title(traversal, list.metadata().title())?;
         self.writer.write_raw_markup(
             "#grid(columns: (auto, 1fr), column-gutter: 0.5em, row-gutter: 0.5em, align: (x, _) => if x == 0 { right + top } else { left + top },\n",
         );
@@ -467,12 +468,12 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         traversal: &mut TraversalContext<'a>,
         admon: AdmonitionRef<'a>,
     ) -> Result<(), Error> {
-        let unbreakable = admon.options().contains("unbreakable");
+        let unbreakable = admon.metadata().options().contains("unbreakable");
         if unbreakable {
             self.writer.write_raw_markup("#_acdc_unbreakable[\n");
         }
         let result = (|| {
-            self.write_block_anchor(admon.primary_anchor());
+            self.write_block_anchor(admon.metadata().primary_anchor());
             let kind = match admon.variant() {
                 AdmonitionVariant::Note => "note",
                 AdmonitionVariant::Tip => "tip",
@@ -483,6 +484,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
             let image_icon = (IconMode::from_attributes(traversal) != IconMode::Text)
                 .then(|| {
                     admon
+                        .metadata()
                         .attributes()
                         .get("icon")
                         .and_then(AttributeValueRef::as_str)
@@ -495,15 +497,20 @@ impl<'a> PdfVisitor<'a, '_, '_> {
                 self.writer.write_raw_markup("#_acdc_image_callout(image(");
                 self.writer.write_string_literal(&path);
                 self.writer.write_raw_markup(", width: 36pt, alt: ");
-                let alt = admon.caption_content().map(|content| {
-                    acdc_converters_core::InlineTextTransform::default()
-                        .decode_char_refs(true)
-                        .content_to_string(content)
-                });
+                let alt =
+                    if let Some(CaptionRef::CustomContent(content)) = admon.metadata().caption() {
+                        Some(
+                            acdc_converters_core::InlineTextTransform::default()
+                                .decode_char_refs(true)
+                                .content_to_string(content),
+                        )
+                    } else {
+                        None
+                    };
                 self.writer
                     .write_string_literal(alt.as_deref().unwrap_or(kind));
                 self.writer.write_raw_markup("))[\n");
-            } else if let Some(content) = admon.caption_content() {
+            } else if let Some(CaptionRef::CustomContent(content)) = admon.metadata().caption() {
                 self.writer.write_raw_markup("#_acdc_image_callout([");
                 self.write_content(traversal, content)?;
                 self.writer.write_raw_markup("])[\n");
@@ -512,9 +519,9 @@ impl<'a> PdfVisitor<'a, '_, '_> {
                 self.writer.write_string_literal(kind);
                 self.writer.write_raw_markup(")[\n");
             }
-            if admon.title().is_some() {
+            if admon.metadata().title().is_some() {
                 self.writer.write_raw_markup("#admonitiontitle[");
-                self.write_title(traversal, admon.title())?;
+                self.write_title(traversal, admon.metadata().title())?;
                 self.writer.write_raw_markup("]\n");
             }
             if let Some(paragraph) = admon.simple_paragraph() {
@@ -537,7 +544,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         traversal: &mut TraversalContext<'a>,
         img: ImageRef<'_>,
     ) -> Result<(), Error> {
-        self.write_block_anchor(img.primary_anchor());
+        self.write_block_anchor(img.metadata().primary_anchor());
         self.write_block_image(traversal, &BlockImage::from_image(img))
     }
 
@@ -546,9 +553,10 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         traversal: &mut TraversalContext<'a>,
         video: VideoRef<'_>,
     ) -> Result<(), Error> {
-        self.write_block_anchor(video.primary_anchor());
+        self.write_block_anchor(video.metadata().primary_anchor());
         self.warn_static_media_fallback(&video.location().into());
         let kind = match video
+            .metadata()
             .attributes()
             .get("poster")
             .and_then(AttributeValueRef::as_str)
@@ -562,6 +570,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         let sources = [(Self::static_media_target(traversal, &target), kind)];
 
         let poster = video
+            .metadata()
             .attributes()
             .get("poster")
             .and_then(AttributeValueRef::as_str)
@@ -583,7 +592,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
             self.writer.write_raw_markup("\n");
         }
         if !poster_rendered {
-            self.write_static_media_caption(traversal, video.title())?;
+            self.write_static_media_caption(traversal, video.metadata().title())?;
         }
         self.writer.write_raw_markup("\n\n");
         Ok(())
@@ -594,26 +603,26 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         traversal: &mut TraversalContext<'a>,
         audio: AudioRef<'_>,
     ) -> Result<(), Error> {
-        self.write_block_anchor(audio.primary_anchor());
+        self.write_block_anchor(audio.metadata().primary_anchor());
         self.warn_static_media_fallback(&audio.location().into());
         let target = Self::static_media_source_target(traversal, audio.source());
         self.write_static_media_link(&target, "audio");
         self.writer.write_raw_markup("\n");
-        self.write_static_media_caption(traversal, audio.title())?;
+        self.write_static_media_caption(traversal, audio.metadata().title())?;
         self.writer.write_raw_markup("\n\n");
         Ok(())
     }
 
     fn visit_thematic_break(&mut self, br: ThematicBreakRef<'_>) {
-        if let Some(anchor) = br.anchors().next() {
+        if let Some(anchor) = br.metadata().anchors().next() {
             self.write_anchor_target(anchor);
         }
         self.writer.write_raw_markup("#hr()\n\n");
     }
 
     fn visit_page_break(&mut self, br: PageBreakRef<'_>) {
-        self.write_block_anchor(br.primary_anchor());
-        if br.options().contains("always") {
+        self.write_block_anchor(br.metadata().primary_anchor());
+        if br.metadata().options().contains("always") {
             if self.explicit_page_break_state == ExplicitPageBreakState::Weak {
                 self.writer.write_raw_markup("#pagebreak()\n");
             }
@@ -632,7 +641,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         traversal: &mut TraversalContext<'a>,
         toc: TableOfContentsRef<'_>,
     ) -> Result<(), Error> {
-        self.write_block_anchor(toc.primary_anchor());
+        self.write_block_anchor(toc.metadata().primary_anchor());
         self.render_toc(traversal, Some(toc), "macro")
     }
 
@@ -641,7 +650,7 @@ impl<'a> PdfVisitor<'a, '_, '_> {
         traversal: &mut TraversalContext<'a>,
         header: DiscreteHeadingRef<'_>,
     ) -> Result<(), Error> {
-        if let Some(anchor) = header.primary_anchor() {
+        if let Some(anchor) = header.metadata().primary_anchor() {
             self.write_anchor_target(anchor);
         } else if let Some(id) = header.effective_id()
             && self.links_to(&id)

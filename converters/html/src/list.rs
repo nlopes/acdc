@@ -56,7 +56,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         let is_bibliography = section_style == Some("bibliography");
 
         let semantic = self.converter.variant() == HtmlVariant::Semantic;
-        let has_title = data.title().is_some();
+        let has_title = data.metadata().title().is_some();
 
         // Semantic mode: use <section> for titled, <div> otherwise
         let wrapper_tag = if semantic && has_title {
@@ -65,7 +65,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             "div"
         };
         write!(self.writer, "<{wrapper_tag}")?;
-        if let Some(id) = data.id() {
+        if let Some(id) = data.metadata().id() {
             crate::write_element_id(&mut self.writer, Some(id))?;
         }
         let mut wrapper_class = String::from("ulist");
@@ -75,25 +75,25 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         if is_bibliography {
             wrapper_class.push_str(" bibliography");
         }
-        if let Some(style) = data.style()
+        if let Some(style) = data.metadata().style()
             && !wrapper_class.split_whitespace().any(|class| class == style)
         {
             wrapper_class.push(' ');
             wrapper_class.push_str(style);
         }
-        wrapper_class = build_class(&wrapper_class, data.roles().iter());
+        wrapper_class = build_class(&wrapper_class, data.metadata().roles().iter());
         writeln!(self.writer, " class=\"{wrapper_class}\">")?;
         if semantic && has_title {
             self.render_title_content(
                 traversal,
-                data.title(),
+                data.metadata().title(),
                 "<h6 class=\"block-title\">",
                 "</h6>\n",
             )?;
         } else {
             self.render_title_content(
                 traversal,
-                data.title(),
+                data.metadata().title(),
                 "<div class=\"title\">",
                 "</div>\n",
             )?;
@@ -105,7 +105,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             writeln!(self.writer, "<ul class=\"checklist\">")?;
         } else if is_bibliography {
             writeln!(self.writer, "<ul class=\"bibliography\">")?;
-        } else if let Some(style) = data.style() {
+        } else if let Some(style) = data.metadata().style() {
             writeln!(self.writer, "<ul class=\"{style}\">")?;
         } else {
             writeln!(self.writer, "<ul>")?;
@@ -114,7 +114,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             traversal,
             data.items(),
             self,
-            data.options().contains("interactive"),
+            data.metadata().options().contains("interactive"),
         )?;
         writeln!(self.writer, "</ul>")?;
         writeln!(self.writer, "</{wrapper_tag}>")?;
@@ -135,10 +135,10 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             );
         }
         let depth = u8::try_from(raw_depth).unwrap_or(u8::MAX);
-        let (style, type_attr) = resolve_ordered_list_style(data.style(), depth);
+        let (style, type_attr) = resolve_ordered_list_style(data.metadata().style(), depth);
 
         let semantic = self.converter.variant() == HtmlVariant::Semantic;
-        let has_title = data.title().is_some();
+        let has_title = data.metadata().title().is_some();
 
         // Semantic mode: use <section> for titled, <div> otherwise
         let wrapper_tag = if semantic && has_title {
@@ -147,22 +147,22 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             "div"
         };
         write!(self.writer, "<{wrapper_tag}")?;
-        if let Some(id) = data.id() {
+        if let Some(id) = data.metadata().id() {
             crate::write_element_id(&mut self.writer, Some(id))?;
         }
-        let class = build_class(&format!("olist {style}"), data.roles().iter());
+        let class = build_class(&format!("olist {style}"), data.metadata().roles().iter());
         writeln!(self.writer, " class=\"{class}\">")?;
         if semantic && has_title {
             self.render_title_content(
                 traversal,
-                data.title(),
+                data.metadata().title(),
                 "<h6 class=\"block-title\">",
                 "</h6>\n",
             )?;
         } else {
             self.render_title_content(
                 traversal,
-                data.title(),
+                data.metadata().title(),
                 "<div class=\"title\">",
                 "</div>\n",
             )?;
@@ -173,6 +173,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             write!(self.writer, " type=\"{value}\"")?;
         }
         if let Some(start) = data
+            .metadata()
             .attributes()
             .get("start")
             .and_then(AttributeValueRef::as_str)
@@ -181,7 +182,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         {
             write!(self.writer, " start=\"{start}\"")?;
         }
-        if data.options().contains("reversed") {
+        if data.metadata().options().contains("reversed") {
             write!(self.writer, " reversed")?;
         }
         writeln!(self.writer, ">")?;
@@ -189,7 +190,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             traversal,
             data.items(),
             self,
-            data.options().contains("interactive"),
+            data.metadata().options().contains("interactive"),
         )?;
         writeln!(self.writer, "</ol>")?;
         writeln!(self.writer, "</{wrapper_tag}>")?;
@@ -206,11 +207,16 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             return visit_callout_list_semantic(traversal, list, self);
         }
 
-        let class = build_class("colist arabic", data.roles().iter());
+        let class = build_class("colist arabic", data.metadata().roles().iter());
         write!(self.writer, "<div")?;
-        write_element_id(&mut self.writer, data.id())?;
+        write_element_id(&mut self.writer, data.metadata().id())?;
         writeln!(self.writer, " class=\"{class}\">")?;
-        self.render_title_content(traversal, data.title(), "<div class=\"title\">", "</div>\n")?;
+        self.render_title_content(
+            traversal,
+            data.metadata().title(),
+            "<div class=\"title\">",
+            "</div>\n",
+        )?;
 
         if crate::callouts::font_icons(traversal) {
             writeln!(self.writer, "<table>")?;
@@ -260,26 +266,26 @@ fn visit_callout_list_semantic<'a, W: Write>(
     visitor: &mut HtmlVisitor<'a, '_, W>,
 ) -> Result<(), Error> {
     let data = list;
-    let has_title = data.title().is_some();
+    let has_title = data.metadata().title().is_some();
     if has_title {
         let writer = visitor.writer_mut();
-        let class = build_class("colist arabic", data.roles().iter());
+        let class = build_class("colist arabic", data.metadata().roles().iter());
         write!(writer, "<section")?;
-        write_element_id(writer, data.id())?;
+        write_element_id(writer, data.metadata().id())?;
         writeln!(writer, " class=\"{class}\">")?;
         let _ = writer;
         visitor.render_title_content(
             traversal,
-            data.title(),
+            data.metadata().title(),
             "<h6 class=\"block-title\">",
             "</h6>\n",
         )?;
         writeln!(visitor.writer_mut(), "<ol class=\"callout-list arabic\">")?;
     } else {
         let writer = visitor.writer_mut();
-        let class = build_class("callout-list arabic", data.roles().iter());
+        let class = build_class("callout-list arabic", data.metadata().roles().iter());
         write!(writer, "<ol")?;
-        write_element_id(writer, data.id())?;
+        write_element_id(writer, data.metadata().id())?;
         writeln!(writer, " class=\"{class}\">")?;
     }
 
@@ -372,11 +378,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
 
         // Start the description list outer div
         write!(self.writer, "<div")?;
-        if let Some(id) = data.id() {
+        if let Some(id) = data.metadata().id() {
             crate::write_element_id(&mut self.writer, Some(id))?;
         }
 
-        match data.style() {
+        match data.metadata().style() {
             Some("horizontal") => visit_horizontal_description_list(traversal, list, self)?,
             Some("qanda") => visit_qanda_list(traversal, list, self)?,
             Some(_) | None => visit_standard_description_list(traversal, list, self)?,
@@ -398,10 +404,15 @@ fn visit_horizontal_description_list<'a, W: Write>(
     let data = list;
     let writer = visitor.writer_mut();
 
-    let class = build_class("hdlist", data.roles().iter());
+    let class = build_class("hdlist", data.metadata().roles().iter());
     writeln!(writer, " class=\"{class}\">")?;
     let _ = writer;
-    visitor.render_title_content(traversal, data.title(), "<div class=\"title\">", "</div>\n")?;
+    visitor.render_title_content(
+        traversal,
+        data.metadata().title(),
+        "<div class=\"title\">",
+        "</div>\n",
+    )?;
     let mut writer = visitor.writer_mut();
     writeln!(writer, "<table>")?;
     let _ = writer;
@@ -437,19 +448,25 @@ fn visit_standard_description_list<'a, W: Write>(
 
     // Check for ordered/unordered style (affects dt class)
     let is_marker_style = data
+        .metadata()
         .style()
         .is_some_and(|s| s == "ordered" || s == "unordered");
 
     // Build class including style if present
-    let base_class = if let Some(style) = data.style() {
+    let base_class = if let Some(style) = data.metadata().style() {
         format!("dlist {style}")
     } else {
         "dlist".to_string()
     };
-    let class = build_class(&base_class, data.roles().iter());
+    let class = build_class(&base_class, data.metadata().roles().iter());
     writeln!(writer, " class=\"{class}\">")?;
     let _ = writer;
-    visitor.render_title_content(traversal, data.title(), "<div class=\"title\">", "</div>\n")?;
+    visitor.render_title_content(
+        traversal,
+        data.metadata().title(),
+        "<div class=\"title\">",
+        "</div>\n",
+    )?;
     let mut writer = visitor.writer_mut();
     writeln!(writer, "<dl>")?;
     let _ = writer;
@@ -483,9 +500,14 @@ fn visit_qanda_list<'a, W: Write>(
     list: DescriptionListRef<'a>,
     visitor: &mut HtmlVisitor<'a, '_, W>,
 ) -> Result<(), Error> {
-    let class = build_class("qlist qanda", list.roles().iter());
+    let class = build_class("qlist qanda", list.metadata().roles().iter());
     writeln!(visitor.writer, " class=\"{class}\">")?;
-    visitor.render_title_content(traversal, list.title(), "<div class=\"title\">", "</div>\n")?;
+    visitor.render_title_content(
+        traversal,
+        list.metadata().title(),
+        "<div class=\"title\">",
+        "</div>\n",
+    )?;
     writeln!(visitor.writer, "<ol>")?;
     for item in list.items() {
         writeln!(visitor.writer, "<li>")?;
@@ -595,7 +617,7 @@ fn render_bare_ulist_semantic<'a, W: Write>(
 
     if is_checklist {
         writeln!(visitor.writer, "<ul class=\"task-list\">")?;
-    } else if let Some(style) = data.style() {
+    } else if let Some(style) = data.metadata().style() {
         writeln!(visitor.writer, "<ul class=\"{style}\">")?;
     } else {
         writeln!(visitor.writer, "<ul>")?;
@@ -604,7 +626,7 @@ fn render_bare_ulist_semantic<'a, W: Write>(
         traversal,
         data.items(),
         visitor,
-        data.options().contains("interactive"),
+        data.metadata().options().contains("interactive"),
     )?;
     writeln!(visitor.writer, "</ul>")?;
     Ok(())
@@ -619,7 +641,7 @@ fn render_bare_olist_semantic<'a, W: Write>(
     let data = list;
     let raw_depth = data.marker().matches('.').count().max(1);
     let depth = u8::try_from(raw_depth).unwrap_or(u8::MAX);
-    let (style, type_attr) = resolve_ordered_list_style(data.style(), depth);
+    let (style, type_attr) = resolve_ordered_list_style(data.metadata().style(), depth);
 
     if let Some(t) = type_attr {
         writeln!(visitor.writer, "<ol class=\"{style}\" type=\"{t}\">")?;
@@ -630,7 +652,7 @@ fn render_bare_olist_semantic<'a, W: Write>(
         traversal,
         data.items(),
         visitor,
-        data.options().contains("interactive"),
+        data.metadata().options().contains("interactive"),
     )?;
     writeln!(visitor.writer, "</ol>")?;
     Ok(())
@@ -665,21 +687,21 @@ fn visit_description_list_semantic<'a, W: Write>(
     visitor: &mut HtmlVisitor<'a, '_, W>,
 ) -> Result<(), Error> {
     let data = list;
-    let has_title = data.title().is_some();
-    let is_qanda = data.style() == Some("qanda");
-    let is_horizontal = data.style() == Some("horizontal");
+    let has_title = data.metadata().title().is_some();
+    let is_qanda = data.metadata().style() == Some("qanda");
+    let is_horizontal = data.metadata().style() == Some("horizontal");
 
     // Build wrapper class
-    let base_class = if let Some(style) = data.style() {
+    let base_class = if let Some(style) = data.metadata().style() {
         format!("dlist {style}")
     } else {
         "dlist".to_string()
     };
-    let class = build_class(&base_class, data.roles().iter());
+    let class = build_class(&base_class, data.metadata().roles().iter());
 
     let wrapper_tag = if has_title { "section" } else { "div" };
     write!(visitor.writer, "<{wrapper_tag}")?;
-    if let Some(id) = data.id() {
+    if let Some(id) = data.metadata().id() {
         crate::write_element_id(&mut visitor.writer, Some(id))?;
     }
     write!(visitor.writer, " class=\"{class}\"")?;
@@ -691,7 +713,7 @@ fn visit_description_list_semantic<'a, W: Write>(
     if has_title {
         visitor.render_title_content(
             traversal,
-            data.title(),
+            data.metadata().title(),
             "<h6 class=\"block-title\">",
             "</h6>\n",
         )?;

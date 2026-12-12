@@ -60,7 +60,7 @@ fn extensions_title_sources_retain_input_and_pre_substitution_attributes() -> Te
                     .is_none()
             );
             let first = query.select(BlockContext::Image).next().ok_or("image")?;
-            let title = first.title().ok_or("parsed title")?;
+            let title = first.metadata().title().ok_or("parsed title")?;
             assert!(
                 title
                     .inlines()
@@ -77,7 +77,12 @@ fn extensions_title_sources_retain_input_and_pre_substitution_attributes() -> Te
                 .select(BlockContext::Image)
                 .nth(1)
                 .ok_or("empty image")?;
-            assert!(empty.title().is_some_and(crate::ast::ContentRef::is_empty));
+            assert!(
+                empty
+                    .metadata()
+                    .title()
+                    .is_some_and(crate::ast::ContentRef::is_empty)
+            );
             assert_eq!(
                 empty
                     .title_source()
@@ -256,7 +261,7 @@ fn extensions_title_sources_survive_placeholder_replacement_and_preserve_caption
             Some("Before")
         );
         assert!(matches!(
-            original.caption(),
+            original.metadata().caption(),
             Some(crate::ast::CaptionRef::Numbered {
                 label: "Inside",
                 ..

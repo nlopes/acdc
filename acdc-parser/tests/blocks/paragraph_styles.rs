@@ -68,23 +68,26 @@ fn simple_admonition_metadata_has_one_owner(
     else {
         return Err("expected admonition".into());
     };
-    assert_eq!(block.id().map(ElementIdRef::as_str), Some("owner"));
+    assert_eq!(
+        block.metadata().id().map(ElementIdRef::as_str),
+        Some("owner")
+    );
     let [BlockKind::Paragraph(paragraph)] =
         &*block.blocks().map(BlockRef::kind).collect::<Vec<_>>()
     else {
         return Err("expected one body".into());
     };
-    assert!(paragraph.id().is_none());
+    assert!(paragraph.metadata().id().is_none());
     assert_eq!(
-        paragraph.roles().iter().collect::<Vec<_>>(),
+        paragraph.metadata().roles().iter().collect::<Vec<_>>(),
         [] as [&str; 0]
     );
-    assert!(paragraph.style().is_none());
+    assert!(paragraph.metadata().style().is_none());
     assert_eq!(
-        paragraph.attributes().get("subs"),
-        block.attributes().get("subs")
+        paragraph.metadata().attributes().get("subs"),
+        block.metadata().attributes().get("subs")
     );
-    assert!(paragraph.title().is_none());
+    assert!(paragraph.metadata().title().is_none());
     Ok(())
 }
 

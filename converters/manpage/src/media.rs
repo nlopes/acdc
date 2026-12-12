@@ -44,13 +44,18 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         image: ImageRef<'_>,
     ) -> Result<(), Error> {
         self.write_sp()?;
-        self.render_captioned_title(traversal, image.title(), image.attributes())?;
+        self.render_captioned_title(
+            traversal,
+            image.metadata().title(),
+            image.metadata().attributes(),
+        )?;
         let alt = acdc_converters_core::media::image_alt_from_content(image.source(), image.alt());
         self.render_media_label(
             traversal,
             image.alt(),
             &alt,
             image
+                .metadata()
                 .attributes()
                 .get("link")
                 .and_then(AttributeValueRef::as_str),
@@ -116,13 +121,18 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         self.warn_static_media_fallback();
         self.write_sp()?;
-        self.render_captioned_title(traversal, video.title(), video.attributes())?;
-        let title = media_title(video.title(), Some(video.source()), "video");
+        self.render_captioned_title(
+            traversal,
+            video.metadata().title(),
+            video.metadata().attributes(),
+        )?;
+        let title = media_title(video.metadata().title(), Some(video.source()), "video");
         let target = resolve_target(&video.try_url(false)?, traversal);
         let label = format!("[Video: {title}]");
         self.write_static_link(Some(&target), &label, false)?;
 
         if let Some(poster) = video
+            .metadata()
             .attributes()
             .get("poster")
             .and_then(AttributeValueRef::as_str)
@@ -143,10 +153,14 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         self.warn_static_media_fallback();
         self.write_sp()?;
-        self.render_captioned_title(traversal, audio.title(), audio.attributes())?;
-        let title = media_title(audio.title(), Some(audio.source()), "audio");
+        self.render_captioned_title(
+            traversal,
+            audio.metadata().title(),
+            audio.metadata().attributes(),
+        )?;
+        let title = media_title(audio.metadata().title(), Some(audio.source()), "audio");
         let mut target = resolve_target(&audio.source().to_string(), traversal);
-        target = with_time_range_from_attributes(&target, audio.attributes());
+        target = with_time_range_from_attributes(&target, audio.metadata().attributes());
         let label = format!("[Audio: {title}]");
         self.write_static_link(
             (!target.is_empty()).then_some(target.as_str()),

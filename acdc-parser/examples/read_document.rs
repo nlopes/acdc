@@ -19,10 +19,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         let position = block.location().start();
         println!("Block at {}:{}", position.line(), position.column());
-        if let Some(attributes) = block.attributes() {
-            for (name, value) in attributes.iter() {
-                println!("  {name}: {value:?}");
-            }
+        for (name, value) in block.metadata().attributes().iter() {
+            println!("  {name}: {value:?}");
         }
         if let BlockKind::Paragraph(paragraph) = block.kind() {
             for inline in paragraph.content().inlines() {

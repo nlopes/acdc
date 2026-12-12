@@ -67,10 +67,10 @@ fn final_page_break_keeps_selected_metadata(
     let BlockKind::PageBreak(page) = blocks.next().ok_or("page break")?.kind() else {
         return Err("final marker must be a page break".into());
     };
-    assert_eq!(page.id().ok_or("page ID")?.as_str(), "last");
-    assert!(page.title().is_some());
-    assert!(page.roles().contains("print"));
-    assert!(page.options().contains("custom"));
+    assert_eq!(page.metadata().id().ok_or("page ID")?.as_str(), "last");
+    assert!(page.metadata().title().is_some());
+    assert!(page.metadata().roles().contains("print"));
+    assert!(page.metadata().options().contains("custom"));
     assert!(blocks.next().is_none());
     Ok(())
 }

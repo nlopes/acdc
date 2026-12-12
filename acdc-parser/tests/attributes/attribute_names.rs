@@ -358,8 +358,11 @@ fn every_reference_context_reads_the_same_names(
             }
         })
         .ok_or("listing")?;
-    assert_eq!(text(listing.title().ok_or("title")?), "Title latte {-x}");
-    assert!(listing.roles().contains("latte"));
+    assert_eq!(
+        text(listing.metadata().title().ok_or("title")?),
+        "Title latte {-x}"
+    );
+    assert!(listing.metadata().roles().contains("latte"));
     assert_eq!(text(listing.content()), "raw latte {-x} {a bee");
     Ok(())
 }
@@ -427,10 +430,10 @@ fn every_reference_context_reads_join_controls_by_mode(
         })
         .ok_or("listing")?;
     assert_eq!(
-        text(listing.title().ok_or("title")?),
+        text(listing.metadata().title().ok_or("title")?),
         format!("Title {value}")
     );
-    assert!(listing.roles().contains(value));
+    assert!(listing.metadata().roles().contains(value));
     assert_eq!(text(listing.content()), format!("raw {value}"));
     Ok(())
 }

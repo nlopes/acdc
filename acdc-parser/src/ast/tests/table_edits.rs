@@ -214,7 +214,7 @@ fn nested_table_edits_keep_scopes_columns_and_cells_independent(
     assert_eq!(after.footer, before.footer);
     assert_eq!(after.location, before.location);
     assert_eq!(
-        table(&edited).attributes().get("custom"),
+        table(&edited).metadata().attributes().get("custom"),
         Some(AttributeValueRef::Text(""))
     );
     let mut edited_outer = outer.clone();

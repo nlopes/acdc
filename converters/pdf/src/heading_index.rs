@@ -31,8 +31,8 @@ where
             block.kind(),
             BlockKind::Section(_) | BlockKind::DiscreteHeading(_)
         ) && traversal.contains_key("sectids")
-            && block.primary_anchor().is_none()
-            && let Some(title) = block.title()
+            && block.metadata().primary_anchor().is_none()
+            && let Some(title) = block.metadata().title()
         {
             visit_index_inlines(title.inlines(), &mut |term, _| (self.0)(traversal, term))?;
         }

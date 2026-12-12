@@ -31,15 +31,14 @@ fn metadata_crosses_comments_without_becoming_comment_metadata(
         BlockKind::Comment(_) | BlockKind::DelimitedComment(_)
     ));
     assert_eq!(comment.location().end().line(), comment_end);
-    assert!(
-        comment
-            .attributes()
-            .is_none_or(|attributes| attributes.get("role").is_none())
-    );
+    assert!(comment.metadata().attributes().get("role").is_none());
     let BlockKind::Paragraph(paragraph) = visible.kind() else {
         return Err("visible paragraph".into());
     };
-    assert_eq!(paragraph.roles().iter().collect::<Vec<_>>(), ["attached"]);
+    assert_eq!(
+        paragraph.metadata().roles().iter().collect::<Vec<_>>(),
+        ["attached"]
+    );
     assert_eq!(parsed.document().footnotes().count(), 1);
     let Some(InlineKind::Plain(plain)) = parsed
         .document()
@@ -82,7 +81,10 @@ fn hidden_discrete_markers_do_not_change_section_ownership(
         return Err("two sections".into());
     };
     assert!(first.blocks().next().is_none());
-    assert_eq!(second.roles().iter().collect::<Vec<_>>(), ["second"]);
+    assert_eq!(
+        second.metadata().roles().iter().collect::<Vec<_>>(),
+        ["second"]
+    );
     assert_eq!(
         second
             .blocks()
@@ -141,7 +143,10 @@ fn adjacent_line_comments_keep_the_existing_preprocessor_policy(
     else {
         return Err("visible paragraph".into());
     };
-    assert_eq!(paragraph.roles().iter().collect::<Vec<_>>(), ["attached"]);
+    assert_eq!(
+        paragraph.metadata().roles().iter().collect::<Vec<_>>(),
+        ["attached"]
+    );
     assert_eq!(parsed.document().footnotes().count(), 0);
     Ok(())
 }

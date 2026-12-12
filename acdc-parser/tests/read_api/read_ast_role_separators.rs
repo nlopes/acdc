@@ -46,7 +46,7 @@ fn block_roles_split_only_on_role_separators() -> Result<(), Error> {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = parse(&format!("[role=\"{ROLE}\"]\nText."), &options)?;
         let paragraph = first_paragraph(parsed.document().blocks())?;
-        assert_eq!(tokens(paragraph.roles()), EXPECTED, "{mode:?}");
+        assert_eq!(tokens(paragraph.metadata().roles()), EXPECTED, "{mode:?}");
     }
     Ok(())
 }
@@ -102,6 +102,6 @@ fn passthrough_roles_split_only_on_role_separators() -> Result<(), Error> {
 fn unquoted_block_role_trims_trailing_no_break_space() -> Result<(), Error> {
     let parsed = parse("[role=blue\u{a0}]\nText.", &Options::default())?;
     let paragraph = first_paragraph(parsed.document().blocks())?;
-    assert_eq!(tokens(paragraph.roles()), ["blue"]);
+    assert_eq!(tokens(paragraph.metadata().roles()), ["blue"]);
     Ok(())
 }

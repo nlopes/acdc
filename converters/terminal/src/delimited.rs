@@ -103,8 +103,8 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             BlockKind::DelimitedTable(table) => {
                 self.render_captioned_title_with_wrapper(
                     traversal,
-                    table.title(),
-                    table.attributes(),
+                    table.metadata().title(),
+                    table.metadata().attributes(),
                     caption_kind,
                     "  ",
                     "\n",
@@ -114,33 +114,42 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             }
             BlockKind::DelimitedListing(node) => self.render_preformatted_block(
                 traversal,
-                node.title(),
+                node.metadata().title(),
                 node.content(),
-                node.attributes(),
+                node.metadata().attributes(),
                 caption_kind,
             ),
             BlockKind::DelimitedLiteral(node) => self.render_preformatted_block(
                 traversal,
-                node.title(),
+                node.metadata().title(),
                 node.content(),
-                node.attributes(),
+                node.metadata().attributes(),
                 caption_kind,
             ),
-            BlockKind::DelimitedExample(node) => {
-                self.render_example_block(traversal, node.title(), node.blocks(), node.attributes())
-            }
-            BlockKind::DelimitedQuote(node) => {
-                self.render_quote_block(traversal, node.title(), node.blocks(), node.attributes())
-            }
+            BlockKind::DelimitedExample(node) => self.render_example_block(
+                traversal,
+                node.metadata().title(),
+                node.blocks(),
+                node.metadata().attributes(),
+            ),
+            BlockKind::DelimitedQuote(node) => self.render_quote_block(
+                traversal,
+                node.metadata().title(),
+                node.blocks(),
+                node.metadata().attributes(),
+            ),
             BlockKind::DelimitedSidebar(node) => {
-                self.render_sidebar_block(traversal, node.title(), node.blocks())
+                self.render_sidebar_block(traversal, node.metadata().title(), node.blocks())
             }
             BlockKind::DelimitedOpen(node) => {
-                self.render_open_block(traversal, node.title(), node.blocks())
+                self.render_open_block(traversal, node.metadata().title(), node.blocks())
             }
-            BlockKind::DelimitedVerse(node) => {
-                self.render_verse_block(traversal, node.title(), node.content(), node.attributes())
-            }
+            BlockKind::DelimitedVerse(node) => self.render_verse_block(
+                traversal,
+                node.metadata().title(),
+                node.content(),
+                node.metadata().attributes(),
+            ),
             BlockKind::DelimitedPassthrough(node) => {
                 self.write_content(traversal, node.content())?;
                 writeln!(self.writer_mut())?;
@@ -148,7 +157,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             }
             BlockKind::DelimitedStem(node) => self.render_stem_block(
                 traversal,
-                node.title(),
+                node.metadata().title(),
                 &node.notation().to_string(),
                 node.text(),
             ),

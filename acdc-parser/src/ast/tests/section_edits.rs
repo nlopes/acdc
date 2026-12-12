@@ -12,7 +12,7 @@ fn section_kind_reads_preserve_an_inconsistent_private_storage_snapshot() {
         crate::SectionKind::Normal
     );
     assert_eq!(
-        crate::ast::SectionRef::from(&section).style(),
+        crate::ast::SectionRef::from(&section).metadata().style(),
         Some("index")
     );
 }

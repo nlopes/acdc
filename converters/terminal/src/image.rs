@@ -22,6 +22,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         let alt = acdc_converters_core::media::image_alt_from_content(image.source(), image.alt());
         let link = image
+            .metadata()
             .attributes()
             .get("link")
             .and_then(AttributeValueRef::as_str);
@@ -54,8 +55,8 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
 
         self.render_captioned_title_with_wrapper(
             traversal,
-            image.title(),
-            image.attributes(),
+            image.metadata().title(),
+            image.metadata().attributes(),
             Some(CaptionKind::Figure),
             "  ",
             "\n",
@@ -104,11 +105,13 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
 #[cfg(feature = "images")]
 fn alignment(image: ImageRef<'_>) -> Option<&str> {
     image
+        .metadata()
         .attributes()
         .get("float")
         .and_then(AttributeValueRef::as_str)
         .or_else(|| {
             image
+                .metadata()
                 .attributes()
                 .get("align")
                 .and_then(AttributeValueRef::as_str)
@@ -119,6 +122,7 @@ fn alignment(image: ImageRef<'_>) -> Option<&str> {
 #[cfg(feature = "images")]
 fn dimension(image: ImageRef<'_>, name: &str) -> Option<u32> {
     image
+        .metadata()
         .attributes()
         .get(name)
         .and_then(AttributeValueRef::as_str)

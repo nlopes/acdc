@@ -65,6 +65,7 @@ impl TryUrl for VideoRef<'_> {
         }
         match (
             (*self)
+                .metadata()
                 .attributes()
                 .get("poster")
                 .and_then(AttributeValueRef::as_str),
@@ -96,6 +97,7 @@ fn youtube_target(video: VideoRef<'_>) -> Result<YoutubeTarget, UrlError> {
             (target, Some(list))
         });
     let named_list = video
+        .metadata()
         .attributes()
         .get("list")
         .and_then(AttributeValueRef::as_str);
@@ -111,6 +113,7 @@ fn youtube_target(video: VideoRef<'_>) -> Result<YoutubeTarget, UrlError> {
             (target, Some(playlist))
         });
     let named_playlist = video
+        .metadata()
         .attributes()
         .get("playlist")
         .and_then(AttributeValueRef::as_str);
@@ -140,12 +143,12 @@ fn build_youtube_watch_url(video: VideoRef<'_>) -> Result<String, UrlError> {
     let mut url = format!("https://www.youtube.com/watch?v={video_id}");
 
     // Add start parameter if present (using &t= for watch URLs)
-    if let Some(AttributeValueRef::Text(start)) = video.attributes().get("start") {
+    if let Some(AttributeValueRef::Text(start)) = video.metadata().attributes().get("start") {
         write!(url, "&t={start}")?;
     }
 
     // Add end parameter if present
-    if let Some(AttributeValueRef::Text(end)) = video.attributes().get("end") {
+    if let Some(AttributeValueRef::Text(end)) = video.metadata().attributes().get("end") {
         write!(url, "&end={end}")?;
     }
 
@@ -170,31 +173,31 @@ fn build_youtube_embed_url(video: VideoRef<'_>) -> Result<String, UrlError> {
         id: video_id,
         playlist,
     } = youtube_target(video)?;
-    let related = u8::from(video.options().contains("related"));
+    let related = u8::from(video.metadata().options().contains("related"));
     let mut url = format!("https://www.youtube.com/embed/{video_id}?rel={related}");
 
     // Add start parameter if present (using &start= for embed URLs)
-    if let Some(AttributeValueRef::Text(start)) = video.attributes().get("start") {
+    if let Some(AttributeValueRef::Text(start)) = video.metadata().attributes().get("start") {
         write!(url, "&start={start}")?;
     }
 
     // Add end parameter if present
-    if let Some(AttributeValueRef::Text(end)) = video.attributes().get("end") {
+    if let Some(AttributeValueRef::Text(end)) = video.metadata().attributes().get("end") {
         write!(url, "&end={end}")?;
     }
 
     // Add theme parameter if present
-    if let Some(AttributeValueRef::Text(theme)) = video.attributes().get("theme") {
+    if let Some(AttributeValueRef::Text(theme)) = video.metadata().attributes().get("theme") {
         write!(url, "&theme={theme}")?;
     }
 
     // Add autoplay parameter if present
-    if video.options().contains("autoplay") {
+    if video.metadata().options().contains("autoplay") {
         write!(url, "&autoplay=1")?;
     }
 
     // Add loop parameter if present (YouTube requires playlist for looping)
-    if video.options().contains("loop") {
+    if video.metadata().options().contains("loop") {
         write!(url, "&loop=1")?;
         if playlist.is_none() {
             write!(url, "&playlist={video_id}")?;
@@ -202,22 +205,23 @@ fn build_youtube_embed_url(video: VideoRef<'_>) -> Result<String, UrlError> {
     }
 
     // Add muted parameter if present
-    if video.options().contains("muted") {
+    if video.metadata().options().contains("muted") {
         write!(url, "&mute=1")?;
     }
 
     // Add controls parameter if nocontrols is present
-    if video.options().contains("nocontrols") {
+    if video.metadata().options().contains("nocontrols") {
         write!(url, "&controls=0")?;
     }
 
     if let Some((name, value)) = playlist {
         write!(url, "&{name}={value}")?;
     }
-    if video.options().contains("nofullscreen") {
+    if video.metadata().options().contains("nofullscreen") {
         write!(url, "&fs=0")?;
     }
     if let Some(lang) = video
+        .metadata()
         .attributes()
         .get("lang")
         .and_then(AttributeValueRef::as_str)
@@ -226,7 +230,7 @@ fn build_youtube_embed_url(video: VideoRef<'_>) -> Result<String, UrlError> {
     }
 
     // Add modest branding if modest option is present
-    if video.options().contains("modest") {
+    if video.metadata().options().contains("modest") {
         write!(url, "&modestbranding=1")?;
     }
 
@@ -247,6 +251,7 @@ fn build_vimeo_watch_url(video: VideoRef<'_>) -> Result<String, UrlError> {
     let mut url = format!("https://vimeo.com/{video_id}");
     if !video_id.contains('/')
         && let Some(hash) = video
+            .metadata()
             .attributes()
             .get("hash")
             .and_then(AttributeValueRef::as_str)
@@ -255,7 +260,7 @@ fn build_vimeo_watch_url(video: VideoRef<'_>) -> Result<String, UrlError> {
     }
 
     // Add start parameter if present
-    if let Some(AttributeValueRef::Text(start)) = video.attributes().get("start") {
+    if let Some(AttributeValueRef::Text(start)) = video.metadata().attributes().get("start") {
         write!(url, "#t={start}")?;
     }
 
@@ -277,6 +282,7 @@ fn build_vimeo_embed_url(video: VideoRef<'_>) -> Result<String, UrlError> {
         .split_once('/')
         .map_or((video_id.as_str(), None), |(id, hash)| (id, Some(hash)));
     let named_hash = video
+        .metadata()
         .attributes()
         .get("hash")
         .and_then(AttributeValueRef::as_str);
@@ -288,23 +294,24 @@ fn build_vimeo_embed_url(video: VideoRef<'_>) -> Result<String, UrlError> {
     }
 
     // Add autoplay parameter if present
-    if video.options().contains("autoplay") {
+    if video.metadata().options().contains("autoplay") {
         write!(url, "{}autoplay=1", if first_param { "?" } else { "&" })?;
         first_param = false;
     }
 
     // Add loop parameter if present
-    if video.options().contains("loop") {
+    if video.metadata().options().contains("loop") {
         write!(url, "{}loop=1", if first_param { "?" } else { "&" })?;
         first_param = false;
     }
 
     // Add muted parameter if present
-    if video.options().contains("muted") {
+    if video.metadata().options().contains("muted") {
         write!(url, "{}muted=1", if first_param { "?" } else { "&" })?;
     }
 
     if let Some(start) = video
+        .metadata()
         .attributes()
         .get("start")
         .and_then(AttributeValueRef::as_str)
@@ -320,7 +327,7 @@ fn build_vimeo_embed_url(video: VideoRef<'_>) -> Result<String, UrlError> {
 /// Returns a URL like: `video.mp4#t={start},{end}`
 fn build_local_url(video: VideoRef<'_>) -> String {
     let source = video.source().to_string();
-    crate::media::with_time_range_from_attributes(&source, video.attributes())
+    crate::media::with_time_range_from_attributes(&source, video.metadata().attributes())
 }
 
 #[cfg(test)]
