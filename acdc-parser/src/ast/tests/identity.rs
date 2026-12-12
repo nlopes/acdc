@@ -19,6 +19,7 @@ fn retained_id_origin_survives_direct_metadata_edits() -> Result<(), Error> {
     let mut explicit = explicit.clone();
     explicit.metadata = BlockMetadata::default();
     let id = SectionRef::from(&explicit)
+        .metadata()
         .id()
         .ok_or("retained explicit ID")?;
     assert_eq!((id.as_str(), id.origin()), ("explicit", IdOrigin::Explicit));
@@ -30,6 +31,7 @@ fn retained_id_origin_survives_direct_metadata_edits() -> Result<(), Error> {
     generated.metadata.id = Some(Anchor::new("override", Location::default()));
     assert_eq!(
         SectionRef::from(&generated)
+            .metadata()
             .id()
             .ok_or("override")?
             .origin(),
@@ -37,6 +39,7 @@ fn retained_id_origin_survives_direct_metadata_edits() -> Result<(), Error> {
     );
     generated.metadata.id = None;
     let id = SectionRef::from(&generated)
+        .metadata()
         .id()
         .ok_or("retained generated ID")?;
     assert_eq!(
@@ -46,6 +49,7 @@ fn retained_id_origin_survives_direct_metadata_edits() -> Result<(), Error> {
     assert!(id.location().is_none());
     assert!(
         SectionRef::from(&generated.with_metadata(BlockMetadata::default()))
+            .metadata()
             .id()
             .is_some_and(|id| id.as_str() == "_generated" && id.origin() == IdOrigin::Generated)
     );
@@ -63,6 +67,6 @@ fn built_discrete_heading_resolves_a_title_derived_id() {
         Location::default(),
     );
     let built = DiscreteHeadingRef::new(&built);
-    assert!(built.id().is_none());
+    assert!(built.metadata().id().is_none());
     assert_eq!(built.resolve_id(), "_built");
 }

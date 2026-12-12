@@ -39,13 +39,13 @@ fn video(target: &str, values: &[(&str, &str)], options: &[&str]) -> Result<Pars
     let video = video_ref(&parsed)?;
     for &(key, value) in values {
         assert_eq!(
-            video.attributes().get(key),
+            video.metadata().attributes().get(key),
             Some(AttributeValueRef::Text(value)),
             "{source}"
         );
     }
     for &option in options {
-        assert!(video.options().contains(option), "{source}");
+        assert!(video.metadata().options().contains(option), "{source}");
     }
     Ok(parsed)
 }
@@ -216,7 +216,7 @@ fn range_results_outlive_temporary_attribute_values() -> Result<(), Error> {
         else {
             return Err("expected audio".into());
         };
-        with_time_range_from_attributes(&audio.source().to_string(), audio.attributes())
+        with_time_range_from_attributes(&audio.source().to_string(), audio.metadata().attributes())
     };
     assert_eq!(range, "track.ogg#t=\"5\"");
     Ok(())

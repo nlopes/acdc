@@ -191,7 +191,7 @@ fn atx_headings_at_block_boundaries_remain_sections(
         parsed
             .document()
             .references()
-            .get(section.id().ok_or("missing ID")?.as_str())
+            .get(section.metadata().id().ok_or("missing ID")?.as_str())
             .is_some()
     );
     assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());

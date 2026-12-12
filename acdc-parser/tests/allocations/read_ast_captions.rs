@@ -70,13 +70,11 @@ fn caption_reads_are_shared_and_allocate_nothing() -> Result<(), Error> {
     }
     for block in parsed.document().blocks() {
         black_box(CaptionKind::for_block(block));
-        if let Some(attributes) = block.attributes() {
-            black_box(CaptionRef::resolve(
-                attributes,
-                parsed.document().attributes(),
-                Some(CaptionKind::Figure),
-            ));
-        }
+        black_box(CaptionRef::resolve(
+            block.metadata().attributes(),
+            parsed.document().attributes(),
+            Some(CaptionKind::Figure),
+        ));
     }
     let stats = region.change();
     assert_eq!(stats.allocations, 0);

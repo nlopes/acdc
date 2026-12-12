@@ -157,7 +157,7 @@ fn name_text_line_after_block_metadata_is_paragraph_text(
     else {
         return Err("expected one paragraph".into());
     };
-    assert!(paragraph.roles().contains("lead"));
+    assert!(paragraph.metadata().roles().contains("lead"));
     assert_eq!(text(paragraph.content())?, ":foo:bar\nPara");
     Ok(())
 }

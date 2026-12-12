@@ -142,9 +142,9 @@ impl<'doc> StructuralRef<'doc> {
                     | BlockKind::Extension(_)
                     | BlockKind::DelimitedStem(_) => (Body, None),
                 };
-                let metadata = block.attributes().and_then(super::AttributesRef::metadata);
+                let metadata = block.metadata().attributes().metadata();
                 let mut fields =
-                    Fields::with_metadata(owner, (Title, block.title()), body, metadata);
+                    Fields::with_metadata(owner, (Title, block.metadata().title()), body, metadata);
                 if let BlockKind::ThematicBreak(node) = block.kind() {
                     fields.tail = Tail::anchors(None, &node.node.anchors);
                 }

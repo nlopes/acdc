@@ -232,17 +232,23 @@ fn media_duplicate_attributes_use_last_value_except_accumulated_options() -> Res
     };
     assert_eq!(image.alt().map(content_text).as_deref(), Some("Last"));
     assert_eq!(
-        image.attributes().get("width"),
+        image.metadata().attributes().get("width"),
         Some(AttributeValueRef::Text("80"))
     );
-    assert_eq!(image.id().map(ElementIdRef::as_str), Some("last"));
-    assert_eq!(image.roles().iter().collect::<Vec<_>>(), ["last"]);
     assert_eq!(
-        image.options().iter().collect::<Vec<_>>(),
+        image.metadata().id().map(ElementIdRef::as_str),
+        Some("last")
+    );
+    assert_eq!(
+        image.metadata().roles().iter().collect::<Vec<_>>(),
+        ["last"]
+    );
+    assert_eq!(
+        image.metadata().options().iter().collect::<Vec<_>>(),
         ["nofollow", "noopener"]
     );
     assert_eq!(
-        video.attributes().get("poster"),
+        video.metadata().attributes().get("poster"),
         Some(AttributeValueRef::Text("last.png"))
     );
     Ok(())

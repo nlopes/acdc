@@ -24,8 +24,8 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             }
             return Ok(());
         }
-        target = with_time_range_from_attributes(&target, audio.attributes());
-        let title = if let Some(title) = audio.title() {
+        target = with_time_range_from_attributes(&target, audio.metadata().attributes());
+        let title = if let Some(title) = audio.metadata().title() {
             acdc_converters_core::InlineTextTransform::default()
                 .decode_char_refs(true)
                 .content_to_string(title)

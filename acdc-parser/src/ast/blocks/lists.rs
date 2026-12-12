@@ -4,8 +4,8 @@ use crate::{
 };
 
 use super::{
-    AttributesRef, BlockRef, CalloutListRef, ContentRef, DescriptionListRef, ElementIdRef,
-    LocationRef, OrderedListRef, TokensRef, UnorderedListRef,
+    BlockRef, CalloutListRef, ContentRef, DescriptionListRef, LocationRef, OrderedListRef,
+    UnorderedListRef,
 };
 
 node_ref!(
@@ -35,7 +35,7 @@ node_ref!(
 );
 
 macro_rules! list_reads {
-    ($($name:ident, $item:ident, $attributes:ident);+ $(;)?) => {
+    ($($name:ident, $item:ident);+ $(;)?) => {
         $(
             impl<'doc> $name<'doc> {
                 /// Items in their retained order.
@@ -43,52 +43,16 @@ macro_rules! list_reads {
                 pub fn items(self) -> impl Iterator<Item = $item<'doc>> + Clone + Send + Sync + 'doc {
                     self.node.items.iter().map($item::from)
                 }
-
-                /// Read this element's attributes.
-                #[must_use]
-                pub fn attributes(self) -> AttributesRef<'doc> {
-                    AttributesRef::$attributes(self.node)
-                }
-
-                /// The title, including an explicitly empty title.
-                #[must_use]
-                pub fn title(self) -> Option<ContentRef<'doc>> {
-                    self.node.title.content()
-                }
-
-                /// The primary ID, if present.
-                #[must_use]
-                pub fn id(self) -> Option<ElementIdRef<'doc>> {
-                    self.attributes().id()
-                }
-
-                /// The retained list style.
-                #[must_use]
-                pub fn style(self) -> Option<&'doc str> {
-                    self.attributes().style()
-                }
-
-                /// Role tokens in their retained order.
-                #[must_use]
-                pub fn roles(self) -> TokensRef<'doc> {
-                    self.attributes().roles()
-                }
-
-                /// Option tokens in their retained order.
-                #[must_use]
-                pub fn options(self) -> TokensRef<'doc> {
-                    self.attributes().options()
-                }
             }
         )+
     };
 }
 
 list_reads!(
-    UnorderedListRef, ListItemRef, unordered_list;
-    OrderedListRef, ListItemRef, ordered_list;
-    DescriptionListRef, DescriptionListItemRef, description_list;
-    CalloutListRef, CalloutListItemRef, callout_list;
+    UnorderedListRef, ListItemRef;
+    OrderedListRef, ListItemRef;
+    DescriptionListRef, DescriptionListItemRef;
+    CalloutListRef, CalloutListItemRef;
 );
 
 macro_rules! marked_list {

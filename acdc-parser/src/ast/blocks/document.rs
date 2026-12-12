@@ -5,10 +5,8 @@ use crate::{
     DocumentAttributes, FootnoteDefinition, model::substitution::substitute_attributes,
 };
 
-use super::{
-    AttributesRef, ContentRef, DocumentAttributeRef, DocumentRef, ElementIdRef, LocationRef,
-    TokensRef,
-};
+use super::{AttributesRef, ContentRef, DocumentAttributeRef, DocumentRef, LocationRef};
+use crate::ast::{ElementIdRef, TokensRef};
 
 node_ref!(HeaderRef<'doc>, crate::Header<'doc>, "A document header.");
 

@@ -413,9 +413,15 @@ mod tests {
             ));
         };
 
-        assert_eq!(block.roles().iter().collect::<Vec<_>>(), ["command"]);
         assert_eq!(
-            block.id().map(acdc_parser::ast::ElementIdRef::as_str),
+            block.metadata().roles().iter().collect::<Vec<_>>(),
+            ["command"]
+        );
+        assert_eq!(
+            block
+                .metadata()
+                .id()
+                .map(acdc_parser::ast::ElementIdRef::as_str),
             Some("build")
         );
 

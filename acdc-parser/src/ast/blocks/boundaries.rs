@@ -1,88 +1,8 @@
 use std::borrow::Cow;
 
-use crate::{
-    CommentKind,
-    ast::{AnchorRef, SourceRef},
-};
+use crate::{CommentKind, ast::SourceRef};
 
-use super::{
-    AttributesRef, AudioRef, CommentRef, ContentRef, DiscreteHeadingRef, ElementIdRef,
-    PageBreakRef, TableOfContentsRef, ThematicBreakRef, TokensRef, VideoRef,
-};
-
-/// Metadata reads for each `$name`.
-macro_rules! metadata_reads {
-    ($($name:ident, $attributes:ident);+ $(;)?) => {
-        $(
-            impl<'doc> $name<'doc> {
-                /// Read this element's retained attributes.
-                #[must_use]
-                pub fn attributes(self) -> AttributesRef<'doc> {
-                    AttributesRef::$attributes(self.node)
-                }
-
-                /// The primary ID, if present.
-                #[must_use]
-                pub fn id(self) -> Option<ElementIdRef<'doc>> {
-                    self.attributes().id()
-                }
-
-                /// The dedicated ID, when present, followed by the retained anchor list.
-                pub fn anchors(self) -> impl Iterator<Item = AnchorRef<'doc>> + Send + Sync + 'doc {
-                    self.attributes().anchors()
-                }
-
-                /// The retained block style.
-                #[must_use]
-                pub fn style(self) -> Option<&'doc str> {
-                    self.attributes().style()
-                }
-
-                /// Role tokens in their retained order.
-                #[must_use]
-                pub fn roles(self) -> TokensRef<'doc> {
-                    self.attributes().roles()
-                }
-
-                /// Option tokens in their retained order.
-                #[must_use]
-                pub fn options(self) -> TokensRef<'doc> {
-                    self.attributes().options()
-                }
-            }
-        )+
-    };
-}
-
-metadata_reads!(
-    AudioRef, audio;
-    VideoRef, video;
-    TableOfContentsRef, table_of_contents;
-    DiscreteHeadingRef, discrete_header;
-    PageBreakRef, page_break;
-);
-
-macro_rules! title_reads {
-    ($($name:ident),+ $(,)?) => {
-        $(
-            impl<'doc> $name<'doc> {
-                /// The title, including an explicitly empty title.
-                #[must_use]
-                pub fn title(self) -> Option<ContentRef<'doc>> {
-                    self.node.title.content()
-                }
-            }
-        )+
-    };
-}
-
-title_reads!(
-    AudioRef,
-    VideoRef,
-    DiscreteHeadingRef,
-    PageBreakRef,
-    ThematicBreakRef
-);
+use super::{AudioRef, CommentRef, ContentRef, DiscreteHeadingRef, VideoRef};
 
 macro_rules! media_reads {
     ($($name:ident),+ $(,)?) => {
@@ -92,12 +12,6 @@ macro_rules! media_reads {
                 #[must_use]
                 pub fn source(self) -> SourceRef<'doc> {
                     SourceRef::from(&self.node.source)
-                }
-
-                /// Authored caption content, separate from the title and generated counters.
-                #[must_use]
-                pub fn caption_content(self) -> Option<ContentRef<'doc>> {
-                    self.node.metadata.caption_content().map(ContentRef::from)
                 }
             }
         )+
@@ -130,6 +44,14 @@ impl<'doc> From<VideoRef<'doc>> for crate::Video<'doc> {
 }
 
 impl<'doc> DiscreteHeadingRef<'doc> {
+    /// The heading text, including an explicitly empty heading.
+    ///
+    /// The same content as `metadata().title()`.
+    #[must_use]
+    pub fn title(self) -> Option<ContentRef<'doc>> {
+        self.node.title.content()
+    }
+
     /// Resolve the heading ID from the explicit ID, last anchor, parser-assigned
     /// ID, or title.
     ///
@@ -158,25 +80,6 @@ impl<'doc> DiscreteHeadingRef<'doc> {
     #[must_use]
     pub fn level(self) -> u8 {
         self.node.level
-    }
-}
-
-impl<'doc> ThematicBreakRef<'doc> {
-    /// The retained title and primary ID. Thematic breaks have no scalar attribute map.
-    #[must_use]
-    pub fn attributes(self) -> AttributesRef<'doc> {
-        AttributesRef::thematic_break(self.node)
-    }
-
-    /// The last retained anchor's ID, if present.
-    #[must_use]
-    pub fn id(self) -> Option<ElementIdRef<'doc>> {
-        self.attributes().id()
-    }
-
-    /// Anchors in their retained order.
-    pub fn anchors(self) -> impl Iterator<Item = AnchorRef<'doc>> + Send + Sync + 'doc {
-        self.attributes().anchors()
     }
 }
 

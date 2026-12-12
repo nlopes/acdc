@@ -2,6 +2,7 @@
 
 use acdc_parser::{
     CaptionKind, ElementAttributes,
+    ast::BlockKind,
     extensions::{
         BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DocumentEditor, Extension,
         MacroInvocation, ProcessorError, Registry, TreeProcessor,
@@ -118,7 +119,12 @@ impl TreeProcessor for Query {
         let targets: Vec<_> = editor
             .query()
             .blocks()
-            .filter(|view| view.attributes().is_some() && !requests.contains(view.target()))
+            .filter(|view| {
+                !matches!(
+                    view.block().kind(),
+                    BlockKind::Comment(_) | BlockKind::DocumentAttribute(_)
+                ) && !requests.contains(view.target())
+            })
             .map(|view| view.target().clone())
             .collect();
         for target in &targets {
@@ -138,7 +144,7 @@ impl TreeProcessor for Query {
                     "title_line": title.map(|title| title.source_location().location.start.line),
                     "substitutions": title.map(acdc_parser::extensions::TitleSource::substitutions),
                     "label": title.and_then(|title| title.attributes().get("label")).and_then(acdc_parser::DocumentAttributeValue::as_str),
-                    "caption": view.caption().map(caption_observation),
+                    "caption": view.metadata().caption().map(caption_observation),
                 })
             }).collect();
         let text = serde_json::Value::Array(observations).to_string();

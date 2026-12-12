@@ -166,19 +166,19 @@ fn bibliography_sections_promote_only_direct_unstyled_lists() -> Result<(), Erro
 
     assert_eq!(section.kind(), SectionKind::Bibliography);
     let direct = unordered_list(section.blocks().next().ok_or("missing direct list")?)?;
-    assert_eq!(direct.style(), Some("bibliography"));
+    assert_eq!(direct.metadata().style(), Some("bibliography"));
     let first_item = direct.items().next().ok_or("missing first list item")?;
     let nested = unordered_list(first_item.blocks().next().ok_or("missing nested list")?)?;
-    assert_eq!(nested.style(), None);
+    assert_eq!(nested.metadata().style(), None);
     let explicit = unordered_list(section.blocks().nth(2).ok_or("missing explicit list")?)?;
-    assert_eq!(explicit.style(), Some("square"));
+    assert_eq!(explicit.metadata().style(), Some("square"));
     let second = unordered_list(
         section
             .blocks()
             .last()
             .ok_or("missing second direct list")?,
     )?;
-    assert_eq!(second.style(), Some("bibliography"));
+    assert_eq!(second.metadata().style(), Some("bibliography"));
     Ok(())
 }
 

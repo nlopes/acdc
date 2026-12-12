@@ -156,9 +156,9 @@ fn draft_media_mapping_does_not_retain_source_only_attributes() -> Result<(), Er
     else {
         return Err("expected an image".into());
     };
-    assert!(image.attributes().get("language").is_none());
+    assert!(image.metadata().attributes().get("language").is_none());
     assert_eq!(
-        image.attributes().get("width"),
+        image.metadata().attributes().get("width"),
         Some(AttributeValueRef::Text("rust"))
     );
     Ok(())

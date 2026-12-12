@@ -26,14 +26,18 @@ fn verbatim_styles_keep_block_image_macros_literal() -> Result<(), Error> {
             return Err(format!("expected a paragraph for [{attributes}]").into());
         };
 
-        assert_eq!(paragraph.style(), attributes.split(',').next());
+        assert_eq!(paragraph.metadata().style(), attributes.split(',').next());
         assert!(matches!(
             &*paragraph.content().inlines().map(InlineRef::kind).collect::<Vec<_>>(),
             [InlineKind::Plain(plain)] if plain.text() == "image::sample.png[Alt]"
         ));
 
         match (
-            CaptionRef::resolve(paragraph.attributes(), parsed.document().attributes(), None),
+            CaptionRef::resolve(
+                paragraph.metadata().attributes(),
+                parsed.document().attributes(),
+                None,
+            ),
             caption_kind,
         ) {
             (
@@ -79,7 +83,7 @@ fn non_verbatim_styles_still_produce_images() -> Result<(), Error> {
                 .is_none()
         );
         assert!(matches!(
-            CaptionRef::resolve(image.attributes(), parsed.document().attributes(), None),
+            CaptionRef::resolve(image.metadata().attributes(), parsed.document().attributes(), None),
             Some(CaptionRef::Numbered {
                 kind: CaptionKind::Figure,
                 number: Some(number),

@@ -15,9 +15,7 @@ fn stored_captions_keep_their_snapshot_ordinal_and_content(
         if let Some(metadata) = block.metadata() {
             for fallback in [None, Some(CaptionKind::Table)] {
                 let caption = CaptionRef::resolve(
-                    crate::ast::BlockRef::from(block)
-                        .attributes()
-                        .ok_or("attributes")?,
+                    crate::ast::BlockRef::from(block).metadata().attributes(),
                     parsed.document().attributes(),
                     fallback,
                 );

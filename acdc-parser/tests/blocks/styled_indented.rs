@@ -34,9 +34,20 @@ fn indented_styles_select_content_once(
     else {
         return Err("expected a paragraph source form".into());
     };
-    assert_eq!(block.style(), Some(expected));
-    assert_eq!(block.title().ok_or("missing title")?.inlines().len(), 1);
-    assert_eq!(block.id().map(ElementIdRef::as_str), Some("identity"));
+    assert_eq!(block.metadata().style(), Some(expected));
+    assert_eq!(
+        block
+            .metadata()
+            .title()
+            .ok_or("missing title")?
+            .inlines()
+            .len(),
+        1
+    );
+    assert_eq!(
+        block.metadata().id().map(ElementIdRef::as_str),
+        Some("identity")
+    );
     assert_eq!(
         parsed.document().footnotes().count(),
         usize::from(formatted)
@@ -49,8 +60,8 @@ fn indented_styles_select_content_once(
         formatted
     );
     if matches!(expected, "quote" | "verse") {
-        assert!(block.attributes().contains("attribution"));
-        assert!(block.attributes().contains("citetitle"));
+        assert!(block.metadata().attributes().contains("attribution"));
+        assert!(block.metadata().attributes().contains("citetitle"));
     }
     assert_eq!(block.source_text(), Some("  *Body* footnote:body[Note]"));
     assert_eq!(parsed.warnings(), []);
@@ -113,7 +124,7 @@ fn paragraph_alias_depends_on_compatibility_mode(
     };
     let draft = mode == CompatibilityMode::Draft;
     assert_eq!(
-        block.style(),
+        block.metadata().style(),
         Some(if draft { "normal" } else { "literal" })
     );
     assert_eq!(parsed.document().footnotes().count(), usize::from(draft));

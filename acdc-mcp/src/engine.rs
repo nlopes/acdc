@@ -426,8 +426,8 @@ impl Engine {
         let mut items = document.warnings();
         for node in document.parsed().document().descendants() {
             if let StructuralRef::Block(block) = node
-                && let Some(attributes) = block.attributes()
-                && let Some(AttributeValueRef::Text(link)) = attributes.get("link")
+                && let Some(AttributeValueRef::Text(link)) =
+                    block.metadata().attributes().get("link")
             {
                 items.push(json!({"kind":"link", "link_type":"link", "target":link,"path":document.path(),"source":document.source(block.location())}));
             }
@@ -519,6 +519,7 @@ fn emit_content(
             .map_or_else(String::new, |title| render::inline_text(title, format));
         let heading = if format == Format::Asciidoc {
             let anchor = section
+                .metadata()
                 .id()
                 .map_or_else(String::new, |id| format!("[#{}]\n", id.as_str()));
             format!(

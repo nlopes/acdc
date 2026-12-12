@@ -16,7 +16,7 @@ fn resolve<'a>(
     });
     assert_eq!(
         CaptionRef::resolve(
-            ParagraphRef::from(paragraph).attributes(),
+            ParagraphRef::from(paragraph).metadata().attributes(),
             attributes.into(),
             fallback
         ),
@@ -119,7 +119,7 @@ fn fallback_labels_borrow_the_supplied_snapshot_and_see_current_owner_edits() ->
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     let caption = {
         CaptionRef::resolve(
-            ParagraphRef::from(&paragraph).attributes(),
+            ParagraphRef::from(&paragraph).metadata().attributes(),
             parsed.document().attributes(),
             Some(CaptionKind::Figure),
         )
@@ -148,7 +148,7 @@ fn fallback_labels_borrow_the_supplied_snapshot_and_see_current_owner_edits() ->
         .attributes
         .set("caption".into(), String::from("Local:").into());
     let caption = CaptionRef::resolve(
-        ParagraphRef::from(&paragraph).attributes(),
+        ParagraphRef::from(&paragraph).metadata().attributes(),
         parsed.document().attributes(),
         Some(CaptionKind::Figure),
     );
@@ -156,7 +156,7 @@ fn fallback_labels_borrow_the_supplied_snapshot_and_see_current_owner_edits() ->
     paragraph.metadata.caption = Some(Caption::Unnumbered);
     assert_eq!(
         CaptionRef::resolve(
-            ParagraphRef::from(&paragraph).attributes(),
+            ParagraphRef::from(&paragraph).metadata().attributes(),
             parsed.document().attributes(),
             Some(CaptionKind::Figure)
         ),

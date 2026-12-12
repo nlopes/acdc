@@ -67,11 +67,11 @@ fn scalar_media_values_expand_once(
     );
     let expanded_slots = images.get(4).ok_or("missing expanded slots image")?;
     assert_eq!(
-        expanded_slots.attributes().get("width"),
+        expanded_slots.metadata().attributes().get("width"),
         Some(AttributeValueRef::Text("80"))
     );
     assert_eq!(
-        expanded_slots.attributes().get("height"),
+        expanded_slots.metadata().attributes().get("height"),
         Some(AttributeValueRef::Text("40"))
     );
     assert!(

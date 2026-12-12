@@ -184,7 +184,7 @@ fn section_numbers(
 
 fn toc_class(toc_macro: Option<TableOfContentsRef<'_>>, default: &str, embedded: bool) -> String {
     if let Some(toc_macro) = toc_macro {
-        let roles = toc_macro.roles();
+        let roles = toc_macro.metadata().roles();
         if roles.is_present() {
             let mut class = String::new();
             for role in roles.iter() {

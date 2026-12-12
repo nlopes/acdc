@@ -6,7 +6,7 @@
 use std::io::Write;
 
 use acdc_converters_core::TraversalContext;
-use acdc_parser::ast::AdmonitionRef;
+use acdc_parser::ast::{AdmonitionRef, CaptionRef};
 
 use crate::{Error, ManpageVisitor};
 
@@ -24,7 +24,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
 
         // Label (bold, uppercase)
         let label = format!("{:?}", admon.variant()).to_uppercase();
-        if let Some(content) = admon.caption_content() {
+        if let Some(CaptionRef::CustomContent(content)) = admon.metadata().caption() {
             let _ = w;
             write!(self.writer_mut(), "\\fB")?;
             self.write_content(traversal, content)?;
@@ -35,9 +35,9 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         let w = self.writer_mut();
 
         // Optional title
-        if admon.title().is_some() {
+        if admon.metadata().title().is_some() {
             write!(w, " ")?;
-            self.render_title_inlines(traversal, admon.title())?;
+            self.render_title_inlines(traversal, admon.metadata().title())?;
         }
 
         let w = self.writer_mut();

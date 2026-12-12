@@ -295,16 +295,16 @@ fn span_and_block_roles_keep_semantic_token_equality() -> Result<(), Error> {
     assert_eq!(span.kind(), FormatKind::Bold);
     assert!(span.id().is_none());
     // Span roles keep their authored text; block roles are a token list.
-    assert_eq!(span.roles(), paragraph.roles());
+    assert_eq!(span.roles(), paragraph.metadata().roles());
     assert_eq!(
         span.attributes().get("role"),
-        paragraph.attributes().get("role")
+        paragraph.metadata().attributes().get("role")
     );
     let BlockKind::Paragraph(blank) = blocks.next().ok_or("blank roles")?.kind() else {
         return Err("blank roles".into());
     };
-    assert!(blank.roles().is_empty());
-    assert!(blank.roles().is_present());
-    assert!(blank.attributes().contains("role"));
+    assert!(blank.metadata().roles().is_empty());
+    assert!(blank.metadata().roles().is_present());
+    assert!(blank.metadata().attributes().contains("role"));
     Ok(())
 }

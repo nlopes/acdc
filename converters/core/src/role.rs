@@ -48,7 +48,7 @@ mod tests {
         let BlockKind::Paragraph(paragraph) = block.kind() else {
             return Err(format!("expected a paragraph: {source}").into());
         };
-        Ok(role_text(paragraph.roles()).map(Cow::into_owned))
+        Ok(role_text(paragraph.metadata().roles()).map(Cow::into_owned))
     }
 
     #[test]

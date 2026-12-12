@@ -64,7 +64,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
 
         let prefix = if is_part {
             // Parts (level 0) in book doctype: standalone h1 with class="sect0", no wrapper div
-            let class = build_class("sect0", section.roles().iter());
+            let class = build_class("sect0", section.metadata().roles().iter());
             write!(self.writer, "<h{heading_level}")?;
             crate::write_id(&mut self.writer, id.as_deref())?;
             write!(self.writer, " class=\"{class}\">")?;
@@ -76,11 +76,14 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             if converter.variant() == HtmlVariant::Semantic {
                 let class = build_class(
                     &format!("doc-section level-{effective_level}"),
-                    section.roles().iter(),
+                    section.metadata().roles().iter(),
                 );
                 writeln!(self.writer, "<section class=\"{class}\">")?;
             } else {
-                let class = build_class(&format!("sect{effective_level}"), section.roles().iter());
+                let class = build_class(
+                    &format!("sect{effective_level}"),
+                    section.metadata().roles().iter(),
+                );
                 writeln!(self.writer, "<div class=\"{class}\">")?;
             }
             write!(self.writer, "<h{heading_level}")?;
@@ -199,8 +202,10 @@ pub(crate) fn visit_discrete_header<'a, W: Write>(
     // asciidoctor emits a `class` only when the discreteness came from the
     // `discrete`/`float` block style (`[discrete]` → `class="discrete"`, plus any
     // roles). The bare positional form (`[#id,discrete]`) renders no class at all.
-    let class = match header.style() {
-        Some(style @ ("discrete" | "float")) => Some(build_class(style, header.roles().iter())),
+    let class = match header.metadata().style() {
+        Some(style @ ("discrete" | "float")) => {
+            Some(build_class(style, header.metadata().roles().iter()))
+        }
         _ => None,
     };
 

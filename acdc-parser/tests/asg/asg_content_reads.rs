@@ -46,7 +46,7 @@ fn typed_titles_and_image_content_export_without_owner_access() -> Result<(), Er
         else {
             return Err("paragraph".into());
         };
-        let title = asg::export_inlines(paragraph.title().ok_or("title")?)?;
+        let title = asg::export_inlines(paragraph.metadata().title().ok_or("title")?)?;
         assert_eq!(title.pointer("/0/variant"), Some(&json!("strong")));
         assert_eq!(title.pointer("/0/inlines/0/value"), Some(&json!("Caption")));
         let InlineKind::Image(image) = paragraph.content().inlines().next().ok_or("image")?.kind()

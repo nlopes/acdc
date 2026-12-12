@@ -70,6 +70,7 @@ fn repeated_block_image_link_uses_the_last_value() -> TestResult {
 
     assert_eq!(
         image
+            .metadata()
             .attributes()
             .get("link")
             .and_then(

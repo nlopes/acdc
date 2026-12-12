@@ -22,7 +22,7 @@ fn parsed_ids_distinguish_authored_ranges_from_generated_values() -> Result<(), 
         let before = serde_json::to_value(parsed.document())?;
         let mut found = Vec::new();
         for block in parsed.document().blocks() {
-            let Some(id) = block.id() else {
+            let Some(id) = block.metadata().id() else {
                 continue;
             };
             found.push(id.as_str());
@@ -30,7 +30,7 @@ fn parsed_ids_distinguish_authored_ranges_from_generated_values() -> Result<(), 
                 assert_eq!(id.as_str(), "_generated_title");
                 assert!(id.location().is_none());
                 assert!(block.location().start().line() > 0);
-                assert!(block.primary_anchor().is_none());
+                assert!(block.metadata().primary_anchor().is_none());
             } else {
                 let location = id.location().ok_or("authored ID location")?;
                 assert!(location.start().line() > 0);

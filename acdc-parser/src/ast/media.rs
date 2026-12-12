@@ -15,30 +15,6 @@ impl<'doc> From<&'doc Image<'doc>> for ImageRef<'doc> {
 }
 
 impl<'doc> ImageRef<'doc> {
-    /// Read this element's attributes.
-    #[must_use]
-    pub fn attributes(self) -> AttributesRef<'doc> {
-        AttributesRef::image(self.node)
-    }
-
-    /// Role tokens in their retained order.
-    #[must_use]
-    pub fn roles(self) -> TokensRef<'doc> {
-        self.attributes().roles()
-    }
-
-    /// Option tokens in their retained order.
-    #[must_use]
-    pub fn options(self) -> TokensRef<'doc> {
-        self.attributes().options()
-    }
-
-    /// The retained block style, including an explicitly empty style.
-    #[must_use]
-    pub fn style(self) -> Option<&'doc str> {
-        self.attributes().style()
-    }
-
     /// The image target before converter path resolution.
     #[must_use]
     pub fn source(self) -> SourceRef<'doc> {
@@ -49,18 +25,6 @@ impl<'doc> ImageRef<'doc> {
     #[must_use]
     pub fn alt(self) -> Option<ContentRef<'doc>> {
         self.node.alt.as_ref().map(ContentRef::from)
-    }
-
-    /// The caption title, independent of alternative content.
-    #[must_use]
-    pub fn title(self) -> Option<ContentRef<'doc>> {
-        self.node.title.content()
-    }
-
-    /// The primary ID, if present.
-    #[must_use]
-    pub fn id(self) -> Option<ElementIdRef<'doc>> {
-        self.attributes().id()
     }
 }
 

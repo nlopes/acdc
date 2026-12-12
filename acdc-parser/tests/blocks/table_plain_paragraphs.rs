@@ -84,9 +84,12 @@ fn plain_table_paragraphs_do_not_apply_block_metadata() -> Result<(), Error> {
             let BlockKind::Paragraph(paragraph) = block.kind() else {
                 return Err(format!("unexpected cell block for {content}: {block:?}").into());
             };
-            assert!(paragraph.style().is_none(), "{content}");
+            assert!(paragraph.metadata().style().is_none(), "{content}");
             assert!(
-                paragraph.title().is_none_or(ContentRef::is_empty),
+                paragraph
+                    .metadata()
+                    .title()
+                    .is_none_or(ContentRef::is_empty),
                 "{content}"
             );
             assert_eq!(plain_text(paragraph), expected, "{content}");

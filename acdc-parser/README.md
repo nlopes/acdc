@@ -111,8 +111,13 @@ Asciidoctor omits that ID.
 
 ### Attributes and content
 
-Quote and verse expose `attribution()` and `citetitle()`; `caption_content()`
-reads an authored prefix separately from its generated label and ordinal.
+Every block reads its common metadata through `metadata()`: ID, anchors, attributes,
+roles, options, style, title, caption, and the span of its metadata lines.
+`BlockRef::metadata()` reads it without matching the block's kind, so finding every
+block with a role needs no `BlockKind` match. Line comments and document attribute
+entries have no metadata and read as empty. `caption()` returns the stored caption;
+an authored prefix reads as `CaptionRef::CustomContent`, separate from generated
+labels and ordinals. Quote and verse also expose `attribution()` and `citetitle()`.
 
 A title, alt, attribution, citation, caption, or reference label has one semantic
 owner. The attribute inventory reads that same value; it does not keep another
@@ -530,7 +535,8 @@ Document edits and display preparation return
 | Borrowed slices and `Deref` on content/title | `ContentRef` from typed reads, such as `ParagraphRef::content()`, then `inlines()` |
 | Inline-result backing slices | `parsed.content()` |
 | Struct literals or field writes | No owned tree is public. Build blocks in an extension with `BlockBuilder` and `InlineSpec`. Change a parsed document with a tree processor, or edit the source and parse it again |
-| Common metadata maps for all values | `attributes()` for one typed inventory; dedicated content retains its semantic owner |
+| Common metadata maps for all values | `metadata().attributes()` for one typed inventory; dedicated content retains its semantic owner |
+| `BlockMetadata` fields on each block, such as `id`, `anchors`, `roles`, `options`, `style`, and `caption` | `BlockRef::metadata()` or a kind view's `metadata()`, which reads a `BlockMetadataRef`. Quote and verse keep `attribution()` and `citetitle()` |
 | Scalar image alt and title/tooltip handling | `InlineImageRef` for inline images, `ImageRef` for blocks; optional alt/tooltip content stays separate from caption titles |
 | String UI labels | Content values for button labels, keyboard keys, and menu targets/items |
 | Scalar reference labels | Optional parsed content on anchors and registered targets |
@@ -542,7 +548,7 @@ Document edits and display preparation return
 | The `role` field on formatting spans | `FormattedRef::roles()` tokens, split on spaces, tabs, and line breaks |
 | `Title`, `Subtitle`, `Attribution`, and `CiteTitle` | `Option<ContentRef>` reads: `None` is absent, and content with no inlines is present but empty |
 | `Vec<InlineNode>` content, such as paragraph bodies, link text, span content, list principals, footnote bodies, and index terms | `ContentRef`; `inlines()` reads the nodes |
-| Writes to `BlockMetadata::attributes` | `attributes()` returns an `AttributesRef` to read. Extensions set attributes on the blocks they build with `BlockBuilder::with_attributes()` |
+| Writes to `BlockMetadata::attributes` | `metadata().attributes()` returns an `AttributesRef` to read. Extensions set attributes on the blocks they build with `BlockBuilder::with_attributes()` |
 | `Author::from_parts()` | No replacement: authors and headers come only from parsing; read them through `AuthorRef` and `HeaderRef` |
 | Building a `Document`, writing its fields, `renumber_sections()`, and `renumber_captions()` | Documents are read-only. Change one with a tree processor, whose `DocumentEditor` repairs footnotes and references, or edit the source and parse it again. Read the catalogs with `DocumentRef::footnotes()`, `toc_entries()`, `references()`, and `reference(id)` |
 | The `Role` and `AttributeName` aliases | Removed; reads return `&str`, and roles read as `TokensRef` |

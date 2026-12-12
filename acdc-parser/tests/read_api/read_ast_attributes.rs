@@ -53,16 +53,29 @@ fn nested_callers_read_typed_and_generic_content_consistently(
     else {
         return Err("expected section".into());
     };
-    assert_inventory(section.attributes());
-    assert_content(section.attributes(), "title", section.title());
+    assert_inventory(section.metadata().attributes());
+    assert_content(section.metadata().attributes(), "title", section.title());
     let Some(BlockKind::DelimitedTable(table)) = section.blocks().next().map(BlockRef::kind) else {
         return Err("expected table".into());
     };
-    assert_inventory(table.attributes());
-    assert_content(table.attributes(), "title", table.title());
-    assert_eq!(table.attributes().get("frame"), table.declared_frame());
-    assert_eq!(table.attributes().get("grid"), table.declared_grid());
-    assert_eq!(table.attributes().get("stripes"), table.declared_stripes());
+    assert_inventory(table.metadata().attributes());
+    assert_content(
+        table.metadata().attributes(),
+        "title",
+        table.metadata().title(),
+    );
+    assert_eq!(
+        table.metadata().attributes().get("frame"),
+        table.declared_frame()
+    );
+    assert_eq!(
+        table.metadata().attributes().get("grid"),
+        table.declared_grid()
+    );
+    assert_eq!(
+        table.metadata().attributes().get("stripes"),
+        table.declared_stripes()
+    );
     let cell = table
         .rows()
         .next()
@@ -73,8 +86,12 @@ fn nested_callers_read_typed_and_generic_content_consistently(
     let Some(BlockKind::Paragraph(paragraph)) = cell.blocks().next().map(BlockRef::kind) else {
         return Err("expected paragraph".into());
     };
-    assert_inventory(paragraph.attributes());
-    assert_content(paragraph.attributes(), "title", paragraph.title());
+    assert_inventory(paragraph.metadata().attributes());
+    assert_content(
+        paragraph.metadata().attributes(),
+        "title",
+        paragraph.metadata().title(),
+    );
     let Some(InlineKind::Image(image)) = paragraph.content().inlines().next().map(InlineRef::kind)
     else {
         return Err("expected inline image".into());
@@ -141,8 +158,8 @@ fn scalar_values_and_owned_names_are_read_without_cloning_or_stripping_quotes() 
         .blocks()
         .next()
         .ok_or("paragraph")?
-        .attributes()
-        .ok_or("attributes")?;
+        .metadata()
+        .attributes();
     assert_inventory(attributes);
     let Some(AttributeValueRef::Text(text)) = attributes.get(&String::from("custom")) else {
         return Err("expected scalar text".into());
@@ -249,8 +266,7 @@ fn handles_and_iterators_support_shared_reads_after_temporary_handles() -> Resul
 fn attribute_locations_keep_recorded_spans_and_absence(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
-    let source =
-        "Before.\n\n[NOTE,icon=missing.svg]\n====\nBody.\n====\n\nimage:bird.png[id=bird]\n";
+    let source = "Before.\n\n[NOTE,icon=missing.svg]\n====\nBody.\n====\n";
     let parsed = parse(
         source,
         &Options::builder().with_compatibility_mode(mode).build()?,
@@ -260,15 +276,14 @@ fn attribute_locations_keep_recorded_spans_and_absence(
         blocks
             .next()
             .ok_or("paragraph")?
-            .attributes()
-            .ok_or("attributes")?
+            .metadata()
             .location()
             .is_none()
     );
     let BlockKind::Admonition(note) = blocks.next().ok_or("admonition")?.kind() else {
         return Err("expected admonition".into());
     };
-    let span = note.attributes().location().ok_or("metadata span")?;
+    let span = note.metadata().location().ok_or("metadata span")?;
     let start = source.find("[NOTE").ok_or("metadata start")?;
     assert_eq!(span.absolute_start(), start);
     assert_eq!(span.start().line(), 3);
@@ -276,19 +291,6 @@ fn attribute_locations_keep_recorded_spans_and_absence(
     assert!(span.absolute_end() < source.find("====").ok_or("delimiter")?);
     assert!(source[start..=span.absolute_end()].starts_with("[NOTE,icon=missing.svg]"));
     assert_ne!(span, note.location());
-    let BlockKind::Paragraph(paragraph) = blocks.next().ok_or("inline paragraph")?.kind() else {
-        return Err("expected inline paragraph".into());
-    };
-    let InlineKind::Image(image) = paragraph
-        .content()
-        .inlines()
-        .next()
-        .ok_or("inline image")?
-        .kind()
-    else {
-        return Err("expected inline image".into());
-    };
-    assert!(image.attributes().location().is_none());
     Ok(())
 }
 
@@ -321,7 +323,7 @@ fn attribute_locations_keep_include_provenance(
             }
         })
         .ok_or("included note")?;
-    let span = note.attributes().location().ok_or("included metadata")?;
+    let span = note.metadata().location().ok_or("included metadata")?;
     assert_eq!(span.start().line(), 3);
     assert_eq!(span.start().column(), 1);
     assert_eq!(

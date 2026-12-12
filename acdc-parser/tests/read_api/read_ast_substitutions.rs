@@ -83,7 +83,9 @@ fn parsed_specs_resolve_without_an_owner_escape_hatch(
     else {
         return Err("expected paragraph".into());
     };
-    let Some(AttributeValueRef::Substitutions(spec)) = paragraph.attributes().get("subs") else {
+    let Some(AttributeValueRef::Substitutions(spec)) =
+        paragraph.metadata().attributes().get("subs")
+    else {
         return Err("expected typed substitution settings".into());
     };
     assert_eq!(

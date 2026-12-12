@@ -257,7 +257,7 @@ fn header_only_tables_preserve_presence_and_exact_scalar_values() -> Result<(), 
     else {
         return Err("header-only table".into());
     };
-    assert!(table.title().is_none());
+    assert!(table.metadata().title().is_none());
     assert_eq!(table.header().ok_or("missing header")?.cells().count(), 1);
     assert!(table.footer().is_none());
     assert_eq!(table.rows().count(), 0);
@@ -276,7 +276,7 @@ fn header_only_tables_preserve_presence_and_exact_scalar_values() -> Result<(), 
     else {
         return Err("parsed table".into());
     };
-    assert!(table.title().is_some_and(ContentRef::is_empty));
+    assert!(table.metadata().title().is_some_and(ContentRef::is_empty));
     assert_eq!(
         table.declared_frame(),
         Some(AttributeValueRef::Text("\"literal quotes\""))
@@ -413,7 +413,7 @@ fn reads_support_shared_iterators_and_leave_the_document_unchanged() -> Result<(
             inlines.next().map(InlineRef::kind),
             Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
         ));
-        assert!(table.id().is_some());
+        assert!(table.metadata().id().is_some());
     }
     assert_eq!(serde_json::to_value(parsed.document())?, before);
     assert_eq!(format!("{:?}", parsed.warnings()), diagnostics);

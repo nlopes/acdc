@@ -397,9 +397,17 @@ fn first_metadata(source: &str, mode: CompatibilityMode) -> Result<Metadata, Err
         .blocks()
         .find_map(|block| {
             if let BlockKind::Paragraph(paragraph) = block.kind() {
-                Some((paragraph.id(), paragraph.roles(), paragraph.title()))
+                Some((
+                    paragraph.metadata().id(),
+                    paragraph.metadata().roles(),
+                    paragraph.metadata().title(),
+                ))
             } else if let BlockKind::Section(section) = block.kind() {
-                Some((section.id(), section.roles(), section.title()))
+                Some((
+                    section.metadata().id(),
+                    section.metadata().roles(),
+                    section.title(),
+                ))
             } else {
                 None
             }

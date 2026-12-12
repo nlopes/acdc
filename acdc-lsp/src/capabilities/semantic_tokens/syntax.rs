@@ -1,8 +1,8 @@
 use acdc_parser::{
     ColumnStyle, CompatibilityMode, Location,
     ast::{
-        AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef, DocumentRef, HeaderRef,
-        IdOrigin, LocationRef, PositionRef, StructuralRef, TableRef, TableRowRef,
+        AttributeValueRef, BlockKind, BlockRef, ContentRef, DocumentRef, HeaderRef, IdOrigin,
+        LocationRef, PositionRef, StructuralRef, TableRef, TableRowRef,
     },
 };
 use tower_lsp_server::ls_types::{Position, Range};
@@ -304,18 +304,18 @@ fn block_metadata(
     mode: CompatibilityMode,
     tokens: &mut Vec<RawToken>,
 ) {
-    if let Some(location) = block.attributes().and_then(AttributesRef::location)
+    if let Some(location) = block.metadata().location()
         && let Some(range) = primary_range(location, source)
     {
         metadata_lines(range, conditionals, source, tokens);
     }
-    for anchor in block.anchors() {
+    for anchor in block.metadata().anchors() {
         add_token_for_location(anchor.location(), 7, 1, source, tokens);
     }
     if !matches!(
         block.kind(),
         BlockKind::Section(_) | BlockKind::DiscreteHeading(_)
-    ) && let Some(title) = block.title()
+    ) && let Some(title) = block.metadata().title()
     {
         content(title, 0, 0, source, mode, tokens);
     }
@@ -375,6 +375,7 @@ fn collect_block(
         BlockKind::Section(section) => {
             if let Some(title) = section.title() {
                 let modifiers = if section
+                    .metadata()
                     .id()
                     .is_some_and(|id| id.origin() == IdOrigin::Explicit)
                 {
@@ -606,8 +607,9 @@ fn verbatim(
 /// Whether a block names the language of its body, as `[source,json]` does.
 fn names_language(block: BlockRef<'_>) -> bool {
     block
+        .metadata()
         .attributes()
-        .and_then(|attributes| attributes.get("language"))
+        .get("language")
         .and_then(AttributeValueRef::as_str)
         .is_some_and(|language| !language.trim().is_empty())
 }
@@ -660,10 +662,12 @@ fn table_tokens(table: TableRef<'_>, source: &LineIndex<'_>, tokens: &mut Vec<Ra
         return;
     };
     let format = table
+        .metadata()
         .attributes()
         .get("format")
         .and_then(AttributeValueRef::as_str);
     let separator = table
+        .metadata()
         .attributes()
         .get("separator")
         .and_then(AttributeValueRef::as_str)

@@ -163,7 +163,7 @@ fn extensions_image_replacement_preserves_identity_title_and_source_context() ->
             .target()
             .clone();
         let before = result.query().get(&target).ok_or("original")?;
-        let title = serde_json::to_value(before.title())?;
+        let title = serde_json::to_value(before.metadata().title())?;
         let location = before.source_location();
         let mut editor = DocumentEditor::new(&mut result, None);
         editor.replace_block(
@@ -176,15 +176,21 @@ fn extensions_image_replacement_preserves_identity_title_and_source_context() ->
         let view = query.get(&target).ok_or("replacement")?;
         assert_eq!(view.output_id(), Some("diagram"));
         assert_eq!(view.source_location(), location);
-        assert_eq!(serde_json::to_value(view.title())?, title);
+        assert_eq!(serde_json::to_value(view.metadata().title())?, title);
         assert!(
-            matches!(view.caption(), Some(CaptionRef::Numbered { label: "Picture", number: Some(number), .. }) if number.get() == 2)
+            matches!(view.metadata().caption(), Some(CaptionRef::Numbered { label: "Picture", number: Some(number), .. }) if number.get() == 2)
         );
         let BlockKind::Image(image) = view.block().kind() else {
             return Err("image".into());
         };
-        assert!(image.roles().iter().any(|role| role == "keep"));
-        assert!(image.options().iter().any(|option| option == "nowrap"));
+        assert!(image.metadata().roles().iter().any(|role| role == "keep"));
+        assert!(
+            image
+                .metadata()
+                .options()
+                .iter()
+                .any(|option| option == "nowrap")
+        );
         let stored = view.storage().metadata().ok_or("metadata")?;
         assert_eq!(
             stored
@@ -243,17 +249,17 @@ fn extensions_literal_diagrams_keep_custom_disabled_and_generated_captions() -> 
         let query = editor.query();
         let first = query.get(targets.first().ok_or("first")?).ok_or("custom")?;
         assert!(matches!(
-            first.caption(),
+            first.metadata().caption(),
             Some(CaptionRef::CustomContent(_))
         ));
         assert!(matches!(
             query
                 .get(targets.get(1).ok_or("second")?)
-                .and_then(|view| view.caption()),
+                .and_then(|view| view.metadata().caption()),
             Some(CaptionRef::Unnumbered)
         ));
         assert!(
-            matches!(query.get(targets.get(2).ok_or("third")?).and_then(|view| view.caption()), Some(CaptionRef::Numbered { label: "Later", number: Some(number), .. }) if number.get() == 1)
+            matches!(query.get(targets.get(2).ok_or("third")?).and_then(|view| view.metadata().caption()), Some(CaptionRef::Numbered { label: "Later", number: Some(number), .. }) if number.get() == 1)
         );
         assert!(result.deferred_blocks().is_empty());
         let _ = result.finish()?;
@@ -281,7 +287,7 @@ fn extensions_generated_captions_respect_local_counter_seeds_without_reusing_num
         }
         for (target, expected) in targets.iter().zip([9, 41, 42]) {
             assert!(
-                matches!(editor.query().get(target).and_then(|view| view.caption()), Some(CaptionRef::Numbered {number: Some(number), ..}) if number.get() == expected)
+                matches!(editor.query().get(target).and_then(|view| view.metadata().caption()), Some(CaptionRef::Numbered {number: Some(number), ..}) if number.get() == expected)
             );
         }
         let before = serde_json::to_value(result.parsed.document())?;
@@ -326,7 +332,7 @@ fn extensions_repair_failure_does_not_publish_edits_or_consume_caption_numbers()
             BlockBuilder::image("new.svg").with_attributes("title='Valid'"),
         )?;
         assert!(
-            matches!(editor.query().get(&target).and_then(|view| view.caption()), Some(CaptionRef::Numbered {number: Some(number), ..}) if number.get() == 2)
+            matches!(editor.query().get(&target).and_then(|view| view.metadata().caption()), Some(CaptionRef::Numbered {number: Some(number), ..}) if number.get() == 2)
         );
         assert_eq!(format!("{:?}", result.warnings()), warnings);
         let _ = result.finish()?;
@@ -409,7 +415,10 @@ fn extensions_verbatim_styles_follow_ordinary_caption_rules() -> TestResult {
                 .replace_placeholder(&target, content)?;
             assert_eq!(
                 matches!(
-                    result.query().get(&target).and_then(|view| view.caption()),
+                    result
+                        .query()
+                        .get(&target)
+                        .and_then(|view| view.metadata().caption()),
                     Some(CaptionRef::Numbered {
                         kind: CaptionKind::Listing,
                         number: Some(_),
@@ -592,7 +601,7 @@ fn extensions_generated_metadata_distinguishes_empty_values_and_unsets() -> Test
         )?;
         let query = editor.query();
         let view = query.get(&target).ok_or("empty image")?;
-        assert!(view.title().is_some());
+        assert!(view.metadata().title().is_some());
         let metadata = view.storage().metadata().ok_or("metadata")?;
         assert_eq!(
             metadata.roles.is_empty(),
@@ -637,7 +646,7 @@ fn extensions_generated_metadata_distinguishes_empty_values_and_unsets() -> Test
         let query = editor.query();
         let view = query.get(&target).ok_or("unset image")?;
         assert_eq!(view.output_id(), None);
-        assert!(view.title().is_none());
+        assert!(view.metadata().title().is_none());
         let metadata = view.storage().metadata().ok_or("metadata")?;
         assert!(metadata.reftext.is_none());
         assert!(metadata.roles.is_absent());

@@ -6,7 +6,7 @@ use crate::{
 };
 
 use super::{
-    AnchorRef, AttributeValueRef, ContentListRef, ContentRef, ElementIdRef, IdOrigin, LocationRef,
+    AnchorRef, AttributeValueRef, ContentListRef, ContentRef, ElementIdRef, IdOrigin,
     SubstitutionSpecRef, TokensRef,
 };
 
@@ -30,7 +30,7 @@ use super::{
 /// let parsed = parse("[width=120]\nText.", &Options::default())?;
 /// let block = parsed.document().blocks().next().unwrap();
 /// let BlockKind::Paragraph(paragraph) = block.kind() else { panic!("expected paragraph") };
-/// let attributes = paragraph.attributes();
+/// let attributes = paragraph.metadata().attributes();
 /// assert_eq!(attributes.get("width"), Some(AttributeValueRef::Text("120")));
 /// assert!(!attributes.contains("title"));
 /// # Ok::<(), acdc_parser::Error>(())
@@ -45,7 +45,7 @@ use super::{
 ///     let parsed = parse("[width=120]\nText.", &Options::default()).unwrap();
 ///     let BlockKind::Paragraph(paragraph) = parsed.document().blocks().next().unwrap().kind()
 ///         else { panic!("expected paragraph") };
-///     paragraph.attributes()
+///     paragraph.metadata().attributes()
 /// };
 /// println!("{}", attributes.is_empty());
 /// ```
@@ -56,6 +56,8 @@ pub struct AttributesRef<'doc> {
 
 #[derive(Clone, Copy, Debug)]
 enum Owner<'doc> {
+    /// A block that retains no metadata, such as a line comment.
+    Empty,
     Extension(&'doc crate::extensions::ExtensionBlock<'doc>),
     Raw(&'doc Raw<'doc>),
     Formatted(&'doc Formatted<'doc>),
@@ -132,21 +134,16 @@ impl Field {
 }
 
 impl<'doc> AttributesRef<'doc> {
+    pub(super) fn empty() -> Self {
+        Self {
+            owner: Owner::Empty,
+        }
+    }
+
     pub(super) fn extension(node: &'doc crate::extensions::ExtensionBlock<'doc>) -> Self {
         Self {
             owner: Owner::Extension(node),
         }
-    }
-
-    /// The recorded block-metadata span, if retained.
-    ///
-    /// This is the collection's span, not an individual value's range.
-    /// Inline attributes and blocks without a recorded span return `None`.
-    #[must_use]
-    pub fn location(self) -> Option<LocationRef<'doc>> {
-        self.metadata()
-            .and_then(|metadata| metadata.location.as_ref())
-            .map(LocationRef::from)
     }
 
     pub(super) fn index_term(owner: &'doc IndexTerm<'doc>) -> Self {
@@ -366,6 +363,7 @@ impl<'doc> AttributesRef<'doc> {
             Substitutions, Title,
         };
         match self.owner {
+            Owner::Empty => &[],
             Owner::Raw(_) | Owner::Formatted(_) => &[Id, Roles],
             Owner::Image(_) => &[
                 Title,
@@ -523,7 +521,8 @@ impl<'doc> AttributesRef<'doc> {
             Owner::TableOfContents(node) => Some(&node.metadata),
             Owner::DiscreteHeading(node) => Some(&node.metadata),
             Owner::PageBreak(node) => Some(&node.metadata),
-            Owner::Raw(_)
+            Owner::Empty
+            | Owner::Raw(_)
             | Owner::CrossReference(_)
             | Owner::IndexTerm(_)
             | Owner::InlineImage(_)
@@ -574,7 +573,8 @@ impl<'doc> AttributesRef<'doc> {
             Owner::DiscreteHeading(node) => &node.title,
             Owner::PageBreak(node) => &node.title,
             Owner::ThematicBreak(node) => &node.title,
-            Owner::Raw(_)
+            Owner::Empty
+            | Owner::Raw(_)
             | Owner::CrossReference(_)
             | Owner::IndexTerm(_)
             | Owner::TableOfContents(_)
@@ -603,6 +603,7 @@ impl<'doc> AttributesRef<'doc> {
 
     pub(super) fn id(self) -> Option<ElementIdRef<'doc>> {
         match self.owner {
+            Owner::Empty => None,
             Owner::Raw(node) => node
                 .metadata
                 .as_ref()
@@ -701,7 +702,7 @@ impl<'doc> AttributesRef<'doc> {
             Owner::Link(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::UrlMacro(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::Mailto(node) => TokensRef::new(Some(&node.metadata.roles)),
-            Owner::ThematicBreak(_) => TokensRef::new(None),
+            Owner::Empty | Owner::ThematicBreak(_) => TokensRef::new(None),
             Owner::Header(_)
             | Owner::Extension(_)
             | Owner::Paragraph(_)

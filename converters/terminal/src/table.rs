@@ -764,7 +764,7 @@ pub(crate) fn visit_table<'a, W: std::io::Write>(
 ) -> Result<(), Error> {
     let terminal_width = converter.terminal_width();
     let presentation = tbl.presentation().unwrap_or_else(|| {
-        TablePresentation::resolve_with(Some(tbl.attributes()), |name| {
+        TablePresentation::resolve_with(Some(tbl.metadata().attributes()), |name| {
             (converter.document_attributes()).get(name)
         })
     });
@@ -774,7 +774,7 @@ pub(crate) fn visit_table<'a, W: std::io::Write>(
         .set_content_arrangement(ContentArrangement::Dynamic)
         .load_style(comfy_table::presets::UTF8_FULL.with_rounded_corners())
         .enforce_styling();
-    if let Some(width) = table_width(tbl.attributes(), terminal_width) {
+    if let Some(width) = table_width(tbl.metadata().attributes(), terminal_width) {
         table_widget.set_width(u16::try_from(width).unwrap_or(80));
     }
 
@@ -818,7 +818,7 @@ pub(crate) fn visit_table<'a, W: std::io::Write>(
         let result =
             apply_table_presentation(&result, header_set, &boundaries, &line_types, presentation);
 
-        let result = align_table(&result, tbl.attributes(), terminal_width);
+        let result = align_table(&result, tbl.metadata().attributes(), terminal_width);
         let w = visitor.writer_mut();
         writeln!(w, "{result}")?;
         return Ok(());
@@ -832,7 +832,7 @@ pub(crate) fn visit_table<'a, W: std::io::Write>(
         converter,
         presentation,
     )?;
-    let rendered = align_table(&rendered, tbl.attributes(), terminal_width);
+    let rendered = align_table(&rendered, tbl.metadata().attributes(), terminal_width);
     let w = visitor.writer_mut();
     writeln!(w, "{rendered}")?;
     Ok(())

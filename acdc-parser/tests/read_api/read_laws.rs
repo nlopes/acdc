@@ -291,7 +291,10 @@ fn family_reads_obey_attribute_and_ownership_laws(
         structures += 1;
         shared(owner);
         let (attributes, id, title) = match owner {
-            StructuralRef::Block(block) => (block.attributes(), block.id(), block.title()),
+            StructuralRef::Block(block) => {
+                let metadata = block.metadata();
+                (Some(metadata.attributes()), metadata.id(), metadata.title())
+            }
             StructuralRef::Header(header) => {
                 (Some(header.attributes()), header.id(), header.title())
             }

@@ -2,7 +2,7 @@ use std::{io::Cursor, path::Path};
 
 use acdc_parser::{
     CompatibilityMode, FormatKind, Options, Parser, SafeMode, Substitution,
-    ast::{BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, InlineRef},
+    ast::{BlockKind, BlockMetadataRef, BlockRef, ContentRef, DocumentRef, InlineKind, InlineRef},
     parse, parse_file, parse_from_reader, parse_inline,
 };
 
@@ -17,6 +17,10 @@ const ALTERNATING_MODES: [CompatibilityMode; 4] = [
 
 fn blocks(document: DocumentRef<'_>) -> Vec<BlockKind<'_>> {
     document.blocks().map(BlockRef::kind).collect()
+}
+
+fn required_title(metadata: BlockMetadataRef<'_>) -> Result<ContentRef<'_>, Error> {
+    metadata.title().ok_or_else(|| "missing title".into())
 }
 
 fn kinds(content: ContentRef<'_>) -> Vec<InlineKind<'_>> {
@@ -65,7 +69,7 @@ fn entry_points_keep_modes_local_to_each_parse() -> Result<(), Error> {
             let [BlockKind::Paragraph(block)] = &*blocks(parsed.document()) else {
                 return Err("missing paragraph".into());
             };
-            assert_named_title(block.title().ok_or("missing title")?, mode, "Title")?;
+            assert_named_title(required_title(block.metadata())?, mode, "Title")?;
             let header = parsed.document().header().ok_or("missing header")?;
             assert_eq!(
                 header
@@ -111,11 +115,9 @@ fn includes_and_cells_inherit_mode_without_leaking_local_attributes() -> Result<
                 )
                 .into());
             };
-            assert_named_title(listing.title().ok_or("missing title")?, mode, "Outer")?;
+            assert_named_title(required_title(listing.metadata())?, mode, "Outer")?;
             let title_location = parsed.resolve_location(
-                listing
-                    .title()
-                    .ok_or("missing title")?
+                required_title(listing.metadata())?
                     .inlines()
                     .next()
                     .ok_or("missing title inline")?
@@ -138,7 +140,7 @@ fn includes_and_cells_inherit_mode_without_leaking_local_attributes() -> Result<
                 else {
                     return Err("missing cell paragraph".into());
                 };
-                assert_named_title(paragraph.title().ok_or("missing title")?, mode, word)?;
+                assert_named_title(required_title(paragraph.metadata())?, mode, word)?;
             }
             assert_eq!(cells.len(), 2);
             let sibling = cells.last().ok_or("missing sibling")?;
@@ -150,7 +152,7 @@ fn includes_and_cells_inherit_mode_without_leaking_local_attributes() -> Result<
                 matches!(kinds(paragraph.content()).as_slice(), [InlineKind::Plain(text)] if text.text() == "Cell two: {cell-word}.")
             );
             assert!(!parsed.document().attributes().contains("cell-word"));
-            assert_named_title(image.title().ok_or("missing title")?, mode, "Outer")?;
+            assert_named_title(required_title(image.metadata())?, mode, "Outer")?;
             let alt = kinds(image.alt().ok_or("missing alt")?);
             if mode == CompatibilityMode::Draft {
                 assert!(
@@ -241,17 +243,17 @@ fn named_title_quoting_follows_compatibility_mode() -> Result<(), Error> {
             assert_eq!(
                 matches!(
                     block
-                        .title()
+                        .metadata().title()
                         .and_then(|title| title.inlines().next())
                         .map(InlineRef::kind),
                     Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold
                 ),
                 quoted || mode == CompatibilityMode::Asciidoctor
             );
-            assert!(block.title().is_some());
+            assert!(block.metadata().title().is_some());
             if !quoted && mode == CompatibilityMode::Draft {
                 assert!(
-                    matches!(kinds(block.title().ok_or("missing title")?).as_slice(), [InlineKind::Raw(text)] if text.text() == "*Title*" && text.substitutions().collect::<Vec<_>>() == [Substitution::SpecialChars])
+                    matches!(kinds(required_title(block.metadata())?).as_slice(), [InlineKind::Raw(text)] if text.text() == "*Title*" && text.substitutions().collect::<Vec<_>>() == [Substitution::SpecialChars])
                 );
             }
         }
@@ -273,9 +275,12 @@ fn draft_roles_and_options_accumulate_once_in_source_order() -> Result<(), Error
         let [BlockKind::Paragraph(block)] = &*blocks(parsed.document()) else {
             return Err("missing paragraph".into());
         };
-        assert_eq!(block.roles().iter().collect::<Vec<_>>(), ["a", "b"]);
         assert_eq!(
-            block.options().iter().collect::<Vec<_>>(),
+            block.metadata().roles().iter().collect::<Vec<_>>(),
+            ["a", "b"]
+        );
+        assert_eq!(
+            block.metadata().options().iter().collect::<Vec<_>>(),
             ["one", "two", "three"]
         );
     }
@@ -284,7 +289,7 @@ fn draft_roles_and_options_accumulate_once_in_source_order() -> Result<(), Error
     else {
         return Err("missing paragraph".into());
     };
-    assert_eq!(block.roles().iter().collect::<Vec<_>>(), ["b"]);
+    assert_eq!(block.metadata().roles().iter().collect::<Vec<_>>(), ["b"]);
     Ok(())
 }
 
@@ -301,7 +306,7 @@ fn draft_literal_titles_expand_attributes_without_registering_macros() -> Result
         return Err("missing paragraph".into());
     };
     assert!(
-        matches!(kinds(block.title().ok_or("missing title")?).as_slice(), [InlineKind::Raw(text)] if text.text() == "expanded footnote:[Literal]" && text.substitutions().collect::<Vec<_>>() == [Substitution::SpecialChars])
+        matches!(kinds(required_title(block.metadata())?).as_slice(), [InlineKind::Raw(text)] if text.text() == "expanded footnote:[Literal]" && text.substitutions().collect::<Vec<_>>() == [Substitution::SpecialChars])
     );
     assert_eq!(parsed.document().footnotes().count(), 0);
     let rebuilt = options.into_static().into_builder().build()?;
@@ -319,11 +324,11 @@ fn draft_media_macro_attributes_accumulate_with_block_metadata() -> Result<(), E
         let parsed = parse(&source, &options)?;
         let block = parsed.document().blocks().next().ok_or("missing block")?;
         let (roles, options) = if let BlockKind::Image(image) = block.kind() {
-            (image.roles(), image.options())
+            (image.metadata().roles(), image.metadata().options())
         } else if let BlockKind::Audio(audio) = block.kind() {
-            (audio.roles(), audio.options())
+            (audio.metadata().roles(), audio.metadata().options())
         } else if let BlockKind::Video(video) = block.kind() {
-            (video.roles(), video.options())
+            (video.metadata().roles(), video.metadata().options())
         } else {
             return Err("expected image, audio or video".into());
         };
@@ -352,11 +357,11 @@ fn draft_literal_titles_protect_typography_passthroughs_and_entities() -> Result
             .map(BlockRef::kind)
             .ok_or("missing block")?;
         let title = if let BlockKind::Paragraph(block) = block {
-            block.title().ok_or("missing title")?
+            required_title(block.metadata())?
         } else if let BlockKind::Image(block) = block {
-            block.title().ok_or("missing title")?
+            required_title(block.metadata())?
         } else if let BlockKind::DelimitedListing(block) = block {
-            block.title().ok_or("missing title")?
+            required_title(block.metadata())?
         } else {
             return Err(format!("unexpected block: {block:?}").into());
         };
@@ -386,7 +391,7 @@ fn named_titles_keep_mode_specific_expansion_and_the_declaration_snapshot() -> R
                 return Err("missing paragraph".into());
             };
             let mut text = String::new();
-            for node in block.title().ok_or("missing title")?.inlines() {
+            for node in required_title(block.metadata())?.inlines() {
                 if let InlineKind::Plain(plain) = node.kind() {
                     text.push_str(plain.text());
                 } else if let InlineKind::Raw(raw) = node.kind() {
@@ -419,7 +424,7 @@ fn draft_dot_titles_still_parse_inline_content() -> Result<(), Error> {
         return Err("missing paragraph".into());
     };
     assert!(matches!(
-        kinds(block.title().ok_or("missing title")?).as_slice(),
+        kinds(required_title(block.metadata())?).as_slice(),
         [InlineKind::Formatted(span)] if span.kind() == FormatKind::Bold
     ));
     Ok(())
@@ -464,7 +469,7 @@ fn document_attributes_cannot_select_the_compatibility_mode() -> Result<(), Erro
         assert_eq!(
             matches!(
                 block
-                    .title()
+                    .metadata().title()
                     .and_then(|title| title.inlines().next())
                     .map(InlineRef::kind),
                 Some(InlineKind::Formatted(span)) if span.kind() == FormatKind::Bold

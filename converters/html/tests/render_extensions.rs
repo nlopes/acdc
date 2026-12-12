@@ -756,8 +756,8 @@ impl BlockRenderProcessor for Omit {
     fn accepts(&self, block: BlockRef<'_>, _: &mut dyn RenderContext) -> Result<bool, RenderError> {
         let kind = block.kind();
         Ok(
-            matches!(kind, BlockKind::Section(section) if section.roles().contains("omit"))
-                || matches!(kind, BlockKind::Paragraph(paragraph) if paragraph.roles().contains("omit")),
+            matches!(kind, BlockKind::Section(section) if section.metadata().roles().contains("omit"))
+                || matches!(kind, BlockKind::Paragraph(paragraph) if paragraph.metadata().roles().contains("omit")),
         )
     }
     fn render(&self, _: BlockRef<'_>, _: Next<'_, '_>) -> Result<(), RenderError> {

@@ -5,9 +5,7 @@ use crate::{
     Anchor, Block, BlockMetadata, Caption, CompatibilityMode, Content, Document,
     DocumentAttributes, FormatKind, InlineNode, Location, Options, Paragraph, Plain, RebuildError,
     ThematicBreak,
-    ast::{
-        AnchorRef, BlockRef, CaptionRef, ContentRef, CrossReferenceRef, DocumentRef, InlineKind,
-    },
+    ast::{AnchorRef, CaptionRef, ContentRef, CrossReferenceRef, DocumentRef, InlineKind},
     parse,
 };
 
@@ -95,7 +93,7 @@ fn repair_keeps_the_last_stacked_source_id_registered(
         repaired
             .blocks()
             .next()
-            .and_then(BlockRef::primary_anchor)
+            .and_then(|block| block.metadata().primary_anchor())
             .map(AnchorRef::id),
         Some("second")
     );
@@ -121,7 +119,7 @@ fn prepared_ids_select_one_registration_without_inventing_source_spans() -> Resu
             DocumentRef::from(&document)
                 .blocks()
                 .next()
-                .and_then(BlockRef::primary_anchor)
+                .and_then(|block| block.metadata().primary_anchor())
                 .map(AnchorRef::id),
             Some(selected)
         );
@@ -210,7 +208,7 @@ fn prepared_selection_does_not_invent_registration_or_source_locations() -> Resu
     assert_eq!(
         read.blocks()
             .next()
-            .and_then(BlockRef::id)
+            .and_then(|block| block.metadata().id())
             .ok_or("prepared ID")?
             .as_str(),
         "second"

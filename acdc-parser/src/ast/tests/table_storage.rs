@@ -12,7 +12,7 @@ fn decoration(value: TablePresentation) -> Decoration {
 
 fn resolve(block: &Table<'_>, defaults: &DocumentAttributes<'_>) -> TablePresentation {
     let expected = TablePresentation::from_attributes(&block.0.metadata, |name| defaults.get(name));
-    let attributes = Some(TableRef::new(&block.0).attributes());
+    let attributes = Some(TableRef::new(&block.0).metadata().attributes());
     let actual = TablePresentation::resolve(attributes, defaults.into());
     assert_eq!(actual, expected);
     assert_eq!(

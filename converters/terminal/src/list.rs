@@ -249,21 +249,21 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         list: UnorderedListRef<'a>,
     ) -> Result<(), Error> {
-        if list.style() == Some("bibliography") {
+        if list.metadata().style() == Some("bibliography") {
             return self.render_bibliography_list(traversal, list);
         }
 
         let indent = self.converter.list_indent.get();
-        self.render_styled_title(traversal, list.title())?;
+        self.render_styled_title(traversal, list.metadata().title())?;
         // Only emit a leading newline for top-level lists (not nested ones)
         if indent == 0 {
             let w = self.writer_mut();
             writeln!(w)?;
         }
-        let marker = if style_suppresses_marker(list.style()) {
+        let marker = if style_suppresses_marker(list.metadata().style()) {
             ListMarker::Hidden
         } else {
-            ListMarker::Bullet(match list.style() {
+            ListMarker::Bullet(match list.metadata().style() {
                 Some("disc") => UnorderedMarker::Disc,
                 Some("circle") => UnorderedMarker::Circle,
                 Some("square") => UnorderedMarker::Square,
@@ -280,7 +280,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         list: UnorderedListRef<'a>,
     ) -> Result<(), Error> {
         let indent = self.converter.list_indent.get();
-        self.render_styled_title(traversal, list.title())?;
+        self.render_styled_title(traversal, list.metadata().title())?;
         if indent == 0 {
             writeln!(self.writer)?;
         }
@@ -327,20 +327,29 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         list: OrderedListRef<'a>,
     ) -> Result<(), Error> {
         let indent = self.converter.list_indent.get();
-        self.render_styled_title(traversal, list.title())?;
+        self.render_styled_title(traversal, list.metadata().title())?;
         // Only emit a leading newline for top-level lists (not nested ones)
         if indent == 0 {
             let w = self.writer_mut();
             writeln!(w)?;
         }
-        let marker = if style_suppresses_marker(list.style()) || list.style() == Some("unnumbered")
+        let marker = if style_suppresses_marker(list.metadata().style())
+            || list.metadata().style() == Some("unnumbered")
         {
             ListMarker::Hidden
         } else {
-            ListMarker::Numbered(OrderedListNumbering::resolve(list.style(), list.marker()))
+            ListMarker::Numbered(OrderedListNumbering::resolve(
+                list.metadata().style(),
+                list.marker(),
+            ))
         };
-        let reversed = list.options().iter().any(|value| value == "reversed");
+        let reversed = list
+            .metadata()
+            .options()
+            .iter()
+            .any(|value| value == "reversed");
         let start = list
+            .metadata()
             .attributes()
             .get("start")
             .and_then(AttributeValueRef::as_str)
@@ -367,8 +376,8 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         list: CalloutListRef<'a>,
     ) -> Result<(), Error> {
-        self.render_styled_title(traversal, list.title())?;
-        if list.title().is_some() {
+        self.render_styled_title(traversal, list.metadata().title())?;
+        if list.metadata().title().is_some() {
             writeln!(self.writer)?;
         }
 
@@ -405,12 +414,12 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         list: DescriptionListRef<'a>,
     ) -> Result<(), Error> {
         let indent = self.converter.list_indent.get();
-        self.render_styled_title(traversal, list.title())?;
-        if indent == 0 || list.title().is_some() {
+        self.render_styled_title(traversal, list.metadata().title())?;
+        if indent == 0 || list.metadata().title().is_some() {
             writeln!(self.writer)?;
         }
 
-        let style = list.style();
+        let style = list.metadata().style();
 
         for (index, item) in list.items().enumerate() {
             match style {

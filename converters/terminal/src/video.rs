@@ -21,7 +21,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             return Ok(());
         }
 
-        let title = if let Some(title) = video.title() {
+        let title = if let Some(title) = video.metadata().title() {
             acdc_converters_core::InlineTextTransform::default()
                 .decode_char_refs(true)
                 .content_to_string(title)
@@ -37,7 +37,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         let label = format!("[Video: {title}]");
         inlines::maybe_render_osc8_link(&target, &label, self.writer_mut(), converter)?;
         writeln!(self.writer_mut())?;
-        if let Some(AttributeValueRef::Text(poster)) = video.attributes().get("poster")
+        if let Some(AttributeValueRef::Text(poster)) = video.metadata().attributes().get("poster")
             && !matches!(poster, "youtube" | "vimeo")
         {
             writeln!(self.writer_mut(), "[Poster: {poster}]")?;

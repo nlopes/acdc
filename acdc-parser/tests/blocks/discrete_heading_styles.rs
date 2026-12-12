@@ -43,10 +43,7 @@ fn heading_styles_keep_their_selected_meaning(
     };
     let heading = parsed.document().blocks().next().ok_or("missing heading")?;
     assert_eq!(
-        heading
-            .attributes()
-            .ok_or("missing attributes")?
-            .get("style"),
+        heading.metadata().attributes().get("style"),
         expected.map(AttributeValueRef::Text)
     );
     assert_eq!(

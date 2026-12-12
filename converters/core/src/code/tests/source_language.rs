@@ -33,7 +33,7 @@ fn source_languages_keep_exact_text_and_require_the_source_style() -> Result<(),
                 None
             };
             assert_eq!(
-                source_language(block.attributes().ok_or("attributes")?),
+                source_language(block.metadata().attributes()),
                 expected,
                 "{source}"
             );
@@ -50,15 +50,12 @@ fn language_text_borrows_the_document_not_the_attribute_view() -> Result<(), Err
     )?;
     let mut blocks = parsed.document().blocks();
     let text = {
-        let attributes = blocks.next().ok_or("source block")?.attributes();
-        source_language(attributes.ok_or("attributes")?).ok_or("language")?
+        let attributes = blocks.next().ok_or("source block")?.metadata().attributes();
+        source_language(attributes).ok_or("language")?
     };
     assert_eq!(text, "owned language");
     let listing = blocks.next().ok_or("listing block")?;
-    assert_eq!(
-        source_language(listing.attributes().ok_or("attributes")?),
-        None
-    );
+    assert_eq!(source_language(listing.metadata().attributes()), None);
     Ok(())
 }
 
@@ -86,9 +83,9 @@ fn parsed_paragraphs_and_delimited_blocks_keep_language_controls() -> Result<(),
                 .ok_or("typed block")?
                 .kind();
             let attributes = if let BlockKind::Paragraph(paragraph) = kind {
-                paragraph.attributes()
+                paragraph.metadata().attributes()
             } else if let BlockKind::DelimitedListing(listing) = kind {
-                listing.attributes()
+                listing.metadata().attributes()
             } else {
                 return Err("expected typed paragraph or listing".into());
             };

@@ -40,7 +40,7 @@ pub(crate) enum BlockImageCaption {
 
 impl<'i> BlockImage<'i> {
     pub(crate) fn from_image(image: ImageRef<'i>) -> Self {
-        let attributes = image.attributes();
+        let attributes = image.metadata().attributes();
         Self {
             target: Cow::Owned(image.source().to_string()),
             alt: image.alt(),
@@ -49,10 +49,10 @@ impl<'i> BlockImage<'i> {
                 image.alt(),
             ),
             attributes,
-            options: image.options(),
+            options: image.metadata().options(),
             link: attributes.get("link").and_then(AttributeValueRef::as_str),
             location: image.location(),
-            title: image.title(),
+            title: image.metadata().title(),
             caption: BlockImageCaption::Figure,
         }
     }
@@ -81,11 +81,11 @@ impl<'i> BlockImage<'i> {
                 .and_then(OsStr::to_str)
                 .unwrap_or_default()
                 .replace(['-', '_'], " "),
-            attributes: video.attributes(),
-            options: video.options(),
+            attributes: video.metadata().attributes(),
+            options: video.metadata().options(),
             link: Some(link),
             location: video.location(),
-            title: video.title(),
+            title: video.metadata().title(),
             caption: BlockImageCaption::TitleOnly,
         })
     }

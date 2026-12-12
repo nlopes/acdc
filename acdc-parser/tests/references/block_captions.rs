@@ -71,7 +71,7 @@ fn caption(document: DocumentRef<'_>, block: &BlockRef<'_>) -> Option<Caption> {
         return None;
     }
     Some(
-        match CaptionRef::resolve(block.attributes()?, document.attributes(), None)? {
+        match CaptionRef::resolve(block.metadata().attributes(), document.attributes(), None)? {
             CaptionRef::Numbered {
                 kind,
                 label,
@@ -574,7 +574,7 @@ fn generated_blocks_carry_no_caption() -> Result<(), Error> {
     let document = parsed.document();
     let block = document.blocks().next().ok_or("expected a block")?;
     assert!(matches!(block.kind(), BlockKind::Paragraph(_)));
-    assert!(block.title().is_some());
+    assert!(block.metadata().title().is_some());
     assert_eq!(caption(document, &block), None);
     Ok(())
 }

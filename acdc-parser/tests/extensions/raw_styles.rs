@@ -88,7 +88,7 @@ fn style_builds_an_image_from_raw_included_source_before_tree_processing() -> Te
         let BlockKind::Image(image) = view.block().kind() else {
             return Err("missing image".into());
         };
-        assert!(image.roles().contains("wide"));
+        assert!(image.metadata().roles().contains("wide"));
         assert_eq!(image.source().to_string(), "brand.svg");
         assert_eq!(
             view.title_source().map(TitleSource::raw_source),

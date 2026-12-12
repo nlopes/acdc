@@ -79,7 +79,7 @@ fn add_section_lens(
     if !is_primary_location(&heading) {
         return;
     }
-    let Some(id) = section.id() else {
+    let Some(id) = section.metadata().id() else {
         return;
     };
     let count = count_xrefs_to_anchor(id.as_str(), workspace);

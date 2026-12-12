@@ -69,17 +69,17 @@ impl BlockContext {
     pub fn of(block: BlockRef<'_>) -> Self {
         match block.kind() {
             BlockKind::Section(_) => Self::Section,
-            BlockKind::Paragraph(block) => Self::styled(block.style(), Self::Paragraph),
+            BlockKind::Paragraph(block) => Self::styled(block.metadata().style(), Self::Paragraph),
             BlockKind::DelimitedExample(_) => Self::Example,
-            BlockKind::DelimitedOpen(block) => Self::styled(block.style(), Self::Open),
+            BlockKind::DelimitedOpen(block) => Self::styled(block.metadata().style(), Self::Open),
             BlockKind::DelimitedSidebar(_) => Self::Sidebar,
             BlockKind::DelimitedQuote(_) => Self::Quote,
             BlockKind::DelimitedVerse(_) => Self::Verse,
-            BlockKind::DelimitedListing(block) => match block.style() {
+            BlockKind::DelimitedListing(block) => match block.metadata().style() {
                 Some("literal") => Self::Literal,
                 _ => Self::Listing,
             },
-            BlockKind::DelimitedLiteral(block) => match block.style() {
+            BlockKind::DelimitedLiteral(block) => match block.metadata().style() {
                 Some("listing" | "source") => Self::Listing,
                 _ => Self::Literal,
             },
@@ -450,12 +450,6 @@ impl<'doc> BlockView<'doc> {
         self.block
     }
 
-    /// The title after its source-position substitutions, before backend rendering.
-    #[must_use]
-    pub fn title(&self) -> Option<crate::ast::ContentRef<'doc>> {
-        self.block().title()
-    }
-
     /// Raw title input, substitutions, source location, and document attributes.
     /// Constructed titles without authored input return `None`.
     #[must_use]
@@ -463,19 +457,11 @@ impl<'doc> BlockView<'doc> {
         self.block.title()?.source()
     }
 
+    /// Common block metadata, including the title after its source-position
+    /// substitutions and the caption resolved by the host.
     #[must_use]
-    pub fn attributes(&self) -> Option<crate::ast::AttributesRef<'doc>> {
-        self.block().attributes()
-    }
-
-    /// Caption settings and ordinal resolved by the host for this block.
-    #[must_use]
-    pub fn caption(&self) -> Option<crate::ast::CaptionRef<'doc>> {
-        self.block
-            .metadata()?
-            .caption
-            .as_ref()
-            .map(crate::ast::CaptionRef::from)
+    pub fn metadata(&self) -> crate::ast::BlockMetadataRef<'doc> {
+        self.block().metadata()
     }
 
     #[must_use]

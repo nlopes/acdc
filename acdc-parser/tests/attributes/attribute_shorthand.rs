@@ -21,12 +21,21 @@ fn quoted_and_incomplete_shorthands_follow_the_selected_mode() -> Result<(), Err
                 return Err("expected a paragraph".into());
             };
             if mode == CompatibilityMode::Draft {
-                assert_eq!(block.style(), Some(source.trim_matches(['\'', '"'])));
-                assert_eq!(block.roles().iter().collect::<Vec<_>>(), [] as [&str; 0]);
-                assert!(block.id().is_none());
+                assert_eq!(
+                    block.metadata().style(),
+                    Some(source.trim_matches(['\'', '"']))
+                );
+                assert_eq!(
+                    block.metadata().roles().iter().collect::<Vec<_>>(),
+                    [] as [&str; 0]
+                );
+                assert!(block.metadata().id().is_none());
             } else {
-                assert_eq!(block.style(), Some("note"));
-                assert_eq!(block.roles().contains("demo"), source.contains("demo"));
+                assert_eq!(block.metadata().style(), Some("note"));
+                assert_eq!(
+                    block.metadata().roles().contains("demo"),
+                    source.contains("demo")
+                );
             }
         }
     }
@@ -46,12 +55,22 @@ fn draft_anchor_shorthand_keeps_reftext_and_uses_the_last_id() -> Result<(), Err
     else {
         return Err("expected a paragraph".into());
     };
-    assert_eq!(block.style(), Some("note"));
-    assert_eq!(block.id().map(ElementIdRef::as_str), Some("late"));
-    assert_eq!(block.roles().iter().collect::<Vec<_>>(), ["demo"]);
-    assert_eq!(block.options().iter().collect::<Vec<_>>(), ["ready"]);
+    assert_eq!(block.metadata().style(), Some("note"));
+    assert_eq!(
+        block.metadata().id().map(ElementIdRef::as_str),
+        Some("late")
+    );
+    assert_eq!(
+        block.metadata().roles().iter().collect::<Vec<_>>(),
+        ["demo"]
+    );
+    assert_eq!(
+        block.metadata().options().iter().collect::<Vec<_>>(),
+        ["ready"]
+    );
     assert_eq!(
         block
+            .metadata()
             .attributes()
             .get("reftext")
             .and_then(|value| if let AttributeValueRef::Content(content) = value {
@@ -69,6 +88,7 @@ fn draft_anchor_shorthand_keeps_reftext_and_uses_the_last_id() -> Result<(), Err
     assert!(parsed.document().references().contains("late"));
     assert!(!parsed.document().references().contains("early"));
     let location = block
+        .metadata()
         .id()
         .ok_or("missing ID")?
         .location()
@@ -99,17 +119,21 @@ fn none_is_ignored_only_in_asciidoctor_named_block_attributes() -> Result<(), Er
             "old"
         };
         assert_eq!(
-            block.attributes().get("custom").and_then(|value| {
-                if let AttributeValueRef::Text(text) = value {
-                    Some(text)
-                } else {
-                    None
-                }
-            }),
+            block
+                .metadata()
+                .attributes()
+                .get("custom")
+                .and_then(|value| {
+                    if let AttributeValueRef::Text(text) = value {
+                        Some(text)
+                    } else {
+                        None
+                    }
+                }),
             Some(expected)
         );
         assert_eq!(
-            block.roles().contains("None"),
+            block.metadata().roles().contains("None"),
             mode == CompatibilityMode::Draft
         );
         let title = serde_json::to_value(parsed.document())?
@@ -144,7 +168,7 @@ fn expanded_shorthand_ids_point_to_the_authored_reference() -> Result<(), Error>
         else {
             return Err("expected a paragraph".into());
         };
-        let id = block.id().ok_or("missing ID")?;
+        let id = block.metadata().id().ok_or("missing ID")?;
         assert_eq!(id.as_str(), "café");
         assert_eq!(
             source.get(
@@ -190,7 +214,7 @@ fn preprocessing_and_block_matching_share_shorthand_rules() -> Result<(), Error>
         else {
             return Err("expected a source paragraph".into());
         };
-        assert_eq!(block.style(), Some("source"));
+        assert_eq!(block.metadata().style(), Some("source"));
         assert_eq!(block.source_text(), Some("printf 'café'"));
     }
     Ok(())

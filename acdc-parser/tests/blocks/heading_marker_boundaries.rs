@@ -158,7 +158,7 @@ fn heading_metadata_before_bare_markers_belongs_to_the_paragraph() -> Result<(),
             else {
                 return Err(format!("expected paragraph metadata: {source:?}").into());
             };
-            let mut anchors = paragraph.anchors();
+            let mut anchors = paragraph.metadata().anchors();
             assert_eq!(
                 anchors.next().map(AnchorRef::id),
                 Some("literal"),

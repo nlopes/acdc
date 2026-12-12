@@ -45,10 +45,10 @@ fn block_token_presence_is_visible_through_both_read_paths(
     else {
         return Err("paragraph".into());
     };
-    check(node.attributes(), "role", roles);
-    check(node.attributes(), "opts", options);
-    assert_eq!(node.roles().is_present(), roles.is_some());
-    assert_eq!(node.options().is_present(), options.is_some());
+    check(node.metadata().attributes(), "role", roles);
+    check(node.metadata().attributes(), "opts", options);
+    assert_eq!(node.metadata().roles().is_present(), roles.is_some());
+    assert_eq!(node.metadata().options().is_present(), options.is_some());
     let native = serde_json::to_value(parsed.document())?;
     assert_eq!(
         native.pointer("/blocks/0/metadata/roles"),
@@ -81,7 +81,7 @@ fn empty_assignments_keep_each_modes_merge_rules(
         return Err("paragraph".into());
     };
     check(
-        node.attributes(),
+        node.metadata().attributes(),
         "role",
         Some(if mode == CompatibilityMode::Asciidoctor {
             asciidoctor
@@ -89,7 +89,7 @@ fn empty_assignments_keep_each_modes_merge_rules(
             draft
         }),
     );
-    check(node.attributes(), "opts", Some(&["first"]));
+    check(node.metadata().attributes(), "opts", Some(&["first"]));
     Ok(())
 }
 

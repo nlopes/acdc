@@ -7,6 +7,7 @@ mod read_ast_admonition_body;
 mod read_ast_attribute_value_text;
 mod read_ast_attributes;
 mod read_ast_block_attributes;
+mod read_ast_block_metadata;
 mod read_ast_blocks;
 mod read_ast_caption_kinds;
 mod read_ast_caption_resolution;

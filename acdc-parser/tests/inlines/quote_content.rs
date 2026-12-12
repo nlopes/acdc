@@ -1,8 +1,7 @@
 use acdc_parser::{
     CompatibilityMode, FormatKind, Options, SafeMode,
     ast::{
-        AttributeValueRef, AttributesRef, BlockRef, ContentRef, FootnoteDefinitionRef, InlineKind,
-        InlineRef,
+        AttributeValueRef, AttributesRef, ContentRef, FootnoteDefinitionRef, InlineKind, InlineRef,
     },
     parse, parse_file,
 };
@@ -48,7 +47,8 @@ fn nested_references_use_the_selected_declaration_snapshot(
     let metadata = parsed
         .document()
         .blocks()
-        .find_map(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
+        .find(|attributes| !attributes.is_empty())
         .ok_or("missing quote")?;
     let expected = if mode == CompatibilityMode::Asciidoctor {
         "Before"
@@ -86,7 +86,8 @@ fn body_substitutions_do_not_disable_quote_attribute_formatting(
     let metadata = parsed
         .document()
         .blocks()
-        .find_map(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
+        .find(|attributes| !attributes.is_empty())
         .ok_or("missing quote")?;
     assert!(matches!(
         content(metadata, "attribution")
@@ -122,7 +123,8 @@ fn single_character_quote_content_keeps_its_authored_byte_span(
     let metadata = parsed
         .document()
         .blocks()
-        .find_map(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
+        .find(|attributes| !attributes.is_empty())
         .ok_or("missing quote")?;
     let offsets = source.match_indices(value).map(|(offset, _)| offset);
     for (content, offset) in [
@@ -158,7 +160,7 @@ fn included_expanded_attribution_retains_the_reference_and_file(
     let included = parsed
         .document()
         .blocks()
-        .filter_map(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
         .filter_map(|metadata| content(metadata, "attribution"))
         .filter_map(|content| content.inlines().next())
         .find(|node| {

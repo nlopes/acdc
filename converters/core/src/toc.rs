@@ -162,7 +162,7 @@ impl Config {
             .map(DocumentAttributeValue::into_static);
 
         let levels = toc_macro
-            .and_then(|toc| toc.attributes().get("levels"))
+            .and_then(|toc| toc.metadata().attributes().get("levels"))
             .and_then(|value| {
                 if let AttributeValueRef::Text(text) = value {
                     text.parse::<u8>().ok()

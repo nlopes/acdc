@@ -62,9 +62,7 @@ fn block_inventories_project_the_retained_content_owners(
     let before = serde_json::to_value(parsed.document_storage())?;
     let owner = parsed.document_storage().blocks.first().ok_or("block")?;
     let metadata = owner.metadata().ok_or("block metadata")?;
-    let attributes = BlockRef::from(owner)
-        .attributes()
-        .ok_or("attribute reads")?;
+    let attributes = BlockRef::from(owner).metadata().attributes();
     inventory(attributes);
     for (name, content) in [
         ("attribution", metadata.attribution.as_ref()),
@@ -113,17 +111,18 @@ fn captions_and_anchor_labels_do_not_fabricate_named_attributes(
     let [numbered, global, empty] = images.as_slice() else {
         return Err("three images".into());
     };
-    assert!(!numbered.attributes().contains("caption"));
-    assert!(!global.attributes().contains("caption"));
-    let Some(AttributeValueRef::Content(caption)) = empty.attributes().get("caption") else {
+    assert!(!numbered.metadata().attributes().contains("caption"));
+    assert!(!global.metadata().attributes().contains("caption"));
+    let Some(AttributeValueRef::Content(caption)) = empty.metadata().attributes().get("caption")
+    else {
         return Err("explicit empty caption".into());
     };
     assert!(caption.is_empty());
     let paragraph = parsed.document_storage().blocks.last().ok_or("paragraph")?;
     assert!(
         !BlockRef::from(paragraph)
+            .metadata()
             .attributes()
-            .ok_or("attributes")?
             .contains("reftext")
     );
     assert!(
@@ -145,7 +144,7 @@ fn authoritative_fields_suppress_stale_scalars_and_generated_captions() -> Resul
     for name in ["attribution", "citetitle", "caption", "reftext", "subs"] {
         owner.metadata.attributes.set(name.into(), "stale".into());
     }
-    let absent = ParagraphRef::from(&owner).attributes();
+    let absent = ParagraphRef::from(&owner).metadata().attributes();
     inventory(absent);
     assert!(absent.is_empty());
     owner.metadata.attribution = Some(Content::default());
@@ -153,7 +152,7 @@ fn authoritative_fields_suppress_stale_scalars_and_generated_captions() -> Resul
     owner.metadata.reftext = Some(Content::default());
     owner.metadata.caption = Some(Caption::CustomContent(Content::default()));
     owner.metadata.substitutions = Some(SubstitutionSpec::Explicit(Vec::new()));
-    let present = ParagraphRef::from(&owner).attributes();
+    let present = ParagraphRef::from(&owner).metadata().attributes();
     inventory(present);
     assert_eq!(present.iter().count(), 5);
     for name in ["attribution", "citetitle", "caption", "reftext"] {
@@ -168,7 +167,12 @@ fn authoritative_fields_suppress_stale_scalars_and_generated_captions() -> Resul
     assert_eq!(spec.kind(), SubstitutionSpecKind::Explicit);
     assert!(spec.is_empty());
     owner.metadata.caption = Some(Caption::Custom("document prefix".into()));
-    assert!(!ParagraphRef::from(&owner).attributes().contains("caption"));
+    assert!(
+        !ParagraphRef::from(&owner)
+            .metadata()
+            .attributes()
+            .contains("caption")
+    );
 
     let mut inline = InlineImage::new(Source::name("bird"), Location::default());
     for name in ["attribution", "citetitle", "caption", "reftext", "subs"] {

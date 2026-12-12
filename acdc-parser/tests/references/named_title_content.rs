@@ -20,7 +20,7 @@ fn title_passthroughs_keep_the_authored_line(
     else {
         return Err("missing paragraph".into());
     };
-    for node in block.title().ok_or("missing title")?.inlines() {
+    for node in block.metadata().title().ok_or("missing title")?.inlines() {
         let location = node.location();
         assert_eq!(location.start().line(), 3);
         assert_eq!(location.end().line(), 3);
@@ -43,7 +43,7 @@ fn explicit_passthrough_expansion_keeps_the_title_snapshot(
         return Err("missing paragraph".into());
     };
     assert!(
-        matches!(&*block.title().ok_or("missing title")?.inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(text)] if text.text() == "Before")
+        matches!(&*block.metadata().title().ok_or("missing title")?.inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(text)] if text.text() == "Before")
     );
     Ok(())
 }
@@ -63,6 +63,7 @@ fn authored_single_character_title_content_excludes_its_delimiters(
         return Err("missing paragraph".into());
     };
     let outer = block
+        .metadata()
         .title()
         .and_then(|title| title.inlines().next())
         .ok_or("missing title")?;
@@ -103,12 +104,12 @@ fn named_titles_interpret_the_expanded_value(
     };
     if mode == CompatibilityMode::Draft && quote != "'" {
         assert!(
-            matches!(&*block.title().ok_or("missing title")?.inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(text)] if text.text() == "*Bold*")
+            matches!(&*block.metadata().title().ok_or("missing title")?.inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(text)] if text.text() == "*Bold*")
         );
     } else {
         assert!(matches!(
             &*block
-                .title()
+                .metadata().title()
                 .ok_or("missing title")?
                 .inlines()
                 .map(InlineRef::kind)
@@ -134,6 +135,7 @@ fn expanded_title_nodes_keep_the_full_authored_reference(
         return Err("missing paragraph".into());
     };
     let node = block
+        .metadata()
         .title()
         .and_then(|title| title.inlines().next())
         .ok_or("missing title")?;
@@ -169,7 +171,7 @@ fn passthroughs_protect_the_value_after_list_expansion(
         return Err("missing paragraph".into());
     };
     assert!(
-        matches!(&*block.title().ok_or("missing title")?.inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(text)] if text.text() == "*Bold*")
+        matches!(&*block.metadata().title().ok_or("missing title")?.inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(text)] if text.text() == "*Bold*")
     );
     Ok(())
 }
@@ -210,7 +212,7 @@ fn selected_include_titles_keep_their_source_file(
         .blocks()
         .filter_map(|block| {
             if let BlockKind::Paragraph(paragraph) = block.kind() {
-                paragraph.title()
+                paragraph.metadata().title()
             } else {
                 None
             }

@@ -53,7 +53,7 @@ fn typed_heading_ids_preserve_assigned_collisions_and_owner_edits(
         assert_eq!(id, section.id());
         assert_eq!(
             Some(id.as_ref()),
-            read.id().map(crate::ast::ElementIdRef::as_str)
+            read.metadata().id().map(crate::ast::ElementIdRef::as_str)
         );
         ids.push(id.into_owned());
 
@@ -131,8 +131,13 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
             );
             assert_eq!(serde_json::to_value((&section, &header))?, before);
             if primary.is_none() && !anchors {
-                assert!(SectionRef::from(&section).id().is_none());
-                assert!(crate::ast::DiscreteHeadingRef::new(&header).id().is_none());
+                assert!(SectionRef::from(&section).metadata().id().is_none());
+                assert!(
+                    crate::ast::DiscreteHeadingRef::new(&header)
+                        .metadata()
+                        .id()
+                        .is_none()
+                );
             }
         }
     }

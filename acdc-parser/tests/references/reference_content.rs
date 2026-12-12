@@ -155,7 +155,7 @@ fn only_the_selected_draft_label_registers_content_before_the_body(
         .document()
         .blocks()
         .next()
-        .and_then(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
         .ok_or("missing metadata")?;
     assert_eq!(
         reftext(metadata),
@@ -226,7 +226,7 @@ fn explicit_empty_reference_text_stays_present_but_uses_title_fallback(
     else {
         return Err("expected section".into());
     };
-    assert!(reftext(section.attributes()).is_some_and(ContentRef::is_empty));
+    assert!(reftext(section.metadata().attributes()).is_some_and(ContentRef::is_empty));
     assert!(
         parsed
             .document()
@@ -466,7 +466,7 @@ fn included_reference_labels_keep_the_selected_file_and_line(
     let owner = parsed
         .document()
         .blocks()
-        .filter_map(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
         .find_map(reftext)
         .ok_or("missing owner")?;
     assert_eq!(label, owner);

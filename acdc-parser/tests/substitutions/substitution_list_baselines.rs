@@ -41,7 +41,8 @@ fn parsed_substitution_entries_preserve_source_spelling() -> Result<(), Error> {
         else {
             return Err("expected a paragraph".into());
         };
-        let Some(AttributeValueRef::Substitutions(spec)) = paragraph.attributes().get("subs")
+        let Some(AttributeValueRef::Substitutions(spec)) =
+            paragraph.metadata().attributes().get("subs")
         else {
             return Err("missing substitutions".into());
         };
@@ -108,11 +109,11 @@ fn empty_substitution_specs_remain_distinct_from_block_defaults() -> Result<(), 
             };
             let json = serde_json::to_value(parsed.document())?;
             if metadata.is_empty() {
-                assert!(paragraph.attributes().get("subs").is_none());
+                assert!(paragraph.metadata().attributes().get("subs").is_none());
                 assert!(json.pointer("/blocks/0/metadata/substitutions").is_none());
             } else {
                 let Some(AttributeValueRef::Substitutions(spec)) =
-                    paragraph.attributes().get("subs")
+                    paragraph.metadata().attributes().get("subs")
                 else {
                     return Err("missing explicit empty substitutions".into());
                 };

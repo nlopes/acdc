@@ -37,14 +37,14 @@ fn unordered_items_keep_principal_blocks_markers_and_checklist_states(
     else {
         return Err("unordered list".into());
     };
-    assert_eq!(text(list.title().ok_or("title")?)?, "Tasks");
-    assert_eq!(list.id().ok_or("id")?.as_str(), "tasks");
+    assert_eq!(text(list.metadata().title().ok_or("title")?)?, "Tasks");
+    assert_eq!(list.metadata().id().ok_or("id")?.as_str(), "tasks");
     assert_eq!(list.marker(), "*");
-    assert!(list.roles().contains("todo"));
-    assert!(list.options().contains("custom"));
+    assert!(list.metadata().roles().contains("todo"));
+    assert!(list.metadata().options().contains("custom"));
     assert_eq!(
-        list.attributes().get("title"),
-        list.title().map(AttributeValueRef::Content)
+        list.metadata().attributes().get("title"),
+        list.metadata().title().map(AttributeValueRef::Content)
     );
     let mut items = list.items();
     let first = items.next().ok_or("first")?;
@@ -84,9 +84,9 @@ fn ordered_lists_preserve_numbering_controls_without_rendering_numbers(
     else {
         return Err("ordered list".into());
     };
-    assert_eq!(list.style(), Some("loweralpha"));
+    assert_eq!(list.metadata().style(), Some("loweralpha"));
     assert_eq!(
-        list.attributes().get("start"),
+        list.metadata().attributes().get("start"),
         Some(AttributeValueRef::Text("3"))
     );
     assert_eq!(list.marker(), ".");
@@ -110,7 +110,7 @@ fn description_entries_keep_terms_principal_text_and_attached_blocks(
     else {
         return Err("description list".into());
     };
-    assert_eq!(list.style(), Some("horizontal"));
+    assert_eq!(list.metadata().style(), Some("horizontal"));
     let mut items = list.items();
     let first = items.next().ok_or("first")?;
     let mut terms = first.terms();

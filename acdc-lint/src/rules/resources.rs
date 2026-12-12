@@ -42,9 +42,8 @@ impl<'doc> BlockVisitor<'doc> for ResourceVisitor<'_, '_, '_> {
         traversal: &mut TraversalContext<'doc>,
         block: BlockRef<'doc>,
     ) -> Result<(), Self::Error> {
-        if let Some(AttributeValueRef::Content(content)) = block
-            .attributes()
-            .and_then(|attributes| attributes.get("caption"))
+        if let Some(AttributeValueRef::Content(content)) =
+            block.metadata().attributes().get("caption")
         {
             lint_resource_inlines(self.emitter, traversal, content, self.source_path);
         }

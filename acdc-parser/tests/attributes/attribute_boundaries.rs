@@ -26,7 +26,7 @@ fn closing_quote_needs_a_separator_in_draft(
         return Err("expected a paragraph".into());
     };
     assert_eq!(
-        block.attributes().get("data").and_then(|value| {
+        block.metadata().attributes().get("data").and_then(|value| {
             if let AttributeValueRef::Text(text) = value {
                 Some(text)
             } else {
@@ -35,7 +35,10 @@ fn closing_quote_needs_a_separator_in_draft(
         }),
         Some(expected)
     );
-    assert_eq!(block.roles().iter().collect::<Vec<_>>(), ["after"]);
+    assert_eq!(
+        block.metadata().roles().iter().collect::<Vec<_>>(),
+        ["after"]
+    );
     Ok(())
 }
 
@@ -54,7 +57,7 @@ fn leading_whitespace_keeps_a_block_attribute_line_as_content() -> Result<(), Er
         else {
             return Err("expected a paragraph".into());
         };
-        assert_eq!(block.style(), None);
+        assert_eq!(block.metadata().style(), None);
     }
     Ok(())
 }
@@ -87,7 +90,7 @@ fn preprocessing_uses_the_same_quote_rules_on_fast_and_slow_paths(
             keeps_comment
         );
         assert_eq!(
-            block.style(),
+            block.metadata().style(),
             Some(if keeps_comment {
                 "source"
             } else {
@@ -113,7 +116,7 @@ fn rejected_attribute_lines_start_source_paragraph_content() -> Result<(), Error
         else {
             return Err("expected a source paragraph".into());
         };
-        assert_eq!(block.style(), Some("source"));
+        assert_eq!(block.metadata().style(), Some("source"));
         assert_eq!(
             block.source_text(),
             Some(if mode == CompatibilityMode::Asciidoctor {
@@ -143,6 +146,7 @@ fn quoted_unicode_content_retains_its_authored_location() -> Result<(), Error> {
             return Err("expected a paragraph".into());
         };
         let [title] = &*block
+            .metadata()
             .title()
             .ok_or("missing title")?
             .inlines()

@@ -18,8 +18,9 @@ impl TreeProcessor for DiagramProducer {
             .query()
             .select(BlockContext::Listing)
             .filter(|view| {
-                view.attributes()
-                    .and_then(|attributes| attributes.get("style"))
+                view.metadata()
+                    .attributes()
+                    .get("style")
                     .is_some_and(|style| matches!(style, AttributeValueRef::Text("diagram")))
             })
             .map(|view| view.target().clone())

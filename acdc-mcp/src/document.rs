@@ -219,20 +219,28 @@ impl<'a> Entry<'a> {
     }
 
     fn id(&self) -> Option<String> {
-        self.block.id().map(|id| id.as_str().to_owned())
+        self.block.metadata().id().map(|id| id.as_str().to_owned())
     }
 
     pub(super) fn title(&self) -> String {
-        self.block.title().map_or_else(String::new, |title| {
-            render::inline_text(title, Format::Plain)
-        })
+        self.block
+            .metadata()
+            .title()
+            .map_or_else(String::new, |title| {
+                render::inline_text(title, Format::Plain)
+            })
     }
 
     pub(super) fn has_id(&self, id: &str) -> bool {
         self.block
+            .metadata()
             .id()
             .is_some_and(|primary| primary.as_str() == id)
-            || self.block.anchors().any(|anchor| anchor.id() == id)
+            || self
+                .block
+                .metadata()
+                .anchors()
+                .any(|anchor| anchor.id() == id)
     }
 
     pub(super) fn navigable(&self) -> bool {

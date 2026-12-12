@@ -173,7 +173,12 @@ impl IndexIds {
 fn collect_declared_ids(block: BlockRef<'_>, ids: &mut HashSet<String>) {
     for node in iter::once(StructuralRef::Block(block)).chain(block.descendants()) {
         if let StructuralRef::Block(block) = node {
-            ids.extend(block.anchors().map(|anchor| anchor.id().to_owned()));
+            ids.extend(
+                block
+                    .metadata()
+                    .anchors()
+                    .map(|anchor| anchor.id().to_owned()),
+            );
             let heading_id = if let BlockKind::Section(section) = block.kind() {
                 section.effective_id()
             } else if let BlockKind::DiscreteHeading(heading) = block.kind() {

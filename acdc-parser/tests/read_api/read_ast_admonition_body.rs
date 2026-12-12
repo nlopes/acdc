@@ -27,17 +27,20 @@ fn simple_admonitions_keep_paragraph_attributes_content_and_locations(
     });
     let note = admonitions.next().ok_or("note")?;
     let paragraph = note.simple_paragraph().ok_or("simple paragraph")?;
-    assert_eq!(note.id().ok_or("admonition ID")?.as_str(), "note");
-    assert!(note.roles().contains("alert"));
-    assert!(paragraph.id().is_none());
-    assert!(paragraph.roles().is_empty());
-    assert!(paragraph.attributes().get("subs").is_some());
+    assert_eq!(
+        note.metadata().id().ok_or("admonition ID")?.as_str(),
+        "note"
+    );
+    assert!(note.metadata().roles().contains("alert"));
+    assert!(paragraph.metadata().id().is_none());
+    assert!(paragraph.metadata().roles().is_empty());
+    assert!(paragraph.metadata().attributes().get("subs").is_some());
     let BlockKind::Paragraph(original) = note.blocks().next().ok_or("body")?.kind() else {
         return Err("expected paragraph".into());
     };
     assert_eq!(paragraph.content(), original.content());
     assert_eq!(paragraph.location(), original.location());
-    assert_eq!(paragraph.title(), original.title());
+    assert_eq!(paragraph.metadata().title(), original.metadata().title());
     assert!(
         admonitions
             .next()
@@ -69,10 +72,15 @@ fn only_paragraph_admonitions_expose_a_simple_paragraph(
     let selected = admonition
         .simple_paragraph()
         .ok_or("paragraph simple paragraph")?;
-    assert!(selected.title().is_none());
-    assert!(admonition.title().is_some_and(ContentRef::is_empty));
-    assert!(admonition.roles().contains("alert"));
-    assert!(selected.roles().is_empty());
+    assert!(selected.metadata().title().is_none());
+    assert!(
+        admonition
+            .metadata()
+            .title()
+            .is_some_and(ContentRef::is_empty)
+    );
+    assert!(admonition.metadata().roles().contains("alert"));
+    assert!(selected.metadata().roles().is_empty());
 
     for source in [
         "[TIP]\n====\n====",

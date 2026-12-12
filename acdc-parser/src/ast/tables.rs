@@ -5,8 +5,8 @@ use crate::{
 };
 
 use super::{
-    AttributeValueRef, AttributesRef, BlockRef, ContentRef, DocumentAttributesRef, ElementIdRef,
-    FootnoteDefinitionRef, LocationRef, TokensRef,
+    AttributeValueRef, AttributesRef, BlockRef, DocumentAttributesRef, FootnoteDefinitionRef,
+    LocationRef,
 };
 
 /// A table block, including its title and local declarations.
@@ -17,47 +17,11 @@ pub struct TableRef<'doc> {
 }
 
 impl<'doc> TableRef<'doc> {
-    /// Read this element's attributes.
-    #[must_use]
-    pub fn attributes(self) -> AttributesRef<'doc> {
-        AttributesRef::delimited(self.block)
-    }
-
-    /// Role tokens in their retained order.
-    #[must_use]
-    pub fn roles(self) -> TokensRef<'doc> {
-        self.attributes().roles()
-    }
-
-    /// Option tokens in their retained order.
-    #[must_use]
-    pub fn options(self) -> TokensRef<'doc> {
-        self.attributes().options()
-    }
-
-    /// The retained block style, including an explicitly empty style.
-    #[must_use]
-    pub fn style(self) -> Option<&'doc str> {
-        self.attributes().style()
-    }
-
     pub(super) fn new(block: &'doc Delimited<'doc, TableContent<'doc>>) -> Self {
         Self {
             block,
             table: &block.body,
         }
-    }
-
-    /// The table's caption title, including an explicitly empty title.
-    #[must_use]
-    pub fn title(self) -> Option<ContentRef<'doc>> {
-        self.block.title.content()
-    }
-
-    /// The primary ID, if present.
-    #[must_use]
-    pub fn id(self) -> Option<ElementIdRef<'doc>> {
-        self.attributes().id()
     }
 
     /// The source span of the complete table block.
@@ -129,19 +93,19 @@ impl<'doc> TableRef<'doc> {
     /// The local `frame` value, without document defaults or interpretation.
     #[must_use]
     pub fn declared_frame(self) -> Option<AttributeValueRef<'doc>> {
-        self.attributes().get("frame")
+        self.metadata().attributes().get("frame")
     }
 
     /// The local `grid` value, without document defaults or interpretation.
     #[must_use]
     pub fn declared_grid(self) -> Option<AttributeValueRef<'doc>> {
-        self.attributes().get("grid")
+        self.metadata().attributes().get("grid")
     }
 
     /// The local `stripes` value, without document defaults or interpretation.
     #[must_use]
     pub fn declared_stripes(self) -> Option<AttributeValueRef<'doc>> {
-        self.attributes().get("stripes")
+        self.metadata().attributes().get("stripes")
     }
 }
 

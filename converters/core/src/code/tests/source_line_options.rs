@@ -10,7 +10,7 @@ fn resolve(attributes: &str, source: &str) -> Result<SourceLineOptions, Error> {
     let parsed = parse(&format!("[{attributes}]\ntext\n"), &Options::default())?;
     let block = parsed.document().blocks().next().ok_or("block")?;
     Ok(SourceLineOptions::from_attributes(
-        block.attributes().ok_or("attributes")?,
+        block.metadata().attributes(),
         source,
     ))
 }
@@ -137,7 +137,7 @@ fn parsed_source_line_options_keep_modes_and_block_forms() -> Result<(), Error> 
                     &Options::builder().with_compatibility_mode(mode).build()?,
                 )?;
                 let block = parsed.document().blocks().next().ok_or("source block")?;
-                let attributes = block.attributes().ok_or("attributes")?;
+                let attributes = block.metadata().attributes();
                 SourceLineOptions::from_attributes(attributes, "one\ntwo\nthree")
             };
             assert_eq!(

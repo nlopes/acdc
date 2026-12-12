@@ -59,7 +59,12 @@ fn read_sections_titles_and_bodies_after_the_input_is_dropped(
         return Err("missing paragraph".into());
     };
     assert_eq!(
-        plain(paragraph.title().ok_or("missing paragraph title")?)?,
+        plain(
+            paragraph
+                .metadata()
+                .title()
+                .ok_or("missing paragraph title")?
+        )?,
         "First paragraph"
     );
     let mut body = paragraph.content().inlines();
@@ -98,8 +103,8 @@ fn paragraph_titles_keep_absent_and_empty_presence() -> Result<(), Error> {
     let [BlockKind::Paragraph(missing), BlockKind::Paragraph(empty)] = paragraphs.as_slice() else {
         return Err("expected two paragraphs".into());
     };
-    assert!(missing.title().is_none());
-    assert!(empty.title().is_some_and(ContentRef::is_empty));
+    assert!(missing.metadata().title().is_none());
+    assert!(empty.metadata().title().is_some_and(ContentRef::is_empty));
     assert_eq!(plain(empty.content())?, "Empty.");
     Ok(())
 }

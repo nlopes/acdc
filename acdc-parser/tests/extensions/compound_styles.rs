@@ -76,14 +76,14 @@ fn same_style_reenters_after_return_and_child_macros_keep_their_source() -> Test
         let Some(BlockKind::DelimitedOpen(outer)) = top.next().map(BlockRef::kind) else {
             return Err("missing outer open block".into());
         };
-        assert_eq!(outer.id().ok_or("outer ID")?.as_str(), "outer");
-        assert!(outer.roles().contains("wide"));
-        assert!(outer.title().is_some());
+        assert_eq!(outer.metadata().id().ok_or("outer ID")?.as_str(), "outer");
+        assert!(outer.metadata().roles().contains("wide"));
+        assert!(outer.metadata().title().is_some());
         let Some(BlockKind::DelimitedOpen(inner)) = outer.blocks().next().map(BlockRef::kind)
         else {
             return Err("missing inner open block".into());
         };
-        assert_eq!(inner.id().ok_or("inner ID")?.as_str(), "inner");
+        assert_eq!(inner.metadata().id().ok_or("inner ID")?.as_str(), "inner");
         let mut children = inner.blocks().map(BlockRef::kind);
         assert!(matches!(
             children.next(),

@@ -71,10 +71,7 @@ fn delimited_style_selects_content_without_changing_source_form(
     );
     if style == "source,rust" && expected == "listing" {
         assert_eq!(
-            block
-                .attributes()
-                .ok_or("missing attributes")?
-                .get("language"),
+            block.metadata().attributes().get("language"),
             Some(AttributeValueRef::Text("rust"))
         );
     }

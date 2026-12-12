@@ -11,7 +11,7 @@ fn unsupported_elements_do_not_gain_fallback_captions() -> Result<(), Error> {
     assert!(matches!(block.kind(), BlockKind::ThematicBreak(_)));
     assert_eq!(
         CaptionRef::resolve(
-            block.attributes().ok_or("attributes")?,
+            block.metadata().attributes(),
             parsed.document().attributes(),
             Some(CaptionKind::Figure)
         ),

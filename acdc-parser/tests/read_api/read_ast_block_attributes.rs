@@ -60,21 +60,23 @@ fn quote_content_reads_preserve_formatting_and_present_empty_values(
         return Err("quote".into());
     };
     assert_eq!(
-        quote.attributes().get("attribution"),
+        quote.metadata().attributes().get("attribution"),
         quote.attribution().map(AttributeValueRef::Content)
     );
     assert_eq!(
-        quote.attributes().get("citetitle"),
+        quote.metadata().attributes().get("citetitle"),
         quote.citetitle().map(AttributeValueRef::Content)
     );
-    let Some(AttributeValueRef::Content(author)) = quote.attributes().get("attribution") else {
+    let Some(AttributeValueRef::Content(author)) = quote.metadata().attributes().get("attribution")
+    else {
         return Err("author".into());
     };
     assert!(matches!(
         author.inlines().next().ok_or("author text")?.kind(),
         InlineKind::Formatted(span) if span.kind() == FormatKind::Bold
     ));
-    let Some(AttributeValueRef::Content(citation)) = quote.attributes().get("citetitle") else {
+    let Some(AttributeValueRef::Content(citation)) = quote.metadata().attributes().get("citetitle")
+    else {
         return Err("citation".into());
     };
     assert!(matches!(
@@ -85,7 +87,8 @@ fn quote_content_reads_preserve_formatting_and_present_empty_values(
         return Err("verse".into());
     };
     for name in ["attribution", "citetitle"] {
-        let Some(AttributeValueRef::Content(content)) = verse.attributes().get(name) else {
+        let Some(AttributeValueRef::Content(content)) = verse.metadata().attributes().get(name)
+        else {
             return Err("present empty content".into());
         };
         assert!(content.is_empty());
@@ -113,8 +116,8 @@ fn parsed_substitution_reads_keep_authored_entries(
         .blocks()
         .next()
         .ok_or("paragraph")?
-        .attributes()
-        .ok_or("attributes")?;
+        .metadata()
+        .attributes();
     inventory(attrs);
     let Some(AttributeValueRef::Substitutions(spec)) = attrs.get("subs") else {
         return Err("subs".into());
@@ -208,11 +211,7 @@ fn content_locations_survive_includes_and_nested_cells(
             .build()?,
     )?;
     let mut blocks = parsed.document().blocks();
-    let attrs = blocks
-        .next()
-        .ok_or("quote")?
-        .attributes()
-        .ok_or("attributes")?;
+    let attrs = blocks.next().ok_or("quote")?.metadata().attributes();
     let Some(AttributeValueRef::Content(author)) = attrs.get("attribution") else {
         return Err("author".into());
     };
@@ -238,8 +237,8 @@ fn content_locations_survive_includes_and_nested_cells(
         .blocks()
         .next()
         .ok_or("cell paragraph")?
-        .attributes()
-        .ok_or("cell attributes")?;
+        .metadata()
+        .attributes();
     let Some(AttributeValueRef::Content(label)) = attrs.get("reftext") else {
         return Err("reference text".into());
     };
@@ -250,45 +249,11 @@ fn content_locations_survive_includes_and_nested_cells(
 }
 
 #[test]
-fn blocks_without_element_attributes_stay_distinct_from_empty_attributes() -> Result<(), Error> {
-    let parsed = parse(
-        "Before.\n\n// Comment\n\n:setting: value\n\nText.\n",
-        &Options::default(),
-    )?;
-    let mut blocks = parsed.document().blocks();
-    assert!(
-        blocks
-            .next()
-            .ok_or("initial paragraph")?
-            .attributes()
-            .is_some()
-    );
-    for _ in 0..2 {
-        assert!(
-            blocks
-                .next()
-                .ok_or("comment or assignment")?
-                .attributes()
-                .is_none()
-        );
-    }
-    assert!(
-        blocks
-            .next()
-            .ok_or("paragraph")?
-            .attributes()
-            .ok_or("attributes")?
-            .is_empty()
-    );
-    Ok(())
-}
-
-#[test]
 fn block_attributes_borrow_the_document_beyond_temporary_handles() -> Result<(), Error> {
     let parsed = parse("[indent=2]\nText.\n", &Options::default())?;
     let attributes = {
         let block = parsed.document().blocks().next().ok_or("paragraph")?;
-        block.attributes().ok_or("attributes")?
+        block.metadata().attributes()
     };
     assert_eq!(attributes.get("indent"), Some(AttributeValueRef::Text("2")));
     Ok(())

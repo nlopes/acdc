@@ -22,9 +22,14 @@ fn standalone_anchor_interrupts_description_principal_text() -> Result<(), Error
         else {
             return Err(format!("expected separate list and paragraph for {source:?}").into());
         };
-        assert_eq!(paragraph.anchors().count(), 1);
+        assert_eq!(paragraph.metadata().anchors().count(), 1);
         assert_eq!(
-            paragraph.anchors().next().ok_or("missing anchor")?.id(),
+            paragraph
+                .metadata()
+                .anchors()
+                .next()
+                .ok_or("missing anchor")?
+                .id(),
             "target"
         );
     }
@@ -43,9 +48,14 @@ fn standalone_anchor_interrupts_an_ordinary_paragraph() -> Result<(), Error> {
     else {
         return Err("expected two paragraphs".into());
     };
-    assert!(before.anchors().next().is_none());
+    assert!(before.metadata().anchors().next().is_none());
     assert_eq!(
-        after.anchors().next().ok_or("missing anchor")?.id(),
+        after
+            .metadata()
+            .anchors()
+            .next()
+            .ok_or("missing anchor")?
+            .id(),
         "target"
     );
     Ok(())
@@ -79,9 +89,9 @@ fn description_list_metadata_belongs_to_the_following_list() -> Result<(), Error
                     return Err("expected one nested list".into());
                 };
                 let anchors = if let BlockKind::UnorderedList(list) = nested {
-                    list.anchors().collect::<Vec<_>>()
+                    list.metadata().anchors().collect::<Vec<_>>()
                 } else if let BlockKind::OrderedList(list) = nested {
-                    list.anchors().collect::<Vec<_>>()
+                    list.metadata().anchors().collect::<Vec<_>>()
                 } else {
                     return Err("expected an ordered or unordered list".into());
                 };
@@ -101,9 +111,13 @@ fn description_list_metadata_belongs_to_the_following_list() -> Result<(), Error
             else {
                 return Err(format!("expected separate description lists for {source:?}").into());
             };
-            assert!(first.anchors().next().is_none());
+            assert!(first.metadata().anchors().next().is_none());
             assert_eq!(
-                next.anchors().next().ok_or("missing anchor")?.id(),
+                next.metadata()
+                    .anchors()
+                    .next()
+                    .ok_or("missing anchor")?
+                    .id(),
                 "target"
             );
         }

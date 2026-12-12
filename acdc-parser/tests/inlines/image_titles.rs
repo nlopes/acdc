@@ -29,7 +29,7 @@ fn block_image_title_attributes_follow_authored_precedence() -> Result<(), Error
         else {
             return Err(format!("expected image: {source}").into());
         };
-        let title = image.title().ok_or("missing image title")?;
+        let title = image.metadata().title().ok_or("missing image title")?;
         assert!(
             if expected.is_empty() {
                 title.is_empty()
@@ -39,7 +39,7 @@ fn block_image_title_attributes_follow_authored_precedence() -> Result<(), Error
             "{source}: {title:?}"
         );
         assert!(
-            matches!(CaptionRef::resolve(image.attributes(), parsed.document().attributes(), None),
+            matches!(CaptionRef::resolve(image.metadata().attributes(), parsed.document().attributes(), None),
             Some(CaptionRef::Numbered { number: Some(number), .. }) if number.get() == 1)
         );
         assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
@@ -121,7 +121,7 @@ fn verbatim_image_syntax_keeps_the_preceding_title() -> Result<(), Error> {
             return Err(format!("expected styled paragraph: {style}").into());
         };
         assert!(
-            matches!(&*paragraph.title().ok_or("missing paragraph title")?.inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Plain(text)] if text.text() == "Line")
+            matches!(&*paragraph.metadata().title().ok_or("missing paragraph title")?.inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Plain(text)] if text.text() == "Line")
         );
     }
     Ok(())

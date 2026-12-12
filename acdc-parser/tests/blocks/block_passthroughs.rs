@@ -155,7 +155,7 @@ fn block_passthroughs_keep_snapshots_and_included_or_cell_locations(
         let content = if let BlockKind::DelimitedPassthrough(pass) = block.kind() {
             pass.content()
         } else if let BlockKind::Paragraph(paragraph) = block.kind()
-            && paragraph.style() == Some("pass")
+            && paragraph.metadata().style() == Some("pass")
         {
             paragraph.content()
         } else {

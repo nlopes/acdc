@@ -26,8 +26,11 @@ fn the_last_source_id_selects_the_registered_block(
     let document = parsed.document();
     let before = serde_json::to_value(document)?;
     let block = document.blocks().next().ok_or("block")?;
-    assert_eq!(block.id().ok_or("selected ID")?.as_str(), "second");
-    let selected = block.primary_anchor().ok_or("selected anchor")?;
+    assert_eq!(
+        block.metadata().id().ok_or("selected ID")?.as_str(),
+        "second"
+    );
+    let selected = block.metadata().primary_anchor().ok_or("selected anchor")?;
     assert_eq!(selected.id(), "second");
     let location = selected.location();
     assert!(
@@ -36,7 +39,7 @@ fn the_last_source_id_selects_the_registered_block(
             .ok_or("selected source range")?
             .contains("second")
     );
-    let mut declarations: Vec<_> = block.anchors().map(AnchorRef::id).collect();
+    let mut declarations: Vec<_> = block.metadata().anchors().map(AnchorRef::id).collect();
     declarations.sort_unstable();
     assert_eq!(
         declarations,

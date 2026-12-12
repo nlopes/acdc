@@ -1,7 +1,7 @@
 use acdc_parser::{
     CaptionKind, CompatibilityMode, FormatKind, Options, SafeMode,
     ast::{
-        AttributeValueRef, AttributesRef, BlockRef, CaptionRef, ContentRef, FootnoteDefinitionRef,
+        AttributeValueRef, AttributesRef, CaptionRef, ContentRef, FootnoteDefinitionRef,
         InlineKind, InlineRef,
     },
     parse, parse_file,
@@ -39,7 +39,7 @@ fn nested_caption_references_use_the_declaration_snapshot(
     let node = parsed
         .document()
         .blocks()
-        .filter_map(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
         .find_map(|metadata| caption_content(metadata).and_then(|content| content.inlines().next()))
         .ok_or("missing caption")?;
     assert_eq!(
@@ -66,7 +66,7 @@ fn introduced_caption_markup_is_parsed_independently_of_body_substitutions(
         .document()
         .blocks()
         .next()
-        .and_then(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
         .and_then(caption_content)
         .and_then(|content| content.inlines().next())
         .ok_or("missing caption")?;
@@ -95,7 +95,7 @@ fn a_single_character_caption_keeps_its_authored_byte_span(
         .document()
         .blocks()
         .next()
-        .and_then(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
         .and_then(caption_content)
         .and_then(|content| content.inlines().next())
         .ok_or("missing caption")?;
@@ -121,7 +121,7 @@ fn included_caption_nodes_keep_the_authored_reference_and_file(
     let node = parsed
         .document()
         .blocks()
-        .filter_map(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
         .filter_map(caption_content)
         .filter_map(|content| content.inlines().next())
         .find(|node| {
@@ -227,7 +227,7 @@ fn custom_and_empty_captions_leave_each_kind_numbering_unchanged(
     let captions = parsed
         .document()
         .blocks()
-        .filter_map(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
         .filter_map(|metadata| CaptionRef::resolve(metadata, document.attributes(), None))
         .collect::<Vec<_>>();
     let [custom, empty, first, second] = captions.as_slice() else {
@@ -257,7 +257,7 @@ fn cross_reference_targets_retain_the_selected_caption_content(
     let metadata = document
         .blocks()
         .next()
-        .and_then(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
         .ok_or("missing block")?;
     let reference = document
         .references()
@@ -318,7 +318,7 @@ fn expanded_caption_and_alt_keep_attribute_order_when_source_spans_coincide(
         .document()
         .blocks()
         .next()
-        .and_then(BlockRef::attributes)
+        .map(|block| block.metadata().attributes())
         .and_then(caption_content)
         .ok_or("missing caption")?;
     let start = source

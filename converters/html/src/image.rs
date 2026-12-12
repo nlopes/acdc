@@ -26,6 +26,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
 
         // align=left|center|right → text-left|text-center|text-right
         if let Some(align) = img
+            .metadata()
             .attributes()
             .get("align")
             .and_then(AttributeValueRef::as_str)
@@ -35,6 +36,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
 
         // float=left|right → left|right
         if let Some(float) = img
+            .metadata()
             .attributes()
             .get("float")
             .and_then(AttributeValueRef::as_str)
@@ -43,12 +45,12 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         }
 
         // roles → added as classes
-        for role in img.roles().iter() {
+        for role in img.metadata().roles().iter() {
             classes.push(role.to_string());
         }
 
         write!(self.writer, "<div")?;
-        crate::write_element_id(&mut self.writer, img.id())?;
+        crate::write_element_id(&mut self.writer, img.metadata().id())?;
         write!(
             self.writer,
             " class=\"{}\">",
@@ -58,9 +60,16 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         // Get alt text from attribute or generate from filename
 
         // Wrap in link if link attribute exists
-        let link = img.attributes().get("link").and_then(attribute_scalar);
+        let link = img
+            .metadata()
+            .attributes()
+            .get("link")
+            .and_then(attribute_scalar);
         let image = img;
-        let link_controls = image_link_control_attributes(image.attributes(), image.options());
+        let link_controls = image_link_control_attributes(
+            image.metadata().attributes(),
+            image.metadata().options(),
+        );
         if let Some(link) = link {
             write!(
                 self.writer,
@@ -72,8 +81,8 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         let markup = self.image_markup(
             traversal,
             image.source(),
-            image.attributes(),
-            image.options(),
+            image.metadata().attributes(),
+            image.metadata().options(),
             image.alt(),
             None,
         )?;
@@ -86,11 +95,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
 
         // Render title with figure caption if title exists
         // Caption can be disabled with :figure-caption!:
-        if img.title().is_some() {
+        if img.metadata().title().is_some() {
             self.render_captioned_title_with_wrapper(
                 traversal,
-                img.title(),
-                Some(image.attributes()),
+                img.metadata().title(),
+                Some(image.metadata().attributes()),
                 Some(CaptionKind::Figure),
                 "<div class=\"title\">",
                 "</div>",
@@ -106,12 +115,13 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         traversal: &mut TraversalContext<'a>,
         img: ImageRef<'_>,
     ) -> Result<(), Error> {
-        let has_title = img.title().is_some();
-        let attributes = img.attributes();
+        let metadata = img.metadata();
+        let has_title = metadata.title().is_some();
+        let attributes = metadata.attributes();
 
         // Build class and style for wrapper
         let mut classes = vec!["image-block".to_string()];
-        for role in img.roles().iter() {
+        for role in metadata.roles().iter() {
             classes.push(role.to_string());
         }
 
@@ -130,7 +140,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             "<{tag} class=\"{}\"",
             crate::inlines::escape_attribute_preserving_references(&classes.join(" "))
         )?;
-        crate::write_element_id(&mut self.writer, img.id())?;
+        crate::write_element_id(&mut self.writer, metadata.id())?;
         if !styles.is_empty() {
             write!(
                 self.writer,
@@ -143,9 +153,9 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         let source = escape_attribute(&resolve_target(&img.source().to_string(), traversal));
 
         // Check for link=self, link=none, or html5s-image-default-link=self
-        let link = img.attributes().get("link").and_then(attribute_scalar);
+        let link = attributes.get("link").and_then(attribute_scalar);
         let image = img;
-        let link_controls = image_link_control_attributes(image.attributes(), image.options());
+        let link_controls = image_link_control_attributes(attributes, metadata.options());
         let link_str = link.as_ref().map(ToString::to_string);
         let is_link_none = link_str.as_deref() == Some("none");
         let is_link_self = link_str.as_deref() == Some("self");
@@ -191,8 +201,8 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         let markup = self.image_markup(
             traversal,
             image.source(),
-            image.attributes(),
-            image.options(),
+            attributes,
+            metadata.options(),
             image.alt(),
             None,
         )?;
@@ -208,8 +218,8 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         if has_title {
             self.render_captioned_title_with_wrapper(
                 traversal,
-                img.title(),
-                Some(image.attributes()),
+                metadata.title(),
+                Some(attributes),
                 Some(CaptionKind::Figure),
                 "<figcaption>",
                 "</figcaption>\n",
