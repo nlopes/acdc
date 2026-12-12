@@ -138,7 +138,6 @@ impl Session {
         assignments: &mut crate::grammar::SourceAssignments<'a>,
         budget: &Cell<usize>,
     ) -> Result<BlockMacroOutput, Error> {
-        let fail = |source| Error::processor(call.location.clone(), source);
         let mut context = super::MacroExecutionContext {
             file: Some(super::block_macro::LocalTarget {
                 call,
@@ -154,9 +153,9 @@ impl Session {
         let output = self
             .processors
             .get_mut(processor)
-            .ok_or_else(|| fail("processor is absent from the document session".into()))?
+            .ok_or_else(|| missing_processor(&call.location))?
             .process(call, &mut context)
-            .map_err(fail)?;
+            .map_err(|source| Error::processor(call.location.clone(), source))?;
         *assignments = context.assignments;
         for message in context.warnings {
             state.add_warning(Warning::new(
@@ -185,10 +184,10 @@ impl Session {
                     location: origin,
                     parse_children,
                 } => {
-                    let fail = |source| Error::processor(origin.clone(), source);
-                    let processor = self.styles.get_mut(extension.processor).ok_or_else(|| {
-                        fail("style processor is absent from the document session".into())
-                    })?;
+                    let processor = self
+                        .styles
+                        .get_mut(extension.processor)
+                        .ok_or_else(|| missing_processor(origin))?;
                     let mut warnings = Vec::new();
                     let raw = RawBlockInput {
                         context: *context,
@@ -200,7 +199,9 @@ impl Session {
                         title: extension.title.source(),
                         warnings: &mut warnings,
                     };
-                    let output = processor.process(raw).map_err(fail)?;
+                    let output = processor
+                        .process(raw)
+                        .map_err(|source| Error::processor(origin.clone(), source))?;
                     for message in warnings {
                         state.add_warning(Warning::new(
                             WarningKind::Other(message.into()),
@@ -248,6 +249,15 @@ impl Session {
         }
         Ok(true)
     }
+}
+
+/// The registry dispatched to a processor this session does not hold. This is a
+/// host failure, so it carries no processor error.
+fn missing_processor(location: &crate::SourceLocation) -> Error {
+    Error::extension(
+        location.clone(),
+        "processor is absent from the document session".into(),
+    )
 }
 
 impl crate::grammar::SourceHandler for Session {

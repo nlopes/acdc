@@ -245,6 +245,8 @@ impl Error {
         Self(Detail::Processor(Box::new(location), source))
     }
 
+    /// A located parser error the processor returned also gives the failure's
+    /// location; see [`Self::location`].
     pub(crate) fn tree_processor(name: &str, source: ProcessorError) -> Self {
         // An editor failure already identifies the affected target and its location.
         match source.downcast::<EditError>() {
@@ -360,8 +362,10 @@ impl Error {
             | Detail::InvalidIfEvalDirectiveMismatchedTypes(detail)
             | Detail::NonConformingManpageTitle(detail, ..) => Some(detail),
             Detail::InvalidDocumentAttribute { location, .. } => location.as_deref(),
-            Detail::TreeProcessor(..)
-            | Detail::Options(_)
+            Detail::TreeProcessor(_, source) => {
+                source.downcast_ref::<Self>().and_then(Self::location)
+            }
+            Detail::Options(_)
             | Detail::InvalidValue(_)
             | Detail::Io(_)
             | Detail::IncludeSource(_)

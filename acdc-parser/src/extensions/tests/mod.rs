@@ -644,6 +644,31 @@ fn extensions_macro_errors_escape_attachment_recovery_without_later_reads() -> T
 }
 
 #[test]
+fn extensions_report_processors_missing_from_the_session_as_host_errors() -> TestResult {
+    let mut builder = Registry::builder();
+    builder.register(acdc_parser::extensions::BlockStyle::raw(
+        "sketch",
+        [acdc_parser::extensions::RawBlockContext::Listing],
+        |_: acdc_parser::extensions::RawBlockInput<'_>| Ok(None),
+    ))?;
+    builder.extend(&support::registry())?;
+    let options = Options {
+        extensions: Some(builder.build()),
+        ..Options::default()
+    };
+    for input in ["record::one[]", "[sketch]\n----\nbody\n----"] {
+        let mut session = Registry::default().session();
+        let error = crate::parse_with_session(input, &options, Some(&mut session))
+            .err()
+            .ok_or("a processor missing from the session should fail")?;
+        assert_eq!(error.kind(), acdc_parser::ErrorKind::Extension);
+        assert!(error.location().is_some(), "{error:?}");
+        assert!(error.source().is_none(), "{error:?}");
+    }
+    Ok(())
+}
+
+#[test]
 fn extensions_compound_callbacks_precede_following_conditionals() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
