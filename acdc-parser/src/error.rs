@@ -6,6 +6,29 @@ use crate::{
     model::{Location, Position, SectionLevel},
 };
 
+/// An unrecognized value for [`SafeMode`](crate::SafeMode),
+/// [`CompatibilityMode`](crate::CompatibilityMode), [`StemNotation`](crate::StemNotation),
+/// or [`AdmonitionVariant`](crate::AdmonitionVariant).
+///
+/// Use `?` to propagate this error as an [`Error`] with kind [`ErrorKind::InvalidValue`].
+///
+/// ```
+/// use acdc_parser::{Error, ParseEnumError, SafeMode};
+///
+/// let mode: Result<SafeMode, ParseEnumError> = "secure".parse();
+/// assert_eq!(mode?, SafeMode::Secure);
+/// # Ok::<(), Error>(())
+/// ```
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct ParseEnumError(String);
+
+impl ParseEnumError {
+    pub(crate) fn new(message: String) -> Self {
+        Self(message)
+    }
+}
+
 /// The category of a parser failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -41,7 +64,7 @@ impl fmt::Debug for Error {
 #[derive(thiserror::Error, Debug)]
 pub(crate) enum Detail {
     #[error("{0}")]
-    InvalidValue(String),
+    InvalidValue(#[source] ParseEnumError),
 
     #[error("Extension error: {1}, position: {0}")]
     Extension(Box<SourceLocation>, String),
@@ -148,6 +171,12 @@ pub(crate) enum Detail {
     NonConformingManpageTitle(Box<SourceLocation>, String),
 }
 
+impl From<ParseEnumError> for Error {
+    fn from(error: ParseEnumError) -> Self {
+        Self(Detail::InvalidValue(error))
+    }
+}
+
 impl From<EditError> for Error {
     fn from(error: EditError) -> Self {
         Self(Detail::Edit(error))
@@ -171,10 +200,6 @@ impl Error {
     #[must_use]
     pub fn syntax(location: SourceLocation, message: String) -> Self {
         Self(Detail::Parse(Box::new(location), message))
-    }
-
-    pub(crate) fn invalid_value(message: String) -> Self {
-        Self(Detail::InvalidValue(message))
     }
 
     pub(crate) fn extension(location: SourceLocation, message: String) -> Self {
@@ -439,13 +464,24 @@ mod tests {
 
     #[test]
     fn enum_parse_errors_report_invalid_value() -> Result<(), &'static str> {
-        fn check<T: std::str::FromStr<Err = Error>>(expected: &str) -> Result<(), &'static str> {
+        use std::error::Error as _;
+
+        fn check<T: std::str::FromStr<Err = ParseEnumError>>(
+            expected: &str,
+        ) -> Result<(), &'static str> {
             let error = "bad"
                 .parse::<T>()
                 .err()
                 .ok_or("accepted an invalid value")?;
+            assert_eq!(error.to_string(), expected);
+            let error = Error::from(error);
             assert_eq!(error.kind(), ErrorKind::InvalidValue);
             assert_eq!(error.to_string(), expected);
+            let source = error
+                .source()
+                .and_then(|source| source.downcast_ref::<ParseEnumError>())
+                .ok_or("missing enum parse error")?;
+            assert_eq!(source.to_string(), expected);
             assert!(error.location().is_none());
             assert!(error.advice().is_none());
             Ok(())

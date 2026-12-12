@@ -178,7 +178,7 @@ pub(crate) use grammar::{InlinePreprocessorParserState, ProcessedContent, inline
 use preprocessor::Preprocessor;
 
 pub(crate) use error::RebuildError;
-pub use error::{Error, ErrorKind, SourceLocation};
+pub use error::{Error, ErrorKind, ParseEnumError, SourceLocation};
 pub use grammar::{parse_inline_formatting, parse_inline_formatting_with_limits};
 pub use model::{
     AdmonitionForm, AdmonitionVariant, AttributeValue, CalloutMarkerKind, CaptionKind,

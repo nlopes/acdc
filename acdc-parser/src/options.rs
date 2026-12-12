@@ -72,13 +72,13 @@ impl fmt::Display for CompatibilityMode {
 }
 
 impl FromStr for CompatibilityMode {
-    type Err = Error;
+    type Err = crate::ParseEnumError;
 
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "asciidoctor" => Ok(Self::Asciidoctor),
             "draft" => Ok(Self::Draft),
-            _ => Err(Self::Err::invalid_value(format!(
+            _ => Err(Self::Err::new(format!(
                 "invalid compatibility mode: '{value}', expected asciidoctor or draft"
             ))),
         }

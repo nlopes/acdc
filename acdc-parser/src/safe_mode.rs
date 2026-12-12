@@ -42,7 +42,7 @@ pub enum SafeMode {
 }
 
 impl FromStr for SafeMode {
-    type Err = crate::Error;
+    type Err = crate::ParseEnumError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
@@ -50,7 +50,7 @@ impl FromStr for SafeMode {
             "safe" => Ok(Self::Safe),
             "server" => Ok(Self::Server),
             "secure" => Ok(Self::Secure),
-            _ => Err(Self::Err::invalid_value(format!(
+            _ => Err(Self::Err::new(format!(
                 "invalid safe mode: '{s}', expected: unsafe, safe, server, secure"
             ))),
         }
