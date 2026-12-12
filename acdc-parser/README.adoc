@@ -527,11 +527,16 @@ the last released API, 0.11.0.
 
 Match `error.kind()` against `ErrorKind` and include a fallback arm.
 Use `error.location()` in place of `error.source_location()` and keep using
-`error.advice()` for recovery guidance. Use `std::error::Error::source()`
-to inspect the underlying cause. If a string does not match a `SafeMode`,
-`CompatibilityMode`, `StemNotation`, or `AdmonitionVariant` value, `FromStr`
-returns `ParseEnumError`. Conversion to `acdc_parser::Error` preserves the
-cause and reports `ErrorKind::InvalidValue`.
+`error.advice()` for recovery guidance. An error's message describes only
+that error, and `std::error::Error::source()` returns the underlying cause.
+To show both, print the chain with `acdc_parser::error_message()` or a
+reporter such as `anyhow` or `miette`.
+
+If a string does not match a `SafeMode`, `CompatibilityMode`,
+`StemNotation`, or `AdmonitionVariant` value, `FromStr` returns
+`ParseEnumError`. In 0.11, `SafeMode` and `StemNotation` returned `String`;
+call `to_string()` on the error for the same message. Conversion to
+`acdc_parser::Error` keeps the cause and reports `ErrorKind::InvalidValue`.
 
 `OptionsBuilder::build()` and `Options::with_attributes()` return `OptionsError`.
 `OptionsError::InvalidAttribute` identifies the rejected attribute or default.

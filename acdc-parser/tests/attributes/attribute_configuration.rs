@@ -125,7 +125,7 @@ fn configuration_is_validated_before_parsing() -> Result<(), Error> {
         error.advice(),
         Some("Use a value in the attribute's documented domain")
     );
-    assert_eq!(error.to_string(), expected.to_string());
+    assert_eq!(error.to_string(), "Invalid parser options");
     assert_eq!(
         error
             .source()

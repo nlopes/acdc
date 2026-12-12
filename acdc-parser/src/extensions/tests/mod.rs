@@ -835,7 +835,7 @@ fn extensions_streamed_table_include_errors_escape_list_recovery() -> TestResult
             })).build()?;
         let error = support::registry().parse("* Item\n+\n[cols=a]\n|===\n|configure::enabled[yes]\n\nifdef::enabled[]\ninclude::failure.adoc[]\nendif::[]\n|===\n\nrecord::later[]", &options).expect_err("fatal include error");
         assert!(
-            error.to_string().contains("deliberate source failure"),
+            crate::error_message(&error).contains("deliberate source failure"),
             "{error:?}"
         );
     }

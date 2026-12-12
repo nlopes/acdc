@@ -272,7 +272,7 @@ impl<'a> ConversionSession<'a> {
             )
             .map_err(|source| super::EditError::Processor {
                 location: Box::new(origin.clone()),
-                message: format!("{}: {source}", args.name),
+                name: Some(args.name.clone()),
                 source,
             })?;
         output.build(arena, location, |_, _| {

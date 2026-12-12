@@ -450,9 +450,10 @@ fn normalizer_failure_points_to_the_original_included_reference() -> TestResult 
         };
         assert_eq!(error.kind(), ErrorKind::Extension);
         let source = error.location().ok_or("missing normalizer location")?;
+        assert_eq!(error.to_string(), format!("Extension error at {source}"));
         assert_eq!(
-            error.to_string(),
-            format!("Extension error: rejected old#bad, position: {source}")
+            std::error::Error::source(&error).map(ToString::to_string),
+            Some("rejected old#bad".into())
         );
         assert_eq!(source.file.as_deref(), Some(child.as_path()));
         assert_eq!(

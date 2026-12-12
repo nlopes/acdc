@@ -45,7 +45,7 @@ impl Reader {
         .await
         {
             Ok(Ok(text)) => CallToolResult::success(vec![ContentBlock::text(text)]),
-            Ok(Err(failure)) => error(&failure.to_string()),
+            Ok(Err(failure)) => error(&acdc_parser::error_message(&failure)),
             Err(failure) => error(&format!("request worker failed: {failure}")),
         }
     }

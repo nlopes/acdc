@@ -47,7 +47,7 @@ pub(crate) fn error_message(error: &Error) -> DiagnosticMessage {
             DiagnosticSeverity::WARNING,
         );
     }
-    DiagnosticMessage::new(error.to_string(), DiagnosticSeverity::ERROR)
+    DiagnosticMessage::new(acdc_parser::error_message(error), DiagnosticSeverity::ERROR)
 }
 
 pub(crate) fn warning_message(warning: &Warning) -> DiagnosticMessage {

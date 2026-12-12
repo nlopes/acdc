@@ -487,7 +487,7 @@ pub(crate) fn display<E: std::error::Error + 'static>(e: &E) -> Report {
         let (line, column) = source_location_line_column(source_location);
         let position_advice = format!("error occurred here (line {line}, column {column})");
         let rich_error = RichError {
-            message: parser_error.to_string(),
+            message: acdc_parser::error_message(parser_error),
             advice,
             src: named_source,
             span,
@@ -497,7 +497,7 @@ pub(crate) fn display<E: std::error::Error + 'static>(e: &E) -> Report {
     }
 
     // Fallback: no parser error with a readable source location was found.
-    Report::msg(e.to_string())
+    Report::msg(acdc_parser::error_message(e))
 }
 
 #[cfg(test)]

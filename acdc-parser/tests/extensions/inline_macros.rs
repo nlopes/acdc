@@ -224,7 +224,7 @@ fn a_failed_processor_reports_its_location() -> TestResult {
         .err()
         .ok_or("macro should fail")?;
     assert!(
-        error.to_string().contains("tag: processor failed"),
+        error.to_string().starts_with("Extension error in tag at "),
         "{error}"
     );
     assert_eq!(
@@ -236,12 +236,9 @@ fn a_failed_processor_reports_its_location() -> TestResult {
             .line,
         3
     );
-    assert!(
-        error
-            .source()
-            .ok_or("missing processor error")?
-            .is::<io::Error>()
-    );
+    let cause = error.source().ok_or("missing processor error")?;
+    assert!(cause.is::<io::Error>());
+    assert_eq!(cause.to_string(), "processor failed");
     Ok(())
 }
 

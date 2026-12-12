@@ -147,7 +147,8 @@ fn failed_processor_reports_its_location_before_writing() -> Result<(), Box<dyn 
         )
         .err()
         .ok_or("macro should fail")?;
-    assert!(error.to_string().contains("processor failed"), "{error}");
+    let message = acdc_parser::error_message(&error);
+    assert!(message.contains("processor failed"), "{message}");
     assert_eq!(warnings.len(), 1);
     assert_eq!(warnings.first().map(|w| w.message.as_ref()), Some("1 1"));
     assert_eq!(output.as_slice(), b"");
@@ -374,7 +375,8 @@ fn failed_inline_macro_preserves_existing_file_with_render_hooks()
         .convert(parsed.document(), None)
         .err()
         .ok_or("expected inline macro failure")?;
-    assert!(error.to_string().contains("processor failed"), "{error}");
+    let message = acdc_parser::error_message(&error);
+    assert!(message.contains("processor failed"), "{message}");
     assert_eq!(std::fs::read(output)?, b"previous HTML");
     Ok(())
 }

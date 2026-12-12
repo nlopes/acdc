@@ -178,7 +178,7 @@ pub(crate) use grammar::{InlinePreprocessorParserState, ProcessedContent, inline
 use preprocessor::Preprocessor;
 
 pub(crate) use error::RebuildError;
-pub use error::{Error, ErrorKind, OptionsError, ParseEnumError, SourceLocation};
+pub use error::{Error, ErrorKind, OptionsError, ParseEnumError, SourceLocation, error_message};
 pub use grammar::{parse_inline_formatting, parse_inline_formatting_with_limits};
 pub use model::{
     AdmonitionForm, AdmonitionVariant, AttributeValue, CalloutMarkerKind, CaptionKind,
@@ -639,10 +639,7 @@ fn parse_input(
                 Err(error) => {
                     tracing::error!("error parsing document content");
                     let source_location = peg_error_to_source_location(&error, &state);
-                    Err(Error(crate::error::Detail::Grammar(
-                        Box::new(source_location),
-                        error,
-                    )))
+                    Err(Error::grammar(source_location, error))
                 }
             };
             state.emit_warnings();

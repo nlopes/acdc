@@ -244,7 +244,10 @@ fn failure_traces_omit_diagnostic_payloads() -> TestResult {
     let error = parse_from_reader(FailingReader, &Options::default())
         .err()
         .ok_or("expected reader failure")?;
-    assert!(error.to_string().contains("PRIVATE_READER_ERROR"));
+    assert!(
+        std::error::Error::source(&error)
+            .is_some_and(|cause| cause.to_string().contains("PRIVATE_READER_ERROR"))
+    );
     let recovered = parse("ifeval::[PRIVATE_INVALID_EXPRESSION]", &Options::default())?;
     assert!(recovered.source_recovery().is_some());
     assert!(

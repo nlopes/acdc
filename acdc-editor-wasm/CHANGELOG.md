@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Syntax error messages give the position once.
+
 ## [0.7.1] - 2026-12-12
 
 ### Changed
