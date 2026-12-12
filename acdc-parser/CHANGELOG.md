@@ -183,6 +183,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a warning after eight levels. Blocks nested beyond 12 levels return a located
   parse error. Both modes use these defaults. Callers can set either limit
   independently with `with_max_inline_depth` or `with_max_block_depth`.
+- A bare URL followed by many unclosed `(` now parses in linear time. Deeply
+  nested parentheses in a bare URL no longer overflow the stack.
 - Section reference locations include the complete heading when its title
   ends in formatted text or a passthrough.
 - Unpaired backticks no longer cause a panic or change adjacent text when a

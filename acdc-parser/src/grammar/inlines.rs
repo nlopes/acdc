@@ -5,6 +5,7 @@ use crate::{InlineNode, Plain, Warning, WarningKind};
 use super::ParserState;
 
 mod attributes;
+mod bare_urls;
 pub(super) mod extensions;
 mod index_terms;
 mod links;

@@ -1,6 +1,7 @@
 //! Parser integration tests for inlines.
 
 mod attributed_passthroughs;
+mod bare_url_parentheses;
 mod character_reference;
 mod comment_metadata;
 mod compatibility_legacy_controls;
