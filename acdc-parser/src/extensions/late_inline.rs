@@ -2,6 +2,7 @@
 
 use std::{collections::HashMap, sync::Arc};
 
+use super::ExtensionError;
 use crate::{DocumentAttributes, SourceLocation, ast::DocumentRef};
 
 /// Recognize an authored macro in text where macro substitution is enabled.
@@ -93,7 +94,7 @@ pub trait InlineMacroProcessor {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, String>;
+    ) -> Result<InlineMacroOutput, ExtensionError>;
 }
 
 impl<F> InlineMacroProcessor for F
@@ -101,13 +102,13 @@ where
     F: FnMut(
         &InlineInvocation<'_>,
         &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, String>,
+    ) -> Result<InlineMacroOutput, ExtensionError>,
 {
     fn process(
         &mut self,
         call: &InlineInvocation<'_>,
         context: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, String> {
+    ) -> Result<InlineMacroOutput, ExtensionError> {
         self(call, context)
     }
 }
@@ -215,8 +216,10 @@ impl<'a> ConversionSession<'a> {
                 },
                 &mut context,
             )
-            .map_err(|message| {
-                super::EditError::new(origin, format!("{}: {message}", args.name))
+            .map_err(|source| super::EditError::Processor {
+                location: Box::new(origin),
+                message: format!("{}: {source}", args.name),
+                source,
             })?;
         let text = |s: String| super::inline::plain(arena.alloc_str(&s), location);
         Ok(match output {

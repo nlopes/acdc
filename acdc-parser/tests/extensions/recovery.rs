@@ -7,7 +7,7 @@ use acdc_parser::{
     CompatibilityMode, ErrorKind, Options, WarningKind,
     ast::{BlockKind, BlockRef},
     extensions::{
-        BlockBuilder, BlockMacro, BlockMacroOutput, DocumentEditor, EditError,
+        BlockBuilder, BlockMacro, BlockMacroOutput, DocumentEditor, ExtensionError,
         MacroExecutionContext, MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
     },
 };
@@ -45,7 +45,7 @@ const DISCARDED: [(&str, u32); 6] = [
 fn greet_registry(calls: &Arc<AtomicUsize>) -> Result<Registry, Box<dyn std::error::Error>> {
     struct Resolve;
     impl TreeProcessor for Resolve {
-        fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+        fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
             let targets: Vec<_> = editor
                 .deferred_blocks()
                 .map(|request| request.target().clone())

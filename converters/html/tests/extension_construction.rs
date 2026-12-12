@@ -5,14 +5,14 @@ use acdc_parser::{
     CaptionKind, CompatibilityMode,
     ast::{AttributeValueRef, BlockKind},
     extensions::{
-        BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, DocumentEditor, EditError,
+        BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, DocumentEditor, ExtensionError,
         MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
     },
 };
 
 struct DiagramProducer;
 impl TreeProcessor for DiagramProducer {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
         let diagrams: Vec<_> = editor
             .query()
             .select(BlockContext::Listing)

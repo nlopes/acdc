@@ -4,8 +4,8 @@ use acdc_parser::{
     CompatibilityMode, ErrorKind, FormatKind, Options, SafeMode, WarningKind,
     ast::{BlockKind, InlineKind},
     extensions::{
-        BlockBuilder, BlockContext, DisplayIntent, DocumentEditor, EditError, ExtensionParseResult,
-        Registry, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, DisplayIntent, DocumentEditor, ExtensionError,
+        ExtensionParseResult, Registry, TreeProcessor, TreeProcessorRegistration,
     },
 };
 
@@ -319,7 +319,7 @@ fn unsupported_options_fail_at_the_macro_instead_of_being_ignored() -> TestResul
 struct Rename;
 
 impl TreeProcessor for Rename {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
         let targets: Vec<_> = editor
             .query()
             .select(BlockContext::Image)

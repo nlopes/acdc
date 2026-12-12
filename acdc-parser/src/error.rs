@@ -2,6 +2,7 @@ use std::{fmt, path::PathBuf};
 
 use crate::{
     IncludeSourceError,
+    extensions::{EditError, ExtensionError},
     model::{Location, Position, SectionLevel},
 };
 
@@ -121,8 +122,14 @@ pub(crate) enum Detail {
     #[error("Parsing error: {0}")]
     ParseGrammar(#[source] peg::error::ParseError<peg::str::LineCol>),
 
-    #[error(transparent)]
-    Edit(crate::extensions::EditError),
+    #[error("{0}")]
+    Edit(#[source] EditError),
+
+    #[error("Extension error: {1}, position: {0}")]
+    Processor(Box<SourceLocation>, #[source] ExtensionError),
+
+    #[error("Tree processor {0}: {1}")]
+    TreeProcessor(String, #[source] ExtensionError),
 
     #[error("Invalid ifeval directive, position: {0}")]
     InvalidIfEvalDirectiveMismatchedTypes(Box<SourceLocation>),
@@ -141,8 +148,8 @@ pub(crate) enum Detail {
     NonConformingManpageTitle(Box<SourceLocation>, String),
 }
 
-impl From<crate::extensions::EditError> for Error {
-    fn from(error: crate::extensions::EditError) -> Self {
+impl From<EditError> for Error {
+    fn from(error: EditError) -> Self {
         Self(Detail::Edit(error))
     }
 }
@@ -174,6 +181,18 @@ impl Error {
         Self(Detail::Extension(Box::new(location), message))
     }
 
+    pub(crate) fn processor(location: SourceLocation, source: ExtensionError) -> Self {
+        Self(Detail::Processor(Box::new(location), source))
+    }
+
+    pub(crate) fn tree_processor(name: &str, source: ExtensionError) -> Self {
+        // An editor failure already identifies the affected target and its location.
+        match source.downcast::<EditError>() {
+            Ok(error) => Self::from(*error),
+            Err(error) => Self(Detail::TreeProcessor(name.to_owned(), error)),
+        }
+    }
+
     pub(crate) fn at_invocation(self, origin: &SourceLocation) -> Self {
         if self.kind() == ErrorKind::Extension {
             return self;
@@ -193,10 +212,15 @@ impl Error {
         Self::extension(origin.clone(), message)
     }
 
-    pub(crate) fn into_edit_error(self, origin: &SourceLocation) -> crate::extensions::EditError {
-        use crate::extensions::EditError;
+    pub(crate) fn into_edit_error(self, origin: &SourceLocation) -> EditError {
         if let Detail::Extension(location, message) = self.0 {
             EditError::Rejected { location, message }
+        } else if let Detail::Processor(location, source) = self.0 {
+            EditError::Processor {
+                location,
+                message: source.to_string(),
+                source,
+            }
         } else if let Detail::Edit(error) = self.0 {
             error
         } else {
@@ -213,7 +237,10 @@ impl Error {
             Detail::NestedSectionLevelMismatch(_, found, expected) => {
                 ErrorKind::SectionLevelMismatch { found, expected }
             }
-            Detail::Extension(..) | Detail::Edit(_) => ErrorKind::Extension,
+            Detail::Extension(..)
+            | Detail::Processor(..)
+            | Detail::TreeProcessor(..)
+            | Detail::Edit(_) => ErrorKind::Extension,
             Detail::InvalidDocumentAttribute { .. } => ErrorKind::InvalidAttribute,
             #[cfg(test)]
             Detail::InvalidIncludePath(..) => ErrorKind::Include,
@@ -256,7 +283,8 @@ impl Error {
             #[cfg(test)]
             Detail::InvalidIncludePath(detail, ..) => Some(detail),
             Detail::Edit(error) => error.location(),
-            Detail::Extension(detail, ..)
+            Detail::Processor(detail, ..)
+            | Detail::Extension(detail, ..)
             | Detail::NestedSectionLevelMismatch(detail, ..)
             | Detail::MismatchedDelimiters(detail, ..)
             | Detail::InvalidAdmonitionVariant(detail, ..)
@@ -271,7 +299,8 @@ impl Error {
             | Detail::InvalidIfEvalDirectiveMismatchedTypes(detail)
             | Detail::NonConformingManpageTitle(detail, ..) => Some(detail),
             Detail::InvalidDocumentAttribute { location, .. } => location.as_deref(),
-            Detail::InvalidValue(_)
+            Detail::TreeProcessor(..)
+            | Detail::InvalidValue(_)
             | Detail::Io(_)
             | Detail::IncludeSource(_)
             | Detail::IncludeSourceTooLarge(_)
@@ -346,6 +375,8 @@ impl Error {
                 "Ensure the source bytes match the declared encoding and form valid Unicode after transcoding",
             ),
             Detail::Edit(_)
+            | Detail::Processor(..)
+            | Detail::TreeProcessor(..)
             | Detail::Extension(..)
             | Detail::InvalidValue(_)
             | Detail::Io(_)

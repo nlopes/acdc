@@ -138,7 +138,7 @@ impl Session {
         assignments: &mut crate::grammar::SourceAssignments<'a>,
         budget: &Cell<usize>,
     ) -> Result<BlockMacroOutput, Error> {
-        let fail = |message| Error::extension(call.location.clone(), message);
+        let fail = |source| Error::processor(call.location.clone(), source);
         let mut context = super::MacroExecutionContext {
             file: Some(super::block_macro::LocalTarget {
                 call,
@@ -185,7 +185,7 @@ impl Session {
                     location: origin,
                     parse_children,
                 } => {
-                    let fail = |message| Error::extension(origin.clone(), message);
+                    let fail = |source| Error::processor(origin.clone(), source);
                     let processor = self.styles.get_mut(extension.processor).ok_or_else(|| {
                         fail("style processor is absent from the document session".into())
                     })?;

@@ -533,7 +533,9 @@ impl Registry {
             let owner = registration
                 .handles_deferred
                 .then_some(registration.name.as_str());
-            processor.process(&mut DocumentEditor::new(&mut result, owner))?;
+            processor
+                .process(&mut DocumentEditor::new(&mut result, owner))
+                .map_err(|source| Error::tree_processor(&registration.name, source))?;
         }
         result.session.tree_processors = processors;
         Ok(result)

@@ -1,3 +1,5 @@
+use std::{error::Error as _, io};
+
 use acdc_parser::{
     CompatibilityMode, ErrorKind, FormatKind, Options, ParseResult,
     ast::{
@@ -5,12 +7,53 @@ use acdc_parser::{
     },
     extensions::{
         BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, BlockMacroProcessor,
-        DocumentEditor, EditError, MacroExecutionContext, MacroInvocation, Registry, TitleSource,
-        TreeProcessor, TreeProcessorRegistration,
+        DocumentEditor, ExtensionError, MacroExecutionContext, MacroInvocation, Registry,
+        TitleSource, TreeProcessor, TreeProcessorRegistration,
     },
 };
 
 use super::{ObserveLogo, TestResult};
+
+#[test]
+fn processor_errors_keep_their_source_and_invocation_location() -> TestResult {
+    let mut builder = Registry::builder();
+    builder.register(BlockMacro::new("read", || {
+        |_: &MacroInvocation<'_>, context: &mut MacroExecutionContext| {
+            let (_, text) = context.read_local_target()?;
+            Ok(BlockMacroOutput::Paragraph(text))
+        }
+    }))?;
+    builder.register_tree_processor(TreeProcessorRegistration::new("check", || {
+        |_: &mut DocumentEditor<'_>| Err(io::Error::other("tree failure").into())
+    }))?;
+    let registry = builder.build();
+    let options = Options::builder()
+        .with_safe_mode(acdc_parser::SafeMode::Secure)
+        .build()?;
+    for (input, line, message) in [
+        (
+            "Intro.\n\nread::example.txt[]",
+            Some(3),
+            "require unsafe mode",
+        ),
+        ("Intro.", None, "tree failure"),
+    ] {
+        let Err(error) = registry.parse(input, &options) else {
+            return Err("processor should fail".into());
+        };
+        assert_eq!(error.kind(), ErrorKind::Extension);
+        assert_eq!(
+            error.location().map(|origin| origin.location.start.line),
+            line
+        );
+        let cause = error
+            .source()
+            .and_then(|source| source.downcast_ref::<io::Error>())
+            .ok_or("missing I/O error")?;
+        assert!(cause.to_string().contains(message), "{error}");
+    }
+    Ok(())
+}
 
 struct Defer;
 impl BlockMacroProcessor for Defer {
@@ -18,7 +61,7 @@ impl BlockMacroProcessor for Defer {
         &mut self,
         _: &MacroInvocation<'_>,
         _: &mut MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ExtensionError> {
         Ok(BlockMacroOutput::Deferred)
     }
 }
@@ -26,7 +69,7 @@ impl BlockMacroProcessor for Defer {
 struct ResolveOwn(&'static str);
 
 impl TreeProcessor for ResolveOwn {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
         let own: Vec<_> = editor
             .deferred_blocks()
             .map(|request| {
@@ -116,7 +159,7 @@ fn a_deferred_processor_requires_one_registered_macro() -> TestResult {
 
 struct Fill;
 impl TreeProcessor for Fill {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
         let targets: Vec<_> = editor
             .deferred_blocks()
             .map(|request| request.target().clone())
@@ -235,7 +278,7 @@ fn extensions_typed_queries_preserve_prepared_reference_labels() -> TestResult {
 
 struct RemoveFirst;
 impl TreeProcessor for RemoveFirst {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
         let target = editor
             .query()
             .select(BlockContext::Section)

@@ -1,3 +1,4 @@
+use super::ExtensionError;
 use crate::SourceLocation;
 
 /// One cross-reference target, as a [`ReferenceNormalizer`] receives it.
@@ -39,14 +40,20 @@ pub trait ReferenceNormalizer {
     ///
     /// # Errors
     /// Return a message to stop parsing with an error at the reference.
-    fn normalize(&mut self, reference: &ReferenceContext<'_>) -> Result<Option<String>, String>;
+    fn normalize(
+        &mut self,
+        reference: &ReferenceContext<'_>,
+    ) -> Result<Option<String>, ExtensionError>;
 }
 
 impl<F> ReferenceNormalizer for F
 where
-    F: FnMut(&ReferenceContext<'_>) -> Result<Option<String>, String>,
+    F: FnMut(&ReferenceContext<'_>) -> Result<Option<String>, ExtensionError>,
 {
-    fn normalize(&mut self, reference: &ReferenceContext<'_>) -> Result<Option<String>, String> {
+    fn normalize(
+        &mut self,
+        reference: &ReferenceContext<'_>,
+    ) -> Result<Option<String>, ExtensionError> {
         self(reference)
     }
 }

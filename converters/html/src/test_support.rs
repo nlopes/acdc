@@ -4,7 +4,7 @@ use acdc_parser::{
     ElementAttributes, Options, ParseResult,
     ast::{AttributesRef, BlockKind, ContentRef, InlineRef},
     extensions::{
-        BlockBuilder, BlockContext, BlockStyle, DocumentEditor, EditError, InlineSpec,
+        BlockBuilder, BlockContext, BlockStyle, DocumentEditor, ExtensionError, InlineSpec,
         RawBlockContext, RawBlockInput, Registry, TreeProcessor, TreeProcessorRegistration,
     },
 };
@@ -56,7 +56,7 @@ pub(crate) fn first_inlines(parsed: &ParseResult) -> Result<Vec<InlineRef<'_>>, 
 struct ReplaceParagraph(Vec<InlineSpec>);
 
 impl TreeProcessor for ReplaceParagraph {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
         let target = editor
             .query()
             .select(BlockContext::Paragraph)

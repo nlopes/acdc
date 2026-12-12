@@ -227,7 +227,7 @@ impl crate::extensions::BlockMacroProcessor for UnusedProcessor {
         &mut self,
         _: &crate::extensions::MacroInvocation<'_>,
         _: &mut crate::extensions::MacroExecutionContext,
-    ) -> Result<crate::extensions::BlockMacroOutput, String> {
+    ) -> Result<crate::extensions::BlockMacroOutput, crate::extensions::ExtensionError> {
         Err("internal boundary tests do not execute public processors".into())
     }
 }

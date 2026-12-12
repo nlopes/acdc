@@ -3,7 +3,10 @@ use std::borrow::Cow;
 use crate::{
     Block, CompatibilityMode, DocumentAttributeAssignment, DocumentAttributes, Error,
     IncludeLoader, Options, SafeMode,
-    extensions::{BlockMacro, BlockMacroOutput, BlockMacroProcessor, MacroInvocation, Registry},
+    extensions::{
+        BlockMacro, BlockMacroOutput, BlockMacroProcessor, ExtensionError, MacroInvocation,
+        Registry,
+    },
     grammar::SourceHandler,
 };
 
@@ -621,7 +624,7 @@ impl BlockMacroProcessor for Never {
         &mut self,
         _: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ExtensionError> {
         Err("registry processors must not run through the private observer seam".into())
     }
 }

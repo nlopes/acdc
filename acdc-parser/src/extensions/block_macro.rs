@@ -7,6 +7,7 @@ use std::{
     sync::Arc,
 };
 
+use super::ExtensionError;
 use crate::{
     DocumentAttributeAssignment, DocumentAttributeValue, DocumentAttributes, ElementAttributes,
     IncludeSourceTarget, Options, SafeMode, SourceLocation,
@@ -128,23 +129,26 @@ pub trait BlockMacroProcessor {
     /// Process an accepted invocation. Returning an error stops the parse.
     ///
     /// # Errors
-    /// Return a message describing why this invocation cannot be processed.
+    /// Return an error describing why this invocation cannot be processed.
     fn process(
         &mut self,
         invocation: &MacroInvocation<'_>,
         context: &mut MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String>;
+    ) -> Result<BlockMacroOutput, ExtensionError>;
 }
 
 impl<F> BlockMacroProcessor for F
 where
-    F: FnMut(&MacroInvocation<'_>, &mut MacroExecutionContext) -> Result<BlockMacroOutput, String>,
+    F: FnMut(
+        &MacroInvocation<'_>,
+        &mut MacroExecutionContext,
+    ) -> Result<BlockMacroOutput, ExtensionError>,
 {
     fn process(
         &mut self,
         invocation: &MacroInvocation<'_>,
         context: &mut MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ExtensionError> {
         self(invocation, context)
     }
 }
