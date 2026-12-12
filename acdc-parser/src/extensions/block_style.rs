@@ -114,6 +114,7 @@ where
 }
 
 /// A named block style, its supported source forms, and its per-document factory.
+/// Registration rejects a style without source forms.
 #[derive(Clone, Debug)]
 pub struct BlockStyle {
     pub(super) handler: ProcessorFactory<dyn CompoundBlockProcessor>,

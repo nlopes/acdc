@@ -156,6 +156,8 @@ pub enum RegistrationError {
     UnknownName(String),
     #[error("inline macro delimiters must be nonempty")]
     EmptyInlineDelimiter,
+    #[error("block style has no contexts: {0}")]
+    EmptyStyleContexts(String),
 }
 
 /// Builds a registry without modifying existing registry snapshots.
@@ -285,7 +287,8 @@ impl RegistryBuilder {
     ///
     /// # Errors
     /// Rejects invalid or duplicate names, built-in block macro names, unknown
-    /// macros for deferred processors, and empty inline delimiters.
+    /// macros for deferred processors, empty inline delimiters, and block styles
+    /// without contexts.
     pub fn register(
         &mut self,
         extension: impl Into<Extension>,
@@ -299,6 +302,9 @@ impl RegistryBuilder {
             }
             Registration::BlockStyle(style) => {
                 self.check_name(ExtensionKind::BlockStyle, &style.handler.name)?;
+                if style.contexts.is_empty() {
+                    return Err(RegistrationError::EmptyStyleContexts(style.handler.name));
+                }
                 self.styles.push(style);
             }
             Registration::TreeProcessor(registration) => {
