@@ -42,6 +42,9 @@ impl fmt::Debug for TargetId {
 }
 
 /// A failed target lookup, document edit, or display preparation.
+///
+/// Match the variant to handle a specific failure. For example, use
+/// `matches!(result, Err(EditError::UnknownTarget))` to detect a stale target.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum EditError {
@@ -62,34 +65,6 @@ pub enum EditError {
         #[source]
         source: ProcessorError,
     },
-}
-
-// Dynamic causes have no equality operation. Compare their diagnostics.
-impl PartialEq for EditError {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::UnknownTarget, Self::UnknownTarget)
-            | (Self::NotReferenceable, Self::NotReferenceable) => true,
-            (
-                Self::Rejected { location, message },
-                Self::Rejected {
-                    location: other_location,
-                    message: other_message,
-                },
-            )
-            | (
-                Self::Processor {
-                    location, message, ..
-                },
-                Self::Processor {
-                    location: other_location,
-                    message: other_message,
-                    ..
-                },
-            ) => location == other_location && message == other_message,
-            _ => false,
-        }
-    }
 }
 
 impl EditError {
