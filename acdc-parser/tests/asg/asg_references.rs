@@ -5,7 +5,7 @@ use acdc_parser::{
     CompatibilityMode, Options, asg,
     ast::{BlockKind, BlockRef},
     extensions::{
-        BlockBuilder, BlockContext, DocumentEditor, Extension, ExtensionError, Registry,
+        BlockBuilder, BlockContext, DocumentEditor, Extension, ProcessorError, Registry,
         TreeProcessor,
     },
     parse, parse_inline,
@@ -301,7 +301,7 @@ fn rebuilt_id_less_sections_keep_custom_reftext_for_export() -> Result<(), Error
     struct InsertBeforeSection;
 
     impl TreeProcessor for InsertBeforeSection {
-        fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+        fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
             let target = editor
                 .query()
                 .select(BlockContext::Section)

@@ -7,8 +7,8 @@ use acdc_parser::{
     CompatibilityMode, ErrorKind, Options, WarningKind,
     ast::{BlockKind, BlockRef},
     extensions::{
-        BlockBuilder, BlockMacroOutput, DocumentEditor, Extension, ExtensionError,
-        MacroExecutionContext, MacroInvocation, Registry, TreeProcessor,
+        BlockBuilder, BlockMacroOutput, DocumentEditor, Extension, MacroExecutionContext,
+        MacroInvocation, ProcessorError, Registry, TreeProcessor,
     },
 };
 
@@ -46,7 +46,7 @@ fn greet_registry(calls: &Arc<AtomicUsize>) -> Result<Registry, Box<dyn std::err
     #[derive(Clone)]
     struct Resolve;
     impl TreeProcessor for Resolve {
-        fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+        fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
             let targets: Vec<_> = editor
                 .deferred_blocks()
                 .map(|request| request.target().clone())

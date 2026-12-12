@@ -4,7 +4,7 @@ use crate::{
     Block, CompatibilityMode, DocumentAttributeAssignment, DocumentAttributes, Error,
     IncludeLoader, Options, SafeMode,
     extensions::{
-        BlockMacroOutput, BlockMacroProcessor, Extension, ExtensionError, MacroInvocation, Registry,
+        BlockMacroOutput, BlockMacroProcessor, Extension, MacroInvocation, ProcessorError, Registry,
     },
     grammar::SourceHandler,
 };
@@ -624,7 +624,7 @@ impl BlockMacroProcessor for Never {
         &mut self,
         _: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, ExtensionError> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         Err("registry processors must not run through the private observer seam".into())
     }
 }

@@ -118,7 +118,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   get theirs on first use per conversion. Factory constructors such as
   `Extension::block_macro_with_factory` support processors that cannot be
   cloned or shared across threads. Processors can propagate
-  I/O and edit errors with `?` through `ExtensionError`.
+  I/O and edit errors with `?` through `ProcessorError`.
   Call `ExtensionParseResult::finish()` before conversion or checked ASG
   export. Parsing without extensions is unchanged. A registry, its builder
   and its registrations are `Send` and `Sync`, so parallel parses can share

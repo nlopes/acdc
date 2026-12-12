@@ -10,8 +10,8 @@ use acdc_converters_html::Converter;
 use acdc_parser::{
     Options as ParserOptions,
     extensions::{
-        BlockMacroOutput, BlockMacroProcessor, Extension, ExtensionError, MacroExecutionContext,
-        MacroInvocation, Registry,
+        BlockMacroOutput, BlockMacroProcessor, Extension, MacroExecutionContext, MacroInvocation,
+        ProcessorError, Registry,
     },
 };
 
@@ -23,7 +23,7 @@ impl BlockMacroProcessor for Greeting {
         &mut self,
         invocation: &MacroInvocation<'_>,
         _: &mut MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, ExtensionError> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         Ok(BlockMacroOutput::Paragraph(format!(
             "Hello, {}!",
             invocation.target

@@ -6,8 +6,8 @@ use acdc_parser::{
     FormatKind, Options, SafeMode, SourceLocation,
     ast::{BlockKind, ContentRef, InlineKind},
     extensions::{
-        DisplayLabel, Extension, ExtensionError, ExtensionKind, InlineConversionContext,
-        InlineInvocation, InlineMacroOutput, InlineMacroProcessor, InlineMatcher, PreparedDocument,
+        DisplayLabel, Extension, ExtensionKind, InlineConversionContext, InlineInvocation,
+        InlineMacroOutput, InlineMacroProcessor, InlineMatcher, PreparedDocument, ProcessorError,
         RegistrationError, Registry,
     },
 };
@@ -22,7 +22,7 @@ impl InlineMacroProcessor for Count {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ExtensionError> {
+    ) -> Result<InlineMacroOutput, ProcessorError> {
         if call.body == "fail" {
             return Err(io::Error::other("processor failed").into());
         }
@@ -273,7 +273,7 @@ impl InlineMacroProcessor for Settings {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ExtensionError> {
+    ) -> Result<InlineMacroOutput, ProcessorError> {
         let read = |name| {
             ctx.attribute(name)
                 .and_then(|value| value.as_str())

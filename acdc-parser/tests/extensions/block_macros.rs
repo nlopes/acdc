@@ -7,7 +7,7 @@ use acdc_parser::{
     },
     extensions::{
         BlockBuilder, BlockContext, BlockMacroOutput, BlockMacroProcessor, DocumentEditor,
-        Extension, ExtensionError, ExtensionKind, MacroExecutionContext, MacroInvocation, Registry,
+        Extension, ExtensionKind, MacroExecutionContext, MacroInvocation, ProcessorError, Registry,
         TitleSource, TreeProcessor,
     },
 };
@@ -64,7 +64,7 @@ impl BlockMacroProcessor for Defer {
         &mut self,
         _: &MacroInvocation<'_>,
         _: &mut MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, ExtensionError> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         Ok(BlockMacroOutput::Deferred)
     }
 }
@@ -73,7 +73,7 @@ impl BlockMacroProcessor for Defer {
 struct ResolveOwn(&'static str);
 
 impl TreeProcessor for ResolveOwn {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let own: Vec<_> = editor
             .deferred_blocks()
             .map(|request| {
@@ -161,7 +161,7 @@ fn a_deferred_processor_requires_one_registered_macro() -> TestResult {
 #[derive(Clone)]
 struct Fill;
 impl TreeProcessor for Fill {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let targets: Vec<_> = editor
             .deferred_blocks()
             .map(|request| request.target().clone())
@@ -280,7 +280,7 @@ fn extensions_typed_queries_preserve_prepared_reference_labels() -> TestResult {
 #[derive(Clone)]
 struct RemoveFirst;
 impl TreeProcessor for RemoveFirst {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let target = editor
             .query()
             .select(BlockContext::Section)

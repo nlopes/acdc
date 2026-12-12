@@ -5,7 +5,7 @@ use std::{collections::HashMap, sync::Arc};
 use crate::{DocumentAttributes, SourceLocation, ast::DocumentRef};
 
 use super::{
-    Extension, ExtensionError,
+    Extension, ProcessorError,
     registry::{ProcessorFactory, Registration},
 };
 
@@ -98,7 +98,7 @@ pub trait InlineMacroProcessor {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ExtensionError>;
+    ) -> Result<InlineMacroOutput, ProcessorError>;
 }
 
 impl<F> InlineMacroProcessor for F
@@ -106,13 +106,13 @@ where
     F: FnMut(
         &InlineInvocation<'_>,
         &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ExtensionError>,
+    ) -> Result<InlineMacroOutput, ProcessorError>,
 {
     fn process(
         &mut self,
         call: &InlineInvocation<'_>,
         context: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ExtensionError> {
+    ) -> Result<InlineMacroOutput, ProcessorError> {
         self(call, context)
     }
 }

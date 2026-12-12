@@ -140,7 +140,7 @@ the finalized `ParseResult`.
 `RegistryBuilder::register` takes an `Extension` or a configured `BlockMacro` or `BlockStyle`.
 Each parse clones the registered prototypes or calls their factories.
 Inline macros get a fresh processor on first use in each conversion.
-Processors return `ExtensionError`. The host preserves the underlying error
+Processors return `ProcessorError`. The host preserves the underlying error
 and the invocation location when available. `DocumentEditor` returns
 `EditError`, which tree processors can propagate with `?`. Each render
 creates fresh counters, traversal state, and display overlays without mutating

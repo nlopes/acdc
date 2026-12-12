@@ -3,7 +3,7 @@
 //!
 //! ```
 //! use acdc_parser::{Options, extensions::{
-//!     Extension, BlockMacroOutput, BlockMacroProcessor, ExtensionError,
+//!     Extension, BlockMacroOutput, BlockMacroProcessor, ProcessorError,
 //!     MacroExecutionContext, MacroInvocation, Registry,
 //! }};
 //!
@@ -14,7 +14,7 @@
 //!         &mut self,
 //!         call: &MacroInvocation<'_>,
 //!         _: &mut MacroExecutionContext,
-//!     ) -> Result<BlockMacroOutput, ExtensionError> {
+//!     ) -> Result<BlockMacroOutput, ProcessorError> {
 //!         Ok(BlockMacroOutput::Paragraph(format!("Hello, {}!", call.target)))
 //!     }
 //! }
@@ -48,7 +48,7 @@
 //! [`Arc`](std::sync::Arc). Use a factory to create independent state or a
 //! processor that cannot be cloned or shared across threads. Inline processors
 //! are created on first use per conversion, after tree edits.
-//! [`ExtensionError`] lets processors propagate standard errors with `?`.
+//! [`ProcessorError`] lets processors propagate standard errors with `?`.
 //!
 //! Each accepted macro runs once at its committed block boundary, in source order.
 //! Its attribute snapshot reflects the macro's position. The callback's mutable
@@ -136,7 +136,7 @@
 //! ```
 //! use acdc_parser::{Options, extensions::{
 //!     BlockBuilder, BlockMacroOutput, BlockMacroProcessor,
-//!     DocumentEditor, ExtensionError, MacroExecutionContext, MacroInvocation,
+//!     DocumentEditor, ProcessorError, MacroExecutionContext, MacroInvocation,
 //!     Extension, Registry, TreeProcessor,
 //! }};
 //!
@@ -147,14 +147,14 @@
 //!         &mut self,
 //!         _: &MacroInvocation<'_>,
 //!         _: &mut MacroExecutionContext,
-//!     ) -> Result<BlockMacroOutput, ExtensionError> {
+//!     ) -> Result<BlockMacroOutput, ProcessorError> {
 //!         Ok(BlockMacroOutput::Deferred)
 //!     }
 //! }
 //! #[derive(Clone)]
 //! struct Fill;
 //! impl TreeProcessor for Fill {
-//!     fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+//!     fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
 //!         let targets: Vec<_> = document.deferred_blocks()
 //!             .map(|request| request.target().clone()).collect();
 //!         for target in targets {
@@ -250,7 +250,7 @@ pub use tree_processor::TreeProcessor;
 
 /// A processor failure. Use `?` to propagate I/O errors or [`EditError`],
 /// or return a message with `Err("invalid input".into())`.
-pub type ExtensionError = Box<dyn std::error::Error + Send + Sync>;
+pub type ProcessorError = Box<dyn std::error::Error + Send + Sync>;
 
 pub(crate) use recognition::recognize;
 pub(crate) use session::Session;
@@ -264,7 +264,7 @@ const _: () = {
     shared::<RegistryBuilder>();
     shared::<RegistrationError>();
     shared::<Extension>();
-    shared::<ExtensionError>();
+    shared::<ProcessorError>();
     shared::<BlockMacro>();
     shared::<BlockStyle>();
     shared::<InlineMatcher>();

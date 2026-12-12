@@ -14,8 +14,8 @@ use acdc_parser::{
     Block, CompatibilityMode, Error, InlineNode, Options, SafeMode, WarningKind,
     ast::{BlockKind, StructuralRef},
     extensions::{
-        BlockMacro, BlockMacroOutput, BlockMacroProcessor, Extension, ExtensionError,
-        ExtensionKind, MacroContext, MacroInvocation, MacroTarget, RegistrationError, Registry,
+        BlockMacro, BlockMacroOutput, BlockMacroProcessor, Extension, ExtensionKind, MacroContext,
+        MacroInvocation, MacroTarget, ProcessorError, RegistrationError, Registry,
     },
 };
 
@@ -46,7 +46,7 @@ impl BlockMacroProcessor for Counter {
         &mut self,
         invocation: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, ExtensionError> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         self.total.fetch_add(1, Ordering::Relaxed);
         self.calls.set(self.calls.get() + 1);
         match invocation.target.as_ref() {
@@ -275,7 +275,7 @@ impl BlockMacroProcessor for Never {
         &mut self,
         _: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, ExtensionError> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         panic!("unexpected processor invocation")
     }
 }

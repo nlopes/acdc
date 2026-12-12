@@ -10,8 +10,8 @@ use std::{
 };
 
 use acdc_parser::extensions::{
-    BlockMacroOutput, BlockMacroProcessor, Extension, ExtensionError, MacroExecutionContext,
-    MacroInvocation, Registry,
+    BlockMacroOutput, BlockMacroProcessor, Extension, MacroExecutionContext, MacroInvocation,
+    ProcessorError, Registry,
 };
 use clap::{Parser, ValueEnum};
 
@@ -39,7 +39,7 @@ impl BlockMacroProcessor for Probe {
         &mut self,
         invocation: &MacroInvocation<'_>,
         context: &mut MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, ExtensionError> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         let backend = invocation
             .document_attributes
             .get("backend")

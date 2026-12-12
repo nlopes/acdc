@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::{
-    DocumentEditor, Extension, ExtensionError, ExtensionKind,
+    DocumentEditor, Extension, ExtensionKind, ProcessorError,
     registry::{ProcessorFactory, Registration},
 };
 
@@ -18,7 +18,7 @@ use super::{
 /// use acdc_parser::{
 ///     Options,
 ///     extensions::{
-///         BlockBuilder, BlockContext, DocumentEditor, Extension, ExtensionError, Registry,
+///         BlockBuilder, BlockContext, DocumentEditor, Extension, ProcessorError, Registry,
 ///         TreeProcessor,
 ///     },
 /// };
@@ -27,7 +27,7 @@ use super::{
 /// struct DraftNotice;
 ///
 /// impl TreeProcessor for DraftNotice {
-///     fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+///     fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
 ///         let first = editor
 ///             .query()
 ///             .select(BlockContext::Paragraph)
@@ -54,14 +54,14 @@ pub trait TreeProcessor {
     ///
     /// # Errors
     /// Return an error to stop processing and discard the document result.
-    fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), ExtensionError>;
+    fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), ProcessorError>;
 }
 
 impl<F> TreeProcessor for F
 where
-    F: FnMut(&mut DocumentEditor<'_>) -> Result<(), ExtensionError>,
+    F: FnMut(&mut DocumentEditor<'_>) -> Result<(), ProcessorError>,
 {
-    fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         self(document)
     }
 }

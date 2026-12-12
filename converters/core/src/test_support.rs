@@ -3,7 +3,7 @@
 use acdc_parser::{
     Options, ParseResult,
     extensions::{
-        BlockBuilder, BlockContext, DocumentEditor, Extension, ExtensionError, InlineSpec,
+        BlockBuilder, BlockContext, DocumentEditor, Extension, InlineSpec, ProcessorError,
         Registry, TreeProcessor,
     },
 };
@@ -13,7 +13,7 @@ use acdc_parser::{
 struct ReplaceParagraph(Vec<InlineSpec>);
 
 impl TreeProcessor for ReplaceParagraph {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let target = editor
             .query()
             .select(BlockContext::Paragraph)
