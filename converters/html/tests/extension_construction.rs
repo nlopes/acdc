@@ -5,14 +5,15 @@ use acdc_parser::{
     CaptionKind, CompatibilityMode,
     ast::{AttributeValueRef, BlockKind},
     extensions::{
-        BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, DocumentEditor, EditError,
-        MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, BlockMacroOutput, DocumentEditor, Extension, MacroInvocation,
+        ProcessorError, Registry, TreeProcessor,
     },
 };
 
+#[derive(Clone)]
 struct DiagramProducer;
 impl TreeProcessor for DiagramProducer {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let diagrams: Vec<_> = editor
             .query()
             .select(BlockContext::Listing)
@@ -51,14 +52,13 @@ fn diagram_consumer_builds_images_and_literal_figures_with_normal_rendering()
     let source = "= Diagrams\n:imagesdir: images\n:figure-caption: Picture\n:label: Early\n\n.Image *{label}*\n[#diagram.diagram-role%nowrap,reftext='Caption *label*']\n[diagram]\n----\na -> b\n----\n\n.Text *{label}*\n[#text]\ndiagram::text[]\n\n:label: Late\n\nSee <<diagram>> and <<text>>.";
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let mut builder = Registry::builder();
-        builder.register(BlockMacro::new("diagram", || {
+        builder.register(Extension::block_macro(
+            "diagram",
             |_: &MacroInvocation<'_>, _: &mut acdc_parser::extensions::MacroExecutionContext| {
                 Ok(BlockMacroOutput::Deferred)
-            }
-        }))?;
-        builder.register_tree_processor(TreeProcessorRegistration::for_macro("diagram", || {
-            DiagramProducer
-        }))?;
+            },
+        ))?;
+        builder.register(Extension::deferred_processor("diagram", DiagramProducer))?;
         let converter = Converter::new(
             Options::builder().embedded(true).build(),
             acdc_parser::Options::builder().with_compatibility_mode(mode),

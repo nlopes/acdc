@@ -8,17 +8,18 @@ use std::sync::{
 use acdc_parser::{
     CompatibilityMode, Options,
     extensions::{
-        BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, DocumentEditor, EditError,
-        MacroExecutionContext, MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, BlockMacroOutput, DocumentEditor, Extension,
+        MacroExecutionContext, MacroInvocation, ProcessorError, Registry, TreeProcessor,
     },
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+#[derive(Clone)]
 struct Produce;
 
 impl TreeProcessor for Produce {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let targets: Vec<_> = editor
             .deferred_blocks()
             .map(|request| request.target().clone())
@@ -42,20 +43,20 @@ fn producers_before_and_after_lists_keep_registration_order_and_run_once() -> Te
             let calls = Arc::new(AtomicUsize::new(0));
             let counter = Arc::clone(&calls);
             let mut builder = Registry::builder();
-            builder.register(BlockMacro::new("produce", move || {
-                let calls = Arc::clone(&counter);
+            builder.register(Extension::block_macro(
+                "produce",
                 move |_: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
-                    calls.fetch_add(1, Ordering::SeqCst);
+                    counter.fetch_add(1, Ordering::SeqCst);
                     Ok(BlockMacroOutput::Deferred)
-                }
-            }))?;
-            let registration = TreeProcessorRegistration::for_macro("produce", || Produce);
+                },
+            ))?;
+            let registration = Extension::deferred_processor("produce", Produce);
             if producer_first {
-                builder.register_tree_processor(registration.clone())?;
+                builder.register(registration.clone())?;
             }
             builder.extend(&acdc_extensions_lists::registry()?)?;
             if !producer_first {
-                builder.register_tree_processor(registration)?;
+                builder.register(registration)?;
             }
             let options = Options::builder().with_compatibility_mode(mode).build()?;
             let mut working = builder

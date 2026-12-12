@@ -3,9 +3,9 @@ use std::{collections::HashMap, fmt, path::Path, sync::Arc};
 use crate::{Error, Options, ParseResult};
 
 use super::{
-    BlockMacro, BlockStyle, DocumentEditor, ExtensionParseResult, InlineMacroProcessor,
-    InlineMatcher, RawBlockContext, ReferenceNormalizer, Session, TreeProcessorRegistration,
-    late_inline::Registration,
+    BlockMacro, BlockMacroProcessor, BlockStyle, CompoundBlockProcessor, DocumentEditor,
+    ExtensionParseResult, InlineMatcher, RawBlockContext, RawBlockProcessor, ReferenceNormalizer,
+    Session, late_inline::InlineMacro, tree_processor::TreeRegistration,
 };
 
 pub(super) struct ProcessorFactory<P: ?Sized> {
@@ -28,6 +28,120 @@ impl<P: ?Sized> fmt::Debug for ProcessorFactory<P> {
     }
 }
 
+/// A namespace for extension names. A macro can have one deferred processor
+/// in addition to a general tree processor with the same name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ExtensionKind {
+    BlockMacro,
+    BlockStyle,
+    TreeProcessor,
+    DeferredProcessor,
+    InlineMacro,
+    ReferenceNormalizer,
+}
+
+impl fmt::Display for ExtensionKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::BlockMacro => "block macro",
+            Self::BlockStyle => "block style",
+            Self::TreeProcessor => "tree processor",
+            Self::DeferredProcessor => "deferred processor",
+            Self::InlineMacro => "inline macro",
+            Self::ReferenceNormalizer => "reference normalizer",
+        })
+    }
+}
+
+/// One registration for [`RegistryBuilder::register`].
+///
+/// Pass a processor or closure to a constructor. Its prototype is cloned per
+/// document, or per conversion for inline macros. Use the corresponding
+/// `_with_factory` constructor to build a processor that cannot be cloned
+/// or shared between threads.
+///
+/// For additional syntax settings, pass a configured [`BlockMacro`] or
+/// [`BlockStyle`] directly to the builder.
+#[derive(Clone, Debug)]
+pub struct Extension(pub(super) Registration);
+
+#[derive(Clone, Debug)]
+pub(super) enum Registration {
+    BlockMacro(BlockMacro),
+    BlockStyle(BlockStyle),
+    TreeProcessor(TreeRegistration),
+    InlineMacro(InlineMacro),
+    ReferenceNormalizer(ProcessorFactory<dyn ReferenceNormalizer>),
+}
+
+impl From<BlockMacro> for Extension {
+    fn from(descriptor: BlockMacro) -> Self {
+        Self(Registration::BlockMacro(descriptor))
+    }
+}
+
+impl From<BlockStyle> for Extension {
+    fn from(descriptor: BlockStyle) -> Self {
+        Self(Registration::BlockStyle(descriptor))
+    }
+}
+
+impl Extension {
+    /// Process a block macro with the default syntax. Use [`BlockMacro::new`]
+    /// to configure its contexts, target, or attributes.
+    pub fn block_macro(
+        name: impl Into<String>,
+        processor: impl BlockMacroProcessor + Clone + Send + Sync + 'static,
+    ) -> Self {
+        BlockMacro::new(name, processor).into()
+    }
+
+    /// As [`Self::block_macro`], with a factory called once per document.
+    pub fn block_macro_with_factory<P: BlockMacroProcessor + 'static>(
+        name: impl Into<String>,
+        factory: impl Fn() -> P + Send + Sync + 'static,
+    ) -> Self {
+        BlockMacro::with_factory(name, factory).into()
+    }
+
+    /// Process a raw listing or literal. Use [`BlockStyle::raw`] to configure attributes.
+    pub fn raw_block(
+        name: impl Into<String>,
+        contexts: impl IntoIterator<Item = RawBlockContext>,
+        processor: impl RawBlockProcessor + Clone + Send + Sync + 'static,
+    ) -> Self {
+        BlockStyle::raw(name, contexts, processor).into()
+    }
+
+    /// As [`Self::raw_block`], with a factory called once per document.
+    pub fn raw_block_with_factory<P: RawBlockProcessor + 'static>(
+        name: impl Into<String>,
+        contexts: impl IntoIterator<Item = RawBlockContext>,
+        factory: impl Fn() -> P + Send + Sync + 'static,
+    ) -> Self {
+        BlockStyle::raw_with_factory(name, contexts, factory).into()
+    }
+
+    /// Let a style request child parsing. Use [`BlockStyle::compound`] to configure attributes.
+    pub fn compound_block(
+        name: impl Into<String>,
+        contexts: impl IntoIterator<Item = RawBlockContext>,
+        processor: impl CompoundBlockProcessor + Clone + Send + Sync + 'static,
+    ) -> Self {
+        BlockStyle::compound(name, contexts, processor).into()
+    }
+
+    /// As [`Self::compound_block`], with a factory called once per document.
+    pub fn compound_block_with_factory<P: CompoundBlockProcessor + 'static>(
+        name: impl Into<String>,
+        contexts: impl IntoIterator<Item = RawBlockContext>,
+        factory: impl Fn() -> P + Send + Sync + 'static,
+    ) -> Self {
+        BlockStyle::compound_with_factory(name, contexts, factory).into()
+    }
+}
+
 /// A registration rejected before any document is parsed.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 #[non_exhaustive]
@@ -36,22 +150,12 @@ pub enum RegistrationError {
     InvalidName(String),
     #[error("block macro name is reserved: {0}")]
     ReservedName(String),
-    #[error("block macro is already registered: {0}")]
-    DuplicateName(String),
+    #[error("{kind} is already registered: {name}")]
+    Duplicate { kind: ExtensionKind, name: String },
     #[error("block macro is not registered: {0}")]
     UnknownName(String),
-    #[error("block style is already registered: {0}")]
-    DuplicateBlockStyle(String),
-    #[error("tree processor is already registered: {0}")]
-    DuplicateTreeProcessor(String),
-    #[error("inline macro is already registered: {0}")]
-    DuplicateInlineMacro(String),
     #[error("inline macro delimiters must be nonempty")]
     EmptyInlineDelimiter,
-    #[error("deferred processor already registered for block macro: {0}")]
-    DuplicateDeferredProcessor(String),
-    #[error("reference normalizer is already registered: {0}")]
-    DuplicateReferenceNormalizer(String),
 }
 
 /// Builds a registry without modifying existing registry snapshots.
@@ -60,9 +164,9 @@ pub struct RegistryBuilder {
     styles: Vec<BlockStyle>,
     macros: Vec<BlockMacro>,
     names: HashMap<String, usize>,
-    trees: Vec<TreeProcessorRegistration>,
+    trees: Vec<TreeRegistration>,
     normalizers: Vec<ProcessorFactory<dyn ReferenceNormalizer>>,
-    inlines: Vec<Registration>,
+    inlines: Vec<InlineMacro>,
     source_order_reader: bool,
 }
 
@@ -73,21 +177,19 @@ impl RegistryBuilder {
     /// Rejects duplicate registrations without changing this builder.
     pub fn extend(&mut self, registry: &Registry) -> Result<&mut Self, RegistrationError> {
         for style in &registry.0.styles {
-            self.check_style_name(&style.handler.name)?;
+            self.check_name(ExtensionKind::BlockStyle, &style.handler.name)?;
         }
         for descriptor in &registry.0.macros {
-            if self.names.contains_key(&descriptor.name) {
-                return Err(RegistrationError::DuplicateName(descriptor.name.clone()));
-            }
+            self.check_name(ExtensionKind::BlockMacro, &descriptor.name)?;
         }
         for descriptor in &registry.0.trees {
-            self.check_tree_name(descriptor)?;
+            self.check_name(descriptor.kind(), &descriptor.handler.name)?;
         }
         for registration in &registry.0.inlines {
-            self.check_inline_name(&registration.handler.name)?;
+            self.check_name(ExtensionKind::InlineMacro, registration.name())?;
         }
         for entry in &registry.0.normalizers {
-            self.check_normalizer_name(&entry.name)?;
+            self.check_name(ExtensionKind::ReferenceNormalizer, &entry.name)?;
         }
         self.inlines.extend_from_slice(&registry.0.inlines);
         self.normalizers.extend_from_slice(&registry.0.normalizers);
@@ -107,164 +209,41 @@ impl RegistryBuilder {
         Ok(self)
     }
 
-    fn check_inline_name(&self, name: &str) -> Result<(), RegistrationError> {
+    fn check_name(&self, kind: ExtensionKind, name: &str) -> Result<(), RegistrationError> {
         validate_identifier(name)?;
-        if self.inlines.iter().any(|r| r.handler.name == name) {
-            return Err(RegistrationError::DuplicateInlineMacro(name.to_owned()));
-        }
-        Ok(())
-    }
-
-    /// Register a conversion-time inline macro and its instance factory.
-    /// The parser retains matching calls in macro-enabled spans. Conversion
-    /// creates the processor after tree edits, on its first surviving call.
-    /// For overlapping custom delimiters, the first matching registration wins.
-    ///
-    /// ```
-    /// use acdc_parser::extensions::{
-    ///     InlineConversionContext, InlineInvocation, InlineMacroOutput, InlineMatcher, Registry,
-    /// };
-    ///
-    /// let mut builder = Registry::builder();
-    /// builder.register_inline_macro("step", InlineMatcher::Short, || {
-    ///     |call: &InlineInvocation<'_>, ctx: &mut InlineConversionContext<'_>| {
-    ///         let number = ctx.increment("steps");
-    ///         Ok(InlineMacroOutput::Strong(format!("{number}. {}", call.body)))
-    ///     }
-    /// })?;
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    ///
-    /// # Errors
-    /// Rejects duplicate or invalid names and empty custom delimiters.
-    pub fn register_inline_macro<P: InlineMacroProcessor + 'static>(
-        &mut self,
-        name: impl Into<String>,
-        matcher: InlineMatcher,
-        factory: impl Fn() -> P + Send + Sync + 'static,
-    ) -> Result<&mut Self, RegistrationError> {
-        let name = name.into();
-        self.check_inline_name(&name)?;
-        let prefix = match &matcher {
-            InlineMatcher::Full | InlineMatcher::Short => format!("{name}:"),
-            InlineMatcher::Delimited { open, close } => {
-                if open.is_empty() || close.is_empty() {
-                    return Err(RegistrationError::EmptyInlineDelimiter);
+        let duplicate = match kind {
+            ExtensionKind::BlockMacro => {
+                if matches!(
+                    name,
+                    "image"
+                        | "audio"
+                        | "video"
+                        | "toc"
+                        | "include"
+                        | "ifdef"
+                        | "ifndef"
+                        | "ifeval"
+                        | "endif"
+                ) {
+                    return Err(RegistrationError::ReservedName(name.to_owned()));
                 }
-                open.clone()
+                self.names.contains_key(name)
             }
+            ExtensionKind::BlockStyle => self.styles.iter().any(|entry| entry.handler.name == name),
+            ExtensionKind::InlineMacro => self.inlines.iter().any(|entry| entry.name() == name),
+            ExtensionKind::ReferenceNormalizer => {
+                self.normalizers.iter().any(|entry| entry.name == name)
+            }
+            ExtensionKind::TreeProcessor | ExtensionKind::DeferredProcessor => self
+                .trees
+                .iter()
+                .any(|entry| entry.kind() == kind && entry.handler.name == name),
         };
-        self.inlines.push(Registration {
-            matcher,
-            prefix,
-            handler: ProcessorFactory {
-                name,
-                factory: Arc::new(move || Box::new(factory())),
-            },
-        });
-        Ok(self)
-    }
-
-    /// Register a style for the selected raw delimited block contexts.
-    /// Each document gets a fresh processor. Style names are independent of macro names.
-    ///
-    /// # Errors
-    /// Rejects invalid identifiers and duplicate style names.
-    pub fn register_block_style(
-        &mut self,
-        style: BlockStyle,
-    ) -> Result<&mut Self, RegistrationError> {
-        self.check_style_name(&style.handler.name)?;
-        self.styles.push(style);
-        Ok(self)
-    }
-
-    fn check_style_name(&self, name: &str) -> Result<(), RegistrationError> {
-        validate_identifier(name)?;
-        if self.styles.iter().any(|style| style.handler.name == name) {
-            return Err(RegistrationError::DuplicateBlockStyle(name.to_owned()));
-        }
-        Ok(())
-    }
-
-    /// Rewrite cross-reference targets before the parser resolves them, for
-    /// example relative to the file that holds each reference.
-    ///
-    /// Normalizers run in registration order once the whole document is parsed,
-    /// and each document gets fresh instances. Each one receives a
-    /// [`ReferenceContext`](super::ReferenceContext) with the current target and
-    /// the authored reference's source location, inside includes too. Return
-    /// `Ok(Some(target))` to rewrite the target or `Ok(None)` to keep it. Targets
-    /// with a URI scheme or starting with `//` skip the remaining normalizers.
-    /// [`with_force_local_file_xrefs()`](crate::OptionsBuilder::with_force_local_file_xrefs)
-    /// applies after the last one. Display text stays as authored.
-    ///
-    /// Normalizers run before the reference catalog is built and before tree
-    /// processors, and can't read the catalog. They can't decide whether a target
-    /// such as `knuth84` resolves to a local anchor.
-    ///
-    /// ```
-    /// use acdc_parser::{
-    ///     Options,
-    ///     ast::{BlockKind, BlockRef, InlineKind},
-    ///     extensions::{ReferenceContext, Registry},
-    /// };
-    ///
-    /// let mut builder = Registry::builder();
-    /// builder.register_reference_normalizer("chapter-move", || {
-    ///     |reference: &ReferenceContext<'_>| {
-    ///         Ok(reference
-    ///             .target()
-    ///             .strip_prefix("old.adoc#")
-    ///             .map(|id| format!("new.adoc#{id}")))
-    ///     }
-    /// })?;
-    /// let parsed = builder
-    ///     .build()
-    ///     .parse("xref:old.adoc#intro[Introduction]", &Options::default())?
-    ///     .finish()?;
-    /// let Some(BlockKind::Paragraph(paragraph)) =
-    ///     parsed.document().blocks().next().map(BlockRef::kind)
-    /// else {
-    ///     return Err("expected a paragraph".into());
-    /// };
-    /// let targets: Vec<_> = paragraph
-    ///     .content()
-    ///     .inlines()
-    ///     .filter_map(|inline| {
-    ///         let InlineKind::CrossReference(xref) = inline.kind() else {
-    ///             return None;
-    ///         };
-    ///         Some(xref.target())
-    ///     })
-    ///     .collect();
-    /// assert_eq!(targets, ["new.adoc#intro"]);
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    ///
-    /// # Errors
-    /// Rejects invalid identifiers and duplicate normalizer names. A callback
-    /// error stops parsing with [`crate::ErrorKind::Extension`] at the reference.
-    pub fn register_reference_normalizer<N: ReferenceNormalizer + 'static>(
-        &mut self,
-        name: impl Into<String>,
-        factory: impl Fn() -> N + Send + Sync + 'static,
-    ) -> Result<&mut Self, RegistrationError> {
-        let name = name.into();
-        self.check_normalizer_name(&name)?;
-        self.normalizers.push(ProcessorFactory {
-            name,
-            factory: Arc::new(move || Box::new(factory())),
-        });
-        Ok(self)
-    }
-
-    fn check_normalizer_name(&self, name: &str) -> Result<(), RegistrationError> {
-        validate_identifier(name)?;
-        if self.normalizers.iter().any(|entry| entry.name == name) {
-            return Err(RegistrationError::DuplicateReferenceNormalizer(
-                name.to_owned(),
-            ));
+        if duplicate {
+            return Err(RegistrationError::Duplicate {
+                kind,
+                name: name.to_owned(),
+            });
         }
         Ok(())
     }
@@ -278,58 +257,74 @@ impl RegistryBuilder {
         self
     }
 
-    /// Register a tree processor after the existing tree processors.
+    /// Register one descriptor in its processor's execution order.
     ///
-    /// General tree processor names are independent of macro names.
-    /// Use [`TreeProcessorRegistration::for_macro`] for deferred requests.
+    /// Names match `[A-Za-z][A-Za-z0-9_-]*`. Each [`ExtensionKind`] has its own
+    /// namespace. Register a block macro before its deferred processor.
+    /// Registration and registry composition never clone a processor or run a factory.
+    ///
+    /// ```
+    /// use acdc_parser::extensions::{
+    ///     DocumentEditor, Extension, ReferenceContext, Registry,
+    /// };
+    ///
+    /// let mut builder = Registry::builder();
+    /// builder
+    ///     .register(Extension::reference_normalizer("aliases", |reference: &ReferenceContext<'_>| {
+    ///         Ok((reference.target() == "intro").then(|| "introduction".into()))
+    ///     }))?
+    ///     .register(Extension::tree_processor("check", |editor: &mut DocumentEditor<'_>| {
+    ///         if editor.query().blocks().next().is_none() {
+    ///             return Err("expected at least one block".into());
+    ///         }
+    ///         Ok(())
+    ///     }))?;
+    /// let registry = builder.build();
+    /// let _parsed = registry.parse("See <<intro>>.", &acdc_parser::Options::default())?.finish()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     ///
     /// # Errors
-    /// Rejects invalid or duplicate registrations. A macro must be registered
-    /// before its deferred processor and can have only one such processor.
-    pub fn register_tree_processor(
+    /// Rejects invalid or duplicate names, built-in block macro names, unknown
+    /// macros for deferred processors, and empty inline delimiters.
+    pub fn register(
         &mut self,
-        registration: TreeProcessorRegistration,
+        extension: impl Into<Extension>,
     ) -> Result<&mut Self, RegistrationError> {
-        validate_identifier(&registration.name)?;
-        if registration.handles_deferred && !self.names.contains_key(&registration.name) {
-            return Err(RegistrationError::UnknownName(registration.name));
+        match extension.into().0 {
+            Registration::BlockMacro(descriptor) => {
+                self.check_name(ExtensionKind::BlockMacro, &descriptor.name)?;
+                self.names
+                    .insert(descriptor.name.clone(), self.macros.len());
+                self.macros.push(descriptor);
+            }
+            Registration::BlockStyle(style) => {
+                self.check_name(ExtensionKind::BlockStyle, &style.handler.name)?;
+                self.styles.push(style);
+            }
+            Registration::TreeProcessor(registration) => {
+                self.check_name(registration.kind(), &registration.handler.name)?;
+                if registration.handles_deferred
+                    && !self.names.contains_key(&registration.handler.name)
+                {
+                    return Err(RegistrationError::UnknownName(registration.handler.name));
+                }
+                self.trees.push(registration);
+            }
+            Registration::InlineMacro(inline) => {
+                self.check_name(ExtensionKind::InlineMacro, inline.name())?;
+                if let InlineMatcher::Delimited { open, close } = &inline.matcher
+                    && (open.is_empty() || close.is_empty())
+                {
+                    return Err(RegistrationError::EmptyInlineDelimiter);
+                }
+                self.inlines.push(inline);
+            }
+            Registration::ReferenceNormalizer(normalizer) => {
+                self.check_name(ExtensionKind::ReferenceNormalizer, &normalizer.name)?;
+                self.normalizers.push(normalizer);
+            }
         }
-        self.check_tree_name(&registration)?;
-        self.trees.push(registration);
-        Ok(self)
-    }
-
-    fn check_tree_name(
-        &self,
-        registration: &TreeProcessorRegistration,
-    ) -> Result<(), RegistrationError> {
-        if self.trees.iter().any(|entry| {
-            entry.name == registration.name
-                && entry.handles_deferred == registration.handles_deferred
-        }) {
-            return Err(if registration.handles_deferred {
-                RegistrationError::DuplicateDeferredProcessor(registration.name.clone())
-            } else {
-                RegistrationError::DuplicateTreeProcessor(registration.name.clone())
-            });
-        }
-        Ok(())
-    }
-
-    /// Register a macro after the existing registrations.
-    ///
-    /// Names match `[A-Za-z][A-Za-z0-9_-]*`. Built-in macro names are reserved.
-    ///
-    /// # Errors
-    /// Rejects invalid names, built-in names, and duplicate registrations.
-    pub fn register(&mut self, descriptor: BlockMacro) -> Result<&mut Self, RegistrationError> {
-        validate_name(&descriptor.name)?;
-        if self.names.contains_key(&descriptor.name) {
-            return Err(RegistrationError::DuplicateName(descriptor.name));
-        }
-        self.names
-            .insert(descriptor.name.clone(), self.macros.len());
-        self.macros.push(descriptor);
         Ok(self)
     }
 
@@ -372,17 +367,6 @@ impl RegistryBuilder {
     }
 }
 
-fn validate_name(name: &str) -> Result<(), RegistrationError> {
-    validate_identifier(name)?;
-    if matches!(
-        name,
-        "image" | "audio" | "video" | "toc" | "include" | "ifdef" | "ifndef" | "ifeval" | "endif"
-    ) {
-        return Err(RegistrationError::ReservedName(name.to_owned()));
-    }
-    Ok(())
-}
-
 fn validate_identifier(name: &str) -> Result<(), RegistrationError> {
     let mut bytes = name.bytes();
     if !bytes.next().is_some_and(|byte| byte.is_ascii_alphabetic())
@@ -400,13 +384,13 @@ struct RegistryData {
     styles: Vec<BlockStyle>,
     macros: Vec<BlockMacro>,
     names: HashMap<String, usize>,
-    trees: Vec<TreeProcessorRegistration>,
+    trees: Vec<TreeRegistration>,
     normalizers: Vec<ProcessorFactory<dyn ReferenceNormalizer>>,
-    inlines: Vec<Registration>,
+    inlines: Vec<InlineMacro>,
     source_order_reader: bool,
 }
 
-/// A cheap-to-clone, immutable collection of extension factories.
+/// A cheap-to-clone, immutable collection of extension descriptors.
 #[derive(Clone, Debug, Default)]
 pub struct Registry(Arc<RegistryData>);
 
@@ -424,7 +408,7 @@ impl Registry {
             && self.0.inlines.is_empty()
     }
 
-    pub(crate) fn inline_macros(&self) -> &[Registration] {
+    pub(crate) fn inline_macros(&self) -> &[InlineMacro] {
         &self.0.inlines
     }
 
@@ -434,12 +418,12 @@ impl Registry {
         })
     }
 
-    pub(crate) fn inline_registration(&self, name: &str) -> Option<(usize, &Registration)> {
+    pub(crate) fn inline_registration(&self, name: &str) -> Option<(usize, &InlineMacro)> {
         let index = *self.0.inline_names.get(name)?;
         Some((index, self.0.inlines.get(index)?))
     }
 
-    pub(crate) fn custom_inlines(&self) -> impl Iterator<Item = (usize, &Registration)> {
+    pub(crate) fn custom_inlines(&self) -> impl Iterator<Item = (usize, &InlineMacro)> {
         self.0
             .custom_inlines
             .iter()
@@ -535,8 +519,10 @@ impl Registry {
         for (processor, registration) in processors.iter_mut().zip(&self.0.trees) {
             let owner = registration
                 .handles_deferred
-                .then_some(registration.name.as_str());
-            processor.process(&mut DocumentEditor::new(&mut result, owner))?;
+                .then_some(registration.handler.name.as_str());
+            processor
+                .process(&mut DocumentEditor::new(&mut result, owner))
+                .map_err(|source| Error::tree_processor(&registration.handler.name, source))?;
         }
         result.session.tree_processors = processors;
         Ok(result)
@@ -589,7 +575,11 @@ impl Registry {
                 .iter()
                 .map(|entry| (entry.handler.factory)())
                 .collect(),
-            self.0.trees.iter().map(|entry| (entry.factory)()).collect(),
+            self.0
+                .trees
+                .iter()
+                .map(|entry| (entry.handler.factory)())
+                .collect(),
         )
     }
 }

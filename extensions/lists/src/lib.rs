@@ -10,9 +10,8 @@ use acdc_parser::{
     ast::CaptionRef,
     extensions::{
         BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, BlockMacroProcessor,
-        DeferredBlock, DisplayIntent, DocumentEditor, EditError, InlineSpec, MacroExecutionContext,
-        MacroInvocation, RegistrationError, Registry, TargetId, TreeProcessor,
-        TreeProcessorRegistration,
+        DeferredBlock, DisplayIntent, DocumentEditor, Extension, InlineSpec, MacroExecutionContext,
+        MacroInvocation, ProcessorError, RegistrationError, Registry, TargetId, TreeProcessor,
     },
 };
 
@@ -23,12 +22,13 @@ use acdc_parser::{
 pub fn registry() -> Result<Registry, RegistrationError> {
     let mut builder = Registry::builder();
     builder.register(
-        BlockMacro::new("list-of", || Defer).with_positional_attributes(["hide_empty_section"]),
+        BlockMacro::new("list-of", Defer).with_positional_attributes(["hide_empty_section"]),
     )?;
-    builder.register_tree_processor(TreeProcessorRegistration::for_macro("list-of", || Lists))?;
+    builder.register(Extension::deferred_processor("list-of", Lists))?;
     Ok(builder.build())
 }
 
+#[derive(Clone)]
 struct Defer;
 
 impl BlockMacroProcessor for Defer {
@@ -36,7 +36,7 @@ impl BlockMacroProcessor for Defer {
         &mut self,
         invocation: &MacroInvocation<'_>,
         _: &mut MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         if invocation.attributes.get("enhanced_rendering").is_some() {
             return Err("list-of does not support enhanced_rendering; title formatting is automatic, so remove this option".into());
         }
@@ -47,6 +47,7 @@ impl BlockMacroProcessor for Defer {
     }
 }
 
+#[derive(Clone)]
 struct Lists;
 
 #[derive(Clone, Copy)]
@@ -105,7 +106,7 @@ impl Request {
 }
 
 impl TreeProcessor for Lists {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let requests: Vec<_> = editor.deferred_blocks().map(Request::from).collect();
         for request in requests {
             // A previous request may have removed the containing section and

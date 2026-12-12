@@ -3,7 +3,9 @@ use std::borrow::Cow;
 use crate::{
     Block, CompatibilityMode, DocumentAttributeAssignment, DocumentAttributes, Error,
     IncludeLoader, Options, SafeMode,
-    extensions::{BlockMacro, BlockMacroOutput, BlockMacroProcessor, MacroInvocation, Registry},
+    extensions::{
+        BlockMacroOutput, BlockMacroProcessor, Extension, MacroInvocation, ProcessorError, Registry,
+    },
     grammar::SourceHandler,
 };
 
@@ -614,6 +616,7 @@ fn source_driver_handler_failure_prevents_later_include_reads(
     Ok(())
 }
 
+#[derive(Clone)]
 struct Never;
 
 impl BlockMacroProcessor for Never {
@@ -621,7 +624,7 @@ impl BlockMacroProcessor for Never {
         &mut self,
         _: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         Err("registry processors must not run through the private observer seam".into())
     }
 }
@@ -653,7 +656,7 @@ impl SourceHandler for Configure {
 
 fn options(mode: CompatibilityMode) -> Result<Options<'static>, Box<dyn std::error::Error>> {
     let mut registry = Registry::builder();
-    registry.register(BlockMacro::new("configure", || Never))?;
+    registry.register(Extension::block_macro("configure", Never))?;
     let mut options = Options::builder().with_compatibility_mode(mode).build()?;
     options.extensions = Some(registry.build());
     Ok(options)

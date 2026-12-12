@@ -1,16 +1,20 @@
 //! Registered inline macros expand once per conversion, outside the parsed document.
 
+use std::{error::Error as _, io};
+
 use acdc_parser::{
     FormatKind, Options, SafeMode, SourceLocation,
     ast::{BlockKind, ContentRef, InlineKind},
     extensions::{
-        DisplayLabel, InlineConversionContext, InlineInvocation, InlineMacroOutput,
-        InlineMacroProcessor, InlineMatcher, PreparedDocument, Registry,
+        DisplayLabel, Extension, ExtensionKind, InlineConversionContext, InlineInvocation,
+        InlineMacroOutput, InlineMacroProcessor, InlineMatcher, PreparedDocument, ProcessorError,
+        RegistrationError, Registry,
     },
 };
 
 use super::TestResult;
 
+#[derive(Clone)]
 struct Count(usize);
 
 impl InlineMacroProcessor for Count {
@@ -18,9 +22,9 @@ impl InlineMacroProcessor for Count {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, String> {
+    ) -> Result<InlineMacroOutput, ProcessorError> {
         if call.body == "fail" {
-            return Err("processor failed".into());
+            return Err(io::Error::other("processor failed").into());
         }
         self.0 += 1;
         let count = ctx.increment("all");
@@ -60,9 +64,45 @@ fn registry() -> Result<Registry, Box<dyn std::error::Error>> {
             },
         ),
     ] {
-        builder.register_inline_macro(name, matcher, || Count(0))?;
+        builder.register(Extension::inline_macro(name, matcher, Count(0)))?;
     }
     Ok(builder.build())
+}
+
+#[test]
+fn rejects_empty_delimiters_and_duplicate_inline_names() -> TestResult {
+    let mut builder = Registry::builder();
+    for (open, close) in [("", ")"), ("(", "")] {
+        let matcher = InlineMatcher::Delimited {
+            open: open.into(),
+            close: close.into(),
+        };
+        assert_eq!(
+            builder
+                .register(Extension::inline_macro("tag", matcher, Count(0)))
+                .err(),
+            Some(RegistrationError::EmptyInlineDelimiter)
+        );
+    }
+    builder.register(Extension::inline_macro(
+        "tag",
+        InlineMatcher::Short,
+        Count(0),
+    ))?;
+    assert_eq!(
+        builder
+            .register(Extension::inline_macro(
+                "tag",
+                InlineMatcher::Full,
+                Count(0)
+            ))
+            .err(),
+        Some(RegistrationError::Duplicate {
+            kind: ExtensionKind::InlineMacro,
+            name: "tag".into()
+        })
+    );
+    Ok(())
 }
 
 /// Bold text in `*...*`, plain and raw text as is, and `?` for anything else.
@@ -174,7 +214,25 @@ fn a_failed_processor_reports_its_location() -> TestResult {
     )
     .err()
     .ok_or("macro should fail")?;
-    assert!(error.to_string().contains("processor failed"), "{error}");
+    assert!(
+        error.to_string().contains("tag: processor failed"),
+        "{error}"
+    );
+    assert_eq!(
+        error
+            .location()
+            .ok_or("missing location")?
+            .location
+            .start
+            .line,
+        3
+    );
+    assert!(
+        error
+            .source()
+            .ok_or("missing processor error")?
+            .is::<io::Error>()
+    );
     Ok(())
 }
 
@@ -207,6 +265,7 @@ fn included_calls_warn_at_their_own_file_and_column() -> TestResult {
     Ok(())
 }
 
+#[derive(Clone)]
 struct Settings;
 
 impl InlineMacroProcessor for Settings {
@@ -214,7 +273,7 @@ impl InlineMacroProcessor for Settings {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, String> {
+    ) -> Result<InlineMacroOutput, ProcessorError> {
         let read = |name| {
             ctx.attribute(name)
                 .and_then(|value| value.as_str())
@@ -234,7 +293,11 @@ impl InlineMacroProcessor for Settings {
 #[test]
 fn calls_read_document_values_before_backend_defaults() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register_inline_macro("flav", InlineMatcher::Full, || Settings)?;
+    builder.register(Extension::inline_macro(
+        "flav",
+        InlineMatcher::Full,
+        Settings,
+    ))?;
     let registry = builder.build();
     let source = ":doctype: book\n:flavor: from-doc\n\nflav:{flavor}[{doctype}]";
     let render = |options: Options<'_>| -> Result<Vec<String>, Box<dyn std::error::Error>> {

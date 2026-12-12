@@ -11,9 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Match `Error::kind()` against `ErrorKind` and use `Error::location()` in
   place of `source_location()`. Use `std::error::Error::source()` to inspect
-  underlying errors. Enum `FromStr` implementations now return `Error` with
-  kind `ErrorKind::InvalidValue` for unrecognized values.
-  Tree processors, checked edits, and display preparation use
+  underlying errors. Enum `FromStr` implementations now return `ParseEnumError`
+  for unrecognized values. You can still use `?` in functions that return
+  `Result<_, acdc_parser::Error>`.
+  Checked edits and display preparation use
   `extensions::EditError`, which also covers target lookup failures.
 
 - Read parsed trees through `ParseResult::document()` and typed `ast::*Ref`
@@ -112,7 +113,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   contexts where they run.
 - Applications can register extensions with `extensions::Registry`: block and
   inline macros, styles for listing and literal blocks, cross-reference
-  rewrites and tree processors. Each document gets fresh processor state.
+  rewrites and tree processors. Pass a processor or closure directly to a
+  constructor such as `Extension::block_macro("greet", Greeting)` and call
+  `RegistryBuilder::register`. Each parse gets fresh processors. Inline macros
+  get theirs on first use per conversion. Factory constructors such as
+  `Extension::block_macro_with_factory` support processors that cannot be
+  cloned or shared across threads. Processors can propagate
+  I/O and edit errors with `?` through `ProcessorError`.
   Call `ExtensionParseResult::finish()` before conversion or checked ASG
   export. Parsing without extensions is unchanged. A registry, its builder
   and its registrations are `Send` and `Sync`, so parallel parses can share
@@ -122,8 +129,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Asciidoctor's line rules. In unsafe mode, they can read relative local
   targets through the include loader, within the include byte limit.
   Asciidoctor 2.0.26 buffers compound bodies before it runs their macros.
-- Tree processors query the document through typed views and stable target
-  handles, and edit it with `BlockBuilder` and `InlineSpec`. Edits repair
+- Register a closure or a `TreeProcessor` with `Extension::tree_processor`.
+  Tree processors query the document through typed views and stable handles,
+  and edit it with `BlockBuilder` and `InlineSpec`. Edits repair
   references, the TOC, footnotes and captions. `DocumentEditor::capture()` and
   `DisplayIntent` build caption and title links that follow renamed targets.
   Unlike Asciidoctor extensions, later attribute edits don't refresh captured
@@ -137,8 +145,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in the included file for a reference inside an include, so it can rewrite
   targets relative to that file. `with_force_local_file_xrefs()` applies after
   them. They run before the reference catalog exists, so they can't tell
-  whether a target names a local anchor. Register one with
-  `RegistryBuilder::register_reference_normalizer()`.
+  whether a target names a local anchor. Register a `ReferenceNormalizer` with
+  `Extension::reference_normalizer`.
 - If recovery would drop content in which an extension already ran, parsing
   fails with a located extension error instead.
 

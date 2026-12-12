@@ -162,11 +162,12 @@ fn actual_false_and_nil_attribute_defaults_are_disabled() -> TestResult {
         let mut builder = Registry::builder();
         builder.extend(&acdc_extensions_lists::registry()?)?;
         builder.replace(
-            BlockMacro::new("list-of", || {
+            BlockMacro::new(
+                "list-of",
                 |_: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
                     Ok(BlockMacroOutput::Deferred)
-                }
-            })
+                },
+            )
             .with_defaults(defaults),
         )?;
         let result = builder.build().parse(

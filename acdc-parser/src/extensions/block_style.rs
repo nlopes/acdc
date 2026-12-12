@@ -7,7 +7,7 @@ use crate::{
     ast::{AttributesRef, DocumentAttributesRef},
 };
 
-use super::{BlockBuilder, TitleSource, registry::ProcessorFactory};
+use super::{BlockBuilder, ProcessorError, TitleSource, registry::ProcessorFactory};
 
 /// Delimited source forms supported by a raw block style.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,7 +17,7 @@ pub enum RawBlockContext {
     Literal,
 }
 
-/// Input borrowed by a [`RawBlockProcessor`] before the host interprets the block body.
+/// Input for [`RawBlockProcessor`] and [`CompoundBlockProcessor`] before body parsing.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct RawBlockInput<'a> {
@@ -74,19 +74,41 @@ pub enum BlockStyleOutput {
 pub const MAX_STYLE_NESTING: usize = 8;
 
 /// A document-local handler for a registered raw block style.
-pub trait RawBlockProcessor<Output = Option<BlockBuilder>> {
+pub trait RawBlockProcessor {
     /// Select the output of the registered style.
     ///
     /// # Errors
     /// An error stops parsing at the styled block's source location.
-    fn process(&mut self, block: RawBlockInput<'_>) -> Result<Output, String>;
+    fn process(&mut self, block: RawBlockInput<'_>)
+    -> Result<Option<BlockBuilder>, ProcessorError>;
 }
 
-impl<F, Output> RawBlockProcessor<Output> for F
+impl<F> RawBlockProcessor for F
 where
-    F: FnMut(RawBlockInput<'_>) -> Result<Output, String>,
+    F: FnMut(RawBlockInput<'_>) -> Result<Option<BlockBuilder>, ProcessorError>,
 {
-    fn process(&mut self, block: RawBlockInput<'_>) -> Result<Output, String> {
+    fn process(
+        &mut self,
+        block: RawBlockInput<'_>,
+    ) -> Result<Option<BlockBuilder>, ProcessorError> {
+        self(block)
+    }
+}
+
+/// A document-local handler for a registered compound block style.
+pub trait CompoundBlockProcessor {
+    /// Select the output of the registered style.
+    ///
+    /// # Errors
+    /// An error stops parsing at the styled block's source location.
+    fn process(&mut self, block: RawBlockInput<'_>) -> Result<BlockStyleOutput, ProcessorError>;
+}
+
+impl<F> CompoundBlockProcessor for F
+where
+    F: FnMut(RawBlockInput<'_>) -> Result<BlockStyleOutput, ProcessorError>,
+{
+    fn process(&mut self, block: RawBlockInput<'_>) -> Result<BlockStyleOutput, ProcessorError> {
         self(block)
     }
 }
@@ -94,7 +116,7 @@ where
 /// A named block style, its supported source forms, and its per-document factory.
 #[derive(Clone, Debug)]
 pub struct BlockStyle {
-    pub(super) handler: ProcessorFactory<dyn RawBlockProcessor<BlockStyleOutput>>,
+    pub(super) handler: ProcessorFactory<dyn CompoundBlockProcessor>,
     pub(super) contexts: Vec<RawBlockContext>,
     positional: Vec<String>,
     defaults: ElementAttributes<'static>,
@@ -107,19 +129,28 @@ impl BlockStyle {
     /// use acdc_parser::{Options, extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry}};
     ///
     /// let mut registry = Registry::builder();
-    /// registry.register_block_style(BlockStyle::raw("sketch", [RawBlockContext::Listing], || {
+    /// registry.register(BlockStyle::raw("sketch", [RawBlockContext::Listing],
     ///     |input: RawBlockInput<'_>| Ok(Some(BlockBuilder::literal(input.body)))
-    /// }))?;
+    /// ))?;
     /// let parsed = registry.build().parse("[sketch]\n----\n{x} *raw*\n----", &Options::default())?.finish()?;
     /// assert_eq!(parsed.document().blocks().count(), 1);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn raw<P: RawBlockProcessor + 'static>(
+    pub fn raw(
+        name: impl Into<String>,
+        contexts: impl IntoIterator<Item = RawBlockContext>,
+        processor: impl RawBlockProcessor + Clone + Send + Sync + 'static,
+    ) -> Self {
+        Self::raw_with_factory(name, contexts, move || processor.clone())
+    }
+
+    /// As [`Self::raw`], with a factory called once per document.
+    pub fn raw_with_factory<P: RawBlockProcessor + 'static>(
         name: impl Into<String>,
         contexts: impl IntoIterator<Item = RawBlockContext>,
         factory: impl Fn() -> P + Send + Sync + 'static,
     ) -> Self {
-        Self::compound(name, contexts, move || {
+        Self::compound_with_factory(name, contexts, move || {
             let mut handler = factory();
             move |input: RawBlockInput<'_>| {
                 handler
@@ -139,15 +170,24 @@ impl BlockStyle {
     /// }};
     ///
     /// let mut registry = Registry::builder();
-    /// registry.register_block_style(BlockStyle::compound("panel", [RawBlockContext::Listing], || {
+    /// registry.register(BlockStyle::compound("panel", [RawBlockContext::Listing],
     ///     |_: RawBlockInput<'_>| Ok(BlockStyleOutput::ParseChildren)
-    /// }))?;
+    /// ))?;
     /// let parsed = registry.build().parse("[panel]\n----\nA paragraph.\n----", &Options::default())?.finish()?;
     /// let block = parsed.document().blocks().next().unwrap();
     /// assert!(matches!(block.kind(), BlockKind::DelimitedOpen(panel) if panel.blocks().count() == 1));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn compound<P: RawBlockProcessor<BlockStyleOutput> + 'static>(
+    pub fn compound(
+        name: impl Into<String>,
+        contexts: impl IntoIterator<Item = RawBlockContext>,
+        processor: impl CompoundBlockProcessor + Clone + Send + Sync + 'static,
+    ) -> Self {
+        Self::compound_with_factory(name, contexts, move || processor.clone())
+    }
+
+    /// As [`Self::compound`], with a factory called once per document.
+    pub fn compound_with_factory<P: CompoundBlockProcessor + 'static>(
         name: impl Into<String>,
         contexts: impl IntoIterator<Item = RawBlockContext>,
         factory: impl Fn() -> P + Send + Sync + 'static,

@@ -1,20 +1,18 @@
 //! Generic public-API consumer shared by converter fixtures.
 
 use acdc_parser::extensions::{
-    BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DisplayIntent, DocumentEditor,
-    EditError, MacroExecutionContext, MacroInvocation, RegistrationError, RegistryBuilder,
-    TreeProcessor, TreeProcessorRegistration,
+    BlockBuilder, BlockMacroOutput, BlockMacroProcessor, DisplayIntent, DocumentEditor, EditError,
+    Extension, MacroExecutionContext, MacroInvocation, ProcessorError, RegistrationError,
+    RegistryBuilder, TreeProcessor,
 };
 
 pub(super) fn register(builder: &mut RegistryBuilder) -> Result<(), RegistrationError> {
-    builder.register(BlockMacro::new("fixture-display", || Defer))?;
-    builder.register_tree_processor(TreeProcessorRegistration::for_macro(
-        "fixture-display",
-        || Display,
-    ))?;
+    builder.register(Extension::block_macro("fixture-display", Defer))?;
+    builder.register(Extension::deferred_processor("fixture-display", Display))?;
     Ok(())
 }
 
+#[derive(Clone)]
 struct Defer;
 
 impl BlockMacroProcessor for Defer {
@@ -22,15 +20,16 @@ impl BlockMacroProcessor for Defer {
         &mut self,
         _: &MacroInvocation<'_>,
         _: &mut MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         Ok(BlockMacroOutput::Deferred)
     }
 }
 
+#[derive(Clone)]
 struct Display;
 
 impl TreeProcessor for Display {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let requests: Vec<_> = editor
             .deferred_blocks()
             .map(|request| {

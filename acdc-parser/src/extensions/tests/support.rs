@@ -3,12 +3,12 @@
 use acdc_parser::{
     CaptionKind, ElementAttributes,
     extensions::{
-        BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DocumentEditor, EditError,
-        MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DocumentEditor, Extension,
+        MacroInvocation, ProcessorError, Registry, TreeProcessor,
     },
 };
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Record {
     calls: usize,
 }
@@ -18,7 +18,7 @@ impl BlockMacroProcessor for Record {
         &mut self,
         invocation: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         self.calls += 1;
         let text = serde_json::json!({
             "call": self.calls,
@@ -31,6 +31,7 @@ impl BlockMacroProcessor for Record {
     }
 }
 
+#[derive(Clone)]
 pub(super) struct Defer;
 
 impl BlockMacroProcessor for Defer {
@@ -38,7 +39,7 @@ impl BlockMacroProcessor for Defer {
         &mut self,
         _: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         Ok(BlockMacroOutput::Deferred)
     }
 }
@@ -49,39 +50,37 @@ pub(super) fn registry() -> Registry {
     let mut builder = Registry::builder();
     builder
         .register(
-            BlockMacro::new("record", Record::default)
+            BlockMacro::new("record", Record::default())
                 .with_positional_attributes(["first", "second", "third"])
                 .with_defaults(defaults),
         )
         .expect("valid fixture macro");
     builder
-        .register(BlockMacro::new("defer", || Defer))
+        .register(Extension::block_macro("defer", Defer))
         .expect("valid fixture macro");
     builder
-        .register(BlockMacro::new("configure", || configure).with_positional_attributes(["value"]))
+        .register(BlockMacro::new("configure", configure).with_positional_attributes(["value"]))
         .expect("valid fixture macro");
     builder
-        .register(BlockMacro::new("query", || Defer))
+        .register(Extension::block_macro("query", Defer))
         .expect("valid query fixture macro");
     builder
-        .register(BlockMacro::new("fixture-build", || Defer))
+        .register(Extension::block_macro("fixture-build", Defer))
         .expect("valid construction fixture macro");
     builder
-        .register_tree_processor(TreeProcessorRegistration::for_macro(
-            "fixture-build",
-            || Construct,
-        ))
+        .register(Extension::deferred_processor("fixture-build", Construct))
         .expect("valid construction fixture processor");
     builder
-        .register_tree_processor(TreeProcessorRegistration::for_macro("query", || Query))
+        .register(Extension::deferred_processor("query", Query))
         .expect("valid query fixture processor");
     builder.build()
 }
 
+#[derive(Clone)]
 struct Construct;
 
 impl TreeProcessor for Construct {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let requests: Vec<_> = editor
             .deferred_blocks()
             .map(|request| {
@@ -104,10 +103,11 @@ impl TreeProcessor for Construct {
     }
 }
 
+#[derive(Clone)]
 struct Query;
 
 impl TreeProcessor for Query {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let requests: Vec<_> = editor
             .deferred_blocks()
             .map(|request| request.target().clone())
@@ -164,7 +164,7 @@ fn caption_observation(caption: acdc_parser::ast::CaptionRef<'_>) -> serde_json:
 pub(super) fn configure(
     invocation: &MacroInvocation<'_>,
     context: &mut acdc_parser::extensions::MacroExecutionContext,
-) -> Result<BlockMacroOutput, String> {
+) -> Result<BlockMacroOutput, ProcessorError> {
     if invocation.target.is_empty() {
         return Err("configure requires an attribute name".into());
     }

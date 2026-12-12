@@ -13,7 +13,7 @@
 //! execute. Selection order determines package order, followed by registration
 //! order within each package. Duplicate selections are ignored. Macro callbacks
 //! run once at committed source boundaries; tree processors run once after parsing.
-//! No handler is shared across documents, even when registry factories are shared.
+//! Each parse clones the registered prototypes or calls their factories.
 //!
 //! [`acdc_parser::extensions::Registry`] exposes working sessions for callers that need checked tree edits.
 //! Borrowed queries end before editing; query again to observe repairs. Copied
@@ -29,7 +29,7 @@
 //! [`ConversionResult`]. The application decides how to present them.
 //!
 //! Selected inline macros run after tree edits, at document preparation for the
-//! selected backend. A factory runs on its first surviving invocation. Copied
+//! selected backend. Each processor starts on its first surviving call. Copied
 //! title and catalog labels share that invocation's output. Attribute lookups and
 //! substitution use application overrides, then the source-position attributes,
 //! then backend defaults. Processor failures precede backend output. Returning

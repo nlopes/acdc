@@ -57,7 +57,7 @@ impl Display for AdmonitionVariant {
 }
 
 impl FromStr for AdmonitionVariant {
-    type Err = crate::Error;
+    type Err = crate::ParseEnumError;
 
     fn from_str(variant: &str) -> Result<Self, Self::Err> {
         match variant.to_lowercase().as_str() {
@@ -66,7 +66,7 @@ impl FromStr for AdmonitionVariant {
             "important" => Ok(AdmonitionVariant::Important),
             "caution" => Ok(AdmonitionVariant::Caution),
             "warning" => Ok(AdmonitionVariant::Warning),
-            _ => Err(Self::Err::invalid_value(format!(
+            _ => Err(Self::Err::new(format!(
                 "unknown admonition variant: {variant}"
             ))),
         }

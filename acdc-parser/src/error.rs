@@ -2,8 +2,32 @@ use std::{fmt, path::PathBuf};
 
 use crate::{
     IncludeSourceError,
+    extensions::{EditError, ProcessorError},
     model::{Location, Position, SectionLevel},
 };
+
+/// An unrecognized value for [`SafeMode`](crate::SafeMode),
+/// [`CompatibilityMode`](crate::CompatibilityMode), [`StemNotation`](crate::StemNotation),
+/// or [`AdmonitionVariant`](crate::AdmonitionVariant).
+///
+/// Use `?` to propagate this error as an [`Error`] with kind [`ErrorKind::InvalidValue`].
+///
+/// ```
+/// use acdc_parser::{Error, ParseEnumError, SafeMode};
+///
+/// let mode: Result<SafeMode, ParseEnumError> = "secure".parse();
+/// assert_eq!(mode?, SafeMode::Secure);
+/// # Ok::<(), Error>(())
+/// ```
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct ParseEnumError(String);
+
+impl ParseEnumError {
+    pub(crate) fn new(message: String) -> Self {
+        Self(message)
+    }
+}
 
 /// The category of a parser failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,7 +64,7 @@ impl fmt::Debug for Error {
 #[derive(thiserror::Error, Debug)]
 pub(crate) enum Detail {
     #[error("{0}")]
-    InvalidValue(String),
+    InvalidValue(#[source] ParseEnumError),
 
     #[error("Extension error: {1}, position: {0}")]
     Extension(Box<SourceLocation>, String),
@@ -121,8 +145,14 @@ pub(crate) enum Detail {
     #[error("Parsing error: {0}")]
     ParseGrammar(#[source] peg::error::ParseError<peg::str::LineCol>),
 
-    #[error(transparent)]
-    Edit(crate::extensions::EditError),
+    #[error("{0}")]
+    Edit(#[source] EditError),
+
+    #[error("Extension error: {1}, position: {0}")]
+    Processor(Box<SourceLocation>, #[source] ProcessorError),
+
+    #[error("Tree processor {0}: {1}")]
+    TreeProcessor(String, #[source] ProcessorError),
 
     #[error("Invalid ifeval directive, position: {0}")]
     InvalidIfEvalDirectiveMismatchedTypes(Box<SourceLocation>),
@@ -141,8 +171,14 @@ pub(crate) enum Detail {
     NonConformingManpageTitle(Box<SourceLocation>, String),
 }
 
-impl From<crate::extensions::EditError> for Error {
-    fn from(error: crate::extensions::EditError) -> Self {
+impl From<ParseEnumError> for Error {
+    fn from(error: ParseEnumError) -> Self {
+        Self(Detail::InvalidValue(error))
+    }
+}
+
+impl From<EditError> for Error {
+    fn from(error: EditError) -> Self {
         Self(Detail::Edit(error))
     }
 }
@@ -166,12 +202,20 @@ impl Error {
         Self(Detail::Parse(Box::new(location), message))
     }
 
-    pub(crate) fn invalid_value(message: String) -> Self {
-        Self(Detail::InvalidValue(message))
-    }
-
     pub(crate) fn extension(location: SourceLocation, message: String) -> Self {
         Self(Detail::Extension(Box::new(location), message))
+    }
+
+    pub(crate) fn processor(location: SourceLocation, source: ProcessorError) -> Self {
+        Self(Detail::Processor(Box::new(location), source))
+    }
+
+    pub(crate) fn tree_processor(name: &str, source: ProcessorError) -> Self {
+        // An editor failure already identifies the affected target and its location.
+        match source.downcast::<EditError>() {
+            Ok(error) => Self::from(*error),
+            Err(error) => Self(Detail::TreeProcessor(name.to_owned(), error)),
+        }
     }
 
     pub(crate) fn at_invocation(self, origin: &SourceLocation) -> Self {
@@ -193,10 +237,15 @@ impl Error {
         Self::extension(origin.clone(), message)
     }
 
-    pub(crate) fn into_edit_error(self, origin: &SourceLocation) -> crate::extensions::EditError {
-        use crate::extensions::EditError;
+    pub(crate) fn into_edit_error(self, origin: &SourceLocation) -> EditError {
         if let Detail::Extension(location, message) = self.0 {
             EditError::Rejected { location, message }
+        } else if let Detail::Processor(location, source) = self.0 {
+            EditError::Processor {
+                location,
+                message: source.to_string(),
+                source,
+            }
         } else if let Detail::Edit(error) = self.0 {
             error
         } else {
@@ -213,7 +262,10 @@ impl Error {
             Detail::NestedSectionLevelMismatch(_, found, expected) => {
                 ErrorKind::SectionLevelMismatch { found, expected }
             }
-            Detail::Extension(..) | Detail::Edit(_) => ErrorKind::Extension,
+            Detail::Extension(..)
+            | Detail::Processor(..)
+            | Detail::TreeProcessor(..)
+            | Detail::Edit(_) => ErrorKind::Extension,
             Detail::InvalidDocumentAttribute { .. } => ErrorKind::InvalidAttribute,
             #[cfg(test)]
             Detail::InvalidIncludePath(..) => ErrorKind::Include,
@@ -256,7 +308,8 @@ impl Error {
             #[cfg(test)]
             Detail::InvalidIncludePath(detail, ..) => Some(detail),
             Detail::Edit(error) => error.location(),
-            Detail::Extension(detail, ..)
+            Detail::Processor(detail, ..)
+            | Detail::Extension(detail, ..)
             | Detail::NestedSectionLevelMismatch(detail, ..)
             | Detail::MismatchedDelimiters(detail, ..)
             | Detail::InvalidAdmonitionVariant(detail, ..)
@@ -271,7 +324,8 @@ impl Error {
             | Detail::InvalidIfEvalDirectiveMismatchedTypes(detail)
             | Detail::NonConformingManpageTitle(detail, ..) => Some(detail),
             Detail::InvalidDocumentAttribute { location, .. } => location.as_deref(),
-            Detail::InvalidValue(_)
+            Detail::TreeProcessor(..)
+            | Detail::InvalidValue(_)
             | Detail::Io(_)
             | Detail::IncludeSource(_)
             | Detail::IncludeSourceTooLarge(_)
@@ -346,6 +400,8 @@ impl Error {
                 "Ensure the source bytes match the declared encoding and form valid Unicode after transcoding",
             ),
             Detail::Edit(_)
+            | Detail::Processor(..)
+            | Detail::TreeProcessor(..)
             | Detail::Extension(..)
             | Detail::InvalidValue(_)
             | Detail::Io(_)
@@ -408,13 +464,24 @@ mod tests {
 
     #[test]
     fn enum_parse_errors_report_invalid_value() -> Result<(), &'static str> {
-        fn check<T: std::str::FromStr<Err = Error>>(expected: &str) -> Result<(), &'static str> {
+        use std::error::Error as _;
+
+        fn check<T: std::str::FromStr<Err = ParseEnumError>>(
+            expected: &str,
+        ) -> Result<(), &'static str> {
             let error = "bad"
                 .parse::<T>()
                 .err()
                 .ok_or("accepted an invalid value")?;
+            assert_eq!(error.to_string(), expected);
+            let error = Error::from(error);
             assert_eq!(error.kind(), ErrorKind::InvalidValue);
             assert_eq!(error.to_string(), expected);
+            let source = error
+                .source()
+                .and_then(|source| source.downcast_ref::<ParseEnumError>())
+                .ok_or("missing enum parse error")?;
+            assert_eq!(source.to_string(), expected);
             assert!(error.location().is_none());
             assert!(error.advice().is_none());
             Ok(())

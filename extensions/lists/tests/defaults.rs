@@ -4,8 +4,8 @@ use acdc_parser::{
     CompatibilityMode, ErrorKind, FormatKind, Options, SafeMode, WarningKind,
     ast::{BlockKind, InlineKind},
     extensions::{
-        BlockBuilder, BlockContext, DisplayIntent, DocumentEditor, EditError, ExtensionParseResult,
-        Registry, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, DisplayIntent, DocumentEditor, Extension, ExtensionParseResult,
+        ProcessorError, Registry, TreeProcessor,
     },
 };
 
@@ -316,10 +316,11 @@ fn unsupported_options_fail_at_the_macro_instead_of_being_ignored() -> TestResul
     Ok(())
 }
 
+#[derive(Clone)]
 struct Rename;
 
 impl TreeProcessor for Rename {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let targets: Vec<_> = editor
             .query()
             .select(BlockContext::Image)
@@ -343,7 +344,7 @@ fn later_processors_rename_targets_without_refreshing_captured_titles_or_members
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let mut builder = Registry::builder();
         builder.extend(&acdc_extensions_lists::registry()?)?;
-        builder.register_tree_processor(TreeProcessorRegistration::new("rename", || Rename))?;
+        builder.register(Extension::tree_processor("rename", Rename))?;
         let result = builder.build().parse("= Document\n:label: Early\n\nlist-of::image[]\n\n.Original *{label}*\nimage::one.svg[]\n\n:label: Late", &options)?;
         let parsed = result.finish()?;
         let output = parsed.document().blocks().next().ok_or("output")?;

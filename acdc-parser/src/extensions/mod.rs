@@ -3,24 +3,52 @@
 //!
 //! ```
 //! use acdc_parser::{Options, extensions::{
-//!     BlockMacro, BlockMacroOutput, BlockMacroProcessor, MacroInvocation, Registry,
+//!     Extension, BlockMacroOutput, BlockMacroProcessor, ProcessorError,
+//!     MacroExecutionContext, MacroInvocation, Registry,
 //! }};
 //!
+//! #[derive(Clone)]
 //! struct Greeting;
 //! impl BlockMacroProcessor for Greeting {
-//!     fn process(&mut self, call: &MacroInvocation<'_>, _: &mut acdc_parser::extensions::MacroExecutionContext) -> Result<BlockMacroOutput, String> {
+//!     fn process(
+//!         &mut self,
+//!         call: &MacroInvocation<'_>,
+//!         _: &mut MacroExecutionContext,
+//!     ) -> Result<BlockMacroOutput, ProcessorError> {
 //!         Ok(BlockMacroOutput::Paragraph(format!("Hello, {}!", call.target)))
 //!     }
 //! }
 //!
 //! let mut builder = Registry::builder();
-//! builder.register(BlockMacro::new("greet", || Greeting))?;
+//! builder.register(Extension::block_macro("greet", Greeting))?;
 //! let registry = builder.build();
 //! let parsed = registry.parse("greet::World[]", &Options::default())?;
 //! assert!(parsed.deferred_blocks().is_empty());
 //! assert_eq!(parsed.finish()?.document().blocks().count(), 1);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
+//!
+//! [`RegistryBuilder::register`] accepts a descriptor for each processor kind.
+//! Pass a closure or implement the corresponding trait.
+//!
+//! | Register with | Implement | Factory alternative |
+//! | --- | --- | --- |
+//! | [`Extension::block_macro`] | [`BlockMacroProcessor`] | [`Extension::block_macro_with_factory`] |
+//! | [`Extension::raw_block`] | [`RawBlockProcessor`] | [`Extension::raw_block_with_factory`] |
+//! | [`Extension::compound_block`] | [`CompoundBlockProcessor`] | [`Extension::compound_block_with_factory`] |
+//! | [`Extension::reference_normalizer`] | [`ReferenceNormalizer`] | [`Extension::reference_normalizer_with_factory`] |
+//! | [`Extension::tree_processor`] | [`TreeProcessor`] | [`Extension::tree_processor_with_factory`] |
+//! | [`Extension::deferred_processor`] | [`TreeProcessor`] | [`Extension::deferred_processor_with_factory`] |
+//! | [`Extension::inline_macro`] | [`InlineMacroProcessor`] | [`Extension::inline_macro_with_factory`] |
+//!
+//! Use [`BlockMacro`] or [`BlockStyle`] directly when configuring syntax or
+//! attribute defaults. Both convert to [`Extension`] with `into()`.
+//!
+//! Each parse clones its processors. A clone shares any state held in an
+//! [`Arc`](std::sync::Arc). Use a factory to create independent state or a
+//! processor that cannot be cloned or shared across threads. Inline processors
+//! are created on first use per conversion, after tree edits.
+//! [`ProcessorError`] lets processors propagate standard errors with `?`.
 //!
 //! Each accepted macro runs once at its committed block boundary, in source order.
 //! Its attribute snapshot reflects the macro's position. The callback's mutable
@@ -41,16 +69,16 @@
 //!
 //! ```
 //! use acdc_parser::{Options, extensions::{
-//!     BlockMacro, BlockMacroOutput, MacroExecutionContext, MacroInvocation, Registry,
+//!     Extension, BlockMacroOutput, MacroExecutionContext, MacroInvocation, Registry,
 //! }};
 //!
 //! let mut builder = Registry::builder();
-//! builder.register(BlockMacro::new("configure", || {
+//! builder.register(Extension::block_macro("configure",
 //!     |call: &MacroInvocation<'_>, context: &mut MacroExecutionContext| {
 //!         context.set_attribute("audience", call.target.to_string());
 //!         Ok(BlockMacroOutput::None)
 //!     }
-//! }))?;
+//! ))?;
 //! let parsed = builder.build().parse(
 //!     "configure::expert[]\n\nifdef::audience[]\nVisible to {audience}.\nendif::[]",
 //!     &Options::default(),
@@ -95,7 +123,7 @@
 //! Checked ASG export rejects symbolic displays until they have been prepared.
 //!
 //! Tree processors run after block macros. Register a macro's resolver with
-//! [`TreeProcessorRegistration::for_macro`] to receive its surviving requests in
+//! [`Extension::deferred_processor`] to receive its surviving requests in
 //! source order. Only that processor can replace or discard a placeholder itself.
 //! Removing or replacing a block that contains placeholders drops their requests
 //! along with the rest of its content; their owner never receives them.
@@ -107,19 +135,26 @@
 //!
 //! ```
 //! use acdc_parser::{Options, extensions::{
-//!     BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor,
-//!     DocumentEditor, EditError, MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
+//!     BlockBuilder, BlockMacroOutput, BlockMacroProcessor,
+//!     DocumentEditor, ProcessorError, MacroExecutionContext, MacroInvocation,
+//!     Extension, Registry, TreeProcessor,
 //! }};
 //!
+//! #[derive(Clone)]
 //! struct Request;
 //! impl BlockMacroProcessor for Request {
-//!     fn process(&mut self, _: &MacroInvocation<'_>, _: &mut acdc_parser::extensions::MacroExecutionContext) -> Result<BlockMacroOutput, String> {
+//!     fn process(
+//!         &mut self,
+//!         _: &MacroInvocation<'_>,
+//!         _: &mut MacroExecutionContext,
+//!     ) -> Result<BlockMacroOutput, ProcessorError> {
 //!         Ok(BlockMacroOutput::Deferred)
 //!     }
 //! }
+//! #[derive(Clone)]
 //! struct Fill;
 //! impl TreeProcessor for Fill {
-//!     fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+//!     fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
 //!         let targets: Vec<_> = document.deferred_blocks()
 //!             .map(|request| request.target().clone()).collect();
 //!         for target in targets {
@@ -129,8 +164,8 @@
 //!     }
 //! }
 //! let mut builder = Registry::builder();
-//! builder.register(BlockMacro::new("request", || Request))?;
-//! builder.register_tree_processor(TreeProcessorRegistration::for_macro("request", || Fill))?;
+//! builder.register(Extension::block_macro("request", Request))?;
+//! builder.register(Extension::deferred_processor("request", Fill))?;
 //! let result = builder.build().parse("request::[]", &Options::default())?;
 //! assert!(result.deferred_blocks().is_empty());
 //! # Ok::<(), Box<dyn std::error::Error>>(())
@@ -165,8 +200,8 @@
 mod block_macro;
 mod block_style;
 pub use block_style::{
-    BlockStyle, BlockStyleOutput, MAX_STYLE_NESTING, RawBlockContext, RawBlockInput,
-    RawBlockProcessor,
+    BlockStyle, BlockStyleOutput, CompoundBlockProcessor, MAX_STYLE_NESTING, RawBlockContext,
+    RawBlockInput, RawBlockProcessor,
 };
 pub(crate) use deferred::Invocation;
 mod builder;
@@ -207,11 +242,15 @@ pub use late_inline::{
 };
 pub use query::{BlockContext, BlockView, DocumentQuery};
 pub use reference_normalizer::{ReferenceContext, ReferenceNormalizer};
-pub use registry::{RegistrationError, Registry, RegistryBuilder};
+pub use registry::{Extension, ExtensionKind, RegistrationError, Registry, RegistryBuilder};
 pub use session::ExtensionParseResult;
 pub use target::{EditError, TargetId};
 pub use title::TitleSource;
-pub use tree_processor::{TreeProcessor, TreeProcessorRegistration};
+pub use tree_processor::TreeProcessor;
+
+/// A processor failure. Use `?` to propagate I/O errors or [`EditError`],
+/// or return a message with `Err("invalid input".into())`.
+pub type ProcessorError = Box<dyn std::error::Error + Send + Sync>;
 
 pub(crate) use recognition::recognize;
 pub(crate) use session::Session;
@@ -224,9 +263,10 @@ const _: () = {
     shared::<Registry>();
     shared::<RegistryBuilder>();
     shared::<RegistrationError>();
+    shared::<Extension>();
+    shared::<ProcessorError>();
     shared::<BlockMacro>();
     shared::<BlockStyle>();
-    shared::<TreeProcessorRegistration>();
     shared::<InlineMatcher>();
     shared::<MacroContext>();
     shared::<MacroTarget>();

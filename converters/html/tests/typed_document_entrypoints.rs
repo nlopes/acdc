@@ -7,8 +7,8 @@ use acdc_converters_html::{Converter, RenderOptions};
 use acdc_parser::{
     CompatibilityMode,
     extensions::{
-        BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DocumentEditor, EditError,
-        MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockMacroOutput, BlockMacroProcessor, DocumentEditor, Extension,
+        MacroInvocation, ProcessorError, Registry, TreeProcessor,
     },
     parse,
 };
@@ -44,6 +44,7 @@ fn parsed_documents_share_conversion_entrypoints() -> Result<(), Box<dyn std::er
     Ok(())
 }
 
+#[derive(Clone)]
 struct ListRequest;
 
 impl BlockMacroProcessor for ListRequest {
@@ -51,15 +52,16 @@ impl BlockMacroProcessor for ListRequest {
         &mut self,
         _: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         Ok(BlockMacroOutput::Deferred)
     }
 }
 
+#[derive(Clone)]
 struct FillList;
 
 impl TreeProcessor for FillList {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let targets: Vec<_> = editor
             .deferred_blocks()
             .map(|request| request.target().clone())
@@ -78,9 +80,8 @@ impl TreeProcessor for FillList {
 fn extension_generated_lists_preserve_metadata_references_and_literal_text()
 -> Result<(), Box<dyn std::error::Error>> {
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("request", || ListRequest))?;
-    builder
-        .register_tree_processor(TreeProcessorRegistration::for_macro("request", || FillList))?;
+    builder.register(Extension::block_macro("request", ListRequest))?;
+    builder.register(Extension::deferred_processor("request", FillList))?;
     let registry = builder.build();
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let converter = Converter::new(

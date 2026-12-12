@@ -3,9 +3,9 @@ use std::{fmt::Write as _, fs, hint::black_box, time::Duration};
 use acdc_parser::{
     Options, Parser,
     extensions::{
-        BlockMacro, BlockMacroOutput, BlockMacroProcessor, InlineConversionContext,
+        BlockMacroOutput, BlockMacroProcessor, Extension, InlineConversionContext,
         InlineInvocation, InlineMacroOutput, InlineMacroProcessor, InlineMatcher, MacroInvocation,
-        Registry,
+        ProcessorError, Registry,
     },
     parse, parse_file,
 };
@@ -209,6 +209,7 @@ fn diagnostic_collection_benchmark(c: &mut Criterion) {
     group.finish();
 }
 
+#[derive(Clone)]
 struct CheapMacro;
 
 impl BlockMacroProcessor for CheapMacro {
@@ -216,7 +217,7 @@ impl BlockMacroProcessor for CheapMacro {
         &mut self,
         invocation: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         black_box(invocation);
         Ok(BlockMacroOutput::None)
     }
@@ -227,7 +228,7 @@ impl InlineMacroProcessor for CheapMacro {
         &mut self,
         _: &InlineInvocation<'_>,
         _: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, String> {
+    ) -> Result<InlineMacroOutput, ProcessorError> {
         Ok(InlineMacroOutput::LineBreak)
     }
 }
@@ -241,7 +242,7 @@ fn extension_benchmark(c: &mut Criterion) {
     let mut builder = Registry::builder();
     for index in 0..100 {
         builder
-            .register(BlockMacro::new(format!("cheap{index}"), || CheapMacro))
+            .register(Extension::block_macro(format!("cheap{index}"), CheapMacro))
             .expect("valid benchmark registration");
     }
     let registered = builder.build();
@@ -254,7 +255,11 @@ fn extension_benchmark(c: &mut Criterion) {
     let mut inlines = Registry::builder();
     for index in 0..100 {
         inlines
-            .register_inline_macro(format!("cheap{index}"), InlineMatcher::Full, || CheapMacro)
+            .register(Extension::inline_macro(
+                format!("cheap{index}"),
+                InlineMatcher::Full,
+                CheapMacro,
+            ))
             .expect("valid inline registration");
     }
     let inlines = inlines.build();

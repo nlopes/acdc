@@ -12,8 +12,9 @@ use acdc_parser::{
     CompatibilityMode, ErrorKind, Options, ParseResult, SafeMode, Warning, WarningKind,
     ast::{BlockKind, BlockRef, CrossReferenceRef, InlineKind},
     extensions::{
-        InlineConversionContext, InlineInvocation, InlineMacroOutput, InlineMatcher,
-        ReferenceContext, RegistrationError, Registry,
+        Extension, ExtensionKind, InlineConversionContext, InlineInvocation, InlineMacroOutput,
+        InlineMatcher, ProcessorError, ReferenceContext, ReferenceNormalizer, RegistrationError,
+        Registry,
     },
 };
 
@@ -24,7 +25,7 @@ type Call = (String, Option<PathBuf>, u32, u32);
 
 type Calls = Arc<Mutex<Vec<Call>>>;
 
-fn record(calls: &Calls, reference: &ReferenceContext<'_>) -> Result<(), String> {
+fn record(calls: &Calls, reference: &ReferenceContext<'_>) -> Result<(), ProcessorError> {
     let source = reference.location();
     calls.lock().map_err(|error| error.to_string())?.push((
         reference.target().to_owned(),
@@ -107,7 +108,10 @@ fn column(line: &str, needle: &str) -> Result<u32, Box<dyn std::error::Error>> {
 }
 
 /// Point a file target at the entry directory, as a static site generator would.
-fn site_relative(root: &Path, reference: &ReferenceContext<'_>) -> Result<Option<String>, String> {
+fn site_relative(
+    root: &Path,
+    reference: &ReferenceContext<'_>,
+) -> Result<Option<String>, ProcessorError> {
     let Some((path, fragment)) = reference.target().split_once('#') else {
         return Ok(None);
     };
@@ -120,9 +124,7 @@ fn site_relative(root: &Path, reference: &ReferenceContext<'_>) -> Result<Option
         .as_deref()
         .and_then(Path::parent)
         .ok_or("the reference has no file")?;
-    let relative = directory
-        .strip_prefix(root)
-        .map_err(|error| error.to_string())?;
+    let relative = directory.strip_prefix(root)?;
     if relative.as_os_str().is_empty() {
         return Ok(None);
     }
@@ -150,14 +152,14 @@ fn included_references_are_rewritten_relative_to_their_own_file() -> TestResult 
     std::fs::write(&chapter, format!("== Introduction\n\n{chapter_line}\n"))?;
     let calls = Calls::default();
     let mut ordinary = Registry::builder();
-    let (recorder, entry) = (Arc::clone(&calls), root.clone());
-    ordinary.register_reference_normalizer("site-paths", move || {
-        let (calls, root) = (Arc::clone(&recorder), entry.clone());
+    let recorder = Arc::clone(&calls);
+    ordinary.register(Extension::reference_normalizer(
+        "site-paths",
         move |reference: &ReferenceContext<'_>| {
-            record(&calls, reference)?;
+            record(&recorder, reference)?;
             site_relative(&root, reference)
-        }
-    })?;
+        },
+    ))?;
     let ordinary = ordinary.build();
     // Registering block macros or styles selects the source-order reader. Its
     // normalizers must see the same targets and locations.
@@ -209,8 +211,8 @@ fn normalized_targets_use_normal_resolution_and_preserve_authored_labels() -> Te
     let mut builder = Registry::builder();
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&calls);
-    builder.register_reference_normalizer("aliases", move || {
-        let counter = Arc::clone(&counter);
+    builder.register(Extension::reference_normalizer(
+        "aliases",
         move |reference: &ReferenceContext<'_>| {
             counter.fetch_add(1, Ordering::Relaxed);
             Ok(Some(
@@ -218,17 +220,18 @@ fn normalized_targets_use_normal_resolution_and_preserve_authored_labels() -> Te
                     "old#intro" => "step-two",
                     "elsewhere" => "other.adoc#intro",
                     "gone" => "missing",
-                    other => return Err(format!("unexpected target {other}")),
+                    other => return Err(format!("unexpected target {other}").into()),
                 }
                 .to_owned(),
             ))
-        }
-    })?;
-    builder.register_reference_normalizer("anchors", || {
+        },
+    ))?;
+    builder.register(Extension::reference_normalizer(
+        "anchors",
         |reference: &ReferenceContext<'_>| {
             Ok((reference.target() == "step-two").then(|| "intro".to_owned()))
-        }
-    })?;
+        },
+    ))?;
     let registry = builder.build();
     let source = r"See <<old#++intro++,Explicit>> and xref:old#intro[].
 xref:elsewhere[] <<gone>> xref:https://example.org/pass:[a]#b[Remote] <<//host/a#b,Remote>>.
@@ -267,23 +270,32 @@ xref:elsewhere[] <<gone>> xref:https://example.org/pass:[a]#b[Remote] <<//host/a
     Ok(())
 }
 
+#[derive(Clone)]
+struct Aliases;
+
+impl ReferenceNormalizer for Aliases {
+    fn normalize(
+        &mut self,
+        reference: &ReferenceContext<'_>,
+    ) -> Result<Option<String>, ProcessorError> {
+        Ok((reference.target() == "old").then(|| "step-two".to_owned()))
+    }
+}
+
 fn aliases() -> Result<Registry, RegistrationError> {
     let mut builder = Registry::builder();
-    builder.register_reference_normalizer("aliases", || {
-        |reference: &ReferenceContext<'_>| {
-            Ok((reference.target() == "old").then(|| "step-two".to_owned()))
-        }
-    })?;
+    builder.register(Extension::reference_normalizer("aliases", Aliases))?;
     Ok(builder.build())
 }
 
 fn anchors() -> Result<Registry, RegistrationError> {
     let mut builder = Registry::builder();
-    builder.register_reference_normalizer("anchors", || {
+    builder.register(Extension::reference_normalizer(
+        "anchors",
         |reference: &ReferenceContext<'_>| {
             Ok((reference.target() == "step-two").then(|| "intro".to_owned()))
-        }
-    })?;
+        },
+    ))?;
     Ok(builder.build())
 }
 
@@ -298,13 +310,13 @@ fn composed_registries_run_normalizers_in_registration_order() -> TestResult {
         let mut builder = Registry::builder();
         builder.extend(&first)?.extend(&second)?;
         let recorder = Arc::clone(&calls);
-        builder.register_reference_normalizer("last", move || {
-            let calls = Arc::clone(&recorder);
+        builder.register(Extension::reference_normalizer(
+            "last",
             move |reference: &ReferenceContext<'_>| {
-                record(&calls, reference)?;
+                record(&recorder, reference)?;
                 Ok(None)
-            }
-        })?;
+            },
+        ))?;
         let parsed = builder
             .build()
             .parse(source, &Options::default())?
@@ -327,22 +339,22 @@ fn uri_and_network_targets_skip_the_remaining_normalizers() -> TestResult {
     let (first_calls, second_calls) = (Calls::default(), Calls::default());
     let mut builder = Registry::builder();
     let recorder = Arc::clone(&first_calls);
-    builder.register_reference_normalizer("mirror", move || {
-        let calls = Arc::clone(&recorder);
+    builder.register(Extension::reference_normalizer(
+        "mirror",
         move |reference: &ReferenceContext<'_>| {
-            record(&calls, reference)?;
+            record(&recorder, reference)?;
             Ok((reference.target() == "mirror.adoc#intro")
                 .then(|| "https://mirror.example.org/guide#intro".to_owned()))
-        }
-    })?;
+        },
+    ))?;
     let recorder = Arc::clone(&second_calls);
-    builder.register_reference_normalizer("chapters", move || {
-        let calls = Arc::clone(&recorder);
+    builder.register(Extension::reference_normalizer(
+        "chapters",
         move |reference: &ReferenceContext<'_>| {
-            record(&calls, reference)?;
+            record(&recorder, reference)?;
             Ok(Some(format!("chapters/{}", reference.target())))
-        }
-    })?;
+        },
+    ))?;
     let registry = builder.build();
     for (options, local) in [
         (Options::default(), ("chapters/guide.adoc#intro", false)),
@@ -383,17 +395,17 @@ fn force_local_file_xrefs_applies_after_the_last_normalizer() -> TestResult {
     let calls = Calls::default();
     let mut builder = Registry::builder();
     let recorder = Arc::clone(&calls);
-    builder.register_reference_normalizer("moves", move || {
-        let calls = Arc::clone(&recorder);
+    builder.register(Extension::reference_normalizer(
+        "moves",
         move |reference: &ReferenceContext<'_>| {
-            record(&calls, reference)?;
+            record(&recorder, reference)?;
             Ok(match reference.target() {
                 "old.adoc#intro" => Some("new.adoc#intro".to_owned()),
                 "old.adoc#share" => Some("//host/new#share".to_owned()),
                 _ => None,
             })
-        }
-    })?;
+        },
+    ))?;
     let options = Options::builder().with_force_local_file_xrefs().build()?;
     let parsed = builder.build().parse(source, &options)?.finish()?;
     let seen = recorded(&calls)?
@@ -422,9 +434,10 @@ fn normalizer_failure_points_to_the_original_included_reference() -> TestResult 
     std::fs::write(&main, "= Test\n\ninclude::chapter.adoc[]\n")?;
     std::fs::write(&child, "Text.\n\nSee xref:old#pass:[bad][Label].\n")?;
     let mut builder = Registry::builder();
-    builder.register_reference_normalizer("reject", || {
-        |reference: &ReferenceContext<'_>| Err(format!("rejected {}", reference.target()))
-    })?;
+    builder.register(Extension::reference_normalizer(
+        "reject",
+        |reference: &ReferenceContext<'_>| Err(format!("rejected {}", reference.target()).into()),
+    ))?;
     let ordinary = builder.build();
     let mut ordered = Registry::builder();
     ordered.extend(&ordinary)?.always_read_in_source_order();
@@ -455,24 +468,31 @@ fn duplicate_names_are_rejected_before_the_builder_changes() -> TestResult {
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&calls);
     let mut builder = Registry::builder();
-    builder.register_reference_normalizer("count", move || {
-        let counter = Arc::clone(&counter);
+    builder.register(Extension::reference_normalizer(
+        "count",
         move |_: &ReferenceContext<'_>| {
             counter.fetch_add(1, Ordering::Relaxed);
             Ok(None)
-        }
-    })?;
+        },
+    ))?;
     assert_eq!(
         builder
-            .register_reference_normalizer("count", || |_: &ReferenceContext<'_>| Ok(None))
+            .register(Extension::reference_normalizer(
+                "count",
+                |_: &ReferenceContext<'_>| Ok(None)
+            ))
             .err(),
-        Some(RegistrationError::DuplicateReferenceNormalizer(
-            "count".into()
-        ))
+        Some(RegistrationError::Duplicate {
+            kind: ExtensionKind::ReferenceNormalizer,
+            name: "count".into()
+        })
     );
     assert_eq!(
         builder
-            .register_reference_normalizer("1st", || |_: &ReferenceContext<'_>| Ok(None))
+            .register(Extension::reference_normalizer(
+                "1st",
+                |_: &ReferenceContext<'_>| Ok(None)
+            ))
             .err(),
         Some(RegistrationError::InvalidName("1st".into()))
     );
@@ -485,20 +505,29 @@ fn duplicate_names_are_rejected_before_the_builder_changes() -> TestResult {
     };
     let mut other = Registry::builder();
     other
-        .register_inline_macro("mark", InlineMatcher::Short, mark)?
+        .register(Extension::inline_macro_with_factory(
+            "mark",
+            InlineMatcher::Short,
+            mark,
+        ))?
         .extend(&counting)?;
     let other = other.build();
     let mut selected = Registry::builder();
     selected.extend(&counting)?;
     assert_eq!(
         selected.extend(&other).err(),
-        Some(RegistrationError::DuplicateReferenceNormalizer(
-            "count".into()
-        ))
+        Some(RegistrationError::Duplicate {
+            kind: ExtensionKind::ReferenceNormalizer,
+            name: "count".into()
+        })
     );
     // The rejected registry added nothing: its inline macro is still free, and
     // the normalizer runs once.
-    selected.register_inline_macro("mark", InlineMatcher::Short, mark)?;
+    selected.register(Extension::inline_macro_with_factory(
+        "mark",
+        InlineMatcher::Short,
+        mark,
+    ))?;
     let parsed = selected
         .build()
         .parse("<<one>>", &Options::default())?
@@ -511,13 +540,14 @@ fn duplicate_names_are_rejected_before_the_builder_changes() -> TestResult {
 #[test]
 fn each_parse_gets_fresh_normalizers_shared_by_title_copies() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register_reference_normalizer("ordered", || {
-        let mut ordinal = 0;
+    let mut ordinal = 0;
+    builder.register(Extension::reference_normalizer(
+        "ordered",
         move |_: &ReferenceContext<'_>| {
             ordinal += 1;
             Ok(Some(format!("part.adoc#entry-{ordinal}")))
-        }
-    })?;
+        },
+    ))?;
     let selected = builder.build();
     let options = Options::builder().with_force_local_file_xrefs().build()?;
     // A section's title also appears in the TOC and reference catalog.

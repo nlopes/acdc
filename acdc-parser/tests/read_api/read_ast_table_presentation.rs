@@ -39,8 +39,8 @@ fn declaring(name: &str, value: &AttributeValue<'static>) -> BlockStyle {
     for attribute in ["frame", "grid", "stripes"] {
         defaults.set(attribute.into(), value.clone());
     }
-    BlockStyle::raw(name, [RawBlockContext::Listing], || {
-        |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Text.")))
+    BlockStyle::raw(name, [RawBlockContext::Listing], |_: RawBlockInput<'_>| {
+        Ok(Some(BlockBuilder::paragraph("Text.")))
     })
     .with_defaults(defaults)
 }
@@ -48,9 +48,9 @@ fn declaring(name: &str, value: &AttributeValue<'static>) -> BlockStyle {
 /// Parse `source` with styles that declare false, valueless and true locals.
 fn parse_with_declaring_styles(source: &str, options: &Options) -> Result<ParseResult, Error> {
     let mut registry = Registry::builder();
-    registry.register_block_style(declaring("false", &AttributeValue::Bool(false)))?;
-    registry.register_block_style(declaring("valueless", &AttributeValue::None))?;
-    registry.register_block_style(declaring("true", &AttributeValue::Bool(true)))?;
+    registry.register(declaring("false", &AttributeValue::Bool(false)))?;
+    registry.register(declaring("valueless", &AttributeValue::None))?;
+    registry.register(declaring("true", &AttributeValue::Bool(true)))?;
     Ok(registry.build().parse(source, options)?.finish()?)
 }
 

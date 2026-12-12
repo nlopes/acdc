@@ -3,16 +3,17 @@
 use acdc_parser::{
     Options, ParseResult,
     extensions::{
-        BlockBuilder, BlockContext, DocumentEditor, EditError, InlineSpec, Registry, TreeProcessor,
-        TreeProcessorRegistration,
+        BlockBuilder, BlockContext, DocumentEditor, Extension, InlineSpec, ProcessorError,
+        Registry, TreeProcessor,
     },
 };
 
 /// Replaces the document's first paragraph with generated inline content.
+#[derive(Clone)]
 struct ReplaceParagraph(Vec<InlineSpec>);
 
 impl TreeProcessor for ReplaceParagraph {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let target = editor
             .query()
             .select(BlockContext::Paragraph)
@@ -33,9 +34,10 @@ pub(crate) fn generated_paragraph(
 ) -> Result<ParseResult, Box<dyn std::error::Error>> {
     let content: Vec<_> = content.into_iter().collect();
     let mut registry = Registry::builder();
-    registry.register_tree_processor(TreeProcessorRegistration::new("generated", move || {
-        ReplaceParagraph(content.clone())
-    }))?;
+    registry.register(Extension::tree_processor(
+        "generated",
+        ReplaceParagraph(content),
+    ))?;
     Ok(registry
         .build()
         .parse("Placeholder.", &Options::default())?

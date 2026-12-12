@@ -7,8 +7,8 @@ use acdc_parser::{
     CompatibilityMode, ErrorKind, Options, WarningKind,
     ast::{BlockKind, BlockRef},
     extensions::{
-        BlockBuilder, BlockMacro, BlockMacroOutput, DocumentEditor, EditError,
-        MacroExecutionContext, MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockMacroOutput, DocumentEditor, Extension, MacroExecutionContext,
+        MacroInvocation, ProcessorError, Registry, TreeProcessor,
     },
 };
 
@@ -43,9 +43,10 @@ const DISCARDED: [(&str, u32); 6] = [
 ];
 
 fn greet_registry(calls: &Arc<AtomicUsize>) -> Result<Registry, Box<dyn std::error::Error>> {
+    #[derive(Clone)]
     struct Resolve;
     impl TreeProcessor for Resolve {
-        fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+        fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
             let targets: Vec<_> = editor
                 .deferred_blocks()
                 .map(|request| request.target().clone())
@@ -59,15 +60,15 @@ fn greet_registry(calls: &Arc<AtomicUsize>) -> Result<Registry, Box<dyn std::err
 
     let counter = Arc::clone(calls);
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("greet", move || {
-        let counter = Arc::clone(&counter);
+    builder.register(Extension::block_macro(
+        "greet",
         move |_: &MacroInvocation<'_>, ctx: &mut MacroExecutionContext| {
             counter.fetch_add(1, Ordering::Relaxed);
             ctx.set_attribute("seen", "yes");
             Ok(BlockMacroOutput::Deferred)
-        }
-    }))?;
-    builder.register_tree_processor(TreeProcessorRegistration::for_macro("greet", || Resolve))?;
+        },
+    ))?;
+    builder.register(Extension::deferred_processor("greet", Resolve))?;
     Ok(builder.build())
 }
 

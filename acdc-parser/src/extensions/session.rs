@@ -6,14 +6,14 @@ use std::{
 use crate::{Block, Error, ParseResult, Warning, WarningKind, grammar::ParserState};
 
 use super::{
-    BlockBuilder, BlockMacroOutput, BlockMacroProcessor, BlockStyleOutput, DeferredBlock,
-    DocumentQuery, Invocation, PlaceholderId, RawBlockInput, RawBlockProcessor, TargetId,
+    BlockBuilder, BlockMacroOutput, BlockMacroProcessor, BlockStyleOutput, CompoundBlockProcessor,
+    DeferredBlock, DocumentQuery, Invocation, PlaceholderId, RawBlockInput, TargetId,
     TreeProcessor, query::TargetIndex, target::DocumentIdentity,
 };
 
 pub(crate) struct Session {
     processors: Vec<Box<dyn BlockMacroProcessor>>,
-    styles: Box<[Box<dyn RawBlockProcessor<BlockStyleOutput>>]>,
+    styles: Box<[Box<dyn CompoundBlockProcessor>]>,
     pub(super) tree_processors: Vec<Box<dyn TreeProcessor>>,
     pub(super) deferred: Vec<DeferredBlock>,
     pub(super) processed_blocks: bool,
@@ -113,7 +113,7 @@ impl ExtensionParseResult {
 impl Session {
     pub(super) fn new(
         processors: Vec<Box<dyn BlockMacroProcessor>>,
-        styles: Box<[Box<dyn RawBlockProcessor<BlockStyleOutput>>]>,
+        styles: Box<[Box<dyn CompoundBlockProcessor>]>,
         tree_processors: Vec<Box<dyn TreeProcessor>>,
     ) -> Self {
         Self {
@@ -138,7 +138,7 @@ impl Session {
         assignments: &mut crate::grammar::SourceAssignments<'a>,
         budget: &Cell<usize>,
     ) -> Result<BlockMacroOutput, Error> {
-        let fail = |message| Error::extension(call.location.clone(), message);
+        let fail = |source| Error::processor(call.location.clone(), source);
         let mut context = super::MacroExecutionContext {
             file: Some(super::block_macro::LocalTarget {
                 call,
@@ -185,7 +185,7 @@ impl Session {
                     location: origin,
                     parse_children,
                 } => {
-                    let fail = |message| Error::extension(origin.clone(), message);
+                    let fail = |source| Error::processor(origin.clone(), source);
                     let processor = self.styles.get_mut(extension.processor).ok_or_else(|| {
                         fail("style processor is absent from the document session".into())
                     })?;

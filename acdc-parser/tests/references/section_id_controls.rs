@@ -7,8 +7,8 @@ use acdc_parser::{
         ReferenceTargetRef, StructuralRef, TocEntryRef,
     },
     extensions::{
-        BlockBuilder, BlockContext, DocumentEditor, EditError, Registry, TreeProcessor,
-        TreeProcessorRegistration,
+        BlockBuilder, BlockContext, DocumentEditor, Extension, ProcessorError, Registry,
+        TreeProcessor,
     },
     parse, parse_file,
 };
@@ -455,7 +455,7 @@ fn rebuild_keeps_named_section_numbers_after_an_id_less_cell_section() -> Result
         );
         assert_eq!(expected, (Some("section"), Some("1")), "{mode:?}");
 
-        let edited = edit(source, &options, || InsertBefore(BlockContext::Paragraph))?;
+        let edited = edit(source, &options, InsertBefore(BlockContext::Paragraph))?;
         let named = edited
             .document()
             .references()
@@ -488,7 +488,7 @@ fn rebuild_keeps_custom_toc_reftext_of_an_id_less_section() -> Result<(), Error>
         let parsed_labels = labels(parsed.document());
         assert_eq!(parsed_labels, [Some("Custom".to_owned())], "{mode:?}");
 
-        let edited = edit(source, &options, || InsertBefore(BlockContext::Section))?;
+        let edited = edit(source, &options, InsertBefore(BlockContext::Section))?;
         assert_eq!(
             labels(edited.document()),
             parsed_labels,
@@ -516,7 +516,7 @@ fn removing_an_id_less_section_keeps_toc_numbers_with_their_sections() -> Result
             "{mode:?}"
         );
 
-        let edited = edit(source, &options, || RemoveFirstSection)?;
+        let edited = edit(source, &options, RemoveFirstSection)?;
         assert_eq!(
             toc_titles_and_numbers(edited.document()),
             [("B".to_owned(), Some("2".to_owned()))],
@@ -528,22 +528,23 @@ fn removing_an_id_less_section_keeps_toc_numbers_with_their_sections() -> Result
 
 /// Parse `source` with one tree processor, which edits the document and so
 /// repairs its catalogs.
-fn edit<P: TreeProcessor + 'static>(
+fn edit(
     source: &str,
     options: &Options<'_>,
-    processor: impl Fn() -> P + Send + Sync + 'static,
+    processor: impl TreeProcessor + Clone + Send + Sync + 'static,
 ) -> Result<ParseResult, Error> {
     let mut builder = Registry::builder();
-    builder.register_tree_processor(TreeProcessorRegistration::new("edit", processor))?;
+    builder.register(Extension::tree_processor("edit", processor))?;
     Ok(builder.build().parse(source, options)?.finish()?)
 }
 
 /// Inserts a paragraph before the first block of one context, leaving the
 /// sections alone.
+#[derive(Clone)]
 struct InsertBefore(BlockContext);
 
 impl TreeProcessor for InsertBefore {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let target = editor
             .query()
             .select(self.0)
@@ -557,10 +558,11 @@ impl TreeProcessor for InsertBefore {
 }
 
 /// Removes the first section.
+#[derive(Clone)]
 struct RemoveFirstSection;
 
 impl TreeProcessor for RemoveFirstSection {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let target = editor
             .query()
             .select(BlockContext::Section)

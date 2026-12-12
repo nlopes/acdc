@@ -4,6 +4,11 @@ use std::{collections::HashMap, sync::Arc};
 
 use crate::{DocumentAttributes, SourceLocation, ast::DocumentRef};
 
+use super::{
+    Extension, ProcessorError,
+    registry::{ProcessorFactory, Registration},
+};
+
 /// Recognize an authored macro in text where macro substitution is enabled.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -93,7 +98,7 @@ pub trait InlineMacroProcessor {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, String>;
+    ) -> Result<InlineMacroOutput, ProcessorError>;
 }
 
 impl<F> InlineMacroProcessor for F
@@ -101,20 +106,21 @@ where
     F: FnMut(
         &InlineInvocation<'_>,
         &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, String>,
+    ) -> Result<InlineMacroOutput, ProcessorError>,
 {
     fn process(
         &mut self,
         call: &InlineInvocation<'_>,
         context: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, String> {
+    ) -> Result<InlineMacroOutput, ProcessorError> {
         self(call, context)
     }
 }
 
+/// An inline macro and the syntax that selects it.
 #[derive(Clone, Debug)]
-pub(crate) struct Registration {
-    pub(super) handler: super::registry::ProcessorFactory<dyn InlineMacroProcessor>,
+pub(crate) struct InlineMacro {
+    pub(super) handler: ProcessorFactory<dyn InlineMacroProcessor>,
     pub(crate) matcher: InlineMatcher,
     pub(crate) prefix: String,
 }
@@ -136,7 +142,58 @@ pub struct RetainedInline<'a> {
     pub(crate) args: Arc<Arguments<'a>>,
 }
 
-impl Registration {
+impl Extension {
+    /// Clone the processor on the first surviving call in each conversion.
+    ///
+    /// The parser retains matching calls in macro-enabled spans. Conversion
+    /// prepares them after tree edits.
+    /// For overlapping custom delimiters, the first matching registration wins.
+    ///
+    /// ```
+    /// use acdc_parser::extensions::{
+    ///     Extension, InlineConversionContext, InlineInvocation, InlineMacroOutput, InlineMatcher, Registry,
+    /// };
+    ///
+    /// let mut builder = Registry::builder();
+    /// builder.register(Extension::inline_macro("step", InlineMatcher::Short,
+    ///     |call: &InlineInvocation<'_>, ctx: &mut InlineConversionContext<'_>| {
+    ///         let number = ctx.increment("steps");
+    ///         Ok(InlineMacroOutput::Strong(format!("{number}. {}", call.body)))
+    ///     }
+    /// ))?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn inline_macro(
+        name: impl Into<String>,
+        matcher: InlineMatcher,
+        processor: impl InlineMacroProcessor + Clone + Send + Sync + 'static,
+    ) -> Self {
+        Self::inline_macro_with_factory(name, matcher, move || processor.clone())
+    }
+
+    /// Create a conversion-local processor that need not be `Clone`, `Send` or `Sync`.
+    pub fn inline_macro_with_factory<P: InlineMacroProcessor + 'static>(
+        name: impl Into<String>,
+        matcher: InlineMatcher,
+        factory: impl Fn() -> P + Send + Sync + 'static,
+    ) -> Self {
+        let name = name.into();
+        let prefix = match &matcher {
+            InlineMatcher::Full | InlineMatcher::Short => format!("{name}:"),
+            InlineMatcher::Delimited { open, .. } => open.clone(),
+        };
+        Self(Registration::InlineMacro(InlineMacro {
+            matcher,
+            prefix,
+            handler: ProcessorFactory {
+                name,
+                factory: Arc::new(move || Box::new(factory())),
+            },
+        }))
+    }
+}
+
+impl InlineMacro {
     pub(crate) fn name(&self) -> &str {
         &self.handler.name
     }
@@ -215,8 +272,10 @@ impl<'a> ConversionSession<'a> {
                 },
                 &mut context,
             )
-            .map_err(|message| {
-                super::EditError::new(origin, format!("{}: {message}", args.name))
+            .map_err(|source| super::EditError::Processor {
+                location: Box::new(origin),
+                message: format!("{}: {source}", args.name),
+                source,
             })?;
         let text = |s: String| super::inline::plain(arena.alloc_str(&s), location);
         Ok(match output {

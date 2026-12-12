@@ -14,8 +14,8 @@ use acdc_parser::{
     Block, CompatibilityMode, Error, InlineNode, Options, SafeMode, WarningKind,
     ast::{BlockKind, StructuralRef},
     extensions::{
-        BlockMacro, BlockMacroOutput, BlockMacroProcessor, MacroContext, MacroInvocation,
-        MacroTarget, RegistrationError, Registry,
+        BlockMacro, BlockMacroOutput, BlockMacroProcessor, Extension, ExtensionKind, MacroContext,
+        MacroInvocation, MacroTarget, ProcessorError, RegistrationError, Registry,
     },
 };
 
@@ -46,7 +46,7 @@ impl BlockMacroProcessor for Counter {
         &mut self,
         invocation: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         self.total.fetch_add(1, Ordering::Relaxed);
         self.calls.set(self.calls.get() + 1);
         match invocation.target.as_ref() {
@@ -66,7 +66,7 @@ impl Drop for Counter {
 fn counter_macro(total: &Arc<AtomicUsize>, drops: &Arc<AtomicUsize>) -> BlockMacro {
     let total = Arc::clone(total);
     let drops = Arc::clone(drops);
-    BlockMacro::new("count", move || Counter {
+    BlockMacro::with_factory("count", move || Counter {
         calls: Rc::new(Cell::new(0)),
         total: Arc::clone(&total),
         drops: Arc::clone(&drops),
@@ -239,7 +239,10 @@ fn extensions_registry_rejects_ambiguous_names_and_replaces_explicitly() -> Test
     builder.register(counter_macro(&total, &drops))?;
     assert!(matches!(
         builder.register(counter_macro(&total, &drops)),
-        Err(RegistrationError::DuplicateName(_))
+        Err(RegistrationError::Duplicate {
+            kind: ExtensionKind::BlockMacro,
+            ..
+        })
     ));
     builder.replace(counter_macro(&total, &drops).with_target(MacroTarget::Empty))?;
     assert!(
@@ -255,7 +258,7 @@ fn extensions_registry_rejects_ambiguous_names_and_replaces_explicitly() -> Test
         ("", false),
     ] {
         let error = Registry::builder()
-            .register(BlockMacro::new(name, || Never))
+            .register(Extension::block_macro(name, Never))
             .expect_err("bad registration");
         assert_eq!(
             matches!(error, RegistrationError::ReservedName(_)),
@@ -265,13 +268,14 @@ fn extensions_registry_rejects_ambiguous_names_and_replaces_explicitly() -> Test
     Ok(())
 }
 
+#[derive(Clone)]
 struct Never;
 impl BlockMacroProcessor for Never {
     fn process(
         &mut self,
         _: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         panic!("unexpected processor invocation")
     }
 }
@@ -376,7 +380,7 @@ fn extensions_pending_blocks_are_rejected_by_checked_asg_exports() -> TestResult
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let mut builder = Registry::builder();
-        builder.register(BlockMacro::new("defer", || support::Defer))?;
+        builder.register(Extension::block_macro("defer", support::Defer))?;
         let pending = builder.build().parse("defer::[]", &options)?;
         for profile in [crate::asg::Profile::Upstream, crate::asg::Profile::Acdc] {
             let error =
@@ -624,7 +628,9 @@ fn extensions_macro_errors_escape_attachment_recovery_without_later_reads() -> T
                 .parse(&source, &options)
                 .expect_err("callback error");
             assert!(
-                matches!(error, Error(crate::error::Detail::Extension(_, ref message)) if message == "deliberate failure"),
+                error
+                    .source()
+                    .is_some_and(|source| source.to_string() == "deliberate failure"),
                 "{error:?}"
             );
             assert_eq!(total.load(Ordering::Relaxed), 1, "{prefix}");

@@ -17,9 +17,9 @@ use acdc_parser::{
     Error as ParserError, Options as ParserOptions, OptionsBuilder, SafeMode, WarningKind,
     ast::DocumentRef,
     extensions::{
-        BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, BlockMacroProcessor,
-        DisplayIntent, DocumentEditor, EditError, MacroExecutionContext, MacroInvocation, Registry,
-        TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, BlockMacroOutput, BlockMacroProcessor, DisplayIntent,
+        DocumentEditor, Extension, MacroExecutionContext, MacroInvocation, ProcessorError,
+        Registry, TreeProcessor,
     },
 };
 
@@ -81,6 +81,17 @@ impl Converter<'static> for JsonConverter {
 
 struct Counter {
     calls: usize,
+    created: Arc<AtomicUsize>,
+}
+
+impl Clone for Counter {
+    fn clone(&self) -> Self {
+        self.created.fetch_add(1, Ordering::SeqCst);
+        Self {
+            calls: self.calls,
+            created: Arc::clone(&self.created),
+        }
+    }
 }
 
 impl BlockMacroProcessor for Counter {
@@ -88,7 +99,7 @@ impl BlockMacroProcessor for Counter {
         &mut self,
         invocation: &MacroInvocation<'_>,
         context: &mut MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ProcessorError> {
         self.calls += 1;
         assert_eq!(
             invocation
@@ -107,11 +118,13 @@ impl BlockMacroProcessor for Counter {
 
 fn catalog(created: &Arc<AtomicUsize>) -> Result<ExtensionCatalog, Box<dyn std::error::Error>> {
     let mut builder = Registry::builder();
-    let created = Arc::clone(created);
-    builder.register(BlockMacro::new("count", move || {
-        created.fetch_add(1, Ordering::SeqCst);
-        Counter { calls: 0 }
-    }))?;
+    builder.register(Extension::block_macro(
+        "count",
+        Counter {
+            calls: 0,
+            created: Arc::clone(created),
+        },
+    ))?;
     let mut catalog = ExtensionCatalog::default();
     catalog.register("counter", builder.build())?;
     Ok(catalog)
@@ -265,9 +278,10 @@ fn pipeline_independent_and_parallel_documents_keep_handlers_and_warnings_local(
     Ok(())
 }
 
+#[derive(Clone)]
 struct Capture;
 impl TreeProcessor for Capture {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let target = editor
             .query()
             .select(BlockContext::Listing)
@@ -287,7 +301,7 @@ impl TreeProcessor for Capture {
 #[test]
 fn pipeline_finalizes_once_and_prepares_explicit_labels_for_custom_backends() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register_tree_processor(TreeProcessorRegistration::new("capture", || Capture))?;
+    builder.register(Extension::tree_processor("capture", Capture))?;
     let registry = builder.build();
     let pipeline = pipeline(Some(registry.clone().into()))?;
     let mut working = registry.parse(
@@ -315,15 +329,17 @@ fn backend_write_with_extensions_expands_inline_macros_without_a_pipeline() -> T
     };
 
     let mut builder = Registry::builder();
-    builder.register_inline_macro("shout", InlineMatcher::Short, || {
+    builder.register(Extension::inline_macro(
+        "shout",
+        InlineMatcher::Short,
         |call: &InlineInvocation<'_>, context: &mut InlineConversionContext<'_>| {
             Ok(InlineMacroOutput::Text(format!(
                 "{}:{}",
                 context.backend,
                 call.body.to_uppercase()
             )))
-        }
-    })?;
+        },
+    ))?;
     let registry = builder.build();
     let parsed = registry
         .parse("Say shout:[quietly].", &ParserOptions::default())?
@@ -375,7 +391,13 @@ fn pipeline_registry_composition_rejects_conflicts_atomically() -> TestResult {
     let selected = catalog.select(["counter"])?.ok_or("active registry")?;
     let original = selected.parser_registry().ok_or("parser registry")?;
     let mut incoming = Registry::builder();
-    incoming.register(BlockMacro::new("fresh", || Counter { calls: 0 }))?;
+    incoming.register(Extension::block_macro(
+        "fresh",
+        Counter {
+            calls: 0,
+            created: Arc::clone(&created),
+        },
+    ))?;
     incoming.extend(original)?;
     let incoming = incoming.build();
     catalog.register("conflict", incoming.clone())?;
@@ -395,9 +417,10 @@ fn pipeline_registry_composition_rejects_conflicts_atomically() -> TestResult {
     Ok(())
 }
 
+#[derive(Clone)]
 struct Replace(&'static str);
 impl TreeProcessor for Replace {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ProcessorError> {
         let target = editor
             .query()
             .blocks()
@@ -415,8 +438,7 @@ fn pipeline_selection_order_controls_processor_order() -> TestResult {
     let mut catalog = ExtensionCatalog::default();
     for name in ["first", "second"] {
         let mut builder = Registry::builder();
-        builder
-            .register_tree_processor(TreeProcessorRegistration::new(name, move || Replace(name)))?;
+        builder.register(Extension::tree_processor(name, Replace(name)))?;
         catalog.register(name, builder.build())?;
     }
     let pipeline = pipeline(catalog.select(["second", "first"])?)?;
