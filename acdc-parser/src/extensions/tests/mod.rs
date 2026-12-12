@@ -14,8 +14,8 @@ use acdc_parser::{
     Block, CompatibilityMode, Error, InlineNode, Options, SafeMode, WarningKind,
     ast::{BlockKind, StructuralRef},
     extensions::{
-        BlockMacro, BlockMacroOutput, BlockMacroProcessor, MacroContext, MacroInvocation,
-        MacroTarget, RegistrationError, Registry,
+        BlockMacro, BlockMacroOutput, BlockMacroProcessor, ExtensionKind, MacroContext,
+        MacroInvocation, MacroTarget, RegistrationError, Registry,
     },
 };
 
@@ -239,7 +239,10 @@ fn extensions_registry_rejects_ambiguous_names_and_replaces_explicitly() -> Test
     builder.register(counter_macro(&total, &drops))?;
     assert!(matches!(
         builder.register(counter_macro(&total, &drops)),
-        Err(RegistrationError::DuplicateName(_))
+        Err(RegistrationError::Duplicate {
+            kind: ExtensionKind::BlockMacro,
+            ..
+        })
     ));
     builder.replace(counter_macro(&total, &drops).with_target(MacroTarget::Empty))?;
     assert!(

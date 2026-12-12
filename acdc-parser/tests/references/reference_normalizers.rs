@@ -12,7 +12,7 @@ use acdc_parser::{
     CompatibilityMode, ErrorKind, Options, ParseResult, SafeMode, Warning, WarningKind,
     ast::{BlockKind, BlockRef, CrossReferenceRef, InlineKind},
     extensions::{
-        InlineConversionContext, InlineInvocation, InlineMacroOutput, InlineMatcher,
+        ExtensionKind, InlineConversionContext, InlineInvocation, InlineMacroOutput, InlineMatcher,
         ReferenceContext, RegistrationError, Registry,
     },
 };
@@ -466,9 +466,10 @@ fn duplicate_names_are_rejected_before_the_builder_changes() -> TestResult {
         builder
             .register_reference_normalizer("count", || |_: &ReferenceContext<'_>| Ok(None))
             .err(),
-        Some(RegistrationError::DuplicateReferenceNormalizer(
-            "count".into()
-        ))
+        Some(RegistrationError::Duplicate {
+            kind: ExtensionKind::ReferenceNormalizer,
+            name: "count".into()
+        })
     );
     assert_eq!(
         builder
@@ -492,9 +493,10 @@ fn duplicate_names_are_rejected_before_the_builder_changes() -> TestResult {
     selected.extend(&counting)?;
     assert_eq!(
         selected.extend(&other).err(),
-        Some(RegistrationError::DuplicateReferenceNormalizer(
-            "count".into()
-        ))
+        Some(RegistrationError::Duplicate {
+            kind: ExtensionKind::ReferenceNormalizer,
+            name: "count".into()
+        })
     );
     // The rejected registry added nothing: its inline macro is still free, and
     // the normalizer runs once.

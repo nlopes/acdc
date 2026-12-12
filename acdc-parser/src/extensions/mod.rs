@@ -207,7 +207,7 @@ pub use late_inline::{
 };
 pub use query::{BlockContext, BlockView, DocumentQuery};
 pub use reference_normalizer::{ReferenceContext, ReferenceNormalizer};
-pub use registry::{RegistrationError, Registry, RegistryBuilder};
+pub use registry::{ExtensionKind, RegistrationError, Registry, RegistryBuilder};
 pub use session::ExtensionParseResult;
 pub use target::{EditError, TargetId};
 pub use title::TitleSource;
