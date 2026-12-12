@@ -335,7 +335,7 @@ impl RegistryBuilder {
     /// };
     ///
     /// let greet = |call: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
-    ///     Ok(BlockMacroOutput::Paragraph(format!("Hello, {}!", call.target)))
+    ///     Ok(BlockMacroOutput::paragraph(format!("Hello, {}!", call.target)))
     /// };
     /// let mut builder = Registry::builder();
     /// builder.register(BlockMacro::new("greet", greet))?;

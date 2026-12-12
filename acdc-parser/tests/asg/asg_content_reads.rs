@@ -136,7 +136,7 @@ fn literal_paragraph(text: &'static str) -> Result<ParseResult, Error> {
     registry.register(Extension::block_macro(
         "literal",
         move |_: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
-            Ok(BlockMacroOutput::Paragraph(text.into()))
+            Ok(BlockMacroOutput::paragraph(text))
         },
     ))?;
     Ok(registry

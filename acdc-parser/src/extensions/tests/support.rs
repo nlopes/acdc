@@ -28,7 +28,7 @@ impl BlockMacroProcessor for Record {
             "attributes": invocation.attributes,
             "mode": invocation.document_attributes.get("mode").and_then(acdc_parser::DocumentAttributeValue::as_str),
         });
-        Ok(BlockMacroOutput::Paragraph(text.to_string()))
+        Ok(BlockMacroOutput::paragraph(text.to_string()))
     }
 }
 

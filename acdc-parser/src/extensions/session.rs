@@ -6,9 +6,9 @@ use std::{
 use crate::{Block, Error, ParseResult, Warning, WarningKind, grammar::ParserState};
 
 use super::{
-    BlockBuilder, BlockMacroOutput, BlockMacroProcessor, BlockStyleOutput, CompoundBlockProcessor,
-    DeferredBlock, DocumentQuery, Invocation, PlaceholderId, RawBlockInput, TargetId,
-    TreeProcessor, query::TargetIndex, target::DocumentIdentity,
+    BlockMacroOutput, BlockMacroProcessor, BlockStyleOutput, CompoundBlockProcessor, DeferredBlock,
+    DocumentQuery, Invocation, PlaceholderId, RawBlockInput, TargetId, TreeProcessor,
+    query::TargetIndex, target::DocumentIdentity,
 };
 
 pub(crate) struct Session {
@@ -224,7 +224,6 @@ impl Session {
                     let output =
                         self.process_macro(extension.processor, call, state, assignments, budget)?;
                     match output {
-                        BlockMacroOutput::Paragraph(text) => BlockBuilder::paragraph(text),
                         BlockMacroOutput::Block(builder) => builder,
                         BlockMacroOutput::None => return Ok(false),
                         BlockMacroOutput::Deferred => {

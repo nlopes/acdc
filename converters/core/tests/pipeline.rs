@@ -110,7 +110,7 @@ impl BlockMacroProcessor for Counter {
             Some("probe")
         );
         context.set_attribute("produced", "yes");
-        Ok(BlockMacroOutput::Paragraph(format!(
+        Ok(BlockMacroOutput::paragraph(format!(
             "{}:{}",
             invocation.target, self.calls
         )))

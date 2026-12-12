@@ -47,7 +47,7 @@ impl BlockMacroProcessor for Probe {
             .ok_or("backend was not selected before processing")?;
         self.calls.set(self.calls.get() + 1);
         context.set_attribute("ready", "yes");
-        Ok(BlockMacroOutput::Paragraph(format!(
+        Ok(BlockMacroOutput::paragraph(format!(
             "{backend}:{}:{}",
             invocation.target,
             self.calls.get()

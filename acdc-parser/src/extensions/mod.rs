@@ -15,7 +15,7 @@
 //!         call: &MacroInvocation<'_>,
 //!         _: &mut MacroExecutionContext,
 //!     ) -> Result<BlockMacroOutput, ProcessorError> {
-//!         Ok(BlockMacroOutput::Paragraph(format!("Hello, {}!", call.target)))
+//!         Ok(BlockMacroOutput::paragraph(format!("Hello, {}!", call.target)))
 //!     }
 //! }
 //!
