@@ -4,8 +4,7 @@ use crate::{
     Block, CompatibilityMode, DocumentAttributeAssignment, DocumentAttributes, Error,
     IncludeLoader, Options, SafeMode,
     extensions::{
-        BlockMacro, BlockMacroOutput, BlockMacroProcessor, ExtensionError, MacroInvocation,
-        Registry,
+        BlockMacroOutput, BlockMacroProcessor, Extension, ExtensionError, MacroInvocation, Registry,
     },
     grammar::SourceHandler,
 };
@@ -617,6 +616,7 @@ fn source_driver_handler_failure_prevents_later_include_reads(
     Ok(())
 }
 
+#[derive(Clone)]
 struct Never;
 
 impl BlockMacroProcessor for Never {
@@ -656,7 +656,7 @@ impl SourceHandler for Configure {
 
 fn options(mode: CompatibilityMode) -> Result<Options<'static>, Box<dyn std::error::Error>> {
     let mut registry = Registry::builder();
-    registry.register(BlockMacro::new("configure", || Never))?;
+    registry.register(Extension::block_macro("configure", Never))?;
     let mut options = Options::builder().with_compatibility_mode(mode).build()?;
     options.extensions = Some(registry.build());
     Ok(options)

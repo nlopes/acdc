@@ -75,10 +75,12 @@ fn scalar_metadata_does_not_apply_document_toc_encoding() -> Result<(), TestErro
     let mut defaults = ElementAttributes::default();
     defaults.set("toc".into(), AttributeValue::Bool(true));
     let mut registry = Registry::builder();
-    registry.register_block_style(
-        BlockStyle::raw("carrier", [RawBlockContext::Listing], || {
-            |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Text.")))
-        })
+    registry.register(
+        BlockStyle::raw(
+            "carrier",
+            [RawBlockContext::Listing],
+            |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Text."))),
+        )
         .with_defaults(defaults),
     )?;
     let parsed = registry

@@ -70,7 +70,7 @@ pub(in crate::grammar) fn candidates<'a>(state: &ParserState<'a>) -> Option<Box<
 
 /// Split one complete invocation at an eligible grammar position.
 pub(in crate::grammar) fn arguments<'a>(
-    entry: &crate::extensions::late_inline::Registration,
+    entry: &crate::extensions::late_inline::InlineMacro,
     source: &'a str,
 ) -> Option<(&'a str, &'a str, usize)> {
     let tail = source.strip_prefix(&entry.prefix)?;

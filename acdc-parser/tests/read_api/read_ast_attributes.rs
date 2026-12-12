@@ -121,10 +121,12 @@ fn scalar_values_and_owned_names_are_read_without_cloning_or_stripping_quotes() 
     defaults.set("false".into(), false.into());
     defaults.set("none".into(), AttributeValue::None);
     let mut registry = Registry::builder();
-    registry.register_block_style(
-        BlockStyle::raw("carrier", [RawBlockContext::Listing], || {
-            |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Text.")))
-        })
+    registry.register(
+        BlockStyle::raw(
+            "carrier",
+            [RawBlockContext::Listing],
+            |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Text."))),
+        )
         .with_defaults(defaults),
     )?;
     let parsed = registry

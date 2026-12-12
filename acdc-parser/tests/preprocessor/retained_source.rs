@@ -8,7 +8,7 @@ use acdc_parser::{
     ast::{
         AttributeValueRef, BlockKind, BlockRef, ListItemRef, ListingRef, TableCellRef, TableRowRef,
     },
-    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
+    extensions::{BlockBuilder, Extension, RawBlockContext, RawBlockInput, Registry},
     parse, parse_file,
 };
 
@@ -403,10 +403,10 @@ fn typed_paragraph_retains_literal_body(
 #[test]
 fn generated_paragraph_has_no_source_text() -> TestResult {
     let mut registry = Registry::builder();
-    registry.register_block_style(BlockStyle::raw(
+    registry.register(Extension::raw_block(
         "generated",
         [RawBlockContext::Listing],
-        || |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Generated *text*."))),
+        |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Generated *text*."))),
     ))?;
     let parsed = registry
         .build()

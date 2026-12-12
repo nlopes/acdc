@@ -30,10 +30,12 @@ pub(crate) fn defaulted_listing(
     defaults: ElementAttributes<'static>,
 ) -> Result<ParseResult, TestError> {
     let mut registry = Registry::builder();
-    registry.register_block_style(
-        BlockStyle::raw("defaulted", [RawBlockContext::Listing], || {
-            |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::listing("code")))
-        })
+    registry.register(
+        BlockStyle::raw(
+            "defaulted",
+            [RawBlockContext::Listing],
+            |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::listing("code"))),
+        )
         .with_defaults(defaults),
     )?;
     Ok(registry

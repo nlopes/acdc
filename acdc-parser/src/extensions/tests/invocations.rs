@@ -1,7 +1,7 @@
 use super::{TestResult, paragraph_text, support};
 use acdc_parser::{
     CompatibilityMode, Options,
-    extensions::{BlockMacro, BlockMacroOutput, MacroExecutionContext, MacroInvocation, Registry},
+    extensions::{BlockMacroOutput, Extension, MacroExecutionContext, MacroInvocation, Registry},
 };
 
 #[test]
@@ -9,7 +9,8 @@ fn extensions_invocations_preserve_source_before_target_expansion() -> TestResul
     const CALL: &str = r#"source::{which}[first,,'third,slot',custom="x,y",path='a\b']"#;
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let mut builder = Registry::builder();
-        builder.register(BlockMacro::new("source", || {
+        builder.register(Extension::block_macro(
+            "source",
             |invocation: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
                 assert_eq!(invocation.source, CALL);
                 assert_eq!(
@@ -30,8 +31,8 @@ fn extensions_invocations_preserve_source_before_target_expansion() -> TestResul
                     vec![Some("first"), None, Some("third,slot")]
                 );
                 Ok(BlockMacroOutput::Paragraph(invocation.source.to_string()))
-            }
-        }))?;
+            },
+        ))?;
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let result = builder
             .build()
@@ -97,7 +98,8 @@ fn local_macro_target_uses_include_provider_origin_and_shared_budget() -> TestRe
         Ok(IncludeSource::from_string(source))
     });
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("read", || {
+    builder.register(Extension::block_macro(
+        "read",
         |call: &MacroInvocation<'_>, ctx: &mut MacroExecutionContext| match ctx.read_local_target()
         {
             Ok((path, text)) => {
@@ -108,8 +110,8 @@ fn local_macro_target_uses_include_provider_origin_and_shared_budget() -> TestRe
                 ctx.warn(err.to_string());
                 Ok(BlockMacroOutput::None)
             }
-        }
-    }))?;
+        },
+    ))?;
     let registry = builder.build();
     let mut options = Options::builder()
         .with_safe_mode(SafeMode::Unsafe)

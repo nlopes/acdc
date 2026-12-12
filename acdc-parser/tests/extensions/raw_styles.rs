@@ -2,8 +2,8 @@ use acdc_parser::{
     CompatibilityMode, ElementAttributes, ErrorKind, Options, SafeMode, Substitution, WarningKind,
     ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind},
     extensions::{
-        BlockBuilder, BlockContext, BlockStyle, BlockStyleOutput, ExtensionKind, RawBlockContext,
-        RawBlockInput, RegistrationError, Registry, TitleSource, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, BlockStyle, BlockStyleOutput, Extension, ExtensionKind,
+        RawBlockContext, RawBlockInput, RegistrationError, Registry, TitleSource,
     },
 };
 
@@ -13,7 +13,7 @@ fn sketch() -> BlockStyle {
     let mut defaults = ElementAttributes::default();
     defaults.set("format".into(), "png".into());
     defaults.set("theme".into(), "light".into());
-    BlockStyle::raw("sketch", [RawBlockContext::Listing], || {
+    BlockStyle::raw_with_factory("sketch", [RawBlockContext::Listing], || {
         let mut calls = 0;
         move |block: RawBlockInput<'_>| {
             calls += 1;
@@ -62,10 +62,10 @@ fn style_builds_an_image_from_raw_included_source_before_tree_processing() -> Te
         ".{label} *sketch*\n[sketch#brand.wide,brand,pdf,format=svg,subs=normal]\n----\n  {label} *raw* <1>\n\nfootnote:[from body]\n----",
     )?;
     let mut package = Registry::builder();
-    package.register_block_style(sketch())?;
+    package.register(sketch())?;
     let mut builder = Registry::builder();
     builder.extend(&package.build())?;
-    builder.register_tree_processor(TreeProcessorRegistration::new("observe", || ObserveLogo))?;
+    builder.register(Extension::tree_processor("observe", ObserveLogo))?;
     let registry = builder.build();
     for mode in [CompatibilityMode::Draft, CompatibilityMode::Asciidoctor] {
         let options = Options::builder()
@@ -110,24 +110,20 @@ fn style_warnings_keep_the_included_invocation_location_and_allow_fallback() -> 
         "[panel]\n----\n.Fallback\n[sketch]\n....\n{x} *raw*\n....\n----",
     )?;
     let mut builder = Registry::builder();
-    builder.register_block_style(BlockStyle::compound(
+    builder.register(Extension::compound_block(
         "panel",
         [RawBlockContext::Listing],
-        || {
-            |mut input: RawBlockInput<'_>| {
-                input.warn("parsing children");
-                Ok(BlockStyleOutput::ParseChildren)
-            }
+        |mut input: RawBlockInput<'_>| {
+            input.warn("parsing children");
+            Ok(BlockStyleOutput::ParseChildren)
         },
     ))?;
-    builder.register_block_style(BlockStyle::raw(
+    builder.register(Extension::raw_block(
         "sketch",
         [RawBlockContext::Literal],
-        || {
-            |mut input: RawBlockInput<'_>| {
-                input.warn("using source");
-                Ok(Some(BlockBuilder::literal(input.body)))
-            }
+        |mut input: RawBlockInput<'_>| {
+            input.warn("using source");
+            Ok(Some(BlockBuilder::literal(input.body)))
         },
     ))?;
     let registry = builder.build();
@@ -168,20 +164,18 @@ fn style_warnings_keep_the_included_invocation_location_and_allow_fallback() -> 
 #[test]
 fn image_styles_resolve_authored_alt_before_builder_defaults() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register_block_style(BlockStyle::raw(
+    builder.register(Extension::raw_block(
         "picture",
         [RawBlockContext::Literal],
-        || {
-            |input: RawBlockInput<'_>| {
-                let image = BlockBuilder::image("clock.svg");
-                Ok(Some(match input.body.trim() {
-                    "default" => image.with_default_attributes("alt=Default"),
-                    "positional" => image.with_default_attributes("Default"),
-                    "override" => image.with_attributes("alt=Override"),
-                    "position-override" => image.with_attributes("Override"),
-                    _ => image,
-                }))
-            }
+        |input: RawBlockInput<'_>| {
+            let image = BlockBuilder::image("clock.svg");
+            Ok(Some(match input.body.trim() {
+                "default" => image.with_default_attributes("alt=Default"),
+                "positional" => image.with_default_attributes("Default"),
+                "override" => image.with_attributes("alt=Override"),
+                "position-override" => image.with_attributes("Override"),
+                _ => image,
+            }))
         },
     ))?;
     let registry = builder.build();
@@ -229,17 +223,19 @@ fn image_styles_resolve_authored_alt_before_builder_defaults() -> TestResult {
 
 #[test]
 fn only_registered_delimiters_are_consumed_and_empty_bodies_are_located() -> TestResult {
-    let style = BlockStyle::raw("consume", [RawBlockContext::Literal], || {
+    let style = BlockStyle::raw(
+        "consume",
+        [RawBlockContext::Literal],
         |block: RawBlockInput<'_>| {
             assert_eq!(block.body, "");
             assert_eq!(block.body_location.location.start.line, 3);
             Ok(None)
-        }
-    });
+        },
+    );
     let mut builder = Registry::builder();
-    builder.register_block_style(style.clone())?;
+    builder.register(style.clone())?;
     assert!(
-        matches!(builder.register_block_style(style), Err(RegistrationError::Duplicate { kind: ExtensionKind::BlockStyle, name }) if name == "consume")
+        matches!(builder.register(style), Err(RegistrationError::Duplicate { kind: ExtensionKind::BlockStyle, name }) if name == "consume")
     );
     let registry = builder.build();
     for mode in [CompatibilityMode::Draft, CompatibilityMode::Asciidoctor] {
@@ -260,14 +256,16 @@ fn only_registered_delimiters_are_consumed_and_empty_bodies_are_located() -> Tes
 #[test]
 fn unterminated_style_runs_once_and_handler_failures_keep_the_block_location() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register_block_style(BlockStyle::raw("check", [RawBlockContext::Listing], || {
+    builder.register(Extension::raw_block(
+        "check",
+        [RawBlockContext::Listing],
         |block: RawBlockInput<'_>| {
             if block.body == "invalid" {
                 return Err("invalid sketch".into());
             }
             Ok(Some(BlockBuilder::literal(block.body)))
-        }
-    }))?;
+        },
+    ))?;
     let registry = builder.build();
     let result = registry
         .parse("[check]\n----\nvalid", &Options::default())?
@@ -292,9 +290,11 @@ fn unterminated_style_runs_once_and_handler_failures_keep_the_block_location() -
 #[test]
 fn style_selection_and_inactive_styles_match_across_entry_points() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register_block_style(BlockStyle::raw("stamp", [RawBlockContext::Literal], || {
-        |raw: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph(raw.body.trim_end())))
-    }))?;
+    builder.register(Extension::raw_block(
+        "stamp",
+        [RawBlockContext::Literal],
+        |raw: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph(raw.body.trim_end()))),
+    ))?;
     let registry = builder.build();
     let options = Options::default();
     let source = ":selected: stamp\n\n[{selected}]\n....\nSeal\n....";

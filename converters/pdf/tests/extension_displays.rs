@@ -5,11 +5,12 @@ use acdc_converters_pdf::{Converter, PdfOptions};
 use acdc_parser::{
     Options as ParserOptions, SafeMode,
     extensions::{
-        BlockBuilder, DisplayIntent, DocumentEditor, ExtensionError, Registry, TreeProcessor,
-        TreeProcessorRegistration,
+        BlockBuilder, DisplayIntent, DocumentEditor, Extension, ExtensionError, Registry,
+        TreeProcessor,
     },
 };
 
+#[derive(Clone)]
 struct Snapshot;
 
 impl TreeProcessor for Snapshot {
@@ -48,7 +49,7 @@ fn extension_displays_prepare_captured_title_assets_before_pdf_resolution()
         ".Original image:mark.svg[Mark]\nParagraph.\n\nOutput.",
     )?;
     let mut builder = Registry::builder();
-    builder.register_tree_processor(TreeProcessorRegistration::new("snapshot", || Snapshot))?;
+    builder.register(Extension::tree_processor("snapshot", Snapshot))?;
     let parsed = builder
         .build()
         .parse_file(&source, &ParserOptions::default())?

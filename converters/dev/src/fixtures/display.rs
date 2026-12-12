@@ -1,20 +1,18 @@
 //! Generic public-API consumer shared by converter fixtures.
 
 use acdc_parser::extensions::{
-    BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DisplayIntent, DocumentEditor,
-    EditError, ExtensionError, MacroExecutionContext, MacroInvocation, RegistrationError,
-    RegistryBuilder, TreeProcessor, TreeProcessorRegistration,
+    BlockBuilder, BlockMacroOutput, BlockMacroProcessor, DisplayIntent, DocumentEditor, EditError,
+    Extension, ExtensionError, MacroExecutionContext, MacroInvocation, RegistrationError,
+    RegistryBuilder, TreeProcessor,
 };
 
 pub(super) fn register(builder: &mut RegistryBuilder) -> Result<(), RegistrationError> {
-    builder.register(BlockMacro::new("fixture-display", || Defer))?;
-    builder.register_tree_processor(TreeProcessorRegistration::for_macro(
-        "fixture-display",
-        || Display,
-    ))?;
+    builder.register(Extension::block_macro("fixture-display", Defer))?;
+    builder.register(Extension::deferred_processor("fixture-display", Display))?;
     Ok(())
 }
 
+#[derive(Clone)]
 struct Defer;
 
 impl BlockMacroProcessor for Defer {
@@ -27,6 +25,7 @@ impl BlockMacroProcessor for Defer {
     }
 }
 
+#[derive(Clone)]
 struct Display;
 
 impl TreeProcessor for Display {

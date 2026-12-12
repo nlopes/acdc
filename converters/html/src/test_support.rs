@@ -4,8 +4,8 @@ use acdc_parser::{
     ElementAttributes, Options, ParseResult,
     ast::{AttributesRef, BlockKind, ContentRef, InlineRef},
     extensions::{
-        BlockBuilder, BlockContext, BlockStyle, DocumentEditor, ExtensionError, InlineSpec,
-        RawBlockContext, RawBlockInput, Registry, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, BlockStyle, DocumentEditor, Extension, ExtensionError,
+        InlineSpec, RawBlockContext, RawBlockInput, Registry, TreeProcessor,
     },
 };
 
@@ -53,6 +53,7 @@ pub(crate) fn first_inlines(parsed: &ParseResult) -> Result<Vec<InlineRef<'_>>, 
 }
 
 /// Replaces the document's first paragraph with generated inline content.
+#[derive(Clone)]
 struct ReplaceParagraph(Vec<InlineSpec>);
 
 impl TreeProcessor for ReplaceParagraph {
@@ -78,9 +79,10 @@ pub(crate) fn generated_paragraph(
 ) -> Result<ParseResult, TestError> {
     let content: Vec<_> = content.into_iter().collect();
     let mut registry = Registry::builder();
-    registry.register_tree_processor(TreeProcessorRegistration::new("generated", move || {
-        ReplaceParagraph(content.clone())
-    }))?;
+    registry.register(Extension::tree_processor(
+        "generated",
+        ReplaceParagraph(content),
+    ))?;
     Ok(registry
         .build()
         .parse("Placeholder.", &Options::default())?
@@ -95,11 +97,12 @@ pub(crate) fn defaulted_block(
     build: impl Fn() -> BlockBuilder + Clone + Send + Sync + 'static,
 ) -> Result<ParseResult, TestError> {
     let mut registry = Registry::builder();
-    registry.register_block_style(
-        BlockStyle::raw("defaulted", [RawBlockContext::Listing], move || {
-            let build = build.clone();
-            move |_: RawBlockInput<'_>| Ok(Some(build()))
-        })
+    registry.register(
+        BlockStyle::raw(
+            "defaulted",
+            [RawBlockContext::Listing],
+            move |_: RawBlockInput<'_>| Ok(Some(build())),
+        )
         .with_defaults(defaults),
     )?;
     Ok(registry

@@ -7,9 +7,9 @@ use acdc_parser::{
     CompatibilityMode, ErrorKind, FormatKind, Options, SafeMode, WarningKind,
     ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind, InlineRef},
     extensions::{
-        BlockBuilder, BlockContext, BlockMacro, BlockStyle, BlockStyleOutput, DocumentEditor,
+        BlockBuilder, BlockContext, BlockStyle, BlockStyleOutput, DocumentEditor, Extension,
         ExtensionError, MAX_STYLE_NESTING, MacroExecutionContext, MacroInvocation, RawBlockContext,
-        RawBlockInput, Registry, TreeProcessor, TreeProcessorRegistration,
+        RawBlockInput, Registry, TreeProcessor,
     },
 };
 
@@ -27,7 +27,7 @@ fn same_style_reenters_after_return_and_child_macros_keep_their_source() -> Test
         let events = Arc::new(Mutex::new(Vec::new()));
         let mut registry = Registry::builder();
         let style_events = Arc::clone(&events);
-        registry.register_block_style(BlockStyle::compound(
+        registry.register(Extension::compound_block_with_factory(
             "panel",
             [RawBlockContext::Listing],
             move || {
@@ -44,18 +44,18 @@ fn same_style_reenters_after_return_and_child_macros_keep_their_source() -> Test
             },
         ))?;
         let macro_events = Arc::clone(&events);
-        registry.register(BlockMacro::new("logo", move || {
-            let events = Arc::clone(&macro_events);
+        registry.register(Extension::block_macro(
+            "logo",
             move |call: &MacroInvocation<'_>, ctx: &mut MacroExecutionContext| {
-                events
+                macro_events
                     .lock()
                     .map_err(|e| e.to_string())?
                     .push(call.target.to_string());
                 assert_eq!(call.location.location.start.line, 6);
                 ctx.set_attribute("seen", "yes");
                 Ok(BlockBuilder::image("acme.svg").into())
-            }
-        }))?;
+            },
+        ))?;
         let options = Options::builder()
             .with_compatibility_mode(mode)
             .with_base_dir(directory.path())
@@ -103,6 +103,7 @@ fn same_style_reenters_after_return_and_child_macros_keep_their_source() -> Test
     Ok(())
 }
 
+#[derive(Clone)]
 struct RewriteParagraph;
 
 impl TreeProcessor for RewriteParagraph {
@@ -126,23 +127,18 @@ fn tree_edit_of_compound_child_uses_local_attributes_and_clears_stale_warning() 
     let calls = Arc::new(AtomicUsize::new(0));
     let panel_calls = Arc::clone(&calls);
     let mut builder = Registry::builder();
-    builder.register_block_style(BlockStyle::compound(
+    builder.register(Extension::compound_block(
         "panel",
         [RawBlockContext::Listing],
-        move || {
-            let calls = Arc::clone(&panel_calls);
-            move |_: RawBlockInput<'_>| {
-                calls.fetch_add(1, Ordering::Relaxed);
-                Ok(BlockStyleOutput::ParseChildren)
-            }
+        move |_: RawBlockInput<'_>| {
+            panel_calls.fetch_add(1, Ordering::Relaxed);
+            Ok(BlockStyleOutput::ParseChildren)
         },
     ))?;
     let panel = builder.build();
     let mut builder = Registry::builder();
     builder.extend(&panel)?;
-    builder.register_tree_processor(TreeProcessorRegistration::new("rewrite", || {
-        RewriteParagraph
-    }))?;
+    builder.register(Extension::tree_processor("rewrite", RewriteParagraph))?;
     let with_edit = builder.build();
 
     for mode in [CompatibilityMode::Draft, CompatibilityMode::Asciidoctor] {
@@ -196,10 +192,10 @@ fn nested(depth: usize) -> String {
 #[test]
 fn nesting_limit_is_per_active_child_parse_and_errors_at_the_included_invocation() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register_block_style(BlockStyle::compound(
+    builder.register(Extension::compound_block(
         "panel",
         [RawBlockContext::Literal],
-        || |_: RawBlockInput<'_>| Ok(BlockStyleOutput::ParseChildren),
+        |_: RawBlockInput<'_>| Ok(BlockStyleOutput::ParseChildren),
     ))?;
     let registry = builder.build();
     let allowed = nested(MAX_STYLE_NESTING);
@@ -234,8 +230,10 @@ fn nesting_limit_is_per_active_child_parse_and_errors_at_the_included_invocation
 #[test]
 fn only_requested_bodies_execute_children() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register_block_style(
-        BlockStyle::compound("panel", [RawBlockContext::Listing], || {
+    builder.register(
+        BlockStyle::compound(
+            "panel",
+            [RawBlockContext::Listing],
             |input: RawBlockInput<'_>| {
                 let action = input
                     .attributes()
@@ -248,13 +246,14 @@ fn only_requested_bodies_execute_children() -> TestResult {
                     Some("drop") => BlockStyleOutput::None,
                     Some(_) | None => BlockStyleOutput::ParseChildren,
                 })
-            }
-        })
+            },
+        )
         .with_positional_attributes(["action"]),
     )?;
-    builder.register(BlockMacro::new("fail", || {
-        |_: &MacroInvocation<'_>, _: &mut MacroExecutionContext| Err("child ran".into())
-    }))?;
+    builder.register(Extension::block_macro(
+        "fail",
+        |_: &MacroInvocation<'_>, _: &mut MacroExecutionContext| Err("child ran".into()),
+    ))?;
     let registry = builder.build();
     let parsed = registry.parse("[panel,drop]\n----\nfail::[]\n----\n\n[panel,replace]\n----\nfail::[]\n----\n\n[panel]\n----\n----", &Options::default())?.finish()?;
     let kinds: Vec<_> = parsed.document().blocks().map(BlockRef::kind).collect();

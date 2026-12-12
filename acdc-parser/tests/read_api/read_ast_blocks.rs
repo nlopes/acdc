@@ -4,7 +4,7 @@ use acdc_parser::{
         AttributeValueRef, BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, StructuralRef,
         TocEntryRef,
     },
-    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
+    extensions::{BlockBuilder, Extension, RawBlockContext, RawBlockInput, Registry},
     parse, parse_file,
 };
 
@@ -325,10 +325,10 @@ fn empty_blocks_keep_empty_content_and_optional_source() -> Result<(), Error> {
     });
     // Generated blocks have no authored delimiter lines.
     let mut registry = Registry::builder();
-    registry.register_block_style(BlockStyle::raw(
+    registry.register(Extension::raw_block(
         "generate",
         [RawBlockContext::Listing],
-        || |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::listing("generated"))),
+        |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::listing("generated"))),
     ))?;
     let parsed = registry
         .build()

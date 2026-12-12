@@ -28,7 +28,7 @@ pub enum ExtensionSelectionError {
     Conflict {
         /// Extension whose registrations conflict with an earlier selection.
         name: String,
-        /// Rejected macro or tree-processor registration.
+        /// Rejected parser registration.
         #[source]
         source: RegistrationError,
     },
@@ -36,7 +36,7 @@ pub enum ExtensionSelectionError {
 
 impl ExtensionCatalog {
     /// Make registrations available under an ASCII `[A-Za-z][A-Za-z0-9_-]*` name.
-    /// Processor factories are retained without being invoked.
+    /// Registration does not clone prototypes or call processor factories.
     ///
     /// # Errors
     /// Rejects invalid or duplicate catalog names without changing the catalog.

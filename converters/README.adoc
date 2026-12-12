@@ -15,7 +15,7 @@ and structural finalization. `write_to` and `convert` resolve deferred display
 labels before handing the finalized document to the backend.
 
 `ExtensionCatalog` separates named build availability from explicit activation.
-Registering a package invokes no factories. `select` validates all names and
+Registration and selection do not create processor instances. `select` validates all names and
 registration conflicts before input processing; packages run in selection order,
 preserving their own registration order. Repeated selections count once. Attach
 the returned `Extensions` with `Pipeline::with_extensions`. Parser registries are
@@ -38,8 +38,8 @@ handles cannot select another block. Normalization repeats without callbacks or
 renumbering. Finishing consumes the session and rejects unresolved requests;
 pipeline parse methods return this finalized, ordinary `ParseResult`.
 
-Each document gets fresh handlers, including when factories are shared across
-parallel callers. Each conversion gets fresh counters and display content while
+Each parse clones the registered parser processors or calls their factories.
+Each inline processor starts on its first surviving call per conversion. Each conversion gets fresh counters and display content while
 preserving the parsed document. Custom backends must create their render state
 per conversion. A processor failure stops processing; earlier successful edits
 and external callback effects remain. Structured parser warnings stay on the

@@ -10,7 +10,7 @@ use std::{
 };
 
 use acdc_parser::extensions::{
-    BlockMacro, BlockMacroOutput, BlockMacroProcessor, ExtensionError, MacroExecutionContext,
+    BlockMacroOutput, BlockMacroProcessor, Extension, ExtensionError, MacroExecutionContext,
     MacroInvocation, Registry,
 };
 use clap::{Parser, ValueEnum};
@@ -58,7 +58,7 @@ impl BlockMacroProcessor for Probe {
 fn available(created: &Arc<AtomicUsize>) -> Result<ExtensionCatalog, Box<dyn Error>> {
     let created = Arc::clone(created);
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("probe", move || {
+    builder.register(Extension::block_macro_with_factory("probe", move || {
         created.fetch_add(1, Ordering::SeqCst);
         Probe {
             calls: Rc::new(Cell::new(0)),

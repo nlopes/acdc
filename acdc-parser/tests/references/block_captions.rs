@@ -8,7 +8,7 @@ use std::num::NonZeroU32;
 use acdc_parser::{
     AttributeValue, CaptionKind, Options,
     ast::{BlockKind, BlockRef, CaptionRef, ContentRef, DocumentRef, InlineKind},
-    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
+    extensions::{BlockBuilder, Extension, RawBlockContext, RawBlockInput, Registry},
     parse,
 };
 
@@ -559,10 +559,10 @@ fn generated_blocks_carry_no_caption() -> Result<(), Error> {
     // Nothing knows the attributes at a source position a block never had, so a converter's own
     // fallback owns it.
     let mut registry = Registry::builder();
-    registry.register_block_style(BlockStyle::raw(
+    registry.register(Extension::raw_block(
         "generated",
         [RawBlockContext::Listing],
-        || |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Generated."))),
+        |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Generated."))),
     ))?;
     let parsed = registry
         .build()

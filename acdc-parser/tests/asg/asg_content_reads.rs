@@ -3,7 +3,7 @@
 use acdc_parser::{
     CompatibilityMode, Options, ParseResult, asg,
     ast::{BlockKind, InlineKind},
-    extensions::{BlockMacro, BlockMacroOutput, MacroExecutionContext, MacroInvocation, Registry},
+    extensions::{BlockMacroOutput, Extension, MacroExecutionContext, MacroInvocation, Registry},
     parse, parse_inline,
 };
 use serde_json::json;
@@ -133,11 +133,12 @@ fn absent_and_present_empty_image_content_remain_distinct() -> Result<(), Error>
 /// A block macro whose paragraph text is literal: the host does not parse it as markup.
 fn literal_paragraph(text: &'static str) -> Result<ParseResult, Error> {
     let mut registry = Registry::builder();
-    registry.register(BlockMacro::new("literal", move || {
+    registry.register(Extension::block_macro(
+        "literal",
         move |_: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
             Ok(BlockMacroOutput::Paragraph(text.into()))
-        }
-    }))?;
+        },
+    ))?;
     Ok(registry
         .build()
         .parse("literal::[]", &Options::default())?
