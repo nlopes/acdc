@@ -1,7 +1,7 @@
 use acdc_parser::{
     Error,
     ast::DocumentRef,
-    extensions::{PreparedDocument, Registry},
+    extensions::{PrepareOptions, PreparedDocument, Registry},
 };
 
 use crate::{
@@ -79,23 +79,21 @@ impl Extensions {
         document: DocumentRef<'doc>,
         diagnostics: &mut Diagnostics<'_>,
     ) -> Result<PreparedDocument<'doc>, Error> {
-        let Some(registry) = self
-            .parser_registry()
-            .filter(|_| document.has_inline_macros())
-        else {
-            return display::prepare(document);
-        };
-        PreparedDocument::with_inline_macros(
-            document,
-            display::resolve,
-            registry,
-            converter.name(),
-            converter.parser_options().document_attributes(),
-            |location, message| {
-                diagnostics.emit(Warning::new(diagnostics.source().clone(), message).at(location));
-            },
-        )
-        .map_err(Error::from)
+        let mut options = PrepareOptions::new(converter.name())
+            .with_attributes(converter.parser_options().document_attributes());
+        if let Some(registry) = self.parser_registry() {
+            options = options.with_registry(registry);
+        }
+        let mut warnings = Vec::new();
+        let prepared =
+            PreparedDocument::prepare_into(document, &options, display::resolve, &mut warnings);
+        for warning in warnings {
+            let mut diagnostic =
+                Warning::new(diagnostics.source().clone(), warning.kind.to_string());
+            diagnostic.location = warning.location;
+            diagnostics.emit(diagnostic);
+        }
+        prepared.map_err(Error::from)
     }
 
     /// Parser registrations, for callers that need a working edit session.

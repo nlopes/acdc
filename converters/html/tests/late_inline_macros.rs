@@ -8,8 +8,8 @@ use acdc_converters_html::{Converter, HtmlVariant};
 use acdc_parser::{
     Options as ParserOptions,
     extensions::{
-        Extension, InlineConversionContext, InlineInvocation, InlineMacroOutput,
-        InlineMacroProcessor, InlineMatcher, ProcessorError, Registry,
+        Extension, InlineConversionContext, InlineInvocation, InlineMacroProcessor, InlineMatcher,
+        InlineSpec, ProcessorError, Registry,
     },
 };
 
@@ -20,7 +20,7 @@ impl InlineMacroProcessor for Count {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ProcessorError> {
+    ) -> Result<InlineSpec, ProcessorError> {
         if call.body == "fail" {
             return Err("processor failed".into());
         }
@@ -38,7 +38,7 @@ impl InlineMacroProcessor for Count {
             "{} {}",
             call.location.location.start.line, call.location.location.start.column
         ));
-        Ok(InlineMacroOutput::Strong(format!(
+        Ok(InlineSpec::Strong(format!(
             "{} {} {} {}/{} {} {} <{}>",
             ctx.backend,
             configured,
@@ -134,7 +134,8 @@ fn failed_processor_reports_its_location_before_writing() -> Result<(), Box<dyn 
     .with_extensions(registry()?);
     let parsed = pipeline.parse("ordinary text")?;
     assert!(!parsed.document().has_inline_macros());
-    let parsed = pipeline.parse("before\n\ntag:[fail]")?;
+    let parsed = pipeline.parse("tag:[before]\n\ntag:[fail]")?;
+    let mut warnings = Vec::new();
     let mut output = Vec::new();
     let error = pipeline
         .write_to(
@@ -142,11 +143,13 @@ fn failed_processor_reports_its_location_before_writing() -> Result<(), Box<dyn 
             &mut output,
             None,
             None,
-            &mut Diagnostics::new(&pipeline.converter().warning_source(), &mut Vec::new()),
+            &mut Diagnostics::new(&pipeline.converter().warning_source(), &mut warnings),
         )
         .err()
         .ok_or("macro should fail")?;
     assert!(error.to_string().contains("processor failed"), "{error}");
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(warnings.first().map(|w| w.message.as_ref()), Some("1 1"));
     assert_eq!(output.as_slice(), b"");
     Ok(())
 }
@@ -248,13 +251,13 @@ impl InlineMacroProcessor for Settings {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ProcessorError> {
+    ) -> Result<InlineSpec, ProcessorError> {
         let read = |name| {
             ctx.attribute(name)
                 .and_then(|value| value.as_str())
                 .unwrap_or("-")
         };
-        Ok(InlineMacroOutput::Text(format!(
+        Ok(InlineSpec::Text(format!(
             "[{} | {} | flavor={} doctype={} garnish={}]",
             call.target,
             call.body,
@@ -373,5 +376,51 @@ fn failed_inline_macro_preserves_existing_file_with_render_hooks()
         .ok_or("expected inline macro failure")?;
     assert!(error.to_string().contains("processor failed"), "{error}");
     assert_eq!(std::fs::read(output)?, b"previous HTML");
+    Ok(())
+}
+
+#[test]
+fn inline_sequences_preserve_order_escaping_and_empty_expansions()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut builder = Registry::builder();
+    builder.register(Extension::inline_macro(
+        "parts",
+        InlineMatcher::Short,
+        |call: &InlineInvocation<'_>, ctx: &mut InlineConversionContext<'_>| {
+            if call.body.is_empty() {
+                return Ok(InlineSpec::Sequence(Vec::new()));
+            }
+            Ok(InlineSpec::from([
+                InlineSpec::Strong(format!("{} <{}>", ctx.increment("calls"), call.body)),
+                InlineSpec::from([InlineSpec::LineBreak, InlineSpec::Emphasis("A & B".into())]),
+            ]))
+        },
+    ))?;
+    let pipeline = Pipeline::new(Converter::new_with_variant(
+        Options::builder().embedded(true).build(),
+        ParserOptions::builder(),
+        HtmlVariant::Standard,
+    )?)
+    .with_extensions(builder.build());
+    let parsed = pipeline.parse("Before parts:[first] + parts:[] / parts:[last] after.")?;
+    let mut output = Vec::new();
+    pipeline.write_to(
+        parsed.document(),
+        &mut output,
+        None,
+        None,
+        &mut Diagnostics::new(&pipeline.converter().warning_source(), &mut Vec::new()),
+    )?;
+    let html = String::from_utf8(output)?;
+    assert!(
+        html.contains("Before <strong>1 &lt;first&gt;</strong><br"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<em>A &amp; B</em> +  / <strong>2 &lt;last&gt;</strong>"),
+        "{html}"
+    );
+    assert!(html.contains("<em>A &amp; B</em> after."), "{html}");
+    assert!(parsed.document().has_inline_macros());
     Ok(())
 }

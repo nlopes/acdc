@@ -135,6 +135,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   export. Parsing without extensions is unchanged. A registry, its builder
   and its registrations are `Send` and `Sync`, so parallel parses can share
   one registry.
+- Inline macros and generated blocks can combine literal text, strong text,
+  emphasis and line breaks in one sequence. Custom converters can prepare
+  these expansions with `PreparedDocument::prepare` and collect located warnings.
 - Use `BlockBuilder::with_attribute` to set a single attribute without quoting
   commas in its value. Use `with_attributes` for AsciiDoc
   attribute lists.

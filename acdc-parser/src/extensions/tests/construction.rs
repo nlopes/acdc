@@ -81,6 +81,8 @@ fn extensions_inline_sequences_preserve_paragraph_order_and_literal_text() -> Te
                     InlineSpec::Sequence(Vec::new()),
                     InlineSpec::Sequence(vec![collected]),
                 ]),
+                InlineSpec::Strong("bold".into()),
+                InlineSpec::Emphasis("italic".into()),
                 InlineSpec::from([InlineSpec::from("after")]),
             ]),
         )?;
@@ -101,6 +103,11 @@ fn extensions_inline_sequences_preserve_paragraph_order_and_literal_text() -> Te
             content.next().ok_or("break")?.kind(),
             InlineKind::LineBreak(_)
         ));
+        for kind in [FormatKind::Bold, FormatKind::Italic] {
+            assert!(
+                matches!(content.next().ok_or("format")?.kind(), InlineKind::Formatted(span) if span.kind() == kind)
+            );
+        }
         assert!(
             matches!(content.next().ok_or("suffix")?.kind(), InlineKind::Plain(text) if text.text() == "after")
         );

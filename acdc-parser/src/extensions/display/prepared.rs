@@ -3,8 +3,10 @@ use std::{collections::HashMap, fmt, sync::Arc};
 use bumpalo::Bump;
 
 use crate::{
-    Caption, Document, InlineNode, ast::DocumentRef, extensions::EditError,
-    grammar::try_walk_document_inline_nodes_mut,
+    Caption, Document, DocumentAttributes, InlineNode, Warning,
+    ast::DocumentRef,
+    extensions::{EditError, Registry, RetainedInline, late_inline::ConversionSession},
+    grammar::expand_document_inlines,
 };
 
 use super::{DisplayState, GeneratedDisplay, GeneratedDisplayRef, XrefLabel, display_copy, plain};
@@ -19,6 +21,39 @@ pub enum DisplayLabel {
     Caption { trim_end: bool },
     /// Literal text with ordinary output escaping.
     Text(String),
+}
+
+/// Conversion settings. Without a registry, retained inline macros stay unexpanded.
+#[derive(Clone, Copy, Debug)]
+pub struct PrepareOptions<'a> {
+    backend: &'a str,
+    registry: Option<&'a Registry>,
+    attributes: Option<&'a DocumentAttributes<'a>>,
+}
+
+impl<'a> PrepareOptions<'a> {
+    #[must_use]
+    pub fn new(backend: &'a str) -> Self {
+        Self {
+            backend,
+            registry: None,
+            attributes: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_registry(mut self, registry: &'a Registry) -> Self {
+        self.registry = Some(registry);
+        self
+    }
+
+    /// Caller overrides take precedence over values at the invocation.
+    /// Backend defaults apply only where the document has no assignment.
+    #[must_use]
+    pub fn with_attributes(mut self, attributes: &'a DocumentAttributes<'a>) -> Self {
+        self.attributes = Some(attributes);
+        self
+    }
 }
 
 struct Preparation<'doc> {
@@ -66,7 +101,7 @@ impl<'doc> PreparedDocument<'doc> {
         source: DocumentRef<'doc>,
         resolve: impl FnMut(GeneratedDisplayRef<'_>) -> DisplayLabel,
     ) -> Result<Self, EditError> {
-        Self::prepare(source, resolve, None, |_, _| {})
+        Self::prepare_into(source, &PrepareOptions::new(""), resolve, &mut Vec::new())
     }
 
     /// Expand authored inline macros and symbolic references for one backend.
@@ -74,26 +109,31 @@ impl<'doc> PreparedDocument<'doc> {
     ///
     /// # Errors
     /// Returns a located error if a processor fails or a display cannot be resolved.
-    pub fn with_inline_macros(
+    pub fn prepare(
         source: DocumentRef<'doc>,
+        options: &PrepareOptions<'_>,
         resolve: impl FnMut(GeneratedDisplayRef<'_>) -> DisplayLabel,
-        registry: &crate::extensions::Registry,
-        backend: &str,
-        attributes: &crate::DocumentAttributes<'_>,
-        warn: impl FnMut(crate::SourceLocation, String),
-    ) -> Result<Self, EditError> {
-        let session = source.has_inline_macros().then(|| {
-            crate::extensions::late_inline::ConversionSession::new(registry, backend, attributes)
-        });
-        Self::prepare(source, resolve, session, warn)
+    ) -> Result<(Self, Vec<Warning>), EditError> {
+        let mut warnings = Vec::new();
+        let prepared = Self::prepare_into(source, options, resolve, &mut warnings)?;
+        Ok((prepared, warnings))
     }
 
-    fn prepare(
+    /// Append diagnostics as preparation proceeds. Earlier warnings remain
+    /// available if a later processor fails.
+    ///
+    /// # Errors
+    /// Returns a located error if a processor fails or a display cannot be resolved.
+    pub fn prepare_into(
         source: DocumentRef<'doc>,
+        options: &PrepareOptions<'_>,
         mut resolve: impl FnMut(GeneratedDisplayRef<'_>) -> DisplayLabel,
-        mut session: Option<crate::extensions::late_inline::ConversionSession<'_>>,
-        mut warn: impl FnMut(crate::SourceLocation, String),
+        warnings: &mut Vec<Warning>,
     ) -> Result<Self, EditError> {
+        let mut session = options
+            .registry
+            .filter(|_| source.has_inline_macros())
+            .map(|registry| ConversionSession::new(registry, options.backend, options.attributes));
         if !source.has_deferred_displays() && session.is_none() {
             return Ok(Self {
                 source,
@@ -107,50 +147,37 @@ impl<'doc> PreparedDocument<'doc> {
             },
             |owner| {
                 let mut document = Document::from(owner.source);
-                let mut expanded: HashMap<_, InlineNode<'_>> = HashMap::new();
-                try_walk_document_inline_nodes_mut(&mut document, &mut |node| {
-                    if let InlineNode::CrossReference(xref) = node
-                        && let XrefLabel::Deferred(display) = &xref.generated_display
-                    {
-                        let target = display.resolved.as_ref().ok_or_else(|| {
-                            EditError::new(
-                                display.origin.clone(),
-                                "display target has not been finalized",
-                            )
-                        })?;
-                        let label = if target.missing {
-                            DisplayLabel::Text(format!("[{}]", display.selection.id))
-                        } else {
-                            resolve(GeneratedDisplayRef(display))
-                        };
-                        xref.text = build_label(&owner.arena, display, label).into();
-                        // A present-empty label must not fall back to generic reftext.
-                        if xref.text.is_empty() {
-                            xref.text.push(plain("", &display.origin.location));
+                let expand = session
+                    .as_mut()
+                    .map(|session| expand_once(session, &owner.arena, source, warnings));
+                expand_document_inlines(
+                    &mut document,
+                    &mut |node| {
+                        if let InlineNode::CrossReference(xref) = node
+                            && let XrefLabel::Deferred(display) = &xref.generated_display
+                        {
+                            let target = display.resolved.as_ref().ok_or_else(|| {
+                                EditError::new(
+                                    display.origin.clone(),
+                                    "display target has not been finalized",
+                                )
+                            })?;
+                            let label = if target.missing {
+                                DisplayLabel::Text(format!("[{}]", display.selection.id))
+                            } else {
+                                resolve(GeneratedDisplayRef(display))
+                            };
+                            xref.text = build_label(&owner.arena, display, label).into();
+                            // A present-empty label must not fall back to generic reftext.
+                            if xref.text.is_empty() {
+                                xref.text.push(plain("", &display.origin.location));
+                            }
+                            xref.generated_display = XrefLabel::Prepared;
                         }
-                        xref.generated_display = XrefLabel::Prepared;
-                    }
-                    if let InlineNode::Extension(call) = node
-                        && let Some(session) = &mut session
-                    {
-                        // Catalogs and display labels clone an authored occurrence. Its
-                        // processor and diagnostics run once even when several labels use it.
-                        let key = Arc::as_ptr(&call.args);
-                        let replacement = match expanded.entry(key) {
-                            std::collections::hash_map::Entry::Occupied(saved) => {
-                                saved.get().clone()
-                            }
-                            std::collections::hash_map::Entry::Vacant(slot) => {
-                                let replacement =
-                                    session.expand(&owner.arena, source, call, &mut warn)?;
-                                slot.insert(replacement.clone());
-                                replacement
-                            }
-                        };
-                        *node = replacement;
-                    }
-                    Ok::<_, EditError>(())
-                })?;
+                        Ok::<_, EditError>(())
+                    },
+                    expand,
+                )?;
                 if session.is_some() {
                     document.has_inline_macros = false;
                 }
@@ -163,6 +190,26 @@ impl<'doc> PreparedDocument<'doc> {
             source,
             prepared: Some(prepared),
         })
+    }
+}
+
+// Catalogs and display labels copy an invocation. Run its processor once so
+// the copies share the same counters and diagnostics.
+fn expand_once<'a>(
+    session: &mut ConversionSession<'_>,
+    arena: &'a Bump,
+    source: DocumentRef<'a>,
+    warnings: &mut Vec<Warning>,
+) -> impl FnMut(&RetainedInline<'a>) -> Result<Vec<InlineNode<'a>>, EditError> {
+    let mut expanded = HashMap::new();
+    move |call| {
+        let key = Arc::as_ptr(&call.args);
+        if let Some(saved) = expanded.get(&key) {
+            return Ok(Vec::clone(saved));
+        }
+        let replacement = session.expand(arena, source, call, warnings)?;
+        expanded.insert(key, replacement.clone());
+        Ok(replacement)
     }
 }
 

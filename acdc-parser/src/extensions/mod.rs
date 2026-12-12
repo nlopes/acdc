@@ -118,7 +118,7 @@
 //! [`DocumentEditor::capture`] freezes a title and its source context. Use
 //! [`CapturedTarget::display`] with [`BlockBuilder::paragraph_inlines`] or
 //! [`BlockBuilder::unordered_list`] for explicit caption/title links. Compose
-//! these requests with literal text, hard breaks, and groups through [`InlineSpec`].
+//! these requests with literal text, strong text, emphasis and hard breaks through [`InlineSpec`].
 //! Finalization follows surviving handles and their latest caption data, without
 //! refreshing captured titles. Converter core prepares a fresh ordinary document
 //! through [`PreparedDocument`] before traversal; the shared parse stays unchanged.
@@ -233,14 +233,13 @@ pub(crate) use builder::{BuilderAttribute, SourceContext};
 pub use deferred::{DeferredBlock, ExtensionBlock, PlaceholderId};
 pub use display::{
     CapturedTarget, DisplayIntent, DisplayLabel, DisplayRequest, GeneratedDisplayRef,
-    PreparedDocument,
+    PrepareOptions, PreparedDocument,
 };
 pub(crate) use display::{DisplayState, XrefLabel};
 pub use editor::DocumentEditor;
 pub use inline::InlineSpec;
 pub use late_inline::{
-    InlineConversionContext, InlineInvocation, InlineMacroOutput, InlineMacroProcessor,
-    InlineMatcher, RetainedInline,
+    InlineConversionContext, InlineInvocation, InlineMacroProcessor, InlineMatcher, RetainedInline,
 };
 pub use query::{BlockContext, BlockView, DocumentQuery};
 pub use reference_normalizer::{ReferenceContext, ReferenceNormalizer};
@@ -280,7 +279,6 @@ const _: () = {
     shared::<ReferenceContext<'static>>();
     shared::<BlockMacroOutput>();
     shared::<BlockStyleOutput>();
-    shared::<InlineMacroOutput>();
     shared::<BlockBuilder>();
     shared::<InlineSpec>();
     shared::<TargetId>();

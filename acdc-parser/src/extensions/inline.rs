@@ -2,7 +2,7 @@
 
 use bumpalo::Bump;
 
-use crate::{Error, InlineNode, LineBreak, Location, Plain};
+use crate::{FormatKind, Formatted, FormattingForm, InlineNode, LineBreak, Location, Plain};
 
 use super::DisplayRequest;
 
@@ -32,9 +32,10 @@ use super::DisplayRequest;
 pub enum InlineSpec {
     /// Literal text, escaped by the ordinary converter pipeline.
     Text(String),
-    /// An explicit hard break at the containing generated block's location.
+    Strong(String),
+    Emphasis(String),
     LineBreak,
-    /// A symbolic reference created by [`super::CapturedTarget::display`].
+    /// A [captured reference](super::CapturedTarget::display) for tree edits only.
     Display(DisplayRequest),
     /// Transparent composition of zero or more inline specifications.
     Sequence(Vec<Self>),
@@ -43,32 +44,36 @@ pub enum InlineSpec {
 impl InlineSpec {
     pub(super) fn has_displays(&self) -> bool {
         match self {
-            Self::Text(_) | Self::LineBreak => false,
+            Self::Text(_) | Self::Strong(_) | Self::Emphasis(_) | Self::LineBreak => false,
             Self::Display(_) => true,
             Self::Sequence(content) => content.iter().any(Self::has_displays),
         }
     }
 
-    pub(super) fn build<'a>(
+    pub(super) fn build<'a, E>(
         self,
         arena: &'a Bump,
         location: &Location,
-        mut display: impl FnMut(DisplayRequest, &mut Vec<InlineNode<'a>>) -> Result<(), Error>,
-    ) -> Result<Vec<InlineNode<'a>>, Error> {
+        mut display: impl FnMut(DisplayRequest, &mut Vec<InlineNode<'a>>) -> Result<(), E>,
+    ) -> Result<Vec<InlineNode<'a>>, E> {
         let mut nodes = Vec::new();
         self.build_into(arena, location, &mut display, &mut nodes)?;
         Ok(nodes)
     }
 
-    fn build_into<'a>(
+    fn build_into<'a, E>(
         self,
         arena: &'a Bump,
         location: &Location,
-        display: &mut impl FnMut(DisplayRequest, &mut Vec<InlineNode<'a>>) -> Result<(), Error>,
+        display: &mut impl FnMut(DisplayRequest, &mut Vec<InlineNode<'a>>) -> Result<(), E>,
         nodes: &mut Vec<InlineNode<'a>>,
-    ) -> Result<(), Error> {
+    ) -> Result<(), E> {
         match self {
             Self::Text(text) => nodes.push(plain(arena.alloc_str(&text), location)),
+            Self::Strong(text) => nodes.push(formatted(arena, FormatKind::Bold, &text, location)),
+            Self::Emphasis(text) => {
+                nodes.push(formatted(arena, FormatKind::Italic, &text, location));
+            }
             Self::LineBreak => {
                 nodes.push(InlineNode::LineBreak(LineBreak::new(location.clone())));
             }
@@ -125,4 +130,18 @@ pub(super) fn plain<'a>(text: &'a str, location: &Location) -> InlineNode<'a> {
         location: location.clone(),
         escaped: true,
     })
+}
+
+fn formatted<'a>(
+    arena: &'a Bump,
+    kind: FormatKind,
+    text: &str,
+    location: &Location,
+) -> InlineNode<'a> {
+    InlineNode::Formatted(Formatted::new(
+        kind,
+        FormattingForm::Constrained,
+        vec![plain(arena.alloc_str(text), location)],
+        location.clone(),
+    ))
 }

@@ -12,8 +12,8 @@ use acdc_parser::{
     CompatibilityMode, ErrorKind, Options, ParseResult, SafeMode, Warning, WarningKind,
     ast::{BlockKind, BlockRef, CrossReferenceRef, InlineKind},
     extensions::{
-        Extension, ExtensionKind, InlineConversionContext, InlineInvocation, InlineMacroOutput,
-        InlineMatcher, ProcessorError, ReferenceContext, ReferenceNormalizer, RegistrationError,
+        Extension, ExtensionKind, InlineConversionContext, InlineInvocation, InlineMatcher,
+        InlineSpec, ProcessorError, ReferenceContext, ReferenceNormalizer, RegistrationError,
         Registry,
     },
 };
@@ -500,7 +500,7 @@ fn duplicate_names_are_rejected_before_the_builder_changes() -> TestResult {
     assert!(!counting.is_empty());
     let mark = || {
         |_: &InlineInvocation<'_>, _: &mut InlineConversionContext<'_>| {
-            Ok(InlineMacroOutput::Text(String::new()))
+            Ok(InlineSpec::Text(String::new()))
         }
     };
     let mut other = Registry::builder();
