@@ -1195,10 +1195,12 @@ mod tests {
         let mut defaults = ElementAttributes::default();
         defaults.insert_if_absent("interpreter".into(), AttributeValue::Bool(true));
         let mut registry = Registry::builder();
-        registry.register_block_style(
-            BlockStyle::raw("flagged", [RawBlockContext::Listing], || {
-                |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Text.")))
-            })
+        registry.register(
+            BlockStyle::raw(
+                "flagged",
+                [RawBlockContext::Listing],
+                |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Text."))),
+            )
             .with_defaults(defaults),
         )?;
         let parsed = registry

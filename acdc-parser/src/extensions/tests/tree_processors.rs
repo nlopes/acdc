@@ -11,8 +11,9 @@ use std::{
 use acdc_parser::{
     Block, InlineNode, Options, SafeMode, WarningKind,
     extensions::{
-        BlockBuilder, BlockContext, BlockMacro, DocumentEditor, EditError, ExtensionError,
-        MacroTarget, Registry, TargetId, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, BlockMacro, DocumentEditor, EditError, Extension,
+        ExtensionError, ExtensionKind, MacroTarget, RegistrationError, Registry, TargetId,
+        TreeProcessor,
     },
 };
 
@@ -59,15 +60,16 @@ fn extensions_tree_processors_are_fresh_local_and_retained_until_result_drop() -
     let owned_calls = Arc::clone(&calls);
     let owned_drops = Arc::clone(&drops);
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("defer", || support::Defer))?;
-    builder.register_tree_processor(TreeProcessorRegistration::for_macro("defer", move || {
-        Fresh {
+    builder.register(Extension::block_macro("defer", support::Defer))?;
+    builder.register(Extension::deferred_processor_with_factory(
+        "defer",
+        move || Fresh {
             local: Rc::new(Cell::new(0)),
             calls: Arc::clone(&owned_calls),
             drops: Arc::clone(&owned_drops),
             fail: false,
-        }
-    }))?;
+        },
+    ))?;
     let registry = builder.build();
     assert!(!registry.is_empty());
     let first = registry.parse("defer::[]", &Options::default())?;
@@ -94,7 +96,7 @@ fn extensions_tree_errors_stop_later_processors_at_included_request() -> TestRes
     let drops = Arc::new(AtomicUsize::new(0));
     let mut builder = Registry::builder();
     builder
-        .register(BlockMacro::new("defer", || support::Defer).with_target(MacroTarget::Required))?;
+        .register(BlockMacro::new("defer", support::Defer).with_target(MacroTarget::Required))?;
     for first in [true, false] {
         let calls = Arc::clone(&calls);
         let drops = Arc::clone(&drops);
@@ -104,10 +106,10 @@ fn extensions_tree_errors_stop_later_processors_at_included_request() -> TestRes
             drops: Arc::clone(&drops),
             fail: true,
         };
-        builder.register_tree_processor(if first {
-            TreeProcessorRegistration::for_macro("defer", factory)
+        builder.register(if first {
+            Extension::deferred_processor_with_factory("defer", factory)
         } else {
-            TreeProcessorRegistration::new("later", factory)
+            Extension::tree_processor_with_factory("later", factory)
         })?;
     }
     let registry = builder.build();
@@ -150,6 +152,7 @@ fn extensions_tree_errors_stop_later_processors_at_included_request() -> TestRes
     Ok(())
 }
 
+#[derive(Clone)]
 struct CheckedEdits;
 
 impl TreeProcessor for CheckedEdits {
@@ -215,15 +218,19 @@ impl TreeProcessor for CheckedEdits {
 fn extensions_tree_only_registry_preserves_parsing_and_checks_edits_before_mutation() -> TestResult
 {
     let mut builder = Registry::builder();
-    builder.register_tree_processor(TreeProcessorRegistration::new("checked", || CheckedEdits))?;
-    assert!(
+    builder.register(Extension::tree_processor("checked", CheckedEdits))?;
+    assert_eq!(
         builder
-            .register_tree_processor(TreeProcessorRegistration::new("checked", || CheckedEdits))
-            .is_err()
+            .register(Extension::tree_processor("checked", CheckedEdits))
+            .err(),
+        Some(RegistrationError::Duplicate {
+            kind: ExtensionKind::TreeProcessor,
+            name: "checked".into()
+        })
     );
     assert!(
         builder
-            .register_tree_processor(TreeProcessorRegistration::new("bad:name", || CheckedEdits))
+            .register(Extension::tree_processor("bad:name", CheckedEdits))
             .is_err()
     );
     let result = builder
@@ -233,6 +240,7 @@ fn extensions_tree_only_registry_preserves_parsing_and_checks_edits_before_mutat
     Ok(())
 }
 
+#[derive(Clone)]
 struct FillNested;
 
 impl TreeProcessor for FillNested {
@@ -273,9 +281,8 @@ impl TreeProcessor for FillNested {
 #[test]
 fn extensions_tree_edits_follow_list_compound_and_table_cell_containers() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("defer", || support::Defer))?;
-    builder
-        .register_tree_processor(TreeProcessorRegistration::for_macro("defer", || FillNested))?;
+    builder.register(Extension::block_macro("defer", support::Defer))?;
+    builder.register(Extension::deferred_processor("defer", FillNested))?;
     let result = builder.build().parse(
         include_str!("../../../fixtures/tests/includes/extensions/extension-tree-nested.adoc"),
         &Options::default(),
@@ -310,6 +317,7 @@ fn extensions_tree_edits_follow_list_compound_and_table_cell_containers() -> Tes
     Ok(())
 }
 
+#[derive(Clone)]
 struct Producer(Arc<AtomicUsize>);
 
 impl TreeProcessor for Producer {
@@ -331,6 +339,7 @@ impl TreeProcessor for Producer {
     }
 }
 
+#[derive(Clone)]
 struct Consumer(Arc<AtomicUsize>);
 
 impl TreeProcessor for Consumer {
@@ -353,8 +362,10 @@ impl TreeProcessor for Consumer {
     }
 }
 
+#[derive(Clone)]
 struct Remove(Arc<AtomicUsize>);
 
+#[derive(Clone)]
 struct RemoveFirstAndAssign;
 
 impl TreeProcessor for RemoveFirstAndAssign {
@@ -386,9 +397,7 @@ impl TreeProcessor for RemoveFirstAndAssign {
 #[test]
 fn extensions_tree_removal_preserves_duplicate_and_hidden_section_numbers() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register_tree_processor(TreeProcessorRegistration::new("remove", || {
-        RemoveFirstAndAssign
-    }))?;
+    builder.register(Extension::tree_processor("remove", RemoveFirstAndAssign))?;
     let result = builder.build().parse("= Guide\n:sectnums:\n:sectnumlevels: 1\n:idprefix:\n\n[#duplicate]\n== First\n\n[#duplicate]\n== Second\n\n=== !!!\n\nSee <<duplicate>>.", &Options::default())?;
     let document = result.parsed.document_storage();
     assert_eq!(document.references["duplicate"].section_number(), Some("2"));
@@ -405,6 +414,7 @@ fn extensions_tree_removal_preserves_duplicate_and_hidden_section_numbers() -> T
     Ok(())
 }
 
+#[derive(Clone)]
 struct RemoveAndFill;
 
 impl TreeProcessor for RemoveAndFill {
@@ -425,10 +435,8 @@ impl TreeProcessor for RemoveAndFill {
 fn extensions_generated_captions_keep_source_labels_and_advance_past_removed_ordinals() -> TestResult
 {
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("defer", || support::Defer))?;
-    builder.register_tree_processor(TreeProcessorRegistration::for_macro("defer", || {
-        RemoveAndFill
-    }))?;
+    builder.register(Extension::block_macro("defer", support::Defer))?;
+    builder.register(Extension::deferred_processor("defer", RemoveAndFill))?;
     let result = builder.build().parse(
         include_str!("../../../fixtures/tests/includes/extensions/extension-tree-captions.adoc"),
         &Options::default(),
@@ -469,28 +477,24 @@ impl TreeProcessor for Remove {
 fn extensions_tree_order_and_snapshot_selection() -> TestResult {
     let calls = Arc::new(AtomicUsize::new(0));
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("defer", || support::Defer))?;
-    builder.register(BlockMacro::new("produce", || support::Defer))?;
+    builder.register(Extension::block_macro("defer", support::Defer))?;
+    builder.register(Extension::block_macro("produce", support::Defer))?;
     for name in ["producer", "consumer", "remover"] {
-        let calls = Arc::clone(&calls);
         match name {
             "producer" => {
-                builder.register_tree_processor(TreeProcessorRegistration::for_macro(
+                builder.register(Extension::deferred_processor(
                     "produce",
-                    move || Producer(Arc::clone(&calls)),
+                    Producer(Arc::clone(&calls)),
                 ))?;
             }
             "consumer" => {
-                builder.register_tree_processor(TreeProcessorRegistration::for_macro(
+                builder.register(Extension::deferred_processor(
                     "defer",
-                    move || Consumer(Arc::clone(&calls)),
+                    Consumer(Arc::clone(&calls)),
                 ))?;
             }
             _ => {
-                builder
-                    .register_tree_processor(TreeProcessorRegistration::new(name, move || {
-                        Remove(Arc::clone(&calls))
-                    }))?;
+                builder.register(Extension::tree_processor(name, Remove(Arc::clone(&calls))))?;
             }
         }
     }
@@ -537,6 +541,7 @@ fn extensions_tree_order_and_snapshot_selection() -> TestResult {
     Ok(())
 }
 
+#[derive(Clone)]
 struct CaptureAndRemove;
 
 impl TreeProcessor for CaptureAndRemove {
@@ -587,10 +592,8 @@ impl TreeProcessor for CaptureAndRemove {
 #[test]
 fn extensions_removed_handles_do_not_rebind_and_surviving_paths_shift() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("defer", || support::Defer))?;
-    builder.register_tree_processor(TreeProcessorRegistration::for_macro("defer", || {
-        CaptureAndRemove
-    }))?;
+    builder.register(Extension::block_macro("defer", support::Defer))?;
+    builder.register(Extension::deferred_processor("defer", CaptureAndRemove))?;
     let result = builder.build().parse(
         "[#gone]\n== Remove\n\ndefer::pending[]\n\n[#stay]\n== Keep\n\nSurvives",
         &Options::default(),
@@ -610,9 +613,10 @@ fn extensions_removed_handles_do_not_rebind_and_surviving_paths_shift() -> TestR
 #[test]
 fn extensions_removal_repairs_catalogs_without_renumbering_survivors() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register_tree_processor(TreeProcessorRegistration::new("remove", || {
-        Remove(Arc::new(AtomicUsize::new(0)))
-    }))?;
+    builder.register(Extension::tree_processor(
+        "remove",
+        Remove(Arc::new(AtomicUsize::new(0))),
+    ))?;
     let result = builder.build().parse(
         include_str!("../../../fixtures/tests/includes/extensions/extension-tree-numbering.adoc"),
         &Options::default(),

@@ -8,7 +8,7 @@ use std::sync::{
 use acdc_parser::{
     CompatibilityMode, Options, ParseResult, WarningKind,
     ast::{BlockKind, BlockRef},
-    extensions::{BlockBuilder, BlockMacro, MacroExecutionContext, MacroInvocation, Registry},
+    extensions::{BlockBuilder, Extension, MacroExecutionContext, MacroInvocation, Registry},
 };
 
 use super::TestResult;
@@ -65,14 +65,14 @@ fn assert_streamed_parity_with(
 fn greet_registry(calls: &Arc<AtomicUsize>) -> Result<Registry, Box<dyn std::error::Error>> {
     let calls = Arc::clone(calls);
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("greet", move || {
-        let calls = Arc::clone(&calls);
+    builder.register(Extension::block_macro(
+        "greet",
         move |invocation: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
             calls.fetch_add(1, Ordering::SeqCst);
             // Echo the source so parity tests can compare the entire document.
             Ok(BlockBuilder::paragraph(invocation.source.to_string()).into())
-        }
-    }))?;
+        },
+    ))?;
     Ok(builder.build())
 }
 
@@ -235,14 +235,14 @@ fn unquoted_none_arguments_follow_compatibility_mode() -> TestResult {
         let seen = Arc::new(std::sync::Mutex::new(None));
         let mut builder = Registry::builder();
         let record = Arc::clone(&seen);
-        builder.register(BlockMacro::new("greet", move || {
-            let record = Arc::clone(&record);
+        builder.register(Extension::block_macro(
+            "greet",
             move |call: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
                 *record.lock().map_err(|e| e.to_string())? =
                     Some(call.attributes.get("mode").map(ToString::to_string));
                 Ok(BlockBuilder::paragraph("hello").into())
-            }
-        }))?;
+            },
+        ))?;
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let _parsed = builder
             .build()

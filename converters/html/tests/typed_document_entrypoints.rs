@@ -7,8 +7,8 @@ use acdc_converters_html::{Converter, RenderOptions};
 use acdc_parser::{
     CompatibilityMode,
     extensions::{
-        BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DocumentEditor,
-        ExtensionError, MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockMacroOutput, BlockMacroProcessor, DocumentEditor, Extension,
+        ExtensionError, MacroInvocation, Registry, TreeProcessor,
     },
     parse,
 };
@@ -44,6 +44,7 @@ fn parsed_documents_share_conversion_entrypoints() -> Result<(), Box<dyn std::er
     Ok(())
 }
 
+#[derive(Clone)]
 struct ListRequest;
 
 impl BlockMacroProcessor for ListRequest {
@@ -56,6 +57,7 @@ impl BlockMacroProcessor for ListRequest {
     }
 }
 
+#[derive(Clone)]
 struct FillList;
 
 impl TreeProcessor for FillList {
@@ -78,9 +80,8 @@ impl TreeProcessor for FillList {
 fn extension_generated_lists_preserve_metadata_references_and_literal_text()
 -> Result<(), Box<dyn std::error::Error>> {
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("request", || ListRequest))?;
-    builder
-        .register_tree_processor(TreeProcessorRegistration::for_macro("request", || FillList))?;
+    builder.register(Extension::block_macro("request", ListRequest))?;
+    builder.register(Extension::deferred_processor("request", FillList))?;
     let registry = builder.build();
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let converter = Converter::new(

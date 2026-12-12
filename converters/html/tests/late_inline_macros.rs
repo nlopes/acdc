@@ -8,11 +8,12 @@ use acdc_converters_html::{Converter, HtmlVariant};
 use acdc_parser::{
     Options as ParserOptions,
     extensions::{
-        ExtensionError, InlineConversionContext, InlineInvocation, InlineMacroOutput,
+        Extension, ExtensionError, InlineConversionContext, InlineInvocation, InlineMacroOutput,
         InlineMacroProcessor, InlineMatcher, Registry,
     },
 };
 
+#[derive(Clone)]
 struct Count(usize);
 impl InlineMacroProcessor for Count {
     fn process(
@@ -64,7 +65,7 @@ fn registry() -> Result<Registry, Box<dyn std::error::Error>> {
             },
         ),
     ] {
-        builder.register_inline_macro(name, matcher, || Count(0))?;
+        builder.register(Extension::inline_macro(name, matcher, Count(0)))?;
     }
     Ok(builder.build())
 }
@@ -150,12 +151,13 @@ fn failed_processor_reports_its_location_before_writing() -> Result<(), Box<dyn 
     Ok(())
 }
 
+#[derive(Clone)]
 struct RemoveSection;
 impl acdc_parser::extensions::TreeProcessor for RemoveSection {
     fn process(
         &mut self,
         editor: &mut acdc_parser::extensions::DocumentEditor<'_>,
-    ) -> Result<(), acdc_parser::extensions::ExtensionError> {
+    ) -> Result<(), ExtensionError> {
         let target = editor
             .query()
             .select(acdc_parser::extensions::BlockContext::Section)
@@ -173,9 +175,9 @@ fn late_title_uses_source_context_and_runs_once_after_tree_edits()
 -> Result<(), Box<dyn std::error::Error>> {
     let mut builder = Registry::builder();
     builder.extend(&registry()?)?;
-    builder.register_tree_processor(acdc_parser::extensions::TreeProcessorRegistration::new(
+    builder.register(acdc_parser::extensions::Extension::tree_processor(
         "remove",
-        || RemoveSection,
+        RemoveSection,
     ))?;
     let registry = builder.build();
     let source = "= Doc\n:audience: early\n:setting: parsed\n:toc:\n\n[#omit]\n== Removed\n\ntag:[fail]\n\n[#keep]\n== label:section[{audience}/{setting}]\n\n:audience: later\n\nSee <<keep>>.";
@@ -239,6 +241,7 @@ fn included_macro_warnings_identify_the_file_and_column() -> Result<(), Box<dyn 
     Ok(())
 }
 
+#[derive(Clone)]
 struct Settings;
 impl InlineMacroProcessor for Settings {
     fn process(
@@ -266,7 +269,11 @@ impl InlineMacroProcessor for Settings {
 fn inline_macros_read_document_values_before_backend_defaults()
 -> Result<(), Box<dyn std::error::Error>> {
     let mut builder = Registry::builder();
-    builder.register_inline_macro("flav", InlineMatcher::Full, || Settings)?;
+    builder.register(Extension::inline_macro(
+        "flav",
+        InlineMatcher::Full,
+        Settings,
+    ))?;
     let registry = builder.build();
     let source = ":doctype: book\n:flavor: from-doc\n\nflav:{flavor}[{doctype}]";
     let render = |parser_options| -> Result<String, Box<dyn std::error::Error>> {

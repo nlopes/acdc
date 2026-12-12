@@ -220,6 +220,7 @@ fn table_driver_preserves_existing_construction(#[case] input: &str) -> TestResu
     assert_equivalent(input)
 }
 
+#[derive(Clone)]
 struct UnusedProcessor;
 
 impl crate::extensions::BlockMacroProcessor for UnusedProcessor {
@@ -244,9 +245,7 @@ fn macro_call<'b, 'a>(block: &'b Block<'a>) -> Option<&'b crate::extensions::Mac
 
 fn probe_options(mode: CompatibilityMode) -> Result<Options<'static>, Box<dyn std::error::Error>> {
     let mut registry = crate::extensions::Registry::builder();
-    registry.register(crate::extensions::BlockMacro::new("probe", || {
-        UnusedProcessor
-    }))?;
+    registry.register(crate::extensions::BlockMacro::new("probe", UnusedProcessor))?;
     let mut options = Options::builder().with_compatibility_mode(mode).build()?;
     options.extensions = Some(registry.build());
     Ok(options)
@@ -724,7 +723,7 @@ fn description_list_driver_preserves_native_macro_recovery(#[case] input: &str) 
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let mut registry = crate::extensions::Registry::builder();
         registry.register(
-            crate::extensions::BlockMacro::new("probe", || UnusedProcessor)
+            crate::extensions::BlockMacro::new("probe", UnusedProcessor)
                 .with_target(crate::extensions::MacroTarget::Required),
         )?;
         let mut options = Options::builder().with_compatibility_mode(mode).build()?;

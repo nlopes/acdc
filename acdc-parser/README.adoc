@@ -594,11 +594,12 @@ Documents are read-only. To change one after parsing, register a tree processor:
 use acdc_parser::{
     Options,
     extensions::{
-        BlockBuilder, BlockContext, DocumentEditor, ExtensionError, Registry, TreeProcessor,
-        TreeProcessorRegistration,
+        BlockBuilder, BlockContext, DocumentEditor, Extension, ExtensionError, Registry,
+        TreeProcessor,
     },
 };
 
+#[derive(Clone)]
 struct DraftNotice;
 
 impl TreeProcessor for DraftNotice {
@@ -616,7 +617,7 @@ impl TreeProcessor for DraftNotice {
 }
 
 let mut builder = Registry::builder();
-builder.register_tree_processor(TreeProcessorRegistration::new("draft", || DraftNotice))?;
+builder.register(Extension::tree_processor("draft", DraftNotice))?;
 let parsed = builder
     .build()
     .parse("First paragraph.", &Options::default())?
@@ -2085,28 +2086,62 @@ to preserve their isolation. The fixture runner's case names are unchanged.
 [#registered-extensions]
 == Registered extensions
 
-Applications can register block macros, block styles, inline macros, reference
-normalizers, and tree processors with `extensions::Registry`. Each parse creates
-fresh processor instances. Block-macro
-callbacks run once when their block commits. `MacroExecutionContext::set_attribute`
+Use `extensions::Extension` to register a processor or closure.
+For example, given five processors, you can register them together.
+
+[source,rust]
+----
+let mut builder = Registry::builder();
+builder
+    .register(Extension::block_macro("greet", Greeting))?
+    .register(Extension::inline_macro("label", InlineMatcher::Full, Label))?
+    .register(Extension::raw_block("sketch", [RawBlockContext::Listing], Sketch))?
+    .register(Extension::tree_processor("draft", DraftNotice))?
+    .register(Extension::reference_normalizer("aliases", Aliases))?;
+let registry = builder.build();
+----
+
+`DraftNotice` implements `TreeProcessor`. It can inspect or edit the document.
+`Aliases` implements `ReferenceNormalizer`. It can rewrite cross-reference
+targets before resolution. Register a deferred processor with
+`Extension::deferred_processor` after its block macro. A duplicate registration
+returns `RegistrationError::Duplicate` with the processor kind and name.
+
+To configure syntax or attributes, pass a `BlockMacro` or `BlockStyle` directly
+to `register`. For example, `BlockMacro::new("greet", Greeting).with_target(MacroTarget::Required)`
+requires a target. Use `.into()` to store a configured descriptor in a collection
+of `Extension` values.
+
+Each parse clones its processors from the registered prototypes.
+A prototype must implement `Clone`, `Send`, and `Sync`. A clone still shares
+any state you put in an `Arc`. To create a processor that cannot be cloned
+or shared across threads, use the corresponding factory constructor, such as
+`Extension::block_macro_with_factory("greet", make_greeting)`.
+Each conversion creates its own inline processors on the first surviving call
+to each macro, after tree edits.
+
+All processors return `Result<_, ExtensionError>`. Use `?` to propagate an
+I/O error or an `EditError` from `DocumentEditor`. To inspect the cause, use
+`std::error::Error::source()` on the parser or preparation error.
+
+Block macro callbacks run once when their block commits. `MacroExecutionContext::set_attribute`
 and `unset_attribute` request changes before subsequent conditionals and includes,
 under normal document assignment policy. The invocation retains the original
 source location and a read-only attribute snapshot. Both compatibility modes
-support registrations. Factories are shared; handlers may use document-local,
-non-`Send` state. Completed callback effects remain if later parsing fails.
+support registrations. Completed callback effects remain if later parsing fails.
 In unsafe mode a block macro can read its relative local target with
 `MacroExecutionContext::read_local_target`. The caller's include loader supplies
 the bytes, decoded as UTF-8 or using a Unicode byte order mark. These reads share the include byte budget. Use `warn` to
 report a recoverable problem at the invocation.
 
-Use `RegistryBuilder::register_reference_normalizer` to rewrite the destination of
+Use `Extension::reference_normalizer` to rewrite the destination of
 a cross-reference before local or external resolution. Both xref forms pass a
 `ReferenceContext` to each normalizer in registration order. Its `target()` is the
 restored target, and its `location()` is the reference's original source location,
 in the included file for a reference inside an include. That's what a normalizer
 needs to rewrite a target relative to the file that holds the reference.
 Return `Ok(None)` to pass the target through, `Ok(Some(target))` to replace it,
-or an error message to stop parsing at the reference. URI schemes and network paths
+or an error to stop parsing at the reference. URI schemes and network paths
 bypass normalization. The built-in `with_force_local_file_xrefs()` option applies
 to the resulting target. Explicit labels keep their authored text and formatting.
 Normalizers run once the whole document is parsed, so later anchors exist. They
@@ -2120,9 +2155,9 @@ The image inherits the invocation's title, ID, roles, and source location.
 Tree processors see the image as soon as they run. Use
 `BlockMacroOutput::Deferred` when construction needs the rest of the document.
 
-Register a raw block style with `RegistryBuilder::register_block_style` and
-`BlockStyle::raw`. Select `RawBlockContext::Listing`, `RawBlockContext::Literal`,
-or both. The handler receives `RawBlockInput` after include and conditional processing,
+Pass a `RawBlockProcessor` to `Extension::raw_block`. Select
+`RawBlockContext::Listing`, `RawBlockContext::Literal`, or both.
+The handler receives `RawBlockInput` after include and conditional processing,
 with whitespace and the final newline before the closing delimiter preserved.
 It can read the original title, body and block locations, source-position
 attributes, and the substitutions declared for the body. Positional arguments
@@ -2136,10 +2171,10 @@ has been consumed. Other delimiters keep their ordinary behavior.
 
 Both raw and compound handlers can call `input.warn(message)` and return their
 usual output. The warning points to the start of the styled block in its
-original file. Return `Err(message)` to stop parsing there.
+original file. Return `Err(message.into())` to stop parsing there.
 
-Use `BlockStyle::compound` for a listing or literal style that can choose how
-to handle its body. Returning `BlockStyleOutput::ParseChildren` creates an open
+Pass a `CompoundBlockProcessor` to `Extension::compound_block` to choose how to
+handle a listing or literal body. Returning `BlockStyleOutput::ParseChildren` creates an open
 block with the invocation's title and metadata. Once the handler returns,
 the parser reads the preprocessed body as AsciiDoc blocks and invokes nested
 handlers in source order. Preprocessing runs once. A child macro can affect
@@ -2248,7 +2283,7 @@ labels overriding `reftext` and caption punctuation. acdc intentionally freezes
 title attributes at selection and defers captions: the reference extension can
 reevaluate raw titles with later attributes, escape reused rendered titles, and
 retain captions captured before a later edit. These timing behaviors are not
-compatibility claims. User-defined late inline processors remain a later stage.
+compatibility claims.
 
 Successful edits repair references, TOC, scoped footnotes, and unresolved/duplicate
 ID warnings before returning. Other parse and construction warnings retain their

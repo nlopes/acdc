@@ -10,11 +10,12 @@ use acdc_converters_html::Converter;
 use acdc_parser::{
     Options as ParserOptions,
     extensions::{
-        BlockMacro, BlockMacroOutput, BlockMacroProcessor, ExtensionError, MacroExecutionContext,
+        BlockMacroOutput, BlockMacroProcessor, Extension, ExtensionError, MacroExecutionContext,
         MacroInvocation, Registry,
     },
 };
 
+#[derive(Clone)]
 struct Greeting;
 
 impl BlockMacroProcessor for Greeting {
@@ -32,11 +33,11 @@ impl BlockMacroProcessor for Greeting {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut registrations = Registry::builder();
-    registrations.register(BlockMacro::new("greet", || Greeting))?;
+    registrations.register(Extension::block_macro("greet", Greeting))?;
     let mut available = ExtensionCatalog::default();
     available.register("greetings", registrations.build())?;
 
-    // Availability alone does not activate a package or invoke its factories.
+    // Registration and selection do not clone the processor.
     let selected = available.select(["greetings"])?.ok_or("empty selection")?;
     let pipeline = Pipeline::new(Converter::new(
         Options::builder().embedded(true).build(),

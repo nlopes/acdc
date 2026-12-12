@@ -1,8 +1,12 @@
-use std::{fmt, sync::Arc};
+use std::sync::Arc;
 
-use super::{DocumentEditor, ExtensionError, ExtensionKind};
+use super::{
+    DocumentEditor, Extension, ExtensionError, ExtensionKind,
+    registry::{ProcessorFactory, Registration},
+};
 
-/// A document-local processor invoked once after block macros finish.
+/// Implement this trait or pass a closure to [`Extension::tree_processor`].
+/// The parser calls the processor once after block macros finish.
 ///
 /// Processors run in registration order. Each sees earlier edits; later edits
 /// do not repeat an earlier processor's selection or side effects.
@@ -14,11 +18,12 @@ use super::{DocumentEditor, ExtensionError, ExtensionKind};
 /// use acdc_parser::{
 ///     Options,
 ///     extensions::{
-///         BlockBuilder, BlockContext, DocumentEditor, ExtensionError, Registry, TreeProcessor,
-///         TreeProcessorRegistration,
+///         BlockBuilder, BlockContext, DocumentEditor, Extension, ExtensionError, Registry,
+///         TreeProcessor,
 ///     },
 /// };
 ///
+/// #[derive(Clone)]
 /// struct DraftNotice;
 ///
 /// impl TreeProcessor for DraftNotice {
@@ -36,7 +41,7 @@ use super::{DocumentEditor, ExtensionError, ExtensionKind};
 /// }
 ///
 /// let mut builder = Registry::builder();
-/// builder.register_tree_processor(TreeProcessorRegistration::new("draft", || DraftNotice))?;
+/// builder.register(Extension::tree_processor("draft", DraftNotice))?;
 /// let parsed = builder
 ///     .build()
 ///     .parse("First paragraph.", &Options::default())?
@@ -61,15 +66,13 @@ where
     }
 }
 
-/// An immutable factory for a fresh tree processor in each document session.
-#[derive(Clone)]
-pub struct TreeProcessorRegistration {
-    pub(super) name: String,
+#[derive(Clone, Debug)]
+pub(super) struct TreeRegistration {
+    pub(super) handler: ProcessorFactory<dyn TreeProcessor>,
     pub(super) handles_deferred: bool,
-    pub(super) factory: Arc<dyn Fn() -> Box<dyn TreeProcessor> + Send + Sync>,
 }
 
-impl TreeProcessorRegistration {
+impl TreeRegistration {
     pub(super) fn kind(&self) -> ExtensionKind {
         if self.handles_deferred {
             ExtensionKind::DeferredProcessor
@@ -78,38 +81,56 @@ impl TreeProcessorRegistration {
         }
     }
 
-    /// Factories can share resources; their document-local processors need not be
-    /// `Send` or `Sync`.
-    pub fn new<P: TreeProcessor + 'static>(
+    fn new<P: TreeProcessor + 'static>(
         name: impl Into<String>,
         factory: impl Fn() -> P + Send + Sync + 'static,
+        handles_deferred: bool,
     ) -> Self {
         Self {
-            name: name.into(),
-            handles_deferred: false,
-            factory: Arc::new(move || Box::new(factory())),
-        }
-    }
-
-    /// Resolve the pending calls of one previously registered block macro.
-    /// The processor runs in tree registration order and can query the entire document.
-    pub fn for_macro<P: TreeProcessor + 'static>(
-        macro_name: impl Into<String>,
-        factory: impl Fn() -> P + Send + Sync + 'static,
-    ) -> Self {
-        Self {
-            handles_deferred: true,
-            ..Self::new(macro_name, factory)
+            handler: ProcessorFactory {
+                name: name.into(),
+                factory: Arc::new(move || Box::new(factory())),
+            },
+            handles_deferred,
         }
     }
 }
 
-impl fmt::Debug for TreeProcessorRegistration {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("TreeProcessorRegistration")
-            .field("name", &self.name)
-            .field("handles_deferred", &self.handles_deferred)
-            .finish_non_exhaustive()
+impl Extension {
+    /// Inspect or edit the document once after parsing, in registration order.
+    pub fn tree_processor(
+        name: impl Into<String>,
+        processor: impl TreeProcessor + Clone + Send + Sync + 'static,
+    ) -> Self {
+        Self::tree_processor_with_factory(name, move || processor.clone())
+    }
+
+    /// As [`Self::tree_processor`], with a factory called once per document.
+    pub fn tree_processor_with_factory<P: TreeProcessor + 'static>(
+        name: impl Into<String>,
+        factory: impl Fn() -> P + Send + Sync + 'static,
+    ) -> Self {
+        Self(Registration::TreeProcessor(TreeRegistration::new(
+            name, factory, false,
+        )))
+    }
+
+    /// Resolve surviving requests from a previously registered block macro.
+    /// This processor runs in tree registration order and can query the entire document.
+    pub fn deferred_processor(
+        macro_name: impl Into<String>,
+        processor: impl TreeProcessor + Clone + Send + Sync + 'static,
+    ) -> Self {
+        Self::deferred_processor_with_factory(macro_name, move || processor.clone())
+    }
+
+    /// As [`Self::deferred_processor`], with a factory called once per document.
+    pub fn deferred_processor_with_factory<P: TreeProcessor + 'static>(
+        macro_name: impl Into<String>,
+        factory: impl Fn() -> P + Send + Sync + 'static,
+    ) -> Self {
+        Self(Registration::TreeProcessor(TreeRegistration::new(
+            macro_name, factory, true,
+        )))
     }
 }

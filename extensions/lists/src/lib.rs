@@ -10,9 +10,9 @@ use acdc_parser::{
     ast::CaptionRef,
     extensions::{
         BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, BlockMacroProcessor,
-        DeferredBlock, DisplayIntent, DocumentEditor, ExtensionError, InlineSpec,
+        DeferredBlock, DisplayIntent, DocumentEditor, Extension, ExtensionError, InlineSpec,
         MacroExecutionContext, MacroInvocation, RegistrationError, Registry, TargetId,
-        TreeProcessor, TreeProcessorRegistration,
+        TreeProcessor,
     },
 };
 
@@ -23,12 +23,13 @@ use acdc_parser::{
 pub fn registry() -> Result<Registry, RegistrationError> {
     let mut builder = Registry::builder();
     builder.register(
-        BlockMacro::new("list-of", || Defer).with_positional_attributes(["hide_empty_section"]),
+        BlockMacro::new("list-of", Defer).with_positional_attributes(["hide_empty_section"]),
     )?;
-    builder.register_tree_processor(TreeProcessorRegistration::for_macro("list-of", || Lists))?;
+    builder.register(Extension::deferred_processor("list-of", Lists))?;
     Ok(builder.build())
 }
 
+#[derive(Clone)]
 struct Defer;
 
 impl BlockMacroProcessor for Defer {
@@ -47,6 +48,7 @@ impl BlockMacroProcessor for Defer {
     }
 }
 
+#[derive(Clone)]
 struct Lists;
 
 #[derive(Clone, Copy)]

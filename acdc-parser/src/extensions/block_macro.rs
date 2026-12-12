@@ -7,11 +7,12 @@ use std::{
     sync::Arc,
 };
 
-use super::ExtensionError;
 use crate::{
     DocumentAttributeAssignment, DocumentAttributeValue, DocumentAttributes, ElementAttributes,
     IncludeSourceTarget, Options, SafeMode, SourceLocation,
 };
+
+use super::ExtensionError;
 
 /// The parser scope in which a block macro can be recognized.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,11 +58,19 @@ impl fmt::Debug for BlockMacro {
 }
 
 impl BlockMacro {
+    /// Clone this processor once per document, in registration order.
+    pub fn new(
+        name: impl Into<String>,
+        processor: impl BlockMacroProcessor + Clone + Send + Sync + 'static,
+    ) -> Self {
+        Self::with_factory(name, move || processor.clone())
+    }
+
     /// Create a macro whose factory runs once per document, in registration order.
     ///
     /// Factories can share immutable resources. Processors need not be `Send` or
     /// `Sync`; each processor belongs to one document session.
-    pub fn new<P: BlockMacroProcessor + 'static>(
+    pub fn with_factory<P: BlockMacroProcessor + 'static>(
         name: impl Into<String>,
         factory: impl Fn() -> P + Send + Sync + 'static,
     ) -> Self {

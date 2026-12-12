@@ -3,7 +3,7 @@ use std::{fmt::Write as _, fs, hint::black_box, time::Duration};
 use acdc_parser::{
     Options, Parser,
     extensions::{
-        BlockMacro, BlockMacroOutput, BlockMacroProcessor, ExtensionError, InlineConversionContext,
+        BlockMacroOutput, BlockMacroProcessor, Extension, ExtensionError, InlineConversionContext,
         InlineInvocation, InlineMacroOutput, InlineMacroProcessor, InlineMatcher, MacroInvocation,
         Registry,
     },
@@ -209,6 +209,7 @@ fn diagnostic_collection_benchmark(c: &mut Criterion) {
     group.finish();
 }
 
+#[derive(Clone)]
 struct CheapMacro;
 
 impl BlockMacroProcessor for CheapMacro {
@@ -241,7 +242,7 @@ fn extension_benchmark(c: &mut Criterion) {
     let mut builder = Registry::builder();
     for index in 0..100 {
         builder
-            .register(BlockMacro::new(format!("cheap{index}"), || CheapMacro))
+            .register(Extension::block_macro(format!("cheap{index}"), CheapMacro))
             .expect("valid benchmark registration");
     }
     let registered = builder.build();
@@ -254,7 +255,11 @@ fn extension_benchmark(c: &mut Criterion) {
     let mut inlines = Registry::builder();
     for index in 0..100 {
         inlines
-            .register_inline_macro(format!("cheap{index}"), InlineMatcher::Full, || CheapMacro)
+            .register(Extension::inline_macro(
+                format!("cheap{index}"),
+                InlineMatcher::Full,
+                CheapMacro,
+            ))
             .expect("valid inline registration");
     }
     let inlines = inlines.build();

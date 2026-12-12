@@ -6,9 +6,9 @@ use acdc_parser::{
         BlockKind, CaptionRef, ElementIdRef, FootnoteDefinitionRef, InlineKind, ReferenceTargetRef,
     },
     extensions::{
-        BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, BlockMacroProcessor,
-        DocumentEditor, ExtensionError, MacroExecutionContext, MacroInvocation, Registry,
-        TitleSource, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, BlockMacroOutput, BlockMacroProcessor, DocumentEditor,
+        Extension, ExtensionError, ExtensionKind, MacroExecutionContext, MacroInvocation, Registry,
+        TitleSource, TreeProcessor,
     },
 };
 
@@ -17,15 +17,17 @@ use super::{ObserveLogo, TestResult};
 #[test]
 fn processor_errors_keep_their_source_and_invocation_location() -> TestResult {
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("read", || {
+    builder.register(Extension::block_macro(
+        "read",
         |_: &MacroInvocation<'_>, context: &mut MacroExecutionContext| {
             let (_, text) = context.read_local_target()?;
             Ok(BlockMacroOutput::Paragraph(text))
-        }
-    }))?;
-    builder.register_tree_processor(TreeProcessorRegistration::new("check", || {
-        |_: &mut DocumentEditor<'_>| Err(io::Error::other("tree failure").into())
-    }))?;
+        },
+    ))?;
+    builder.register(Extension::tree_processor(
+        "check",
+        |_: &mut DocumentEditor<'_>| Err(io::Error::other("tree failure").into()),
+    ))?;
     let registry = builder.build();
     let options = Options::builder()
         .with_safe_mode(acdc_parser::SafeMode::Secure)
@@ -55,6 +57,7 @@ fn processor_errors_keep_their_source_and_invocation_location() -> TestResult {
     Ok(())
 }
 
+#[derive(Clone)]
 struct Defer;
 impl BlockMacroProcessor for Defer {
     fn process(
@@ -66,6 +69,7 @@ impl BlockMacroProcessor for Defer {
     }
 }
 
+#[derive(Clone)]
 struct ResolveOwn(&'static str);
 
 impl TreeProcessor for ResolveOwn {
@@ -116,14 +120,11 @@ impl TreeProcessor for ResolveOwn {
 fn deferred_handlers_only_resolve_their_own_interleaved_requests() -> TestResult {
     for order in [["alpha", "beta"], ["beta", "alpha"]] {
         let mut builder = Registry::builder();
-        builder.register_tree_processor(TreeProcessorRegistration::new("alpha", || RemoveFirst))?;
+        builder.register(Extension::tree_processor("alpha", RemoveFirst))?;
         for name in order {
             let mut package = Registry::builder();
-            package.register(BlockMacro::new(name, || Defer))?;
-            package
-                .register_tree_processor(TreeProcessorRegistration::for_macro(name, move || {
-                    ResolveOwn(name)
-                }))?;
+            package.register(Extension::block_macro(name, Defer))?;
+            package.register(Extension::deferred_processor(name, ResolveOwn(name)))?;
             builder.extend(&package.build())?;
         }
         let parsed = builder
@@ -140,23 +141,24 @@ fn deferred_handlers_only_resolve_their_own_interleaved_requests() -> TestResult
 
 #[test]
 fn a_deferred_processor_requires_one_registered_macro() -> TestResult {
-    use acdc_parser::extensions::{ExtensionKind, RegistrationError};
+    use acdc_parser::extensions::RegistrationError;
 
     let mut builder = Registry::builder();
-    let resolve = TreeProcessorRegistration::for_macro("alpha", || ResolveOwn("alpha"));
+    let resolve = Extension::deferred_processor("alpha", ResolveOwn("alpha"));
     assert!(matches!(
-        builder.register_tree_processor(resolve.clone()),
+        builder.register(resolve.clone()),
         Err(RegistrationError::UnknownName(name)) if name == "alpha"
     ));
-    builder.register(BlockMacro::new("alpha", || Defer))?;
-    builder.register_tree_processor(resolve.clone())?;
+    builder.register(Extension::block_macro("alpha", Defer))?;
+    builder.register(resolve.clone())?;
     assert!(matches!(
-        builder.register_tree_processor(resolve),
+        builder.register(resolve),
         Err(RegistrationError::Duplicate { kind: ExtensionKind::DeferredProcessor, name }) if name == "alpha"
     ));
     Ok(())
 }
 
+#[derive(Clone)]
 struct Fill;
 impl TreeProcessor for Fill {
     fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
@@ -188,7 +190,7 @@ fn extensions_finish_checks_pending_requests_and_returns_normal_parse_result() -
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let mut builder = Registry::builder();
-        builder.register(BlockMacro::new("request", || Defer))?;
+        builder.register(Extension::block_macro("request", Defer))?;
         let pending = builder.build().parse("request::[]", &options)?;
         let error = pending
             .finish()
@@ -201,9 +203,8 @@ fn extensions_finish_checks_pending_requests_and_returns_normal_parse_result() -
         );
 
         let mut builder = Registry::builder();
-        builder.register(BlockMacro::new("request", || Defer))?;
-        builder
-            .register_tree_processor(TreeProcessorRegistration::for_macro("request", || Fill))?;
+        builder.register(Extension::block_macro("request", Defer))?;
+        builder.register(Extension::deferred_processor("request", Fill))?;
         let parsed: ParseResult = builder
             .build()
             .parse(".A *title*\n[#list]\nrequest::[]", &options)?
@@ -276,6 +277,7 @@ fn extensions_typed_queries_preserve_prepared_reference_labels() -> TestResult {
     Ok(())
 }
 
+#[derive(Clone)]
 struct RemoveFirst;
 impl TreeProcessor for RemoveFirst {
     fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
@@ -295,7 +297,7 @@ impl TreeProcessor for RemoveFirst {
 fn removing_a_section_clears_only_its_duplicate_ids() -> TestResult {
     let source = "[discrete]\n== Heading\n\n[#_heading]\nKept.\n\n[#gone]\n== Removed\n\n[#_heading]\nRemoved too.";
     let mut builder = Registry::builder();
-    builder.register_tree_processor(TreeProcessorRegistration::new("remove", || RemoveFirst))?;
+    builder.register(Extension::tree_processor("remove", RemoveFirst))?;
     let registry = builder.build();
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
@@ -321,8 +323,7 @@ fn extensions_removal_preserves_cell_footnote_owners_and_prepared_numbers() -> T
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let mut builder = Registry::builder();
-        builder
-            .register_tree_processor(TreeProcessorRegistration::new("remove", || RemoveFirst))?;
+        builder.register(Extension::tree_processor("remove", RemoveFirst))?;
         let source = "= Notes\n:sectnums:\n\n[#gone]\n== Removed\n\nfootnote:same[Outer definition <<gone>> [[inside]]]\n\n[#keep]\n== Kept\n\nfootnote:same[] and <<inside>>.\n\n[cols=a]\n|===\n|Cell footnote:same[Cell definition]\n|===\n";
         assert!(
             acdc_parser::parse(source, &options)?
@@ -396,7 +397,7 @@ fn extensions_preserve_main_recovery_and_header_semantics() -> TestResult {
         "Before.\n\nifeval::[1 = 1]\nHidden.\nendif::[]\n\nAfter.".to_owned(),
     ];
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("unused", || Defer))?;
+    builder.register(Extension::block_macro("unused", Defer))?;
     let registry = builder.build();
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
@@ -429,7 +430,7 @@ fn extensions_preserve_scoped_include_assignments_and_origins() -> TestResult {
     )?;
     let source = "= Title\n:leveloffset: +1\n\ninclude::outer.adoc[leveloffset=+1]\n\n== After\n\nFinal body.";
     let mut builder = Registry::builder();
-    builder.register(BlockMacro::new("unused", || Defer))?;
+    builder.register(Extension::block_macro("unused", Defer))?;
     let registry = builder.build();
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder()
@@ -462,7 +463,7 @@ fn committed_macro_returns_an_ordinary_image_at_its_include_location() -> TestRe
             .build()?;
         for observe in [false, true] {
             let mut registry = Registry::builder();
-            registry.register(BlockMacro::new("logo", || {
+            registry.register(Extension::block_macro_with_factory("logo", || {
                 let mut called = false;
                 move |call: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
                     assert!(!std::mem::replace(&mut called, true));
@@ -471,10 +472,7 @@ fn committed_macro_returns_an_ordinary_image_at_its_include_location() -> TestRe
                 }
             }))?;
             if observe {
-                registry
-                    .register_tree_processor(TreeProcessorRegistration::new("observe", || {
-                        ObserveLogo
-                    }))?;
+                registry.register(Extension::tree_processor("observe", ObserveLogo))?;
             }
             let result = registry
                 .build()
@@ -520,13 +518,14 @@ fn committed_macro_returns_an_ordinary_image_at_its_include_location() -> TestRe
 #[test]
 fn committed_macro_interprets_builder_attributes_at_the_invocation() -> TestResult {
     let mut registry = Registry::builder();
-    registry.register(BlockMacro::new("logo", || {
+    registry.register(Extension::block_macro(
+        "logo",
         |_: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
             Ok(BlockBuilder::image("brand.svg")
                 .with_attributes("alt={label},width=120")
                 .into())
-        }
-    }))?;
+        },
+    ))?;
     let registry = registry.build();
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
@@ -573,10 +572,12 @@ fn invalid_direct_macro_output_reports_the_included_invocation() -> TestResult {
         BlockBuilder::literal("text").with_attributes("role=one\nrole=two"),
     ] {
         let mut registry = Registry::builder();
-        registry.register(BlockMacro::new("logo", move || {
-            let invalid = invalid.clone();
-            move |_: &MacroInvocation<'_>, _: &mut MacroExecutionContext| Ok(invalid.clone().into())
-        }))?;
+        registry.register(Extension::block_macro(
+            "logo",
+            move |_: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
+                Ok(invalid.clone().into())
+            },
+        ))?;
         let error = registry
             .build()
             .parse("include::branding.adoc[]", &options)

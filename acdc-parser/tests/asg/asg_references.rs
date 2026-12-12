@@ -5,8 +5,8 @@ use acdc_parser::{
     CompatibilityMode, Options, asg,
     ast::{BlockKind, BlockRef},
     extensions::{
-        BlockBuilder, BlockContext, DocumentEditor, ExtensionError, Registry, TreeProcessor,
-        TreeProcessorRegistration,
+        BlockBuilder, BlockContext, DocumentEditor, Extension, ExtensionError, Registry,
+        TreeProcessor,
     },
     parse, parse_inline,
 };
@@ -297,6 +297,7 @@ fn email_bracket_expansion_preserves_error_indices() -> Result<(), Error> {
 #[test]
 fn rebuilt_id_less_sections_keep_custom_reftext_for_export() -> Result<(), Error> {
     /// Inserts a paragraph before the first section, leaving the sections alone.
+    #[derive(Clone)]
     struct InsertBeforeSection;
 
     impl TreeProcessor for InsertBeforeSection {
@@ -318,9 +319,7 @@ fn rebuilt_id_less_sections_keep_custom_reftext_for_export() -> Result<(), Error
     asg::export_document_with_profile(parsed.document(), asg::Profile::Acdc)
         .map_err(|error| format!("before rebuilding: {error}"))?;
     let mut builder = Registry::builder();
-    builder.register_tree_processor(TreeProcessorRegistration::new("edit", || {
-        InsertBeforeSection
-    }))?;
+    builder.register(Extension::tree_processor("edit", InsertBeforeSection))?;
     let edited = builder
         .build()
         .parse(source, &Options::default())?

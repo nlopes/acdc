@@ -14,8 +14,8 @@ use acdc_parser::{
     Block, CompatibilityMode, Error, InlineNode, Options, SafeMode, WarningKind,
     ast::{BlockKind, StructuralRef},
     extensions::{
-        BlockMacro, BlockMacroOutput, BlockMacroProcessor, ExtensionError, ExtensionKind,
-        MacroContext, MacroInvocation, MacroTarget, RegistrationError, Registry,
+        BlockMacro, BlockMacroOutput, BlockMacroProcessor, Extension, ExtensionError,
+        ExtensionKind, MacroContext, MacroInvocation, MacroTarget, RegistrationError, Registry,
     },
 };
 
@@ -66,7 +66,7 @@ impl Drop for Counter {
 fn counter_macro(total: &Arc<AtomicUsize>, drops: &Arc<AtomicUsize>) -> BlockMacro {
     let total = Arc::clone(total);
     let drops = Arc::clone(drops);
-    BlockMacro::new("count", move || Counter {
+    BlockMacro::with_factory("count", move || Counter {
         calls: Rc::new(Cell::new(0)),
         total: Arc::clone(&total),
         drops: Arc::clone(&drops),
@@ -258,7 +258,7 @@ fn extensions_registry_rejects_ambiguous_names_and_replaces_explicitly() -> Test
         ("", false),
     ] {
         let error = Registry::builder()
-            .register(BlockMacro::new(name, || Never))
+            .register(Extension::block_macro(name, Never))
             .expect_err("bad registration");
         assert_eq!(
             matches!(error, RegistrationError::ReservedName(_)),
@@ -268,6 +268,7 @@ fn extensions_registry_rejects_ambiguous_names_and_replaces_explicitly() -> Test
     Ok(())
 }
 
+#[derive(Clone)]
 struct Never;
 impl BlockMacroProcessor for Never {
     fn process(
@@ -379,7 +380,7 @@ fn extensions_pending_blocks_are_rejected_by_checked_asg_exports() -> TestResult
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let mut builder = Registry::builder();
-        builder.register(BlockMacro::new("defer", || support::Defer))?;
+        builder.register(Extension::block_macro("defer", support::Defer))?;
         let pending = builder.build().parse("defer::[]", &options)?;
         for profile in [crate::asg::Profile::Upstream, crate::asg::Profile::Acdc] {
             let error =
