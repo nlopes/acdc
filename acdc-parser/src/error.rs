@@ -19,7 +19,7 @@ use crate::{
 /// assert_eq!(mode?, SafeMode::Secure);
 /// # Ok::<(), Error>(())
 /// ```
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct ParseEnumError(String);
 
@@ -533,6 +533,13 @@ mod tests {
         )?;
         check::<crate::StemNotation>("unknown stem notation: bad")?;
         check::<crate::AdmonitionVariant>("unknown admonition variant: bad")
+    }
+
+    #[test]
+    fn enum_parse_errors_compare_and_clone() {
+        let error = "bad".parse::<crate::SafeMode>();
+        assert_eq!(error.clone(), "bad".parse::<crate::SafeMode>());
+        assert_ne!(error, "other".parse::<crate::SafeMode>());
     }
 
     #[test]
