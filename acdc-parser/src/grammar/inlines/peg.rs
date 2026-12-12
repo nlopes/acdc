@@ -15,6 +15,7 @@ use crate::{
         inline_processing::process_inlines,
         inlines::{
             attributes::{Shorthand, parse_content, process_media_content},
+            bare_urls::bare_url_path_end,
             index_terms::{
                 IndexTermForm, IndexTermSegment, expand_escaped_index_terms, parse_index_term,
                 trimmed_index_term_segment,
@@ -2563,17 +2564,12 @@ peg::parser! {
         check_url_opening(true, escaped) proto:$("https" / "http" / "ftp" / "irc") "://" path:bare_url_path()
         { Cow::Owned(format!("{proto}://{path}")) }
 
-        /// URL path for bare autolinks. Like url_path() but:
-        /// - Trailing punctuation (. , ; ! ? : ' *) only consumed when followed by more URL chars.
-        /// - `)` only consumed as part of a balanced `(...)` group, preventing capture of
-        ///   sentence-level parens like `(see http://example.com)`.
+        /// URL path for bare autolinks. Like url_path() but trailing punctuation
+        /// (. , ; ! ? : ' *) stays only before more of the path, and `)` only when it
+        /// closes an earlier `(`, so `(see http://example.com)` leaves its `)` outside.
         rule bare_url_path() -> Cow<'input, str> = path:$(
             bare_url_safe_char()
-            ( bare_url_safe_char()
-            / bare_url_paren_group()
-            / "("
-            / bare_url_trailing_char() &bare_url_char()
-            )*
+            #{|input, start| peg::RuleResult::Matched(bare_url_path_end(input, start), ())}
         )
         {?
             let inline_state = InlinePreprocessorParserState::new(
@@ -2594,27 +2590,10 @@ peg::parser! {
             Ok(Cow::Owned(restore_url_path(processed)))
         }
 
-        /// Balanced parenthesized group in a URL path.
-        /// Handles nested parens: `http://example.com/wiki/Foo_(bar_(baz))`
-        /// Only `)` consumed via this rule — unbalanced `)` is never captured.
-        rule bare_url_paren_group()
-        = "(" (bare_url_safe_char() / bare_url_trailing_char() / bare_url_paren_group() / "(")* ")"
-
-        /// URL chars that are safe to end a bare URL — won't be confused with sentence punctuation.
-        /// Excludes `(` and `)` which are handled separately via `bare_url_paren_group`.
+        /// The first character of a bare URL path. `bare_url_path_end` scans the rest.
         rule bare_url_safe_char() = passthrough_placeholder() / ['A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '_' | '~'
             | '/' | '#' | '@' | '$' | '&'
             | '+' | '=' | '%' | '\\']
-
-        /// URL chars that are valid mid-URL but should not end a bare URL.
-        /// Excludes `)` which is only consumed via balanced `bare_url_paren_group`.
-        rule bare_url_trailing_char() = ['.' | ',' | ';' | '!' | '?' | ':' | '\'' | '*']
-
-        /// Any valid URL path char (for lookahead in trailing char rule).
-        /// Includes `(` because it can start a paren group.
-        /// Excludes `)` so that trailing chars before `)` aren't greedily consumed
-        /// (e.g., `http://example.com.)` keeps both `.` and `)` outside).
-        rule bare_url_char() = bare_url_safe_char() / bare_url_trailing_char() / "("
 
         // Xref targets are IDs or source paths, not media URLs. Keep their
         // punctuation intact until source syntax selects a local or external link.
