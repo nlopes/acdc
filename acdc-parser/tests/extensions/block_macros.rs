@@ -97,7 +97,7 @@ fn deferred_handlers_only_resolve_their_own_interleaved_requests() -> TestResult
 
 #[test]
 fn a_deferred_processor_requires_one_registered_macro() -> TestResult {
-    use acdc_parser::extensions::RegistrationError;
+    use acdc_parser::extensions::{ExtensionKind, RegistrationError};
 
     let mut builder = Registry::builder();
     let resolve = TreeProcessorRegistration::for_macro("alpha", || ResolveOwn("alpha"));
@@ -109,7 +109,7 @@ fn a_deferred_processor_requires_one_registered_macro() -> TestResult {
     builder.register_tree_processor(resolve.clone())?;
     assert!(matches!(
         builder.register_tree_processor(resolve),
-        Err(RegistrationError::DuplicateDeferredProcessor(name)) if name == "alpha"
+        Err(RegistrationError::Duplicate { kind: ExtensionKind::DeferredProcessor, name }) if name == "alpha"
     ));
     Ok(())
 }

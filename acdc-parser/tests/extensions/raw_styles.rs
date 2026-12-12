@@ -2,8 +2,8 @@ use acdc_parser::{
     CompatibilityMode, ElementAttributes, ErrorKind, Options, SafeMode, Substitution, WarningKind,
     ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind},
     extensions::{
-        BlockBuilder, BlockContext, BlockStyle, BlockStyleOutput, RawBlockContext, RawBlockInput,
-        RegistrationError, Registry, TitleSource, TreeProcessorRegistration,
+        BlockBuilder, BlockContext, BlockStyle, BlockStyleOutput, ExtensionKind, RawBlockContext,
+        RawBlockInput, RegistrationError, Registry, TitleSource, TreeProcessorRegistration,
     },
 };
 
@@ -239,7 +239,7 @@ fn only_registered_delimiters_are_consumed_and_empty_bodies_are_located() -> Tes
     let mut builder = Registry::builder();
     builder.register_block_style(style.clone())?;
     assert!(
-        matches!(builder.register_block_style(style), Err(RegistrationError::DuplicateBlockStyle(name)) if name == "consume")
+        matches!(builder.register_block_style(style), Err(RegistrationError::Duplicate { kind: ExtensionKind::BlockStyle, name }) if name == "consume")
     );
     let registry = builder.build();
     for mode in [CompatibilityMode::Draft, CompatibilityMode::Asciidoctor] {

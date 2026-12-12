@@ -1,6 +1,6 @@
 use std::{fmt, sync::Arc};
 
-use super::{DocumentEditor, EditError};
+use super::{DocumentEditor, EditError, ExtensionKind};
 
 /// A document-local processor invoked once after block macros finish.
 ///
@@ -61,6 +61,14 @@ pub struct TreeProcessorRegistration {
 }
 
 impl TreeProcessorRegistration {
+    pub(super) fn kind(&self) -> ExtensionKind {
+        if self.handles_deferred {
+            ExtensionKind::DeferredProcessor
+        } else {
+            ExtensionKind::TreeProcessor
+        }
+    }
+
     /// Factories can share resources; their document-local processors need not be
     /// `Send` or `Sync`.
     pub fn new<P: TreeProcessor + 'static>(
