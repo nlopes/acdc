@@ -259,10 +259,11 @@ impl RegistryBuilder {
         self
     }
 
-    /// Register a block macro before its deferred processor.
+    /// Register an extension after the existing registrations.
     ///
     /// Names must match `[A-Za-z][A-Za-z0-9_-]*` and be unique within each [`ExtensionKind`].
-    /// Registration and registry composition never clone a processor or run a factory.
+    /// Register a block macro before its deferred processor. Registration and
+    /// registry composition never clone a processor or run a factory.
     ///
     /// ```
     /// use acdc_parser::extensions::{
