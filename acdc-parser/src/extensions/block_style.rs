@@ -17,7 +17,7 @@ pub enum RawBlockContext {
     Literal,
 }
 
-/// Input borrowed by a [`RawBlockProcessor`] before the host interprets the block body.
+/// Input for [`RawBlockProcessor`] and [`CompoundBlockProcessor`] before body parsing.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct RawBlockInput<'a> {
@@ -74,19 +74,37 @@ pub enum BlockStyleOutput {
 pub const MAX_STYLE_NESTING: usize = 8;
 
 /// A document-local handler for a registered raw block style.
-pub trait RawBlockProcessor<Output = Option<BlockBuilder>> {
+pub trait RawBlockProcessor {
     /// Select the output of the registered style.
     ///
     /// # Errors
     /// An error stops parsing at the styled block's source location.
-    fn process(&mut self, block: RawBlockInput<'_>) -> Result<Output, String>;
+    fn process(&mut self, block: RawBlockInput<'_>) -> Result<Option<BlockBuilder>, String>;
 }
 
-impl<F, Output> RawBlockProcessor<Output> for F
+impl<F> RawBlockProcessor for F
 where
-    F: FnMut(RawBlockInput<'_>) -> Result<Output, String>,
+    F: FnMut(RawBlockInput<'_>) -> Result<Option<BlockBuilder>, String>,
 {
-    fn process(&mut self, block: RawBlockInput<'_>) -> Result<Output, String> {
+    fn process(&mut self, block: RawBlockInput<'_>) -> Result<Option<BlockBuilder>, String> {
+        self(block)
+    }
+}
+
+/// A document-local handler for a registered compound block style.
+pub trait CompoundBlockProcessor {
+    /// Select the output of the registered style.
+    ///
+    /// # Errors
+    /// An error stops parsing at the styled block's source location.
+    fn process(&mut self, block: RawBlockInput<'_>) -> Result<BlockStyleOutput, String>;
+}
+
+impl<F> CompoundBlockProcessor for F
+where
+    F: FnMut(RawBlockInput<'_>) -> Result<BlockStyleOutput, String>,
+{
+    fn process(&mut self, block: RawBlockInput<'_>) -> Result<BlockStyleOutput, String> {
         self(block)
     }
 }
@@ -94,7 +112,7 @@ where
 /// A named block style, its supported source forms, and its per-document factory.
 #[derive(Clone, Debug)]
 pub struct BlockStyle {
-    pub(super) handler: ProcessorFactory<dyn RawBlockProcessor<BlockStyleOutput>>,
+    pub(super) handler: ProcessorFactory<dyn CompoundBlockProcessor>,
     pub(super) contexts: Vec<RawBlockContext>,
     positional: Vec<String>,
     defaults: ElementAttributes<'static>,
@@ -147,7 +165,7 @@ impl BlockStyle {
     /// assert!(matches!(block.kind(), BlockKind::DelimitedOpen(panel) if panel.blocks().count() == 1));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn compound<P: RawBlockProcessor<BlockStyleOutput> + 'static>(
+    pub fn compound<P: CompoundBlockProcessor + 'static>(
         name: impl Into<String>,
         contexts: impl IntoIterator<Item = RawBlockContext>,
         factory: impl Fn() -> P + Send + Sync + 'static,

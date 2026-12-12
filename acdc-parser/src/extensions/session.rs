@@ -6,14 +6,14 @@ use std::{
 use crate::{Block, Error, ParseResult, Warning, WarningKind, grammar::ParserState};
 
 use super::{
-    BlockBuilder, BlockMacroOutput, BlockMacroProcessor, BlockStyleOutput, DeferredBlock,
-    DocumentQuery, Invocation, PlaceholderId, RawBlockInput, RawBlockProcessor, TargetId,
+    BlockBuilder, BlockMacroOutput, BlockMacroProcessor, BlockStyleOutput, CompoundBlockProcessor,
+    DeferredBlock, DocumentQuery, Invocation, PlaceholderId, RawBlockInput, TargetId,
     TreeProcessor, query::TargetIndex, target::DocumentIdentity,
 };
 
 pub(crate) struct Session {
     processors: Vec<Box<dyn BlockMacroProcessor>>,
-    styles: Box<[Box<dyn RawBlockProcessor<BlockStyleOutput>>]>,
+    styles: Box<[Box<dyn CompoundBlockProcessor>]>,
     pub(super) tree_processors: Vec<Box<dyn TreeProcessor>>,
     pub(super) deferred: Vec<DeferredBlock>,
     pub(super) processed_blocks: bool,
@@ -113,7 +113,7 @@ impl ExtensionParseResult {
 impl Session {
     pub(super) fn new(
         processors: Vec<Box<dyn BlockMacroProcessor>>,
-        styles: Box<[Box<dyn RawBlockProcessor<BlockStyleOutput>>]>,
+        styles: Box<[Box<dyn CompoundBlockProcessor>]>,
         tree_processors: Vec<Box<dyn TreeProcessor>>,
     ) -> Self {
         Self {

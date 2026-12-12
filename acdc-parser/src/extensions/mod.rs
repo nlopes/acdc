@@ -165,8 +165,8 @@
 mod block_macro;
 mod block_style;
 pub use block_style::{
-    BlockStyle, BlockStyleOutput, MAX_STYLE_NESTING, RawBlockContext, RawBlockInput,
-    RawBlockProcessor,
+    BlockStyle, BlockStyleOutput, CompoundBlockProcessor, MAX_STYLE_NESTING, RawBlockContext,
+    RawBlockInput, RawBlockProcessor,
 };
 pub(crate) use deferred::Invocation;
 mod builder;
