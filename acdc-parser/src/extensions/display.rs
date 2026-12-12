@@ -20,7 +20,7 @@ use super::{
 };
 
 mod prepared;
-pub use prepared::{DisplayLabel, PreparedDocument};
+pub use prepared::{DisplayLabel, PrepareOptions, PreparedDocument};
 
 /// Explicit link content, independently of a target's generic reference label.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]

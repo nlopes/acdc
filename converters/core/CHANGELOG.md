@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Inline macros can return sequences of formatted text and line breaks.
+  Converters report warnings once per invocation, including when a later
+  macro fails.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

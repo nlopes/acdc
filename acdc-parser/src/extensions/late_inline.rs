@@ -2,10 +2,10 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use crate::{DocumentAttributes, SourceLocation, ast::DocumentRef};
+use crate::{DocumentAttributes, SourceLocation, Warning, WarningKind, ast::DocumentRef};
 
 use super::{
-    Extension, ProcessorError,
+    Extension, InlineSpec, ProcessorError,
     registry::{ProcessorFactory, Registration},
 };
 
@@ -39,11 +39,12 @@ pub struct InlineConversionContext<'a> {
     /// Finalized document after all tree processors have run.
     pub document: DocumentRef<'a>,
     /// Attributes configured by the backend performing this conversion.
-    attributes: &'a DocumentAttributes<'a>,
+    attributes: Option<&'a DocumentAttributes<'a>>,
     /// Document attributes at the authored invocation.
     source_attributes: &'a DocumentAttributes<'a>,
-    pub(super) counters: &'a mut HashMap<String, usize>,
-    pub(super) warnings: &'a mut dyn FnMut(String),
+    counters: &'a mut HashMap<String, usize>,
+    warnings: &'a mut Vec<Warning>,
+    origin: &'a SourceLocation,
 }
 
 impl<'a> InlineConversionContext<'a> {
@@ -52,14 +53,17 @@ impl<'a> InlineConversionContext<'a> {
     /// Only application-supplied attributes override; backend defaults never do.
     #[must_use]
     pub fn attribute(&self, name: &str) -> Option<&'a crate::DocumentAttributeValue<'a>> {
-        if let Some(assignment) = self.attributes.caller_assignment(name) {
+        if let Some(assignment) = self
+            .attributes
+            .and_then(|attrs| attrs.caller_assignment(name))
+        {
             return assignment.value();
         }
         if let Some(assignment) = self.source_attributes.assignment(name) {
             return assignment.value();
         }
         self.attributes
-            .get(name)
+            .and_then(|attrs| attrs.get(name))
             .or_else(|| self.source_attributes.get(name))
     }
 
@@ -76,29 +80,23 @@ impl<'a> InlineConversionContext<'a> {
 
     /// Emit a non-fatal diagnostic at this invocation.
     pub fn warn(&mut self, message: impl Into<String>) {
-        (self.warnings)(message.into());
+        self.warnings.push(Warning::new(
+            WarningKind::Other(std::borrow::Cow::Owned(message.into())),
+            Some(self.origin.clone()),
+        ));
     }
-}
-
-/// Prepared inline output. Text is literal and uses ordinary backend escaping.
-#[derive(Clone, Debug)]
-#[non_exhaustive]
-pub enum InlineMacroOutput {
-    Text(String),
-    Strong(String),
-    Emphasis(String),
-    LineBreak,
 }
 
 /// A processor instance belongs to one conversion and is created on first use.
 pub trait InlineMacroProcessor {
     /// # Errors
-    /// Returning an error stops preparation before output is written.
+    /// An error stops preparation before output is written. Captured displays
+    /// require a tree edit and are rejected during conversion.
     fn process(
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ProcessorError>;
+    ) -> Result<InlineSpec, ProcessorError>;
 }
 
 impl<F> InlineMacroProcessor for F
@@ -106,13 +104,13 @@ where
     F: FnMut(
         &InlineInvocation<'_>,
         &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ProcessorError>,
+    ) -> Result<InlineSpec, ProcessorError>,
 {
     fn process(
         &mut self,
         call: &InlineInvocation<'_>,
         context: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ProcessorError> {
+    ) -> Result<InlineSpec, ProcessorError> {
         self(call, context)
     }
 }
@@ -151,14 +149,14 @@ impl Extension {
     ///
     /// ```
     /// use acdc_parser::extensions::{
-    ///     Extension, InlineConversionContext, InlineInvocation, InlineMacroOutput, InlineMatcher, Registry,
+    ///     Extension, InlineConversionContext, InlineInvocation, InlineSpec, InlineMatcher, Registry,
     /// };
     ///
     /// let mut builder = Registry::builder();
     /// builder.register(Extension::inline_macro("step", InlineMatcher::Short,
     ///     |call: &InlineInvocation<'_>, ctx: &mut InlineConversionContext<'_>| {
     ///         let number = ctx.increment("steps");
-    ///         Ok(InlineMacroOutput::Strong(format!("{number}. {}", call.body)))
+    ///         Ok(InlineSpec::Strong(format!("{number}. {}", call.body)))
     ///     }
     /// ))?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -202,7 +200,7 @@ impl InlineMacro {
 pub(super) struct ConversionSession<'a> {
     registry: &'a super::Registry,
     backend: &'a str,
-    attributes: &'a DocumentAttributes<'a>,
+    attributes: Option<&'a DocumentAttributes<'a>>,
     processors: HashMap<usize, Box<dyn InlineMacroProcessor>>,
     counters: HashMap<String, usize>,
 }
@@ -211,7 +209,7 @@ impl<'a> ConversionSession<'a> {
     pub(super) fn new(
         registry: &'a super::Registry,
         backend: &'a str,
-        attributes: &'a DocumentAttributes<'a>,
+        attributes: Option<&'a DocumentAttributes<'a>>,
     ) -> Self {
         Self {
             registry,
@@ -227,27 +225,27 @@ impl<'a> ConversionSession<'a> {
         arena: &'doc bumpalo::Bump,
         document: DocumentRef<'_>,
         call: &RetainedInline<'doc>,
-        warn: &mut impl FnMut(crate::SourceLocation, String),
-    ) -> Result<crate::InlineNode<'doc>, super::EditError> {
-        use crate::{FormatKind, Formatted, FormattingForm, InlineNode, LineBreak};
+        warnings: &mut Vec<Warning>,
+    ) -> Result<Vec<crate::InlineNode<'doc>>, super::EditError> {
+        use crate::InlineNode;
         let location = &call.literal.location;
         let args = &call.args;
         let origin = SourceLocation::at_location(args.file.clone(), location.clone());
         let Some((index, entry)) = self.registry.inline_registration(&args.name) else {
-            return Ok(InlineNode::Plain(call.literal.clone()));
+            return Ok(vec![InlineNode::Plain(call.literal.clone())]);
         };
         let processor = self
             .processors
             .entry(index)
             .or_insert_with(|| (entry.handler.factory)());
-        let mut warnings = |message| warn(origin.clone(), message);
         let mut context = InlineConversionContext {
             backend: self.backend,
             document,
             attributes: self.attributes,
             source_attributes: &args.attributes,
             counters: &mut self.counters,
-            warnings: &mut warnings,
+            warnings,
+            origin: &origin,
         };
         let substitute = |text| {
             if args.substitute_attributes {
@@ -273,26 +271,15 @@ impl<'a> ConversionSession<'a> {
                 &mut context,
             )
             .map_err(|source| super::EditError::Processor {
-                location: Box::new(origin),
+                location: Box::new(origin.clone()),
                 message: format!("{}: {source}", args.name),
                 source,
             })?;
-        let text = |s: String| super::inline::plain(arena.alloc_str(&s), location);
-        Ok(match output {
-            InlineMacroOutput::Text(s) => text(s),
-            InlineMacroOutput::Strong(s) => InlineNode::Formatted(Formatted::new(
-                FormatKind::Bold,
-                FormattingForm::Constrained,
-                vec![text(s)],
-                location.clone(),
-            )),
-            InlineMacroOutput::Emphasis(s) => InlineNode::Formatted(Formatted::new(
-                FormatKind::Italic,
-                FormattingForm::Constrained,
-                vec![text(s)],
-                location.clone(),
-            )),
-            InlineMacroOutput::LineBreak => InlineNode::LineBreak(LineBreak::new(location.clone())),
+        output.build(arena, location, |_, _| {
+            Err(super::EditError::new(
+                origin.clone(),
+                "captured displays require a tree processor",
+            ))
         })
     }
 }

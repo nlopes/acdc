@@ -3,12 +3,12 @@
 use std::{error::Error as _, io};
 
 use acdc_parser::{
-    FormatKind, Options, SafeMode, SourceLocation,
+    FormatKind, Options, SafeMode, Warning,
     ast::{BlockKind, ContentRef, InlineKind},
     extensions::{
         DisplayLabel, Extension, ExtensionKind, InlineConversionContext, InlineInvocation,
-        InlineMacroOutput, InlineMacroProcessor, InlineMatcher, PreparedDocument, ProcessorError,
-        RegistrationError, Registry,
+        InlineMacroProcessor, InlineMatcher, InlineSpec, PrepareOptions, PreparedDocument,
+        ProcessorError, RegistrationError, Registry,
     },
 };
 
@@ -22,7 +22,7 @@ impl InlineMacroProcessor for Count {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ProcessorError> {
+    ) -> Result<InlineSpec, ProcessorError> {
         if call.body == "fail" {
             return Err(io::Error::other("processor failed").into());
         }
@@ -47,7 +47,7 @@ impl InlineMacroProcessor for Count {
             "{} {}",
             call.location.location.start.line, call.location.location.start.column
         ));
-        Ok(InlineMacroOutput::Strong(text))
+        Ok(InlineSpec::Strong(text))
     }
 }
 
@@ -139,23 +139,16 @@ fn paragraphs(prepared: &PreparedDocument<'_>) -> Vec<String> {
         .collect()
 }
 
-type Warnings = Vec<(SourceLocation, String)>;
-
 fn prepare<'doc>(
     document: acdc_parser::ast::DocumentRef<'doc>,
     registry: &Registry,
     backend: &str,
     options: &Options<'_>,
-    warnings: &mut Warnings,
-) -> Result<PreparedDocument<'doc>, acdc_parser::extensions::EditError> {
-    PreparedDocument::with_inline_macros(
-        document,
-        |_| DisplayLabel::Title,
-        registry,
-        backend,
-        options.document_attributes(),
-        |location, message| warnings.push((location, message)),
-    )
+) -> Result<(PreparedDocument<'doc>, Vec<Warning>), acdc_parser::extensions::EditError> {
+    let settings = PrepareOptions::new(backend)
+        .with_registry(registry)
+        .with_attributes(options.document_attributes());
+    PreparedDocument::prepare(document, &settings, |_| DisplayLabel::Title)
 }
 
 #[test]
@@ -168,14 +161,7 @@ fn each_preparation_expands_eligible_calls_with_fresh_instances() -> TestResult 
         .with_attribute("setting", "first")
         .build()?;
     for backend in ["html", "html5s"] {
-        let mut warnings = Vec::new();
-        let prepared = prepare(
-            parsed.document(),
-            &registry,
-            backend,
-            &options,
-            &mut warnings,
-        )?;
+        let (prepared, warnings) = prepare(parsed.document(), &registry, backend, &options)?;
         assert_eq!(
             paragraphs(&prepared),
             [
@@ -188,10 +174,39 @@ fn each_preparation_expands_eligible_calls_with_fresh_instances() -> TestResult 
         );
         let positions: Vec<_> = warnings
             .iter()
-            .map(|(_, message)| message.as_str())
+            .map(|warning| warning.kind.to_string())
             .collect();
         assert_eq!(positions, ["3 3", "3 25", "7 1"]);
     }
+    Ok(())
+}
+
+#[test]
+fn preparation_can_use_only_the_attributes_at_each_invocation() -> TestResult {
+    let registry = registry()?;
+    let parsed = registry
+        .parse(
+            ":audience: old\n\ntag:[one]\n\n:audience: new\n\ntag:[two]",
+            &Options::default(),
+        )?
+        .finish()?;
+    let options = PrepareOptions::new("html");
+    let (unchanged, warnings) =
+        PreparedDocument::prepare(parsed.document(), &options, |_| DisplayLabel::Title)?;
+    assert!(unchanged.document().has_inline_macros());
+    assert_eq!(warnings, []);
+
+    let (expanded, warnings) =
+        PreparedDocument::prepare(parsed.document(), &options.with_registry(&registry), |_| {
+            DisplayLabel::Title
+        })?;
+    assert_eq!(
+        paragraphs(&expanded),
+        ["*html - old 1/1 one one*", "*html - new 2/2 two two*"]
+    );
+    assert_eq!(warnings.len(), 2);
+    assert!(!expanded.document().has_inline_macros());
+    assert!(parsed.document().has_inline_macros());
     Ok(())
 }
 
@@ -205,15 +220,9 @@ fn a_failed_processor_reports_its_location() -> TestResult {
     let parsed = registry
         .parse("before\n\ntag:[fail]", &Options::default())?
         .finish()?;
-    let error = prepare(
-        parsed.document(),
-        &registry,
-        "html",
-        &Options::default(),
-        &mut Vec::new(),
-    )
-    .err()
-    .ok_or("macro should fail")?;
+    let error = prepare(parsed.document(), &registry, "html", &Options::default())
+        .err()
+        .ok_or("macro should fail")?;
     assert!(
         error.to_string().contains("tag: processor failed"),
         "{error}"
@@ -248,15 +257,11 @@ fn included_calls_warn_at_their_own_file_and_column() -> TestResult {
         .build()?;
     let registry = registry()?;
     let parsed = registry.parse_file(&entry, &options)?.finish()?;
-    let mut warnings = Vec::new();
-    prepare(
-        parsed.document(),
-        &registry,
-        "html",
-        &options,
-        &mut warnings,
-    )?;
-    let (origin, _) = warnings.first().ok_or("expected a located warning")?;
+    let (_, warnings) = prepare(parsed.document(), &registry, "html", &options)?;
+    let origin = warnings
+        .first()
+        .and_then(Warning::source_location)
+        .ok_or("expected a located warning")?;
     assert_eq!(origin.file.as_deref(), Some(chapter.as_path()));
     assert_eq!(
         (origin.location.start.line, origin.location.start.column),
@@ -273,13 +278,13 @@ impl InlineMacroProcessor for Settings {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ProcessorError> {
+    ) -> Result<InlineSpec, ProcessorError> {
         let read = |name| {
             ctx.attribute(name)
                 .and_then(|value| value.as_str())
                 .unwrap_or("-")
         };
-        Ok(InlineMacroOutput::Text(format!(
+        Ok(InlineSpec::Text(format!(
             "[{} | {} | flavor={} doctype={} garnish={}]",
             call.target,
             call.body,
@@ -302,13 +307,7 @@ fn calls_read_document_values_before_backend_defaults() -> TestResult {
     let source = ":doctype: book\n:flavor: from-doc\n\nflav:{flavor}[{doctype}]";
     let render = |options: Options<'_>| -> Result<Vec<String>, Box<dyn std::error::Error>> {
         let parsed = registry.parse(source, &Options::default())?.finish()?;
-        let prepared = prepare(
-            parsed.document(),
-            &registry,
-            "html",
-            &options,
-            &mut Vec::new(),
-        )?;
+        let (prepared, _) = prepare(parsed.document(), &registry, "html", &options)?;
         Ok(paragraphs(&prepared))
     };
 

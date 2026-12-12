@@ -4,7 +4,7 @@ use acdc_parser::{
     Options, Parser,
     extensions::{
         BlockMacroOutput, BlockMacroProcessor, Extension, InlineConversionContext,
-        InlineInvocation, InlineMacroOutput, InlineMacroProcessor, InlineMatcher, MacroInvocation,
+        InlineInvocation, InlineMacroProcessor, InlineMatcher, InlineSpec, MacroInvocation,
         ProcessorError, Registry,
     },
     parse, parse_file,
@@ -228,8 +228,8 @@ impl InlineMacroProcessor for CheapMacro {
         &mut self,
         _: &InlineInvocation<'_>,
         _: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, ProcessorError> {
-        Ok(InlineMacroOutput::LineBreak)
+    ) -> Result<InlineSpec, ProcessorError> {
+        Ok(InlineSpec::LineBreak)
     }
 }
 

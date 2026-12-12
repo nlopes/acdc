@@ -326,7 +326,7 @@ fn pipeline_finalizes_once_and_prepares_explicit_labels_for_custom_backends() ->
 #[test]
 fn backend_write_with_extensions_expands_inline_macros_without_a_pipeline() -> TestResult {
     use acdc_parser::extensions::{
-        InlineConversionContext, InlineInvocation, InlineMacroOutput, InlineMatcher,
+        InlineConversionContext, InlineInvocation, InlineMatcher, InlineSpec,
     };
 
     let mut builder = Registry::builder();
@@ -334,7 +334,7 @@ fn backend_write_with_extensions_expands_inline_macros_without_a_pipeline() -> T
         "shout",
         InlineMatcher::Short,
         |call: &InlineInvocation<'_>, context: &mut InlineConversionContext<'_>| {
-            Ok(InlineMacroOutput::Text(format!(
+            Ok(InlineSpec::Text(format!(
                 "{}:{}",
                 context.backend,
                 call.body.to_uppercase()

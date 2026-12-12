@@ -2264,13 +2264,12 @@ later edits. Its `display()` method accepts `DisplayIntent::Caption`, `Title`, o
 `CaptionAndTitle` and returns an `InlineSpec` with an opaque `DisplayRequest`.
 The host validates the captured document identity when applying an edit.
 
-Compose generated content with `InlineSpec::Text`, `LineBreak`, `Display`, and
-`Sequence`, then pass it to `BlockBuilder::paragraph_inlines()` or
-`unordered_list()`. Strings convert to literal text. Arrays and vectors of
-`InlineSpec`, and `FromIterator` over specifications, compose sequences. Nested
-and empty sequences add no spacing or breaks. A sequence supplied as one list
-item remains one item, including when empty. `InlineSpec::LineBreak` inserts an explicit hard line break. Construction
-never interprets text as markup or exposes document storage.
+Inline macros and generated blocks share `InlineSpec`. Combine `Text`, `Strong`,
+`Emphasis`, and `LineBreak` in a `Sequence`. Text stays literal. Nested and
+empty sequences add no spacing or breaks. `BlockBuilder::paragraph_inlines()`
+and `unordered_list()` also accept strings. A sequence supplied as one list
+item remains one item, even when empty. Only tree processors can insert
+captured displays.
 
 `CaptionAndTitle` places the captured title outside the caption link. Explicit
 display labels take precedence over `reftext`, including an explicitly empty
@@ -2290,11 +2289,13 @@ omit trailing whitespace in generated links. Captured title inline nodes retain
 their normal formatting and output-stage substitutions; caption resolution does
 not render titles or retain backend strings.
 
-Converter core's `display::prepare()` creates a fresh conversion context whose
-`document()` contains ordinary cross-references with explicit inline labels.
-The standard converters call it automatically. Custom converters should keep the
-returned context alive for traversal. Repeated conversions leave the shared
-`ParseResult` unchanged. Documents without display requests use the borrowed path.
+Standard converters prepare the document automatically. Custom converters
+can call `PreparedDocument::prepare(document, &options, resolve)` to get the
+prepared document and its warnings. Use `PrepareOptions::new(backend)` with
+`with_registry()` to expand inline macros and `with_attributes()` to supply
+conversion overrides. `prepare_into()` retains earlier warnings if a later
+processor fails. Each conversion leaves the shared `ParseResult` unchanged.
+Documents without pending expansions use the borrowed path.
 Native JSON identifies symbolic labels with `generated_display`; checked ASG
 export rejects them in both profiles until prepared through a conversion context.
 

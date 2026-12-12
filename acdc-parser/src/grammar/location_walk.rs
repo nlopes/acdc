@@ -3,7 +3,7 @@
 //! The common walk keeps the child set and visit order consistent. Each callback
 //! runs before the callbacks for a node's children.
 
-use std::{collections::HashMap, convert::Infallible, marker::PhantomData, sync::Arc};
+use std::{collections::HashMap, convert::Infallible, sync::Arc};
 
 use crate::model::{
     Anchor, Block, BlockMetadata, Content, Document, Header, InlineNode, Location, TableCell,
@@ -132,7 +132,7 @@ pub(super) fn map_generated_locations<'a>(
     );
     walker.id_source = Some(input.as_bytes());
     walker
-        .inlines(nodes)
+        .inline_slice(nodes)
         .unwrap_or_else(|never: Infallible| match never {});
 }
 
@@ -186,7 +186,7 @@ pub(super) fn walk_inline_reference_texts_mut<'a, E>(
     inlines: &mut [InlineNode<'a>],
     visit: &mut impl FnMut(&mut Option<Content<'a>>, &mut Option<usize>) -> Result<(), E>,
 ) -> Result<(), E> {
-    AstWalker::new(|_| Ok(()), |_| Ok(()), visit, |_| Ok(true)).inlines(inlines)
+    AstWalker::new(|_| Ok(()), |_| Ok(()), visit, |_| Ok(true)).inline_slice(inlines)
 }
 
 /// Visit selected footnote roots; the callback owns traversal into note bodies.
@@ -231,7 +231,7 @@ pub(super) fn try_walk_content_footnote_roots_mut<'a, E>(
     );
     walker.include_derived = false;
     walker.footnote_bodies = false;
-    walker.inlines(nodes)
+    walker.inline_slice(nodes)
 }
 
 /// Visit inline nodes inside captured document reference labels.
@@ -324,7 +324,25 @@ pub(super) fn try_walk_scoped_inline_nodes_mut<'a, E>(
     Ok(())
 }
 
-struct AstWalker<'a, FL, FI, FR, FC> {
+type ExpandInline<'walk, 'a, E> =
+    dyn FnMut(&crate::extensions::RetainedInline<'a>) -> Result<Vec<InlineNode<'a>>, E> + 'walk;
+
+pub(crate) fn expand_document_inlines<'a, E>(
+    document: &mut Document<'a>,
+    visit: &mut impl FnMut(&mut InlineNode<'a>) -> Result<(), E>,
+    mut expand: Option<
+        impl FnMut(&crate::extensions::RetainedInline<'a>) -> Result<Vec<InlineNode<'a>>, E>,
+    >,
+) -> Result<(), E> {
+    let mut walker = AstWalker::new(|_| Ok(()), visit, |_, _| Ok(()), |_| Ok(true));
+    if let Some(expand) = &mut expand {
+        walker.expand = Some(expand);
+    }
+    walker.document(document)
+}
+
+struct AstWalker<'walk, 'a, FL, FI, FR, FC, E> {
+    expand: Option<&'walk mut ExpandInline<'walk, 'a, E>>,
     id_source: Option<&'a [u8]>,
     include_derived: bool,
     footnote_bodies: bool,
@@ -333,11 +351,10 @@ struct AstWalker<'a, FL, FI, FR, FC> {
     visit_inline: FI,
     visit_reference_text: FR,
     visit_cell: FC,
-    inline_lifetime: PhantomData<fn(&mut InlineNode<'a>)>,
     document_labels: HashMap<*const Content<'a>, Arc<Content<'a>>>,
 }
 
-impl<'a, FL, FI, FR, FC, E> AstWalker<'a, FL, FI, FR, FC>
+impl<'a, FL, FI, FR, FC, E> AstWalker<'_, 'a, FL, FI, FR, FC, E>
 where
     FL: FnMut(&mut Location) -> Result<(), E>,
     FI: FnMut(&mut InlineNode<'a>) -> Result<(), E>,
@@ -346,6 +363,7 @@ where
 {
     fn new(visit_location: FL, visit_inline: FI, visit_reference_text: FR, visit_cell: FC) -> Self {
         Self {
+            expand: None,
             id_source: None,
             include_derived: true,
             footnote_bodies: true,
@@ -354,7 +372,6 @@ where
             visit_inline,
             visit_reference_text,
             visit_cell,
-            inline_lifetime: PhantomData,
             document_labels: HashMap::new(),
         }
     }
@@ -395,7 +412,7 @@ where
     fn toc_entries(&mut self, entries: &mut [crate::TocEntry<'a>]) -> Result<(), E> {
         for entry in entries {
             (self.visit_location)(&mut entry.location)?;
-            self.inlines(entry.title.inlines_mut())?;
+            self.title(&mut entry.title)?;
             if let Some(label) = &mut entry.xreflabel {
                 self.inlines(label.inlines_mut())?;
             }
@@ -414,7 +431,7 @@ where
     fn header(&mut self, header: &mut Header<'a>) -> Result<(), E> {
         (self.visit_location)(&mut header.location)?;
         self.metadata(&mut header.metadata)?;
-        self.inlines(header.title.inlines_mut())?;
+        self.title(&mut header.title)?;
         if let Some(subtitle) = &mut header.subtitle {
             self.inlines(subtitle.inlines_mut())?;
         }
@@ -469,17 +486,17 @@ where
             Block::Section(s) => {
                 (self.visit_location)(&mut s.heading_location)?;
                 self.metadata(&mut s.metadata)?;
-                self.inlines(s.title.inlines_mut())?;
+                self.title(&mut s.title)?;
                 self.blocks(&mut s.content)?;
             }
             Block::Paragraph(p) => {
                 self.metadata(&mut p.metadata)?;
-                self.inlines(p.title.inlines_mut())?;
+                self.title(&mut p.title)?;
                 self.inlines(p.content.inlines_mut())?;
             }
             Block::UnorderedList(l) => {
                 self.metadata(&mut l.metadata)?;
-                self.inlines(l.title.inlines_mut())?;
+                self.title(&mut l.title)?;
                 for item in &mut l.items {
                     (self.visit_location)(&mut item.location)?;
                     self.inlines(item.principal.inlines_mut())?;
@@ -488,7 +505,7 @@ where
             }
             Block::OrderedList(l) => {
                 self.metadata(&mut l.metadata)?;
-                self.inlines(l.title.inlines_mut())?;
+                self.title(&mut l.title)?;
                 for item in &mut l.items {
                     (self.visit_location)(&mut item.location)?;
                     self.inlines(item.principal.inlines_mut())?;
@@ -497,12 +514,12 @@ where
             }
             Block::DescriptionList(l) => {
                 self.metadata(&mut l.metadata)?;
-                self.inlines(l.title.inlines_mut())?;
+                self.title(&mut l.title)?;
                 self.description_items(&mut l.items)?;
             }
             Block::CalloutList(l) => {
                 self.metadata(&mut l.metadata)?;
-                self.inlines(l.title.inlines_mut())?;
+                self.title(&mut l.title)?;
                 for item in &mut l.items {
                     (self.visit_location)(&mut item.location)?;
                     (self.visit_location)(&mut item.callout.location)?;
@@ -512,12 +529,12 @@ where
             }
             Block::Admonition(a) => {
                 self.metadata(&mut a.metadata)?;
-                self.inlines(a.title.inlines_mut())?;
+                self.title(&mut a.title)?;
                 self.blocks(&mut a.blocks)?;
             }
             Block::DiscreteHeading(h) => {
                 self.metadata(&mut h.metadata)?;
-                self.inlines(h.title.inlines_mut())?;
+                self.title(&mut h.title)?;
             }
             crate::model::compound_block!(d) => self.compound(d)?,
             crate::model::verbatim_block!(d) => self.inline_body(d, true)?,
@@ -527,34 +544,34 @@ where
             Block::DelimitedStem(crate::StemBlock(d)) => self.delimited_fields(d)?,
             Block::DelimitedTable(crate::Table(d)) => self.delimited_table(d)?,
             Block::ThematicBreak(tb) => {
-                self.inlines(tb.title.inlines_mut())?;
+                self.title(&mut tb.title)?;
                 for anchor in &mut tb.anchors {
                     self.anchor(anchor)?;
                 }
             }
             Block::Image(i) => {
                 self.metadata(&mut i.metadata)?;
-                self.inlines(i.title.inlines_mut())?;
+                self.title(&mut i.title)?;
                 if let Some(alt) = &mut i.alt {
                     self.inlines(alt.inlines_mut())?;
                 }
             }
             Block::Audio(a) => {
                 self.metadata(&mut a.metadata)?;
-                self.inlines(a.title.inlines_mut())?;
+                self.title(&mut a.title)?;
             }
             Block::Video(v) => {
                 self.metadata(&mut v.metadata)?;
-                self.inlines(v.title.inlines_mut())?;
+                self.title(&mut v.title)?;
             }
             Block::PageBreak(block) => {
                 self.metadata(&mut block.metadata)?;
-                self.inlines(block.title.inlines_mut())?;
+                self.title(&mut block.title)?;
             }
             Block::TableOfContents(block) => self.metadata(&mut block.metadata)?,
             Block::Extension(block) => {
                 self.metadata(&mut block.metadata)?;
-                self.inlines(block.title.inlines_mut())?;
+                self.title(&mut block.title)?;
             }
             Block::DocumentAttribute(_) | Block::Comment(_) => {}
         }
@@ -583,7 +600,41 @@ where
         Ok(())
     }
 
-    fn inlines(&mut self, nodes: &mut [InlineNode<'a>]) -> Result<(), E> {
+    fn title(&mut self, title: &mut crate::TitleSlot<'a>) -> Result<(), E> {
+        if let Some(content) = title.as_content_mut() {
+            self.inlines(content.inlines_mut())?;
+        }
+        Ok(())
+    }
+
+    fn inlines(&mut self, nodes: &mut Vec<InlineNode<'a>>) -> Result<(), E> {
+        if self.expand.is_none() {
+            return self.inline_slice(nodes);
+        }
+        // Only rebuild lists that contain a macro. Visit nested calls in source
+        // order and leave generated text untouched.
+        let Some(first) = nodes
+            .iter()
+            .position(|node| matches!(node, InlineNode::Extension(_)))
+        else {
+            return self.inline_slice(nodes);
+        };
+        let tail = nodes.split_off(first);
+        self.inline_slice(nodes)?;
+        for mut node in tail {
+            if let InlineNode::Extension(call) = &node
+                && let Some(expand) = &mut self.expand
+            {
+                nodes.extend(expand(call)?);
+            } else {
+                self.inline(&mut node)?;
+                nodes.push(node);
+            }
+        }
+        Ok(())
+    }
+
+    fn inline_slice(&mut self, nodes: &mut [InlineNode<'a>]) -> Result<(), E> {
         for node in nodes {
             self.inline(node)?;
         }
@@ -685,7 +736,7 @@ where
     fn formatting(
         &mut self,
         id: Option<&mut crate::ElementId<'a>>,
-        content: &mut [InlineNode<'a>],
+        content: &mut Vec<InlineNode<'a>>,
     ) -> Result<(), E> {
         if let Some(id) = id {
             self.element_id(id)?;
@@ -821,7 +872,7 @@ where
 
     fn delimited_fields<B>(&mut self, d: &mut crate::model::Delimited<'a, B>) -> Result<(), E> {
         self.metadata(&mut d.metadata)?;
-        self.inlines(d.title.inlines_mut())?;
+        self.title(&mut d.title)?;
         self.optional_location(&mut d.open_delimiter_location)?;
         self.optional_location(&mut d.close_delimiter_location)
     }
