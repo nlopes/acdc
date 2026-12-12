@@ -193,10 +193,10 @@ fn extensions_query_targets_are_document_local_and_preserve_deferred_identity() 
     let target = first.deferred_blocks()[0].target().clone();
     assert_ne!(&target, second.deferred_blocks()[0].target());
     assert!(second.query().get(&target).is_none());
-    assert_eq!(
+    assert!(matches!(
         first.ensure_id(second.deferred_blocks()[0].target()),
         Err(EditError::UnknownTarget)
-    );
+    ));
     let id = first.ensure_id(&target)?.to_owned();
     assert_eq!(first.ensure_id(&target)?, id);
     let query = first.query();
@@ -464,7 +464,10 @@ fn extensions_ids_reject_blocks_without_anchor_storage() -> TestResult {
         .target()
         .clone();
     let before = serde_json::to_value(parsed.parsed.document_storage())?;
-    assert_eq!(parsed.ensure_id(&target), Err(EditError::NotReferenceable));
+    assert!(matches!(
+        parsed.ensure_id(&target),
+        Err(EditError::NotReferenceable)
+    ));
     assert_eq!(
         before,
         serde_json::to_value(parsed.parsed.document_storage())?
