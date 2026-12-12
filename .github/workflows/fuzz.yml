@@ -60,8 +60,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           failed=0
+          mkdir -p fuzz/logs
           while IFS= read -r target; do
-            log="$RUNNER_TEMP/fuzz-$target.log"
+            log="fuzz/logs/$target.log"
             result=Passed
             if cargo +nightly fuzz run "$target" --target "$FUZZ_TARGET" -- "-max_total_time=$SECONDS_PER_TARGET" -timeout=30 -print_final_stats=1 > "$log" 2>&1; then
               echo "$target passed"
@@ -76,6 +77,17 @@ jobs:
             printf '| `%s` | %s | %s |\n' "$target" "$result" "${runs:-unknown}" >> "$GITHUB_STEP_SUMMARY"
           done <<< "$targets"
           exit "$failed"
+
+      # libFuzzer saves each crashing or timing-out input under fuzz/artifacts.
+      - name: Upload fuzz findings
+        if: failure() && steps.fuzz.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: parser-fuzz-findings
+          path: |
+            acdc-parser/fuzz/artifacts
+            acdc-parser/fuzz/logs
+          retention-days: 30
 
       - name: Report setup failure
         if: failure() && steps.fuzz.outcome == 'skipped'
