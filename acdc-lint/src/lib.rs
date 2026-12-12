@@ -1204,7 +1204,7 @@ impl LintOptions {
         if let Some(bytes) = self.max_total_include_bytes {
             builder = builder.with_max_total_include_bytes(bytes);
         }
-        builder.build()
+        builder.build().map_err(Into::into)
     }
 
     /// Returns the configured command-line overrides.

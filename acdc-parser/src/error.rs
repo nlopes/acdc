@@ -29,6 +29,34 @@ impl ParseEnumError {
     }
 }
 
+/// A configuration rejected by [`OptionsBuilder::build`](crate::OptionsBuilder::build)
+/// or [`Options::with_attributes`](crate::Options::with_attributes).
+///
+/// ```
+/// use acdc_parser::{Options, OptionsError};
+///
+/// let result = Options::with_attributes([("max-include-depth", "2junk")]);
+/// assert!(matches!(
+///     result,
+///     Err(OptionsError::InvalidAttribute { name, value, .. })
+///         if name == "max-include-depth" && value == "2junk"
+/// ));
+/// ```
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum OptionsError {
+    /// An attribute supplied by the caller or as a default has an invalid value.
+    #[error("Invalid document attribute `{name}` value `{value}`: expected {expected}")]
+    InvalidAttribute {
+        /// Attribute name.
+        name: String,
+        /// Value as supplied.
+        value: String,
+        /// Description of the accepted values.
+        expected: &'static str,
+    },
+}
+
 /// The category of a parser failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -65,6 +93,9 @@ impl fmt::Debug for Error {
 pub(crate) enum Detail {
     #[error("{0}")]
     InvalidValue(#[source] ParseEnumError),
+
+    #[error("{0}")]
+    Options(#[source] OptionsError),
 
     #[error("Extension error: {1}, position: {0}")]
     Extension(Box<SourceLocation>, String),
@@ -114,7 +145,7 @@ pub(crate) enum Detail {
     InvalidDocumentAttribute {
         /// Document attribute name.
         name: String,
-        /// Value as supplied by the caller or document.
+        /// Value as supplied in the document.
         value: String,
         /// Short description of the accepted value domain.
         expected: &'static str,
@@ -174,6 +205,12 @@ pub(crate) enum Detail {
 impl From<ParseEnumError> for Error {
     fn from(error: ParseEnumError) -> Self {
         Self(Detail::InvalidValue(error))
+    }
+}
+
+impl From<OptionsError> for Error {
+    fn from(error: OptionsError) -> Self {
+        Self(Detail::Options(error))
     }
 }
 
@@ -266,7 +303,8 @@ impl Error {
             | Detail::Processor(..)
             | Detail::TreeProcessor(..)
             | Detail::Edit(_) => ErrorKind::Extension,
-            Detail::InvalidDocumentAttribute { .. } => ErrorKind::InvalidAttribute,
+            Detail::Options(OptionsError::InvalidAttribute { .. })
+            | Detail::InvalidDocumentAttribute { .. } => ErrorKind::InvalidAttribute,
             #[cfg(test)]
             Detail::InvalidIncludePath(..) => ErrorKind::Include,
             Detail::InvalidLineRange(..)
@@ -325,6 +363,7 @@ impl Error {
             | Detail::NonConformingManpageTitle(detail, ..) => Some(detail),
             Detail::InvalidDocumentAttribute { location, .. } => location.as_deref(),
             Detail::TreeProcessor(..)
+            | Detail::Options(_)
             | Detail::InvalidValue(_)
             | Detail::Io(_)
             | Detail::IncludeSource(_)
@@ -361,7 +400,8 @@ impl Error {
             Detail::InvalidLineRange(..) => Some(
                 "Line ranges must be in the format 'start..end' where start and end are positive integers",
             ),
-            Detail::InvalidDocumentAttribute { .. } => {
+            Detail::Options(OptionsError::InvalidAttribute { .. })
+            | Detail::InvalidDocumentAttribute { .. } => {
                 Some("Use a value in the attribute's documented domain")
             }
             #[cfg(test)]

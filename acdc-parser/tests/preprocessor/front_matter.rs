@@ -57,7 +57,7 @@ fn paragraph_texts(result: &ParseResult) -> Result<Vec<&str>, Box<dyn Error>> {
         .collect()
 }
 
-fn options() -> Result<Options<'static>, acdc_parser::Error> {
+fn options() -> Result<Options<'static>, acdc_parser::OptionsError> {
     Options::builder()
         .with_attribute("skip-front-matter", true)
         .build()

@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Checked edits and display preparation use
   `extensions::EditError`, which also covers target lookup failures.
 
+- `OptionsBuilder::build()` and `Options::with_attributes()` now return
+  `OptionsError`. Match `OptionsError::InvalidAttribute` to read the attribute
+  name, rejected value and expected format. Use `?` to propagate it as
+  `acdc_parser::Error` with kind `ErrorKind::InvalidAttribute`.
+
 - Read parsed trees through `ParseResult::document()` and typed `ast::*Ref`
   handles, not public fields. Match `BlockKind` and `InlineKind`, and read
   content through `ContentRef`. See "Migrating from 0.11" in the README.

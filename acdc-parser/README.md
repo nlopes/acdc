@@ -516,6 +516,12 @@ to inspect the underlying cause. If a string does not match a `SafeMode`,
 returns `ParseEnumError`. In a function that returns `Result<_, acdc_parser::Error>`,
 `?` converts it to an `Error` with kind `ErrorKind::InvalidValue` and preserves
 the original error as the source.
+
+`OptionsBuilder::build()` and `Options::with_attributes()` return `OptionsError`.
+Match `OptionsError::InvalidAttribute { name, value, expected }` to inspect a
+rejected attribute or default. Converting it to `acdc_parser::Error` preserves
+the cause and reports `ErrorKind::InvalidAttribute`.
+
 Document edits and display preparation return
 `acdc_parser::extensions::EditError` on failure.
 
@@ -1482,7 +1488,7 @@ Boolean `true` also selects zero; use a decimal string for a numeric limit.
 A string value can have
 surrounding Unicode whitespace, but the complete trimmed value must be a non-negative
 ASCII decimal integer. Malformed, empty, decimal-fraction, and negative values return
-an `InvalidDocumentAttribute` configuration error when options are built. The original
+`OptionsError::InvalidAttribute` when options are built. The original
 spelling of a valid value remains visible as the document attribute, and very large
 positive values saturate safely without overflow. At a positive limit, the blocked
 directive is preserved, a located diagnostic is added to `ParseResult::warnings()`,

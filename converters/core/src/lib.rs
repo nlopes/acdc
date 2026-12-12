@@ -882,7 +882,7 @@ mod tests {
             ) -> Result<Self, Self::Error> {
                 Ok(Self {
                     options,
-                    parser_options: parser_options.build()?,
+                    parser_options: parser_options.build().map_err(acdc_parser::Error::from)?,
                 })
             }
 

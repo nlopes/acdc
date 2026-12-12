@@ -47,7 +47,8 @@ impl Converter<'static> for JsonConverter {
         Ok(Self {
             parser_options: BackendProfile::new("probe", "probe", "json", ".json")
                 .apply(parser_options, options.doctype(), options.embedded())
-                .build()?,
+                .build()
+                .map_err(ParserError::from)?,
             options,
         })
     }
@@ -509,7 +510,7 @@ impl Converter<'static> for ShortRenderer {
 
     fn new(options: Options, parser_options: OptionsBuilder<'static>) -> Result<Self, Error> {
         Ok(Self {
-            parser_options: parser_options.build()?,
+            parser_options: parser_options.build().map_err(ParserError::from)?,
             options,
         })
     }

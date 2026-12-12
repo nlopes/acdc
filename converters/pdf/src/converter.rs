@@ -20,7 +20,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
     ) -> Result<Self, Self::Error> {
         let mut parser_options = parser_options;
         parser_options = PDF_BACKEND.apply(parser_options, options.doctype(), options.embedded());
-        let parser_options = parser_options.build()?;
+        let parser_options = parser_options.build().map_err(acdc_parser::Error::from)?;
         Ok(Self {
             options,
             parser_options,

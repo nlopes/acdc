@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 pub use crate::safe_mode::SafeMode;
 
 use crate::{
-    AttributeValue, DocumentAttributes, Error, IncludeLoader,
+    AttributeValue, DocumentAttributes, IncludeLoader, OptionsError,
     document_attribute::{InputKind, initialize_configuration, initialize_intrinsics},
     model::RawAttributes,
 };
@@ -195,10 +195,10 @@ impl<'a> Options<'a> {
     ///
     /// # Errors
     ///
-    /// Returns a structured error for an invalid attribute value.
+    /// Returns [`OptionsError::InvalidAttribute`] for an invalid attribute value.
     pub fn with_attributes<N, V>(
         attributes: impl IntoIterator<Item = (N, V)>,
-    ) -> Result<Self, Error>
+    ) -> Result<Self, OptionsError>
     where
         N: Into<Cow<'a, str>>,
         V: Into<AttributeValue<'a>>,
@@ -652,8 +652,8 @@ impl<'a> OptionsBuilder<'a> {
     ///
     /// # Errors
     ///
-    /// Returns a structured error for an invalid attribute value.
-    pub fn build(self) -> Result<Options<'a>, Error> {
+    /// Returns [`OptionsError::InvalidAttribute`] for an invalid attribute or default.
+    pub fn build(self) -> Result<Options<'a>, OptionsError> {
         let document_attributes = initialize_configuration(self.attributes, self.defaults)?;
         Ok(Options {
             compatibility_mode: self.compatibility_mode,

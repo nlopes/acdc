@@ -50,7 +50,8 @@ pub(crate) fn run(args: &Args) -> Result<(), Error> {
         .with_safe_mode(args.safe_mode)
         .with_max_total_include_bytes(args.max_total_include_bytes)
         .with_nesting_limits(args.nesting.limits())
-        .build()?;
+        .build()
+        .map_err(acdc_parser::Error::from)?;
     let value = match args.kind {
         InputKind::Block => {
             let parsed = if args.input == Path::new("-") {

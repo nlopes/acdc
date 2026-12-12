@@ -141,7 +141,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
             .map_or(FALLBACK_TERMINAL_WIDTH, usize::from)
             .min(MAX_TERMINAL_WIDTH);
 
-        let parser_options = parser_options.build()?;
+        let parser_options = parser_options.build().map_err(acdc_parser::Error::from)?;
         Ok(Self {
             options,
             parser_options,

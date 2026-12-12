@@ -4,7 +4,7 @@ use acdc_parser::{CompatibilityMode, Options, SafeMode, Warning, WarningKind, pa
 
 type Error = Box<dyn std::error::Error>;
 
-fn options(mode: CompatibilityMode) -> Result<Options<'static>, acdc_parser::Error> {
+fn options(mode: CompatibilityMode) -> Result<Options<'static>, acdc_parser::OptionsError> {
     Options::builder()
         .with_compatibility_mode(mode)
         .with_unknown_block_macro_warnings()
