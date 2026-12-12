@@ -577,7 +577,7 @@ Documents are read-only. To change one after parsing, register a tree processor:
 use acdc_parser::{
     Options,
     extensions::{
-        BlockBuilder, BlockContext, DocumentEditor, EditError, Registry, TreeProcessor,
+        BlockBuilder, BlockContext, DocumentEditor, ExtensionError, Registry, TreeProcessor,
         TreeProcessorRegistration,
     },
 };
@@ -585,7 +585,7 @@ use acdc_parser::{
 struct DraftNotice;
 
 impl TreeProcessor for DraftNotice {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
         let first = editor
             .query()
             .select(BlockContext::Paragraph)

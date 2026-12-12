@@ -4,10 +4,11 @@ use acdc_parser::{
     FormatKind, Options, SafeMode, SourceLocation,
     ast::{BlockKind, ContentRef, InlineKind},
     extensions::{
-        DisplayLabel, InlineConversionContext, InlineInvocation, InlineMacroOutput,
+        DisplayLabel, ExtensionError, InlineConversionContext, InlineInvocation, InlineMacroOutput,
         InlineMacroProcessor, InlineMatcher, PreparedDocument, Registry,
     },
 };
+use std::{error::Error as _, io};
 
 use super::TestResult;
 
@@ -18,9 +19,9 @@ impl InlineMacroProcessor for Count {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, String> {
+    ) -> Result<InlineMacroOutput, ExtensionError> {
         if call.body == "fail" {
-            return Err("processor failed".into());
+            return Err(io::Error::other("processor failed").into());
         }
         self.0 += 1;
         let count = ctx.increment("all");
@@ -174,7 +175,25 @@ fn a_failed_processor_reports_its_location() -> TestResult {
     )
     .err()
     .ok_or("macro should fail")?;
-    assert!(error.to_string().contains("processor failed"), "{error}");
+    assert!(
+        error.to_string().contains("tag: processor failed"),
+        "{error}"
+    );
+    assert_eq!(
+        error
+            .location()
+            .ok_or("missing location")?
+            .location
+            .start
+            .line,
+        3
+    );
+    assert!(
+        error
+            .source()
+            .ok_or("missing processor error")?
+            .is::<io::Error>()
+    );
     Ok(())
 }
 
@@ -214,7 +233,7 @@ impl InlineMacroProcessor for Settings {
         &mut self,
         call: &InlineInvocation<'_>,
         ctx: &mut InlineConversionContext<'_>,
-    ) -> Result<InlineMacroOutput, String> {
+    ) -> Result<InlineMacroOutput, ExtensionError> {
         let read = |name| {
             ctx.attribute(name)
                 .and_then(|value| value.as_str())

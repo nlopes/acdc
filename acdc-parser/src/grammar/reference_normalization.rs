@@ -4,7 +4,7 @@ use std::collections::{HashMap, hash_map::Entry};
 
 use crate::{
     Document, Error, InlineNode, Options, SourceLocation,
-    extensions::{ReferenceContext, ReferenceNormalizer, Registry},
+    extensions::{ExtensionError, ReferenceContext, ReferenceNormalizer, Registry},
     model::XrefSourceSyntax,
 };
 
@@ -51,7 +51,7 @@ impl<'a> Normalization<'a> {
                 Entry::Vacant(entry) => {
                     let source = state.create_error_source_location(location.clone());
                     let replacement = rewrite(&mut self.processors, target, &source)
-                        .map_err(|message| Error::extension(source, message))?;
+                        .map_err(|error| Error::processor(source, error))?;
                     *entry.insert(
                         replacement
                             .as_deref()
@@ -79,7 +79,7 @@ fn rewrite(
     processors: &mut [Box<dyn ReferenceNormalizer>],
     target: &str,
     location: &SourceLocation,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, ExtensionError> {
     let mut replacement = None;
     for processor in processors {
         let current = replacement.as_deref().unwrap_or(target);

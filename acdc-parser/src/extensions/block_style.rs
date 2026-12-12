@@ -7,7 +7,7 @@ use crate::{
     ast::{AttributesRef, DocumentAttributesRef},
 };
 
-use super::{BlockBuilder, TitleSource, registry::ProcessorFactory};
+use super::{BlockBuilder, ExtensionError, TitleSource, registry::ProcessorFactory};
 
 /// Delimited source forms supported by a raw block style.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,14 +79,18 @@ pub trait RawBlockProcessor {
     ///
     /// # Errors
     /// An error stops parsing at the styled block's source location.
-    fn process(&mut self, block: RawBlockInput<'_>) -> Result<Option<BlockBuilder>, String>;
+    fn process(&mut self, block: RawBlockInput<'_>)
+    -> Result<Option<BlockBuilder>, ExtensionError>;
 }
 
 impl<F> RawBlockProcessor for F
 where
-    F: FnMut(RawBlockInput<'_>) -> Result<Option<BlockBuilder>, String>,
+    F: FnMut(RawBlockInput<'_>) -> Result<Option<BlockBuilder>, ExtensionError>,
 {
-    fn process(&mut self, block: RawBlockInput<'_>) -> Result<Option<BlockBuilder>, String> {
+    fn process(
+        &mut self,
+        block: RawBlockInput<'_>,
+    ) -> Result<Option<BlockBuilder>, ExtensionError> {
         self(block)
     }
 }
@@ -97,14 +101,14 @@ pub trait CompoundBlockProcessor {
     ///
     /// # Errors
     /// An error stops parsing at the styled block's source location.
-    fn process(&mut self, block: RawBlockInput<'_>) -> Result<BlockStyleOutput, String>;
+    fn process(&mut self, block: RawBlockInput<'_>) -> Result<BlockStyleOutput, ExtensionError>;
 }
 
 impl<F> CompoundBlockProcessor for F
 where
-    F: FnMut(RawBlockInput<'_>) -> Result<BlockStyleOutput, String>,
+    F: FnMut(RawBlockInput<'_>) -> Result<BlockStyleOutput, ExtensionError>,
 {
-    fn process(&mut self, block: RawBlockInput<'_>) -> Result<BlockStyleOutput, String> {
+    fn process(&mut self, block: RawBlockInput<'_>) -> Result<BlockStyleOutput, ExtensionError> {
         self(block)
     }
 }

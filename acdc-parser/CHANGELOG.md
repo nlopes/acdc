@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   place of `source_location()`. Use `std::error::Error::source()` to inspect
   underlying errors. Enum `FromStr` implementations now return `Error` with
   kind `ErrorKind::InvalidValue` for unrecognized values.
-  Tree processors, checked edits, and display preparation use
+  Checked edits and display preparation use
   `extensions::EditError`, which also covers target lookup failures.
 
 - Read parsed trees through `ParseResult::document()` and typed `ast::*Ref`
@@ -113,6 +113,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Applications can register extensions with `extensions::Registry`: block and
   inline macros, styles for listing and literal blocks, cross-reference
   rewrites and tree processors. Each document gets fresh processor state.
+  Processors can propagate I/O and edit errors with `?` through `ExtensionError`.
   Call `ExtensionParseResult::finish()` before conversion or checked ASG
   export. Parsing without extensions is unchanged. A registry, its builder
   and its registrations are `Send` and `Sync`, so parallel parses can share

@@ -12,8 +12,8 @@ use acdc_parser::{
     CompatibilityMode, ErrorKind, Options, ParseResult, SafeMode, Warning, WarningKind,
     ast::{BlockKind, BlockRef, CrossReferenceRef, InlineKind},
     extensions::{
-        ExtensionKind, InlineConversionContext, InlineInvocation, InlineMacroOutput, InlineMatcher,
-        ReferenceContext, RegistrationError, Registry,
+        ExtensionError, ExtensionKind, InlineConversionContext, InlineInvocation,
+        InlineMacroOutput, InlineMatcher, ReferenceContext, RegistrationError, Registry,
     },
 };
 
@@ -24,7 +24,7 @@ type Call = (String, Option<PathBuf>, u32, u32);
 
 type Calls = Arc<Mutex<Vec<Call>>>;
 
-fn record(calls: &Calls, reference: &ReferenceContext<'_>) -> Result<(), String> {
+fn record(calls: &Calls, reference: &ReferenceContext<'_>) -> Result<(), ExtensionError> {
     let source = reference.location();
     calls.lock().map_err(|error| error.to_string())?.push((
         reference.target().to_owned(),
@@ -107,7 +107,10 @@ fn column(line: &str, needle: &str) -> Result<u32, Box<dyn std::error::Error>> {
 }
 
 /// Point a file target at the entry directory, as a static site generator would.
-fn site_relative(root: &Path, reference: &ReferenceContext<'_>) -> Result<Option<String>, String> {
+fn site_relative(
+    root: &Path,
+    reference: &ReferenceContext<'_>,
+) -> Result<Option<String>, ExtensionError> {
     let Some((path, fragment)) = reference.target().split_once('#') else {
         return Ok(None);
     };
@@ -120,9 +123,7 @@ fn site_relative(root: &Path, reference: &ReferenceContext<'_>) -> Result<Option
         .as_deref()
         .and_then(Path::parent)
         .ok_or("the reference has no file")?;
-    let relative = directory
-        .strip_prefix(root)
-        .map_err(|error| error.to_string())?;
+    let relative = directory.strip_prefix(root)?;
     if relative.as_os_str().is_empty() {
         return Ok(None);
     }
@@ -218,7 +219,7 @@ fn normalized_targets_use_normal_resolution_and_preserve_authored_labels() -> Te
                     "old#intro" => "step-two",
                     "elsewhere" => "other.adoc#intro",
                     "gone" => "missing",
-                    other => return Err(format!("unexpected target {other}")),
+                    other => return Err(format!("unexpected target {other}").into()),
                 }
                 .to_owned(),
             ))
@@ -423,7 +424,7 @@ fn normalizer_failure_points_to_the_original_included_reference() -> TestResult 
     std::fs::write(&child, "Text.\n\nSee xref:old#pass:[bad][Label].\n")?;
     let mut builder = Registry::builder();
     builder.register_reference_normalizer("reject", || {
-        |reference: &ReferenceContext<'_>| Err(format!("rejected {}", reference.target()))
+        |reference: &ReferenceContext<'_>| Err(format!("rejected {}", reference.target()).into())
     })?;
     let ordinary = builder.build();
     let mut ordered = Registry::builder();

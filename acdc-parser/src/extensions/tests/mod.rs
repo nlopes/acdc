@@ -14,8 +14,8 @@ use acdc_parser::{
     Block, CompatibilityMode, Error, InlineNode, Options, SafeMode, WarningKind,
     ast::{BlockKind, StructuralRef},
     extensions::{
-        BlockMacro, BlockMacroOutput, BlockMacroProcessor, ExtensionKind, MacroContext,
-        MacroInvocation, MacroTarget, RegistrationError, Registry,
+        BlockMacro, BlockMacroOutput, BlockMacroProcessor, ExtensionError, ExtensionKind,
+        MacroContext, MacroInvocation, MacroTarget, RegistrationError, Registry,
     },
 };
 
@@ -46,7 +46,7 @@ impl BlockMacroProcessor for Counter {
         &mut self,
         invocation: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ExtensionError> {
         self.total.fetch_add(1, Ordering::Relaxed);
         self.calls.set(self.calls.get() + 1);
         match invocation.target.as_ref() {
@@ -274,7 +274,7 @@ impl BlockMacroProcessor for Never {
         &mut self,
         _: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ExtensionError> {
         panic!("unexpected processor invocation")
     }
 }
@@ -627,7 +627,9 @@ fn extensions_macro_errors_escape_attachment_recovery_without_later_reads() -> T
                 .parse(&source, &options)
                 .expect_err("callback error");
             assert!(
-                matches!(error, Error(crate::error::Detail::Extension(_, ref message)) if message == "deliberate failure"),
+                error
+                    .source()
+                    .is_some_and(|source| source.to_string() == "deliberate failure"),
                 "{error:?}"
             );
             assert_eq!(total.load(Ordering::Relaxed), 1, "{prefix}");

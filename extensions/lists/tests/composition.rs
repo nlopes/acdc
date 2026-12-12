@@ -8,7 +8,7 @@ use std::sync::{
 use acdc_parser::{
     CompatibilityMode, Options,
     extensions::{
-        BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, DocumentEditor, EditError,
+        BlockBuilder, BlockContext, BlockMacro, BlockMacroOutput, DocumentEditor, ExtensionError,
         MacroExecutionContext, MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
     },
 };
@@ -18,7 +18,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 struct Produce;
 
 impl TreeProcessor for Produce {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
         let targets: Vec<_> = editor
             .deferred_blocks()
             .map(|request| request.target().clone())

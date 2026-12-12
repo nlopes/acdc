@@ -7,8 +7,8 @@ use acdc_converters_html::{Converter, RenderOptions};
 use acdc_parser::{
     CompatibilityMode,
     extensions::{
-        BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DocumentEditor, EditError,
-        MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
+        BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor, DocumentEditor,
+        ExtensionError, MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
     },
     parse,
 };
@@ -51,7 +51,7 @@ impl BlockMacroProcessor for ListRequest {
         &mut self,
         _: &MacroInvocation<'_>,
         _: &mut acdc_parser::extensions::MacroExecutionContext,
-    ) -> Result<BlockMacroOutput, String> {
+    ) -> Result<BlockMacroOutput, ExtensionError> {
         Ok(BlockMacroOutput::Deferred)
     }
 }
@@ -59,7 +59,7 @@ impl BlockMacroProcessor for ListRequest {
 struct FillList;
 
 impl TreeProcessor for FillList {
-    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+    fn process(&mut self, editor: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
         let targets: Vec<_> = editor
             .deferred_blocks()
             .map(|request| request.target().clone())

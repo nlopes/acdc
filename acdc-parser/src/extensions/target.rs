@@ -6,7 +6,7 @@ use std::{
 
 use crate::{Anchor, Block, ReferenceTarget, SourceLocation, grammar::reference_walk};
 
-use super::ExtensionParseResult;
+use super::{ExtensionError, ExtensionParseResult};
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct DocumentIdentity(Arc<()>);
@@ -42,7 +42,7 @@ impl fmt::Debug for TargetId {
 }
 
 /// A failed target lookup, document edit, or display preparation.
-#[derive(Debug, thiserror::Error, PartialEq)]
+#[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum EditError {
     #[error("target does not belong to this document or is no longer present")]
@@ -54,6 +54,42 @@ pub enum EditError {
         location: Box<SourceLocation>,
         message: String,
     },
+    /// A callback failed during an edit or inline preparation.
+    #[error("Extension error: {message}, position: {location}")]
+    Processor {
+        location: Box<SourceLocation>,
+        message: String,
+        #[source]
+        source: ExtensionError,
+    },
+}
+
+// Dynamic causes have no equality operation. Compare their diagnostics.
+impl PartialEq for EditError {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::UnknownTarget, Self::UnknownTarget)
+            | (Self::NotReferenceable, Self::NotReferenceable) => true,
+            (
+                Self::Rejected { location, message },
+                Self::Rejected {
+                    location: other_location,
+                    message: other_message,
+                },
+            )
+            | (
+                Self::Processor {
+                    location, message, ..
+                },
+                Self::Processor {
+                    location: other_location,
+                    message: other_message,
+                    ..
+                },
+            ) => location == other_location && message == other_message,
+            _ => false,
+        }
+    }
 }
 
 impl EditError {
@@ -70,7 +106,7 @@ impl EditError {
     #[must_use]
     pub fn location(&self) -> Option<&SourceLocation> {
         match self {
-            Self::Rejected { location, .. } => Some(location),
+            Self::Rejected { location, .. } | Self::Processor { location, .. } => Some(location),
             Self::UnknownTarget | Self::NotReferenceable => None,
         }
     }

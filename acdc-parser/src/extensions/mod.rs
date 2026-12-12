@@ -3,12 +3,12 @@
 //!
 //! ```
 //! use acdc_parser::{Options, extensions::{
-//!     BlockMacro, BlockMacroOutput, BlockMacroProcessor, MacroInvocation, Registry,
+//!     BlockMacro, BlockMacroOutput, BlockMacroProcessor, ExtensionError, MacroInvocation, Registry,
 //! }};
 //!
 //! struct Greeting;
 //! impl BlockMacroProcessor for Greeting {
-//!     fn process(&mut self, call: &MacroInvocation<'_>, _: &mut acdc_parser::extensions::MacroExecutionContext) -> Result<BlockMacroOutput, String> {
+//!     fn process(&mut self, call: &MacroInvocation<'_>, _: &mut acdc_parser::extensions::MacroExecutionContext) -> Result<BlockMacroOutput, ExtensionError> {
 //!         Ok(BlockMacroOutput::Paragraph(format!("Hello, {}!", call.target)))
 //!     }
 //! }
@@ -108,18 +108,18 @@
 //! ```
 //! use acdc_parser::{Options, extensions::{
 //!     BlockBuilder, BlockMacro, BlockMacroOutput, BlockMacroProcessor,
-//!     DocumentEditor, EditError, MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
+//!     DocumentEditor, ExtensionError, MacroInvocation, Registry, TreeProcessor, TreeProcessorRegistration,
 //! }};
 //!
 //! struct Request;
 //! impl BlockMacroProcessor for Request {
-//!     fn process(&mut self, _: &MacroInvocation<'_>, _: &mut acdc_parser::extensions::MacroExecutionContext) -> Result<BlockMacroOutput, String> {
+//!     fn process(&mut self, _: &MacroInvocation<'_>, _: &mut acdc_parser::extensions::MacroExecutionContext) -> Result<BlockMacroOutput, ExtensionError> {
 //!         Ok(BlockMacroOutput::Deferred)
 //!     }
 //! }
 //! struct Fill;
 //! impl TreeProcessor for Fill {
-//!     fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), EditError> {
+//!     fn process(&mut self, document: &mut DocumentEditor<'_>) -> Result<(), ExtensionError> {
 //!         let targets: Vec<_> = document.deferred_blocks()
 //!             .map(|request| request.target().clone()).collect();
 //!         for target in targets {
@@ -213,6 +213,10 @@ pub use target::{EditError, TargetId};
 pub use title::TitleSource;
 pub use tree_processor::{TreeProcessor, TreeProcessorRegistration};
 
+/// A processor failure. Use `?` to propagate I/O errors or [`EditError`],
+/// or return a message with `Err("invalid input".into())`.
+pub type ExtensionError = Box<dyn std::error::Error + Send + Sync>;
+
 pub(crate) use recognition::recognize;
 pub(crate) use session::Session;
 
@@ -244,6 +248,7 @@ const _: () = {
     shared::<InlineSpec>();
     shared::<TargetId>();
     shared::<EditError>();
+    shared::<ExtensionError>();
     shared::<PlaceholderId>();
     shared::<DeferredBlock>();
     shared::<ExtensionBlock<'static>>();
