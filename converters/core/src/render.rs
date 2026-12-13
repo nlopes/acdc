@@ -15,14 +15,19 @@
 //! [`HtmlRenderHost::render_children`]: a nested block can call the same
 //! processor again.
 
-use std::{fmt, io::Write, sync::Arc};
+use std::{
+    fmt,
+    io::Write,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use acdc_parser::{
     ast::{BlockKind, BlockRef},
     extensions::BlockContext,
 };
 
-use crate::{Diagnostics, Options, TraversalContext};
+use crate::{Diagnostics, Options, TraversalContext, pipeline::Recorder};
 
 /// A native renderer or host-service failure, preserving its original source.
 pub type RenderError = Box<dyn std::error::Error + Send + Sync>;
@@ -124,8 +129,9 @@ impl BlockRenderer {
         self.html_script_hashes
     }
 
-    pub(crate) fn instantiate(&self) -> Registered {
+    pub(crate) fn instantiate(&self, timings: Option<Recorder>) -> Registered {
         Registered {
+            timings,
             selection: Selection::declared(self.contexts.as_deref()),
             processor: (self.factory)(),
         }
@@ -177,6 +183,7 @@ impl Selection {
 }
 
 pub(crate) struct Registered {
+    timings: Option<Recorder>,
     selection: Selection,
     processor: Box<dyn BlockRenderProcessor>,
 }
@@ -303,7 +310,12 @@ impl<'a> Next<'a, '_> {
     /// # Errors
     /// Returns the delegated processor or backend failure.
     pub fn render(self) -> Result<&'a mut dyn HtmlRenderHost, RenderError> {
-        dispatch(self.remaining, self.block, self.host)?;
+        let start = self.host.delegated_time().map(|_| Instant::now());
+        let result = dispatch(self.remaining, self.block, self.host);
+        if let (Some(start), Some(elapsed)) = (start, self.host.delegated_time()) {
+            *elapsed += start.elapsed();
+        }
+        result?;
         Ok(self.host)
     }
 }
@@ -319,6 +331,9 @@ pub trait DispatchHost: HtmlRenderHost {
 
     /// Apply skipped body assignments before the delegating processor resumes.
     fn finish_block(&mut self);
+
+    /// Time delegated to the continuation or child traversal by the active renderer.
+    fn delegated_time(&mut self) -> &mut Option<Duration>;
 }
 
 fn dispatch(
@@ -329,18 +344,37 @@ fn dispatch(
     let mut remaining = processors;
     while let Some((entry, rest)) = remaining.split_first() {
         remaining = rest;
-        if entry.selection.matches(block) && entry.processor.accepts(block, host)? {
-            entry.processor.render(
-                block,
-                Next {
-                    host,
-                    remaining,
-                    block,
-                },
-            )?;
-            host.finish_block();
-            return Ok(());
+        if !entry.selection.matches(block) {
+            continue;
         }
+        let started = entry.timings.as_ref().map(|_| Instant::now());
+        let accepted = entry.processor.accepts(block, host);
+        if let (Some(recorder), Some(start)) = (&entry.timings, started) {
+            recorder.record("renderer selection", start.elapsed());
+        }
+        if !accepted? {
+            continue;
+        }
+        let timing = entry.timings.as_ref().map(|recorder| {
+            let parent = host.delegated_time().replace(Duration::ZERO);
+            (recorder, parent, Instant::now())
+        });
+        let result = entry.processor.render(
+            block,
+            Next {
+                host,
+                remaining,
+                block,
+            },
+        );
+        if let Some((recorder, parent, start)) = timing {
+            let elapsed = start.elapsed();
+            let delegated = std::mem::replace(host.delegated_time(), parent).unwrap_or_default();
+            recorder.record("render", elapsed.saturating_sub(delegated));
+        }
+        result?;
+        host.finish_block();
+        return Ok(());
     }
     host.render_builtin()
 }

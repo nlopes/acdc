@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Enable `Pipeline::with_timings(true)` to measure parser stages and extension
+  callbacks. Each pipeline reports its own totals, including failed calls,
+  even when several pipelines reuse the same extension selection.
+
 - A pipeline can run block and inline macros from the converter's parser
   options. A registry selected with `Pipeline::with_extensions` takes
   precedence for both parsing and display preparation.

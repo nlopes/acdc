@@ -9,6 +9,7 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         mpsc,
     },
+    time::Instant,
 };
 
 use acdc_converters_core::{
@@ -290,8 +291,9 @@ fn decorators_wrap_the_next_handler_and_declines_only_emit_diagnostics() -> Test
     for tag in ["outer", "decline", "inner"] {
         extensions = extensions.with_renderer(BlockRenderer::new("html", move || Decorator(tag)));
     }
-    let pipeline = pipeline(Some(extensions))?;
+    let pipeline = pipeline(Some(extensions))?.with_timings(true);
     let parsed = pipeline.parse("ordinary")?;
+    let start = Instant::now();
     let mut warnings = Vec::new();
     let mut output = Vec::new();
     pipeline.write_to(
@@ -302,6 +304,19 @@ fn decorators_wrap_the_next_handler_and_declines_only_emit_diagnostics() -> Test
         &mut Diagnostics::new(&pipeline.converter().warning_source(), &mut warnings),
     )?;
     let html = String::from_utf8(output)?;
+    let elapsed = start.elapsed();
+    let timings = pipeline.timings().ok_or("missing timings")?;
+    let [package] = timings.extensions() else {
+        return Err("missing decorators".into());
+    };
+    let [render, selection] = package.callbacks() else {
+        return Err("missing callbacks".into());
+    };
+    assert_eq!(render.callback, "render");
+    assert_eq!(render.calls, 2);
+    assert_eq!(selection.callback, "renderer selection");
+    assert_eq!(selection.calls, 3);
+    assert!(package.total() <= elapsed);
     assert!(html.starts_with("<outer><inner>"), "{html}");
     assert!(html.ends_with("</inner></outer>"), "{html}");
     assert_eq!(html.matches("<p>ordinary</p>").count(), 1);

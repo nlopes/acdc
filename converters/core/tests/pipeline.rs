@@ -338,6 +338,98 @@ fn shout_registry() -> Result<Registry, acdc_parser::extensions::RegistrationErr
 }
 
 #[test]
+fn pipeline_timings_are_independent_across_shared_selections() -> TestResult {
+    let created = Arc::new(AtomicUsize::new(0));
+    let mut catalog = catalog(&created)?;
+    catalog.register("voice", shout_registry()?)?;
+    let selection = catalog
+        .select(["voice", "counter", "voice"])?
+        .ok_or("selection")?;
+    let first = pipeline(None)?
+        .with_timings(true)
+        .with_extensions(selection.clone());
+    let second = pipeline(Some(selection.clone()))?.with_timings(true);
+    let plain = pipeline(Some(selection))?;
+    assert_eq!(created.load(Ordering::SeqCst), 0);
+    let source = "count::first[]\n\nSay shout:[quietly].";
+    let parsed = first.parse(source)?;
+    assert!(parsed.timings().is_some());
+    let before = first.timings().ok_or("timings")?;
+    assert!(
+        before
+            .extensions()
+            .first()
+            .ok_or("voice")?
+            .callbacks()
+            .is_empty()
+    );
+    for calls in 1..=2 {
+        render(&first, parsed.document())?;
+        let timings = first.timings().ok_or("timings")?;
+        let [voice, counter] = timings.extensions() else {
+            return Err("expected two packages".into());
+        };
+        assert_eq!(voice.name(), "voice");
+        assert_eq!(counter.name(), "counter");
+        let [inline] = voice.callbacks() else {
+            return Err("inline".into());
+        };
+        assert_eq!(inline.callback, "inline macro shout");
+        assert_eq!(inline.calls, calls);
+        let [block] = counter.callbacks() else {
+            return Err("block".into());
+        };
+        assert_eq!(block.callback, "block macro count");
+        assert_eq!(block.calls, 1);
+    }
+    assert!(
+        second
+            .timings()
+            .ok_or("second")?
+            .extensions()
+            .iter()
+            .all(|e| e.callbacks().is_empty())
+    );
+    assert!(second.parse(source)?.timings().is_some());
+    assert!(plain.timings().is_none());
+    assert!(plain.parse(source)?.timings().is_none());
+    assert!(first.with_timings(false).parse(source)?.timings().is_none());
+    Ok(())
+}
+
+#[test]
+fn pipeline_timings_include_direct_registries_and_failed_parses() -> TestResult {
+    let mut builder = Registry::builder();
+    builder.register(Extension::tree_processor(
+        "fail",
+        |_: &mut DocumentEditor<'_>| Err("processor failure".into()),
+    ))?;
+    let registry = builder.build();
+    let configured = Pipeline::new(JsonConverter::new(
+        Options::default(),
+        ParserOptions::builder().with_extension_registry(registry.clone()),
+    )?);
+    for p in [configured, pipeline(None)?.with_extensions(registry)] {
+        let active = p.with_timings(true);
+        assert!(active.parse("ordinary").is_err());
+        let timings = active.timings().ok_or("timings")?;
+        let [failure] = timings.extensions() else {
+            return Err("expected one extension".into());
+        };
+        assert_eq!(failure.name(), "fail");
+        assert_eq!(
+            failure
+                .callbacks()
+                .first()
+                .ok_or("missing failed call")?
+                .calls,
+            1
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn pipeline_registry_overrides_and_restores_the_configured_registry() -> TestResult {
     let source = "Say shout:[quietly].";
     let configured = Pipeline::new(JsonConverter::new(
