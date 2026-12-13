@@ -37,10 +37,17 @@ use acdc_parser::{
 use clap::{ArgAction, Args as ClapArgs, ValueEnum};
 use rayon::prelude::*;
 
+use super::parse::report_timings;
 use crate::{
     error::{self, WarningReport, WarningReportContext},
     timing::{TimingEntry, render_summary},
 };
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum TimingMode {
+    Summary,
+    Precise,
+}
 
 type RawAttributes<'a> = std::collections::HashMap<Cow<'a, str>, AttributeValue<'a>>;
 
@@ -119,9 +126,9 @@ pub(crate) struct Args {
     #[command(flatten)]
     nesting: super::NestingArgs,
 
-    /// Show timing information
-    #[arg(short = 't', long)]
-    timings: bool,
+    /// Show timings. Use --timings=precise to add parser stages in nanoseconds
+    #[arg(short = 't', long, value_enum, num_args = 0..=1, require_equals = true, default_missing_value = "summary")]
+    timings: Option<TimingMode>,
 
     /// Extra directory of PDF fonts (`ttf`, `otf`, `ttc`, `otc`). Repeatable.
     #[cfg(feature = "pdf")]
@@ -383,7 +390,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
         ))
         .doctype(args.doctype)
         .safe_mode(safe_mode)
-        .timings(args.timings)
+        .timings(args.timings.is_some())
         .embedded(args.embedded)
         .output_destination(output_destination.clone())
         .build();
@@ -647,7 +654,10 @@ where
             let now = Instant::now();
             let result = converter.parse_file(file);
             let elapsed = now.elapsed();
-            if result.is_ok() {
+            if result
+                .as_ref()
+                .is_ok_and(|parsed| parsed.timings().is_none())
+            {
                 use acdc_converters_core::PrettyDuration;
                 eprintln!("  Parsed {} in {}", file.display(), elapsed.format_human());
             }
@@ -692,6 +702,7 @@ where
     let parsed = converter
         .parse_from_reader(reader)
         .map_err(|error| error::display(&error))?;
+    report_timings(Path::new("-"), parsed.timings());
     let mut summary = ConversionSummary {
         warning_count: parsed.warnings().render(WarningRenderContext::new()),
         ..ConversionSummary::default()
@@ -777,6 +788,11 @@ fn convert_parse_result<P>(
 where
     P: acdc_converters_core::Converter<'static>,
 {
+    let parser_timings = parse_result
+        .as_ref()
+        .ok()
+        .and_then(ParseResult::timings)
+        .copied();
     let now = Instant::now();
     let (result, parser_warnings) = match parse_result {
         Ok(mut parsed) => {
@@ -792,6 +808,7 @@ where
         path: file,
         result,
         parser_warnings,
+        parser_timings,
         parse_dur,
         convert_dur,
     }
@@ -801,6 +818,7 @@ struct FileResult<E> {
     path: PathBuf,
     result: Result<ConversionResult, E>,
     parser_warnings: Vec<Warning>,
+    parser_timings: Option<acdc_parser::ParseTimings>,
     parse_dur: Option<Duration>,
     convert_dur: Option<Duration>,
 }
@@ -842,6 +860,7 @@ where
         let mut errors = Vec::new();
 
         for file_result in self {
+            report_timings(&file_result.path, file_result.parser_timings.as_ref());
             summary.warning_count += file_result
                 .parser_warnings
                 .render(WarningRenderContext::new().with_file(&file_result.path));
@@ -1533,13 +1552,17 @@ fn parse_terminal_file(
     if base_options.timings() {
         let now = Instant::now();
         let result = converter.parse_file(file);
-        if result.is_ok() {
+        if let Ok(parsed) = &result {
             use acdc_converters_core::PrettyDuration;
-            eprintln!(
-                "  Parsed {} in {}",
-                file.display(),
-                now.elapsed().format_human()
-            );
+            if parsed.timings().is_some() {
+                report_timings(file, parsed.timings());
+            } else {
+                eprintln!(
+                    "  Parsed {} in {}",
+                    file.display(),
+                    now.elapsed().format_human()
+                );
+            }
         }
         result
     } else {
@@ -1574,6 +1597,7 @@ fn run_terminal_reader(
     pager: Option<std::process::Command>,
 ) -> Result<ConversionSummary, TerminalError> {
     let parsed = converter.parse_from_reader(reader)?;
+    report_timings(Path::new("-"), parsed.timings());
 
     // Try pager. The pager's screen takeover would visually bury anything we
     // eprintln! before it exits, so we drain warnings up front and print them
@@ -1971,6 +1995,7 @@ fn build_parser_options(args: &Args, base_options: &Options) -> OptionsBuilder {
         .with_nesting_limits(args.nesting.limits())
         .with_attributes(build_attribute_overrides(&args.attributes))
         .with_defaults(build_attributes_map(&args.attributes))
+        .with_timings(args.timings == Some(TimingMode::Precise))
         .with_strict(args.strict)
         .with_force_local_file_xrefs(args.force_local_file_xrefs)
         .with_unknown_block_macro_warnings(args.warn_unknown_block_macros)
