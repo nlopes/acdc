@@ -254,6 +254,30 @@ fn only_registered_delimiters_are_consumed_and_empty_bodies_are_located() -> Tes
 }
 
 #[test]
+fn styles_without_contexts_are_rejected() {
+    let mut builder = Registry::builder();
+    assert_eq!(
+        builder
+            .register(Extension::raw_block(
+                "sketch",
+                [],
+                |_: RawBlockInput<'_>| Ok(None)
+            ))
+            .err(),
+        Some(RegistrationError::EmptyStyleContexts("sketch".into()))
+    );
+    assert_eq!(
+        builder
+            .register(BlockStyle::compound("panel", [], |_: RawBlockInput<'_>| {
+                Ok(BlockStyleOutput::ParseChildren)
+            }))
+            .err(),
+        Some(RegistrationError::EmptyStyleContexts("panel".into()))
+    );
+    assert!(builder.build().is_empty());
+}
+
+#[test]
 fn unterminated_style_runs_once_and_handler_failures_keep_the_block_location() -> TestResult {
     let mut builder = Registry::builder();
     builder.register(Extension::raw_block(
@@ -280,9 +304,10 @@ fn unterminated_style_runs_once_and_handler_failures_keep_the_block_location() -
     assert_eq!(error.kind(), ErrorKind::Extension);
     let origin = error.location().ok_or("missing processor location")?;
     assert_eq!(origin.location.start.line, 3);
+    assert_eq!(error.to_string(), format!("Extension error at {origin}"));
     assert_eq!(
-        error.to_string(),
-        format!("Extension error: invalid sketch, position: {origin}")
+        std::error::Error::source(&error).map(ToString::to_string),
+        Some("invalid sketch".into())
     );
     Ok(())
 }

@@ -10,12 +10,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking changes
 
 - Match `Error::kind()` against `ErrorKind` and use `Error::location()` in
-  place of `source_location()`. Use `std::error::Error::source()` to inspect
-  underlying errors. Enum `FromStr` implementations now return `ParseEnumError`
-  for unrecognized values. You can still use `?` in functions that return
-  `Result<_, acdc_parser::Error>`.
-  Checked edits and display preparation use
-  `extensions::EditError`, which also covers target lookup failures.
+  place of `source_location()`.
+- An `Error` message no longer repeats its cause, such as the I/O error text.
+  Read the cause from `std::error::Error::source()`. `error_message()`
+  returns the message and its causes in one line, and reporters such as
+  `anyhow` and `miette` print the whole chain.
+- Enum `FromStr` implementations return `ParseEnumError` for unrecognized
+  values. In 0.11, `SafeMode` and `StemNotation` returned `String`. Call
+  `to_string()` on the error to get the same message. `AdmonitionVariant`
+  returned `acdc_parser::Error`. `?` converts `ParseEnumError` into
+  `acdc_parser::Error` with kind `ErrorKind::InvalidValue`.
 
 - `OptionsBuilder::build()` and `Options::with_attributes()` now return
   `OptionsError`. Match `OptionsError::InvalidAttribute` to read the attribute
@@ -149,7 +153,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Register a closure or a `TreeProcessor` with `Extension::tree_processor`.
   Tree processors query the document through typed views and stable handles,
   and edit it with `BlockBuilder` and `InlineSpec`. Edits repair
-  references, the TOC, footnotes and captions. `DocumentEditor::capture()` and
+  references, the TOC, footnotes and captions. Failed edits, target lookups
+  and display preparation return `extensions::EditError`. `DocumentEditor::capture()` and
   `DisplayIntent` build caption and title links that follow renamed targets.
   Unlike Asciidoctor extensions, later attribute edits don't refresh captured
   titles. `DisplayIntent` and `DisplayLabel` can gain variants, so match them

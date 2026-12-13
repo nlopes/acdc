@@ -113,9 +113,9 @@ where
             .with_attributes(document_attributes),
         HtmlVariant::Semantic,
     )
-    .map_err(|e| e.to_string())?;
-    let parsed =
-        acdc_parser::parse(input, converter.parser_options()).map_err(|e| format!("{e}"))?;
+    .map_err(|e| acdc_parser::error_message(&e))?;
+    let parsed = acdc_parser::parse(input, converter.parser_options())
+        .map_err(|e| acdc_parser::error_message(&e))?;
 
     render_parsed(input, parsed, &converter)
 }
@@ -148,7 +148,7 @@ fn render_parsed(
     let mut output = Vec::new();
     converter
         .convert_to_writer(document, &mut output, &render_options, &mut diagnostics)
-        .map_err(|e| format!("{e}"))?;
+        .map_err(|e| acdc_parser::error_message(&e))?;
     let preview_html = String::from_utf8(output).map_err(|e| format!("{e}"))?;
 
     warnings.extend(converter_warnings.into_iter().map(|w| {

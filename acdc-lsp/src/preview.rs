@@ -192,8 +192,13 @@ fn convert<'a>(
     converter: &impl acdc_converters_core::Converter<'a>,
     source_file: Option<&Path>,
 ) -> Result<(Vec<u8>, Vec<String>), String> {
-    let mut parsed = acdc_parser::parse(&input.text, converter.parser_options())
-        .map_err(|error| format!("Could not parse preview: {error}"))?;
+    let mut parsed =
+        acdc_parser::parse(&input.text, converter.parser_options()).map_err(|error| {
+            format!(
+                "Could not parse preview: {}",
+                acdc_parser::error_message(&error)
+            )
+        })?;
     let mut warnings: Vec<String> = parsed
         .take_warnings()
         .iter()
@@ -210,7 +215,12 @@ fn convert<'a>(
             None,
             &mut Diagnostics::new(&source, &mut converter_warnings),
         )
-        .map_err(|error| format!("Could not render preview: {error}"))?;
+        .map_err(|error| {
+            format!(
+                "Could not render preview: {}",
+                acdc_parser::error_message(&error)
+            )
+        })?;
     warnings.extend(converter_warnings.iter().map(ToString::to_string));
     Ok((bytes, warnings))
 }
@@ -227,7 +237,7 @@ fn render_pdf(input: &PreviewInput) -> Result<(Vec<u8>, Vec<String>), String> {
         Options::builder().safe_mode(safe_mode).build(),
         parser_options(input).with_attribute("allow-uri-read", false),
     )
-    .map_err(|error| error.to_string())?;
+    .map_err(|error| acdc_parser::error_message(&error))?;
     let source_file = input
         .base_dir
         .as_ref()
@@ -261,7 +271,7 @@ fn render_html(
         parser_options,
         variant,
     )
-    .map_err(|error| error.to_string())?;
+    .map_err(|error| acdc_parser::error_message(&error))?;
     let (bytes, warnings) = convert(input, &converter, None)?;
     if input.base_dir.is_none() {
         return Ok((bytes, warnings));
@@ -289,6 +299,6 @@ fn render_html(
                 Ok(())
             })),
     )
-    .map_err(|error| error.to_string())?;
+    .map_err(|error| acdc_parser::error_message(&error))?;
     Ok((html.into_bytes(), warnings))
 }

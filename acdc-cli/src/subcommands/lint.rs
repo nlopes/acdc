@@ -110,9 +110,9 @@ pub(crate) fn run(args: &Args, matches: &ArgMatches) -> miette::Result<()> {
         std::io::stdin()
             .read_to_string(&mut source)
             .map_err(|error| miette::miette!("failed to read stdin: {error}"))?;
-        let report = source
-            .lint(&options)
-            .map_err(|error| miette::miette!("lint failed: {error}"))?;
+        let report = source.lint(&options).map_err(|error| {
+            miette::miette!("lint failed: {}", acdc_parser::error_message(&error))
+        })?;
         report.render_with_stats(
             LintReportRenderContext::new(args.output_style).with_source("<stdin>", &source),
         );
@@ -134,9 +134,13 @@ pub(crate) fn run(args: &Args, matches: &ArgMatches) -> miette::Result<()> {
     let mut failed = false;
     let mut stats = LintStats::default();
     for file in &args.files {
-        let report = file
-            .lint(&options)
-            .map_err(|error| miette::miette!("lint failed for {}: {error}", file.display()))?;
+        let report = file.lint(&options).map_err(|error| {
+            miette::miette!(
+                "lint failed for {}: {}",
+                file.display(),
+                acdc_parser::error_message(&error)
+            )
+        })?;
         report.render(LintReportRenderContext::new(args.output_style).with_file(file));
         stats.record_report(&report);
         failed |= report.has_errors();

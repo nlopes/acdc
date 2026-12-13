@@ -19,7 +19,7 @@ use crate::{
 /// assert_eq!(mode?, SafeMode::Secure);
 /// # Ok::<(), Error>(())
 /// ```
-#[derive(Debug, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct ParseEnumError(String);
 
@@ -87,12 +87,14 @@ impl fmt::Debug for Error {
     }
 }
 
+// A variant with a `#[source]` describes only its own context. Reporters print
+// the cause from `source()`, so repeating it here would print it twice.
 #[derive(thiserror::Error, Debug)]
 pub(crate) enum Detail {
-    #[error("{0}")]
+    #[error("Invalid value")]
     InvalidValue(#[source] ParseEnumError),
 
-    #[error("{0}")]
+    #[error("Invalid parser options")]
     Options(#[source] OptionsError),
 
     #[error("Extension error: {1}, position: {0}")]
@@ -108,19 +110,21 @@ pub(crate) enum Detail {
     #[error("Parsing error: {1}, position: {0}")]
     Parse(Box<SourceLocation>, String),
 
-    #[error("PEG parsing error: expected {expected}, position {0}", expected = .1.expected)]
+    /// The cause reports the same position as the error, so the message omits it.
+    #[error("PEG parsing error")]
     PegParse(
         Box<SourceLocation>,
         #[source] peg::error::ParseError<peg::str::LineCol>,
     ),
 
-    #[error("Parsing error: {1}, position: {0}")]
+    /// The cause reports the same position as the error, so the message omits it.
+    #[error("Parsing error")]
     Grammar(
         Box<SourceLocation>,
         #[source] peg::error::ParseError<peg::str::LineCol>,
     ),
 
-    #[error("Parsing error: invalid URL: {1}, position: {0}")]
+    #[error("Invalid URL at {0}")]
     InvalidUrl(Box<SourceLocation>, #[source] url::ParseError),
 
     #[error("Parsing error: {1}, position: {0}")]
@@ -151,10 +155,10 @@ pub(crate) enum Detail {
         location: Option<Box<SourceLocation>>,
     },
 
-    #[error("I/O error: {0}")]
+    #[error("I/O error")]
     Io(#[source] std::io::Error),
 
-    #[error("Include source error: {0}")]
+    #[error("Include source error")]
     IncludeSource(#[source] IncludeSourceError),
 
     #[error("Selected include text exceeds the 10 MiB limit: {0}")]
@@ -168,19 +172,19 @@ pub(crate) enum Detail {
     #[error("Include tag metadata exceeds the 10 MiB limit: {0}")]
     IncludeSelectionTooComplex(String),
 
-    #[error("URL error: {0}")]
+    #[error("URL error")]
     Url(#[source] url::ParseError),
 
-    #[error("Parsing error: {0}")]
+    #[error("Parsing error")]
     ParseGrammar(#[source] peg::error::ParseError<peg::str::LineCol>),
 
-    #[error("{0}")]
+    #[error("Document edit failed")]
     Edit(#[source] EditError),
 
-    #[error("Extension error: {1}, position: {0}")]
+    #[error("Extension error at {0}")]
     Processor(Box<SourceLocation>, #[source] ProcessorError),
 
-    #[error("Tree processor {0}: {1}")]
+    #[error("Tree processor {0} failed")]
     TreeProcessor(String, #[source] ProcessorError),
 
     #[error("Invalid ifeval directive, position: {0}")]
@@ -193,7 +197,7 @@ pub(crate) enum Detail {
     #[error("Unable to retrieve HTTP response: {0}")]
     HttpRequest(String),
 
-    #[error("Could not convert from int: {0}")]
+    #[error("Could not convert from int")]
     TryFromIntError(#[source] std::num::TryFromIntError),
 
     #[error("Non-conforming manpage title: {1}, position: {0}")]
@@ -245,6 +249,20 @@ impl Error {
         Self(Detail::Processor(Box::new(location), source))
     }
 
+    /// A document grammar failure at `location`.
+    pub(crate) fn grammar(location: SourceLocation, mut cause: PegError) -> Self {
+        align_peg_position(&mut cause, &location);
+        Self(Detail::Grammar(Box::new(location), cause))
+    }
+
+    /// An inline grammar failure at `location`.
+    pub(crate) fn peg_parse(location: SourceLocation, mut cause: PegError) -> Self {
+        align_peg_position(&mut cause, &location);
+        Self(Detail::PegParse(Box::new(location), cause))
+    }
+
+    /// A located parser error the processor returned also gives the failure's
+    /// location; see [`Self::location`].
     pub(crate) fn tree_processor(name: &str, source: ProcessorError) -> Self {
         // An editor failure already identifies the affected target and its location.
         match source.downcast::<EditError>() {
@@ -267,7 +285,7 @@ impl Error {
         } else if let Detail::Grammar(_, cause) = self.0 {
             cause.to_string()
         } else {
-            self.to_string()
+            error_message(&self)
         };
         Self::extension(origin.clone(), message)
     }
@@ -278,13 +296,13 @@ impl Error {
         } else if let Detail::Processor(location, source) = self.0 {
             EditError::Processor {
                 location,
-                message: source.to_string(),
+                name: None,
                 source,
             }
         } else if let Detail::Edit(error) = self.0 {
             error
         } else {
-            EditError::new(origin.clone(), self.to_string())
+            EditError::new(origin.clone(), error_message(&self))
         }
     }
 
@@ -360,8 +378,10 @@ impl Error {
             | Detail::InvalidIfEvalDirectiveMismatchedTypes(detail)
             | Detail::NonConformingManpageTitle(detail, ..) => Some(detail),
             Detail::InvalidDocumentAttribute { location, .. } => location.as_deref(),
-            Detail::TreeProcessor(..)
-            | Detail::Options(_)
+            Detail::TreeProcessor(_, source) => {
+                source.downcast_ref::<Self>().and_then(Self::location)
+            }
+            Detail::Options(_)
             | Detail::InvalidValue(_)
             | Detail::Io(_)
             | Detail::IncludeSource(_)
@@ -450,6 +470,44 @@ impl Error {
     }
 }
 
+/// Format `error` followed by each of its causes, separated by `: `.
+///
+/// An [`Error`] message describes only that error and leaves its cause to
+/// [`std::error::Error::source`]. Use this to show both in one line. A cause
+/// whose text the message already contains is skipped, so a wrapper that
+/// prints its cause in its own message does not repeat it.
+///
+/// ```
+/// let error = acdc_parser::Error::from(std::io::Error::other("disk unplugged"));
+/// assert_eq!(error.to_string(), "I/O error");
+/// assert_eq!(acdc_parser::error_message(&error), "I/O error: disk unplugged");
+/// ```
+#[must_use]
+pub fn error_message(error: &dyn std::error::Error) -> String {
+    let mut message = error.to_string();
+    let mut cause = error.source();
+    while let Some(current) = cause {
+        let text = current.to_string();
+        if !message.contains(&text) {
+            message.push_str(": ");
+            message.push_str(&text);
+        }
+        cause = current.source();
+    }
+    message
+}
+
+pub(crate) type PegError = peg::error::ParseError<peg::str::LineCol>;
+
+/// Give a grammar failure the line and column of `location`. A failure in a
+/// substring or an included file otherwise reports a position relative to the
+/// text the grammar read, which differs from [`Error::location`].
+pub(crate) fn align_peg_position(cause: &mut PegError, location: &SourceLocation) {
+    let start = &location.location.start;
+    cause.location.line = usize::try_from(start.line).unwrap_or(usize::MAX);
+    cause.location.column = usize::try_from(start.column).unwrap_or(usize::MAX);
+}
+
 /// Source location information combining a file path with a [`Location`] span.
 ///
 /// A point diagnostic (one that only knows a line/column) is a zero-width span with
@@ -514,7 +572,7 @@ mod tests {
             assert_eq!(error.to_string(), expected);
             let error = Error::from(error);
             assert_eq!(error.kind(), ErrorKind::InvalidValue);
-            assert_eq!(error.to_string(), expected);
+            assert_eq!(error.to_string(), "Invalid value");
             let source = error
                 .source()
                 .and_then(|source| source.downcast_ref::<ParseEnumError>())
@@ -536,6 +594,97 @@ mod tests {
     }
 
     #[test]
+    fn enum_parse_errors_compare_and_clone() {
+        let error = "bad".parse::<crate::SafeMode>();
+        assert_eq!(error.clone(), "bad".parse::<crate::SafeMode>());
+        assert_ne!(error, "other".parse::<crate::SafeMode>());
+    }
+
+    #[test]
+    fn error_messages_skip_causes_a_wrapper_already_prints() {
+        #[derive(Debug, thiserror::Error)]
+        #[error("Parsing error: {0}")]
+        struct Wrapper(#[source] Error);
+
+        let error = Wrapper(Error::from(std::io::Error::other("disk unplugged")));
+        assert_eq!(
+            error_message(&error),
+            "Parsing error: I/O error: disk unplugged"
+        );
+    }
+
+    #[test]
+    fn wrapper_messages_leave_their_causes_to_source() -> Result<(), &'static str> {
+        use std::error::Error as _;
+
+        let location = SourceLocation::at_position(None, Position::new(2, 3));
+        let grammar_failure = || {
+            let mut failure = peg::error::ErrorState::new(0);
+            failure.reparse_for_error();
+            failure.mark_failure(0, "a closing delimiter");
+            failure.into_parse_error("text")
+        };
+        let overflow = u8::try_from(300_u16).err().ok_or("300 fits in u8")?;
+        let errors = [
+            Error::from(ParseEnumError::new("unknown widget".into())),
+            Error::from(OptionsError::InvalidAttribute {
+                name: "max-include-depth".into(),
+                value: "x".into(),
+                expected: "a number",
+            }),
+            Error(Detail::PegParse(
+                Box::new(location.clone()),
+                grammar_failure(),
+            )),
+            Error(Detail::Grammar(
+                Box::new(location.clone()),
+                grammar_failure(),
+            )),
+            Error(Detail::InvalidUrl(
+                Box::new(location.clone()),
+                url::ParseError::EmptyHost,
+            )),
+            Error::from(std::io::Error::other("disk unplugged")),
+            Error::from(IncludeSourceError::new(
+                crate::IncludeSourceErrorKind::NotFound,
+                "missing chapter",
+            )),
+            Error(Detail::Url(url::ParseError::RelativeUrlWithoutBase)),
+            Error(Detail::ParseGrammar(grammar_failure())),
+            Error::from(EditError::new(location.clone(), "rejected edit")),
+            Error::from(EditError::Processor {
+                location: Box::new(location.clone()),
+                name: Some("tag".into()),
+                source: "edit exploded".into(),
+            }),
+            Error::processor(location.clone(), "processor exploded".into()),
+            Error::tree_processor("check", "tree exploded".into()),
+            Error(Detail::TryFromIntError(overflow)),
+        ];
+        for error in &errors {
+            assert!(error.source().is_some(), "{error:?}");
+            let mut level: Option<&dyn std::error::Error> = Some(error);
+            while let Some(current) = level {
+                let cause = current.source();
+                if let Some(cause) = cause {
+                    let (message, cause) = (current.to_string(), cause.to_string());
+                    assert!(!message.contains(&cause), "{message:?} repeats {cause:?}");
+                }
+                level = cause;
+            }
+        }
+        assert_eq!(
+            error_message(&Error::from(std::io::Error::other("disk unplugged"))),
+            "I/O error: disk unplugged"
+        );
+        assert_eq!(
+            error_message(&Error::processor(location, "processor exploded".into())),
+            "Extension error at line: 2, column: 3: processor exploded"
+        );
+        Ok(())
+    }
+
+    #[test]
     fn url_syntax_errors_retain_the_original_cause_and_position() -> Result<(), &'static str> {
         use std::error::Error as _;
 
@@ -549,9 +698,10 @@ mod tests {
             .source()
             .and_then(|cause| cause.downcast_ref::<url::ParseError>())
             .ok_or("original URL error")?;
+        assert_eq!(error.to_string(), format!("Invalid URL at {location}"));
         assert_eq!(
-            error.to_string(),
-            format!("Parsing error: invalid URL: {cause}, position: {location}")
+            error_message(&error),
+            format!("Invalid URL at {location}: {cause}")
         );
         assert!(error.advice().is_some());
         Ok(())

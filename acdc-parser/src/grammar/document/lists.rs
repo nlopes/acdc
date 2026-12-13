@@ -246,7 +246,11 @@ pub(super) struct DescriptionItemHead<'a> {
 pub(super) fn warn_discarded_attachment(state: &ParserState<'_>, error: &Error) {
     state.add_warning(Warning::new(
         WarningKind::ContentRecovery {
-            message: format!("discarded attached content: {error}").into(),
+            message: format!(
+                "discarded attached content: {}",
+                crate::error_message(&error)
+            )
+            .into(),
         },
         error.location().cloned(),
     ));

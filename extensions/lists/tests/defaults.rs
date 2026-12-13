@@ -308,7 +308,7 @@ fn unsupported_options_fail_at_the_macro_instead_of_being_ignored() -> TestResul
                     && error
                         .location()
                         .is_some_and(|origin| origin.location.start.line == 3)
-                    && error.to_string().contains(message),
+                    && acdc_parser::error_message(&error).contains(message),
                 "{mode:?}: {arguments}"
             );
         }

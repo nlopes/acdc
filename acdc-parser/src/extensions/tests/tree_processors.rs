@@ -215,6 +215,39 @@ impl TreeProcessor for CheckedEdits {
 }
 
 #[test]
+fn extensions_tree_errors_report_a_returned_parser_error_location() -> TestResult {
+    let location = acdc_parser::SourceLocation::at_position(
+        Some("chapter.adoc".into()),
+        acdc_parser::Position::new(3, 2),
+    );
+    let failure = location.clone();
+    let mut builder = Registry::builder();
+    builder.register(Extension::tree_processor(
+        "check",
+        move |_: &mut DocumentEditor<'_>| -> Result<(), ProcessorError> {
+            Err(
+                acdc_parser::Error::syntax(failure.clone(), "generated text is invalid".into())
+                    .into(),
+            )
+        },
+    ))?;
+    let error = builder
+        .build()
+        .parse("Text.", &Options::default())
+        .err()
+        .ok_or("tree processor should fail")?;
+    assert_eq!(error.kind(), acdc_parser::ErrorKind::Extension);
+    assert_eq!(error.location(), Some(&location));
+    assert!(
+        error
+            .source()
+            .and_then(|source| source.downcast_ref::<acdc_parser::Error>())
+            .is_some()
+    );
+    Ok(())
+}
+
+#[test]
 fn extensions_tree_only_registry_preserves_parsing_and_checks_edits_before_mutation() -> TestResult
 {
     let mut builder = Registry::builder();

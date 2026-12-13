@@ -54,11 +54,16 @@ pub enum EditError {
         location: Box<SourceLocation>,
         message: String,
     },
-    /// A callback failed during an edit or inline preparation.
-    #[error("Extension error: {message}, position: {location}")]
+    /// A callback failed during an edit or inline preparation. Read the
+    /// callback's error from [`std::error::Error::source`].
+    #[error(
+        "Extension error{} at {location}",
+        .name.as_ref().map_or_else(String::new, |name| format!(" in {name}"))
+    )]
     Processor {
         location: Box<SourceLocation>,
-        message: String,
+        /// The inline macro whose callback failed, when one did.
+        name: Option<String>,
         #[source]
         source: ProcessorError,
     },

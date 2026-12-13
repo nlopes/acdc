@@ -1188,12 +1188,8 @@ fn source_error(state: &ParserState<'_>, offset: usize, message: &str) -> Error 
 
 fn recognition_error(mut error: super::RecognitionError, state: &ParserState<'_>) -> Error {
     let source = crate::peg_error_to_source_location(&error, state);
-    let offset = state.input_offset(error.location.offset);
-    let position = state.source_position(offset);
-    error.location.offset = offset;
-    error.location.line = position.line as usize;
-    error.location.column = position.column as usize;
-    Error(crate::error::Detail::Grammar(Box::new(source), error))
+    error.location.offset = state.input_offset(error.location.offset);
+    Error::grammar(source, error)
 }
 
 pub(crate) fn document_from_source<'a>(

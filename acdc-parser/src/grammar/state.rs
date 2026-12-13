@@ -795,7 +795,7 @@ impl<'a> ParserState<'a> {
                 return None;
             }
             Err(error) => {
-                self.add_generic_warning(error.to_string());
+                self.add_generic_warning(crate::error_message(&error));
                 return None;
             }
         };

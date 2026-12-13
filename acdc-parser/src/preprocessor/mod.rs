@@ -1055,7 +1055,10 @@ impl Preprocessor {
                 error @ Error(Detail::Parse(..) | Detail::InvalidLineRange(..) | Detail::Url(..)),
             ) => {
                 self.recover_content_at(
-                    format!("invalid include directive; preserving source: {error}"),
+                    format!(
+                        "invalid include directive; preserving source: {}",
+                        crate::error_message(&error)
+                    ),
                     Self::create_source_location(line_number, source_origin.as_path()),
                 );
                 return Ok(None);

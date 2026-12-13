@@ -267,9 +267,10 @@ fn only_requested_bodies_execute_children() -> TestResult {
     assert_eq!(error.kind(), ErrorKind::Extension);
     let origin = error.location().ok_or("missing processor location")?;
     assert_eq!(origin.location.start.line, 3);
+    assert_eq!(error.to_string(), format!("Extension error at {origin}"));
     assert_eq!(
-        error.to_string(),
-        format!("Extension error: child ran, position: {origin}")
+        std::error::Error::source(&error).map(ToString::to_string),
+        Some("child ran".into())
     );
     Ok(())
 }

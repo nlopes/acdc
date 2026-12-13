@@ -88,8 +88,9 @@ pub(super) fn process_mapped_inlines<'a>(
     let (mut nodes, _) = match parsed {
         Ok(parsed) => parsed,
         Err(mut error) => {
-            if let Error(crate::error::Detail::PegParse(location, _)) = &mut error {
+            if let Error(crate::error::Detail::PegParse(location, cause)) = &mut error {
                 **location = mapped_source_location(state, text, source_map, &location.location)?;
+                crate::error::align_peg_position(cause, location);
             }
             return Err(error);
         }
@@ -154,14 +155,10 @@ fn adjust_peg_error_position(
 ) -> Error {
     let absolute_offset = doc_start_offset + err.location.offset;
 
-    Error(crate::error::Detail::PegParse(
-        Box::new(
-            state.create_error_source_location(
-                state.create_location(absolute_offset, absolute_offset),
-            ),
-        ),
+    Error::peg_parse(
+        state.create_error_source_location(state.create_location(absolute_offset, absolute_offset)),
         err,
-    ))
+    )
 }
 
 /// Helper for error recovery when parsing from a substring
@@ -189,7 +186,7 @@ pub(super) fn parse_error_warning(
     let adjusted_error = adjust_peg_error_position(err.clone(), doc_start_offset, state);
     crate::Warning::new(
         crate::WarningKind::ContentRecovery {
-            message: format!("{context}: {adjusted_error}").into(),
+            message: format!("{context}: {}", crate::error_message(&adjusted_error)).into(),
         },
         adjusted_error.location().cloned(),
     )

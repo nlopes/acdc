@@ -156,6 +156,8 @@ pub enum RegistrationError {
     UnknownName(String),
     #[error("inline macro delimiters must be nonempty")]
     EmptyInlineDelimiter,
+    #[error("block style has no contexts: {0}")]
+    EmptyStyleContexts(String),
 }
 
 /// Builds a registry without modifying existing registry snapshots.
@@ -257,10 +259,11 @@ impl RegistryBuilder {
         self
     }
 
-    /// Register a block macro before its deferred processor.
+    /// Register an extension after the existing registrations.
     ///
     /// Names must match `[A-Za-z][A-Za-z0-9_-]*` and be unique within each [`ExtensionKind`].
-    /// Registration and registry composition never clone a processor or run a factory.
+    /// Register a block macro before its deferred processor. Registration and
+    /// registry composition never clone a processor or run a factory.
     ///
     /// ```
     /// use acdc_parser::extensions::{
@@ -285,7 +288,8 @@ impl RegistryBuilder {
     ///
     /// # Errors
     /// Rejects invalid or duplicate names, built-in block macro names, unknown
-    /// macros for deferred processors, and empty inline delimiters.
+    /// macros for deferred processors, empty inline delimiters, and block styles
+    /// without contexts.
     pub fn register(
         &mut self,
         extension: impl Into<Extension>,
@@ -299,6 +303,9 @@ impl RegistryBuilder {
             }
             Registration::BlockStyle(style) => {
                 self.check_name(ExtensionKind::BlockStyle, &style.handler.name)?;
+                if style.contexts.is_empty() {
+                    return Err(RegistrationError::EmptyStyleContexts(style.handler.name));
+                }
                 self.styles.push(style);
             }
             Registration::TreeProcessor(registration) => {

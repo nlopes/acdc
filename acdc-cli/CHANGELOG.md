@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Syntax error messages give the position once. Extension errors put the position
+  before the processor's message.
+
 ## [0.5.0] - 2026-12-12
 
 ### Breaking changes
