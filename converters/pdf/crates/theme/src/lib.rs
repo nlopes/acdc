@@ -262,6 +262,13 @@ mod tests {
     }
 
     #[test]
+    fn rejects_quoted_numbers() {
+        let yaml = DEFAULT_THEME_YAML.replace("body_size_pt: 11.0", "body_size_pt: \"11\"");
+        assert_ne!(yaml, DEFAULT_THEME_YAML);
+        assert!(Theme::from_yaml_str(&yaml).is_err());
+    }
+
+    #[test]
     fn accepts_heading_page_break_overrides() -> Result<(), Box<dyn std::error::Error>> {
         let yaml = DEFAULT_THEME_YAML
             .replace("break_after: auto", "break_after: avoid")

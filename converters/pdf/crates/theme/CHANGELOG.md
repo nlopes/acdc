@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Native acdc themes reject quoted numbers and booleans. Write
+  `body_size_pt: 12`, not `body_size_pt: "12"`. Asciidoctor PDF themes don't
+  change.
+
 ## [0.2.1] - 2026-11-28
 
 ### Changed
