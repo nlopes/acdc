@@ -1,7 +1,7 @@
 use std::{fmt, path::PathBuf};
 
 use crate::{
-    IncludeSourceError,
+    IncludeSourceError, ParseTimings,
     extensions::{EditError, ProcessorError},
     model::{Location, Position, SectionLevel},
 };
@@ -83,7 +83,29 @@ pub struct Error(#[from] pub(crate) Detail);
 
 impl fmt::Debug for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(&self.0, formatter)
+        if let Detail::Timed(failure) = &self.0 {
+            fmt::Debug::fmt(&failure.error, formatter)
+        } else {
+            fmt::Debug::fmt(&self.0, formatter)
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct TimedFailure {
+    error: Error,
+    timings: ParseTimings,
+}
+
+impl fmt::Display for TimedFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.error, f)
+    }
+}
+
+impl std::error::Error for TimedFailure {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.error.source()
     }
 }
 
@@ -91,6 +113,9 @@ impl fmt::Debug for Error {
 // the cause from `source()`, so repeating it here would print it twice.
 #[derive(thiserror::Error, Debug)]
 pub(crate) enum Detail {
+    #[error(transparent)]
+    Timed(Box<TimedFailure>),
+
     #[error("Invalid value")]
     InvalidValue(#[source] ParseEnumError),
 
@@ -235,6 +260,23 @@ impl From<IncludeSourceError> for Error {
 }
 
 impl Error {
+    /// Time spent before a timed parse failed, including the incomplete stage.
+    #[must_use]
+    pub fn timings(&self) -> Option<&ParseTimings> {
+        if let Detail::Timed(failure) = &self.0 {
+            Some(&failure.timings)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn with_timings(self, timings: ParseTimings) -> Self {
+        Self(Detail::Timed(Box::new(TimedFailure {
+            error: self,
+            timings,
+        })))
+    }
+
     /// Create a syntax diagnostic at the supplied source location.
     #[must_use]
     pub fn syntax(location: SourceLocation, message: String) -> Self {
@@ -310,6 +352,7 @@ impl Error {
     #[must_use]
     pub fn kind(&self) -> ErrorKind {
         match self.0 {
+            Detail::Timed(ref failure) => failure.error.kind(),
             Detail::Io(_) => ErrorKind::Io,
             Detail::InvalidValue(_) => ErrorKind::InvalidValue,
             Detail::NestedSectionLevelMismatch(_, found, expected) => {
@@ -359,6 +402,7 @@ impl Error {
     #[must_use]
     pub fn location(&self) -> Option<&SourceLocation> {
         match &self.0 {
+            Detail::Timed(failure) => failure.error.location(),
             #[cfg(test)]
             Detail::InvalidIncludePath(detail, ..) => Some(detail),
             Detail::Edit(error) => error.location(),
@@ -400,6 +444,7 @@ impl Error {
     #[must_use]
     pub fn advice(&self) -> Option<&'static str> {
         match &self.0 {
+            Detail::Timed(failure) => failure.error.advice(),
             Detail::NestedSectionLevelMismatch(..) => Some(
                 "Section levels must increment by at most 1. For example, level 2 (==) cannot be followed directly by level 4 (====)",
             ),

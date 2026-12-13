@@ -338,7 +338,7 @@ fn owned_attribute<'a>(
 }
 
 impl OptionsBuilder {
-    /// Collect [`crate::ParseTimings`] on each successful document or inline parse.
+    /// Collect [`crate::ParseTimings`] on each document or inline parse, including failures.
     /// Disabled by default. Bare WebAssembly has no system clock and returns no timings.
     ///
     /// ```

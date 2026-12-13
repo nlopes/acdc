@@ -62,13 +62,20 @@ impl ExtensionParseResult {
     /// # Errors
     /// Returns a located error if a deferred request remains unresolved.
     pub fn finish(mut self) -> Result<ParseResult, Error> {
-        if let Some(request) = self.session.deferred.first() {
-            return Err(Error::extension(
+        let result = if let Some(request) = self.session.deferred.first() {
+            Err(Error::extension(
                 request.invocation.location.clone(),
                 "unresolved deferred block".into(),
-            ));
+            ))
+        } else {
+            self.bind_displays()
+        };
+        if let Err(error) = result {
+            return Err(match self.parsed.timings {
+                Some(timings) => error.with_timings(*timings),
+                None => error,
+            });
         }
-        self.bind_displays()?;
         Ok(self.parsed)
     }
 

@@ -37,7 +37,7 @@ use acdc_parser::{
 use clap::{ArgAction, Args as ClapArgs, ValueEnum};
 use rayon::prelude::*;
 
-use super::parse::report_timings;
+use super::parse::{report_timings, timing_line};
 use crate::{
     error::{self, WarningReport, WarningReportContext},
     timing::{TimingEntry, render_summary},
@@ -701,6 +701,7 @@ where
 {
     let parsed = converter
         .parse_from_reader(reader)
+        .inspect_err(|error| report_timings(Path::new("-"), error.timings()))
         .map_err(|error| error::display(&error))?;
     report_timings(Path::new("-"), parsed.timings());
     let mut summary = ConversionSummary {
@@ -788,11 +789,11 @@ fn convert_parse_result<P>(
 where
     P: acdc_converters_core::Converter<'static>,
 {
-    let parser_timings = parse_result
-        .as_ref()
-        .ok()
-        .and_then(ParseResult::timings)
-        .copied();
+    let parser_timings = match &parse_result {
+        Ok(parsed) => parsed.timings(),
+        Err(error) => error.timings(),
+    }
+    .map(|timings| timing_line(&file, timings));
     let now = Instant::now();
     let (result, parser_warnings) = match parse_result {
         Ok(mut parsed) => {
@@ -818,7 +819,7 @@ struct FileResult<E> {
     path: PathBuf,
     result: Result<ConversionResult, E>,
     parser_warnings: Vec<Warning>,
-    parser_timings: Option<acdc_parser::ParseTimings>,
+    parser_timings: Option<String>,
     parse_dur: Option<Duration>,
     convert_dur: Option<Duration>,
 }
@@ -860,7 +861,9 @@ where
         let mut errors = Vec::new();
 
         for file_result in self {
-            report_timings(&file_result.path, file_result.parser_timings.as_ref());
+            if let Some(line) = file_result.parser_timings {
+                eprintln!("{line}");
+            }
             summary.warning_count += file_result
                 .parser_warnings
                 .render(WarningRenderContext::new().with_file(&file_result.path));
@@ -1551,7 +1554,9 @@ fn parse_terminal_file(
 ) -> Result<ParseResult, acdc_parser::Error> {
     if base_options.timings() {
         let now = Instant::now();
-        let result = converter.parse_file(file);
+        let result = converter
+            .parse_file(file)
+            .inspect_err(|error| report_timings(file, error.timings()));
         if let Ok(parsed) = &result {
             use acdc_converters_core::PrettyDuration;
             if parsed.timings().is_some() {
@@ -1596,7 +1601,9 @@ fn run_terminal_reader(
     reader: impl std::io::Read,
     pager: Option<std::process::Command>,
 ) -> Result<ConversionSummary, TerminalError> {
-    let parsed = converter.parse_from_reader(reader)?;
+    let parsed = converter
+        .parse_from_reader(reader)
+        .inspect_err(|error| report_timings(Path::new("-"), error.timings()))?;
     report_timings(Path::new("-"), parsed.timings());
 
     // Try pager. The pager's screen takeover would visually bury anything we

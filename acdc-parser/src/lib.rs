@@ -265,10 +265,11 @@ fn parse_reader_with_session<R: std::io::Read>(
 ) -> Result<ParseResult, Error> {
     let mut input = String::new();
     let start = timer.start_stage();
-    reader.read_to_string(&mut input).inspect_err(|error| {
+    let read = reader.read_to_string(&mut input).inspect_err(|error| {
         tracing::error!(error_kind = ?error.kind(), "failed to read from reader");
-    })?;
+    });
     timer.read = start.map(|start| start.elapsed());
+    read?;
     parse_source(
         &input,
         options,
@@ -284,14 +285,13 @@ fn parse_document(
     parse: impl FnOnce(Option<&mut extensions::Session>, &mut Timer) -> Result<ParseResult, Error>,
 ) -> Result<ParseResult, Error> {
     let mut timer = Timer::new(options.timings());
-    let mut parsed = match options.extension_registry() {
+    let result = match options.extension_registry() {
         Some(registry) => registry
-            .run_session(options, |session| parse(session, &mut timer))?
-            .finish()?,
-        None => parse(None, &mut timer)?,
+            .run_session(options, |session| parse(session, &mut timer))
+            .and_then(extensions::ExtensionParseResult::finish),
+        None => parse(None, &mut timer),
     };
-    parsed.timings = timer.finish();
-    Ok(parsed)
+    timer.finish(result, |parsed, timings| parsed.timings = Some(timings))
 }
 
 /// Parse `AsciiDoc` content from a string.
@@ -398,12 +398,13 @@ fn parse_source<'s>(
             let _span = tracing::info_span!("preprocess").entered();
             match &path {
                 Some(path) => {
-                    Preprocessor::process_with_file(input, path, &options, Rc::clone(&warnings))?
+                    Preprocessor::process_with_file(input, path, &options, Rc::clone(&warnings))
                 }
-                None => Preprocessor::process(input, &options, Rc::clone(&warnings))?,
+                None => Preprocessor::process(input, &options, Rc::clone(&warnings)),
             }
         };
         timer.preprocess = start.map(|start| start.elapsed());
+        let result = result?;
         timer.time_parse(|| parse_input(result, options, path, warnings))
     }
 }
@@ -447,10 +448,10 @@ fn parse_file_with_session(
     timer: &mut Timer,
 ) -> Result<ParseResult, Error> {
     let start = timer.start_stage();
-    let raw = preprocessor::read_and_decode_file(file_path, None)?;
+    let raw = preprocessor::read_and_decode_file(file_path, None);
     timer.read = start.map(|start| start.elapsed());
     parse_source(
-        &raw,
+        &raw?,
         options,
         document_attribute::InputKind::File(file_path),
         session,
@@ -657,7 +658,7 @@ pub fn parse_inline(input: &str, options: &Options) -> Result<ParseInlineResult,
     let warnings_handle: Rc<RefCell<WarningCollection>> = Rc::default();
     let warnings_for_state = Rc::clone(&warnings_handle);
 
-    let mut parsed = timer.time_parse(|| {
+    let result = timer.time_parse(|| {
         ParseInlineResult::try_new(owner, warnings_handle, move |owner| {
             let mut state =
                 grammar::ParserState::new(&owner.source, &owner.arena, Rc::new(options));
@@ -706,9 +707,8 @@ pub fn parse_inline(input: &str, options: &Options) -> Result<ParseInlineResult,
             state.emit_warnings();
             result
         })
-    })?;
-    parsed.timings = timer.finish();
-    Ok(parsed)
+    });
+    timer.finish(result, |parsed, timings| parsed.timings = Some(timings))
 }
 
 #[cfg(test)]
