@@ -102,6 +102,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stage. Stages that did not start have no duration.
 - With timings enabled, `timings.processors()` reports calls and elapsed
   time per processor, including a processor that returned an error.
+  During conversion, `PreparedDocument::prepare_timed_into` reports inline
+  macro timings separately for each conversion.
 
 - `DocumentAttributesRef::has_document_assignment` tells whether the document supplied an attribute, including an explicit unset.
 - Converters can use `CrossReferenceRef::has_links_in_generated_label()` to

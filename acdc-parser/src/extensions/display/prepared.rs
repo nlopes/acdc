@@ -3,10 +3,11 @@ use std::{collections::HashMap, fmt, sync::Arc};
 use bumpalo::Bump;
 
 use crate::{
-    Caption, Document, DocumentAttributes, InlineNode, Warning,
+    Caption, Document, DocumentAttributes, InlineNode, ProcessorTiming, Warning,
     ast::DocumentRef,
     extensions::{EditError, Registry, RetainedInline, late_inline::ConversionSession},
     grammar::expand_document_inlines,
+    timing::ProcessorTimer,
 };
 
 use super::{DisplayState, GeneratedDisplay, GeneratedDisplayRef, XrefLabel, display_copy, plain};
@@ -127,13 +128,49 @@ impl<'doc> PreparedDocument<'doc> {
     pub fn prepare_into(
         source: DocumentRef<'doc>,
         options: &PrepareOptions<'_>,
+        resolve: impl FnMut(GeneratedDisplayRef<'_>) -> DisplayLabel,
+        warnings: &mut Vec<Warning>,
+    ) -> Result<Self, EditError> {
+        Self::prepare_using(
+            source,
+            options,
+            resolve,
+            warnings,
+            ProcessorTimer::default(),
+        )
+    }
+
+    /// Like [`Self::prepare_into`], appending the inline macro measurements
+    /// for this conversion even if a processor fails.
+    ///
+    /// # Errors
+    /// Returns a located error if a processor fails or a display cannot be resolved.
+    pub fn prepare_timed_into(
+        source: DocumentRef<'doc>,
+        options: &PrepareOptions<'_>,
+        resolve: impl FnMut(GeneratedDisplayRef<'_>) -> DisplayLabel,
+        warnings: &mut Vec<Warning>,
+        timings: &mut Vec<ProcessorTiming>,
+    ) -> Result<Self, EditError> {
+        let timer = ProcessorTimer::new(source.has_inline_macros() && options.registry.is_some());
+        let result = Self::prepare_using(source, options, resolve, warnings, timer.clone());
+        timings.extend(timer.take());
+        result
+    }
+
+    fn prepare_using(
+        source: DocumentRef<'doc>,
+        options: &PrepareOptions<'_>,
         mut resolve: impl FnMut(GeneratedDisplayRef<'_>) -> DisplayLabel,
         warnings: &mut Vec<Warning>,
+        timer: ProcessorTimer,
     ) -> Result<Self, EditError> {
         let mut session = options
             .registry
             .filter(|_| source.has_inline_macros())
-            .map(|registry| ConversionSession::new(registry, options.backend, options.attributes));
+            .map(|registry| {
+                ConversionSession::new(registry, options.backend, options.attributes, timer)
+            });
         if !source.has_deferred_displays() && session.is_none() {
             return Ok(Self {
                 source,

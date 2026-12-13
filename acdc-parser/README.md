@@ -940,7 +940,8 @@ the host clock. Bare WebAssembly returns `None`.
 `timings.processors()` reports the number of calls and elapsed time per
 registration in order of first use. Calls that return errors count toward
 the total. Processor time is already part of the parse attempt. Inline
-macros execute during conversion and have separate measurements.
+macros execute during conversion. Use `PreparedDocument::prepare_timed_into`
+to collect their measurements for each conversion.
 
 * **Safe mode** - `Safe`, `Secure`, `Server`, `Unsafe`
 * **Strict mode** - Rejects manpage titles that do not use `name(volume)`;

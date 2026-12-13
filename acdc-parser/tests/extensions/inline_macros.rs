@@ -242,6 +242,20 @@ fn a_failed_processor_reports_its_location() -> TestResult {
     let cause = error.source().ok_or("missing processor error")?;
     assert!(cause.is::<io::Error>());
     assert_eq!(cause.to_string(), "processor failed");
+    let mut timings = Vec::new();
+    let result = PreparedDocument::prepare_timed_into(
+        parsed.document(),
+        &PrepareOptions::new("html").with_registry(&registry),
+        |_| DisplayLabel::Title,
+        &mut Vec::new(),
+        &mut timings,
+    );
+    assert!(result.is_err());
+    let [failed] = timings.as_slice() else {
+        return Err("missing inline timing".into());
+    };
+    assert_eq!(failed.name, "tag");
+    assert_eq!(failed.calls, 1);
     Ok(())
 }
 

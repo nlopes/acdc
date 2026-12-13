@@ -198,6 +198,7 @@ impl InlineMacro {
 }
 
 pub(super) struct ConversionSession<'a> {
+    timer: crate::timing::ProcessorTimer,
     registry: &'a super::Registry,
     backend: &'a str,
     attributes: Option<&'a DocumentAttributes<'a>>,
@@ -210,8 +211,10 @@ impl<'a> ConversionSession<'a> {
         registry: &'a super::Registry,
         backend: &'a str,
         attributes: Option<&'a DocumentAttributes<'a>>,
+        timer: crate::timing::ProcessorTimer,
     ) -> Self {
         Self {
+            timer,
             registry,
             backend,
             attributes,
@@ -260,16 +263,19 @@ impl<'a> ConversionSession<'a> {
         };
         let target = substitute(args.target);
         let body = substitute(args.body);
-        let output = processor
-            .process(
-                &InlineInvocation {
-                    target: &target,
-                    body: &body,
-                    source_body: args.body,
-                    location: &origin,
-                },
-                &mut context,
-            )
+        let output = self
+            .timer
+            .measure(super::ExtensionKind::InlineMacro, entry.name(), || {
+                processor.process(
+                    &InlineInvocation {
+                        target: &target,
+                        body: &body,
+                        source_body: args.body,
+                        location: &origin,
+                    },
+                    &mut context,
+                )
+            })
             .map_err(|source| super::EditError::Processor {
                 location: Box::new(origin.clone()),
                 name: Some(args.name.clone()),

@@ -433,6 +433,27 @@ impl Registry {
             && self.0.inlines.is_empty()
     }
 
+    /// Check a registration without constructing its processor. A block macro
+    /// and its deferred processor can have the same name.
+    #[must_use]
+    pub fn contains(&self, kind: ExtensionKind, name: &str) -> bool {
+        match kind {
+            ExtensionKind::BlockMacro => self.0.names.contains_key(name),
+            ExtensionKind::BlockStyle => {
+                self.0.styles.iter().any(|entry| entry.handler.name == name)
+            }
+            ExtensionKind::InlineMacro => self.0.inlines.iter().any(|entry| entry.name() == name),
+            ExtensionKind::ReferenceNormalizer => {
+                self.0.normalizers.iter().any(|entry| entry.name == name)
+            }
+            ExtensionKind::TreeProcessor | ExtensionKind::DeferredProcessor => self
+                .0
+                .trees
+                .iter()
+                .any(|entry| entry.kind() == kind && entry.handler.name == name),
+        }
+    }
+
     pub(crate) fn inline_macros(&self) -> &[InlineMacro] {
         &self.0.inlines
     }
