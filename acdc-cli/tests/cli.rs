@@ -1510,6 +1510,44 @@ fn parser_timings_keep_json_on_stdout() -> Result<(), Box<dyn Error>> {
 
 #[cfg(feature = "html")]
 #[test]
+fn failed_parse_timings_report_the_attempted_stages_once() -> Result<(), Box<dyn Error>> {
+    let source = "====\nNested.\n====\n";
+    let temp = tempdir()?;
+    let path = temp.path().join("nested.adoc");
+    fs::write(&path, source)?;
+    for args in [
+        vec!["parse", "--timings", "--max-block-depth", "1"],
+        vec![
+            "convert",
+            "--timings=precise",
+            "--max-block-depth",
+            "1",
+            "--stdin",
+        ],
+        vec![
+            "convert",
+            "--timings=precise",
+            "--max-block-depth",
+            "1",
+            path.to_str().ok_or("path")?,
+        ],
+    ] {
+        let output = run_acdc(
+            &args,
+            (args.contains(&"parse") || args.contains(&"--stdin")).then_some(source),
+        )?;
+        let stderr = output_text(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{stderr}");
+        assert!(stderr.contains("block nesting exceeds"), "{stderr}");
+        for stage in [" read=", " preprocess=", " parse=", " total="] {
+            assert_eq!(stderr.matches(stage).count(), 1, "{stderr}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
 fn precise_timings_report_each_input_once() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;
     let first = temp.path().join("first.adoc");

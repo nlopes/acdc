@@ -10,8 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `acdc parse --timings` and `acdc convert --timings=precise` report elapsed
-  parser stages in nanoseconds on stderr. `acdc convert --timings` keeps
-  its existing summary.
+  parser stages in nanoseconds on stderr, including time spent before a
+  parse failure. `acdc convert --timings` keeps its existing summary.
 
 ### Changed
 

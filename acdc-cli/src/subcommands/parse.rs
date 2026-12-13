@@ -60,10 +60,11 @@ pub(crate) fn run(args: &Args) -> Result<(), Error> {
     let value = match args.kind {
         InputKind::Block => {
             let parsed = if args.input == Path::new("-") {
-                acdc_parser::parse_from_reader(io::stdin().lock(), &options)?
+                acdc_parser::parse_from_reader(io::stdin().lock(), &options)
             } else {
-                acdc_parser::parse_file(&args.input, &options)?
-            };
+                acdc_parser::parse_file(&args.input, &options)
+            }
+            .inspect_err(|error| report_timings(&args.input, error.timings()))?;
             report_timings(&args.input, parsed.timings());
             json::warnings(parsed.warnings())?;
             json::document(parsed.document(), args.format)?
@@ -75,7 +76,8 @@ pub(crate) fn run(args: &Args) -> Result<(), Error> {
             } else {
                 source = std::fs::read_to_string(&args.input)?;
             }
-            let parsed = acdc_parser::parse_inline(&source, &options)?;
+            let parsed = acdc_parser::parse_inline(&source, &options)
+                .inspect_err(|error| report_timings(&args.input, error.timings()))?;
             report_timings(&args.input, parsed.timings());
             json::warnings(parsed.warnings())?;
             json::inlines(&parsed, args.format)?
@@ -85,24 +87,29 @@ pub(crate) fn run(args: &Args) -> Result<(), Error> {
 }
 
 pub(super) fn report_timings(input: &Path, timings: Option<&ParseTimings>) {
-    let Some(timings) = timings else { return };
+    if let Some(timings) = timings {
+        eprintln!("{}", timing_line(input, timings));
+    }
+}
+
+pub(super) fn timing_line(input: &Path, timings: &ParseTimings) -> String {
     let read = timings
         .read
         .map_or_else(String::new, |d| format!(" read={}ns", d.as_nanos()));
-    let stages = match timings.preprocess {
-        Some(duration) => format!(
-            "preprocess={}ns parse={}ns",
-            duration.as_nanos(),
-            timings.parse.as_nanos()
-        ),
-        None if timings.read.is_some() => {
-            format!("preprocess+parse={}ns", timings.parse.as_nanos())
-        }
-        None => format!("parse={}ns", timings.parse.as_nanos()),
-    };
-    eprintln!(
-        "  Parser {}{read} {stages} total={}ns",
+    let preprocess = timings
+        .preprocess
+        .map_or_else(String::new, |d| format!(" preprocess={}ns", d.as_nanos()));
+    let parse = timings.parse.map_or_else(String::new, |d| {
+        let stage = if timings.read.is_some() && timings.preprocess.is_none() {
+            "preprocess+parse"
+        } else {
+            "parse"
+        };
+        format!(" {stage}={}ns", d.as_nanos())
+    });
+    format!(
+        "  Parser {}{read}{preprocess}{parse} total={}ns",
         input.display(),
         timings.total.as_nanos()
-    );
+    )
 }

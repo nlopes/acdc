@@ -98,6 +98,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use `with_timings(true)` and `result.timings()` to measure document or inline
   parsing. The result reports elapsed time as `Duration` values. Source-order
   extensions combine preprocessing and parsing in a single measurement.
+  On failure, `error.timings()` includes the elapsed time in the failed
+  stage. Stages that did not start have no duration.
 
 - `DocumentAttributesRef::has_document_assignment` tells whether the document supplied an attribute, including an explicit unset.
 - Converters can use `CrossReferenceRef::has_links_in_generated_label()` to

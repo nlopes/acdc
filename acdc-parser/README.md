@@ -926,8 +926,10 @@ same options for multiple documents. To change one setting, use
 set `with_extension_registry(registry)`. Read the current registry with
 `options.extension_registry()`.
 
-Set `with_timings(true)` to collect elapsed times on successful parses.
-`result.timings()` returns reading, preprocessing, parsing and total durations.
+Set `with_timings(true)` to measure a parse attempt. Use `result.timings()` on
+success and `error.timings()` on failure. Both report the total duration and
+time spent in each stage, including the stage that failed. Stages that did
+not start have no duration.
 Only files and readers have a read stage. Inline fragments have no preprocessing
 stage. When extensions process the source in order, the parse stage includes
 preprocessing. The total includes setup and tree processors. For explicit

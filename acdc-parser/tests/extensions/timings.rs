@@ -1,17 +1,19 @@
 use acdc_parser::{
-    Options, ParseTimings, extensions::Registry, parse, parse_file, parse_from_reader, parse_inline,
+    ErrorKind, NestingLimits, Options, ParseTimings, extensions::Registry, parse, parse_file,
+    parse_from_reader, parse_inline,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn check_stages(timing: &ParseTimings, read: bool, preprocess: bool) {
+    assert!(timing.parse.is_some());
     assert_eq!(timing.read.is_some(), read);
     assert_eq!(timing.preprocess.is_some(), preprocess);
     assert!(
         timing.total
             >= timing.read.unwrap_or_default()
                 + timing.preprocess.unwrap_or_default()
-                + timing.parse
+                + timing.parse.unwrap_or_default()
     );
 }
 
@@ -73,5 +75,65 @@ fn ordered_parsing_includes_preprocessing_in_the_parse_stage() -> TestResult {
     check_stages(parsed.timings().ok_or("ordered reader")?, true, false);
     let parsed = registry.start_session(source, &options)?.finish()?;
     check_stages(parsed.timings().ok_or("explicit session")?, false, false);
+    Ok(())
+}
+
+#[test]
+fn failure_timings_stop_at_the_last_attempted_stage() -> TestResult {
+    use std::error::Error as _;
+    let options = Options::builder()
+        .with_timings(true)
+        .with_nesting_limits(NestingLimits {
+            block: 1,
+            ..NestingLimits::default()
+        })
+        .build()?;
+    let directory = tempfile::tempdir()?;
+    let missing = directory.path().join("missing.adoc");
+    let error = parse_file(&missing, &options)
+        .err()
+        .ok_or("expected parse failure")?;
+    assert_eq!(error.kind(), ErrorKind::Io);
+    assert!(
+        error
+            .source()
+            .ok_or("missing I/O cause")?
+            .is::<std::io::Error>()
+    );
+    let timings = error.timings().ok_or("missing read timings")?;
+    assert!(timings.read.ok_or("read")? <= timings.total);
+    assert!(timings.preprocess.is_none() && timings.parse.is_none());
+
+    let input = directory.path().join("entry.adoc");
+    std::fs::write(&input, "include::child.adoc[]\n")?;
+    std::fs::write(directory.path().join("child.adoc"), "Too long.\n")?;
+    let limited = options
+        .clone()
+        .into_builder()
+        .with_safe_mode(acdc_parser::SafeMode::Safe)
+        .with_max_total_include_bytes(1)
+        .build()?;
+    let error = parse_file(&input, &limited)
+        .err()
+        .ok_or("expected include limit failure")?;
+    let timings = error.timings().ok_or("missing preprocessing timings")?;
+    assert!(timings.preprocess.ok_or("preprocess")? <= timings.total);
+    assert!(timings.read.is_some() && timings.parse.is_none());
+
+    let source = "====\nNested.\n====\n";
+    let plain = options.clone().into_builder().with_timings(false).build()?;
+    let original = parse(source, &plain)
+        .err()
+        .ok_or("expected parse failure")?;
+    assert!(original.timings().is_none());
+    let error = parse(source, &options)
+        .err()
+        .ok_or("expected parse failure")?;
+    assert_eq!(error.kind(), ErrorKind::ResourceLimit);
+    assert_eq!(error.advice(), original.advice());
+    assert_eq!(error.location(), original.location());
+    assert_eq!(error.to_string(), original.to_string());
+    assert_eq!(format!("{error:?}"), format!("{original:?}"));
+    check_stages(error.timings().ok_or("missing parse timings")?, false, true);
     Ok(())
 }

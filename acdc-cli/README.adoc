@@ -212,6 +212,7 @@ These resource limits deliberately differ from Asciidoctor.
 
 Use `--timings` for parse/conversion timings, `--strict` to turn supported fallbacks into errors, `--safe` or `--safe-mode` for parser safety policy, and `--embedded` to suppress enclosing document structure where the backend supports embedded output.
 Use `--timings=precise` to add per-input parser measurements in nanoseconds on stderr.
+If parsing fails, the measurements include the failed stage and omit stages that did not start.
 When a source-order extension interleaves preprocessing and parsing, `preprocess+parse` covers both.
 
 Values passed with `-a` or `--attribute` take precedence over matching attribute entries in the document.
@@ -489,7 +490,8 @@ acdc parse --format upstream-asg --compatibility-mode draft guide.adoc
 acdc parse --format acdc-asg-v1 -o guide.json guide.adoc
 ....
 
-`--timings` reports elapsed parser stages in nanoseconds on stderr and keeps the JSON output separate.
+`--timings` reports elapsed parser stages in nanoseconds on stderr, even on failure.
+It keeps the JSON output separate.
 The total includes parser setup and excludes JSON serialization.
 Inline timing starts after the CLI reads the fragment. The host clock determines the resolution.
 

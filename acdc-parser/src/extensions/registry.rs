@@ -546,10 +546,10 @@ impl Registry {
         let mut timer = crate::Timer::new(options.timings());
         let mut options = options.clone();
         options.extensions = Some(self.clone());
-        let mut result =
-            self.run_session(&options, |session| parse(&options, session, &mut timer))?;
-        result.parsed.timings = timer.finish();
-        Ok(result)
+        let result = self.run_session(&options, |session| parse(&options, session, &mut timer));
+        timer.finish(result, |session, timings| {
+            session.parsed.timings = Some(timings);
+        })
     }
 
     pub(crate) fn run_session(

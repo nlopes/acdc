@@ -1,6 +1,9 @@
 use std::time::{Duration, Instant};
 
-/// Monotonic elapsed times for one successful parse, at the host clock's resolution.
+use crate::Error;
+
+/// Elapsed times for one parse attempt, at the host clock's resolution.
+/// A stage that failed includes time until failure. Unreached stages are absent.
 ///
 /// [`Self::total`] includes setup, the measured stages, and extension processing.
 /// Stage durations exclude setup and any subsequent tree processors, so their
@@ -16,14 +19,14 @@ pub struct ParseTimings {
     pub preprocess: Option<Duration>,
     /// Tree construction, reference resolution and source mapping. Includes
     /// preprocessing and block callbacks when the source is processed in order.
-    pub parse: Duration,
+    pub parse: Option<Duration>,
 }
 
 pub(crate) struct Timer {
     start: Option<Instant>,
     pub(crate) read: Option<Duration>,
     pub(crate) preprocess: Option<Duration>,
-    parse: Duration,
+    parse: Option<Duration>,
 }
 
 impl Timer {
@@ -33,7 +36,7 @@ impl Timer {
                 .then(Instant::now),
             read: None,
             preprocess: None,
-            parse: Duration::ZERO,
+            parse: None,
         }
     }
 
@@ -45,19 +48,31 @@ impl Timer {
         let start = self.start_stage();
         let result = parse();
         if let Some(start) = start {
-            self.parse = start.elapsed();
+            self.parse = Some(start.elapsed());
         }
         result
     }
 
-    pub(crate) fn finish(self) -> Option<Box<ParseTimings>> {
-        self.start.map(|start| {
-            Box::new(ParseTimings {
-                total: start.elapsed(),
-                read: self.read,
-                preprocess: self.preprocess,
-                parse: self.parse,
-            })
-        })
+    pub(crate) fn finish<T>(
+        self,
+        result: Result<T, Error>,
+        attach: impl FnOnce(&mut T, Box<ParseTimings>),
+    ) -> Result<T, Error> {
+        let Some(start) = self.start else {
+            return result;
+        };
+        let timings = ParseTimings {
+            total: start.elapsed(),
+            read: self.read,
+            preprocess: self.preprocess,
+            parse: self.parse,
+        };
+        match result {
+            Ok(mut parsed) => {
+                attach(&mut parsed, Box::new(timings));
+                Ok(parsed)
+            }
+            Err(error) => Err(error.with_timings(timings)),
+        }
     }
 }
