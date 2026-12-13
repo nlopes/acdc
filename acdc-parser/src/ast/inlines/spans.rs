@@ -15,19 +15,19 @@ impl<'doc> FormattedRef<'doc> {
     /// Which formatting this span applies.
     #[must_use]
     pub fn kind(self) -> FormatKind {
-        self.node.kind
+        self.kind
     }
 
     /// Read this span's direct inline content.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {
-        ContentRef::new(self.node.content.inlines())
+        self.content
     }
 
     /// Whether the source used constrained or unconstrained formatting.
     #[must_use]
     pub fn form(self) -> FormattingForm {
-        self.node.form
+        self.form
     }
 
     /// The retained ID and the source range that supplied it.
@@ -47,7 +47,8 @@ impl<'doc> FormattedRef<'doc> {
     /// The span's retained ID and role tokens.
     #[must_use]
     pub fn attributes(self) -> AttributesRef<'doc> {
-        AttributesRef::formatted(self.node)
+        self.attributes
+            .map_or_else(AttributesRef::empty, AttributesRef::formatted)
     }
 
     /// Whether this is an unadorned [`FormatKind::Highlight`] mark rather than an
@@ -56,8 +57,9 @@ impl<'doc> FormattedRef<'doc> {
     /// A retained ID or role makes a highlight generic, even when the value is empty.
     #[must_use]
     pub fn is_marked(self) -> bool {
-        self.node.kind == FormatKind::Highlight
-            && self.node.id().is_none()
-            && self.node.role().is_none()
+        self.kind == FormatKind::Highlight
+            && self
+                .attributes
+                .is_none_or(|span| span.id().is_none() && span.role().is_none())
     }
 }

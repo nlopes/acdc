@@ -181,7 +181,7 @@ impl Serialize for InlineNode<'_> {
                 map.serialize_entry("value", &verbatim.content)?;
                 map.serialize_entry("location", &verbatim.location)?;
             }
-            InlineNode::Formatted(span) => serialize_formatted::<S>(span, &mut map)?,
+            InlineNode::Formatted(span) => span.serialize_content(&mut map, &span.content)?,
             InlineNode::StandaloneCurvedApostrophe(standalone) => {
                 map.serialize_entry("name", "curved_apostrophe")?;
                 map.serialize_entry("type", "string")?;
@@ -265,22 +265,25 @@ serialize_inline_owner! {
     InlinePassthrough => serialize_pass,
 }
 
-fn serialize_formatted<S>(span: &Formatted<'_>, map: &mut S::SerializeMap) -> Result<(), S::Error>
-where
-    S: Serializer,
-{
-    map.serialize_entry("name", "span")?;
-    map.serialize_entry("type", "inline")?;
-    map.serialize_entry("variant", span.kind.json_variant())?;
-    map.serialize_entry("form", &span.form)?;
-    if let Some(role) = span.role() {
-        map.serialize_entry("role", role)?;
+impl Formatted<'_> {
+    pub(crate) fn serialize_content<M: SerializeMap>(
+        &self,
+        map: &mut M,
+        content: &impl Serialize,
+    ) -> Result<(), M::Error> {
+        map.serialize_entry("name", "span")?;
+        map.serialize_entry("type", "inline")?;
+        map.serialize_entry("variant", self.kind.json_variant())?;
+        map.serialize_entry("form", &self.form)?;
+        if let Some(role) = self.role() {
+            map.serialize_entry("role", role)?;
+        }
+        if let Some(id) = self.id() {
+            map.serialize_entry("id", &id.id)?;
+        }
+        map.serialize_entry("inlines", content)?;
+        map.serialize_entry("location", &self.location)
     }
-    if let Some(id) = span.id() {
-        map.serialize_entry("id", &id.id)?;
-    }
-    map.serialize_entry("inlines", &span.content)?;
-    map.serialize_entry("location", &span.location)
 }
 
 fn serialize_footnote<S>(f: &Footnote<'_>, map: &mut S::SerializeMap) -> Result<(), S::Error>

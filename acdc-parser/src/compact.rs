@@ -1,0 +1,437 @@
+//! Immutable storage for completed parses. Children occupy consecutive rows,
+//! even when they have descendants of their own. Exceptions keep their original
+//! model values, so reads never have to parse source text a second time.
+
+use std::{borrow::Cow, collections::HashMap, fmt, mem, ops::Range};
+
+use crate::{
+    Block, Document, FormatKind, FormattingForm, InlineNode, Location, Paragraph, Position,
+    ReferenceTarget, Section, SymbolKind, TocEntry,
+    model::{DefinitionOrigin, SectionReference},
+};
+
+#[derive(Debug)]
+pub(crate) struct Tree<'a> {
+    pub(crate) document: Document<'a>,
+    pub(crate) packed: Option<Box<Packed<'a>>>,
+}
+
+impl<'a> From<Document<'a>> for Tree<'a> {
+    fn from(document: Document<'a>) -> Self {
+        Self {
+            document,
+            packed: None,
+        }
+    }
+}
+
+impl<'a> Tree<'a> {
+    pub(crate) fn compact(&mut self, source: &'a str) {
+        if self.packed.is_some()
+            || u32::try_from(source.len()).is_err()
+            || !self
+                .document
+                .blocks
+                .iter()
+                .any(|b| matches!(b, Block::Paragraph(_) | Block::Section(_)))
+        {
+            return;
+        }
+        let mut packed = Packed {
+            source,
+            lines: Lines::new(source),
+            ..Packed::default()
+        };
+        let mut counts = Counts::default();
+        if counts.blocks(&self.document.blocks, &packed).is_none() || !counts.saves_space(&packed) {
+            return;
+        }
+        packed.blocks.reserve_exact(counts.blocks as usize);
+        packed.inlines.reserve_exact(counts.inlines as usize);
+        packed.sections.reserve_exact(counts.sections);
+        packed.other_blocks.reserve_exact(counts.other_blocks);
+        packed.other_inlines.reserve_exact(counts.other_inlines);
+        packed.root = packed.push_blocks(mem::take(&mut self.document.blocks));
+        self.document.toc_entries.shrink_to_fit();
+        for (index, entry) in self.document.toc_entries.iter().enumerate() {
+            if let Some(target) = self.document.references.get(entry.id.as_ref())
+                && Heading::matches(entry, target)
+                && let Some((id, target)) = self.document.references.remove_entry(entry.id.as_ref())
+            {
+                packed.headings.insert(
+                    id,
+                    Heading {
+                        index,
+                        origin: target.origin,
+                        section: target.section,
+                    },
+                );
+            }
+        }
+        self.document.references.shrink_to_fit();
+        self.packed = Some(Box::new(packed));
+    }
+}
+
+// Check every index before consuming any part of the tree. A result too
+// large for a 32-bit row number stays in its original representation.
+#[derive(Default)]
+struct Counts {
+    blocks: u32,
+    inlines: u32,
+    sections: usize,
+    other_blocks: usize,
+    other_inlines: usize,
+}
+
+impl Counts {
+    // Ignore spare capacity and possible catalog savings. Tables can cost
+    // more than they save on a small document or one dominated by rich blocks.
+    fn saves_space(&self, packed: &Packed<'_>) -> bool {
+        let saved = (self.blocks as usize - self.other_blocks) * size_of::<Block<'_>>()
+            + (self.inlines as usize - self.other_inlines) * size_of::<InlineNode<'_>>();
+        let cost = size_of::<Packed<'_>>()
+            + packed.lines.0.len() * size_of::<u32>()
+            + self.blocks as usize * size_of::<BlockRow>()
+            + self.inlines as usize * size_of::<InlineRow>();
+        saved > cost
+    }
+
+    fn blocks(&mut self, blocks: &[Block<'_>], packed: &Packed<'_>) -> Option<()> {
+        self.blocks = self.blocks.checked_add(u32::try_from(blocks.len()).ok()?)?;
+        for block in blocks {
+            if let Block::Section(section) = block
+                && section.metadata.caption.is_none()
+            {
+                self.sections += 1;
+                self.blocks(&section.content, packed)?;
+            } else if let Block::Paragraph(p) = block
+                && packed.paragraph_span(p).is_some()
+            {
+                self.inlines(p.content.inlines(), packed)?;
+            } else {
+                self.other_blocks += 1;
+            }
+        }
+        Some(())
+    }
+
+    fn inlines(&mut self, nodes: &[InlineNode<'_>], packed: &Packed<'_>) -> Option<()> {
+        self.inlines = self.inlines.checked_add(u32::try_from(nodes.len()).ok()?)?;
+        for node in nodes {
+            if packed.inline_span(node).is_none() {
+                self.other_inlines += 1;
+            } else if let InlineNode::Formatted(span) = node {
+                self.inlines(span.content.inlines(), packed)?;
+            }
+        }
+        Some(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Rows {
+    start: u32,
+    len: u32,
+}
+
+impl Rows {
+    pub(crate) fn range(self) -> Range<usize> {
+        self.start as usize..(self.start + self.len) as usize
+    }
+
+    fn reserve<T: Copy>(rows: &mut Vec<T>, len: usize, placeholder: T) -> Self {
+        let start = rows.len();
+        rows.resize(start + len, placeholder);
+        Self {
+            start: index(start),
+            len: index(len),
+        }
+    }
+}
+
+#[expect(
+    clippy::expect_used,
+    reason = "preflight bounds all table and source indices"
+)]
+fn index(value: usize) -> u32 {
+    u32::try_from(value).expect("row counts and input length checked before packing")
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Lines(Vec<u32>);
+
+impl Lines {
+    fn new(source: &str) -> Self {
+        let mut starts = vec![0];
+        starts.extend(source.match_indices('\n').map(|(i, _)| index(i + 1)));
+        starts.shrink_to_fit();
+        Self(starts)
+    }
+
+    fn matches(&self, pos: &Position, offset: u32) -> bool {
+        let Some(line) = pos.line.checked_sub(1).map(|line| line as usize) else {
+            return false;
+        };
+        pos.file.is_none()
+            && self.0.get(line).is_some_and(|&start| {
+                offset
+                    .checked_sub(start)
+                    .is_some_and(|delta| delta + 1 == pos.column)
+            })
+            && self.0.get(line + 1).is_none_or(|&next| offset < next)
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "line zero starts at offset zero, so partition_point cannot be zero"
+    )]
+    pub(crate) fn position(&self, offset: u32) -> (u32, u32) {
+        let line = self.0.partition_point(|&start| start <= offset);
+        (index(line), offset - self.0[line - 1] + 1)
+    }
+}
+
+/// Inclusive byte endpoints. Store these only when the line index reproduces
+/// both original positions exactly, including their Unicode column numbers.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Span {
+    pub(crate) start: u32,
+    pub(crate) end: u32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum BlockRow {
+    Section { section: u32, children: Rows },
+    Paragraph { span: Span, body: Rows },
+    Other(u32),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum InlineRow {
+    Plain {
+        span: Span,
+        escaped: bool,
+    },
+    Symbol {
+        span: Span,
+        kind: SymbolKind,
+    },
+    Formatted {
+        span: Span,
+        kind: FormatKind,
+        form: FormattingForm,
+        body: Rows,
+    },
+    Other(u32),
+}
+
+/// A registered heading can share its title, ID, occurrence and location
+/// with its TOC entry. The reference number can differ from the TOC number.
+#[derive(Debug)]
+pub(crate) struct Heading<'a> {
+    index: usize,
+    origin: DefinitionOrigin<'a>,
+    pub(crate) section: Option<SectionReference>,
+}
+
+impl<'a> Heading<'a> {
+    fn matches(entry: &TocEntry<'_>, target: &ReferenceTarget<'_>) -> bool {
+        target.document_label.is_none()
+            && !target.bibliography
+            && !target.automatic_citation
+            && target.caption.is_none()
+            && target.xreflabel.is_none()
+            && target.target == entry.id
+            && target.location == entry.location
+            && target.occurrence == entry.occurrence
+            && target.title.as_ref() == entry.title.as_content()
+            && matches!(entry.title.as_inlines(), [InlineNode::Plain(_)])
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "the TOC is immutable after catalog compaction"
+    )]
+    pub(crate) fn entry<'doc>(&self, toc: &'doc [TocEntry<'a>]) -> &'doc TocEntry<'a> {
+        &toc[self.index]
+    }
+
+    pub(crate) fn expand(&self, entry: &TocEntry<'a>) -> ReferenceTarget<'a> {
+        let mut target = ReferenceTarget::new(entry.id.clone(), entry.location.clone());
+        target.title = entry.title.as_content().cloned();
+        target.occurrence.clone_from(&entry.occurrence);
+        target.origin = self.origin;
+        target.section.clone_from(&self.section);
+        target
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Packed<'a> {
+    source: &'a str,
+    pub(crate) headings: HashMap<Cow<'a, str>, Heading<'a>>,
+    pub(crate) lines: Lines,
+    pub(crate) root: Rows,
+    blocks: Vec<BlockRow>,
+    inlines: Vec<InlineRow>,
+    sections: Vec<Section<'a>>,
+    pub(crate) other_blocks: Vec<Block<'a>>,
+    other_inlines: Vec<InlineNode<'a>>,
+}
+
+// Debugging one handle should not print every other node and its source.
+impl fmt::Debug for Packed<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Packed")
+            .field("blocks", &self.blocks.len())
+            .field("inlines", &self.inlines.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> Packed<'a> {
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "private row ranges are reserved together and never removed"
+    )]
+    pub(crate) fn blocks(&self, rows: Rows) -> &[BlockRow] {
+        &self.blocks[rows.range()]
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "private row ranges are reserved together and never removed"
+    )]
+    pub(crate) fn inlines(&self, rows: Rows) -> &[InlineRow] {
+        &self.inlines[rows.range()]
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "section rows contain the index assigned at insertion"
+    )]
+    pub(crate) fn section(&self, id: u32) -> &Section<'a> {
+        &self.sections[id as usize]
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "fallback rows contain the index assigned at insertion"
+    )]
+    pub(crate) fn block(&self, id: u32) -> &Block<'a> {
+        &self.other_blocks[id as usize]
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "fallback rows contain the index assigned at insertion"
+    )]
+    pub(crate) fn inline(&self, id: u32) -> &InlineNode<'a> {
+        &self.other_inlines[id as usize]
+    }
+
+    fn span(&self, location: &Location) -> Option<Span> {
+        let start = u32::try_from(location.absolute_start).ok()?;
+        let end = u32::try_from(location.absolute_end).ok()?;
+        (start <= end
+            && (end as usize) < self.source.len()
+            && self.lines.matches(&location.start, start)
+            && self.lines.matches(&location.end, end))
+        .then_some(Span { start, end })
+    }
+
+    fn paragraph_span(&self, p: &Paragraph<'_>) -> Option<Span> {
+        if !p.metadata.is_default() || p.title.is_present() {
+            return None;
+        }
+        self.text_span(&p.location, p.source_text?)
+    }
+
+    fn inline_span(&self, node: &InlineNode<'_>) -> Option<Span> {
+        if let InlineNode::Plain(p) = node {
+            self.text_span(&p.location, &p.content)
+        } else if matches!(node, InlineNode::Symbol(_))
+            || matches!(node, InlineNode::Formatted(s) if s.id().is_none() && s.role().is_none())
+        {
+            self.span(node.location())
+        } else {
+            None
+        }
+    }
+
+    fn text_span(&self, location: &Location, text: &str) -> Option<Span> {
+        let span = self.span(location)?;
+        (self.source.get(span.start as usize..=span.end as usize) == Some(text)).then_some(span)
+    }
+
+    pub(crate) fn text(&self, span: Span) -> &'a str {
+        &self.source[span.start as usize..=span.end as usize]
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "the loop visits exactly the rows just reserved"
+    )]
+    fn push_blocks(&mut self, blocks: Vec<Block<'a>>) -> Rows {
+        let rows = Rows::reserve(&mut self.blocks, blocks.len(), BlockRow::Other(0));
+        for (i, block) in rows.range().zip(blocks) {
+            let span = if let Block::Paragraph(p) = &block {
+                self.paragraph_span(p)
+            } else {
+                None
+            };
+            self.blocks[i] = match (block, span) {
+                (Block::Section(mut section), _) if section.metadata.caption.is_none() => {
+                    let children = self.push_blocks(mem::take(&mut section.content));
+                    let id = index(self.sections.len());
+                    self.sections.push(*section);
+                    BlockRow::Section {
+                        section: id,
+                        children,
+                    }
+                }
+                (Block::Paragraph(p), Some(span)) => BlockRow::Paragraph {
+                    span,
+                    body: self.push_inlines(p.content.into_inlines()),
+                },
+                (other, _) => {
+                    let id = index(self.other_blocks.len());
+                    self.other_blocks.push(other);
+                    BlockRow::Other(id)
+                }
+            };
+        }
+        rows
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "the loop visits exactly the rows just reserved"
+    )]
+    fn push_inlines(&mut self, inlines: Vec<InlineNode<'a>>) -> Rows {
+        let rows = Rows::reserve(&mut self.inlines, inlines.len(), InlineRow::Other(0));
+        for (i, inline) in rows.range().zip(inlines) {
+            let span = self.inline_span(&inline);
+            self.inlines[i] = match (inline, span) {
+                (InlineNode::Plain(p), Some(span)) => InlineRow::Plain {
+                    span,
+                    escaped: p.escaped,
+                },
+                (InlineNode::Symbol(s), Some(span)) => InlineRow::Symbol { span, kind: s.kind },
+                (InlineNode::Formatted(s), Some(span)) => InlineRow::Formatted {
+                    span,
+                    kind: s.kind,
+                    form: s.form,
+                    body: self.push_inlines(s.content.into_inlines()),
+                },
+                (other, _) => {
+                    let id = index(self.other_inlines.len());
+                    self.other_inlines.push(other);
+                    InlineRow::Other(id)
+                }
+            };
+        }
+        rows
+    }
+}

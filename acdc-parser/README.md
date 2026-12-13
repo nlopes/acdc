@@ -90,6 +90,15 @@ are both `Send + Sync`. Share either in an `Arc` for concurrent reads.
 Keep an `ExtensionParseResult` on its original thread until `finish()` returns
 the shareable `ParseResult`.
 
+If you keep a document around after parsing, you can call
+`let parsed = parsed.into_compact();` before sharing it. The result still owns
+its source and supports the same reads. Ordinary paragraphs, text and formatting
+can share compact storage. Reading them again does not build up a cache.
+The extra pass costs time and can temporarily increase peak memory. Documents
+with many tables, lists or includes may save little. Checked ASG export and
+conversion that expands deferred labels or inline macros can still build a
+temporary copy.
+
 For blocks with metadata, the last authored block ID selects the primary anchor
 in both compatibility modes, matching Asciidoctor. This includes stacked
 `[[id]]` anchors and named `id` attributes. Earlier bracket anchors remain

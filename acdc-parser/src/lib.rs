@@ -165,6 +165,7 @@ pub mod asg;
 pub mod ast;
 mod author_attributes;
 mod blocks;
+mod compact;
 mod constants;
 mod document_attribute;
 mod error;

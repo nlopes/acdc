@@ -316,6 +316,12 @@ pub(crate) struct SectionReference {
     pub(super) number: Option<SectionNumber>,
 }
 
+impl SectionReference {
+    pub(crate) fn number(&self) -> Option<&str> {
+        self.number.as_ref().map(SectionNumber::as_str)
+    }
+}
+
 /// Display and navigation metadata for a registered cross-reference target.
 ///
 /// Collected during parsing into the `id → ReferenceTarget` map on
@@ -375,11 +381,7 @@ impl ReferenceTarget<'_> {
     /// ```
     #[must_use]
     pub(crate) fn section_number(&self) -> Option<&str> {
-        self.section
-            .as_ref()?
-            .number
-            .as_ref()
-            .map(SectionNumber::as_str)
+        self.section.as_ref()?.number()
     }
 
     /// Returns whether this target is a bibliography entry.

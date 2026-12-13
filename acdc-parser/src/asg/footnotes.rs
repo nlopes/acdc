@@ -86,7 +86,7 @@ pub(super) fn validate_scope(
     let mut pending = vec![owner];
     while let Some(node) = pending.pop() {
         for field in node.content_fields() {
-            visit(field.content().as_inlines(), &mut |note| {
+            visit(&field.content().as_inlines(), &mut |note| {
                 check_note(note, &index, path)
             })?;
         }
@@ -153,7 +153,7 @@ fn check_note(
         || note
             .content
             .as_ref()
-            .is_some_and(|content| content.inlines() != definition.content().as_inlines())
+            .is_some_and(|content| content.inlines() != definition.content().as_inlines().as_ref())
     {
         return Err(unsupported(path, "footnote occurrence disagrees with its registered body; repair the document explicitly")
             .with_context("footnote", &note.location));
@@ -182,7 +182,7 @@ fn check_cycles(index: &BTreeMap<u32, FootnoteDefinitionRef<'_>>, path: &str) ->
                     .with_context("footnote", &crate::Location::from(definition.location())));
                 }
                 pending.push((number, true));
-                visit(definition.content().as_inlines(), &mut |note| {
+                visit(&definition.content().as_inlines(), &mut |note| {
                     if note.number != 0 {
                         pending.push((note.number, false));
                     }
@@ -213,7 +213,7 @@ fn visit<'a>(
             visitor(note)?;
         }
         for field in InlineRef::from(inline).content_occurrences() {
-            for child in field.content().as_inlines() {
+            for child in field.content().as_inlines().iter() {
                 if let InlineNode::Footnote(note) = child {
                     visitor(note)?;
                 }

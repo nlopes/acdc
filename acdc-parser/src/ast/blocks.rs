@@ -15,7 +15,11 @@ use std::{
     ptr,
 };
 
-use crate::{Block, Document, Paragraph, Section, model::Delimited};
+use crate::{
+    Block, Document, Paragraph, Section,
+    compact::{BlockRow, Packed, Rows, Span, Tree},
+    model::Delimited,
+};
 
 use super::{AttributesRef, BlockMetadataRef, ContentRef, ImageRef, LocationRef, TableRef};
 
@@ -47,13 +51,128 @@ node_ref!(
     crate::extensions::ExtensionBlock<'doc>,
     "A pending extension block in a working session."
 );
-node_ref!(DocumentRef<'doc>, Document<'doc>, "A document.");
-node_ref!(
-    SectionRef<'doc>,
-    Section<'doc>,
+#[derive(Clone, Copy, Debug)]
+struct PackedBlocks<'doc> {
+    store: &'doc Packed<'doc>,
+    rows: Rows,
+}
+
+#[derive(Debug)]
+pub(super) enum Blocks<'doc> {
+    Stored(std::slice::Iter<'doc, Block<'doc>>),
+    Packed(&'doc Packed<'doc>, std::slice::Iter<'doc, BlockRow>),
+}
+
+impl<'doc> Blocks<'doc> {
+    fn new(nodes: &'doc [Block<'doc>], packed: Option<PackedBlocks<'doc>>) -> Self {
+        match packed {
+            None => Self::Stored(nodes.iter()),
+            Some(PackedBlocks { store, rows }) => Self::Packed(store, store.blocks(rows).iter()),
+        }
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        match self {
+            Self::Stored(iter) => iter.len() == 0,
+            Self::Packed(_, iter) => iter.len() == 0,
+        }
+    }
+}
+
+impl<'doc> Iterator for Blocks<'doc> {
+    type Item = BlockRef<'doc>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Stored(iter) => iter.next().map(BlockRef::from),
+            Self::Packed(store, iter) => {
+                let kind = match *iter.next()? {
+                    BlockRow::Section { section, children } => BlockKind::Section(SectionRef {
+                        node: store.section(section),
+                        packed: Some(PackedBlocks {
+                            store,
+                            rows: children,
+                        }),
+                    }),
+                    BlockRow::Paragraph { span, body } => BlockKind::Paragraph(ParagraphRef {
+                        node: ParagraphSource::Packed(store, span, body),
+                    }),
+                    BlockRow::Other(id) => {
+                        return Some(BlockRef::from(store.block(id)));
+                    }
+                };
+                Some(BlockRef { kind })
+            }
+        }
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            Self::Stored(iter) => iter.size_hint(),
+            Self::Packed(_, iter) => iter.size_hint(),
+        }
+    }
+}
+
+macro_rules! container_ref {
+    ($name:ident, $owner:ident, $children:ident, $doc:literal) => {
+        #[doc = $doc]
+        #[derive(Clone, Copy, Debug)]
+        pub struct $name<'doc> {
+            pub(super) node: &'doc $owner<'doc>,
+            packed: Option<PackedBlocks<'doc>>,
+        }
+
+        impl<'doc> $name<'doc> {
+            pub(super) fn new(node: &'doc $owner<'doc>) -> Self {
+                Self { node, packed: None }
+            }
+
+            /// The source span of this node.
+            #[must_use]
+            pub fn location(self) -> LocationRef<'doc> {
+                LocationRef::new(&self.node.location)
+            }
+
+            pub(super) fn block_iter(self) -> Blocks<'doc> {
+                Blocks::new(&self.node.$children, self.packed)
+            }
+        }
+    };
+}
+
+container_ref!(DocumentRef, Document, blocks, "A document.");
+container_ref!(
+    SectionRef,
+    Section,
+    content,
     "A section. Equality and hashing identify the same node in the live document."
 );
-node_ref!(ParagraphRef<'doc>, Paragraph<'doc>, "A paragraph.");
+
+impl<'doc> From<&'doc Tree<'doc>> for DocumentRef<'doc> {
+    fn from(tree: &'doc Tree<'doc>) -> Self {
+        Self {
+            node: &tree.document,
+            packed: tree.packed.as_deref().map(|store| PackedBlocks {
+                store,
+                rows: store.root,
+            }),
+        }
+    }
+}
+
+/// A paragraph.
+#[derive(Clone, Copy, Debug)]
+pub struct ParagraphRef<'doc> {
+    node: ParagraphSource<'doc>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum ParagraphSource<'doc> {
+    Stored(&'doc Paragraph<'doc>),
+    Packed(&'doc Packed<'doc>, Span, Rows),
+}
+
 node_ref!(
     TableOfContentsRef<'doc>,
     crate::TableOfContents<'doc>,
@@ -283,7 +402,6 @@ metadata_reads!(
     OrderedListRef,
     CalloutListRef,
     DescriptionListRef,
-    ParagraphRef,
     AudioRef,
     VideoRef,
     DelimitedCommentRef,
@@ -328,7 +446,14 @@ impl<'doc> DocumentRef<'doc> {
     /// renumbering blocks or consulting reference catalogs.
     #[must_use]
     pub fn highest_caption_number(self, kind: crate::CaptionKind) -> u32 {
-        self.node.highest_caption_number(kind)
+        self.store().map_or_else(
+            || self.node.highest_caption_number(kind),
+            |store| crate::model::caption::highest_caption_number(&store.other_blocks, kind),
+        )
+    }
+
+    pub(super) fn store(self) -> Option<&'doc Packed<'doc>> {
+        self.packed.map(|p| p.store)
     }
 
     /// Read direct blocks in document order, excluding derived catalogs.
@@ -345,7 +470,7 @@ impl<'doc> DocumentRef<'doc> {
     /// println!("{}", blocks.count());
     /// ```
     pub fn blocks(self) -> impl Iterator<Item = BlockRef<'doc>> + Send + Sync + 'doc {
-        self.node.blocks.iter().map(BlockRef::from)
+        self.block_iter()
     }
 
     /// Read the document title; a supplied empty title remains present.
@@ -415,7 +540,7 @@ impl<'doc> SectionRef<'doc> {
 
     /// Read direct blocks and subsections in document order.
     pub fn blocks(self) -> impl Iterator<Item = BlockRef<'doc>> + Send + Sync + 'doc {
-        self.node.content.iter().map(BlockRef::from)
+        self.block_iter()
     }
 
     /// Read the section heading; a supplied empty heading remains present.
@@ -447,6 +572,44 @@ impl<'doc> SectionRef<'doc> {
 }
 
 impl<'doc> ParagraphRef<'doc> {
+    fn new(node: &'doc Paragraph<'doc>) -> Self {
+        Self {
+            node: ParagraphSource::Stored(node),
+        }
+    }
+
+    /// The source span of this node.
+    #[must_use]
+    pub fn location(self) -> LocationRef<'doc> {
+        match self.node {
+            ParagraphSource::Stored(p) => LocationRef::new(&p.location),
+            ParagraphSource::Packed(store, span, _) => LocationRef::indexed(&store.lines, span),
+        }
+    }
+
+    /// Common block metadata, including the title and caption.
+    #[must_use]
+    pub fn metadata(self) -> BlockMetadataRef<'doc> {
+        BlockMetadataRef::new(match self.node {
+            ParagraphSource::Stored(p) => AttributesRef::block(&p.metadata, &p.title),
+            ParagraphSource::Packed(..) => AttributesRef::empty(),
+        })
+    }
+
+    fn model(self) -> Paragraph<'doc> {
+        match self.node {
+            ParagraphSource::Stored(p) => p.clone(),
+            ParagraphSource::Packed(..) => {
+                let mut p = Paragraph::new(
+                    self.content().as_inlines().into_owned(),
+                    self.location().into(),
+                );
+                p.source_text = self.source_text();
+                p
+            }
+        }
+    }
+
     /// Caption category for this paragraph's style, including unnumbered paragraphs.
     /// Use [`crate::CaptionKind::for_block`] when visiting a generic block.
     #[must_use]
@@ -457,7 +620,10 @@ impl<'doc> ParagraphRef<'doc> {
     /// Read the paragraph body in inline order.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {
-        ContentRef::new(self.node.content.inlines())
+        match self.node {
+            ParagraphSource::Stored(p) => ContentRef::from(&p.content),
+            ParagraphSource::Packed(store, _, body) => ContentRef::packed(store, body),
+        }
     }
 
     /// Body text after document preprocessing, before inline substitutions.
@@ -465,13 +631,21 @@ impl<'doc> ParagraphRef<'doc> {
     /// Absent when no source text was retained, including paragraphs an extension built.
     #[must_use]
     pub fn source_text(self) -> Option<&'doc str> {
-        self.node.source_text()
+        match self.node {
+            ParagraphSource::Stored(p) => p.source_text(),
+            ParagraphSource::Packed(store, span, _) => Some(store.text(span)),
+        }
     }
 }
 
-impl<'doc> DocumentRef<'doc> {
-    pub(crate) fn as_document(self) -> &'doc Document<'doc> {
-        self.node
+#[cfg(feature = "asg")]
+impl DocumentRef<'_> {
+    pub(crate) fn with_document<T>(self, read: impl FnOnce(&Document<'_>) -> T) -> T {
+        if self.packed.is_some() {
+            read(&Document::from(self))
+        } else {
+            read(self.node)
+        }
     }
 }
 
@@ -480,7 +654,55 @@ impl serde::Serialize for DocumentRef<'_> {
     where
         S: serde::Serializer,
     {
-        self.as_document().serialize(serializer)
+        if let Some(blocks) = self.packed {
+            self.node.serialize_content(serializer, blocks.nonempty())
+        } else {
+            self.node.serialize(serializer)
+        }
+    }
+}
+
+impl PackedBlocks<'_> {
+    fn nonempty(&self) -> Option<&Self> {
+        (!self.rows.range().is_empty()).then_some(self)
+    }
+}
+
+impl serde::Serialize for PackedBlocks<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(
+            self.store
+                .blocks(self.rows)
+                .iter()
+                .map(|row| StoredBlock(self.store, row)),
+        )
+    }
+}
+
+// Use the model's native projection with borrowed children. Serializing a
+// large document must not materialize a second block tree.
+struct StoredBlock<'doc>(&'doc Packed<'doc>, &'doc BlockRow);
+
+impl serde::Serialize for StoredBlock<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let store = self.0;
+        match *self.1 {
+            BlockRow::Other(id) => store.block(id).serialize(serializer),
+            BlockRow::Section { section, children } => {
+                let blocks = PackedBlocks {
+                    store,
+                    rows: children,
+                };
+                store
+                    .section(section)
+                    .serialize_content(serializer, blocks.nonempty())
+            }
+            BlockRow::Paragraph { span, body } => {
+                let location = LocationRef::indexed(&store.lines, span);
+                Paragraph::new(Vec::new(), location.into())
+                    .serialize_content(serializer, &ContentRef::packed(store, body))
+            }
+        }
     }
 }
 
@@ -554,6 +776,21 @@ impl<'doc> From<&'doc Block<'doc>> for BlockRef<'doc> {
 // Prepared displays expand a private copy of the document.
 impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
     fn from(document: DocumentRef<'doc>) -> Self {
+        let (blocks, references) = if let Some(store) = document.store() {
+            let mut references = document.node.references.clone();
+            references.extend(store.headings.iter().map(|(key, heading)| {
+                (
+                    key.clone(),
+                    heading.expand(heading.entry(&document.node.toc_entries)),
+                )
+            }));
+            (document.blocks().map(Block::from).collect(), references)
+        } else {
+            (
+                document.node.blocks.clone(),
+                document.node.references.clone(),
+            )
+        };
         let document = document.node;
         Self {
             header: document.header.as_ref().map(|header| crate::Header {
@@ -577,10 +814,10 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
             has_inline_macros: document.has_inline_macros,
             generated_displays: document.generated_displays.clone(),
             attributes: document.attributes.clone(),
-            blocks: document.blocks.clone(),
+            blocks,
             footnotes: document.footnotes.clone(),
             toc_entries: document.toc_entries.clone(),
-            references: document.references.clone(),
+            references,
             location: document.location.clone(),
         }
     }
@@ -588,7 +825,6 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
 
 /// Copy a block and its descendants for independent edits, preserving retained
 /// source and resolved values. The copy can still borrow source text.
-#[cfg(test)]
 impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
     fn from(block: BlockRef<'doc>) -> Self {
         use crate::{
@@ -608,8 +844,14 @@ impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
             BlockKind::CalloutList(node) => Self::CalloutList(node.node.clone()),
             BlockKind::DescriptionList(node) => Self::DescriptionList(node.node.clone()),
             BlockKind::Extension(node) => Self::Extension(Box::new(node.node.clone())),
-            BlockKind::Section(node) => Self::Section(Box::new(node.node.clone())),
-            BlockKind::Paragraph(node) => Self::Paragraph(node.node.clone()),
+            BlockKind::Section(node) => {
+                let mut section = node.node.clone();
+                if node.packed.is_some() {
+                    section.content = node.blocks().map(Block::from).collect();
+                }
+                Self::Section(Box::new(section))
+            }
+            BlockKind::Paragraph(node) => Self::Paragraph(node.model()),
             BlockKind::Image(node) => Self::Image(Box::new(node.node.clone())),
             BlockKind::Audio(node) => Self::Audio(Box::new(node.node.clone())),
             BlockKind::Video(node) => Self::Video(Box::new(node.node.clone())),

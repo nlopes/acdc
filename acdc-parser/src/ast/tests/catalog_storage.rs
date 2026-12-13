@@ -147,11 +147,11 @@ fn catalog_snapshots_preserve_registered_state_without_refreshing(
         let mut references = doc
             .references()
             .iter()
-            .map(|(id, target)| (id, target.node.clone()))
+            .map(|(id, target)| (id, target.model()))
             .collect::<std::collections::HashMap<_, _>>();
         for (id, reference) in doc.references().iter() {
             assert_eq!(
-                &reference.node.clone(),
+                &reference.model(),
                 references.get(id).ok_or("copied target")?
             );
         }
@@ -195,7 +195,7 @@ fn catalog_snapshots_preserve_registered_state_without_refreshing(
         let stale_doc = DocumentRef::from(&stale);
         for (id, reference) in stale_doc.references().iter() {
             assert_eq!(
-                &reference.node.clone(),
+                &reference.model(),
                 original.references.get(id).ok_or("original target")?
             );
         }

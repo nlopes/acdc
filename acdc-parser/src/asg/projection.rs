@@ -376,15 +376,15 @@ pub(super) fn document(value: &Document<'_>, profile: Profile) -> Result<Value, 
     result.insert("blocks".into(), export.blocks(&value.blocks, "/blocks")?);
     if profile == Profile::Acdc {
         for field in crate::ast::DocumentRef::from(value).content_occurrences() {
-            for inline in field.content().as_inlines() {
-                if let Some(id) = crate::ast::InlineRef::from(inline).id() {
+            for inline in field.content().inlines() {
+                if let Some(id) = inline.id() {
                     export.insert_target(
                         id.as_str().to_owned(),
                         Target {
                             owner: None,
                             title: None,
-                            label: if let InlineNode::Anchor(anchor) = inline {
-                                anchor.xreflabel.as_ref()
+                            label: if let crate::ast::InlineKind::Anchor(anchor) = inline.kind() {
+                                anchor.label_storage()
                             } else {
                                 None
                             },

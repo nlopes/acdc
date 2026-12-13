@@ -122,6 +122,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Use `parsed.into_compact()` to reduce the memory held by a finished document.
+  You can keep using `document()` and the same converters. Savings depend on
+  the content. The extra pass runs after parsing.
 - Share `ParseResult` and `ParseInlineResult` across threads with `Arc`.
   Both implement `Send + Sync`. Finish extension sessions before sharing.
 - Use `with_timings(true)` and `result.timings()` to measure document or inline

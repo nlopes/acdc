@@ -24,8 +24,8 @@ use self_cell::MutBorrow;
 use thread_local::ThreadLocal;
 
 use crate::{
-    Document, InlineNode, Location, SourceLocation, Warning, WarningKind, model::SourceRange,
-    warning::WarningCollection,
+    Document, InlineNode, Location, SourceLocation, Warning, WarningKind, compact::Tree,
+    model::SourceRange, warning::WarningCollection,
 };
 
 #[derive(Debug, Default)]
@@ -157,15 +157,14 @@ mod source_storage_tests {
 }
 
 // `self_cell!`'s `dependent:` slot takes a bare identifier and expands it
-// internally as `$Dependent<'a>`. `Document` already fits, so it goes in
-// directly. `Vec<InlineNode<'a>>` doesn't — hence the `InlineAst` alias.
+// internally as `$Dependent<'a>`. Standalone inlines need a type alias.
 type InlineAst<'a> = Vec<InlineNode<'a>>;
 
 self_cell::self_cell! {
     struct ParsedDocumentCell {
         owner: OwnedInput,
         #[covariant]
-        dependent: Document,
+        dependent: Tree,
     }
 
     impl {Debug}
@@ -258,8 +257,9 @@ impl ParseResult {
         conditionals: Vec<ConditionalEvaluation>,
         builder: impl for<'a> FnOnce(&'a OwnedInput, &'a Bump) -> Result<Document<'a>, E>,
     ) -> Result<Self, E> {
-        let cell =
-            ParsedDocumentCell::try_new(owner, |input| builder(input, input.arena.borrow_mut()))?;
+        let cell = ParsedDocumentCell::try_new(owner, |input| {
+            builder(input, input.arena.borrow_mut()).map(Tree::from)
+        })?;
         Ok(Self::from_cell(
             cell,
             warnings_handle,
@@ -287,6 +287,7 @@ impl ParseResult {
                 &mut source_files,
                 &mut conditionals,
             )
+            .map(Tree::from)
         })?;
         Ok(Self::from_cell(
             cell,
@@ -330,6 +331,30 @@ impl ParseResult {
         }
     }
 
+    /// Compact a finished document for repeated reads or long-term storage.
+    ///
+    /// Sections and ordinary paragraphs can share flat tables. Text and source
+    /// positions are read on demand without caching expanded nodes. Content
+    /// that cannot be represented exactly keeps its original storage.
+    ///
+    /// This adds work after parsing and can temporarily increase peak memory.
+    /// Savings depend on the input. Calling this again has no effect.
+    /// Checked ASG export and conversion that expands deferred displays
+    /// or inline macros can still make a temporary copy of the tree.
+    ///
+    /// ```
+    /// use acdc_parser::{Options, parse};
+    ///
+    /// let parsed = parse("A *small* paragraph.", &Options::default())?.into_compact();
+    /// assert_eq!(parsed.document().blocks().count(), 1);
+    /// # Ok::<(), acdc_parser::Error>(())
+    /// ```
+    pub fn into_compact(mut self) -> Self {
+        self.cell
+            .with_dependent_mut(|owner, tree| tree.compact(owner.preprocessed_source()));
+        self
+    }
+
     /// Read the document through typed handles and iterators.
     ///
     /// The document cannot outlive this parse result:
@@ -349,14 +374,15 @@ impl ParseResult {
     }
 
     pub(crate) fn document_storage(&self) -> &Document<'_> {
-        self.cell.borrow_dependent()
+        &self.cell.borrow_dependent().document
     }
 
     pub(crate) fn with_document_mut<R>(
         &mut self,
         edit: impl for<'a> FnOnce(&'a OwnedInput, &mut Document<'a>) -> R,
     ) -> R {
-        self.cell.with_dependent_mut(edit)
+        self.cell
+            .with_dependent_mut(|owner, tree| edit(owner, &mut tree.document))
     }
 
     pub(crate) fn replace_reference_warnings(&mut self, warnings: Vec<Warning>) {
@@ -425,7 +451,7 @@ impl ParseResult {
     /// returns an owned location, which may copy its file path.
     #[must_use]
     pub fn resolve_location(&self, location: crate::ast::LocationRef<'_>) -> SourceLocation {
-        self.source_location(location.as_location())
+        self.source_location(&location.into())
     }
 
     /// Conditional decisions in preprocessing order, including selected include sources.

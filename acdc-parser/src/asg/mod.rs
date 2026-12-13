@@ -128,9 +128,10 @@ pub fn export_document_with_profile(
     document: DocumentRef<'_>,
     profile: Profile,
 ) -> Result<Value, Error> {
-    let document = document.as_document();
-    let value = projection::document(document, profile)
-        .map_err(|error| error.with_context("document", &document.location))?;
+    let value = document.with_document(|document| {
+        projection::document(document, profile)
+            .map_err(|error| error.with_context("document", &document.location))
+    })?;
     validate(&value, "", profile)?;
     Ok(value)
 }
@@ -168,10 +169,11 @@ pub fn export_inlines_with_profile(
     inlines: ContentRef<'_>,
     profile: Profile,
 ) -> Result<Value, Error> {
+    let inlines = inlines.as_inlines();
     if profile == Profile::Acdc {
-        footnotes::require_document(inlines.as_inlines())?;
+        footnotes::require_document(&inlines)?;
     }
-    let value = projection::inlines(inlines.as_inlines(), "", profile)?;
+    let value = projection::inlines(&inlines, "", profile)?;
     let paragraph = Map::from_iter([
         ("name".into(), "paragraph".into()),
         ("type".into(), "block".into()),

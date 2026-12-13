@@ -1,7 +1,13 @@
 //! Count the heap bytes released when the caller drops a parsed document.
 //! This excludes the caller's input, temporary work and shared caches.
 
-use acdc_parser::{CompatibilityMode, Options, parse};
+use std::hint::black_box;
+
+use acdc_parser::{
+    CompatibilityMode, Options,
+    ast::{BlockKind, InlineKind},
+    parse,
+};
 use stats_alloc::Region;
 
 use super::ALLOCATOR;
@@ -58,8 +64,52 @@ fn formatted_text(mode: CompatibilityMode) -> Result<(), Error> {
     check_retained(&source, mode, 1, 8192 + count * 352)
 }
 
+fn compact_document_reads(mode: CompatibilityMode) -> Result<(), Error> {
+    let count = 513;
+    let source = "A *small* paragraph.\n\n".repeat(count);
+    let options = Options::builder().with_compatibility_mode(mode).build()?;
+    let parsed = parse(&source, &options)?.into_compact();
+    let region = Region::new(ALLOCATOR);
+    let mut spans = 0;
+    for _ in 0..3 {
+        for block in parsed.document().blocks() {
+            let BlockKind::Paragraph(p) = block.kind() else {
+                return Err("paragraph".into());
+            };
+            assert_eq!(p.content(), p.content());
+            black_box(p.source_text());
+            black_box(p.metadata().style());
+            for inline in p.content().inlines() {
+                black_box(inline.location().end().column());
+                if let InlineKind::Formatted(span) = inline.kind() {
+                    let child = span.content().inlines().next().ok_or("text")?;
+                    let InlineKind::Plain(text) = child.kind() else {
+                        return Err("plain".into());
+                    };
+                    black_box(text.text());
+                    black_box(text.location().start().line());
+                    spans += 1;
+                }
+            }
+        }
+    }
+    let change = region.change();
+    assert_eq!(spans, count * 3);
+    assert_eq!(change.allocations, 0);
+    assert_eq!(change.reallocations, 0);
+    let region = Region::new(ALLOCATOR);
+    drop(parsed);
+    let released = region.change().bytes_deallocated;
+    let budget = 8192 + source.len() + count * 128;
+    assert!(
+        released <= budget,
+        "compact document held {released} bytes, budget {budget}"
+    );
+    Ok(())
+}
+
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     trials! {
-        modes: [plain_text_retains_one_source_buffer, listing_with_callout, short_paragraphs, formatted_text],
+        modes: [plain_text_retains_one_source_buffer, listing_with_callout, short_paragraphs, formatted_text, compact_document_reads],
     }
 }

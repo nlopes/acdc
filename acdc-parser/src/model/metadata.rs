@@ -204,6 +204,10 @@ impl PartialEq for BlockMetadata<'_> {
 }
 
 impl<'a> BlockMetadata<'a> {
+    pub(crate) fn is_default(&self) -> bool {
+        self.0.is_none()
+    }
+
     /// Visit existing fields without allocating metadata for a bare block.
     pub(crate) fn existing_mut(&mut self) -> Option<&mut BlockMetadataFields<'a>> {
         self.0.as_deref_mut()

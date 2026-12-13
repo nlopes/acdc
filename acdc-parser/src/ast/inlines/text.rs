@@ -6,14 +6,14 @@ impl<'doc> PlainRef<'doc> {
     /// The parsed text, without rendering or reconstructing source escapes.
     #[must_use]
     pub fn text(self) -> &'doc str {
-        &self.node.content
+        self.text
     }
 
     /// Whether an escape prevented this text from becoming inline formatting.
     /// Quote substitution must not reinterpret escaped text.
     #[must_use]
     pub fn is_escaped(self) -> bool {
-        self.node.escaped
+        self.escaped
     }
 }
 
@@ -92,13 +92,13 @@ impl SymbolRef<'_> {
     /// The resolved typographic meaning.
     #[must_use]
     pub fn kind(self) -> crate::SymbolKind {
-        self.node.kind
+        self.kind
     }
 
     /// The resolved Unicode text, without backend encoding.
     #[must_use]
     pub fn text(self) -> &'static str {
-        self.node.kind.text()
+        self.kind.text()
     }
 }
 
