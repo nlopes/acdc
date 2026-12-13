@@ -172,7 +172,9 @@ impl<'a> VerbatimSegment<'a> {
         // Callouts split a listing into contiguous slices. Only copy a slice
         // when an escaped marker or normalized line ending changes its text.
         if self.rewritten.is_empty() {
-            if &self.source[source_start..source_end] == content {
+            // Both rewrites remove a byte. Skip a comparison on every line.
+            if content.len() == source_end - source_start {
+                debug_assert_eq!(&self.source[source_start..source_end], content);
                 return;
             }
             self.rewritten.push_str(&self.source[start..source_start]);
@@ -283,6 +285,10 @@ fn parse_callout_marker_starting_at(
 
 fn parse_callout_marker_ending_at(line: &str, end: usize) -> Option<ParsedCalloutMarker> {
     let prefix = line.get(..end)?;
+    // Both ordinary and XML callouts end in '>'. Most lines have neither.
+    if !prefix.ends_with('>') {
+        return None;
+    }
     let marker_start = prefix.rfind('<')?;
     let marker = prefix.get(marker_start..)?;
     let (number, xml) = if marker.starts_with("<!--") && marker.ends_with("-->") {
@@ -290,13 +296,11 @@ fn parse_callout_marker_ending_at(line: &str, end: usize) -> Option<ParsedCallou
             parse_callout_number(marker.get(4..marker.len().checked_sub(3)?)?)?,
             true,
         )
-    } else if marker.starts_with('<') && marker.ends_with('>') {
+    } else {
         (
             parse_callout_number(marker.get(1..marker.len().checked_sub(1)?)?)?,
             false,
         )
-    } else {
-        return None;
     };
     let source_start = marker_start
         .checked_sub(1)
