@@ -1,4 +1,4 @@
-use std::str::FromStr;
+use std::{fmt, str::FromStr};
 
 /// Controls include access and exposure of local paths during parsing.
 ///
@@ -57,25 +57,14 @@ impl FromStr for SafeMode {
     }
 }
 
-impl SafeMode {
-    #[must_use]
-    pub const fn level(self) -> u8 {
-        match self {
-            Self::Unsafe => 0,
-            Self::Safe => 1,
-            Self::Server => 10,
-            Self::Secure => 20,
-        }
-    }
-
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
+impl fmt::Display for SafeMode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::Unsafe => "unsafe",
             Self::Safe => "safe",
             Self::Server => "server",
             Self::Secure => "secure",
-        }
+        })
     }
 }
 

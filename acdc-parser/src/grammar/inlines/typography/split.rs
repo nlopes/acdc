@@ -36,7 +36,7 @@ pub(super) fn resolve<'a>(
         || !state
             .inline_ctx
             .substitutions
-            .enabled(&Substitution::Replacements)
+            .enabled(Substitution::Replacements)
         || !(paragraph
             && nodes.iter().any(
                 |node| matches!(node, InlineNode::Plain(plain) if plain.content.contains("--")),
@@ -185,7 +185,7 @@ impl<'tree, 'source> Planner<'tree, 'source, '_> {
             .state
             .inline_ctx
             .substitutions
-            .precedes(&Substitution::Replacements, &Substitution::Attributes)
+            .precedes(Substitution::Replacements, Substitution::Attributes)
         {
             return true;
         }
@@ -208,7 +208,7 @@ impl<'tree, 'source> Planner<'tree, 'source, '_> {
                 let local = intersection(&range, &fragment.range);
                 structural_token_allowed(
                     self.state,
-                    &Substitution::Replacements,
+                    Substitution::Replacements,
                     start + local.start - fragment.range.start,
                     local.len(),
                 )

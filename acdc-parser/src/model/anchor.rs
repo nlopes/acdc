@@ -21,22 +21,6 @@ use super::{
     title::TitleSlot,
 };
 
-/// Section styles that should not receive automatic numbering.
-///
-/// When `sectnums` is enabled, sections with these styles are excluded from
-/// the numbering scheme. Appendix uses letter numbering (A, B, C) which is
-/// handled separately.
-pub const UNNUMBERED_SECTION_STYLES: &[&str] = &[
-    "preface",
-    "abstract",
-    "dedication",
-    "colophon",
-    "bibliography",
-    "glossary",
-    "index",
-    "appendix",
-];
-
 #[derive(Clone, Debug)]
 pub(crate) struct SectionOccurrence {
     namespace: Arc<()>,

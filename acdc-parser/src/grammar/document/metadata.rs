@@ -264,7 +264,7 @@ fn retain_metadata_title<'a>(
             let substitutions = if state.options.compatibility_mode == CompatibilityMode::Draft
                 && source.quote != AttributeQuote::Single
             {
-                SubstitutionPlan::only(&Substitution::SpecialChars)
+                SubstitutionPlan::only(Substitution::SpecialChars)
             } else {
                 SubstitutionPlan::for_attribute(state.options.compatibility_mode)
             };
@@ -545,7 +545,7 @@ pub(super) fn finish_block_parsing_metadata<'input>(
         || SubstitutionPlan::for_mode(state.options.compatibility_mode),
         |spec| SubstitutionPlan::for_block_spec(spec, state.options.compatibility_mode),
     );
-    let hardbreaks = substitutions.enabled(&Substitution::PostReplacements)
+    let hardbreaks = substitutions.enabled(Substitution::PostReplacements)
         && (state.hardbreaks || metadata.options.contains("hardbreaks"));
     resolve_caption_content(
         state,

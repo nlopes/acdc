@@ -19,7 +19,7 @@ pub(super) fn resolve<'a>(
     let ordinary = state
         .inline_ctx
         .substitutions
-        .enabled(&Substitution::Replacements);
+        .enabled(Substitution::Replacements);
     if state.inline_ctx.rules.contains(InlineRules::INDEX_CATALOG)
         || !nodes.iter().any(|node| needed(node, ordinary))
     {
@@ -194,9 +194,9 @@ fn reference_at<'a>(
     if ordinary && from_attribute {
         return None;
     }
-    let special = plan.enabled(&Substitution::SpecialChars);
-    let before = special && plan.precedes(&Substitution::SpecialChars, &Substitution::Replacements);
-    let after = special && plan.precedes(&Substitution::Replacements, &Substitution::SpecialChars);
+    let special = plan.enabled(Substitution::SpecialChars);
+    let before = special && plan.precedes(Substitution::SpecialChars, Substitution::Replacements);
+    let after = special && plan.precedes(Substitution::Replacements, Substitution::SpecialChars);
     let encoded = !before && text[amp..].starts_with("&amp;");
     let body_start = amp + if encoded { 5 } else { 1 };
     let (kind, length) = body(&text[body_start..], state.options.compatibility_mode)?;
@@ -205,12 +205,7 @@ fn reference_at<'a>(
     let start = amp - usize::from(escaped);
     if ordinary
         && source_start.is_some_and(|base| {
-            !structural_token_allowed(
-                state,
-                &Substitution::Replacements,
-                base + start,
-                end - start,
-            )
+            !structural_token_allowed(state, Substitution::Replacements, base + start, end - start)
         })
     {
         return None;

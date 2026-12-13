@@ -320,30 +320,9 @@ fn extract_refs_from_line(
     // segment is always a substring of line (either line itself or a suffix)
     let segment_offset_in_line = segment.as_ptr() as usize - line.as_ptr() as usize;
 
-    let mut search_start = 0;
-    while let Some(open) = segment.get(search_start..).and_then(|s| s.find('{')) {
-        let open = search_start + open;
-
-        // Check for escape: \{
-        if open > 0 && segment.as_bytes().get(open - 1) == Some(&b'\\') {
-            search_start = open + 1;
-            continue;
-        }
-
-        let Some(close) = segment.get(open + 1..).and_then(|s| s.find('}')) else {
-            break;
-        };
-        let close = open + 1 + close;
-
-        let Some(name) = segment
-            .get(open + 1..close)
-            .filter(|name| mode.is_attribute_reference_name(name))
-        else {
-            search_start = open + 1;
-            continue;
-        };
-        let col_in_line = segment_offset_in_line + open;
-        let col_end = segment_offset_in_line + close + 1;
+    for (range, name) in mode.attribute_references(segment) {
+        let col_in_line = segment_offset_in_line + range.start;
+        let col_end = segment_offset_in_line + range.end;
 
         let mut location = Location::default();
         location.start =
@@ -353,7 +332,6 @@ fn extract_refs_from_line(
         location.absolute_end = line_start + col_end - 1;
 
         refs.push((name.to_string(), location));
-        search_start = close + 1;
     }
 }
 

@@ -102,7 +102,7 @@ fn body_inlines(
     let escaping = value
         .substitutions
         .as_ref()
-        .is_none_or(|spec| spec.contains(&Substitution::SpecialChars, crate::NORMAL));
+        .is_none_or(|spec| spec.contains(Substitution::SpecialChars, Substitution::NORMAL));
     project_inlines(
         values,
         &pointer(path, "inlines"),

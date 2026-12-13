@@ -232,7 +232,7 @@ pub(super) fn capture_block<'a>(
 ) -> usize {
     let substitutions = match state.options.compatibility_mode {
         CompatibilityMode::Asciidoctor => restricted_substitutions(),
-        CompatibilityMode::Draft => SubstitutionPlan::default().without(&Substitution::Attributes),
+        CompatibilityMode::Draft => SubstitutionPlan::default().without(Substitution::Attributes),
     };
     capture(state, value, Some(substitutions))
 }

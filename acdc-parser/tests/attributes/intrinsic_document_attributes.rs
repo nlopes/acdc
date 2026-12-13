@@ -42,11 +42,14 @@ fn text<'a>(attributes: DocumentAttributesRef<'a>, name: &str) -> Option<&'a str
 }
 
 fn assert_safe_mode(attributes: DocumentAttributesRef<'_>, safe_mode: SafeMode) {
-    let expected_name = safe_mode.name();
-    assert_eq!(
-        text(attributes, "safe-mode-level"),
-        Some(safe_mode.level().to_string().as_str())
-    );
+    let (expected_name, level) = match safe_mode {
+        SafeMode::Unsafe => ("unsafe", "0"),
+        SafeMode::Safe => ("safe", "1"),
+        SafeMode::Server => ("server", "10"),
+        SafeMode::Secure => ("secure", "20"),
+    };
+    assert_eq!(safe_mode.to_string(), expected_name);
+    assert_eq!(text(attributes, "safe-mode-level"), Some(level));
     assert_eq!(text(attributes, "safe-mode-name"), Some(expected_name));
 
     let conveniences = ["unsafe", "safe", "server", "secure"];

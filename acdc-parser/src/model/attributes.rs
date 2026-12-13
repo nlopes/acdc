@@ -243,7 +243,7 @@ impl<'a> DocumentAttributeValue<'a> {
                             .substitutions
                             .iter()
                             .filter(|&stage| *stage != crate::Substitution::Attributes)
-                            .cloned()
+                            .copied()
                             .collect();
                     }
                     fragment.range.end = fragment.range.end.min(end);

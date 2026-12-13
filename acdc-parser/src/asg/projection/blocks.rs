@@ -208,7 +208,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         self.block_metadata(&mut result, &block.metadata, Some(&block.title), path)?;
         let escaping = block.metadata.substitutions.as_ref().is_none_or(|spec| {
             spec.contains(
-                &crate::Substitution::SpecialChars,
+                crate::Substitution::SpecialChars,
                 &[crate::Substitution::SpecialChars],
             )
         });

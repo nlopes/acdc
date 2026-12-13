@@ -25,12 +25,7 @@ pub(in crate::grammar) struct Candidates<'a> {
 
 pub(in crate::grammar) fn candidates<'a>(state: &ParserState<'a>) -> Option<Box<Candidates<'a>>> {
     let mut found = Vec::new();
-    if !state
-        .inline_ctx
-        .substitutions
-        .enabled(&Substitution::Macros)
-        || state.quotes_only
-    {
+    if !state.inline_ctx.substitutions.enabled(Substitution::Macros) || state.quotes_only {
         return None;
     }
     let Some(registry) = &state.options.extensions else {
@@ -145,7 +140,7 @@ pub(super) fn recognize<'a>(
                     substitute_attributes: state
                         .inline_ctx
                         .substitutions
-                        .enabled(&Substitution::Attributes),
+                        .enabled(Substitution::Attributes),
                     attributes: Arc::clone(&candidates.attributes),
                 }),
             }))

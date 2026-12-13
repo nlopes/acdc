@@ -862,12 +862,15 @@ fn build_cached_base_attributes(
     utc: bool,
 ) -> Arc<FxHashMap<Cow<'static, str>, DocumentAttributeValue<'static>>> {
     let mut values = (*crate::model::default_document_attribute_values()).clone();
-    values.insert(
-        "safe-mode-level".into(),
-        safe_mode.level().to_string().into(),
-    );
-    values.insert("safe-mode-name".into(), safe_mode.name().into());
-    let convenience = format!("safe-mode-{}", safe_mode.name());
+    let level = match safe_mode {
+        SafeMode::Unsafe => "0",
+        SafeMode::Safe => "1",
+        SafeMode::Server => "10",
+        SafeMode::Secure => "20",
+    };
+    values.insert("safe-mode-level".into(), level.into());
+    values.insert("safe-mode-name".into(), safe_mode.to_string().into());
+    let convenience = format!("safe-mode-{safe_mode}");
     values.insert(convenience.into(), "".into());
     let user_home = if safe_mode >= SafeMode::Server {
         Cow::Borrowed(".")

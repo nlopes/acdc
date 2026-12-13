@@ -52,7 +52,7 @@ fn resolve_plain_with_context<'a>(
     let ordinary = state
         .inline_ctx
         .substitutions
-        .enabled(&Substitution::Replacements);
+        .enabled(Substitution::Replacements);
     if state.inline_ctx.rules.contains(InlineRules::INDEX_CATALOG)
         || !nodes
             .iter()
@@ -124,7 +124,7 @@ fn resolve_plain_with_context<'a>(
             ) && start.is_none_or(|start| {
                 structural_token_allowed(
                     state,
-                    &Substitution::Replacements,
+                    Substitution::Replacements,
                     start + range.start,
                     range.len(),
                 )
@@ -282,7 +282,7 @@ fn late_boundary(state: &ParserState<'_>, position: usize) -> bool {
     state
         .inline_ctx
         .substitutions
-        .precedes(&Substitution::Replacements, &Substitution::Attributes)
+        .precedes(Substitution::Replacements, Substitution::Attributes)
         && state
             .late_attribute_sources
             .iter()
@@ -447,7 +447,7 @@ pub(in crate::grammar) fn arrow_allowed(
 ) -> bool {
     !is_arrow(kind)
         || text[range].contains('&')
-            != plan.precedes(&Substitution::SpecialChars, &Substitution::Replacements)
+            != plan.precedes(Substitution::SpecialChars, Substitution::Replacements)
 }
 
 pub(in crate::grammar) fn is_arrow(kind: SymbolKind) -> bool {
@@ -534,7 +534,7 @@ fn append_resolved<'a>(
                         && state
                             .inline_ctx
                             .substitutions
-                            .enabled(&Substitution::SpecialChars)
+                            .enabled(Substitution::SpecialChars)
                 {
                     InlineNode::Raw(Raw {
                         metadata: None,
@@ -574,7 +574,7 @@ fn protected_literal<'a>(
         && state
             .inline_ctx
             .substitutions
-            .precedes(&Substitution::SpecialChars, &Substitution::Replacements)
+            .precedes(Substitution::SpecialChars, Substitution::Replacements)
         && literal.contains('&')
     {
         state.intern_str(&literal.replace("&lt;", "<").replace("&gt;", ">"))
@@ -590,7 +590,7 @@ fn protected_literal<'a>(
                 state
                     .inline_ctx
                     .substitutions
-                    .enabled(&Substitution::SpecialChars)
+                    .enabled(Substitution::SpecialChars)
                     .then_some(Substitution::SpecialChars)
                     .into_iter()
                     .collect()
@@ -598,7 +598,7 @@ fn protected_literal<'a>(
             |subs| {
                 subs.iter()
                     .filter(|substitution| **substitution != Substitution::Replacements)
-                    .cloned()
+                    .copied()
                     .collect()
             },
         ),

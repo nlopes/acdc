@@ -191,11 +191,10 @@ pub use model::{
     AdmonitionForm, AdmonitionVariant, AttributeValue, CalloutMarkerKind, CaptionKind,
     CharacterReferenceKind, ColumnStyle, ColumnWidth, CommentKind, DocumentAttributeAssignment,
     DocumentAttributeValue, DocumentAttributes, ElementAttributes, FormatKind, FormattingForm,
-    HEADER, HorizontalAlignment, ICON_SIZES, ListItemCheckedStatus, Location, MAX_SECTION_LEVELS,
-    MAX_TOC_LEVELS, NORMAL, PassthroughKind, Position, SectionKind, StemNotation, Substitution,
-    SubstitutionOp, SubstitutionSpec, SymbolKind, TableFrame, TableGrid, TablePresentation,
-    TableStripes, UNNUMBERED_SECTION_STYLES, VERBATIM, VerticalAlignment, XrefCaptionLabel,
-    XrefSignifier, XrefStyle,
+    HorizontalAlignment, ListItemCheckedStatus, Location, MAX_SECTION_LEVELS, MAX_TOC_LEVELS,
+    PassthroughKind, Position, SectionKind, StemNotation, Substitution, SubstitutionOp,
+    SubstitutionSpec, SymbolKind, TableFrame, TableGrid, TablePresentation, TableStripes,
+    VerticalAlignment, XrefCaptionLabel, XrefSignifier, XrefStyle,
 };
 // The owned tree is crate-private. Callers read it through `ast` views and change it
 // with `extensions`; internal code names its types from the root.
@@ -213,7 +212,7 @@ pub(crate) use model::{
     TokenAssignment, UnorderedList, UrlMacro, Verbatim, Verse, Video,
 };
 pub use options::{CompatibilityMode, NestingLimits, Options, OptionsBuilder, SafeMode};
-pub use parsed::{ConditionalEvaluation, OwnedSource, ParseInlineResult, ParseResult};
+pub use parsed::{ConditionalEvaluation, ParseInlineResult, ParseResult};
 pub use source_provider::{
     IncludeLoader, IncludeSource, IncludeSourceError, IncludeSourceErrorKind,
     IncludeSourceProvider, IncludeSourceTarget,

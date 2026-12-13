@@ -32,7 +32,6 @@ mod token_assignment;
 
 pub(crate) use admonition::Admonition;
 pub use admonition::{AdmonitionForm, AdmonitionVariant};
-pub use anchor::UNNUMBERED_SECTION_STYLES;
 pub(crate) use anchor::{Anchor, ReferenceTarget, TocEntry};
 pub(crate) use attributes::{
     AttributeInlineFragment, AttributeInlineSource, AttributeTextFragment, DocumentAttributeStatus,

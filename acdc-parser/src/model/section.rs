@@ -122,7 +122,7 @@ impl SectionKind {
     /// Classify a section from its block style (e.g. `[preface]`). Unknown or
     /// absent styles are `Normal`.
     #[must_use]
-    pub fn from_style(style: Option<&str>) -> Self {
+    pub(crate) fn from_style(style: Option<&str>) -> Self {
         match style {
             Some("preface") => SectionKind::Preface,
             Some("abstract") => SectionKind::Abstract,
@@ -137,7 +137,7 @@ impl SectionKind {
     }
 
     /// The block style string this kind corresponds to (e.g. `"preface"`), or
-    /// `None` for `Normal`. Inverse of [`from_style`](Self::from_style).
+    /// `None` for `Normal`.
     #[must_use]
     pub fn as_style(self) -> Option<&'static str> {
         match self {

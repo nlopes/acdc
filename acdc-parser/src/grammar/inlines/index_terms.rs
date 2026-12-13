@@ -214,7 +214,7 @@ fn index_term_source<'a>(
     let mut source_map = SourceMap::default();
     if let Some(quote) = segment.quote {
         for (offset, _) in segment.text.match_indices(&format!("\\{quote}")) {
-            if structural_token_allowed(state, &Substitution::Macros, segment.start + offset, 2) {
+            if structural_token_allowed(state, Substitution::Macros, segment.start + offset, 2) {
                 source_map.add_replacement(offset, offset + 2, 1, ProcessedKind::Escape);
             }
         }
@@ -237,7 +237,7 @@ fn index_term_source<'a>(
 fn index_term_node(mut term: IndexTerm<'_>, plan: SubstitutionPlan) -> InlineNode<'_> {
     if term.catalog.as_ref().is_some_and(|catalog| {
         catalog.kind == term.kind && catalog.relationship == term.relationship
-    }) && !plan.precedes(&Substitution::Macros, &Substitution::Replacements)
+    }) && !plan.precedes(Substitution::Macros, Substitution::Replacements)
     {
         term.catalog = None;
     }
@@ -297,9 +297,9 @@ pub(super) fn parse_index_term<'a>(
     let (source, restored_ranges) = registration_source(state, content);
     let (mut parts, attributes) = index_term_parts(state, source, form)?;
     let plan = state.inline_ctx.substitutions;
-    let catalog = if plan.precedes(&Substitution::Macros, &Substitution::Attributes)
-        || plan.precedes(&Substitution::Macros, &Substitution::Quotes)
-        || plan.precedes(&Substitution::Macros, &Substitution::Replacements)
+    let catalog = if plan.precedes(Substitution::Macros, Substitution::Attributes)
+        || plan.precedes(Substitution::Macros, Substitution::Quotes)
+        || plan.precedes(Substitution::Macros, Substitution::Replacements)
         || state.inline_ctx.rules.intersects(InlineRules::QUOTED_LINK)
         || (state.inline_ctx.rules.contains(InlineRules::BRACKET_LABEL) && source.contains("\\]"))
         || source
@@ -308,7 +308,7 @@ pub(super) fn parse_index_term<'a>(
     {
         let mut inline_ctx = state.inline_ctx;
         inline_ctx.offset = 0;
-        inline_ctx.substitutions = plan.through(&Substitution::Macros);
+        inline_ctx.substitutions = plan.through(Substitution::Macros);
         inline_ctx.rules.insert(InlineRules::INDEX_CATALOG);
         // Index registration precedes enclosing-label bracket and quote unescaping.
         inline_ctx

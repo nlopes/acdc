@@ -52,8 +52,8 @@ impl<'a> RawBlockInput<'a> {
     #[must_use]
     pub fn substitutions(&self) -> Vec<Substitution> {
         self.metadata.substitutions.as_ref().map_or_else(
-            || crate::VERBATIM.to_vec(),
-            |spec| spec.resolve(crate::VERBATIM),
+            || Substitution::VERBATIM.to_vec(),
+            |spec| spec.resolve(Substitution::VERBATIM),
         )
     }
 }

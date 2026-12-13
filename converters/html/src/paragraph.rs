@@ -174,7 +174,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                     traversal,
                     data.metadata().title(),
                     Some(data.metadata().attributes()),
-                    CaptionKind::for_style(data.metadata().style()),
+                    data.caption_kind(),
                     "<h6 class=\"block-title\">",
                     "</h6>\n",
                 )?;
@@ -211,7 +211,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
                 traversal,
                 data.metadata().title(),
                 Some(data.metadata().attributes()),
-                CaptionKind::for_style(data.metadata().style()),
+                data.caption_kind(),
                 "<div class=\"title\">",
                 "</div>\n",
             )?;

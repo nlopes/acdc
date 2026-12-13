@@ -231,9 +231,7 @@ fn process_verbatim_paragraph<'a>(
         state,
         content,
         content_location,
-        block_metadata
-            .substitutions
-            .enabled(&Substitution::Callouts),
+        block_metadata.substitutions.enabled(Substitution::Callouts),
         !block_metadata
             .metadata
             .attributes

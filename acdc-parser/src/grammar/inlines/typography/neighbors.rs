@@ -141,11 +141,11 @@ fn text_edge(text: &str, location: &Location, first: bool, state: &ParserState<'
     let allowed = !state
         .inline_ctx
         .substitutions
-        .precedes(&Substitution::Replacements, &Substitution::Attributes)
+        .precedes(Substitution::Replacements, Substitution::Attributes)
         || source_start(text, location, state).is_some_and(|start| {
             structural_token_allowed(
                 state,
-                &Substitution::Replacements,
+                Substitution::Replacements,
                 start + offset,
                 character.len_utf8(),
             )

@@ -9,8 +9,6 @@ use crate::{
     model::metadata::{InlineMetadataView, MacroAttributes},
 };
 
-pub const ICON_SIZES: &[&str] = &["1x", "2x", "3x", "4x", "5x", "lg", "fw"];
-
 /// An inline passthrough with its own substitution settings.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]

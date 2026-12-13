@@ -944,7 +944,7 @@ fn attribute_fragment_content(
     mut escaping: usize,
 ) -> (Cow<'_, str>, Vec<Substitution>) {
     let mut content = Cow::Borrowed(text);
-    for stage in plan.after(&Substitution::Attributes) {
+    for stage in plan.after(Substitution::Attributes) {
         match stage {
             Substitution::SpecialChars => escaping += 1,
             Substitution::Replacements
@@ -989,7 +989,7 @@ fn attribute_fragment<'a>(
         && ctx
             .processed
             .attribute_substitutions
-            .precedes(&Substitution::Attributes, &Substitution::Replacements);
+            .precedes(Substitution::Attributes, Substitution::Replacements);
     let reference = if restored {
         whole(
             content,
@@ -1082,7 +1082,7 @@ fn attribute_fragments<'a>(
             && ctx
                 .processed
                 .attribute_substitutions
-                .precedes(&Substitution::Attributes, &Substitution::Replacements)
+                .precedes(Substitution::Attributes, Substitution::Replacements)
         {
             offset - 1
         } else {

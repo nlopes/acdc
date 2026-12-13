@@ -584,6 +584,16 @@ operations explicitly. Update imports and calls as follows:
 [cols="1,1",options="header"]
 |===
 | Previous name | Current name
+| `OwnedSource` | Keep the original input in a `String` or `Box<str>` when parsing fails
+| `SafeMode::name()` | Format the mode with `Display` or call `mode.to_string()`
+| `SafeMode::level()` | Compare modes directly, for example `mode >= SafeMode::Server`. Read `safe-mode-level` for the numeric document attribute
+| `Location::validate()` | Check the inclusive byte range against the source for that file. `Location::byte_len()` returns `None` for spans across files
+| `Section::generate_id_string()` | Read the assigned ID with `SectionRef::effective_id()`
+| `SectionKind::from_style()` | Read `SectionRef::kind()`
+| `CaptionKind::for_style()` / `for_delimited()` | Use `CaptionKind::for_block(block)` or `ParagraphRef::caption_kind()`
+| `ICON_SIZES` / `UNNUMBERED_SECTION_STYLES` | Read `IconRef::size()` and `SectionRef::number()`. Validate sizes for the target icon backend
+| `NORMAL`, `HEADER`, `VERBATIM` | `Substitution::NORMAL`, `Substitution::HEADER`, `Substitution::VERBATIM`
+| `BlockMetadata::uses_substitution()` | For `AttributeValueRef::Substitutions(spec)` at `metadata().attributes().get("subs")`, use `spec.resolve(defaults).contains(&step)`. Use the block defaults when absent
 | `TableColumn` | `TableCellRef`
 | `Reference` | `ReferenceTargetRef`
 | `Form` | `FormattingForm`
@@ -1374,7 +1384,9 @@ mode. Asciidoctor mode, like Asciidoctor, doesn't count them as word
 characters: an entry drops them from its name, and a reference that contains
 one is text. Draft mode accepts them in reference names, as scripts such as
 Persian need them inside words, and keeps entry names as written.
-`CompatibilityMode::is_attribute_reference_name()` applies a mode's rule.
+Use `mode.attribute_references(text)` to scan unescaped references under
+these rules. Each item gives the byte range including braces and the name
+without braces.
 
 == Escaped attribute references
 

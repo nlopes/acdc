@@ -39,14 +39,13 @@ pub(super) fn catalog_escape_allowed(state: &ParserState<'_>, start: usize) -> b
     }
     let tail = state.input[start..].trim_start_matches('\\');
     match tail.as_bytes().first() {
-        Some(b'*' | b'_' | b'#' | b'`' | b'^' | b'~') => state
-            .inline_ctx
-            .substitutions
-            .enabled(&Substitution::Quotes),
+        Some(b'*' | b'_' | b'#' | b'`' | b'^' | b'~') => {
+            state.inline_ctx.substitutions.enabled(Substitution::Quotes)
+        }
         Some(b'{') => state
             .inline_ctx
             .substitutions
-            .enabled(&Substitution::Attributes),
+            .enabled(Substitution::Attributes),
         _ => true,
     }
 }
@@ -244,7 +243,7 @@ pub(super) fn byte_came_from_attribute(state: &ParserState<'_>, position: usize)
 
 pub(super) fn structural_token_allowed(
     state: &ParserState<'_>,
-    substitution: &Substitution,
+    substitution: Substitution,
     start: usize,
     len: usize,
 ) -> bool {
@@ -261,7 +260,7 @@ pub(super) fn structural_token_allowed(
     !state
         .inline_ctx
         .substitutions
-        .precedes(substitution, &Substitution::Attributes)
+        .precedes(substitution, Substitution::Attributes)
         || (!(start..start + len).any(|position| byte_came_from_attribute(state, position))
             // Removing an attribute can join separate characters into a marker
             // that did not exist when the earlier substitution ran.
@@ -270,7 +269,7 @@ pub(super) fn structural_token_allowed(
 }
 
 pub(super) fn macro_token_allowed(state: &ParserState<'_>, start: usize, len: usize) -> bool {
-    structural_token_allowed(state, &Substitution::Macros, start, len)
+    structural_token_allowed(state, Substitution::Macros, start, len)
 }
 
 pub(super) fn url_opening_allowed(
@@ -290,7 +289,7 @@ pub(super) fn url_opening_allowed(
     if state
         .inline_ctx
         .substitutions
-        .precedes(&Substitution::Macros, &Substitution::Attributes)
+        .precedes(Substitution::Macros, Substitution::Attributes)
         && state
             .late_attribute_sources
             .iter()
@@ -325,7 +324,7 @@ pub(super) fn record_url_boundary(
     state: &mut ParserState<'_>,
     node: &InlineNode<'_>,
     end: usize,
-    substitution: &Substitution,
+    substitution: Substitution,
 ) {
     // Only completed inline nodes establish this boundary. Lookahead does not
     // call this helper, and each nested inline parse starts with no prior node.
@@ -343,12 +342,12 @@ pub(super) fn record_url_boundary(
     ) && state
         .inline_ctx
         .substitutions
-        .precedes(substitution, &Substitution::Macros);
+        .precedes(substitution, Substitution::Macros);
     state.last_url_boundary = if formatted {
         Some(InlineUrlBoundary::Formatted(end))
     } else if matches!(node, InlineNode::Passthrough(_)) {
         Some(InlineUrlBoundary::Protected(end))
-    } else if *substitution == Substitution::Attributes {
+    } else if substitution == Substitution::Attributes {
         let text = if let InlineNode::Plain(text) = node {
             Some(text.content.clone())
         } else if let InlineNode::Raw(text) = node {
@@ -367,7 +366,7 @@ pub(super) fn index_content_present(state: &ParserState<'_>, start: usize, text:
         || (state
             .inline_ctx
             .substitutions
-            .precedes(&Substitution::Macros, &Substitution::Attributes)
+            .precedes(Substitution::Macros, Substitution::Attributes)
             && state
                 .late_attribute_sources
                 .iter()
@@ -393,7 +392,7 @@ pub(super) fn code_followed_by_attribute(state: &ParserState<'_>, position: usiz
     state
         .inline_ctx
         .substitutions
-        .precedes(&Substitution::Quotes, &Substitution::Attributes)
+        .precedes(Substitution::Quotes, Substitution::Attributes)
         && state
             .late_attribute_sources
             .iter()
@@ -406,7 +405,7 @@ pub(super) fn check_code_opening_boundary(state: &ParserState<'_>, position: usi
     if state
         .inline_ctx
         .substitutions
-        .precedes(&Substitution::Quotes, &Substitution::Attributes)
+        .precedes(Substitution::Quotes, Substitution::Attributes)
         && state
             .late_attribute_sources
             .iter()

@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, NORMAL, Options, Substitution, SubstitutionOp, SubstitutionSpec, VERBATIM,
+    CompatibilityMode, Options, Substitution, SubstitutionOp, SubstitutionSpec,
     ast::{AttributeValueRef, BlockKind, SubstitutionSpecRef},
     parse,
 };
@@ -9,8 +9,8 @@ type Error = Box<dyn std::error::Error>;
 #[test]
 fn typed_resolution_preserves_empty_forms_and_owned_results() {
     for defaults in [
-        NORMAL,
-        VERBATIM,
+        Substitution::NORMAL,
+        Substitution::VERBATIM,
         &[Substitution::Macros, Substitution::Quotes],
     ] {
         for (spec, expected) in [
@@ -89,7 +89,7 @@ fn parsed_specs_resolve_without_an_owner_escape_hatch(
         return Err("expected typed substitution settings".into());
     };
     assert_eq!(
-        spec.resolve(VERBATIM),
+        spec.resolve(Substitution::VERBATIM),
         [Substitution::SpecialChars, Substitution::Quotes]
     );
     Ok(())

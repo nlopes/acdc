@@ -60,7 +60,7 @@ peg::parser! {
 
         rule normal_inline() -> InlineNode<'input>
         = node:(ordinary_text_start() text:plain_text() { text } / non_plain_text() / plain_text()) {
-            record_url_boundary(state, &node, span_end, &Substitution::Quotes);
+            record_url_boundary(state, &node, span_end, Substitution::Quotes);
             node
         }
 
@@ -73,7 +73,7 @@ peg::parser! {
 
         rule verbatim_inline() -> InlineNode<'input>
         = node:(escaped_passthrough_attributes() / attributed_passthrough() / verbatim_index_term() / verbatim_footnote() / verbatim_anchor() / verbatim_link() / quotes_non_plain_text() / verbatim_plain_text()) {
-            record_url_boundary(state, &node, span_end, &Substitution::Quotes);
+            record_url_boundary(state, &node, span_end, Substitution::Quotes);
             node
         }
 
@@ -83,11 +83,11 @@ peg::parser! {
 
         rule registered_inline(verbatim: bool) -> InlineNode<'input>
         = node:extension_inline() {
-            record_url_boundary(state, &node, span_end, &Substitution::Quotes);
+            record_url_boundary(state, &node, span_end, Substitution::Quotes);
             node
         }
         / start:position!() node:(({? verbatim.then_some(()).ok_or("prose") }) n:verbatim_inline() { n } / normal_inline()) clipped:clip_extension(start, node) {
-            record_url_boundary(state, &clipped, span_end, &Substitution::Quotes);
+            record_url_boundary(state, &clipped, span_end, Substitution::Quotes);
             clipped
         }
 
@@ -152,7 +152,7 @@ peg::parser! {
             if let Some(node) = nodes.iter().rfind(|node|
                 !matches!(node, InlineNode::Plain(text) if text.content.is_empty())
                     && !matches!(node, InlineNode::Raw(text) if text.content.is_empty())) {
-                record_url_boundary(state, node, span_end, &Substitution::Attributes);
+                record_url_boundary(state, node, span_end, Substitution::Attributes);
             } else {
                 state.last_url_boundary = match state.last_url_boundary {
                     Some(InlineUrlBoundary::Formatted(end)) if end == span_start =>
@@ -420,7 +420,7 @@ peg::parser! {
         rule escaped_label_character() -> InlineNode<'input>
         = content:$(escaped_label_character_match()) {
             let escapes = usize::from(structural_token_allowed(
-                state, &Substitution::Macros, span_start, content.len(),
+                state, Substitution::Macros, span_start, content.len(),
             ));
             InlineNode::Raw(Raw {
                 metadata: None,
@@ -445,7 +445,7 @@ peg::parser! {
             let rules = state.inline_ctx.rules;
             // A later attribute value did not exist when either macro consumed escapes.
             let escapes = if content.ends_with(']')
-                && structural_token_allowed(state, &Substitution::Macros, span_start, content.len())
+                && structural_token_allowed(state, Substitution::Macros, span_start, content.len())
             {
                 usize::from(rules.contains(InlineRules::NAMED_INDEX_LABEL))
                     + usize::from(rules.contains(InlineRules::BRACKET_LABEL))
@@ -600,7 +600,7 @@ peg::parser! {
 
             let plan = state.inline_ctx.substitutions;
             let registration_substitutions = [Substitution::Attributes, Substitution::Quotes, Substitution::Replacements]
-                .iter().any(|stage| plan.precedes(&Substitution::Macros, stage)).then_some(plan);
+                .into_iter().any(|stage| plan.precedes(Substitution::Macros, stage)).then_some(plan);
             let mut footnote = Footnote {
                 definition_source: (id.is_some() && !content_str.is_empty()).then(|| {
                     registration_source(state, IndexTermSegment { text: content_str, start: content_start }).0
@@ -1040,8 +1040,8 @@ peg::parser! {
 
         rule check_macros() -> ()
         = position:position!() {?
-            if state.inline_ctx.substitutions.enabled(&Substitution::Macros)
-                && structural_token_allowed(state, &Substitution::Macros, position, 1)
+            if state.inline_ctx.substitutions.enabled(Substitution::Macros)
+                && structural_token_allowed(state, Substitution::Macros, position, 1)
                 && catalog_macro_allowed(state, position)
             {
                 Ok(())
@@ -1053,8 +1053,8 @@ peg::parser! {
         rule check_index_terms() -> ()
         = position:position!() {?
             if state.inline_ctx.rules.contains(InlineRules::INDEX_TERMS)
-                && state.inline_ctx.substitutions.enabled(&Substitution::Macros)
-                && structural_token_allowed(state, &Substitution::Macros, position, 1)
+                && state.inline_ctx.substitutions.enabled(Substitution::Macros)
+                && structural_token_allowed(state, Substitution::Macros, position, 1)
             {
                 Ok(())
             } else {
@@ -1066,25 +1066,25 @@ peg::parser! {
         = {? if state.options.compatibility_mode.ui_macros_enabled(&state.document_attributes) { Ok(()) } else { Err("UI macros require the experimental attribute in Asciidoctor mode") } }
 
         rule check_post_replacements() -> ()
-        = {? if state.inline_ctx.substitutions.enabled(&Substitution::PostReplacements) { Ok(()) } else { Err("post_replacements disabled") } }
+        = {? if state.inline_ctx.substitutions.enabled(Substitution::PostReplacements) { Ok(()) } else { Err("post_replacements disabled") } }
 
         rule check_replacements_before_post_replacements() -> ()
         = {? if state.inline_ctx.substitutions.precedes(
-            &Substitution::Replacements,
-            &Substitution::PostReplacements,
+            Substitution::Replacements,
+            Substitution::PostReplacements,
         ) { Ok(()) } else { Err("replacements do not precede post_replacements") } }
 
         rule check_hardbreaks() -> ()
         = {? if state.inline_ctx.rules.contains(InlineRules::HARD_BREAKS) { Ok(()) } else { Err("hard breaks disabled") } }
 
         rule check_quotes() -> ()
-        = {? if state.inline_ctx.substitutions.enabled(&Substitution::Quotes) { Ok(()) } else { Err("quotes disabled") } }
+        = {? if state.inline_ctx.substitutions.enabled(Substitution::Quotes) { Ok(()) } else { Err("quotes disabled") } }
 
         // A later empty expansion leaves a valid quote body, unlike literal
         // adjacent delimiters. Callers also check for their closing delimiter.
         rule empty_quote_content()
         = position:position!() {?
-            (state.inline_ctx.substitutions.precedes(&Substitution::Quotes, &Substitution::Attributes)
+            (state.inline_ctx.substitutions.precedes(Substitution::Quotes, Substitution::Attributes)
                 && state.empty_attribute_offsets.binary_search(&position).is_ok())
                 .then_some(()).ok_or("quote content was already empty")
         }
@@ -1102,8 +1102,8 @@ peg::parser! {
 
         rule check_quote_markers(open: (usize, usize), close: (usize, usize)) -> ()
         = {?
-            if structural_token_allowed(state, &Substitution::Quotes, open.0, open.1)
-                && structural_token_allowed(state, &Substitution::Quotes, close.0, close.1)
+            if structural_token_allowed(state, Substitution::Quotes, open.0, open.1)
+                && structural_token_allowed(state, Substitution::Quotes, close.0, close.1)
             {
                 Ok(())
             } else {
@@ -1404,7 +1404,7 @@ peg::parser! {
             let location = state.create_block_location(span_start, span_end, state.inline_ctx.offset);
             let mut xref = crate::CrossReference::new(target_str, location).with_text(text);
             if !state.options.compatibility_mode.legacy_controls_enabled(&state.document_attributes) {
-                xref.resolve_natural_target = if state.inline_ctx.substitutions.precedes(&crate::Substitution::Quotes, &crate::Substitution::Macros) {
+                xref.resolve_natural_target = if state.inline_ctx.substitutions.precedes(crate::Substitution::Quotes, crate::Substitution::Macros) {
                     crate::model::NaturalLookup::WithQuotes
                 } else {
                     crate::model::NaturalLookup::Source
@@ -1610,7 +1610,7 @@ peg::parser! {
             let whitespace = state.input.as_bytes().get(content_position)
                 .is_some_and(|byte| matches!(byte, b' ' | b'\t'..=b'\r'));
             // Before attribute expansion, the edge was a reference rather than whitespace.
-            (!whitespace || (state.inline_ctx.substitutions.precedes(&Substitution::Quotes, &Substitution::Attributes)
+            (!whitespace || (state.inline_ctx.substitutions.precedes(Substitution::Quotes, Substitution::Attributes)
                 && (byte_came_from_attribute(state, content_position)
                     || state.empty_attribute_offsets.binary_search(&edge).is_ok())))
                 .then_some(()).ok_or("whitespace at constrained content edge")

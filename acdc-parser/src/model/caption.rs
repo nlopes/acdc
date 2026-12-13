@@ -82,7 +82,7 @@ impl CaptionKind {
     #[must_use]
     pub fn for_block(block: BlockRef<'_>) -> Option<Self> {
         match block.kind() {
-            BlockKind::Paragraph(paragraph) => Self::for_style(paragraph.metadata().style()),
+            BlockKind::Paragraph(paragraph) => paragraph.caption_kind(),
             BlockKind::Image(_) => Some(Self::Figure),
             BlockKind::DelimitedExample(_) => Some(Self::Example),
             BlockKind::DelimitedTable(_) => Some(Self::Table),
@@ -123,7 +123,7 @@ impl CaptionKind {
     /// Parsed blocks already carry their resolved caption; this is for a consumer
     /// classifying a block the parser left unnumbered, such as one an extension built.
     #[must_use]
-    pub fn for_style(style: Option<&str>) -> Option<Self> {
+    pub(crate) fn for_style(style: Option<&str>) -> Option<Self> {
         match style {
             Some("example") => Some(Self::Example),
             Some("listing" | "source") => Some(Self::Listing),

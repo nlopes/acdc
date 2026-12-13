@@ -22,15 +22,15 @@ pub(super) fn menu_character_separator_enabled(state: &ParserState<'_>) -> bool 
     state
         .inline_ctx
         .substitutions
-        .precedes(&Substitution::SpecialChars, &Substitution::Macros)
+        .precedes(Substitution::SpecialChars, Substitution::Macros)
 }
 
 pub(super) fn menu_entity_separator_enabled(state: &ParserState<'_>) -> bool {
     // Replacements restore authored entities after special-character escaping.
     let plan = state.inline_ctx.substitutions;
     !menu_character_separator_enabled(state)
-        || (plan.precedes(&Substitution::SpecialChars, &Substitution::Replacements)
-            && plan.precedes(&Substitution::Replacements, &Substitution::Macros))
+        || (plan.precedes(Substitution::SpecialChars, Substitution::Replacements)
+            && plan.precedes(Substitution::Replacements, Substitution::Macros))
 }
 
 fn separators<'a>(

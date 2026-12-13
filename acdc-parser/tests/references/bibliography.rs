@@ -91,7 +91,7 @@ fn bibliography_labels_keep_parent_safe_mode_and_original_citation_text() -> Res
         );
         let label = anchor.bibliography_label().ok_or("missing entry content")?;
         assert!(
-            matches!(&*label.inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(raw)] if raw.text() == mode.name()),
+            matches!(&*label.inlines().map(InlineRef::kind).collect::<Vec<_>>(), [InlineKind::Raw(raw)] if raw.text() == mode.to_string()),
             "{mode:?}: {label:?}"
         );
         assert!(label.inlines().all(|inline| {

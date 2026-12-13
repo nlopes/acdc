@@ -61,7 +61,7 @@ impl<'doc> TextPartRef<'doc> {
             RetainedSubstitutions::Sequence(sequence) => (sequence, 0),
             RetainedSubstitutions::SpecialChars(count) => (&[][..], count),
         };
-        sequence.iter().cloned().chain(std::iter::repeat_n(
+        sequence.iter().copied().chain(std::iter::repeat_n(
             Substitution::SpecialChars,
             special_chars,
         ))

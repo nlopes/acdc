@@ -53,7 +53,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             traversal,
             para.metadata().title(),
             para.metadata().attributes(),
-            CaptionKind::for_style(para.metadata().style()),
+            para.caption_kind(),
             "",
             "",
         )?;
@@ -163,7 +163,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             traversal,
             para.metadata().title(),
             para.metadata().attributes(),
-            CaptionKind::for_style(para.metadata().style()),
+            para.caption_kind(),
             "\n",
             "\n",
         )?;
