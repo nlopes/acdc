@@ -118,8 +118,9 @@ fn prepare<'a>(
             .checked_add(1)
             .ok_or_else(|| failure(origin, "too many footnotes"))?,
     };
+    let arena = owner.edit_arena();
     if builder.source_body {
-        return prepare_source(owner, original, builder, &inline_context, origin).map(Some);
+        return prepare_source(arena, original, builder, &inline_context, origin).map(Some);
     }
     let (mut inherited, title) = if replacing {
         (
@@ -131,13 +132,13 @@ fn prepare<'a>(
     };
     inherited.prefix_events = None;
     let mut attributes = crate::grammar::prepare_generated(
-        &owner.arena,
+        arena,
         builder,
         inherited,
         title,
         origin,
         &origin.location,
-        |input| Ok(inline_context.state(input, &owner.arena)),
+        |input| Ok(inline_context.state(input, arena)),
     )
     .map_err(|error| error.into_edit_error(origin))?;
     attributes.metadata.source_context = Some(std::sync::Arc::new(context));
@@ -150,12 +151,12 @@ fn prepare<'a>(
     let mut block = builder
         .clone()
         .build(
-            &owner.arena,
+            arena,
             origin.location.clone(),
             attributes.metadata,
             attributes.title,
             |inline| {
-                inline.build(&owner.arena, &origin.location, |request, nodes| {
+                inline.build(arena, &origin.location, |request, nodes| {
                     request.build_into(document, identity, origin, nodes)
                 })
             },
@@ -205,7 +206,7 @@ fn check_id(
 }
 
 fn prepare_source<'a>(
-    owner: &'a OwnedInput,
+    arena: &'a bumpalo::Bump,
     original: &Block<'a>,
     builder: &BlockBuilder,
     context: &GeneratedContext<'_, 'a>,
@@ -214,7 +215,7 @@ fn prepare_source<'a>(
     let source = match &builder.content {
         super::super::builder::BuilderBody::Paragraph(source)
         | super::super::builder::BuilderBody::Literal(source)
-        | super::super::builder::BuilderBody::Listing(source) => owner.arena.alloc_str(source),
+        | super::super::builder::BuilderBody::Listing(source) => arena.alloc_str(source),
         super::super::builder::BuilderBody::Image(_)
         | super::super::builder::BuilderBody::UnorderedList(_)
         | super::super::builder::BuilderBody::ParagraphInlines(_) => {
@@ -226,7 +227,7 @@ fn prepare_source<'a>(
         metadata.source_context = Some(std::sync::Arc::new(context.source.clone()));
     }
     let warnings =
-        crate::grammar::replace_generated_source(&owner.arena, &mut block, source, context, origin)
+        crate::grammar::replace_generated_source(arena, &mut block, source, context, origin)
             .map_err(|error| failure(origin, &error.to_string()))?;
     Ok(Prepared {
         block,

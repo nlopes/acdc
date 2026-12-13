@@ -294,7 +294,7 @@ impl ExtensionParseResult {
             })
             .collect();
         let remapping = self.parsed.with_document_mut(|owner, document| {
-            let resolved = resolve_targets(&owner.arena, document, paths, &reserved);
+            let resolved = resolve_targets(owner.edit_arena(), document, paths, &reserved);
             let mut remapping = Vec::new();
             let mut active = false;
             walk_document_inline_nodes_mut(document, &mut |node| {

@@ -29,6 +29,10 @@ impl fmt::Debug for Session {
 }
 
 /// A parsed document and the processors and requests that belong to it.
+///
+/// Keep this working session on its originating thread. Its processors may
+/// hold thread-local state. Call [`Self::finish`] to share the resulting
+/// [`ParseResult`] across threads.
 #[derive(Debug)]
 #[must_use]
 pub struct ExtensionParseResult {

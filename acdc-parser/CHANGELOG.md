@@ -95,6 +95,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Share `ParseResult` and `ParseInlineResult` across threads with `Arc`.
+  Both implement `Send + Sync`. Finish extension sessions before sharing.
 - Use `with_timings(true)` and `result.timings()` to measure document or inline
   parsing. The result reports elapsed time as `Duration` values. Source-order
   extensions combine preprocessing and parsing in a single measurement.

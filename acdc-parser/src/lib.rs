@@ -511,7 +511,7 @@ fn parse_input(
     tracing::trace!(input_len = input.len(), "post preprocessor");
     // Pin the preprocessed source text and a fresh `bumpalo::Bump` arena
     // together. The grammar borrows `&owner.source` and allocates every owned
-    // string into `&owner.arena` via `ParserState::intern_str`. The returned
+    // string into `arena` via `ParserState::intern_str`. The returned
     // `Document<'_>` borrows from both — `ParseResult` keeps them alive
     // for as long as the consumer holds the wrapper. On drop, the arena,
     // source, and warnings free together in one shot.
@@ -530,9 +530,8 @@ fn parse_input(
         warnings_handle,
         source_files,
         result.conditionals,
-        move |owner| {
-            let mut state =
-                grammar::ParserState::new(&owner.source, &owner.arena, Rc::new(options));
+        move |owner, arena| {
+            let mut state = grammar::ParserState::new(&owner.source, arena, Rc::new(options));
             state.current_file = file_path.map(std::sync::Arc::new);
             state.leveloffset_ranges = result.leveloffset_ranges;
             state.leveloffset_scopes = leveloffset_scopes;
@@ -590,7 +589,7 @@ fn parse_ordered_source(
     ParseResult::try_new_with_metadata(
         owner,
         warnings_handle,
-        move |owner, source_files, conditionals| {
+        move |owner, arena, source_files, conditionals| {
             // Ordinary parsing preprocesses the whole source before the
             // grammar runs, so the reader's diagnostics come first.
             let reader_warnings: Rc<RefCell<WarningCollection>> = Rc::default();
@@ -599,11 +598,11 @@ fn parse_ordered_source(
                 file_path.as_deref(),
                 options,
                 Rc::clone(&reader_warnings),
-                &owner.arena,
+                arena,
             )?;
             let mut state = grammar::ParserState::new(
                 reader.pass_through_input().unwrap_or(""),
-                &owner.arena,
+                arena,
                 Rc::clone(&reader.options),
             );
             state.current_file = file_path.clone().map(std::sync::Arc::new);
@@ -665,9 +664,8 @@ pub fn parse_inline(input: &str, options: &Options) -> Result<ParseInlineResult,
     let warnings_for_state = Rc::clone(&warnings_handle);
 
     let result = timer.time_parse(|processors| {
-        ParseInlineResult::try_new(owner, warnings_handle, move |owner| {
-            let mut state =
-                grammar::ParserState::new(&owner.source, &owner.arena, Rc::new(options));
+        ParseInlineResult::try_new(owner, warnings_handle, move |owner, arena| {
+            let mut state = grammar::ParserState::new(&owner.source, arena, Rc::new(options));
             state.scope = grammar::ParserScope::Inline;
             state
                 .inline_ctx

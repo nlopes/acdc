@@ -88,9 +88,10 @@ register macros.
 Direct children and flat walks allocate no memory. Nested walks use a growable
 stack proportional to nesting. Iterators support early stopping; there is no need
 to collect a document just to find one element. Handles can be used by scoped
-worker threads while their owner stays alive. `ParseResult` is `Send`, but is not
-`Sync`; sharing the owning result needs synchronization. These are API properties,
-not a promise of a particular parse time or memory layout.
+worker threads while their owner stays alive. `ParseResult` and `ParseInlineResult`
+are both `Send + Sync`. Share either in an `Arc` for concurrent reads.
+Keep an `ExtensionParseResult` on its original thread until `finish()` returns
+the shareable `ParseResult`.
 
 For blocks with metadata, the last authored block ID selects the primary anchor
 in both compatibility modes, matching Asciidoctor. This includes stacked
@@ -608,7 +609,10 @@ ASG exports use `export_document()` / `export_inlines()` and their
 `_with_profile` variants. These name changes preserve parsing, rendered output,
 and serialized node names.
 
-Keep `ParseResult` alive for text borrowed by reads.
+Keep the owner alive for borrowed reads. Both `ParseResult` and
+`ParseInlineResult` implement `Send + Sync`, so readers can share them in
+an `Arc`. Call `finish()` on an extension session before sharing its result.
+
 Documents are read-only. To change one after parsing, register a tree processor:
 
 [source,rust]
