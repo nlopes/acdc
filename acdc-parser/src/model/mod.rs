@@ -837,6 +837,19 @@ impl Serialize for Document<'_> {
     where
         S: Serializer,
     {
+        self.serialize_content(
+            serializer,
+            (!self.blocks.is_empty()).then_some(&self.blocks),
+        )
+    }
+}
+
+impl Document<'_> {
+    pub(crate) fn serialize_content<S: Serializer>(
+        &self,
+        serializer: S,
+        content: Option<&impl Serialize>,
+    ) -> Result<S::Ok, S::Error> {
         let mut state = serializer.serialize_map(None)?;
         state.serialize_entry("name", "document")?;
         state.serialize_entry("type", "block")?;
@@ -848,8 +861,8 @@ impl Serialize for Document<'_> {
         } else if !self.attributes.serialization_is_empty() {
             state.serialize_entry("attributes", &self.attributes)?;
         }
-        if !self.blocks.is_empty() {
-            state.serialize_entry("blocks", &self.blocks)?;
+        if let Some(blocks) = content {
+            state.serialize_entry("blocks", blocks)?;
         }
         state.serialize_entry("location", &self.location)?;
         state.end()
@@ -881,13 +894,23 @@ impl Serialize for Paragraph<'_> {
     where
         S: Serializer,
     {
+        self.serialize_content(serializer, &self.content)
+    }
+}
+
+impl Paragraph<'_> {
+    pub(crate) fn serialize_content<S: Serializer>(
+        &self,
+        serializer: S,
+        content: &impl Serialize,
+    ) -> Result<S::Ok, S::Error> {
         let mut state = serializer.serialize_map(None)?;
         state.serialize_entry("name", "paragraph")?;
         state.serialize_entry("type", "block")?;
         if self.title.is_present() {
             state.serialize_entry("title", &self.title)?;
         }
-        state.serialize_entry("inlines", &self.content)?;
+        state.serialize_entry("inlines", content)?;
         if !self.metadata.is_empty_for_serialization() {
             state.serialize_entry("metadata", &self.metadata)?;
         }

@@ -1,6 +1,17 @@
-use crate::{Content, InlineNode};
+use std::{borrow::Cow, slice};
 
-use super::InlineRef;
+use crate::{
+    Content, InlineNode,
+    compact::{InlineRow, Packed, Rows},
+};
+
+use super::{InlineRef, inlines::StoredInline};
+
+#[derive(Clone, Copy, Debug)]
+enum Nodes<'doc> {
+    Stored(&'doc [InlineNode<'doc>]),
+    Packed(&'doc Packed<'doc>, Rows),
+}
 
 /// Inline content, which may be empty.
 ///
@@ -23,19 +34,60 @@ use super::InlineRef;
 /// };
 /// println!("{}", content.is_empty());
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub struct ContentRef<'doc> {
-    pub(super) nodes: &'doc [InlineNode<'doc>],
+    nodes: Nodes<'doc>,
+}
+
+impl PartialEq for ContentRef<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        match (self.nodes, other.nodes) {
+            (Nodes::Stored(left), Nodes::Stored(right)) => left == right,
+            _ => {
+                self.len() == other.len()
+                    && self
+                        .inlines()
+                        .zip(other.inlines())
+                        .all(|(a, b)| a.same_value(b))
+            }
+        }
+    }
 }
 
 impl<'doc> ContentRef<'doc> {
     pub(super) fn new(nodes: &'doc [InlineNode<'doc>]) -> Self {
-        Self { nodes }
+        Self {
+            nodes: Nodes::Stored(nodes),
+        }
     }
 
-    #[cfg(feature = "asg")]
-    pub(crate) fn as_inlines(self) -> &'doc [InlineNode<'doc>] {
-        self.nodes
+    pub(super) fn packed(store: &'doc Packed<'doc>, rows: Rows) -> Self {
+        Self {
+            nodes: Nodes::Packed(store, rows),
+        }
+    }
+
+    fn len(self) -> usize {
+        match self.nodes {
+            Nodes::Stored(nodes) => nodes.len(),
+            Nodes::Packed(_, rows) => rows.range().len(),
+        }
+    }
+
+    pub(super) fn iter(self) -> Inlines<'doc> {
+        match self.nodes {
+            Nodes::Stored(nodes) => Inlines::Stored(nodes.iter()),
+            Nodes::Packed(store, rows) => Inlines::Packed(store, store.inlines(rows).iter()),
+        }
+    }
+
+    pub(crate) fn as_inlines(self) -> Cow<'doc, [InlineNode<'doc>]> {
+        match self.nodes {
+            Nodes::Stored(nodes) => Cow::Borrowed(nodes),
+            Nodes::Packed(_, _) => {
+                Cow::Owned(self.inlines().map(|n| n.model().into_owned()).collect())
+            }
+        }
     }
 
     /// Read direct inline children in content order.
@@ -43,15 +95,50 @@ impl<'doc> ContentRef<'doc> {
         self,
     ) -> impl DoubleEndedIterator<Item = InlineRef<'doc>> + ExactSizeIterator + Clone + Send + Sync + 'doc
     {
-        self.nodes.iter().map(InlineRef::from)
+        self.iter()
     }
 
     /// Whether this content contains no inline nodes.
     #[must_use]
     pub fn is_empty(self) -> bool {
-        self.nodes.is_empty()
+        self.len() == 0
     }
 }
+
+#[derive(Clone, Debug)]
+pub(super) enum Inlines<'doc> {
+    Stored(slice::Iter<'doc, InlineNode<'doc>>),
+    Packed(&'doc Packed<'doc>, slice::Iter<'doc, InlineRow>),
+}
+
+impl<'doc> Iterator for Inlines<'doc> {
+    type Item = InlineRef<'doc>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Stored(iter) => iter.next().map(InlineRef::from),
+            Self::Packed(store, iter) => iter.next().map(|row| InlineRef::packed(store, row)),
+        }
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            Self::Stored(iter) => iter.size_hint(),
+            Self::Packed(_, iter) => iter.size_hint(),
+        }
+    }
+}
+
+impl DoubleEndedIterator for Inlines<'_> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Stored(iter) => iter.next_back().map(InlineRef::from),
+            Self::Packed(store, iter) => iter.next_back().map(|row| InlineRef::packed(store, row)),
+        }
+    }
+}
+
+impl ExactSizeIterator for Inlines<'_> {}
 
 impl<'doc> From<&'doc Content<'doc>> for ContentRef<'doc> {
     fn from(content: &'doc Content<'doc>) -> Self {
@@ -63,7 +150,7 @@ impl<'doc> From<&'doc Content<'doc>> for ContentRef<'doc> {
 #[cfg(test)]
 impl<'doc> From<ContentRef<'doc>> for Content<'doc> {
     fn from(content: ContentRef<'doc>) -> Self {
-        Self::new(content.nodes.to_vec())
+        Self::new(content.as_inlines().into_owned())
     }
 }
 
@@ -153,6 +240,9 @@ impl serde::Serialize for ContentRef<'_> {
     where
         S: serde::Serializer,
     {
-        serde::Serialize::serialize(self.nodes, serializer)
+        match self.nodes {
+            Nodes::Stored(nodes) => serde::Serialize::serialize(nodes, serializer),
+            Nodes::Packed(_, _) => serializer.collect_seq(self.inlines().map(StoredInline)),
+        }
     }
 }

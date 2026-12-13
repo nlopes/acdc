@@ -1,14 +1,21 @@
 use std::{borrow::Cow, collections::HashMap, iter::FusedIterator};
 
-use crate::{ReferenceTarget, SectionKind, TocEntry};
+use crate::{ReferenceTarget, SectionKind, TocEntry, compact::Heading, model::SectionOccurrence};
 
 use super::{CaptionRef, ContentRef, DocumentRef, SectionRef};
 
-node_ref!(
-    ReferenceTargetRef<'doc>,
-    ReferenceTarget<'doc>,
-    "A registered cross-reference target."
-);
+/// A registered cross-reference target.
+#[derive(Clone, Copy, Debug)]
+pub struct ReferenceTargetRef<'doc> {
+    node: Target<'doc>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Target<'doc> {
+    Stored(&'doc ReferenceTarget<'doc>),
+    Heading(&'doc TocEntry<'doc>, &'doc Heading<'doc>),
+}
+
 node_ref!(
     TocEntryRef<'doc>,
     TocEntry<'doc>,
@@ -23,6 +30,8 @@ node_ref!(
 #[derive(Clone, Copy, Debug)]
 pub struct ReferencesRef<'doc> {
     references: &'doc HashMap<Cow<'doc, str>, ReferenceTarget<'doc>>,
+    headings: Option<&'doc HashMap<Cow<'doc, str>, Heading<'doc>>>,
+    toc: &'doc [TocEntry<'doc>],
 }
 
 impl<'doc> DocumentRef<'doc> {
@@ -31,6 +40,8 @@ impl<'doc> DocumentRef<'doc> {
     pub fn references(self) -> ReferencesRef<'doc> {
         ReferencesRef {
             references: &self.node.references,
+            headings: self.store().map(|store| &store.headings),
+            toc: &self.node.toc_entries,
         }
     }
 
@@ -52,19 +63,28 @@ impl<'doc> ReferencesRef<'doc> {
     /// The registered target, or `None` if the ID is absent.
     #[must_use]
     pub fn get(self, id: &str) -> Option<ReferenceTargetRef<'doc>> {
-        self.references.get(id).map(ReferenceTargetRef::from)
+        self.references
+            .get(id)
+            .map(ReferenceTargetRef::from)
+            .or_else(|| self.headings?.get(id).map(|h| self.heading(h)))
+    }
+
+    fn heading(self, h: &'doc Heading<'doc>) -> ReferenceTargetRef<'doc> {
+        ReferenceTargetRef {
+            node: Target::Heading(h.entry(self.toc), h),
+        }
     }
 
     /// Whether the ID is registered, even if it has no display content.
     #[must_use]
     pub fn contains(self, id: &str) -> bool {
-        self.references.contains_key(id)
+        self.get(id).is_some()
     }
 
     /// Number of registered IDs, including aliases and the document target.
     #[must_use]
     pub fn len(self) -> usize {
-        self.references.len()
+        self.references.len() + self.headings.map_or(0, HashMap::len)
     }
 
     /// Whether no targets are registered.
@@ -81,17 +101,74 @@ impl<'doc> ReferencesRef<'doc> {
     + Send
     + Sync
     + 'doc {
-        self.references
-            .iter()
-            .map(|(id, reference)| (&**id, ReferenceTargetRef::from(reference)))
+        Targets {
+            stored: self.references.iter(),
+            headings: self.headings.map(HashMap::iter).unwrap_or_default(),
+            toc: self.toc,
+        }
     }
 }
 
+struct Targets<'doc> {
+    stored: std::collections::hash_map::Iter<'doc, Cow<'doc, str>, ReferenceTarget<'doc>>,
+    headings: std::collections::hash_map::Iter<'doc, Cow<'doc, str>, Heading<'doc>>,
+    toc: &'doc [TocEntry<'doc>],
+}
+
+impl<'doc> Iterator for Targets<'doc> {
+    type Item = (&'doc str, ReferenceTargetRef<'doc>);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if let Some((id, target)) = self.stored.next() {
+            return Some((id, ReferenceTargetRef::from(target)));
+        }
+        self.headings.next().map(|(id, h)| {
+            (
+                id.as_ref(),
+                ReferenceTargetRef {
+                    node: Target::Heading(h.entry(self.toc), h),
+                },
+            )
+        })
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        let len = self.stored.len() + self.headings.len();
+        (len, Some(len))
+    }
+}
+impl FusedIterator for Targets<'_> {}
+impl ExactSizeIterator for Targets<'_> {}
+
 impl<'doc> ReferenceTargetRef<'doc> {
+    /// The source span of the registered target.
+    #[must_use]
+    pub fn location(self) -> super::LocationRef<'doc> {
+        match self.node {
+            Target::Stored(target) => (&target.location).into(),
+            Target::Heading(entry, _) => (&entry.location).into(),
+        }
+    }
+
+    fn occurrence(self) -> Option<&'doc SectionOccurrence> {
+        match self.node {
+            Target::Stored(target) => target.occurrence.as_ref(),
+            Target::Heading(entry, _) => entry.occurrence.as_ref(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn model(self) -> ReferenceTarget<'doc> {
+        match self.node {
+            Target::Stored(target) => target.clone(),
+            Target::Heading(entry, h) => h.expand(entry),
+        }
+    }
+
     /// Whether this target is the document top or its explicit header ID.
     #[must_use]
     pub fn is_document(self) -> bool {
-        self.node.document_label.is_some()
+        matches!(self.node,Target::Stored(t) if t.document_label.is_some())
     }
 
     /// The registered resolved caption, including empty prefixes and unset ordinals.
@@ -107,20 +184,26 @@ impl<'doc> ReferenceTargetRef<'doc> {
     /// ```
     #[must_use]
     pub fn caption(self) -> Option<CaptionRef<'doc>> {
-        self.node.caption.as_ref().map(CaptionRef::from)
+        match self.node {
+            Target::Stored(t) => t.caption.as_ref().map(CaptionRef::from),
+            Target::Heading(..) => None,
+        }
     }
 
     /// The canonical destination ID, independently of the catalog lookup key.
     #[must_use]
     pub fn target(self) -> &'doc str {
-        &self.node.target
+        match self.node {
+            Target::Stored(t) => &t.target,
+            Target::Heading(e, _) => &e.id,
+        }
     }
 
     /// Whether this record identifies the heading snapshot stored in a TOC entry.
     #[must_use]
     pub fn matches_toc_entry(self, entry: TocEntryRef<'_>) -> bool {
         self.target() == entry.id()
-            && match (&self.node.occurrence, &entry.node.occurrence) {
+            && match (self.occurrence(), entry.node.occurrence.as_ref()) {
                 (Some(reference), Some(entry)) => reference == entry,
                 (None, None) => true,
                 _ => false,
@@ -134,43 +217,49 @@ impl<'doc> ReferenceTargetRef<'doc> {
     /// The registered title, including present empty content.
     #[must_use]
     pub fn title(self) -> Option<ContentRef<'doc>> {
-        self.node
-            .title
-            .as_ref()
-            .map(|title| ContentRef::new(title.inlines()))
+        match self.node {
+            Target::Stored(t) => t.title.as_ref().map(ContentRef::from),
+            Target::Heading(e, _) => e.title.content(),
+        }
     }
 
     /// The registered reference label, including an explicitly empty label.
     #[must_use]
     pub fn xreflabel(self) -> Option<ContentRef<'doc>> {
-        self.node
-            .xreflabel
-            .as_ref()
-            .map(|label| ContentRef::new(label.inlines()))
+        match self.node {
+            Target::Stored(t) => t.xreflabel.as_ref().map(ContentRef::from),
+            Target::Heading(..) => None,
+        }
     }
 
     /// The section's reference category; absent for other targets.
     #[must_use]
     pub fn section_category(self) -> Option<&'doc str> {
-        self.node.section_category()
+        match self.node {
+            Target::Stored(t) => t.section_category(),
+            Target::Heading(_, h) => Some(h.section.as_ref()?.name),
+        }
     }
 
     /// The assigned reference number without a signifier or trailing punctuation.
     #[must_use]
     pub fn section_number(self) -> Option<&'doc str> {
-        self.node.section_number()
+        match self.node {
+            Target::Stored(t) => t.section_number(),
+            Target::Heading(_, h) => h.section.as_ref()?.number(),
+        }
     }
 
     /// Whether this target is a bibliography entry.
     #[must_use]
     pub fn is_bibliography(self) -> bool {
-        self.node.is_bibliography()
+        matches!(self.node,Target::Stored(t) if t.is_bibliography())
     }
 
     /// Whether the catalog records an automatic citation to this target.
     #[must_use]
     pub fn has_automatic_citation(self) -> bool {
-        self.node.has_automatic_citation()
+        matches!(self.node,Target::Stored(t) if t.has_automatic_citation())
     }
 }
 
@@ -227,7 +316,9 @@ impl<'doc> TocEntryRef<'doc> {
 
 impl<'doc> From<&'doc ReferenceTarget<'doc>> for ReferenceTargetRef<'doc> {
     fn from(reference: &'doc ReferenceTarget<'doc>) -> Self {
-        Self::new(reference)
+        Self {
+            node: Target::Stored(reference),
+        }
     }
 }
 

@@ -1,6 +1,4 @@
-use std::{iter::FusedIterator, slice};
-
-use crate::InlineNode;
+use std::iter::FusedIterator;
 
 use super::{
     AnchorRef, BlockRef, ContentFieldRef, DocumentRef, InlineRef, StructuralRef,
@@ -69,12 +67,16 @@ impl<'doc> ContentOccurrences<'doc> {
     }
 }
 
+#[expect(
+    clippy::large_enum_variant,
+    reason = "boxing fields would allocate for each visited node"
+)]
 #[derive(Debug)]
 enum Work<'doc> {
     Node(StructuralRef<'doc>),
     Children(Children<'doc>),
     Fields(Fields<'doc>),
-    Inlines(slice::Iter<'doc, InlineNode<'doc>>),
+    Inlines(super::content::Inlines<'doc>),
 }
 
 impl<'doc> Iterator for ContentOccurrences<'doc> {
@@ -82,7 +84,7 @@ impl<'doc> Iterator for ContentOccurrences<'doc> {
 
     fn next(&mut self) -> Option<Self::Item> {
         if let Some(field) = self.pending.take() {
-            self.stack.push(Work::Inlines(field.content().nodes.iter()));
+            self.stack.push(Work::Inlines(field.content().iter()));
         }
         while let Some(work) = self.stack.pop() {
             match work {
@@ -106,8 +108,7 @@ impl<'doc> Iterator for ContentOccurrences<'doc> {
                 Work::Inlines(mut inlines) => {
                     if let Some(inline) = inlines.next() {
                         self.stack.push(Work::Inlines(inlines));
-                        self.stack
-                            .push(Work::Fields(InlineRef::from(inline).field_iter()));
+                        self.stack.push(Work::Fields(inline.field_iter()));
                     }
                 }
             }

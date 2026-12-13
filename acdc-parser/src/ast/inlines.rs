@@ -1,4 +1,9 @@
-use crate::InlineNode;
+use std::borrow::Cow;
+
+use crate::{
+    InlineNode,
+    compact::{InlineRow, Packed},
+};
 
 use super::{ContentRef, InlineImageRef, LocationRef};
 
@@ -15,17 +20,70 @@ mod xrefs;
 pub use hyperlinks::HyperlinkRef;
 pub use index_terms::{IndexTermLabelsRef, IndexTermRelationshipRef};
 
-node_ref!(
-    SymbolRef<'doc>,
-    crate::Symbol,
-    "A resolved typographic symbol."
-);
+/// A resolved typographic symbol.
+#[derive(Clone, Copy, Debug)]
+pub struct SymbolRef<'doc> {
+    kind: crate::SymbolKind,
+    location: LocationRef<'doc>,
+}
+
+/// Plain text.
+#[derive(Clone, Copy, Debug)]
+pub struct PlainRef<'doc> {
+    text: &'doc str,
+    escaped: bool,
+    location: LocationRef<'doc>,
+}
+
+impl<'doc> PlainRef<'doc> {
+    fn new(node: &'doc crate::Plain<'doc>) -> Self {
+        Self {
+            text: &node.content,
+            escaped: node.escaped,
+            location: LocationRef::new(&node.location),
+        }
+    }
+}
+
+/// An inline formatting span, such as bold or italic text.
+#[derive(Clone, Copy, Debug)]
+pub struct FormattedRef<'doc> {
+    kind: crate::FormatKind,
+    form: crate::FormattingForm,
+    content: ContentRef<'doc>,
+    location: LocationRef<'doc>,
+    attributes: Option<&'doc crate::Formatted<'doc>>,
+}
+
+impl<'doc> FormattedRef<'doc> {
+    fn new(node: &'doc crate::Formatted<'doc>) -> Self {
+        Self {
+            kind: node.kind,
+            form: node.form,
+            content: ContentRef::from(&node.content),
+            location: LocationRef::new(&node.location),
+            attributes: Some(node),
+        }
+    }
+}
+
+macro_rules! location_read {
+    ($($name:ident),*) => {$(
+        impl<'doc> $name<'doc> {
+            /// The source span of this node.
+            #[must_use]
+            pub fn location(self) -> LocationRef<'doc> { self.location }
+        }
+    )*};
+}
+location_read!(PlainRef, SymbolRef, FormattedRef);
+
 node_ref!(
     CharacterReferenceRef<'doc>,
     crate::CharacterReference<'doc>,
     "An identified character reference."
 );
-node_ref!(PlainRef<'doc>, crate::Plain<'doc>, "Plain text.");
+
 node_ref!(
     RawRef<'doc>,
     crate::Raw<'doc>,
@@ -35,11 +93,6 @@ node_ref!(
     VerbatimRef<'doc>,
     crate::Verbatim<'doc>,
     "Text with verbatim whitespace and escaping."
-);
-node_ref!(
-    FormattedRef<'doc>,
-    crate::Formatted<'doc>,
-    "An inline formatting span, such as bold or italic text."
 );
 node_ref!(
     StandaloneCurvedApostropheRef<'doc>,
@@ -102,7 +155,13 @@ node_ref!(IndexTermRef<'doc>, crate::IndexTerm<'doc>, "An index term.");
 /// An inline node with a semantic kind and source location.
 #[derive(Clone, Copy, Debug)]
 pub struct InlineRef<'doc> {
-    node: &'doc InlineNode<'doc>,
+    node: Read<'doc>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Read<'doc> {
+    Stored(&'doc InlineNode<'doc>),
+    Packed(&'doc Packed<'doc>, &'doc InlineRow),
 }
 
 /// The semantic kind of an inline, including macros.
@@ -136,36 +195,146 @@ pub enum InlineKind<'doc> {
 }
 
 impl<'doc> InlineRef<'doc> {
+    pub(super) fn packed(store: &'doc Packed<'doc>, row: &'doc InlineRow) -> Self {
+        Self {
+            node: Read::Packed(store, row),
+        }
+    }
+
+    // A compact span has no ID or roles. Compare children through their
+    // views so even a deeply formatted title needs no temporary tree.
+    pub(super) fn same_value(self, other: Self) -> bool {
+        let span = |read: Self| matches!(read.node, Read::Packed(_, InlineRow::Formatted { .. }));
+        if span(self) || span(other) {
+            let (InlineKind::Formatted(a), InlineKind::Formatted(b)) = (self.kind(), other.kind())
+            else {
+                return false;
+            };
+            return a.kind == b.kind
+                && a.form == b.form
+                && a.location == b.location
+                && a.attributes().is_empty()
+                && b.attributes().is_empty()
+                && a.content == b.content;
+        }
+        self.model() == other.model()
+    }
+
+    // Only APIs that require an owned model value need to expand a span.
+    pub(super) fn model(self) -> Cow<'doc, InlineNode<'doc>> {
+        let (store, row) = match self.node {
+            Read::Stored(node) => return Cow::Borrowed(node),
+            Read::Packed(store, row) => (store, row),
+        };
+        let location = self.location().into();
+        Cow::Owned(match *row {
+            InlineRow::Plain { span, escaped } => InlineNode::Plain(crate::Plain {
+                content: Cow::Borrowed(store.text(span)),
+                escaped,
+                location,
+            }),
+            InlineRow::Symbol { kind, .. } => InlineNode::Symbol(crate::Symbol { kind, location }),
+            InlineRow::Formatted {
+                kind, form, body, ..
+            } => InlineNode::Formatted(crate::Formatted::new(
+                kind,
+                form,
+                ContentRef::packed(store, body).as_inlines().into_owned(),
+                location,
+            )),
+            InlineRow::Other(id) => return Cow::Borrowed(store.inline(id)),
+        })
+    }
+
     /// Match the semantic kind while retaining a concrete typed handle.
     #[must_use]
     pub fn kind(self) -> InlineKind<'doc> {
-        InlineKind::from(self.node)
+        match self.node {
+            Read::Stored(node) => InlineKind::from(node),
+            Read::Packed(store, row) => match *row {
+                InlineRow::Plain { span, escaped } => InlineKind::Plain(PlainRef {
+                    text: store.text(span),
+                    escaped,
+                    location: self.location(),
+                }),
+                InlineRow::Symbol { kind, .. } => InlineKind::Symbol(SymbolRef {
+                    kind,
+                    location: self.location(),
+                }),
+                InlineRow::Formatted {
+                    kind, form, body, ..
+                } => InlineKind::Formatted(FormattedRef {
+                    kind,
+                    form,
+                    location: self.location(),
+                    content: ContentRef::packed(store, body),
+                    attributes: None,
+                }),
+                InlineRow::Other(id) => InlineKind::from(store.inline(id)),
+            },
+        }
     }
 
     /// The source span of this inline node.
     #[must_use]
     pub fn location(self) -> LocationRef<'doc> {
-        LocationRef::from(self.node.location())
+        match self.node {
+            Read::Stored(node) => LocationRef::from(node.location()),
+            Read::Packed(store, row) => match *row {
+                InlineRow::Plain { span, .. }
+                | InlineRow::Symbol { span, .. }
+                | InlineRow::Formatted { span, .. } => LocationRef::indexed(&store.lines, span),
+                InlineRow::Other(id) => LocationRef::new(store.inline(id).location()),
+            },
+        }
+    }
+}
+
+pub(super) struct StoredInline<'doc>(pub(super) InlineRef<'doc>);
+
+impl serde::Serialize for StoredInline<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+
+        if let Read::Packed(
+            store,
+            InlineRow::Formatted {
+                kind, form, body, ..
+            },
+        ) = self.0.node
+        {
+            let span = crate::Formatted::new(*kind, *form, Vec::new(), self.0.location().into());
+            let mut map = serializer.serialize_map(None)?;
+            span.serialize_content(&mut map, &ContentRef::packed(store, *body))?;
+            map.end()
+        } else {
+            self.0.model().serialize(serializer)
+        }
     }
 }
 
 impl<'doc> From<&'doc InlineNode<'doc>> for InlineRef<'doc> {
     fn from(inline: &'doc InlineNode<'doc>) -> Self {
-        Self { node: inline }
+        Self {
+            node: Read::Stored(inline),
+        }
     }
 }
 
 #[cfg(test)]
 impl<'doc> From<InlineRef<'doc>> for InlineNode<'doc> {
     fn from(read: InlineRef<'doc>) -> Self {
-        read.node.clone()
+        read.model().into_owned()
     }
 }
 
 impl<'doc> From<&'doc InlineNode<'doc>> for InlineKind<'doc> {
     fn from(inline: &'doc InlineNode<'doc>) -> Self {
         match inline {
-            InlineNode::Symbol(node) => InlineKind::Symbol(SymbolRef::new(node)),
+            InlineNode::Symbol(node) => InlineKind::Symbol(SymbolRef {
+                kind: node.kind,
+                location: LocationRef::new(&node.location),
+            }),
             InlineNode::CharacterReference(node) => {
                 InlineKind::CharacterReference(CharacterReferenceRef::new(node))
             }
@@ -205,6 +374,11 @@ impl<'doc> From<&'doc InlineNode<'doc>> for InlineKind<'doc> {
 }
 
 impl<'doc> AnchorRef<'doc> {
+    #[cfg(feature = "asg")]
+    pub(crate) fn label_storage(self) -> Option<&'doc crate::Content<'doc>> {
+        self.node.xreflabel.as_ref()
+    }
+
     /// The anchor's ID text.
     #[must_use]
     pub fn id(self) -> &'doc str {

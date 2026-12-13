@@ -1094,6 +1094,19 @@ impl Serialize for Section<'_> {
     where
         S: Serializer,
     {
+        self.serialize_content(
+            serializer,
+            (!self.content.is_empty()).then_some(&self.content),
+        )
+    }
+}
+
+impl Section<'_> {
+    pub(crate) fn serialize_content<S: Serializer>(
+        &self,
+        serializer: S,
+        content: Option<&impl Serialize>,
+    ) -> Result<S::Ok, S::Error> {
         let mut state = serializer.serialize_map(None)?;
         state.serialize_entry("name", "section")?;
         state.serialize_entry("type", "block")?;
@@ -1102,8 +1115,8 @@ impl Serialize for Section<'_> {
         if !self.metadata.is_empty_for_serialization() {
             state.serialize_entry("metadata", &self.metadata)?;
         }
-        if !self.content.is_empty() {
-            state.serialize_entry("blocks", &self.content)?;
+        if let Some(blocks) = content {
+            state.serialize_entry("blocks", blocks)?;
         }
         state.serialize_entry("location", &self.location)?;
         state.end()

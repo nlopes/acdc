@@ -289,8 +289,7 @@ mod integration {
             .references()
             .get("target")
             .ok_or("target")?
-            .node
-            .clone();
+            .model();
         let mut alias = primary.clone();
         alias.set_xreflabel(Some(Content::new(vec![note(9, Some("missing"))])));
         let mut value = Document::from(parsed.document());
@@ -346,8 +345,7 @@ mod reference_graph {
                 .references()
                 .get("target")
                 .ok_or("primary")?
-                .node
-                .clone();
+                .model();
             let mut alias = primary.clone();
             alias.set_xreflabel(label.clone());
             alias.set_location(Location::default());
@@ -451,8 +449,7 @@ mod reference_graph {
             .references()
             .get("target")
             .ok_or("target")?
-            .node
-            .clone();
+            .model();
         reference.set_xreflabel(Some(text("Stale")));
         set_references(&mut document, [("target", reference)]);
         assert!(

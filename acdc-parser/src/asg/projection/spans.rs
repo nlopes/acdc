@@ -56,7 +56,7 @@ pub(super) fn project(
     result.insert(
         "inlines".into(),
         project_inlines(
-            span.content().as_inlines(),
+            &span.content().as_inlines(),
             &pointer(path, "inlines"),
             settings,
         )?,
