@@ -88,8 +88,7 @@ pub(super) fn report_timings(input: &Path, timings: Option<&ParseTimings>) {
     let Some(timings) = timings else { return };
     let read = timings
         .read
-        .map(|d| format!(" read={}ns", d.as_nanos()))
-        .unwrap_or_default();
+        .map_or_else(String::new, |d| format!(" read={}ns", d.as_nanos()));
     let stages = match timings.preprocess {
         Some(duration) => format!(
             "preprocess={}ns parse={}ns",
