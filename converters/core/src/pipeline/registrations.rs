@@ -1,3 +1,6 @@
+use std::sync::{Arc, Mutex};
+
+use super::{PipelineTimings, timing::Package};
 use acdc_parser::{
     Error,
     ast::DocumentRef,
@@ -14,6 +17,8 @@ use crate::{
 /// Cloning shares factories; every parse and conversion gets fresh mutable processors.
 #[derive(Clone, Debug, Default)]
 pub struct Extensions {
+    pub(super) packages: Option<Arc<[Package]>>,
+    pub(super) timings: Option<Arc<Mutex<PipelineTimings>>>,
     pub(super) parser: Option<Registry>,
     pub(super) docinfo: Vec<DocinfoHook>,
     pub(super) renderers: Vec<BlockRenderer>,
@@ -23,8 +28,7 @@ impl From<Registry> for Extensions {
     fn from(registry: Registry) -> Self {
         Self {
             parser: (!registry.is_empty()).then_some(registry),
-            renderers: Vec::new(),
-            docinfo: Vec::new(),
+            ..Self::default()
         }
     }
 }
@@ -57,8 +61,17 @@ impl Extensions {
     pub fn docinfo_processors(&self, backend: &str) -> Vec<Box<DocinfoProcessor>> {
         self.docinfo
             .iter()
-            .filter(|r| r.backend == backend)
-            .map(|r| (r.factory)())
+            .enumerate()
+            .filter(|(_, r)| r.backend == backend)
+            .map(|(index, r)| -> Box<DocinfoProcessor> {
+                let mut processor = (r.factory)();
+                let Some(recorder) = self.recorder(|p| p.docinfo.contains(&index)) else {
+                    return processor;
+                };
+                Box::new(move |context, diagnostics| {
+                    recorder.measure("docinfo", || processor(context, diagnostics))
+                })
+            })
             .collect()
     }
 
@@ -88,8 +101,20 @@ impl Extensions {
             options = options.with_registry(registry);
         }
         let mut warnings = Vec::new();
-        let prepared =
-            PreparedDocument::prepare_into(document, &options, display::resolve, &mut warnings);
+        let prepared = if self.timings.is_some() {
+            let mut timings = Vec::new();
+            let result = PreparedDocument::prepare_timed_into(
+                document,
+                &options,
+                display::resolve,
+                &mut warnings,
+                &mut timings,
+            );
+            self.record_processors(&timings);
+            result
+        } else {
+            PreparedDocument::prepare_into(document, &options, display::resolve, &mut warnings)
+        };
         for warning in warnings {
             let mut diagnostic =
                 Warning::new(diagnostics.source().clone(), warning.kind.to_string());
@@ -126,8 +151,11 @@ impl Extensions {
         let processors: Vec<_> = self
             .renderers
             .iter()
-            .filter(|registration| registration.backend == backend)
-            .map(BlockRenderer::instantiate)
+            .enumerate()
+            .filter(|(_, registration)| registration.backend == backend)
+            .map(|(index, registration)| {
+                registration.instantiate(self.recorder(|p| p.renderers.contains(&index)))
+            })
             .collect();
         (!processors.is_empty()).then_some(RenderSession::new(processors))
     }

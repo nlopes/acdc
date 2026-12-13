@@ -7,6 +7,12 @@
 //! repeatedly. Every conversion prepares fresh display content without modifying
 //! the shared document. Backends own their per-conversion render state.
 //!
+//! With [`Pipeline::with_timings`] enabled, each parse result or error reports
+//! its own stage and processor times. [`Pipeline::timings`] also includes later
+//! inline expansions, renderer calls and docinfo hooks. Repeated conversions
+//! of the same document contribute independently. Direct registrations use
+//! their processor names or the label `direct` for backend hooks.
+//!
 //! # Lifecycle and ownership
 //!
 //! [`ExtensionCatalog`] describes build availability; only selected registrations
@@ -50,8 +56,11 @@ use crate::{ConversionResult, Converter, Diagnostics};
 
 mod extensions;
 mod registrations;
+mod timing;
 pub use extensions::{ExtensionCatalog, ExtensionSelectionError};
 pub use registrations::Extensions;
+pub(crate) use timing::Recorder;
+pub use timing::{CallbackTiming, ExtensionTiming, PipelineTimings};
 
 // Applications build catalogs and selections once and share them across
 // parallel conversions. Processors themselves stay per conversion.
@@ -68,6 +77,7 @@ const _: () = {
 pub struct Pipeline<C> {
     converter: C,
     parser_override: Option<Box<ParserOptions>>,
+    collect_timings: Option<bool>,
     extensions: Extensions,
 }
 
@@ -77,7 +87,10 @@ impl<C> Pipeline<C> {
         Self {
             converter,
             parser_override: None,
+            collect_timings: None,
             extensions: Extensions {
+                packages: None,
+                timings: None,
                 parser: None,
                 renderers: Vec::new(),
                 docinfo: Vec::new(),
@@ -99,18 +112,58 @@ impl<'options, C: Converter<'options>> Pipeline<C> {
     #[must_use]
     pub fn with_extensions(mut self, registrations: impl Into<Extensions>) -> Self {
         self.extensions = registrations.into();
-        self.converter.set_render_extensions(&self.extensions);
-        self.parser_override = self.extensions.parser_registry().map(|registry| {
-            let options = self.converter.parser_options();
-            Box::new(
-                options
-                    .clone()
-                    .into_builder()
-                    .with_extension_registry(registry.clone())
-                    .build_with_document_attributes(options.document_attributes().clone()),
-            )
-        });
+        self.configure();
         self
+    }
+
+    /// Collect parser stages and extension calls, including failures.
+    /// Reconfiguring the pipeline starts fresh measurements. This setting
+    /// does not enable the backend's own timing output.
+    #[must_use]
+    pub fn with_timings(mut self, enabled: bool) -> Self {
+        self.collect_timings = Some(enabled);
+        self.configure();
+        self
+    }
+
+    /// Snapshot of all extension calls made through this pipeline so far.
+    /// Individual parse attempts retain their own stage and processor times.
+    #[must_use]
+    pub fn timings(&self) -> Option<PipelineTimings> {
+        self.extensions.snapshot()
+    }
+
+    fn configure(&mut self) {
+        self.extensions.timings = None;
+        if self.collect_timings == Some(true)
+            && !cfg!(all(target_family = "wasm", target_os = "unknown"))
+        {
+            self.extensions.enable_timings();
+        }
+        self.converter.set_render_extensions(&self.extensions);
+        let registry = self.extensions.parser_registry();
+        self.parser_override = (registry.is_some() || self.collect_timings.is_some()).then(|| {
+            let options = self.converter.parser_options();
+            let mut builder = options.clone().into_builder();
+            if let Some(registry) = registry {
+                builder = builder.with_extension_registry(registry.clone());
+            }
+            if let Some(enabled) = self.collect_timings {
+                builder = builder.with_timings(enabled);
+            }
+            Box::new(builder.build_with_document_attributes(options.document_attributes().clone()))
+        });
+    }
+
+    fn record_parse(&self, result: Result<ParseResult, Error>) -> Result<ParseResult, Error> {
+        let timings = match &result {
+            Ok(parsed) => parsed.timings(),
+            Err(error) => error.timings(),
+        };
+        if let Some(timings) = timings {
+            self.extensions.record_processors(timings.processors());
+        }
+        result
     }
 
     /// Parse and structurally finalize a source string with fresh document-local handlers.
@@ -119,7 +172,7 @@ impl<'options, C: Converter<'options>> Pipeline<C> {
     /// Returns located input, processor, or finalization errors. Earlier external
     /// callback effects cannot be rolled back when a later stage fails.
     pub fn parse(&self, source: &str) -> Result<ParseResult, Error> {
-        acdc_parser::parse(source, self.parser_options())
+        self.record_parse(acdc_parser::parse(source, self.parser_options()))
     }
 
     /// Parse and finalize a file, preserving its path, include policy, and diagnostics.
@@ -127,7 +180,7 @@ impl<'options, C: Converter<'options>> Pipeline<C> {
     /// # Errors
     /// Returns input, processor, or finalization errors.
     pub fn parse_file(&self, path: impl AsRef<Path>) -> Result<ParseResult, Error> {
-        acdc_parser::parse_file(path, self.parser_options())
+        self.record_parse(acdc_parser::parse_file(path, self.parser_options()))
     }
 
     /// Parse and finalize reader input using the same stages as strings and files.
@@ -135,7 +188,10 @@ impl<'options, C: Converter<'options>> Pipeline<C> {
     /// # Errors
     /// Returns input, processor, or finalization errors.
     pub fn parse_from_reader(&self, reader: impl Read) -> Result<ParseResult, Error> {
-        acdc_parser::parse_from_reader(reader, self.parser_options())
+        self.record_parse(acdc_parser::parse_from_reader(
+            reader,
+            self.parser_options(),
+        ))
     }
 
     fn prepare<'doc>(

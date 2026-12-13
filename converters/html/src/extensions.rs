@@ -1,6 +1,10 @@
 //! Host services for explicitly selected native block renderers.
 
-use std::{io::Write, rc::Rc};
+use std::{
+    io::Write,
+    rc::Rc,
+    time::{Duration, Instant},
+};
 
 use acdc_converters_core::{
     Diagnostics, Options, TraversalContext,
@@ -52,6 +56,7 @@ impl<'doc, W: Write> HtmlVisitor<'doc, '_, W> {
                 traversal,
                 block,
                 visited_body: false,
+                delegated: None,
             };
             session.render(block, &mut host)
         };
@@ -134,9 +139,14 @@ struct Host<'host, 'doc, 'diagnostics, W: Write> {
     traversal: &'host mut TraversalContext<'doc>,
     block: BlockRef<'doc>,
     visited_body: bool,
+    delegated: Option<Duration>,
 }
 
 impl<W: Write> DispatchHost for Host<'_, '_, '_, W> {
+    fn delegated_time(&mut self) -> &mut Option<Duration> {
+        &mut self.delegated
+    }
+
     fn render_builtin(&mut self) -> Result<(), RenderError> {
         self.visited_body = true;
         Ok(self
@@ -219,9 +229,12 @@ impl<W: Write> HtmlRenderHost for Host<'_, '_, '_, W> {
 
     fn render_children(&mut self) -> Result<(), RenderError> {
         self.visitor.replaced_blocks = true;
-        self.visitor
-            .render_child_blocks(self.traversal, self.block)
-            .map_err(HostError)?;
+        let start = self.delegated.map(|_| Instant::now());
+        let result = self.visitor.render_child_blocks(self.traversal, self.block);
+        if let (Some(start), Some(elapsed)) = (start, &mut self.delegated) {
+            *elapsed += start.elapsed();
+        }
+        result.map_err(HostError)?;
         self.visited_body = true;
         Ok(())
     }

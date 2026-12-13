@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Pipeline timings report renderer selection, rendering and docinfo calls.
+  A renderer that delegates a block or renders its children only receives
+  credit for the time it spends outside that traversal.
+
 ## [0.3.0] - 2026-12-12
 
 ### Breaking changes

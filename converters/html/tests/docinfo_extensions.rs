@@ -69,10 +69,19 @@ fn ordered_docinfo_tracks_traversal_and_is_fresh_for_each_full_document() -> Tes
     let selection = catalog.select(["one", "two", "one"])?.ok_or("selection")?;
     let source = "= Frame\n:phase: early\n:!stylesheet:\n\nText.\n\n:phase: late\n\nEnd.";
     for variant in [HtmlVariant::Standard, HtmlVariant::Semantic] {
-        let p = pipeline(false, variant, selection.clone())?;
+        let p = pipeline(false, variant, selection.clone())?.with_timings(true);
         let parsed = p.parse(source)?;
         let first = render(&p, parsed.document())?;
         assert_eq!(first, render(&p, parsed.document())?);
+        let timings = p.timings().ok_or("missing docinfo timings")?;
+        assert_eq!(timings.extensions().len(), 2);
+        for package in timings.extensions() {
+            let [hook] = package.callbacks() else {
+                return Err("missing docinfo calls".into());
+            };
+            assert_eq!(hook.callback, "docinfo");
+            assert_eq!(hook.calls, 6);
+        }
         for (text, closing) in [
             ("<!--one-1-early-->\n<!--two-1-early-->", "</head>"),
             ("<!--one-2-early-->\n<!--two-2-early-->", "Text."),

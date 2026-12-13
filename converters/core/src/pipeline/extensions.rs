@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use acdc_parser::extensions::{RegistrationError, Registry};
 
-use super::Extensions;
+use super::{Extensions, timing::Package};
 
 /// Available extension registrations. Availability does not activate processors.
 #[derive(Clone, Debug, Default)]
@@ -75,6 +75,7 @@ impl ExtensionCatalog {
         names: impl IntoIterator<Item = impl AsRef<str>>,
     ) -> Result<Option<Extensions>, ExtensionSelectionError> {
         let mut selected = HashSet::new();
+        let mut packages = Vec::new();
         let mut builder = Registry::builder();
         let mut active = false;
         let mut renderers = Vec::new();
@@ -96,10 +97,18 @@ impl ExtensionCatalog {
                     })?;
                 active = true;
             }
+            packages.push(Package {
+                name: name.clone(),
+                parser: registrations.parser_registry().cloned(),
+                renderers: renderers.len()..renderers.len() + registrations.renderers.len(),
+                docinfo: docinfo.len()..docinfo.len() + registrations.docinfo.len(),
+            });
             docinfo.extend(registrations.docinfo.iter().cloned());
             renderers.extend(registrations.renderers.iter().cloned());
         }
         let extensions = Extensions {
+            packages: (!packages.is_empty()).then(|| packages.into()),
+            timings: None,
             parser: active.then(|| builder.build()),
             renderers,
             docinfo,
