@@ -192,12 +192,13 @@ fn included_references_are_rewritten_relative_to_their_own_file() -> TestResult 
         ("_introduction", true, ""),
     ]);
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
-        let options = Options::builder()
-            .with_compatibility_mode(mode)
-            .with_safe_mode(SafeMode::Unsafe)
-            .build()?;
         for registry in [&ordinary, &ordered] {
-            let parsed = registry.parse_file(&main, &options)?.finish()?;
+            let options = Options::builder()
+                .with_compatibility_mode(mode)
+                .with_safe_mode(SafeMode::Unsafe)
+                .with_extension_registry(registry.clone())
+                .build()?;
+            let parsed = acdc_parser::parse_file(&main, &options)?;
             assert_eq!(recorded(&calls)?, expected_calls, "{mode:?}");
             assert_eq!(xrefs(&parsed), expected_xrefs, "{mode:?}");
             assert!(missing_targets(parsed.warnings()).is_empty(), "{mode:?}");
@@ -242,17 +243,17 @@ xref:elsewhere[] <<gone>> xref:https://example.org/pass:[a]#b[Remote] <<//host/a
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let initial = calls.load(Ordering::Relaxed);
-        let ordinary = Registry::default().parse(source, &options)?.finish()?;
+        let ordinary = acdc_parser::parse(source, &options)?;
         assert!(
             xrefs(&ordinary)
                 .iter()
                 .any(|(target, local, _)| target == "old#intro" && !local)
         );
-        let mut result = registry.parse(source, &options)?;
-        // Repair doesn't run normalizers again.
-        result.normalize()?;
-        result.normalize()?;
-        let parsed = result.finish()?;
+        let options = options
+            .into_builder()
+            .with_extension_registry(registry.clone())
+            .build()?;
+        let parsed = acdc_parser::parse(source, &options)?;
         assert_eq!(calls.load(Ordering::Relaxed) - initial, 4);
         assert_eq!(
             xrefs(&parsed),
@@ -317,10 +318,10 @@ fn composed_registries_run_normalizers_in_registration_order() -> TestResult {
                 Ok(None)
             },
         ))?;
-        let parsed = builder
-            .build()
-            .parse(source, &Options::default())?
-            .finish()?;
+        let options = Options::builder()
+            .with_extension_registry(builder.build())
+            .build()?;
+        let parsed = acdc_parser::parse(source, &options)?;
         let seen = recorded(&calls)?
             .into_iter()
             .map(|(target, ..)| target)
@@ -356,14 +357,15 @@ fn uri_and_network_targets_skip_the_remaining_normalizers() -> TestResult {
         },
     ))?;
     let registry = builder.build();
-    for (options, local) in [
-        (Options::default(), ("chapters/guide.adoc#intro", false)),
-        (
-            Options::builder().with_force_local_file_xrefs().build()?,
-            ("intro", true),
-        ),
+    for (force_local, local) in [
+        (false, ("chapters/guide.adoc#intro", false)),
+        (true, ("intro", true)),
     ] {
-        let parsed = registry.parse(source, &options)?.finish()?;
+        let options = Options::builder()
+            .with_force_local_file_xrefs(force_local)
+            .with_extension_registry(registry.clone())
+            .build()?;
+        let parsed = acdc_parser::parse(source, &options)?;
         let targets = |calls: &Calls| -> Result<Vec<String>, Box<dyn std::error::Error>> {
             Ok(recorded(calls)?
                 .into_iter()
@@ -406,8 +408,11 @@ fn force_local_file_xrefs_applies_after_the_last_normalizer() -> TestResult {
             })
         },
     ))?;
-    let options = Options::builder().with_force_local_file_xrefs().build()?;
-    let parsed = builder.build().parse(source, &options)?.finish()?;
+    let options = Options::builder()
+        .with_force_local_file_xrefs(true)
+        .with_extension_registry(builder.build())
+        .build()?;
+    let parsed = acdc_parser::parse(source, &options)?;
     let seen = recorded(&calls)?
         .into_iter()
         .map(|(target, ..)| target)
@@ -441,11 +446,12 @@ fn normalizer_failure_points_to_the_original_included_reference() -> TestResult 
     let ordinary = builder.build();
     let mut ordered = Registry::builder();
     ordered.extend(&ordinary)?.always_read_in_source_order();
-    let options = Options::builder()
-        .with_safe_mode(SafeMode::Unsafe)
-        .build()?;
     for registry in [ordinary, ordered.build()] {
-        let Err(error) = registry.parse_file(&main, &options) else {
+        let options = Options::builder()
+            .with_safe_mode(SafeMode::Unsafe)
+            .with_extension_registry(registry)
+            .build()?;
+        let Err(error) = acdc_parser::parse_file(&main, &options) else {
             return Err("expected a located extension error".into());
         };
         assert_eq!(error.kind(), ErrorKind::Extension);
@@ -529,10 +535,10 @@ fn duplicate_names_are_rejected_before_the_builder_changes() -> TestResult {
         InlineMatcher::Short,
         mark,
     ))?;
-    let parsed = selected
-        .build()
-        .parse("<<one>>", &Options::default())?
-        .finish()?;
+    let options = Options::builder()
+        .with_extension_registry(selected.build())
+        .build()?;
+    let parsed = acdc_parser::parse("<<one>>", &options)?;
     assert_eq!(calls.load(Ordering::Relaxed), 1);
     assert_eq!(missing_targets(parsed.warnings()), ["one"]);
     Ok(())
@@ -549,13 +555,13 @@ fn each_parse_gets_fresh_normalizers_shared_by_title_copies() -> TestResult {
             Ok(Some(format!("part.adoc#entry-{ordinal}")))
         },
     ))?;
-    let selected = builder.build();
-    let options = Options::builder().with_force_local_file_xrefs().build()?;
+    let options = Options::builder()
+        .with_extension_registry(builder.build())
+        .with_force_local_file_xrefs(true)
+        .build()?;
     // A section's title also appears in the TOC and reference catalog.
     for _ in 0..2 {
-        let parsed = selected
-            .parse("== See <<one>>\n\nxref:two[]", &options)?
-            .finish()?;
+        let parsed = acdc_parser::parse("== See <<one>>\n\nxref:two[]", &options)?;
         assert_eq!(missing_targets(parsed.warnings()), ["entry-1", "entry-2"]);
         let Some(BlockKind::Section(section)) =
             parsed.document().blocks().next().map(BlockRef::kind)

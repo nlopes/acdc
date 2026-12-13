@@ -166,7 +166,7 @@ enum IndexCatalogRelationship {
 #[derive(Clone, Debug)]
 pub struct Converter<'a> {
     options: Options,
-    parser_options: ParserOptions<'a>,
+    parser_options: ParserOptions,
     toc_entries: Vec<TocEntryRef<'a>>,
     /// The document's cross-reference targets keyed by ID (sections and titled
     /// blocks), for `<<id>>` resolution. `None` until a document is bound.
@@ -307,11 +307,11 @@ impl<'a> Converter<'a> {
         document: DocumentRef<'doc>,
         extensions: &Extensions,
     ) -> Converter<'doc> {
-        let mut parser_options =
-            ParserOptions::default().with_document_attributes(document.attributes().into());
-        parser_options
-            .base_dir
-            .clone_from(&self.parser_options.base_dir);
+        let mut builder = ParserOptions::builder();
+        if let Some(base) = self.parser_options.base_dir() {
+            builder = builder.with_base_dir(base);
+        }
+        let parser_options = builder.build_with_document_attributes(document.attributes().into());
         Converter {
             toc_entries: document.toc_entries().collect(),
             references: Some(document.references()),
@@ -700,7 +700,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
 
     fn new(
         options: Options,
-        parser_options: acdc_parser::OptionsBuilder<'a>,
+        parser_options: acdc_parser::OptionsBuilder,
     ) -> Result<Self, Self::Error> {
         // Default to standard HTML; callers wanting semantic output use
         // [`Converter::with_variant`] (or [`Converter::new_with_variant`]).
@@ -711,7 +711,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         &self.options
     }
 
-    fn parser_options(&self) -> &ParserOptions<'a> {
+    fn parser_options(&self) -> &ParserOptions {
         &self.parser_options
     }
 
@@ -814,7 +814,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
     }
 }
 
-impl<'a> Converter<'a> {
+impl Converter<'_> {
     /// Create a converter with a specific HTML variant.
     ///
     /// Useful for tests and callers that construct `Converter` directly
@@ -825,7 +825,7 @@ impl<'a> Converter<'a> {
     /// Returns an error if an attribute value is invalid.
     pub fn new_with_variant(
         options: Options,
-        parser_options: acdc_parser::OptionsBuilder<'a>,
+        parser_options: acdc_parser::OptionsBuilder,
         variant: HtmlVariant,
     ) -> Result<Self, Error> {
         let mut parser_options = parser_options;
@@ -867,7 +867,7 @@ impl<'a> Converter<'a> {
         if self.options.safe_mode() == SafeMode::Unsafe {
             source_dir
         } else {
-            self.parser_options.base_dir.as_deref().or(source_dir)
+            self.parser_options.base_dir().or(source_dir)
         }
         .unwrap_or(Path::new("."))
     }

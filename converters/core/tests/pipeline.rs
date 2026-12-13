@@ -37,13 +37,13 @@ enum Error {
 
 struct JsonConverter {
     options: Options,
-    parser_options: ParserOptions<'static>,
+    parser_options: ParserOptions,
 }
 
 impl Converter<'static> for JsonConverter {
     type Error = Error;
 
-    fn new(options: Options, parser_options: OptionsBuilder<'static>) -> Result<Self, Error> {
+    fn new(options: Options, parser_options: OptionsBuilder) -> Result<Self, Error> {
         Ok(Self {
             parser_options: BackendProfile::new("probe", "probe", "json", ".json")
                 .apply(parser_options, options.doctype(), options.embedded())
@@ -55,7 +55,7 @@ impl Converter<'static> for JsonConverter {
     fn options(&self) -> &Options {
         &self.options
     }
-    fn parser_options(&self) -> &ParserOptions<'static> {
+    fn parser_options(&self) -> &ParserOptions {
         &self.parser_options
     }
     fn derive_output_path(&self, _: &Path, _: DocumentRef<'_>) -> Result<Option<PathBuf>, Error> {
@@ -303,15 +303,9 @@ impl TreeProcessor for Capture {
 fn pipeline_finalizes_once_and_prepares_explicit_labels_for_custom_backends() -> TestResult {
     let mut builder = Registry::builder();
     builder.register(Extension::tree_processor("capture", Capture))?;
-    let registry = builder.build();
-    let pipeline = pipeline(Some(registry.clone().into()))?;
-    let mut working = registry.parse(
-        ":listing-caption: Code\n\n.A *title*\n[#code,reftext=Other]\n----\nbody\n----",
-        pipeline.converter().parser_options(),
-    )?;
-    working.normalize()?;
-    working.normalize()?;
-    let parsed = working.finish()?;
+    let pipeline = pipeline(Some(builder.build().into()))?;
+    let parsed = pipeline
+        .parse(":listing-caption: Code\n\n.A *title*\n[#code,reftext=Other]\n----\nbody\n----")?;
     assert!(parsed.document().has_deferred_displays());
     let before = serde_json::to_value(parsed.document())?;
     let (first, _) = render(&pipeline, parsed.document())?;
@@ -323,8 +317,7 @@ fn pipeline_finalizes_once_and_prepares_explicit_labels_for_custom_backends() ->
     Ok(())
 }
 
-#[test]
-fn backend_write_with_extensions_expands_inline_macros_without_a_pipeline() -> TestResult {
+fn shout_registry() -> Result<Registry, acdc_parser::extensions::RegistrationError> {
     use acdc_parser::extensions::{
         InlineConversionContext, InlineInvocation, InlineMatcher, InlineSpec,
     };
@@ -341,10 +334,43 @@ fn backend_write_with_extensions_expands_inline_macros_without_a_pipeline() -> T
             )))
         },
     ))?;
-    let registry = builder.build();
-    let parsed = registry
-        .parse("Say shout:[quietly].", &ParserOptions::default())?
-        .finish()?;
+    Ok(builder.build())
+}
+
+#[test]
+fn pipeline_registry_overrides_and_restores_the_configured_registry() -> TestResult {
+    let source = "Say shout:[quietly].";
+    let configured = Pipeline::new(JsonConverter::new(
+        Options::default(),
+        ParserOptions::builder().with_extension_registry(shout_registry()?),
+    )?);
+    let parsed = configured.parse(source)?;
+    let (rendered, _) = render(&configured, parsed.document())?;
+    assert!(rendered.to_string().contains("probe:QUIETLY"));
+    let created = Arc::new(AtomicUsize::new(0));
+    let selected = catalog(&created)?
+        .select(["counter"])?
+        .ok_or("missing counter")?;
+    let overridden = configured.with_extensions(selected);
+    let parsed = acdc_parser::parse(
+        "count::active[]\n\nSay shout:[quietly].",
+        overridden.parser_options(),
+    )?;
+    assert_eq!(created.load(Ordering::SeqCst), 1);
+    assert!(!parsed.document().has_inline_macros());
+    let restored = overridden.with_extensions(Extensions::default());
+    let parsed = restored.parse(source)?;
+    assert!(parsed.document().has_inline_macros());
+    Ok(())
+}
+
+#[test]
+fn backend_write_with_extensions_expands_inline_macros_without_a_pipeline() -> TestResult {
+    let registry = shout_registry()?;
+    let options = ParserOptions::builder()
+        .with_extension_registry(registry.clone())
+        .build()?;
+    let parsed = acdc_parser::parse("Say shout:[quietly].", &options)?;
     let converter = JsonConverter::new(Options::default(), ParserOptions::builder())?;
     let mut output = Vec::new();
     let mut warnings = Vec::new();
@@ -502,13 +528,13 @@ fn pipeline_renderer_factories_wait_for_matching_backend_sessions() -> TestResul
 /// Writes less than one buffer so only the final flush reaches the device.
 struct ShortRenderer {
     options: Options,
-    parser_options: ParserOptions<'static>,
+    parser_options: ParserOptions,
 }
 
 impl Converter<'static> for ShortRenderer {
     type Error = Error;
 
-    fn new(options: Options, parser_options: OptionsBuilder<'static>) -> Result<Self, Error> {
+    fn new(options: Options, parser_options: OptionsBuilder) -> Result<Self, Error> {
         Ok(Self {
             parser_options: parser_options.build().map_err(ParserError::from)?,
             options,
@@ -517,7 +543,7 @@ impl Converter<'static> for ShortRenderer {
     fn options(&self) -> &Options {
         &self.options
     }
-    fn parser_options(&self) -> &ParserOptions<'static> {
+    fn parser_options(&self) -> &ParserOptions {
         &self.parser_options
     }
     fn derive_output_path(&self, _: &Path, _: DocumentRef<'_>) -> Result<Option<PathBuf>, Error> {

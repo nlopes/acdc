@@ -111,7 +111,7 @@ fn caller_unset_attribute_cannot_be_set_by_document_entries() -> Result<(), Erro
     attributes.insert("experimental".into(), AttributeValue::None);
     let parsed = parse(
         "= T\n:experimental:\n\nBefore.\n\n:experimental:\n\nkbd:[Ctrl+C]\n",
-        &Options::with_attributes(attributes)?,
+        &Options::from_attributes(attributes)?,
     )?;
 
     assert!(parsed.document().attributes().is_explicit("experimental"));

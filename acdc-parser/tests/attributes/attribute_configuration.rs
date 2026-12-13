@@ -7,6 +7,62 @@ use acdc_parser::{
 
 type Error = Box<dyn std::error::Error>;
 
+#[test]
+fn builder_owns_temporary_attribute_inputs() -> Result<(), Error> {
+    let builder = {
+        let name = String::from("audience");
+        let value = String::from("editors");
+        Options::builder()
+            .with_attribute(name.as_str(), value.as_str())
+            .with_default_attribute("team", value.as_str())
+    };
+    let options = builder.build()?;
+    for name in ["audience", "team"] {
+        assert_eq!(
+            options
+                .document_attributes()
+                .get(name)
+                .and_then(DocumentAttributeValue::text),
+            Some("editors")
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn reopening_options_can_disable_flags_and_clear_the_registry() -> Result<(), Error> {
+    let enabled = Options::builder()
+        .with_strict(true)
+        .with_unknown_block_macro_warnings(true)
+        .with_force_local_file_xrefs(true)
+        .with_extension_registry(acdc_parser::extensions::Registry::default())
+        .with_attribute("team", "editors")
+        .build()?;
+    assert!(enabled.strict());
+    assert!(enabled.unknown_block_macro_warnings());
+    assert!(enabled.force_local_file_xrefs());
+    assert!(enabled.extension_registry().is_some());
+    let disabled = enabled
+        .into_builder()
+        .with_strict(false)
+        .with_unknown_block_macro_warnings(false)
+        .with_force_local_file_xrefs(false)
+        .with_extension_registry(None)
+        .build()?;
+    assert!(!disabled.strict());
+    assert!(!disabled.unknown_block_macro_warnings());
+    assert!(!disabled.force_local_file_xrefs());
+    assert!(disabled.extension_registry().is_none());
+    assert_eq!(
+        disabled
+            .document_attributes()
+            .get("team")
+            .and_then(DocumentAttributeValue::text),
+        Some("editors")
+    );
+    Ok(())
+}
+
 #[rstest::rstest]
 fn processor_convenience_flags_use_final_defaults(
     #[values(false, true)] bulk_defaults: bool,
@@ -71,7 +127,7 @@ fn processor_convenience_flags_use_final_defaults(
 fn reopening_options_preserves_defaults_overrides_and_parse_settings() -> Result<(), Error> {
     let options = Options::builder()
         .with_safe_mode(acdc_parser::SafeMode::Safe)
-        .with_strict()
+        .with_strict(true)
         .with_defaults([("name", "default")])
         .with_attributes([("locked", "caller"), ("max-include-depth", "064")])
         .build()?;
@@ -79,8 +135,8 @@ fn reopening_options_preserves_defaults_overrides_and_parse_settings() -> Result
         .into_builder()
         .with_attribute("locked", "replacement")
         .build()?;
-    assert_eq!(options.safe_mode, acdc_parser::SafeMode::Safe);
-    assert!(options.strict);
+    assert_eq!(options.safe_mode(), acdc_parser::SafeMode::Safe);
+    assert!(options.strict());
     let parsed = parse(":name: document\n:locked: document\n\nContent.\n", &options)?;
     let attributes = parsed.document().attributes();
     assert_eq!(
@@ -113,7 +169,7 @@ fn configuration_is_validated_before_parsing() -> Result<(), Error> {
         expected: "a complete non-negative integer",
     };
     assert_eq!(builder.clone().build().err().as_ref(), Some(&expected));
-    let error = Options::with_attributes([("max-include-depth", "invalid")])
+    let error = Options::from_attributes([("max-include-depth", "invalid")])
         .err()
         .ok_or("accepted an invalid attribute")?;
     assert_eq!(error, expected);
@@ -243,7 +299,7 @@ fn input_removal_restores_defaults_but_unset_masks_them() -> Result<(), Error> {
 
     assert_eq!(inputs.remove("figure-caption"), Some(AttributeValue::None));
     assert_eq!(
-        Options::with_attributes(inputs)?
+        Options::from_attributes(inputs)?
             .document_attributes()
             .get("figure-caption")
             .and_then(|value| value.text()),
@@ -261,7 +317,7 @@ fn rebuilding_inputs_keeps_values_but_not_previous_assignment_policy() -> Result
     let inputs = DocumentAttributes::from(parsed.document().attributes())
         .into_static()
         .into_inputs();
-    let options = Options::with_attributes(inputs)?;
+    let options = Options::from_attributes(inputs)?;
     let reparsed = parse(
         ":name: replacement\n:figure-caption: Replacement\n\nContent.\n",
         &options,
@@ -284,7 +340,7 @@ fn reusing_a_snapshot_does_not_turn_universal_defaults_into_overrides() -> Resul
     let inputs = DocumentAttributes::from(parsed.document().attributes())
         .into_static()
         .into_inputs();
-    let options = Options::with_attributes(inputs)?;
+    let options = Options::from_attributes(inputs)?;
     assert!(!options.document_attributes().is_explicit("figure-caption"));
     let parsed = parse(":figure-caption: Custom\n\nContent.\n", &options)?;
     assert_eq!(
@@ -304,7 +360,7 @@ fn building_inputs_retains_owned_text_allocations() -> Result<(), Error> {
     let value = String::from("custom-value");
     let name_address = name.as_ptr();
     let value_address = value.as_ptr();
-    let options = Options::with_attributes([(name, value)])?;
+    let options = Options::from_attributes([(name, value)])?;
     let (name, value) = options
         .document_attributes()
         .iter()

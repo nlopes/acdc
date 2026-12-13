@@ -18,7 +18,7 @@ struct Normalization<'a> {
 }
 
 impl<'a> Normalization<'a> {
-    fn new(options: &Options<'_>) -> Self {
+    fn new(options: &Options) -> Self {
         Self {
             processors: options
                 .extensions

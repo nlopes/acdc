@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `acdc parse --timings` and `acdc convert --timings=precise` report elapsed
+  parser stages in nanoseconds on stderr. `acdc convert --timings` keeps
+  its existing summary.
+
 ### Changed
 
 - Syntax error messages give the position once. Extension errors put the position

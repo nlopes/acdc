@@ -6,7 +6,7 @@
 //! # Quick start
 //!
 //! Use [`parse`], [`parse_file`], [`parse_from_reader`], or [`parse_inline`].
-//! [`Parser`] provides a builder-style alternative. [`ParseResult`] owns the AST
+//! [`ParseResult`] owns the AST
 //! and its backing text; keep the result alive while borrowing [`ParseResult::document`].
 //!
 //! ```rust
@@ -41,6 +41,12 @@
 //! it does not claim complete conformance. A successful parse may contain recovered
 //! content. Check [`ParseResult::source_recovery`] when an application requires
 //! complete input, and [`ParseResult::warnings`] for all collected diagnostics.
+//!
+//! # Extensions
+//!
+//! Set [`OptionsBuilder::with_extension_registry`] to run extensions with
+//! [`parse`], [`parse_file`], or [`parse_from_reader`]. Each call creates
+//! fresh processors. See [`extensions`] for registration and editing examples.
 //!
 //! # Checklist markers
 //!
@@ -171,6 +177,7 @@ mod preprocessor;
 mod reference_repair;
 mod safe_mode;
 mod source_provider;
+mod timing;
 mod warning;
 use warning::WarningCollection;
 
@@ -211,139 +218,9 @@ pub use source_provider::{
     IncludeLoader, IncludeSource, IncludeSourceError, IncludeSourceErrorKind,
     IncludeSourceProvider, IncludeSourceTarget,
 };
+pub use timing::ParseTimings;
+use timing::Timer;
 pub use warning::{Warning, WarningKind};
-
-/// Type-based parser for `AsciiDoc` content.
-///
-/// `Parser` provides a more discoverable, fluent API for parsing `AsciiDoc` documents.
-///
-/// # Examples
-///
-/// Basic usage:
-///
-/// ```
-/// use acdc_parser::Parser;
-///
-/// let content = "= Document Title\n\nParagraph text.";
-/// let doc = Parser::new(content).parse()?;
-/// # Ok::<(), acdc_parser::Error>(())
-/// ```
-///
-/// With options:
-///
-/// ```
-/// use acdc_parser::{Parser, Options, SafeMode};
-///
-/// let content = "= Document Title\n\nParagraph text.";
-/// let options = Options::builder()
-///     .with_safe_mode(SafeMode::Safe)
-///     .with_timings()
-///     .build()?;
-///
-/// let doc = Parser::new(content)
-///     .with_options(options)
-///     .parse()?;
-/// # Ok::<(), acdc_parser::Error>(())
-/// ```
-///
-/// For a file, use [`parse_file`] to retain its path for includes and diagnostics:
-///
-/// ```no_run
-/// use acdc_parser::{Options, parse_file};
-///
-/// let parsed = parse_file("document.adoc", &Options::default())?;
-/// # Ok::<(), acdc_parser::Error>(())
-/// ```
-#[derive(Debug)]
-pub struct Parser<'input> {
-    input: &'input str,
-    options: Options<'input>,
-}
-
-impl<'input> Parser<'input> {
-    /// Create a new parser for the given input string.
-    ///
-    /// The parser will use default options. Use `with_options` to customize.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// use acdc_parser::Parser;
-    ///
-    /// let parser = Parser::new("= Title\n\nContent");
-    /// let doc = parser.parse()?;
-    /// # Ok::<(), acdc_parser::Error>(())
-    /// ```
-    #[must_use]
-    pub fn new(input: &'input str) -> Self {
-        Self {
-            input,
-            options: Options::default(),
-        }
-    }
-
-    /// Set the options for this parser.
-    ///
-    /// This consumes the parser and returns a new one with the specified options.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// use acdc_parser::{Parser, Options, SafeMode};
-    ///
-    /// let options = Options::builder()
-    ///     .with_safe_mode(SafeMode::Safe)
-    ///     .build()?;
-    ///
-    /// let parser = Parser::new("= Title")
-    ///     .with_options(options);
-    /// # Ok::<(), acdc_parser::Error>(())
-    /// ```
-    #[must_use]
-    pub fn with_options(mut self, options: Options<'input>) -> Self {
-        self.options = options;
-        self
-    }
-
-    /// Parse the input into a Document.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// use acdc_parser::Parser;
-    ///
-    /// let doc = Parser::new("= Title\n\nContent").parse()?;
-    /// # Ok::<(), acdc_parser::Error>(())
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the input cannot be parsed as valid `AsciiDoc`.
-    pub fn parse(self) -> Result<ParseResult, Error> {
-        parse(self.input, &self.options)
-    }
-
-    /// Parse only inline elements from the input.
-    ///
-    /// This is useful for parsing fragments of `AsciiDoc` that contain only
-    /// inline markup like bold, italic, links, etc.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// use acdc_parser::Parser;
-    ///
-    /// let inlines = Parser::new("This is *bold* text").parse_inline()?;
-    /// # Ok::<(), acdc_parser::Error>(())
-    /// ```
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the input cannot be parsed.
-    pub fn parse_inline(self) -> Result<ParseInlineResult, Error> {
-        parse_inline(self.input, &self.options)
-    }
-}
 
 /// Parse `AsciiDoc` content from a reader.
 ///
@@ -373,47 +250,55 @@ impl<'input> Parser<'input> {
 #[instrument(skip_all, fields(safe_mode = ?options.safe_mode))]
 pub fn parse_from_reader<R: std::io::Read>(
     reader: R,
-    options: &Options<'_>,
+    options: &Options,
 ) -> Result<ParseResult, Error> {
-    let options = options
-        .clone()
-        .prepare_for_parse(document_attribute::InputKind::Reader);
-    // Shared across the preprocessor and the grammar state so both layers'
-    // warnings land in the same `ParseResult::warnings()` slice.
-    let warnings_handle: Rc<RefCell<WarningCollection>> = Rc::default();
-    let result = {
-        let _span = tracing::info_span!("preprocess").entered();
-        Preprocessor::process_reader(reader, &options, Rc::clone(&warnings_handle))?
-    };
-    parse_input(result, options, None, warnings_handle)
+    parse_document(options, |session, timer| {
+        parse_reader_with_session(reader, options, session, timer)
+    })
 }
 
 fn parse_reader_with_session<R: std::io::Read>(
     mut reader: R,
-    options: &Options<'_>,
+    options: &Options,
     session: Option<&mut extensions::Session>,
+    timer: &mut Timer,
 ) -> Result<ParseResult, Error> {
-    let Some(session) = session else {
-        return parse_from_reader(reader, options);
-    };
     let mut input = String::new();
-    reader.read_to_string(&mut input)?;
-    let options = options
-        .clone()
-        .prepare_for_parse(document_attribute::InputKind::Reader);
-    let warnings: Rc<RefCell<WarningCollection>> = Rc::default();
-    if options
-        .extensions
-        .as_ref()
-        .is_some_and(|registry| registry.may_execute(&input))
-    {
-        return parse_ordered_source(&input, options, None, warnings, session);
-    }
-    let result = Preprocessor::process(&input, &options, Rc::clone(&warnings))?;
-    parse_input(result, options, None, warnings)
+    let start = timer.start_stage();
+    reader.read_to_string(&mut input).inspect_err(|error| {
+        tracing::error!(error_kind = ?error.kind(), "failed to read from reader");
+    })?;
+    timer.read = start.map(|start| start.elapsed());
+    parse_source(
+        &input,
+        options,
+        document_attribute::InputKind::Reader,
+        session,
+        None,
+        timer,
+    )
+}
+
+fn parse_document(
+    options: &Options,
+    parse: impl FnOnce(Option<&mut extensions::Session>, &mut Timer) -> Result<ParseResult, Error>,
+) -> Result<ParseResult, Error> {
+    let mut timer = Timer::new(options.timings());
+    let mut parsed = match options.extension_registry() {
+        Some(registry) => registry
+            .run_session(options, |session| parse(session, &mut timer))?
+            .finish()?,
+        None => parse(None, &mut timer)?,
+    };
+    parsed.timings = timer.finish();
+    Ok(parsed)
 }
 
 /// Parse `AsciiDoc` content from a string.
+///
+/// Each call runs the configured extensions in a fresh session. Unresolved
+/// deferred blocks cause an error. Use [`extensions::Registry::start_session`]
+/// to inspect or edit deferred blocks before finishing.
 ///
 /// The default [`SafeMode::Secure`] turns include directives into links without
 /// reading their targets. Select a lower safe mode to enable include reads.
@@ -452,45 +337,75 @@ fn parse_reader_with_session<R: std::io::Read>(
 /// Returns an error if preprocessing fails or the document cannot be parsed.
 /// Recoverable problems appear in the result's warnings.
 #[instrument(skip_all, fields(input_len = input.len(), safe_mode = ?options.safe_mode))]
-pub fn parse(input: &str, options: &Options<'_>) -> Result<ParseResult, Error> {
-    parse_with_session(input, options, None)
+pub fn parse(input: &str, options: &Options) -> Result<ParseResult, Error> {
+    parse_document(options, |session, timer| {
+        parse_source(
+            input,
+            options,
+            document_attribute::InputKind::String,
+            session,
+            None,
+            timer,
+        )
+    })
 }
 
-fn parse_with_session(
+#[cfg(test)]
+fn parse_with_source_handler<'s>(
     input: &str,
-    options: &Options<'_>,
-    session: Option<&mut extensions::Session>,
+    options: &Options,
+    session: Option<&'s mut extensions::Session>,
+    handler: Option<&'s mut dyn grammar::SourceHandler>,
 ) -> Result<ParseResult, Error> {
-    parse_with_source_handler(input, options, session, None)
+    parse_source(
+        input,
+        options,
+        document_attribute::InputKind::String,
+        session,
+        handler,
+        &mut Timer::new(false),
+    )
 }
 
-#[inline]
-fn parse_with_source_handler(
+fn parse_source<'s>(
     input: &str,
-    options: &Options<'_>,
-    session: Option<&mut extensions::Session>,
-    handler: Option<&mut dyn grammar::SourceHandler>,
+    options: &Options,
+    kind: document_attribute::InputKind<'_>,
+    session: Option<&'s mut extensions::Session>,
+    handler: Option<&'s mut dyn grammar::SourceHandler>,
+    timer: &mut Timer,
 ) -> Result<ParseResult, Error> {
-    let options = options
-        .clone()
-        .prepare_for_parse(document_attribute::InputKind::String);
-    let warnings_handle: Rc<RefCell<WarningCollection>> = Rc::default();
-    if let Some(handler) = handler {
-        return parse_ordered_source(input, options, None, warnings_handle, handler);
-    }
-    if let Some(session) = session
-        && options
-            .extensions
-            .as_ref()
-            .is_some_and(|registry| registry.may_execute(input))
-    {
-        return parse_ordered_source(input, options, None, warnings_handle, session);
-    }
-    let result = {
-        let _span = tracing::info_span!("preprocess").entered();
-        Preprocessor::process(input, &options, Rc::clone(&warnings_handle))?
+    let options = options.clone().prepare_for_parse(kind);
+    let path = match kind {
+        document_attribute::InputKind::File(path) => Some(path.to_path_buf()),
+        document_attribute::InputKind::String | document_attribute::InputKind::Reader => None,
     };
-    parse_input(result, options, None, warnings_handle)
+    let warnings: Rc<RefCell<WarningCollection>> = Rc::default();
+    let handler = handler.or_else(|| {
+        session
+            .filter(|_| {
+                options
+                    .extension_registry()
+                    .is_some_and(|registry| registry.may_execute(input))
+            })
+            .map(|session| session as &mut dyn grammar::SourceHandler)
+    });
+    if let Some(handler) = handler {
+        timer.time_parse(|| parse_ordered_source(input, options, path, warnings, handler))
+    } else {
+        let start = timer.start_stage();
+        let result = {
+            let _span = tracing::info_span!("preprocess").entered();
+            match &path {
+                Some(path) => {
+                    Preprocessor::process_with_file(input, path, &options, Rc::clone(&warnings))?
+                }
+                None => Preprocessor::process(input, &options, Rc::clone(&warnings))?,
+            }
+        };
+        timer.preprocess = start.map(|start| start.elapsed());
+        timer.time_parse(|| parse_input(result, options, path, warnings))
+    }
 }
 
 /// Parse `AsciiDoc` content from a file.
@@ -519,37 +434,29 @@ fn parse_with_source_handler(
 /// Returns an error if the file cannot be read or decoded, preprocessing fails,
 /// or the document cannot be parsed. Recoverable problems appear in the result's warnings.
 #[instrument(skip_all, fields(safe_mode = ?options.safe_mode))]
-pub fn parse_file<P: AsRef<Path>>(
-    file_path: P,
-    options: &Options<'_>,
-) -> Result<ParseResult, Error> {
-    parse_file_with_session(file_path.as_ref(), options, None)
+pub fn parse_file<P: AsRef<Path>>(file_path: P, options: &Options) -> Result<ParseResult, Error> {
+    parse_document(options, |session, timer| {
+        parse_file_with_session(file_path.as_ref(), options, session, timer)
+    })
 }
 
 fn parse_file_with_session(
     file_path: &Path,
-    options: &Options<'_>,
+    options: &Options,
     session: Option<&mut extensions::Session>,
+    timer: &mut Timer,
 ) -> Result<ParseResult, Error> {
-    let options = options
-        .clone()
-        .prepare_for_parse(document_attribute::InputKind::File(file_path));
-    let path = file_path.to_path_buf();
+    let start = timer.start_stage();
     let raw = preprocessor::read_and_decode_file(file_path, None)?;
-    let warnings_handle: Rc<RefCell<WarningCollection>> = Rc::default();
-    if let Some(session) = session
-        && options
-            .extensions
-            .as_ref()
-            .is_some_and(|registry| registry.may_execute(&raw))
-    {
-        return parse_ordered_source(&raw, options, Some(path), warnings_handle, session);
-    }
-    let result = {
-        let _span = tracing::info_span!("preprocess").entered();
-        Preprocessor::process_with_file(&raw, file_path, &options, Rc::clone(&warnings_handle))?
-    };
-    parse_input(result, options, Some(path), warnings_handle)
+    timer.read = start.map(|start| start.elapsed());
+    parse_source(
+        &raw,
+        options,
+        document_attribute::InputKind::File(file_path),
+        session,
+        None,
+        timer,
+    )
 }
 
 /// Helper to convert a PEG parse error to our `SourceLocation` type,
@@ -583,7 +490,7 @@ fn peg_error_to_source_location(
 #[instrument(skip_all)]
 fn parse_input(
     result: preprocessor::PreprocessorResult<'_>,
-    mut options: Options<'_>,
+    mut options: Options,
     file_path: Option<PathBuf>,
     warnings_handle: Rc<RefCell<WarningCollection>>,
 ) -> Result<ParseResult, Error> {
@@ -605,7 +512,6 @@ fn parse_input(
     // for as long as the consumer holds the wrapper. On drop, the arena,
     // source, and warnings free together in one shot.
     let owner = parsed::OwnedInput::new(input);
-    let options_owned = options.into_static();
     // `warnings_handle` is shared with the preprocessor stage (which has
     // already appended any preprocessor-side warnings) and with
     // `ParserState` (which will append grammar-side warnings). The state
@@ -622,7 +528,7 @@ fn parse_input(
         result.conditionals,
         move |owner| {
             let mut state =
-                grammar::ParserState::new(&owner.source, &owner.arena, Rc::new(options_owned));
+                grammar::ParserState::new(&owner.source, &owner.arena, Rc::new(options));
             state.current_file = file_path.map(std::sync::Arc::new);
             state.leveloffset_ranges = result.leveloffset_ranges;
             state.leveloffset_scopes = leveloffset_scopes;
@@ -667,7 +573,7 @@ fn finish_parsed_document<'a>(
 
 fn parse_ordered_source(
     input: &str,
-    options: Options<'_>,
+    options: Options,
     file_path: Option<PathBuf>,
     warnings_handle: Rc<RefCell<WarningCollection>>,
     handler: &mut dyn grammar::SourceHandler,
@@ -675,7 +581,6 @@ fn parse_ordered_source(
     let owner =
         parsed::OwnedInput::new(Preprocessor::normalize(input).into_owned().into_boxed_str());
     let warnings_for_state = Rc::clone(&warnings_handle);
-    let options = options.into_static();
     ParseResult::try_new_with_metadata(
         owner,
         warnings_handle,
@@ -743,63 +648,67 @@ fn parse_ordered_source(
 /// # Errors
 /// This function returns an error if the inline content cannot be parsed.
 #[instrument(skip_all, fields(input_len = input.len(), safe_mode = ?options.safe_mode))]
-pub fn parse_inline(input: &str, options: &Options<'_>) -> Result<ParseInlineResult, Error> {
+pub fn parse_inline(input: &str, options: &Options) -> Result<ParseInlineResult, Error> {
+    let mut timer = Timer::new(options.timings());
     let owner = parsed::OwnedInput::new(input.into());
-    let options_owned = options
+    let options = options
         .clone()
-        .prepare_for_parse(document_attribute::InputKind::String)
-        .into_static();
+        .prepare_for_parse(document_attribute::InputKind::String);
     let warnings_handle: Rc<RefCell<WarningCollection>> = Rc::default();
     let warnings_for_state = Rc::clone(&warnings_handle);
 
-    ParseInlineResult::try_new(owner, warnings_handle, move |owner| {
-        let mut state =
-            grammar::ParserState::new(&owner.source, &owner.arena, Rc::new(options_owned));
-        state.scope = grammar::ParserScope::Inline;
-        state
-            .inline_ctx
-            .rules
-            .insert(grammar::InlineRules::ISOLATED_TEXT);
-        state
-            .inline_ctx
-            .rules
-            .set(grammar::InlineRules::HARD_BREAKS, state.hardbreaks);
-        state.warnings = warnings_for_state;
-        state.warn_unsupported_compat_mode(None);
-        let metadata =
-            grammar::helpers::BlockParsingMetadata::new(state.options.compatibility_mode);
-        let result = grammar::process_inlines(
-            &mut state,
-            &metadata,
-            0,
-            owner.source.len(),
-            0,
-            &owner.source,
-        )
-        .and_then(|(mut inlines, _)| {
-            grammar::reference_text::resolve_inline_tree(&mut state, &mut inlines)?;
-            grammar::reference_normalization::normalize_fragment(&state, &mut inlines)?;
-            grammar::remap_inlines_to_source(
-                &mut inlines,
-                &state.source_ranges,
+    let mut parsed = timer.time_parse(|| {
+        ParseInlineResult::try_new(owner, warnings_handle, move |owner| {
+            let mut state =
+                grammar::ParserState::new(&owner.source, &owner.arena, Rc::new(options));
+            state.scope = grammar::ParserScope::Inline;
+            state
+                .inline_ctx
+                .rules
+                .insert(grammar::InlineRules::ISOLATED_TEXT);
+            state
+                .inline_ctx
+                .rules
+                .set(grammar::InlineRules::HARD_BREAKS, state.hardbreaks);
+            state.warnings = warnings_for_state;
+            state.warn_unsupported_compat_mode(None);
+            let metadata =
+                grammar::helpers::BlockParsingMetadata::new(state.options.compatibility_mode);
+            let result = grammar::process_inlines(
+                &mut state,
+                &metadata,
+                0,
+                owner.source.len(),
+                0,
                 &owner.source,
-                &state.line_map,
-            );
-            // Nested parsing uses inline scope to retain whitespace. Finalize
-            // diagnostics only once all locations refer to the original input.
-            state.scope = grammar::ParserScope::Document;
-            for inline in &mut inlines {
-                grammar::walk_inline_nodes_mut(inline, &mut |node| {
-                    if let InlineNode::Footnote(note) = node {
-                        state.finalize_footnote(note);
-                    }
-                });
-            }
-            Ok(inlines)
-        });
-        state.emit_warnings();
-        result
-    })
+            )
+            .and_then(|(mut inlines, _)| {
+                grammar::reference_text::resolve_inline_tree(&mut state, &mut inlines)?;
+                grammar::reference_normalization::normalize_fragment(&state, &mut inlines)?;
+                grammar::remap_inlines_to_source(
+                    &mut inlines,
+                    &state.source_ranges,
+                    &owner.source,
+                    &state.line_map,
+                );
+                // Nested parsing uses inline scope to retain whitespace. Finalize
+                // diagnostics only once all locations refer to the original input.
+                state.scope = grammar::ParserScope::Document;
+                for inline in &mut inlines {
+                    grammar::walk_inline_nodes_mut(inline, &mut |node| {
+                        if let InlineNode::Footnote(note) = node {
+                            state.finalize_footnote(note);
+                        }
+                    });
+                }
+                Ok(inlines)
+            });
+            state.emit_warnings();
+            result
+        })
+    })?;
+    parsed.timings = timer.finish();
+    Ok(parsed)
 }
 
 #[cfg(test)]

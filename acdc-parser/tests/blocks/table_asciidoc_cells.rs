@@ -94,7 +94,7 @@ fn assert_nested_attribute_lock_case(
     name: &str,
     header: &str,
     body: &str,
-    options: &Options<'_>,
+    options: &Options,
     inside: &str,
     outside: &str,
 ) -> Result<(), Error> {

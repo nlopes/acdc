@@ -745,7 +745,7 @@ impl<'a> DocumentAttributes<'a> {
     /// Universal defaults remain implicit. Rebuilding options determines the new
     /// assignment precedence; parser-internal locks and origins are not exported.
     /// Prepared substitution rules are discarded. Use
-    /// [`crate::Options::with_document_attributes`] to reuse a parsed snapshot
+    /// [`crate::OptionsBuilder::build_with_document_attributes`] to reuse a parsed snapshot
     /// with those rules intact.
     pub fn into_inputs(self) -> impl Iterator<Item = (Cow<'a, str>, AttributeValue<'a>)> {
         self.into_input_map().into_iter()
@@ -1633,7 +1633,7 @@ mod document_attribute_tests {
         );
 
         let mut attributes =
-            crate::Options::with_attributes(attributes.into_inputs())?.document_attributes;
+            crate::Options::from_attributes(attributes.into_inputs())?.document_attributes;
         assert_eq!(
             attributes
                 .assignment_state("name")

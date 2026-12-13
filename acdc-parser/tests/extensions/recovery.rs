@@ -83,7 +83,7 @@ fn recovery_reports_content_discarded_after_a_block_macro_ran() -> TestResult {
             // Native parsing recovers and keeps the document.
             let _recovered = acdc_parser::parse(source, &options)?;
             calls.store(0, Ordering::Relaxed);
-            let outcome = registry.parse(source, &options).and_then(|parsed| {
+            let outcome = registry.start_session(source, &options).and_then(|parsed| {
                 let pending = parsed.deferred_blocks().len();
                 parsed.finish().map(|_| pending)
             });
@@ -119,7 +119,7 @@ fn recovery_without_executed_macros_keeps_native_content_recovery() -> TestResul
             // An escaped macro selects the registry reader without a callback.
             let source = source.replace("greet::[]", "\\greet::[]");
             let native = acdc_parser::parse(&source, &options)?;
-            let parsed = registry.parse(&source, &options)?.finish()?;
+            let parsed = registry.start_session(&source, &options)?.finish()?;
             assert_eq!(calls.load(Ordering::Relaxed), 0);
             for warnings in [native.warnings(), parsed.warnings()] {
                 assert!(
@@ -154,7 +154,7 @@ fn compound_child_grammar_failure_recovers_through_the_closing_delimiter(
     let source = format!(
         "== Parent\n\n{open}\n=== Inner\n\n{split}* item\n::: orphan\n\ngreet::discarded[]\n{close}\n\n== After\n\ngreet::after[]"
     );
-    let parsed = registry.parse(&source, &options)?.finish()?;
+    let parsed = registry.start_session(&source, &options)?.finish()?;
     let [warning] = parsed.warnings() else {
         return Err(format!(
             "expected one recovery warning for {source}: {:?}",

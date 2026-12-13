@@ -10,7 +10,7 @@ use acdc_parser::{
 fn extensions_generated_paragraph_has_explicit_located_line_breaks() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse("Before.\n\nReplace me.", &options)?;
+        let mut result = support::registry().start_session("Before.\n\nReplace me.", &options)?;
         let target = result
             .query()
             .blocks()
@@ -59,7 +59,7 @@ fn extensions_generated_paragraph_has_explicit_located_line_breaks() -> TestResu
 fn extensions_inline_sequences_preserve_paragraph_order_and_literal_text() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse("Replace me.", &options)?;
+        let mut result = support::registry().start_session("Replace me.", &options)?;
         let target = result
             .query()
             .blocks()
@@ -119,8 +119,9 @@ fn extensions_inline_sequences_preserve_paragraph_order_and_literal_text() -> Te
 #[test]
 fn extensions_located_warnings_survive_edits_and_reject_foreign_targets() -> TestResult {
     let options = Options::default();
-    let mut result = support::registry().parse("Before.\n\n== Remove\n\nBody.", &options)?;
-    let other = support::registry().parse("Foreign.", &options)?;
+    let mut result =
+        support::registry().start_session("Before.\n\n== Remove\n\nBody.", &options)?;
+    let other = support::registry().start_session("Foreign.", &options)?;
     let foreign = other
         .query()
         .blocks()
@@ -161,7 +162,7 @@ fn extensions_image_replacement_preserves_identity_title_and_source_context() ->
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let source = "= Document\n:label: Early\n:figure-caption: Picture\n\n.Original *{label}*\n[#diagram.keep%nowrap,reftext='{label} *label*']\n[source,rust]\n----\noriginal\n----\n\n:label: Late\n:figure-caption: Later\n\n.Existing\nimage::existing.svg[]";
-        let mut result = support::registry().parse(source, &options)?;
+        let mut result = support::registry().start_session(source, &options)?;
         let target = result
             .query()
             .select(BlockContext::Listing)
@@ -235,7 +236,7 @@ fn extensions_image_replacement_preserves_identity_title_and_source_context() ->
 fn extensions_literal_diagrams_keep_custom_disabled_and_generated_captions() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse("= Document\n\n.Custom\n[caption='*Custom* ']\ndefer::one[]\n\n:figure-caption!:\n\n.Disabled\ndefer::two[]\n\n:figure-caption: Later\n\n.Numbered\ndefer::three[]", &options)?;
+        let mut result = support::registry().start_session("= Document\n\n.Custom\n[caption='*Custom* ']\ndefer::one[]\n\n:figure-caption!:\n\n.Disabled\ndefer::two[]\n\n:figure-caption: Later\n\n.Numbered\ndefer::three[]", &options)?;
         let targets: Vec<_> = result
             .deferred_blocks()
             .iter()
@@ -279,7 +280,7 @@ fn extensions_generated_captions_respect_local_counter_seeds_without_reusing_num
 {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse(
+        let mut result = support::registry().start_session(
             "= Document\n:figure-number: 8\n\n.First\ndefer::first[]\n\n:figure-number: 40\n\n.Second\ndefer::second[]\n\n:figure-number: 2\n\n.Third\ndefer::third[]",
             &options,
         )?;
@@ -309,7 +310,7 @@ fn extensions_generated_captions_respect_local_counter_seeds_without_reusing_num
 fn extensions_repair_failure_does_not_publish_edits_or_consume_caption_numbers() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse(
+        let mut result = support::registry().start_session(
             "= Document\n:sectnums:\n\n== Section\n\n.Existing\nimage::existing.svg[]\n\n[#body]\nOriginal footnote:cycle[Original definition].",
             &options,
         )?;
@@ -349,7 +350,7 @@ fn extensions_repair_failure_does_not_publish_edits_or_consume_caption_numbers()
 
 #[test]
 fn extensions_reference_repair_failure_restores_each_splice() -> TestResult {
-    let mut result = support::registry().parse(
+    let mut result = support::registry().start_session(
         "= Document\n\n== Section\n\nInside.\n\ndefer::[]",
         &Options::default(),
     )?;
@@ -408,7 +409,7 @@ fn extensions_verbatim_styles_follow_ordinary_caption_rules() -> TestResult {
             ),
             (BlockBuilder::listing("raw"), true),
         ] {
-            let mut result = support::registry().parse(
+            let mut result = support::registry().start_session(
                 "= Document\n:listing-caption: Code\n\n.Title\ndefer::[]",
                 &options,
             )?;
@@ -443,7 +444,7 @@ fn extensions_verbatim_styles_follow_ordinary_caption_rules() -> TestResult {
 fn extensions_caption_overflow_rejects_the_edit_without_consuming_the_request() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse(
+        let mut result = support::registry().start_session(
             "= Document\n:figure-number: 4294967295\n\n.Title\ndefer::[]",
             &options,
         )?;
@@ -469,7 +470,7 @@ fn extensions_caption_overflow_rejects_the_edit_without_consuming_the_request() 
 fn extensions_source_replacement_uses_local_substitutions_and_repairs_references() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse("= Document\n:label: Early\n\n[#body]\nOld footnote:old[Old definition] <<missing>>.\n\n[subs=attributes]\n----\nOld\n----\n\n:label: Late\n\n[#later]\nLater.", &options)?;
+        let mut result = support::registry().start_session("= Document\n:label: Early\n\n[#body]\nOld footnote:old[Old definition] <<missing>>.\n\n[subs=attributes]\n----\nOld\n----\n\n:label: Late\n\n[#later]\nLater.", &options)?;
         let paragraph = result
             .query()
             .select(BlockContext::Paragraph)
@@ -533,7 +534,7 @@ fn extensions_source_replacement_uses_local_substitutions_and_repairs_references
 fn extensions_invalid_construction_is_atomic_and_removes_replaced_descendants() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse(
+        let mut result = support::registry().start_session(
             "[#container]\n--\n.Child\n[#child]\ndefer::[]\n--\n\n[#duplicate]\nOther.",
             &options,
         )?;
@@ -588,7 +589,7 @@ fn extensions_invalid_construction_is_atomic_and_removes_replaced_descendants() 
 fn extensions_generated_metadata_distinguishes_empty_values_and_unsets() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse(
+        let mut result = support::registry().start_session(
             ".Original\n[#image.keep%nowrap,reftext='Label']\nimage::old.svg['Original alt',100,200]",
             &options,
         )?;
@@ -671,7 +672,7 @@ fn extensions_generated_metadata_distinguishes_empty_values_and_unsets() -> Test
 fn extensions_source_replacement_reuses_scoped_notes_without_number_collisions() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse(
+        let mut result = support::registry().start_session(
             "Original footnote:[Anonymous] footnote:shared[Named].\n\n[#body]\nReplace.\n\n[cols=a]\n|===\n|Cell footnote:shared[Cell named].\n\n[#cell]\nReplace cell.\n|===",
             &options,
         )?;
@@ -708,7 +709,7 @@ fn extensions_normalize_preserves_unedited_numbers_and_clears_stale_duplicate_wa
 -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse(
+        let mut result = support::registry().start_session(
             "= Document\n:sectnums:\n\n== First\n\n[#body]\n[[duplicate]] Original.\n\n== Second\n\n[[duplicate]] Other.",
             &options,
         )?;
@@ -755,7 +756,7 @@ fn copied_cells_and_generated_anchors_can_share_one_source_location() -> TestRes
     let source = "[cols=\"3*a\"]\n|===\n3*a|anchor:same[]\n|===\n";
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse(source, &options)?;
+        let mut result = support::registry().start_session(source, &options)?;
         let cell = result
             .query()
             .select(BlockContext::Paragraph)
@@ -787,7 +788,7 @@ fn replacement_source_inherits_inline_nesting_limit() -> TestResult {
             block: 1,
         })
         .build()?;
-    let mut result = support::registry().parse("Original.", &options)?;
+    let mut result = support::registry().start_session("Original.", &options)?;
     let target = result
         .query()
         .blocks()
@@ -807,7 +808,7 @@ fn replacement_source_inherits_inline_nesting_limit() -> TestResult {
 fn extensions_typed_attributes_keep_values_separate_from_list_syntax() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse(":color: red\n\nBefore.", &options)?;
+        let mut result = support::registry().start_session(":color: red\n\nBefore.", &options)?;
         let target = result
             .query()
             .blocks()
@@ -853,7 +854,7 @@ fn extensions_typed_attributes_keep_values_separate_from_list_syntax() -> TestRe
 
 #[test]
 fn extensions_reject_invalid_typed_attributes_before_editing() -> TestResult {
-    let mut result = support::registry().parse("Original.", &Options::default())?;
+    let mut result = support::registry().start_session("Original.", &Options::default())?;
     let target = result
         .query()
         .blocks()

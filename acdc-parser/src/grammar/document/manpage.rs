@@ -374,7 +374,7 @@ mod tests {
         assert!(attrs.set("backend".into(), "manpage".into()).is_ok());
         assert!(attrs.set("doctype".into(), "manpage".into()).is_ok());
         assert!(attrs.set("outfilesuffix".into(), ".man".into()).is_ok());
-        let options = crate::Options::with_attributes(attrs.into_inputs())?;
+        let options = crate::Options::from_attributes(attrs.into_inputs())?;
 
         let parsed = crate::parse("= cmd(7)\n\n== Name\n\ncmd - test\n", &options)?;
 

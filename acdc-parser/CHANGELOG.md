@@ -21,7 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   returned `acdc_parser::Error`. `?` converts `ParseEnumError` into
   `acdc_parser::Error` with kind `ErrorKind::InvalidValue`.
 
-- `OptionsBuilder::build()` and `Options::with_attributes()` now return
+- Store `Options` and `OptionsBuilder` without lifetime parameters. Use getters
+  to read settings and `into_builder()` to change them. Pass a boolean to
+  `with_strict` and `with_timings`. Use `Options::from_attributes` for application
+  overrides. Use `parse` or `parse_inline` in place of `Parser`.
+
+- `OptionsBuilder::build()` and `Options::from_attributes()` now return
   `OptionsError`. Match `OptionsError::InvalidAttribute` to read the attribute
   name, rejected value and expected format. Use `?` to propagate it as
   `acdc_parser::Error` with kind `ErrorKind::InvalidAttribute`.
@@ -90,6 +95,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Use `with_timings(true)` and `result.timings()` to measure document or inline
+  parsing. The result reports elapsed time as `Duration` values. Source-order
+  extensions combine preprocessing and parsing in a single measurement.
+
 - `DocumentAttributesRef::has_document_assignment` tells whether the document supplied an attribute, including an explicit unset.
 - Converters can use `CrossReferenceRef::has_links_in_generated_label()` to
   keep the captured target as the destination when an extension label contains links.
@@ -106,7 +115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New reads include `ParseResult::conditionals()`,
   `DocumentRef::header_location()` and
   `DocumentAttributesRef::compatibility_mode()`.
-- `OptionsBuilder::with_force_local_file_xrefs()` resolves file-qualified
+- `OptionsBuilder::with_force_local_file_xrefs(true)` resolves file-qualified
   anchors locally in combined documents.
 - The caller attribute `max-attribute-value-size` caps document-defined
   attribute values, in UTF-8 bytes. Secure mode defaults to 4096 bytes.
@@ -117,7 +126,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `WarningKind::HeaderOnlyAttribute` warning. Asciidoctor doesn't warn.
 - `SectionRef::effective_id()` and `DiscreteHeadingRef::effective_id()` return
   a heading's ID, or `None` when it has none.
-- `OptionsBuilder::with_unknown_block_macro_warnings()` adds a
+- `OptionsBuilder::with_unknown_block_macro_warnings(true)` adds a
   `WarningKind::UnknownBlockMacro` warning for a paragraph that starts with a
   block macro line whose name acdc doesn't know, such as `pagelsit::posts[]`.
   The warning points at the line, also in included files, and the line still
@@ -135,8 +144,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Extension::block_macro_with_factory` support processors that cannot be
   cloned or shared across threads. Processors can propagate
   I/O and edit errors with `?` through `ProcessorError`.
-  Call `ExtensionParseResult::finish()` before conversion or checked ASG
-  export. Parsing without extensions is unchanged. A registry, its builder
+  Set `with_extension_registry(registry)` to run extensions through `parse`,
+  `parse_file`, or `parse_from_reader`. For manual edits, call
+  `Registry::start_session` and then `finish()`. A registry, its builder
   and its registrations are `Send` and `Sync`, so parallel parses can share
   one registry.
 - Inline macros and generated blocks can combine literal text, strong text,
@@ -165,7 +175,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reference normalizers rewrite cross-reference targets before the parser
   resolves them. Each one sees the target and where its reference is written,
   in the included file for a reference inside an include, so it can rewrite
-  targets relative to that file. `with_force_local_file_xrefs()` applies after
+  targets relative to that file. `with_force_local_file_xrefs(true)` applies after
   them. They run before the reference catalog exists, so they can't tell
   whether a target names a local anchor. Register a `ReferenceNormalizer` with
   `Extension::reference_normalizer`.

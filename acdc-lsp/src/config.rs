@@ -82,7 +82,7 @@ impl AnalysisBackend {
         clippy::expect_used,
         reason = "Backend profiles contain only valid built-in text attributes"
     )]
-    fn parser_options(self, mode: CompatibilityMode) -> Options<'static> {
+    fn parser_options(self, mode: CompatibilityMode) -> Options {
         let (backend_profile, doctype) = self.profile();
         backend_profile
             .apply(
@@ -133,8 +133,8 @@ impl AnalysisBackend {
 
 /// Cached parser options for each backend and compatibility mode.
 pub(crate) struct ParserProfiles {
-    asciidoctor: [Options<'static>; 7],
-    draft: [Options<'static>; 7],
+    asciidoctor: [Options; 7],
+    draft: [Options; 7],
 }
 
 impl ParserProfiles {
@@ -155,7 +155,7 @@ impl ParserProfiles {
         }
     }
 
-    pub(crate) fn get(&self, settings: ServerOptions) -> &Options<'static> {
+    pub(crate) fn get(&self, settings: ServerOptions) -> &Options {
         let [html5, html5s, docbook5, manpage, markdown, pdf, terminal] =
             if settings.compatibility_mode == CompatibilityMode::Draft {
                 &self.draft
@@ -323,12 +323,16 @@ mod tests {
         assert!(directory.join("Cargo.toml").is_file());
         let source = "include::Cargo.toml[]";
         let profiles = ParserProfiles::new();
-        let mut options = profiles.get(ServerOptions::default()).clone();
-        options.base_dir = Some(directory.to_path_buf());
+        let options = profiles
+            .get(ServerOptions::default())
+            .clone()
+            .into_builder()
+            .with_base_dir(directory)
+            .build()?;
         let result = acdc_parser::parse(source, &options)?;
         assert_eq!(result.preprocessed_source(), source);
         assert!(result.source_recovery().is_some());
-        assert_eq!(options.safe_mode, acdc_parser::SafeMode::Server);
+        assert_eq!(options.safe_mode(), acdc_parser::SafeMode::Server);
         Ok(())
     }
 
@@ -635,10 +639,10 @@ mod tests {
                     backend,
                     compatibility_mode: mode,
                 });
-                assert_eq!(options.compatibility_mode, mode);
-                assert_eq!(options.safe_mode, acdc_parser::SafeMode::Server);
+                assert_eq!(options.compatibility_mode(), mode);
+                assert_eq!(options.safe_mode(), acdc_parser::SafeMode::Server);
                 assert!(matches!(
-                    options.include_loader,
+                    options.include_loader(),
                     acdc_parser::IncludeLoader::Disabled
                 ));
                 let expected = match backend {

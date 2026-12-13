@@ -10,7 +10,9 @@ static GLOBAL: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 fn repeated_lists_stay_within_the_edit_allocation_budget() -> Result<(), Box<dyn std::error::Error>>
 {
     let registry = acdc_extensions_lists::registry()?;
-    let options = Options::default();
+    let options = Options::builder()
+        .with_extension_registry(registry)
+        .build()?;
     let mut images = String::new();
     for number in 0..100 {
         writeln!(images, ".Image {number}\nimage::target.svg[]\n")?;
@@ -18,7 +20,7 @@ fn repeated_lists_stay_within_the_edit_allocation_budget() -> Result<(), Box<dyn
     let measure = |requests| -> Result<usize, acdc_parser::Error> {
         let source = "list-of::image[]\n\n".repeat(requests) + &images;
         let region = Region::new(GLOBAL);
-        let _ = black_box(registry.parse(&source, &options)?.finish()?);
+        let _ = black_box(acdc_parser::parse(&source, &options)?);
         Ok(region.change().bytes_allocated)
     };
     measure(1)?;

@@ -1196,7 +1196,7 @@ impl LintOptions {
         self
     }
 
-    fn parser_options(&self) -> Result<acdc_parser::Options<'static>, acdc_parser::Error> {
+    fn parser_options(&self) -> Result<acdc_parser::Options, acdc_parser::Error> {
         let mut builder = acdc_parser::Options::builder()
             .with_safe_mode(self.safe_mode)
             .with_nesting_limits(self.nesting_limits)
@@ -1454,9 +1454,9 @@ mod tests {
             acdc_parser::CompatibilityMode::Draft,
         ] {
             let options = LintOptions::default().with_compatibility_mode(mode);
-            assert_eq!(options.parser_options()?.compatibility_mode, mode);
+            assert_eq!(options.parser_options()?.compatibility_mode(), mode);
             assert_eq!(
-                options.parser_options()?.safe_mode,
+                options.parser_options()?.safe_mode(),
                 acdc_parser::SafeMode::Secure
             );
             for report in [source.lint(&options)?, path.as_path().lint(&options)?] {
@@ -1470,7 +1470,9 @@ mod tests {
             }
         }
         assert_eq!(
-            LintOptions::default().parser_options()?.compatibility_mode,
+            LintOptions::default()
+                .parser_options()?
+                .compatibility_mode(),
             acdc_parser::CompatibilityMode::Asciidoctor
         );
         Ok(())

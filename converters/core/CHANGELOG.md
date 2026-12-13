@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A pipeline can run block and inline macros from the converter's parser
+  options. A registry selected with `Pipeline::with_extensions` takes
+  precedence for both parsing and display preparation.
+
 - Inline macros can return sequences of formatted text and line breaks.
   Converters report warnings once per invocation, including when a later
   macro fails.

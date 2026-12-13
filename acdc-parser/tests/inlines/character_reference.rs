@@ -27,7 +27,7 @@ fn is_macro(kind: InlineKind<'_>) -> bool {
     )
 }
 
-fn draft() -> Result<Options<'static>, Error> {
+fn draft() -> Result<Options, Error> {
     Ok(Options::builder()
         .with_compatibility_mode(CompatibilityMode::Draft)
         .build()?)

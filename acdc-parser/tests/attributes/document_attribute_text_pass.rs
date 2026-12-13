@@ -51,7 +51,7 @@ fn document_attribute_text_pass_preserves_caller_policy() -> Result<(), Error> {
     for (options, expected) in [
         (Options::default(), "Document"),
         (
-            Options::with_attributes([("source", "<Caller> &")])?,
+            Options::from_attributes([("source", "<Caller> &")])?,
             "<Caller> &",
         ),
         (

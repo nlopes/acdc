@@ -24,13 +24,11 @@ pub(super) fn file_uri(name: &str) -> Result<Uri, Box<dyn Error>> {
     .ok_or_else(|| "invalid file URI".into())
 }
 
-fn options() -> Result<Options<'static>, Box<dyn Error>> {
+fn options() -> Result<Options, Box<dyn Error>> {
     options_with_sources(&[("chapter.adoc", CHAPTER)])
 }
 
-pub(super) fn options_with_sources(
-    sources: &[(&str, &str)],
-) -> Result<Options<'static>, Box<dyn Error>> {
+pub(super) fn options_with_sources(sources: &[(&str, &str)]) -> Result<Options, Box<dyn Error>> {
     let base = file_uri("book.adoc")?
         .to_file_path()
         .and_then(|path| path.parent().map(PathBuf::from))

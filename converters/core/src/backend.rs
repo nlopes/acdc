@@ -88,10 +88,10 @@ impl BackendProfile {
     #[must_use]
     pub fn apply(
         self,
-        mut builder: acdc_parser::OptionsBuilder<'_>,
+        mut builder: acdc_parser::OptionsBuilder,
         default_doctype: Doctype,
         embedded: bool,
-    ) -> acdc_parser::OptionsBuilder<'_> {
+    ) -> acdc_parser::OptionsBuilder {
         let doctype = builder
             .attribute("doctype")
             .and_then(|value| match value {

@@ -81,7 +81,10 @@ impl Extensions {
     ) -> Result<PreparedDocument<'doc>, Error> {
         let mut options = PrepareOptions::new(converter.name())
             .with_attributes(converter.parser_options().document_attributes());
-        if let Some(registry) = self.parser_registry() {
+        if let Some(registry) = self
+            .parser_registry()
+            .or_else(|| converter.parser_options().extension_registry())
+        {
             options = options.with_registry(registry);
         }
         let mut warnings = Vec::new();

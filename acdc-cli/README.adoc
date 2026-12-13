@@ -211,6 +211,9 @@ See link:../acdc-parser/README.adoc#include-source-size-limit[Include source siz
 These resource limits deliberately differ from Asciidoctor.
 
 Use `--timings` for parse/conversion timings, `--strict` to turn supported fallbacks into errors, `--safe` or `--safe-mode` for parser safety policy, and `--embedded` to suppress enclosing document structure where the backend supports embedded output.
+Use `--timings=precise` to add per-input parser measurements in nanoseconds on stderr.
+When a source-order extension interleaves preprocessing and parsing, `preprocess+parse` covers both.
+
 Values passed with `-a` or `--attribute` take precedence over matching attribute entries in the document.
 Use `-a name`, `-a name=value`, or `-a name!` to set, assign, or unset a locked value.
 Add `@` to the name or value, such as `-a name@=value`, `-a name=value@`, or
@@ -480,10 +483,15 @@ stdin. `--type inline` parses an inline fragment instead of a document.
 [source,console]
 ....
 acdc parse guide.adoc
+acdc parse --timings guide.adoc
 printf '*Bold*' | acdc parse --type inline
 acdc parse --format upstream-asg --compatibility-mode draft guide.adoc
 acdc parse --format acdc-asg-v1 -o guide.json guide.adoc
 ....
+
+`--timings` reports elapsed parser stages in nanoseconds on stderr and keeps the JSON output separate.
+The total includes parser setup and excludes JSON serialization.
+Inline timing starts after the CLI reads the fragment. The host clock determines the resolution.
 
 The three `--format` values have separate contracts:
 

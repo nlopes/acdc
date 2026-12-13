@@ -44,8 +44,8 @@ fn requests_before_targets_reuse_collision_safe_ids_and_preserve_authored_ids() 
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let registry = acdc_extensions_lists::registry()?;
-        let first = registry.parse(source, &options)?;
-        let second = registry.parse(source, &options)?;
+        let first = registry.start_session(source, &options)?;
+        let second = registry.start_session(source, &options)?;
         assert_eq!(links(&first), links(&second));
         let expected = vec![
             ("_acdc_3_3".into(), DisplayIntent::CaptionAndTitle),
@@ -98,7 +98,7 @@ fn supported_elements_select_semantic_contexts() -> TestResult {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         for (element, target) in cases {
             let source = format!("= Document\n\nlist-of::{element}[]\n\n{target}");
-            let result = acdc_extensions_lists::registry()?.parse(&source, &options)?;
+            let result = acdc_extensions_lists::registry()?.start_session(&source, &options)?;
             assert_eq!(
                 links(&result).iter().map(Vec::len).sum::<usize>(),
                 1,
@@ -132,7 +132,7 @@ fn selection_reaches_nested_containers_lists_and_asciidoc_cells() -> TestResult 
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         for body in containers {
             let source = format!("= Document\n\nlist-of::image[]\n\n{body}");
-            let result = acdc_extensions_lists::registry()?.parse(&source, &options)?;
+            let result = acdc_extensions_lists::registry()?.start_session(&source, &options)?;
             assert_eq!(
                 links(&result).iter().map(Vec::len).sum::<usize>(),
                 1,
@@ -149,7 +149,7 @@ fn empty_lists_keep_the_section_and_unknown_elements_keep_readable_text() -> Tes
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let source = "= Document\n\n== Lists\n\nlist-of::image[]\n\nlist-of::unknown[]\n\n== Targets\n\nimage::untitled.svg[]";
-        let result = acdc_extensions_lists::registry()?.parse(source, &options)?;
+        let result = acdc_extensions_lists::registry()?.start_session(source, &options)?;
         assert_eq!(result.query().select(BlockContext::Section).count(), 2);
         let generated = links(&result);
         assert!(generated.is_empty(), "unexpected links: {generated:?}");
@@ -194,7 +194,7 @@ fn unknown_element_warning_retains_the_included_source_location() -> TestResult 
             .with_safe_mode(SafeMode::Unsafe)
             .build()?;
         let parsed = acdc_extensions_lists::registry()?
-            .parse_file(fixtures.join("include_warning.adoc"), &options)?
+            .start_file_session(fixtures.join("include_warning.adoc"), &options)?
             .finish()?;
         assert_eq!(parsed.warnings().len(), 1);
         let location = parsed
@@ -221,7 +221,7 @@ fn unknown_elements_preserve_the_call_arguments_and_unexpanded_target() -> TestR
             r#"list-of::{kind}[custom='a,b',other="<&> *literal*"]"#,
         ] {
             let result = acdc_extensions_lists::registry()?
-                .parse(
+                .start_session(
                     &format!("= Document\n:kind: not-a-context\n\n{call}"),
                     &options,
                 )?
@@ -259,7 +259,7 @@ fn unknown_elements_preserve_the_call_arguments_and_unexpanded_target() -> TestR
 fn later_requests_observe_earlier_generated_paragraphs() -> TestResult {
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let result = acdc_extensions_lists::registry()?.parse("= Document\n\n.Generated title\n[#generated]\nlist-of::image[]\n\nlist-of::paragraph[]\n\n.Target\nimage::one.svg[]", &options)?;
+        let result = acdc_extensions_lists::registry()?.start_session("= Document\n\n.Generated title\n[#generated]\nlist-of::image[]\n\nlist-of::paragraph[]\n\n.Target\nimage::one.svg[]", &options)?;
         let observed = links(&result);
         assert_eq!(observed.len(), 2);
         assert_eq!(
@@ -275,7 +275,7 @@ fn later_requests_observe_earlier_generated_paragraphs() -> TestResult {
 fn requests_inside_asciidoc_cells_and_list_continuations_are_replaced() -> TestResult {
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let result = acdc_extensions_lists::registry()?.parse("= Document\n\n* Item\n+\nlist-of::image[]\n\n[cols=a]\n|===\n|list-of::image[]\n|===\n\n.Target\nimage::one.svg[]", &options)?;
+        let result = acdc_extensions_lists::registry()?.start_session("= Document\n\n* Item\n+\nlist-of::image[]\n\n[cols=a]\n|===\n|list-of::image[]\n|===\n\n.Target\nimage::one.svg[]", &options)?;
         let observed = links(&result);
         assert_eq!(observed.len(), 2);
         assert_eq!(observed.first(), observed.last());
@@ -300,7 +300,7 @@ fn unsupported_options_fail_at_the_macro_instead_of_being_ignored() -> TestResul
         ] {
             let source = format!("= Document\n\nlist-of::image[{arguments}]");
             let error = acdc_extensions_lists::registry()?
-                .parse(&source, &options)
+                .start_session(&source, &options)
                 .err()
                 .ok_or("expected option error")?;
             assert!(
@@ -345,7 +345,7 @@ fn later_processors_rename_targets_without_refreshing_captured_titles_or_members
         let mut builder = Registry::builder();
         builder.extend(&acdc_extensions_lists::registry()?)?;
         builder.register(Extension::tree_processor("rename", Rename))?;
-        let result = builder.build().parse("= Document\n:label: Early\n\nlist-of::image[]\n\n.Original *{label}*\nimage::one.svg[]\n\n:label: Late", &options)?;
+        let result = builder.build().start_session("= Document\n:label: Early\n\nlist-of::image[]\n\n.Original *{label}*\nimage::one.svg[]\n\n:label: Late", &options)?;
         let parsed = result.finish()?;
         let output = parsed.document().blocks().next().ok_or("output")?;
         let BlockKind::Paragraph(paragraph) = output.kind() else {

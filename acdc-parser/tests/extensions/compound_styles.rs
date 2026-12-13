@@ -63,7 +63,7 @@ fn same_style_reenters_after_return_and_child_macros_keep_their_source() -> Test
             .build()?;
         let parsed = registry
             .build()
-            .parse(
+            .start_session(
                 "include::panel.adoc[]\n\nifdef::seen[]\nAfter.\nendif::[]",
                 &options,
             )?
@@ -143,13 +143,13 @@ fn tree_edit_of_compound_child_uses_local_attributes_and_clears_stale_warning() 
 
     for mode in [CompatibilityMode::Draft, CompatibilityMode::Asciidoctor] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let original = panel.parse(source, &options)?.finish()?;
+        let original = panel.start_session(source, &options)?.finish()?;
         assert_eq!(calls.swap(0, Ordering::Relaxed), 1);
         assert!(original.warnings().iter().any(|warning| matches!(
             &warning.kind, WarningKind::UnresolvedReference { target } if target == "missing"
         )));
 
-        let edited = with_edit.parse(source, &options)?.finish()?;
+        let edited = with_edit.start_session(source, &options)?.finish()?;
         assert_eq!(calls.swap(0, Ordering::Relaxed), 1);
         assert_eq!(edited.warnings(), []);
         let open = edited
@@ -200,7 +200,7 @@ fn nesting_limit_is_per_active_child_parse_and_errors_at_the_included_invocation
     let registry = builder.build();
     let allowed = nested(MAX_STYLE_NESTING);
     let parsed = registry
-        .parse(&format!("{allowed}\n\n{allowed}"), &Options::default())?
+        .start_session(&format!("{allowed}\n\n{allowed}"), &Options::default())?
         .finish()?;
     assert_eq!(parsed.document().blocks().count(), 2);
     let directory = tempfile::tempdir()?;
@@ -212,7 +212,7 @@ fn nesting_limit_is_per_active_child_parse_and_errors_at_the_included_invocation
     let excessive = nested(MAX_STYLE_NESTING + 1);
     for prefix in ["", "* Item\n+\n"] {
         std::fs::write(&file, format!("{prefix}{excessive}"))?;
-        let Err(error) = registry.parse("include::nested.adoc[]", &options) else {
+        let Err(error) = registry.start_session("include::nested.adoc[]", &options) else {
             return Err("expected a located depth error".into());
         };
         assert_eq!(error.kind(), ErrorKind::Extension);
@@ -255,13 +255,13 @@ fn only_requested_bodies_execute_children() -> TestResult {
         |_: &MacroInvocation<'_>, _: &mut MacroExecutionContext| Err("child ran".into()),
     ))?;
     let registry = builder.build();
-    let parsed = registry.parse("[panel,drop]\n----\nfail::[]\n----\n\n[panel,replace]\n----\nfail::[]\n----\n\n[panel]\n----\n----", &Options::default())?.finish()?;
+    let parsed = registry.start_session("[panel,drop]\n----\nfail::[]\n----\n\n[panel,replace]\n----\nfail::[]\n----\n\n[panel]\n----\n----", &Options::default())?.finish()?;
     let kinds: Vec<_> = parsed.document().blocks().map(BlockRef::kind).collect();
     assert!(
         matches!(kinds.as_slice(), [BlockKind::Paragraph(_), BlockKind::DelimitedOpen(empty)] if empty.blocks().count() == 0)
     );
     let error = registry
-        .parse("[panel]\n----\nfail::[]\n----", &Options::default())
+        .start_session("[panel]\n----\nfail::[]\n----", &Options::default())
         .err()
         .ok_or("processor should fail")?;
     assert_eq!(error.kind(), ErrorKind::Extension);

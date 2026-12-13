@@ -1,7 +1,7 @@
 use std::{io::Cursor, path::Path};
 
 use acdc_parser::{
-    CompatibilityMode, FormatKind, Options, Parser, SafeMode, Substitution,
+    CompatibilityMode, FormatKind, Options, SafeMode, Substitution,
     ast::{BlockKind, BlockMetadataRef, BlockRef, ContentRef, DocumentRef, InlineKind, InlineRef},
     parse, parse_file, parse_from_reader, parse_inline,
 };
@@ -64,7 +64,6 @@ fn entry_points_keep_modes_local_to_each_parse() -> Result<(), Error> {
             parse(source, &options)?,
             parse_from_reader(Cursor::new(source), &options)?,
             parse_file(&path, &options)?,
-            Parser::new(source).with_options(options.clone()).parse()?,
         ] {
             let [BlockKind::Paragraph(block)] = &*blocks(parsed.document()) else {
                 return Err("missing paragraph".into());
@@ -195,14 +194,10 @@ fn inline_entry_points_keep_content_attribute_and_macro_label_context() -> Resul
             .with_attribute("word", "Label")
             .build()?;
         let direct = parse_inline(source, &options)?;
-        let fluent = Parser::new(source)
-            .with_options(options.clone())
-            .parse_inline()?;
         let block = parse(source, &options)?;
         let [BlockKind::Paragraph(paragraph)] = &*blocks(block.document()) else {
             return Err("missing paragraph".into());
         };
-        assert_eq!(direct.content(), fluent.content());
         assert_eq!(direct.content(), paragraph.content());
         let json = serde_json::to_value(direct.content())?;
         assert_eq!(
@@ -309,8 +304,8 @@ fn draft_literal_titles_expand_attributes_without_registering_macros() -> Result
         matches!(kinds(required_title(block.metadata())?).as_slice(), [InlineKind::Raw(text)] if text.text() == "expanded footnote:[Literal]" && text.substitutions().collect::<Vec<_>>() == [Substitution::SpecialChars])
     );
     assert_eq!(parsed.document().footnotes().count(), 0);
-    let rebuilt = options.into_static().into_builder().build()?;
-    assert_eq!(rebuilt.compatibility_mode, CompatibilityMode::Draft);
+    let rebuilt = options.into_builder().build()?;
+    assert_eq!(rebuilt.compatibility_mode(), CompatibilityMode::Draft);
     Ok(())
 }
 
@@ -434,20 +429,20 @@ fn draft_dot_titles_still_parse_inline_content() -> Result<(), Error> {
 fn compatibility_mode_survives_option_conversions_and_defaults_to_asciidoctor() -> Result<(), Error>
 {
     assert_eq!(
-        Options::default().compatibility_mode,
+        Options::default().compatibility_mode(),
         CompatibilityMode::Asciidoctor
     );
     assert_eq!(
-        Options::builder().build()?.compatibility_mode,
+        Options::builder().build()?.compatibility_mode(),
         CompatibilityMode::Asciidoctor
     );
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         assert_eq!(
-            options.clone().into_builder().build()?.compatibility_mode,
+            options.clone().into_builder().build()?.compatibility_mode(),
             mode
         );
-        assert_eq!(options.into_static().compatibility_mode, mode);
+        assert_eq!(options.compatibility_mode(), mode);
     }
     Ok(())
 }

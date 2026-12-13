@@ -564,21 +564,17 @@ pub trait Converter<'a>: Sized {
 
     /// Create a converter from application-supplied attribute values.
     ///
-    /// Stored attributes borrow with lifetime `'a`; each conversion accepts a
-    /// `DocumentRef<'_>` of any lifetime, independent of `'a`.
-    ///
     /// # Errors
     ///
     /// Returns an error if an attribute value is invalid.
-    fn new(options: Options, parser_options: ParserOptionsBuilder<'a>)
-    -> Result<Self, Self::Error>;
+    fn new(options: Options, parser_options: ParserOptionsBuilder) -> Result<Self, Self::Error>;
 
     /// Get a reference to the converter options.
     fn options(&self) -> &Options;
 
     /// Borrow the validated configuration to use when parsing input.
     #[must_use]
-    fn parser_options(&self) -> &ParserOptions<'a>;
+    fn parser_options(&self) -> &ParserOptions;
 
     /// Return the validated attributes used to configure parsing.
     #[must_use]
@@ -870,7 +866,7 @@ mod tests {
         /// html, markdown and manpage converters.
         struct ShortOutput {
             options: Options,
-            parser_options: ParserOptions<'static>,
+            parser_options: ParserOptions,
         }
 
         impl Converter<'static> for ShortOutput {
@@ -878,7 +874,7 @@ mod tests {
 
             fn new(
                 options: Options,
-                parser_options: ParserOptionsBuilder<'static>,
+                parser_options: ParserOptionsBuilder,
             ) -> Result<Self, Self::Error> {
                 Ok(Self {
                     options,
@@ -890,7 +886,7 @@ mod tests {
                 &self.options
             }
 
-            fn parser_options(&self) -> &ParserOptions<'static> {
+            fn parser_options(&self) -> &ParserOptions {
                 &self.parser_options
             }
 

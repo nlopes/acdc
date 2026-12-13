@@ -67,7 +67,7 @@ fn paragraph_text(result: &acdc_parser::ParseResult) -> Result<String, Box<dyn E
         .collect()
 }
 
-fn options(limit: &str) -> Result<Options<'_>, acdc_parser::OptionsError> {
+fn options(limit: &str) -> Result<Options, acdc_parser::OptionsError> {
     Options::builder()
         .with_safe_mode(SafeMode::Unsafe)
         .with_attribute("max-attribute-value-size", limit)

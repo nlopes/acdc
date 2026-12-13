@@ -89,7 +89,7 @@ fn extension_generated_lists_preserve_metadata_references_and_literal_text()
             acdc_parser::Options::builder().with_compatibility_mode(mode),
         )?;
         let parsed = registry
-            .parse(
+            .start_session(
                 ".Generated *title*\n[#generated]\nrequest::[]\n\nSee <<generated>>.",
                 converter.parser_options(),
             )?

@@ -30,12 +30,12 @@ impl ParseEnumError {
 }
 
 /// A configuration rejected by [`OptionsBuilder::build`](crate::OptionsBuilder::build)
-/// or [`Options::with_attributes`](crate::Options::with_attributes).
+/// or [`Options::from_attributes`](crate::Options::from_attributes).
 ///
 /// ```
 /// use acdc_parser::{Options, OptionsError};
 ///
-/// let result = Options::with_attributes([("max-include-depth", "2junk")]);
+/// let result = Options::from_attributes([("max-include-depth", "2junk")]);
 /// assert!(matches!(
 ///     result,
 ///     Err(OptionsError::InvalidAttribute { name, value, .. })

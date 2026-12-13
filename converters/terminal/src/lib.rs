@@ -47,7 +47,7 @@ enum IndexCatalogRelationship {
 #[derive(Clone, Debug)]
 pub struct Converter<'a> {
     options: Options,
-    parser_options: ParserOptions<'a>,
+    parser_options: ParserOptions,
     document: Option<DocumentRef<'a>>,
     /// The document's cross-reference targets; absent until a document is converted.
     references: Option<ReferencesRef<'a>>,
@@ -94,7 +94,8 @@ fn create_test_converter_with(document_attributes: DocumentAttributes<'_>) -> Co
     let appearance = Appearance::detect();
     Converter {
         options: Options::default(),
-        parser_options: ParserOptions::default().with_document_attributes(document_attributes),
+        parser_options: ParserOptions::builder()
+            .build_with_document_attributes(document_attributes),
         document: None,
         references: None,
         xref_guard: XrefGuard::default(),
@@ -118,7 +119,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
 
     fn new(
         options: Options,
-        parser_options: acdc_parser::OptionsBuilder<'a>,
+        parser_options: acdc_parser::OptionsBuilder,
     ) -> Result<Self, Self::Error> {
         let mut parser_options = parser_options;
         for (name, value) in Self::document_attributes_defaults() {
@@ -167,7 +168,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         &self.options
     }
 
-    fn parser_options(&self) -> &ParserOptions<'a> {
+    fn parser_options(&self) -> &ParserOptions {
         &self.parser_options
     }
 
@@ -197,8 +198,8 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
             appearance.capabilities.kitty_graphics = false;
         }
         let converter = Converter {
-            parser_options: ParserOptions::default()
-                .with_document_attributes(document.attributes().into()),
+            parser_options: ParserOptions::builder()
+                .build_with_document_attributes(document.attributes().into()),
             document: Some(document),
             references: Some(document.references()),
             xref_guard: XrefGuard::default(),

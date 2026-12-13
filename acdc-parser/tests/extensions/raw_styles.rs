@@ -73,7 +73,7 @@ fn style_builds_an_image_from_raw_included_source_before_tree_processing() -> Te
             .with_safe_mode(SafeMode::Safe)
             .with_compatibility_mode(mode)
             .build()?;
-        let result = registry.parse(
+        let result = registry.start_session(
             ":label: Early\n\n====\ninclude::sketch.adoc[]\n====\n\n:label: Late",
             &options,
         )?;
@@ -133,7 +133,8 @@ fn style_warnings_keep_the_included_invocation_location_and_allow_fallback() -> 
             .with_safe_mode(SafeMode::Safe)
             .with_compatibility_mode(mode)
             .build()?;
-        let result = registry.parse("Before.\n\ninclude::styles.adoc[]\n\nAfter.", &options)?;
+        let result =
+            registry.start_session("Before.\n\ninclude::styles.adoc[]\n\nAfter.", &options)?;
         assert_eq!(result.warnings().len(), 2);
         let parsed = result.finish()?;
         let warnings = parsed.warnings();
@@ -192,7 +193,7 @@ fn image_styles_resolve_authored_alt_before_builder_defaults() -> TestResult {
             (",alt=Clock", "position-override", Some("Override")),
         ] {
             let source = format!(":label: Clock\n\n[picture{attribute}]\n....\n{body}\n....");
-            let parsed = registry.parse(&source, &options)?.finish()?;
+            let parsed = registry.start_session(&source, &options)?.finish()?;
             let Some(BlockKind::Image(image)) =
                 parsed.document().blocks().last().map(BlockRef::kind)
             else {
@@ -240,7 +241,7 @@ fn only_registered_delimiters_are_consumed_and_empty_bodies_are_located() -> Tes
     let registry = builder.build();
     for mode in [CompatibilityMode::Draft, CompatibilityMode::Asciidoctor] {
         let opts = Options::builder().with_compatibility_mode(mode).build()?;
-        let result = registry.parse("[consume]\n....\n....\n\n[consume]\n----\nstill a listing\n----\n\n[other]\n....\nstill literal\n....", &opts)?.finish()?;
+        let result = registry.start_session("[consume]\n....\n....\n\n[consume]\n----\nstill a listing\n----\n\n[other]\n....\nstill literal\n....", &opts)?.finish()?;
         let kinds: Vec<_> = result.document().blocks().map(BlockRef::kind).collect();
         assert!(matches!(
             kinds.as_slice(),
@@ -292,14 +293,14 @@ fn unterminated_style_runs_once_and_handler_failures_keep_the_block_location() -
     ))?;
     let registry = builder.build();
     let result = registry
-        .parse("[check]\n----\nvalid", &Options::default())?
+        .start_session("[check]\n----\nvalid", &Options::default())?
         .finish()?;
     assert_eq!(result.warnings().len(), 1);
     assert!(matches!(
         result.document().blocks().next().map(BlockRef::kind),
         Some(BlockKind::DelimitedLiteral(_))
     ));
-    let failed = registry.parse("Intro.\n\n[check]\n----\ninvalid", &Options::default());
+    let failed = registry.start_session("Intro.\n\n[check]\n----\ninvalid", &Options::default());
     let error = failed.err().ok_or("processor should fail")?;
     assert_eq!(error.kind(), ErrorKind::Extension);
     let origin = error.location().ok_or("missing processor location")?;
@@ -320,18 +321,18 @@ fn style_selection_and_inactive_styles_match_across_entry_points() -> TestResult
         [RawBlockContext::Literal],
         |raw: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph(raw.body.trim_end()))),
     ))?;
-    let registry = builder.build();
-    let options = Options::default();
+    let options = Options::builder()
+        .with_extension_registry(builder.build())
+        .build()?;
     let source = ":selected: stamp\n\n[{selected}]\n....\nSeal\n....";
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("entry.adoc");
     std::fs::write(&path, source)?;
     for parsed in [
-        registry.parse(source, &options)?,
-        registry.parse_file(&path, &options)?,
-        registry.parse_from_reader(source.as_bytes(), &options)?,
+        acdc_parser::parse(source, &options)?,
+        acdc_parser::parse_file(&path, &options)?,
+        acdc_parser::parse_from_reader(source.as_bytes(), &options)?,
     ] {
-        let parsed = parsed.finish()?;
         assert!(
             parsed
                 .document()
@@ -341,8 +342,8 @@ fn style_selection_and_inactive_styles_match_across_entry_points() -> TestResult
     }
 
     let ordinary = ".Code\n[source,rust]\n----\nfn main() {}\n----\n\n[other]\n....\nliteral\n....";
-    let native = acdc_parser::parse(ordinary, &options)?;
-    let inactive = registry.parse(ordinary, &options)?.finish()?;
+    let native = acdc_parser::parse(ordinary, &Options::default())?;
+    let inactive = acdc_parser::parse(ordinary, &options)?;
     assert_eq!(
         serde_json::to_value(inactive.document())?,
         serde_json::to_value(native.document())?

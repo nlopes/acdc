@@ -28,20 +28,19 @@ pub(crate) struct Context<'doc, 'a> {
 }
 
 impl<'a> Context<'_, 'a> {
-    pub(crate) fn state(&self, input: &'a str, arena: &'a Bump) -> Result<ParserState<'a>, Error> {
-        let mut options = Options::builder()
+    pub(crate) fn state(&self, input: &'a str, arena: &'a Bump) -> ParserState<'a> {
+        let options = Options::builder()
             .with_compatibility_mode(self.source.mode)
             .with_nesting_limits(self.nesting_limits)
-            .build()?;
-        options.document_attributes = self.source.attributes.clone();
-        // Retain titles supplied by generated attribute lists, without callbacks.
-        options.extensions = Some(crate::extensions::Registry::default());
+            // Retain generated titles without invoking the original processors.
+            .with_extension_registry(crate::extensions::Registry::default())
+            .build_with_document_attributes(self.source.attributes.clone());
         let state = ParserState::new(input, arena, Rc::new(options));
         state
             .footnote_tracker
             .borrow_mut()
             .seed(self.footnotes, self.next_footnote);
-        Ok(state)
+        state
     }
 }
 
@@ -358,7 +357,7 @@ pub(crate) fn replace_source<'a>(
     origin: &SourceLocation,
 ) -> Result<Vec<Warning>, Error> {
     let metadata = block.metadata().cloned().unwrap_or_default();
-    let mut state = context.state(source, arena)?;
+    let mut state = context.state(source, arena);
     let substitutions = metadata.substitutions.as_ref().map_or_else(
         || crate::model::substitution::SubstitutionPlan::for_mode(context.source.mode),
         |spec| {

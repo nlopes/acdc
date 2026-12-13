@@ -18,7 +18,7 @@ fn decoded(text: &str) -> Result<Vec<HighlightedToken>, Box<dyn std::error::Erro
 /// Decode tokens with the conditionals and includes the workspace records.
 fn decoded_in(
     text: &str,
-    options: &Options<'_>,
+    options: &Options,
 ) -> Result<Vec<HighlightedToken>, Box<dyn std::error::Error>> {
     decoded_for(text, options, ClientHighlighting::TokensOnly)
 }
@@ -26,7 +26,7 @@ fn decoded_in(
 /// Decode tokens for a client that draws them in the given way.
 fn decoded_for(
     text: &str,
-    options: &Options<'_>,
+    options: &Options,
     highlighting: ClientHighlighting,
 ) -> Result<Vec<HighlightedToken>, Box<dyn std::error::Error>> {
     let parsed = acdc_parser::parse(text, options)?;
@@ -417,7 +417,7 @@ fn attribute_entries_need_a_name_and_separator() -> TestResult {
     Ok(())
 }
 
-fn options(mode: CompatibilityMode) -> Result<Options<'static>, Box<dyn std::error::Error>> {
+fn options(mode: CompatibilityMode) -> Result<Options, Box<dyn std::error::Error>> {
     with_includes(mode, &[])
 }
 
@@ -425,7 +425,7 @@ fn options(mode: CompatibilityMode) -> Result<Options<'static>, Box<dyn std::err
 fn with_includes(
     mode: CompatibilityMode,
     files: &[(&'static str, &'static str)],
-) -> Result<Options<'static>, Box<dyn std::error::Error>> {
+) -> Result<Options, Box<dyn std::error::Error>> {
     let files = files.to_vec();
     Ok(Options::builder()
         .with_compatibility_mode(mode)
@@ -768,7 +768,7 @@ fn directive_lines_inside_the_header_do_not_end_it() -> TestResult {
 /// Whether the start and end of the header span are in included files.
 fn span_in_includes(
     source: &str,
-    options: &Options<'_>,
+    options: &Options,
 ) -> Result<(bool, bool), Box<dyn std::error::Error>> {
     let parsed = acdc_parser::parse(source, options)?;
     let span = parsed.document().header_location().ok_or("no header")?;

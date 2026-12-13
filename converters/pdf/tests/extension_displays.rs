@@ -50,10 +50,10 @@ fn extension_displays_prepare_captured_title_assets_before_pdf_resolution()
     )?;
     let mut builder = Registry::builder();
     builder.register(Extension::tree_processor("snapshot", Snapshot))?;
-    let parsed = builder
-        .build()
-        .parse_file(&source, &ParserOptions::default())?
-        .finish()?;
+    let options = ParserOptions::builder()
+        .with_extension_registry(builder.build())
+        .build()?;
+    let parsed = acdc_parser::parse_file(&source, &options)?;
     let typst_path = directory.path().join("display.typ");
     let converter = Converter::new(
         Options::builder().safe_mode(SafeMode::Unsafe).build(),

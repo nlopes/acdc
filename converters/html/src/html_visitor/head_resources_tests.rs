@@ -5,7 +5,7 @@ use super::HeadResources;
 type Error = Box<dyn std::error::Error>;
 type Flags = (bool, bool, bool);
 
-fn flags(source: &str, options: &Options<'_>) -> Result<Flags, Error> {
+fn flags(source: &str, options: &Options) -> Result<Flags, Error> {
     let parsed = parse(source, options)?;
     let resources = HeadResources::collect(parsed.document());
     assert_eq!(

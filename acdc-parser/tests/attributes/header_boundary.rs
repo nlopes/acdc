@@ -17,7 +17,7 @@ type Error = Box<dyn std::error::Error>;
 const ASCIIDOCTOR: CompatibilityMode = CompatibilityMode::Asciidoctor;
 const DRAFT: CompatibilityMode = CompatibilityMode::Draft;
 
-fn options(mode: CompatibilityMode) -> Result<Options<'static>, Error> {
+fn options(mode: CompatibilityMode) -> Result<Options, Error> {
     Ok(Options::builder().with_compatibility_mode(mode).build()?)
 }
 

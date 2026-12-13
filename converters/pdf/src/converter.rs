@@ -11,12 +11,12 @@ use acdc_parser::ast::DocumentRef;
 
 use crate::{Converter, Error, PDF_BACKEND, PdfOptions};
 
-impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
+impl acdc_converters_core::Converter<'_> for Converter {
     type Error = Error;
 
     fn new(
         options: Options,
-        parser_options: acdc_parser::OptionsBuilder<'a>,
+        parser_options: acdc_parser::OptionsBuilder,
     ) -> Result<Self, Self::Error> {
         let mut parser_options = parser_options;
         parser_options = PDF_BACKEND.apply(parser_options, options.doctype(), options.embedded());
@@ -37,7 +37,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         &self.options
     }
 
-    fn parser_options(&self) -> &acdc_parser::Options<'a> {
+    fn parser_options(&self) -> &acdc_parser::Options {
         &self.parser_options
     }
 

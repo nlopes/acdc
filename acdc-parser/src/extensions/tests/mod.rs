@@ -98,10 +98,10 @@ fn extensions_fresh_local_processors_live_with_their_result() -> TestResult {
     let mut builder = Registry::builder();
     builder.register(counter_macro(&total, &drops))?;
     let registry = builder.build();
-    let first = registry.parse("count::one[]\n\ncount::two[]", &Options::default())?;
+    let first = registry.start_session("count::one[]\n\ncount::two[]", &Options::default())?;
     let second = registry
         .clone()
-        .parse("count::one[]", &Options::default())?;
+        .start_session("count::one[]", &Options::default())?;
     assert_eq!(
         paragraph_text(&first.parsed.document_storage().blocks[1]),
         "2"
@@ -127,7 +127,7 @@ fn extensions_committed_callbacks_survive_later_recognition_errors() -> TestResu
     builder.register(counter_macro(&total, &drops).with_target(MacroTarget::Required))?;
     let registry = builder.build();
     let error = registry
-        .parse("count::one[]\n\ncount::[]", &Options::default())
+        .start_session("count::one[]\n\ncount::[]", &Options::default())
         .expect_err("missing target");
     assert!(matches!(error, Error(crate::error::Detail::Extension(..))));
     assert_eq!(total.load(Ordering::Relaxed), 1);
@@ -143,7 +143,7 @@ fn extensions_processor_error_stops_later_callbacks() -> TestResult {
     builder.register(counter_macro(&total, &drops))?;
     let error = builder
         .build()
-        .parse(
+        .start_session(
             "count::one[]\n\ncount::fail[]\n\ncount::three[]",
             &Options::default(),
         )
@@ -168,7 +168,7 @@ fn extensions_skipped_output_is_absent_from_reference_catalog() -> TestResult {
     let drops = Arc::new(AtomicUsize::new(0));
     let mut builder = Registry::builder();
     builder.register(counter_macro(&total, &drops))?;
-    let parsed = builder.build().parse(
+    let parsed = builder.build().start_session(
         ".Removed footnote:[removed]\n[#gone]\ncount::skip[]\n\nSee <<gone>> and footnote:[retained].",
         &Options::default(),
     )?;
@@ -192,7 +192,7 @@ fn extensions_context_limits_and_inactive_content() -> TestResult {
     let drops = Arc::new(AtomicUsize::new(0));
     let mut builder = Registry::builder();
     builder.register(counter_macro(&total, &drops).with_contexts([MacroContext::Compound]))?;
-    let parsed = builder.build().parse("count::document[]\n\n====\ncount::compound[]\n====\n\nifdef::missing[]\ncount::inactive[]\nendif::[]", &Options::default())?;
+    let parsed = builder.build().start_session("count::document[]\n\n====\ncount::compound[]\n====\n\nifdef::missing[]\ncount::inactive[]\nendif::[]", &Options::default())?;
     assert_eq!(
         paragraph_text(&parsed.parsed.document_storage().blocks[0]),
         "count::document[]"
@@ -208,9 +208,9 @@ fn unknown_block_macro_warnings_respect_registered_names_in_other_contexts() -> 
     builder
         .register(counter_macro(&calls, &Arc::default()).with_contexts([MacroContext::Document]))?;
     let options = Options::builder()
-        .with_unknown_block_macro_warnings()
+        .with_unknown_block_macro_warnings(true)
         .build()?;
-    let parsed = builder.build().parse(
+    let parsed = builder.build().start_session(
         "= Test\n\n== Posts\n\ncount::posts[]\n\n====\ncount::posts[]\n====\n\ncouunt::posts[]\n",
         &options,
     )?.finish()?;
@@ -252,7 +252,7 @@ fn extensions_registry_rejects_ambiguous_names_and_replaces_explicitly() -> Test
     assert!(
         builder
             .build()
-            .parse("count::target[]", &Options::default())
+            .start_session("count::target[]", &Options::default())
             .is_err()
     );
     for (name, reserved) in [
@@ -305,7 +305,7 @@ fn extensions_empty_or_unused_registry_preserves_document_and_warnings() -> Test
     ] {
         let ordinary = acdc_parser::parse(input, &options)?;
         for registry in [Registry::default(), support::registry()] {
-            let parsed = registry.parse(input, &options)?;
+            let parsed = registry.start_session(input, &options)?;
             assert_eq!(
                 parsed.parsed.document_storage(),
                 ordinary.document_storage()
@@ -321,7 +321,7 @@ fn extensions_nested_sections_preserve_source_position_attribute_snapshots() -> 
     let input = "== Parent\n\n:mode: outer\n\ndefer::parent[]\n\n=== Child\n\n:mode: inner\n\ndefer::child[]\n\n== Sibling\n\ndefer::sibling[]\n\n:mode: later";
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let parsed = support::registry().parse(input, &options)?;
+        let parsed = support::registry().start_session(input, &options)?;
         let invocations: Vec<_> = parsed
             .deferred_blocks()
             .iter()
@@ -368,7 +368,7 @@ fn extensions_macro_arguments_preserve_precedence_and_expand_targets() -> TestRe
             ),
         ] {
             let source = format!(":mode: chosen\n\nrecord::{{mode}}[{arguments}]");
-            let parsed = registry.parse(&source, &options)?;
+            let parsed = registry.start_session(&source, &options)?;
             let output: serde_json::Value =
                 serde_json::from_str(&paragraph_text(&parsed.parsed.document_storage().blocks[0]))?;
             assert_eq!(output["target"], "chosen");
@@ -385,7 +385,7 @@ fn extensions_pending_blocks_are_rejected_by_checked_asg_exports() -> TestResult
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let mut builder = Registry::builder();
         builder.register(Extension::block_macro("defer", support::Defer))?;
-        let pending = builder.build().parse("defer::[]", &options)?;
+        let pending = builder.build().start_session("defer::[]", &options)?;
         for profile in [crate::asg::Profile::Upstream, crate::asg::Profile::Acdc] {
             let error =
                 crate::asg::export_document_with_profile(pending.parsed.document(), profile)
@@ -409,7 +409,7 @@ fn extensions_deferred_requests_keep_include_context_and_placeholder_identity() 
     let options = Options::builder()
         .with_safe_mode(SafeMode::Unsafe)
         .build()?;
-    let parsed = support::registry().parse_file(&path, &options)?;
+    let parsed = support::registry().start_file_session(&path, &options)?;
     let requests = parsed.deferred_blocks();
     assert_eq!(requests.len(), 2);
     assert_ne!(requests[0].placeholder, requests[1].placeholder);
@@ -453,7 +453,7 @@ fn extensions_output_captions_use_source_position_attributes() -> TestResult {
     let drops = Arc::new(AtomicUsize::new(0));
     let mut builder = Registry::builder();
     builder.register(counter_macro(&total, &drops))?;
-    let parsed = builder.build().parse(
+    let parsed = builder.build().start_session(
         ":example-caption: Before\n\n.Title\n[example]\ncount::one[]\n\n:example-caption: After\n\n.Title\n[example]\ncount::two[]",
         &Options::default(),
     )?;
@@ -495,8 +495,8 @@ fn extensions_callback_attributes_precede_conditionals_and_nested_includes() -> 
             .with_base_dir(directory.path())
             .build()?;
         for parsed in [
-            support::registry().parse(input, &options)?,
-            support::registry().parse_file(&root, &options)?,
+            support::registry().start_session(input, &options)?,
+            support::registry().start_file_session(&root, &options)?,
         ] {
             let document = serde_json::to_string(parsed.parsed.document_storage())?;
             assert!(document.contains("yes"), "{document}");
@@ -539,7 +539,7 @@ fn extensions_callback_assignments_obey_locks_and_preserve_body_events() -> Test
             .with_attribute("locked", "caller")
             .with_default_attribute("soft", "caller")
             .build()?;
-        let parsed = support::registry().parse("configure::locked[ignored]\nconfigure::soft[accepted]\nconfigure::empty[\"\"]\nrecord::{locked}[{soft},,\"\"]\nconfigure::soft[unset=true]\nifndef::soft[]\nrecord::unset[]\nendif::[]", &options)?;
+        let parsed = support::registry().start_session("configure::locked[ignored]\nconfigure::soft[accepted]\nconfigure::empty[\"\"]\nrecord::{locked}[{soft},,\"\"]\nconfigure::soft[unset=true]\nifndef::soft[]\nrecord::unset[]\nendif::[]", &options)?;
         let document = parsed.parsed.document_storage();
         let events: Vec<_> = document
             .blocks
@@ -584,7 +584,7 @@ fn extensions_parallel_documents_use_independent_non_send_handlers() -> TestResu
                 let registry = registry.clone();
                 scope.spawn(move || {
                     let result = registry
-                        .parse("count::one[]\n\ncount::two[]", &Options::default())
+                        .start_session("count::one[]\n\ncount::two[]", &Options::default())
                         .expect("parse");
                     assert_eq!(
                         paragraph_text(&result.parsed.document_storage().blocks[0]),
@@ -629,7 +629,7 @@ fn extensions_macro_errors_escape_attachment_recovery_without_later_reads() -> T
                 .build()?;
             let error = builder
                 .build()
-                .parse(&source, &options)
+                .start_session(&source, &options)
                 .expect_err("callback error");
             assert!(
                 error
@@ -652,13 +652,12 @@ fn extensions_report_processors_missing_from_the_session_as_host_errors() -> Tes
         |_: acdc_parser::extensions::RawBlockInput<'_>| Ok(None),
     ))?;
     builder.extend(&support::registry())?;
-    let options = Options {
-        extensions: Some(builder.build()),
-        ..Options::default()
-    };
+    let options = Options::builder()
+        .with_extension_registry(builder.build())
+        .build()?;
     for input in ["record::one[]", "[sketch]\n----\nbody\n----"] {
         let mut session = Registry::default().session();
-        let error = crate::parse_with_session(input, &options, Some(&mut session))
+        let error = crate::parse_with_source_handler(input, &options, Some(&mut session), None)
             .err()
             .ok_or("a processor missing from the session should fail")?;
         assert_eq!(error.kind(), acdc_parser::ErrorKind::Extension);
@@ -672,7 +671,7 @@ fn extensions_report_processors_missing_from_the_session_as_host_errors() -> Tes
 fn extensions_compound_callbacks_precede_following_conditionals() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let parsed = support::registry().parse("====\nconfigure::enabled[yes]\n\nifdef::enabled[]\nrecord::selected[]\nendif::[]\n====", &options)?;
+        let parsed = support::registry().start_session("====\nconfigure::enabled[yes]\n\nifdef::enabled[]\nrecord::selected[]\nendif::[]\n====", &options)?;
         let document = serde_json::to_string(parsed.parsed.document_storage())?;
         assert!(document.contains("selected"), "{document}");
     }
@@ -693,7 +692,7 @@ fn extensions_table_callbacks_precede_cell_directives_and_keep_local_attributes(
             .with_safe_mode(SafeMode::Unsafe)
             .build()?;
         let source = "[cols=2*a]\n|===\na|configure::local[cell]\n\nifdef::local[]\ninclude::{local}.adoc[]\nendif::[]\na|\nifndef::local[]\nrecord::sibling[]\nendif::[]\n|===\n\nifndef::local[]\nrecord::outer[]\nendif::[]";
-        let result = support::registry().parse(source, &options)?;
+        let result = support::registry().start_session(source, &options)?;
         let requests = result.deferred_blocks();
         assert_eq!(requests.len(), 1);
         assert_eq!(
@@ -739,7 +738,7 @@ fn extensions_buffered_cells_do_not_change_outer_reader_attributes() -> TestResu
             let source = format!(
                 "{prefix}\n\nifdef::local[]\nrecord::leaked[]\nendif::[]\nifndef::local[]\nrecord::outer[]\nendif::[]"
             );
-            let result = support::registry().parse(&source, &options)?;
+            let result = support::registry().start_session(&source, &options)?;
             let document = serde_json::to_string(result.parsed.document_storage())?;
             assert!(!document.contains("leaked"), "{document}");
             assert!(document.contains("outer"), "{document}");
@@ -757,7 +756,7 @@ fn extensions_streaming_table_limits_fail_before_callbacks() -> TestResult {
     let source = "[cols=a]\n|===\n18446744073709551615*a|count::one[]\nifdef::never[]\nignored\nendif::[]\n|===";
     let error = builder
         .build()
-        .parse(source, &Options::default())
+        .start_session(source, &Options::default())
         .expect_err("oversized table specifier");
     assert!(error.kind() == crate::ErrorKind::ResourceLimit, "{error:?}");
     assert_eq!(total.load(Ordering::Relaxed), 0);
@@ -772,7 +771,7 @@ fn extensions_streamed_incomplete_rows_fail_after_committed_callbacks() -> TestR
     builder.register(counter_macro(&total, &drops))?;
     let error = builder
         .build()
-        .parse(
+        .start_session(
             "[cols=2*a]\n|===\na|count::one[]\nifdef::never[]\nignored\nendif::[]\n|===",
             &Options::default(),
         )
@@ -787,7 +786,7 @@ fn extensions_streamed_incomplete_rows_fail_after_committed_callbacks() -> TestR
 
 #[test]
 fn extensions_duplicated_streamed_cells_keep_distinct_deferred_requests() -> TestResult {
-    let result = support::registry().parse(
+    let result = support::registry().start_session(
         "[cols=2*a]\n|===\n2*a|defer::pending[]\nifdef::never[]\nignored\nendif::[]\n|===",
         &Options::default(),
     )?;
@@ -811,7 +810,7 @@ fn extensions_table_formats_preserve_callback_order() -> TestResult {
         let drops = Arc::new(AtomicUsize::new(0));
         let mut builder = Registry::builder();
         builder.register(counter_macro(&total, &drops))?;
-        let result = builder.build().parse(source, &Options::default())?;
+        let result = builder.build().start_session(source, &Options::default())?;
         assert_eq!(total.load(Ordering::Relaxed), 2);
         let serialized = serde_json::to_string(result.parsed.document_storage())?;
         assert!(
@@ -833,7 +832,7 @@ fn extensions_streamed_table_include_errors_escape_list_recovery() -> TestResult
             .with_include_loader(crate::IncludeLoader::custom(|_: &crate::IncludeSourceTarget| -> Result<crate::IncludeSource, crate::IncludeSourceError> {
                 Err(crate::IncludeSourceError::new(crate::IncludeSourceErrorKind::Fatal, "deliberate source failure"))
             })).build()?;
-        let error = support::registry().parse("* Item\n+\n[cols=a]\n|===\n|configure::enabled[yes]\n\nifdef::enabled[]\ninclude::failure.adoc[]\nendif::[]\n|===\n\nrecord::later[]", &options).expect_err("fatal include error");
+        let error = support::registry().start_session("* Item\n+\n[cols=a]\n|===\n|configure::enabled[yes]\n\nifdef::enabled[]\ninclude::failure.adoc[]\nendif::[]\n|===\n\nrecord::later[]", &options).expect_err("fatal include error");
         assert!(
             crate::error_message(&error).contains("deliberate source failure"),
             "{error:?}"
@@ -846,7 +845,7 @@ fn extensions_streamed_table_include_errors_escape_list_recovery() -> TestResult
 fn extensions_streamed_cell_arguments_use_table_escape_rules() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let result = support::registry().parse("[cols=a]\n|===\n|record::target[first=\"a\\|b\"]\n\nifdef::never[]\nignored\nendif::[]\n|===", &options)?;
+        let result = support::registry().start_session("[cols=a]\n|===\n|record::target[first=\"a\\|b\"]\n\nifdef::never[]\nignored\nendif::[]\n|===", &options)?;
         let document = result.parsed.document_storage();
         let Block::DelimitedTable(crate::model::Table(table)) = &document.blocks[0] else {
             panic!("table")

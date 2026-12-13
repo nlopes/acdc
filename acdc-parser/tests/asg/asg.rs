@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
-fn modes() -> Result<[Options<'static>; 2], Error> {
+fn modes() -> Result<[Options; 2], Error> {
     Ok([
         OptionsBuilder::default()
             .with_compatibility_mode(CompatibilityMode::Asciidoctor)

@@ -143,7 +143,7 @@ fn prepare<'doc>(
     document: acdc_parser::ast::DocumentRef<'doc>,
     registry: &Registry,
     backend: &str,
-    options: &Options<'_>,
+    options: &Options,
 ) -> Result<(PreparedDocument<'doc>, Vec<Warning>), acdc_parser::extensions::EditError> {
     let settings = PrepareOptions::new(backend)
         .with_registry(registry)
@@ -155,7 +155,10 @@ fn prepare<'doc>(
 fn each_preparation_expands_eligible_calls_with_fresh_instances() -> TestResult {
     let registry = registry()?;
     let source = ":audience: old\n\nπ label:rust[A & B] and tag:[short].\n\n:audience: new\n\n@(other) and \\tag:[escaped].\n\n[subs=-macros]\ntag:[skip]";
-    let parsed = registry.parse(source, &Options::default())?.finish()?;
+    let config = Options::builder()
+        .with_extension_registry(registry.clone())
+        .build()?;
+    let parsed = acdc_parser::parse(source, &config)?;
     assert!(parsed.document().has_inline_macros());
     let options = Options::builder()
         .with_attribute("setting", "first")
@@ -184,12 +187,13 @@ fn each_preparation_expands_eligible_calls_with_fresh_instances() -> TestResult 
 #[test]
 fn preparation_can_use_only_the_attributes_at_each_invocation() -> TestResult {
     let registry = registry()?;
-    let parsed = registry
-        .parse(
-            ":audience: old\n\ntag:[one]\n\n:audience: new\n\ntag:[two]",
-            &Options::default(),
-        )?
-        .finish()?;
+    let config = Options::builder()
+        .with_extension_registry(registry.clone())
+        .build()?;
+    let parsed = acdc_parser::parse(
+        ":audience: old\n\ntag:[one]\n\n:audience: new\n\ntag:[two]",
+        &config,
+    )?;
     let options = PrepareOptions::new("html");
     let (unchanged, warnings) =
         PreparedDocument::prepare(parsed.document(), &options, |_| DisplayLabel::Title)?;
@@ -213,13 +217,12 @@ fn preparation_can_use_only_the_attributes_at_each_invocation() -> TestResult {
 #[test]
 fn a_failed_processor_reports_its_location() -> TestResult {
     let registry = registry()?;
-    let parsed = registry
-        .parse("ordinary text", &Options::default())?
-        .finish()?;
+    let config = Options::builder()
+        .with_extension_registry(registry.clone())
+        .build()?;
+    let parsed = acdc_parser::parse("ordinary text", &config)?;
     assert!(!parsed.document().has_inline_macros());
-    let parsed = registry
-        .parse("before\n\ntag:[fail]", &Options::default())?
-        .finish()?;
+    let parsed = acdc_parser::parse("before\n\ntag:[fail]", &config)?;
     let error = prepare(parsed.document(), &registry, "html", &Options::default())
         .err()
         .ok_or("macro should fail")?;
@@ -249,11 +252,12 @@ fn included_calls_warn_at_their_own_file_and_column() -> TestResult {
     let chapter = directory.path().join("chapter.adoc");
     std::fs::write(&entry, "= Entry\n\ninclude::chapter.adoc[]")?;
     std::fs::write(&chapter, "π tag:[two]")?;
+    let registry = registry()?;
     let options = Options::builder()
         .with_safe_mode(SafeMode::Unsafe)
+        .with_extension_registry(registry.clone())
         .build()?;
-    let registry = registry()?;
-    let parsed = registry.parse_file(&entry, &options)?.finish()?;
+    let parsed = acdc_parser::parse_file(&entry, &options)?;
     let (_, warnings) = prepare(parsed.document(), &registry, "html", &options)?;
     let origin = warnings
         .first()
@@ -302,8 +306,11 @@ fn calls_read_document_values_before_backend_defaults() -> TestResult {
     ))?;
     let registry = builder.build();
     let source = ":doctype: book\n:flavor: from-doc\n\nflav:{flavor}[{doctype}]";
-    let render = |options: Options<'_>| -> Result<Vec<String>, Box<dyn std::error::Error>> {
-        let parsed = registry.parse(source, &Options::default())?.finish()?;
+    let render = |options: Options| -> Result<Vec<String>, Box<dyn std::error::Error>> {
+        let config = Options::builder()
+            .with_extension_registry(registry.clone())
+            .build()?;
+        let parsed = acdc_parser::parse(source, &config)?;
         let (prepared, _) = prepare(parsed.document(), &registry, "html", &options)?;
         Ok(paragraphs(&prepared))
     };

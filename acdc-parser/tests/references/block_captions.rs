@@ -566,7 +566,7 @@ fn generated_blocks_carry_no_caption() -> Result<(), Error> {
     ))?;
     let parsed = registry
         .build()
-        .parse(
+        .start_session(
             "= T\n\n.Generated\n[generated]\n----\nc\n----\n",
             &Options::default(),
         )?

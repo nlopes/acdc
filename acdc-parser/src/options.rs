@@ -119,51 +119,31 @@ impl CompatibilityMode {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum FileXrefMode {
-    /// Use normal reference rules, including fully included source files.
     #[default]
     SourceAware,
     ForceLocal,
 }
 
+/// Owned parser configuration. Reuse it across inputs or call [`Self::into_builder`]
+/// to change individual settings.
 #[derive(Debug, Clone, Default)]
 #[non_exhaustive]
-pub struct Options<'a> {
+pub struct Options {
     pub(crate) extensions: Option<crate::extensions::Registry>,
-    /// Defaults to [`CompatibilityMode::Asciidoctor`]. Independent of ASG export.
-    pub compatibility_mode: CompatibilityMode,
-    /// Defaults to [`SafeMode::Secure`], which prevents include reads.
-    pub safe_mode: SafeMode,
-    pub timings: bool,
-    pub(crate) document_attributes: DocumentAttributes<'a>,
-    /// Selects how the parser loads include sources.
-    ///
-    /// Defaults to [`IncludeLoader::System`], subject to `safe_mode`. Set
-    /// [`IncludeLoader::Disabled`] to preserve directives in modes below Secure.
-    pub include_loader: IncludeLoader,
+    pub(crate) compatibility_mode: CompatibilityMode,
+    pub(crate) safe_mode: SafeMode,
+    pub(crate) document_attributes: DocumentAttributes<'static>,
+    pub(crate) include_loader: IncludeLoader,
     pub(crate) max_total_include_bytes: Option<usize>,
-    /// Limits on inline and block nesting.
-    pub nesting_limits: NestingLimits,
-    /// Directory used to resolve relative includes from the entry input.
-    ///
-    /// Only consulted when include loading is enabled. String and reader input
-    /// default to the current working directory. File input normally uses the
-    /// entry file's parent, unless this value overrides it. In Safe and Server
-    /// modes this directory is also the local-include boundary.
-    pub base_dir: Option<PathBuf>,
-    /// Reject a manpage title that does not use the `name(volume)` form.
-    ///
-    /// This does not promote all warnings to errors. Use
-    /// [`crate::ParseResult::source_recovery`] to detect recovered content.
-    pub strict: bool,
-    /// Warn about paragraphs that start with a block macro line whose name
-    /// acdc doesn't know. Disabled by default.
-    ///
-    /// See [`OptionsBuilder::with_unknown_block_macro_warnings`].
-    pub unknown_block_macro_warnings: bool,
+    pub(crate) nesting_limits: NestingLimits,
+    pub(crate) base_dir: Option<PathBuf>,
+    pub(crate) strict: bool,
+    pub(crate) timings: bool,
+    pub(crate) unknown_block_macro_warnings: bool,
     pub(crate) file_xref_mode: FileXrefMode,
 }
 
-impl<'a> Options<'a> {
+impl Options {
     /// Create a new `OptionsBuilder` for fluent configuration.
     ///
     /// # Example
@@ -173,13 +153,12 @@ impl<'a> Options<'a> {
     ///
     /// let options = Options::builder()
     ///     .with_safe_mode(SafeMode::Safe)
-    ///     .with_timings()
     ///     .with_attribute("toc", "left")
     ///     .build()?;
     /// # Ok::<(), acdc_parser::Error>(())
     /// ```
     #[must_use]
-    pub fn builder() -> OptionsBuilder<'a> {
+    pub fn builder() -> OptionsBuilder {
         OptionsBuilder::default()
     }
 
@@ -196,7 +175,7 @@ impl<'a> Options<'a> {
     /// # Errors
     ///
     /// Returns [`OptionsError::InvalidAttribute`] for an invalid attribute value.
-    pub fn with_attributes<N, V>(
+    pub fn from_attributes<'a, N, V>(
         attributes: impl IntoIterator<Item = (N, V)>,
     ) -> Result<Self, OptionsError>
     where
@@ -206,9 +185,77 @@ impl<'a> Options<'a> {
         Self::builder().with_attributes(attributes).build()
     }
 
+    /// Defaults to [`CompatibilityMode::Asciidoctor`]. Independent of ASG export.
+    #[must_use]
+    pub const fn compatibility_mode(&self) -> CompatibilityMode {
+        self.compatibility_mode
+    }
+
+    /// Defaults to [`SafeMode::Secure`], which prevents include reads.
+    #[must_use]
+    pub const fn safe_mode(&self) -> SafeMode {
+        self.safe_mode
+    }
+
+    /// Selects how the parser loads include sources.
+    ///
+    /// Defaults to [`IncludeLoader::System`], subject to `safe_mode`. Set
+    /// [`IncludeLoader::Disabled`] to preserve directives in modes below Secure.
+    #[must_use]
+    pub const fn include_loader(&self) -> &IncludeLoader {
+        &self.include_loader
+    }
+
+    /// Limits on inline and block nesting.
+    #[must_use]
+    pub const fn nesting_limits(&self) -> NestingLimits {
+        self.nesting_limits
+    }
+
+    /// Directory used to resolve relative includes from the entry input.
+    ///
+    /// Only consulted when include loading is enabled. String and reader input
+    /// default to the current working directory. File input normally uses the
+    /// entry file's parent, unless this value overrides it. In Safe and Server
+    /// modes this directory is also the local-include boundary.
+    #[must_use]
+    pub fn base_dir(&self) -> Option<&Path> {
+        self.base_dir.as_deref()
+    }
+
+    /// Reject a manpage title that does not use the `name(volume)` form.
+    ///
+    /// This does not promote all warnings to errors. Use
+    /// [`crate::ParseResult::source_recovery`] to detect recovered content.
+    #[must_use]
+    pub const fn strict(&self) -> bool {
+        self.strict
+    }
+
+    /// Warn about paragraphs that start with a block macro line whose name
+    /// acdc doesn't know. Disabled by default.
+    ///
+    /// See [`OptionsBuilder::with_unknown_block_macro_warnings`].
+    #[must_use]
+    pub const fn unknown_block_macro_warnings(&self) -> bool {
+        self.unknown_block_macro_warnings
+    }
+
+    /// Whether this configuration requests elapsed times for each parse.
+    #[must_use]
+    pub const fn timings(&self) -> bool {
+        self.timings
+    }
+
+    /// The registry used for each new parse session.
+    #[must_use]
+    pub const fn extension_registry(&self) -> Option<&crate::extensions::Registry> {
+        self.extensions.as_ref()
+    }
+
     /// Return the validated attributes configured for parsing.
     #[must_use]
-    pub const fn document_attributes(&self) -> &DocumentAttributes<'a> {
+    pub const fn document_attributes(&self) -> &DocumentAttributes<'static> {
         &self.document_attributes
     }
 
@@ -221,44 +268,27 @@ impl<'a> Options<'a> {
             .unwrap_or(DEFAULT_MAX_TOTAL_INCLUDE_BYTES)
     }
 
-    pub(crate) fn force_local_file_xrefs(&self) -> bool {
-        self.file_xref_mode == FileXrefMode::ForceLocal
+    /// Whether file cross references always target the current document.
+    #[must_use]
+    pub const fn force_local_file_xrefs(&self) -> bool {
+        matches!(self.file_xref_mode, FileXrefMode::ForceLocal)
     }
 
     /// Consume the options and return their validated attribute collection.
     #[must_use]
-    pub fn into_document_attributes(self) -> DocumentAttributes<'a> {
+    pub fn into_document_attributes(self) -> DocumentAttributes<'static> {
         self.document_attributes
-    }
-
-    /// Replace the attribute snapshot with one from an already parsed document.
-    ///
-    /// This does not reclassify or revalidate assignments. Use the builder when
-    /// supplied values should become new application overrides.
-    #[must_use]
-    pub fn with_document_attributes(mut self, attributes: DocumentAttributes<'a>) -> Self {
-        self.document_attributes = attributes;
-        self
     }
 
     /// Reopen configuration while preserving application overrides and defaults.
     #[must_use]
-    pub fn into_builder(self) -> OptionsBuilder<'a> {
-        let (attributes, defaults) = self.document_attributes.into_configuration();
+    pub fn into_builder(mut self) -> OptionsBuilder {
+        let (attributes, defaults) =
+            std::mem::take(&mut self.document_attributes).into_configuration();
         OptionsBuilder {
-            compatibility_mode: self.compatibility_mode,
+            options: self,
             attributes,
             defaults,
-            safe_mode: self.safe_mode,
-            timings: self.timings,
-            include_loader: self.include_loader,
-            max_total_include_bytes: self.max_total_include_bytes,
-            nesting_limits: self.nesting_limits,
-            base_dir: self.base_dir,
-            strict: self.strict,
-            unknown_block_macro_warnings: self.unknown_block_macro_warnings,
-            file_xref_mode: self.file_xref_mode,
-            extensions: self.extensions,
         }
     }
 
@@ -271,25 +301,6 @@ impl<'a> Options<'a> {
         self.document_attributes
             .prepare_attribute_limit(self.safe_mode);
         self
-    }
-
-    /// Consume the options, producing an independent `'static` copy.
-    #[must_use]
-    pub fn into_static(self) -> Options<'static> {
-        Options {
-            compatibility_mode: self.compatibility_mode,
-            safe_mode: self.safe_mode,
-            timings: self.timings,
-            document_attributes: self.document_attributes.into_static(),
-            include_loader: self.include_loader,
-            max_total_include_bytes: self.max_total_include_bytes,
-            nesting_limits: self.nesting_limits,
-            base_dir: self.base_dir,
-            strict: self.strict,
-            unknown_block_macro_warnings: self.unknown_block_macro_warnings,
-            file_xref_mode: self.file_xref_mode,
-            extensions: self.extensions,
-        }
     }
 }
 
@@ -304,7 +315,6 @@ impl<'a> Options<'a> {
 ///
 /// let options = Options::builder()
 ///     .with_safe_mode(SafeMode::Safe)
-///     .with_timings()
 ///     .with_attribute("toc", "left")
 ///     .with_attribute("sectnums", true)
 ///     .build()?;
@@ -312,27 +322,55 @@ impl<'a> Options<'a> {
 /// ```
 #[derive(Debug, Clone, Default)]
 #[non_exhaustive]
-pub struct OptionsBuilder<'a> {
-    extensions: Option<crate::extensions::Registry>,
-    compatibility_mode: CompatibilityMode,
-    safe_mode: SafeMode,
-    timings: bool,
-    attributes: RawAttributes<'a>,
-    defaults: RawAttributes<'a>,
-    include_loader: IncludeLoader,
-    max_total_include_bytes: Option<usize>,
-    nesting_limits: NestingLimits,
-    base_dir: Option<PathBuf>,
-    strict: bool,
-    unknown_block_macro_warnings: bool,
-    file_xref_mode: FileXrefMode,
+pub struct OptionsBuilder {
+    options: Options,
+    attributes: RawAttributes<'static>,
+    defaults: RawAttributes<'static>,
 }
 
-impl<'a> OptionsBuilder<'a> {
+fn owned_attribute<'a>(
+    (name, value): (impl Into<Cow<'a, str>>, impl Into<AttributeValue<'a>>),
+) -> (Cow<'static, str>, AttributeValue<'static>) {
+    (
+        Cow::Owned(name.into().into_owned()),
+        value.into().into_static(),
+    )
+}
+
+impl OptionsBuilder {
+    /// Collect [`crate::ParseTimings`] on each successful document or inline parse.
+    /// Disabled by default. Bare WebAssembly has no system clock and returns no timings.
+    ///
+    /// ```
+    /// use acdc_parser::{Options, parse};
+    ///
+    /// let options = Options::builder().with_timings(true).build()?;
+    /// let parsed = parse("Hello, *world*.", &options)?;
+    /// if let Some(timings) = parsed.timings() {
+    ///     println!("{} ns", timings.total.as_nanos());
+    /// }
+    /// # Ok::<(), acdc_parser::Error>(())
+    /// ```
+    #[must_use]
+    pub fn with_timings(mut self, enabled: bool) -> Self {
+        self.options.timings = enabled;
+        self
+    }
+
+    /// Run the registered extensions on each parse. Pass `None` to clear the registry.
+    #[must_use]
+    pub fn with_extension_registry(
+        mut self,
+        registry: impl Into<Option<crate::extensions::Registry>>,
+    ) -> Self {
+        self.options.extensions = registry.into();
+        self
+    }
+
     /// Select the language rules for this parse. Defaults to Asciidoctor.
     #[must_use]
     pub fn with_compatibility_mode(mut self, mode: CompatibilityMode) -> Self {
-        self.compatibility_mode = mode;
+        self.options.compatibility_mode = mode;
         self
     }
 
@@ -350,25 +388,7 @@ impl<'a> OptionsBuilder<'a> {
     /// ```
     #[must_use]
     pub fn with_safe_mode(mut self, safe_mode: SafeMode) -> Self {
-        self.safe_mode = safe_mode;
-        self
-    }
-
-    /// Enable timing information during parsing.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// use acdc_parser::Options;
-    ///
-    /// let options = Options::builder()
-    ///     .with_timings()
-    ///     .build()?;
-    /// # Ok::<(), acdc_parser::Error>(())
-    /// ```
-    #[must_use]
-    pub fn with_timings(mut self) -> Self {
-        self.timings = true;
+        self.options.safe_mode = safe_mode;
         self
     }
 
@@ -392,21 +412,21 @@ impl<'a> OptionsBuilder<'a> {
     /// ```
     #[must_use]
     pub fn with_include_loader(mut self, include_loader: IncludeLoader) -> Self {
-        self.include_loader = include_loader;
+        self.options.include_loader = include_loader;
         self
     }
 
     /// Set the inline nesting limit. The default is eight levels.
     #[must_use]
     pub fn with_max_inline_depth(mut self, levels: usize) -> Self {
-        self.nesting_limits.inline = levels;
+        self.options.nesting_limits.inline = levels;
         self
     }
 
     /// Set the block nesting limit. The default is twelve levels.
     #[must_use]
     pub fn with_max_block_depth(mut self, levels: usize) -> Self {
-        self.nesting_limits.block = levels;
+        self.options.nesting_limits.block = levels;
         self
     }
 
@@ -418,12 +438,12 @@ impl<'a> OptionsBuilder<'a> {
     ///
     /// let limits = NestingLimits { inline: 6, block: 10 };
     /// let options = Options::builder().with_nesting_limits(limits).build()?;
-    /// assert_eq!(options.nesting_limits, limits);
+    /// assert_eq!(options.nesting_limits(), limits);
     /// # Ok::<(), acdc_parser::Error>(())
     /// ```
     #[must_use]
     pub fn with_nesting_limits(mut self, limits: NestingLimits) -> Self {
-        self.nesting_limits = limits;
+        self.options.nesting_limits = limits;
         self
     }
 
@@ -450,7 +470,7 @@ impl<'a> OptionsBuilder<'a> {
     /// ```
     #[must_use]
     pub fn with_max_total_include_bytes(mut self, bytes: usize) -> Self {
-        self.max_total_include_bytes = Some(bytes);
+        self.options.max_total_include_bytes = Some(bytes);
         self
     }
 
@@ -462,7 +482,7 @@ impl<'a> OptionsBuilder<'a> {
     /// Nested includes remain relative to the file that contains them.
     #[must_use]
     pub fn with_base_dir(mut self, base_dir: impl AsRef<Path>) -> Self {
-        self.base_dir = Some(base_dir.as_ref().to_path_buf());
+        self.options.base_dir = Some(base_dir.as_ref().to_path_buf());
         self
     }
 
@@ -476,13 +496,13 @@ impl<'a> OptionsBuilder<'a> {
     /// use acdc_parser::Options;
     ///
     /// let options = Options::builder()
-    ///     .with_strict()
+    ///     .with_strict(true)
     ///     .build()?;
     /// # Ok::<(), acdc_parser::Error>(())
     /// ```
     #[must_use]
-    pub fn with_strict(mut self) -> Self {
-        self.strict = true;
+    pub fn with_strict(mut self, enabled: bool) -> Self {
+        self.options.strict = enabled;
         self
     }
 
@@ -509,7 +529,7 @@ impl<'a> OptionsBuilder<'a> {
     /// use acdc_parser::{Options, WarningKind, parse};
     ///
     /// let options = Options::builder()
-    ///     .with_unknown_block_macro_warnings()
+    ///     .with_unknown_block_macro_warnings(true)
     ///     .build()?;
     /// let parsed = parse("pagelsit::posts[]\n", &options)?;
     /// assert!(matches!(
@@ -519,8 +539,8 @@ impl<'a> OptionsBuilder<'a> {
     /// # Ok::<(), acdc_parser::Error>(())
     /// ```
     #[must_use]
-    pub fn with_unknown_block_macro_warnings(mut self) -> Self {
-        self.unknown_block_macro_warnings = true;
+    pub fn with_unknown_block_macro_warnings(mut self, enabled: bool) -> Self {
+        self.options.unknown_block_macro_warnings = enabled;
         self
     }
 
@@ -544,13 +564,17 @@ impl<'a> OptionsBuilder<'a> {
     /// use acdc_parser::Options;
     ///
     /// let options = Options::builder()
-    ///     .with_force_local_file_xrefs()
+    ///     .with_force_local_file_xrefs(true)
     ///     .build()?;
     /// # Ok::<(), acdc_parser::Error>(())
     /// ```
     #[must_use]
-    pub fn with_force_local_file_xrefs(mut self) -> Self {
-        self.file_xref_mode = FileXrefMode::ForceLocal;
+    pub fn with_force_local_file_xrefs(mut self, enabled: bool) -> Self {
+        self.options.file_xref_mode = if enabled {
+            FileXrefMode::ForceLocal
+        } else {
+            FileXrefMode::SourceAware
+        };
         self
     }
 
@@ -576,26 +600,24 @@ impl<'a> OptionsBuilder<'a> {
     /// # Ok::<(), acdc_parser::Error>(())
     /// ```
     #[must_use]
-    pub fn with_attribute(
+    pub fn with_attribute<'a>(
         mut self,
         name: impl Into<Cow<'a, str>>,
         value: impl Into<AttributeValue<'a>>,
     ) -> Self {
-        self.attributes.insert(name.into(), value.into());
+        let (name, value) = owned_attribute((name, value));
+        self.attributes.insert(name, value);
         self
     }
 
     /// Replace the application-supplied attributes.
     #[must_use]
-    pub fn with_attributes<N, V>(mut self, attributes: impl IntoIterator<Item = (N, V)>) -> Self
+    pub fn with_attributes<'a, N, V>(mut self, attributes: impl IntoIterator<Item = (N, V)>) -> Self
     where
         N: Into<Cow<'a, str>>,
         V: Into<AttributeValue<'a>>,
     {
-        self.attributes = attributes
-            .into_iter()
-            .map(|(name, value)| (name.into(), value.into()))
-            .collect();
+        self.attributes = attributes.into_iter().map(owned_attribute).collect();
         self
     }
 
@@ -606,32 +628,30 @@ impl<'a> OptionsBuilder<'a> {
     /// Backend, base backend, file type, and document type defaults also determine
     /// their convenience attributes when the options are built.
     #[must_use]
-    pub fn with_defaults<N, V>(mut self, defaults: impl IntoIterator<Item = (N, V)>) -> Self
+    pub fn with_defaults<'a, N, V>(mut self, defaults: impl IntoIterator<Item = (N, V)>) -> Self
     where
         N: Into<Cow<'a, str>>,
         V: Into<AttributeValue<'a>>,
     {
-        self.defaults = defaults
-            .into_iter()
-            .map(|(name, value)| (name.into(), value.into()))
-            .collect();
+        self.defaults = defaults.into_iter().map(owned_attribute).collect();
         self
     }
 
     /// Supply a default without changing an application override.
     #[must_use]
-    pub fn with_default_attribute(
+    pub fn with_default_attribute<'a>(
         mut self,
         name: impl Into<Cow<'a, str>>,
         value: impl Into<AttributeValue<'a>>,
     ) -> Self {
-        self.defaults.insert(name.into(), value.into());
+        let (name, value) = owned_attribute((name, value));
+        self.defaults.insert(name, value);
         self
     }
 
     /// Inspect a supplied override or default before validation.
     #[must_use]
-    pub fn attribute(&self, name: &str) -> Option<&AttributeValue<'a>> {
+    pub fn attribute(&self, name: &str) -> Option<&AttributeValue<'static>> {
         self.attributes
             .get(name)
             .or_else(|| self.defaults.get(name))
@@ -653,21 +673,17 @@ impl<'a> OptionsBuilder<'a> {
     /// # Errors
     ///
     /// Returns [`OptionsError::InvalidAttribute`] for an invalid attribute or default.
-    pub fn build(self) -> Result<Options<'a>, OptionsError> {
-        let document_attributes = initialize_configuration(self.attributes, self.defaults)?;
-        Ok(Options {
-            compatibility_mode: self.compatibility_mode,
-            safe_mode: self.safe_mode,
-            timings: self.timings,
-            document_attributes,
-            include_loader: self.include_loader,
-            max_total_include_bytes: self.max_total_include_bytes,
-            nesting_limits: self.nesting_limits,
-            base_dir: self.base_dir,
-            strict: self.strict,
-            unknown_block_macro_warnings: self.unknown_block_macro_warnings,
-            file_xref_mode: self.file_xref_mode,
-            extensions: self.extensions,
-        })
+    pub fn build(mut self) -> Result<Options, OptionsError> {
+        self.options.document_attributes =
+            initialize_configuration(self.attributes, self.defaults)?;
+        Ok(self.options)
+    }
+
+    /// Use a parsed document's attribute snapshot in place of overrides and defaults.
+    /// This preserves prepared substitutions and assignment policy without revalidation.
+    #[must_use]
+    pub fn build_with_document_attributes(mut self, attributes: DocumentAttributes<'_>) -> Options {
+        self.options.document_attributes = attributes.into_static();
+        self.options
     }
 }

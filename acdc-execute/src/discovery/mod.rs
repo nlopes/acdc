@@ -941,7 +941,7 @@ mod tests {
 
         #[test]
         fn substituted_values_are_not_expanded_again() {
-            let options = Options::with_attributes([("value", "{missing}")]).unwrap();
+            let options = Options::from_attributes([("value", "{missing}")]).unwrap();
             let source = command("run", "attributes", "{value}\n");
             let parsed = acdc_parser::parse(&source, &options).unwrap();
             assert_eq!(
@@ -1203,10 +1203,10 @@ mod tests {
             )
             .with_defaults(defaults),
         )?;
-        let parsed = registry
-            .build()
-            .parse("[flagged]\n----\nbody\n----\n", &Options::default())?
-            .finish()?;
+        let options = Options::builder()
+            .with_extension_registry(registry.build())
+            .build()?;
+        let parsed = acdc_parser::parse("[flagged]\n----\nbody\n----\n", &options)?;
         let block = parsed.document().blocks().next().ok_or("paragraph")?;
         let attributes = block.metadata().attributes();
         assert_eq!(

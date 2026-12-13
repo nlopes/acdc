@@ -58,7 +58,7 @@ fn collection_follows_tree_membership_without_visiting_reference_or_footnote_cop
     assert_eq!(DocumentRef::from(&document).footnotes().count(), 1);
     document.blocks = vec![body.clone(), body];
     document.attributes =
-        Options::with_attributes([("label", "Wrong")])?.into_document_attributes();
+        Options::from_attributes([("label", "Wrong")])?.into_document_attributes();
     assert_eq!(
         labels(DocumentRef::from(&document))?,
         [

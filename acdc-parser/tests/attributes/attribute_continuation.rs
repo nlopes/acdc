@@ -148,7 +148,7 @@ fn attribute_continuation_keeps_colon_prefixed_lines_in_the_value() -> Result<()
     Ok(())
 }
 
-fn options(mode: CompatibilityMode) -> Result<Options<'static>, Error> {
+fn options(mode: CompatibilityMode) -> Result<Options, Error> {
     Ok(Options::builder().with_compatibility_mode(mode).build()?)
 }
 
@@ -166,7 +166,7 @@ fn span(location: LocationRef<'_>) -> (u32, u32, u32, u32) {
 type Entry = (String, String, (u32, u32, u32, u32));
 
 /// Each attribute entry block in the document, nested ones included.
-fn entries(source: &str, options: &Options<'_>) -> Result<Vec<Entry>, Error> {
+fn entries(source: &str, options: &Options) -> Result<Vec<Entry>, Error> {
     let parsed = parse(source, options)?;
     StructuralRef::Document(parsed.document())
         .descendants()

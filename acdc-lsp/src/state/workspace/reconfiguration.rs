@@ -603,7 +603,10 @@ fn compatibility_mode_reaches_unsaved_includes_cells_and_forced_html_preview() -
         assert!(html.contains(&format!(">{heading}</h2>")), "{html}");
         assert!(html.contains(&format!(">{heading} Cell</h2>")), "{html}");
         assert!(!html.contains(">Disk</h2>"));
-        assert_eq!(workspace.parser_options_for(&book).compatibility_mode, mode);
+        assert_eq!(
+            workspace.parser_options_for(&book).compatibility_mode(),
+            mode
+        );
         assert_eq!(
             workspace
                 .parser_options_for(&book)

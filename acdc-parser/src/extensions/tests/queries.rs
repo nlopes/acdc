@@ -56,7 +56,7 @@ fn extensions_queries_visit_every_container_in_depth_first_order() -> TestResult
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         for (body, expected) in cases {
             let source = format!("= Document\n\n== Outer\n\n{body}");
-            let result = Registry::default().parse(&source, &options)?;
+            let result = Registry::default().start_session(&source, &options)?;
             let query = result.query();
             let observed = query
                 .blocks()
@@ -99,7 +99,7 @@ fn extensions_block_context_classifies_ordinary_reads_like_queries() -> TestResu
         for (source, expected) in cases {
             let parsed = acdc_parser::parse(source, &options)?;
             let ordinary: Vec<_> = parsed.document().blocks().map(BlockContext::of).collect();
-            let result = Registry::default().parse(source, &options)?;
+            let result = Registry::default().start_session(source, &options)?;
             let queried = result.query().blocks().next().map(|view| view.context());
             assert_eq!(ordinary, [*expected], "{mode:?}: {source}");
             assert_eq!(queried, Some(*expected), "{mode:?}: {source}");
@@ -115,8 +115,8 @@ fn extensions_queries_observe_edits_and_reject_foreign_or_removed_handles() -> T
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let registry = support::registry();
-        let mut result = registry.parse(source, &options)?;
-        let foreign = registry.parse(source, &options)?;
+        let mut result = registry.start_session(source, &options)?;
+        let foreign = registry.start_session(source, &options)?;
         let handles = result
             .query()
             .blocks()
@@ -188,8 +188,8 @@ fn extensions_queries_observe_edits_and_reject_foreign_or_removed_handles() -> T
 #[test]
 fn extensions_query_targets_are_document_local_and_preserve_deferred_identity() -> TestResult {
     let registry = support::registry();
-    let mut first = registry.parse("defer::one[]\n\ndefer::two[]", &Options::default())?;
-    let second = registry.parse("defer::one[]\n\ndefer::two[]", &Options::default())?;
+    let mut first = registry.start_session("defer::one[]\n\ndefer::two[]", &Options::default())?;
+    let second = registry.start_session("defer::one[]\n\ndefer::two[]", &Options::default())?;
     let target = first.deferred_blocks()[0].target().clone();
     assert_ne!(&target, second.deferred_blocks()[0].target());
     assert!(second.query().get(&target).is_none());
@@ -215,7 +215,7 @@ fn extensions_queries_and_ids_support_discrete_headings() -> TestResult {
         acdc_parser::CompatibilityMode::Draft,
     ] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut parsed = support::registry().parse(
+        let mut parsed = support::registry().start_session(
             "= Document\n\n[discrete]\n== A *heading*\n\nrecord::target[]",
             &options,
         )?;
@@ -243,7 +243,7 @@ fn extensions_queries_and_ids_support_discrete_headings() -> TestResult {
 #[test]
 fn extensions_ids_avoid_authored_inline_and_generated_section_ids() -> TestResult {
     let input = "image::one.svg[]\n\n[[_acdc_1]]\nParagraph.\n\n[#_acdc_1_2]\nSecond.\n\n== acdc 1 3\n\nSection body.";
-    let mut parsed = Registry::default().parse(input, &Options::default())?;
+    let mut parsed = Registry::default().start_session(input, &Options::default())?;
     let target = parsed
         .query()
         .select(BlockContext::Image)
@@ -275,8 +275,8 @@ fn ids_preserve_existing_ids_and_query_order(mode: CompatibilityMode) -> TestRes
         "[#authored]\nimage::one.svg[]\n\nimage::two.svg[]\n\n== Heading\n\nimage::three.svg[]";
     let registry = Registry::default();
     let options = Options::builder().with_compatibility_mode(mode).build()?;
-    let mut first = registry.parse(input, &options)?;
-    let mut second = registry.parse(input, &options)?;
+    let mut first = registry.start_session(input, &options)?;
+    let mut second = registry.start_session(input, &options)?;
     let first_targets: Vec<_> = first
         .query()
         .blocks()
@@ -324,7 +324,7 @@ fn ids_preserve_existing_ids_and_query_order(mode: CompatibilityMode) -> TestRes
 #[test]
 fn extensions_assigned_ids_register_titles_captions_and_reference_text() -> TestResult {
     let input = ":figure-caption: Picture\n:refname: Early\n\n.A *formatted* title\n[reftext=\"{refname} *label*\"]\nimage::one.svg[]\n\n:refname: Late\n\nAfter.";
-    let mut parsed = Registry::default().parse(input, &Options::default())?;
+    let mut parsed = Registry::default().start_session(input, &Options::default())?;
     let target = parsed
         .query()
         .select(BlockContext::Image)
@@ -367,8 +367,8 @@ fn extensions_assigned_ids_register_titles_captions_and_reference_text() -> Test
 
 #[test]
 fn extensions_generated_ids_do_not_bind_existing_unresolved_references() -> TestResult {
-    let mut parsed =
-        Registry::default().parse("image::one.svg[]\n\nSee <<_acdc_1>>.", &Options::default())?;
+    let mut parsed = Registry::default()
+        .start_session("image::one.svg[]\n\nSee <<_acdc_1>>.", &Options::default())?;
     let target = parsed
         .query()
         .select(BlockContext::Image)
@@ -403,7 +403,7 @@ fn extensions_queries_and_ids_do_not_repeat_processors() -> TestResult {
     builder.register(super::counter_macro(&calls, &drops))?;
     let mut parsed = builder
         .build()
-        .parse("count::one[]\n\ncount::two[]", &Options::default())?;
+        .start_session("count::one[]\n\ncount::two[]", &Options::default())?;
     let targets: Vec<_> = parsed
         .query()
         .blocks()
@@ -428,7 +428,7 @@ fn extensions_query_includes_source_context_and_nested_document_sections() -> Te
     let options = Options::builder()
         .with_safe_mode(SafeMode::Unsafe)
         .build()?;
-    let parsed = support::registry().parse_file(&path, &options)?;
+    let parsed = support::registry().start_file_session(&path, &options)?;
     let query = parsed.query();
     let images: Vec<_> = query.select(BlockContext::Image).collect();
     assert_eq!(images.len(), 4);
@@ -454,8 +454,8 @@ fn extensions_query_includes_source_context_and_nested_document_sections() -> Te
 
 #[test]
 fn extensions_ids_reject_blocks_without_anchor_storage() -> TestResult {
-    let mut parsed =
-        Registry::default().parse("Text.\n\n:mode: value\n\nAfter.", &Options::default())?;
+    let mut parsed = Registry::default()
+        .start_session("Text.\n\n:mode: value\n\nAfter.", &Options::default())?;
     let target = parsed
         .query()
         .select(BlockContext::DocumentAttribute)
@@ -477,8 +477,8 @@ fn extensions_ids_reject_blocks_without_anchor_storage() -> TestResult {
 
 #[test]
 fn extensions_ids_register_sections_with_empty_automatic_slugs() -> TestResult {
-    let mut parsed =
-        Registry::default().parse("= D\n:sectnums:\n\n== !!!\n\nBody.", &Options::default())?;
+    let mut parsed = Registry::default()
+        .start_session("= D\n:sectnums:\n\n== !!!\n\nBody.", &Options::default())?;
     let target = parsed
         .query()
         .select(BlockContext::Section)
@@ -513,7 +513,7 @@ fn extensions_ids_register_sections_with_empty_automatic_slugs() -> TestResult {
 fn extensions_section_ids_preserve_document_top_references() -> TestResult {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("fixtures/tests/includes/extensions/extension-query-top.adoc");
-    let mut parsed = Registry::default().parse_file(&path, &Options::default())?;
+    let mut parsed = Registry::default().start_file_session(&path, &Options::default())?;
     let top = parsed
         .parsed
         .document_storage()
@@ -548,7 +548,7 @@ fn extensions_section_ids_preserve_document_top_references() -> TestResult {
 #[test]
 fn extensions_ids_reach_nested_containers_and_all_table_row_groups() -> TestResult {
     let input = "====\nimage::example.svg[]\n====\n\n****\nimage::sidebar.svg[]\n****\n\n____\nimage::quote.svg[]\n____\n\n. Ordered\n+\nimage::ordered.svg[]\n\n[source]\n----\ncode <1>\n----\n<1> Explanation\n+\nimage::callout.svg[]\n\n[cols=\"a\",options=\"header,footer\"]\n|===\n|image::head.svg[]\n\n|image::body.svg[]\n\n|image::foot.svg[]\n|===";
-    let mut parsed = Registry::default().parse(input, &Options::default())?;
+    let mut parsed = Registry::default().start_session(input, &Options::default())?;
     let images = parsed
         .query()
         .select(BlockContext::Image)

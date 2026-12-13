@@ -1481,6 +1481,64 @@ fn toc2_caller_unset_and_modern_toc_settings_do_not_warn() -> Result<(), Box<dyn
     Ok(())
 }
 
+#[test]
+fn parser_timings_keep_json_on_stdout() -> Result<(), Box<dyn Error>> {
+    for kind in ["block", "inline"] {
+        let input = "Hello, *world*.";
+        let plain = run_acdc(&["parse", "--type", kind], Some(input))?;
+        let timed = run_acdc(&["parse", "--type", kind, "--timings"], Some(input))?;
+        let stderr = output_text(&timed.stderr);
+        assert!(timed.status.success(), "{stderr}");
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&plain.stdout)?,
+            serde_json::from_slice::<serde_json::Value>(&timed.stdout)?
+        );
+        assert!(!output_text(&plain.stderr).contains("Parser -"));
+        assert_eq!(stderr.contains(" read="), kind == "block");
+        assert_eq!(stderr.contains(" preprocess="), kind == "block");
+        for key in ["parse=", "total="] {
+            let nanos = stderr
+                .split_whitespace()
+                .find_map(|part| part.strip_prefix(key))
+                .and_then(|value| value.strip_suffix("ns"))
+                .ok_or("missing duration")?;
+            nanos.parse::<u128>()?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "html")]
+#[test]
+fn precise_timings_report_each_input_once() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let first = temp.path().join("first.adoc");
+    let second = temp.path().join("second.adoc");
+    fs::write(&first, "First.")?;
+    fs::write(&second, "Second.")?;
+    let first = first.to_string_lossy();
+    let second = second.to_string_lossy();
+    for files in [
+        &[first.as_ref()][..],
+        &[first.as_ref(), second.as_ref()][..],
+    ] {
+        let mut args = vec!["convert", "--timings=precise"];
+        args.extend_from_slice(files);
+        let output = run_acdc(&args, None)?;
+        let stderr = output_text(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        assert_eq!(
+            stderr.matches(" preprocess=").count(),
+            files.len(),
+            "{stderr}"
+        );
+        for file in files {
+            assert_eq!(stderr.matches(&format!("Parser {file} read=")).count(), 1);
+        }
+    }
+    Ok(())
+}
+
 #[cfg(feature = "html")]
 #[test]
 fn converts_multiple_files_with_a_timing_summary() -> Result<(), Box<dyn Error>> {
@@ -1507,6 +1565,7 @@ fn converts_multiple_files_with_a_timing_summary() -> Result<(), Box<dyn Error>>
     assert!(first.with_extension("html").is_file());
     assert!(second.with_extension("html").is_file());
     assert!(stderr.contains("Total (2 files)"));
+    assert!(!stderr.contains(" preprocess="));
     assert!(stderr.contains("Wall clock"));
     Ok(())
 }

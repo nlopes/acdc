@@ -75,9 +75,10 @@ fn repeated_and_parallel_conversions_expand_eligible_inline_macros()
 -> Result<(), Box<dyn std::error::Error>> {
     let registry = registry()?;
     let source = ":audience: old\n\nπ label:rust[A & B] and tag:[short].\n\n:audience: new\n\n@(other) and pass:[tag:[skip]] and \\tag:[escaped].\n\n[subs=-macros]\ntag:[skip]\n\n----\ntag:[literal]\n----";
-    let parsed = registry
-        .parse(source, &ParserOptions::default())?
-        .finish()?;
+    let config = ParserOptions::builder()
+        .with_extension_registry(registry.clone())
+        .build()?;
+    let parsed = acdc_parser::parse(source, &config)?;
     assert!(parsed.document().has_inline_macros());
     let document = parsed.document();
     let render = |variant, setting: &'static str| -> Result<String, String> {
@@ -185,9 +186,10 @@ fn late_title_uses_source_context_and_runs_once_after_tree_edits()
     ))?;
     let registry = builder.build();
     let source = "= Doc\n:audience: early\n:setting: parsed\n:toc:\n\n[#omit]\n== Removed\n\ntag:[fail]\n\n[#keep]\n== label:section[{audience}/{setting}]\n\n:audience: later\n\nSee <<keep>>.";
-    let parsed = registry
-        .parse(source, &ParserOptions::default())?
-        .finish()?;
+    let config = ParserOptions::builder()
+        .with_extension_registry(registry.clone())
+        .build()?;
+    let parsed = acdc_parser::parse(source, &config)?;
     let converter = Converter::new_with_variant(
         Options::builder().embedded(true).build(),
         ParserOptions::builder().with_attribute("setting", "converted"),
@@ -287,9 +289,10 @@ fn inline_macros_read_document_values_before_backend_defaults()
             HtmlVariant::Standard,
         )?;
         let pipeline = Pipeline::new(converter).with_extensions(registry.clone());
-        let parsed = registry
-            .parse(source, &ParserOptions::default())?
-            .finish()?;
+        let config = ParserOptions::builder()
+            .with_extension_registry(registry.clone())
+            .build()?;
+        let parsed = acdc_parser::parse(source, &config)?;
         let mut output = Vec::new();
         pipeline.write_to(
             parsed.document(),
@@ -325,9 +328,10 @@ fn inline_macros_read_document_values_before_backend_defaults()
 fn direct_conversion_with_extensions_expands_registered_inline_macros()
 -> Result<(), Box<dyn std::error::Error>> {
     let registry = registry()?;
-    let parsed = registry
-        .parse("Before tag:[short] after.", &ParserOptions::default())?
-        .finish()?;
+    let config = ParserOptions::builder()
+        .with_extension_registry(registry.clone())
+        .build()?;
+    let parsed = acdc_parser::parse("Before tag:[short] after.", &config)?;
     assert!(parsed.document().has_inline_macros());
     let converter = Converter::new_with_variant(
         Options::builder().embedded(true).build(),

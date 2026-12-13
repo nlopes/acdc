@@ -345,10 +345,10 @@ fn empty_blocks_keep_empty_content_and_optional_source() -> Result<(), Error> {
         [RawBlockContext::Listing],
         |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::listing("generated"))),
     ))?;
-    let parsed = registry
-        .build()
-        .parse("[generate]\n----\nbody\n----\n", &Options::default())?
-        .finish()?;
+    let options = Options::builder()
+        .with_extension_registry(registry.build())
+        .build()?;
+    let parsed = acdc_parser::parse("[generate]\n----\nbody\n----\n", &options)?;
     let BlockKind::DelimitedListing(listing) =
         parsed.document().blocks().next().ok_or("listing")?.kind()
     else {

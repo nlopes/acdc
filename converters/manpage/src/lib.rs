@@ -94,7 +94,7 @@ enum IndexCatalogRelationship {
 #[derive(Clone, Debug)]
 pub struct Converter<'a> {
     options: Options,
-    parser_options: ParserOptions<'a>,
+    parser_options: ParserOptions,
     /// The document's cross-reference targets; absent until a document is converted.
     references: Option<ReferencesRef<'a>>,
     /// Keeps a cross-reference inside a resolved target's text from recursing.
@@ -127,7 +127,7 @@ impl Converter<'_> {
         // This converter borrows from `doc`; its lifetime is independent of `self`.
         let converter: Converter<'_> = Converter {
             options: self.options.clone(),
-            parser_options: ParserOptions::default().with_document_attributes(attrs),
+            parser_options: ParserOptions::builder().build_with_document_attributes(attrs),
             references: Some(document.references()),
             xref_guard: XrefGuard::default(),
             top_level_section_ids: Rc::new(
@@ -167,7 +167,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
 
     fn new(
         options: Options,
-        parser_options: acdc_parser::OptionsBuilder<'a>,
+        parser_options: acdc_parser::OptionsBuilder,
     ) -> Result<Self, Self::Error> {
         let mut parser_options = parser_options;
         for (name, value) in Self::document_attributes_defaults() {
@@ -197,7 +197,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         &self.options
     }
 
-    fn parser_options(&self) -> &ParserOptions<'a> {
+    fn parser_options(&self) -> &ParserOptions {
         &self.parser_options
     }
 

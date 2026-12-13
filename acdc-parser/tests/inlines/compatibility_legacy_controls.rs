@@ -47,7 +47,7 @@ fn draft_preserves_legacy_control_and_warns_without_recovery() -> Result<(), Err
     let source = "= Guide\n:compat-mode: authored value\n\nBody.\n\n:compat-mode!:\n\n:compat-mode:\n\nEnd.\n";
     let options = Options::builder()
         .with_compatibility_mode(CompatibilityMode::Draft)
-        .with_strict()
+        .with_strict(true)
         .build()?;
     let parsed = parse(source, &options)?;
     assert_eq!(

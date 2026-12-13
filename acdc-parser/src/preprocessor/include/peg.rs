@@ -6,8 +6,8 @@ use crate::error::Error;
 use std::{path::Path, rc::Rc};
 
 peg::parser! {
-    pub(super) grammar include_parser<'a, 'b>(inputs: &'b IncludeParserInputs<'a, 'b>) for str {
-        pub(in crate::preprocessor::include) rule include() -> Result<Include<'a>, Error>
+    pub(super) grammar include_parser<'b>(inputs: &'b IncludeParserInputs<'b>) for str {
+        pub(in crate::preprocessor::include) rule include() -> Result<Include, Error>
             = "include::" target:target() "[" attrs:$((!("]" ![_]) [_])*) "]" {
                 let target_missing_policy = AttributeMissingPolicy::from_attributes(&inputs.options.document_attributes);
                 let policy = if target_missing_policy == AttributeMissingPolicy::Warn { AttributeMissingPolicy::DropLine } else { target_missing_policy };

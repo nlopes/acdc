@@ -406,7 +406,7 @@ mod tests {
                 Err(fmt::Error)
             }
         }
-        let options = Options::with_attributes([("name", "value")])?;
+        let options = Options::from_attributes([("name", "value")])?;
         let context = TraversalContext::new(options.document_attributes());
         assert_eq!(
             context

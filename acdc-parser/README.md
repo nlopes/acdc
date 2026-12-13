@@ -526,7 +526,11 @@ If a string does not match a `SafeMode`, `CompatibilityMode`,
 call `to_string()` on the error for the same message. Conversion to
 `acdc_parser::Error` keeps the cause and reports `ErrorKind::InvalidValue`.
 
-`OptionsBuilder::build()` and `Options::with_attributes()` return `OptionsError`.
+Replace `Parser::new(input).parse()` with `parse(input, &options)` and use
+`parse_inline(input, &options)` for inline content. Read settings through
+getters such as `options.safe_mode()`. Pass a boolean to `with_timings`.
+
+`OptionsBuilder::build()` and `Options::from_attributes()` return `OptionsError`.
 `OptionsError::InvalidAttribute` identifies the rejected attribute or default.
 Conversion to `acdc_parser::Error` preserves the cause and reports
 `ErrorKind::InvalidAttribute`.
@@ -583,7 +587,7 @@ operations explicitly. Update imports and calls as follows:
 
 `BlockKind` and `InlineKind` variants use the same names. `PassthroughRef` is the
 passthrough block, and `InlinePassthroughRef` the inline passthrough.
-`OptionsBuilder::with_strict()` remains the general strictness switch.
+`OptionsBuilder::with_strict(true)` remains the general strictness switch.
 ASG exports use `export_document()` / `export_inlines()` and their
 `_with_profile` variants. These name changes preserve parsing, rendered output,
 and serialized node names.
@@ -619,10 +623,10 @@ impl TreeProcessor for DraftNotice {
 
 let mut builder = Registry::builder();
 builder.register(Extension::tree_processor("draft", DraftNotice))?;
-let parsed = builder
-    .build()
-    .parse("First paragraph.", &Options::default())?
-    .finish()?;
+let options = Options::builder()
+    .with_extension_registry(builder.build())
+    .build()?;
+let parsed = acdc_parser::parse("First paragraph.", &options)?;
 assert_eq!(parsed.document().blocks().count(), 2);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
@@ -725,7 +729,7 @@ Use `Options::document_attributes()` to read configured values and
 `Options::into_builder()` to change configuration. `with_attributes()` replaces
 earlier application inputs; `with_defaults()` replaces earlier defaults.
 `DocumentAttributes::into_inputs()` exports values for fresh configuration.
-`Options::with_document_attributes()` instead reuses an existing snapshot without
+`OptionsBuilder::build_with_document_attributes()` instead reuses an existing snapshot without
 changing its assignment precedence.
 
 `DocumentRef::attributes()` stops at the end of the header. Read later
@@ -916,6 +920,21 @@ acdc keeps these differences from Asciidoctor 2.0.26:
 
 ## Parser options
 
+`Options` and `OptionsBuilder` own their attribute inputs. You can reuse the
+same options for multiple documents. To change one setting, use
+`options.into_builder().with_strict(enabled).build()?`. To run extensions,
+set `with_extension_registry(registry)`. Read the current registry with
+`options.extension_registry()`.
+
+Set `with_timings(true)` to collect elapsed times on successful parses.
+`result.timings()` returns reading, preprocessing, parsing and total durations.
+Only files and readers have a read stage. Inline fragments have no preprocessing
+stage. When extensions process the source in order, the parse stage includes
+preprocessing. The total includes setup and tree processors. For explicit
+sessions it stops before manual edits and `finish()`.
+Use `timings.total.as_nanos()` for unrounded nanoseconds. Resolution depends on
+the host clock. Bare WebAssembly returns `None`.
+
 * **Safe mode** - `Safe`, `Secure`, `Server`, `Unsafe`
 * **Strict mode** - Rejects manpage titles that do not use `name(volume)`;
   other recoverable warnings remain warnings.
@@ -1036,7 +1055,7 @@ converters choose its output representation. Asciidoctor stores encoded attribut
 strings instead, so scalar comparisons and include paths containing `&`, `<`,
 or `>` can differ. Native JSON shows neutral text; it is not a lossless export of
 prepared attribute profiles. Reuse parsed values with
-`Options::with_document_attributes()`; `DocumentAttributes::into_inputs()`
+`OptionsBuilder::build_with_document_attributes()`; `DocumentAttributes::into_inputs()`
 intentionally discards preparation when creating fresh configuration.
 
 Formatted attributes retain AsciiDoc source text
@@ -1200,7 +1219,7 @@ option, preserves invalid URLs instead of producing links, recovers include
 decoding failures, and bounds column widths and list depths.
 
 A non-conforming manpage title returns `WarningKind::NonConformingManpageTitle`
-and keeps the fallback name and volume 1. `Options::strict` still rejects it.
+and keeps the fallback name and volume 1. `with_strict(true)` still rejects it.
 The title fallback does not indicate lost source content through
 `source_recovery()`. CLI users can apply `acdc convert --fail-on-warnings` to all
 structured warnings: conversion retains successful output, finishes the selected
@@ -1294,7 +1313,7 @@ replay source declarations. `DocumentRef::attributes()` stays the end-of-header
 snapshot.
 
 For combined or partially included sources that keep file-qualified references,
-enable `Options::builder().with_force_local_file_xrefs()`.
+enable `Options::builder().with_force_local_file_xrefs(true)`.
 This turns `<<chapter.adoc#installation>>` into `<<installation>>` and keeps custom
 link text. It requires a nonempty fragment. Multi-letter URI schemes and `//`
 prefixes keep their normal behavior. A single letter before `:` is treated as a
@@ -1383,7 +1402,7 @@ adds a located warning to `ParseResult::warnings()`. Parsing and conversion
 continue. Asciidoctor keeps the same content but reports the condition at error
 severity.
 
-`OptionsBuilder::with_unknown_block_macro_warnings()` reports a paragraph whose
+`OptionsBuilder::with_unknown_block_macro_warnings(true)` reports a paragraph whose
 first line has Asciidoctor's custom block macro form, `name::target[attributes]`,
 with a name that isn't `image`, `video`, `audio`, `toc`, or a preprocessor
 directive. A typo such as `pagelsit::posts[]` adds a located
@@ -1558,7 +1577,7 @@ equivalent table dimension cap.
 ## Include loading
 
 `SafeMode` sets processing restrictions.
-`Options::include_loader` selects where include content comes from.
+`OptionsBuilder::with_include_loader` selects where include content comes from.
 The default is `IncludeLoader::System` for string, reader, and file input.
 The default safe mode is Secure, so the parser does not read include targets.
 Select a lower mode to enable include reads.
@@ -1764,7 +1783,10 @@ builder
     .register(Extension::raw_block("sketch", [RawBlockContext::Listing], Sketch))?
     .register(Extension::tree_processor("draft", DraftNotice))?
     .register(Extension::reference_normalizer("aliases", Aliases))?;
-let registry = builder.build();
+let options = Options::builder()
+    .with_extension_registry(builder.build())
+    .build()?;
+let parsed = acdc_parser::parse("greet::World[]", &options)?;
 ```
 
 Register `Extension::deferred_processor` after its block macro. A duplicate registration
@@ -1808,7 +1830,7 @@ in the included file for a reference inside an include. That's what a normalizer
 needs to rewrite a target relative to the file that holds the reference.
 Return `Ok(None)` to pass the target through, `Ok(Some(target))` to replace it,
 or an error to stop parsing at the reference. URI schemes and network paths
-bypass normalization. The built-in `with_force_local_file_xrefs()` option applies
+bypass normalization. The built-in `with_force_local_file_xrefs(true)` option applies
 to the resulting target. Explicit labels keep their authored text and formatting.
 Normalizers run once the whole document is parsed, so later anchors exist. They
 run before the reference catalog is built and before tree processors, and can't
@@ -1849,7 +1871,9 @@ directives the reader encounters after the enclosing body. Returning
 Up to eight requested child parses can be active at once (`MAX_STYLE_NESTING`).
 A further request reports an extension error at that invocation.
 
-`Registry::parse`, `parse_file`, and `parse_from_reader` share these stages.
+Pass the registry to `Options::builder().with_extension_registry(registry)`.
+Each call to `parse`, `parse_file`, or `parse_from_reader` runs these stages
+and returns a `ParseResult`. Unresolved deferred blocks cause a parse error.
 Reader input preserves ordinary reader attributes and include-origin policy.
 `RegistryBuilder::extend` composes immutable registries in order and rejects
 duplicate registrations within each family before changing the builder.
@@ -1975,16 +1999,17 @@ ID assignment preserves authored IDs, avoids registered targets and unresolved
 reference names, and reuses assigned IDs. Identical conversions produce the same
 IDs regardless of request order; IDs need not remain stable across document edits.
 
-The working `ExtensionParseResult` retains processors, handles, and pending
-requests. `normalize()` repeats catalog repair idempotently without callbacks or
-renumbering. `finish()` consumes the working session and returns the ordinary
-`ParseResult` used for conversion or serialization; unresolved requests return a
+To inspect deferred requests or edit the tree before conversion, call
+`Registry::start_session`, `start_file_session`, or `start_reader_session`.
+The selected registry takes precedence over the registry in `Options`.
+Each successful edit repairs the document catalogs. Call `finish()` to consume
+the session and return a `ParseResult`. An unresolved request returns a
 located error. Checked ASG export also rejects pending blocks in either profile.
 Earlier successful edits and external callback effects remain if a later processor
 fails; a processor sequence is not a transaction. See the `extensions` module
 documentation for registration and processor examples. An empty registry runs no
 processors and uses the ordinary recognizers, but still records title sources for
-queries; call `parse` directly when you need neither.
+queries. Omit the registry when you need neither.
 
 For backend-aware parsing through conversion, use converter core's
 `pipeline::Pipeline` with an already configured backend. `ExtensionCatalog`

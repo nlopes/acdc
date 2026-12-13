@@ -8,7 +8,7 @@ use crate::{
 };
 
 #[tracing::instrument(level = "trace", skip_all, fields(input_len = line.len()))]
-pub(super) fn parse_line(options: &mut Options<'_>, line: &str) -> Result<(), Error> {
+pub(super) fn parse_line(options: &mut Options, line: &str) -> Result<(), Error> {
     match attribute_parser::document_attribute(line, options.compatibility_mode) {
         Ok(declaration) => apply_declaration(
             &declaration,
@@ -53,7 +53,7 @@ pub(super) fn is_declaration(line: &str, mode: CompatibilityMode) -> bool {
 mod tests {
     use super::*;
 
-    fn options() -> Options<'static> {
+    fn options() -> Options {
         Options::default().prepare_for_parse(crate::document_attribute::InputKind::String)
     }
 

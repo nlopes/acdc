@@ -44,7 +44,7 @@ use std::{
     path::Path,
 };
 
-use acdc_parser::{Error, ParseResult, ast::DocumentRef};
+use acdc_parser::{Error, Options as ParserOptions, ParseResult, ast::DocumentRef};
 
 use crate::{ConversionResult, Converter, Diagnostics};
 
@@ -67,14 +67,16 @@ const _: () = {
 #[derive(Debug)]
 pub struct Pipeline<C> {
     converter: C,
+    parser_override: Option<Box<ParserOptions>>,
     extensions: Extensions,
 }
 
 impl<C> Pipeline<C> {
-    /// Use a configured backend without activating any extensions.
+    /// Use the backend's parser configuration, including its extension registry.
     pub const fn new(converter: C) -> Self {
         Self {
             converter,
+            parser_override: None,
             extensions: Extensions {
                 parser: None,
                 renderers: Vec::new(),
@@ -92,10 +94,22 @@ impl<C> Pipeline<C> {
 
 impl<'options, C: Converter<'options>> Pipeline<C> {
     /// Select the registrations for subsequent parses and conversions.
+    /// A selected parser registry replaces the backend's registry. Renderer-only
+    /// selections keep the backend's registry.
     #[must_use]
     pub fn with_extensions(mut self, registrations: impl Into<Extensions>) -> Self {
         self.extensions = registrations.into();
         self.converter.set_render_extensions(&self.extensions);
+        self.parser_override = self.extensions.parser_registry().map(|registry| {
+            let options = self.converter.parser_options();
+            Box::new(
+                options
+                    .clone()
+                    .into_builder()
+                    .with_extension_registry(registry.clone())
+                    .build_with_document_attributes(options.document_attributes().clone()),
+            )
+        });
         self
     }
 
@@ -105,11 +119,7 @@ impl<'options, C: Converter<'options>> Pipeline<C> {
     /// Returns located input, processor, or finalization errors. Earlier external
     /// callback effects cannot be rolled back when a later stage fails.
     pub fn parse(&self, source: &str) -> Result<ParseResult, Error> {
-        let options = self.converter.parser_options();
-        match self.extensions.parser_registry() {
-            Some(registry) => registry.parse(source, options)?.finish(),
-            None => acdc_parser::parse(source, options),
-        }
+        acdc_parser::parse(source, self.parser_options())
     }
 
     /// Parse and finalize a file, preserving its path, include policy, and diagnostics.
@@ -117,11 +127,7 @@ impl<'options, C: Converter<'options>> Pipeline<C> {
     /// # Errors
     /// Returns input, processor, or finalization errors.
     pub fn parse_file(&self, path: impl AsRef<Path>) -> Result<ParseResult, Error> {
-        let options = self.converter.parser_options();
-        match self.extensions.parser_registry() {
-            Some(registry) => registry.parse_file(path, options)?.finish(),
-            None => acdc_parser::parse_file(path, options),
-        }
+        acdc_parser::parse_file(path, self.parser_options())
     }
 
     /// Parse and finalize reader input using the same stages as strings and files.
@@ -129,11 +135,7 @@ impl<'options, C: Converter<'options>> Pipeline<C> {
     /// # Errors
     /// Returns input, processor, or finalization errors.
     pub fn parse_from_reader(&self, reader: impl Read) -> Result<ParseResult, Error> {
-        let options = self.converter.parser_options();
-        match self.extensions.parser_registry() {
-            Some(registry) => registry.parse_from_reader(reader, options)?.finish(),
-            None => acdc_parser::parse_from_reader(reader, options),
-        }
+        acdc_parser::parse_from_reader(reader, self.parser_options())
     }
 
     fn prepare<'doc>(
@@ -211,7 +213,7 @@ impl<'options, C: Converter<'options>> Converter<'options> for Pipeline<C> {
 
     fn new(
         options: crate::Options,
-        parser: acdc_parser::OptionsBuilder<'options>,
+        parser: acdc_parser::OptionsBuilder,
     ) -> Result<Self, Self::Error> {
         Ok(Self::new(C::new(options, parser)?))
     }
@@ -219,8 +221,10 @@ impl<'options, C: Converter<'options>> Converter<'options> for Pipeline<C> {
     fn options(&self) -> &crate::Options {
         self.converter.options()
     }
-    fn parser_options(&self) -> &acdc_parser::Options<'options> {
-        self.converter.parser_options()
+    fn parser_options(&self) -> &ParserOptions {
+        self.parser_override
+            .as_deref()
+            .unwrap_or_else(|| self.converter.parser_options())
     }
     fn name(&self) -> &'static str {
         self.converter.name()

@@ -166,7 +166,7 @@ fn write_response(stream: &mut TcpStream, body: &str) -> io::Result<()> {
     stream.write_all(response.as_bytes())
 }
 
-fn options() -> Result<Options<'static>, acdc_parser::OptionsError> {
+fn options() -> Result<Options, acdc_parser::OptionsError> {
     Options::builder()
         .with_safe_mode(SafeMode::Server)
         .with_attribute("allow-uri-read", true)

@@ -198,7 +198,7 @@ impl<'input> InputCursor<'input> {
     /// `advance`/`read_all` path continues to merge each include only once.
     pub(super) fn advance_emitted(
         &mut self,
-        options: &mut Options<'_>,
+        options: &mut Options,
     ) -> Result<Advance<'input>, Error> {
         if let Some(include) = self.include.take() {
             return self.advance_include_emitted(include, options);
@@ -265,7 +265,7 @@ impl<'input> InputCursor<'input> {
     fn advance_include_emitted(
         &mut self,
         mut include: IncludeFrame<'input>,
-        options: &mut Options<'_>,
+        options: &mut Options,
     ) -> Result<Advance<'input>, Error> {
         let prefix_len = include.scope.as_ref().map_or(0, |scope| scope.prefix.len());
         if !include.prefix_emitted {
@@ -407,7 +407,7 @@ impl<'input> InputCursor<'input> {
         preprocessor: Preprocessor,
         input: &'input str,
         source_origin: Option<SourceOrigin>,
-        options: &mut Options<'_>,
+        options: &mut Options,
         line_origins: Vec<SourceLineOrigin>,
         front_matter: Option<SkimmedFrontMatter>,
         arena: &'input Bump,
@@ -447,11 +447,11 @@ impl<'input> InputCursor<'input> {
         }
     }
 
-    pub(super) fn advance(&mut self, options: &mut Options<'_>) -> Result<bool, Error> {
+    pub(super) fn advance(&mut self, options: &mut Options) -> Result<bool, Error> {
         self.advance_in(options, ReadMode::Complete)
     }
 
-    fn advance_in(&mut self, options: &mut Options<'_>, mode: ReadMode<'_>) -> Result<bool, Error> {
+    fn advance_in(&mut self, options: &mut Options, mode: ReadMode<'_>) -> Result<bool, Error> {
         if let Some(mut include) = self.include.take() {
             if include.cursor.advance(options)? {
                 self.include = Some(include);
@@ -478,7 +478,7 @@ impl<'input> InputCursor<'input> {
     fn process_line(
         &mut self,
         line: &'input str,
-        options: &mut Options<'_>,
+        options: &mut Options,
         mode: ReadMode<'_>,
     ) -> Result<(), Error> {
         if self.conditionals.last().is_none_or(|frame| frame.active)
@@ -542,7 +542,7 @@ impl<'input> InputCursor<'input> {
     fn process_directive_line(
         &mut self,
         line: &'input str,
-        options: &mut Options<'_>,
+        options: &mut Options,
         mode: ReadMode<'_>,
     ) -> Result<(), Error> {
         if is_escaped_directive(line) {
@@ -562,7 +562,7 @@ impl<'input> InputCursor<'input> {
     fn process_include_line(
         &mut self,
         line: &'input str,
-        options: &mut Options<'_>,
+        options: &mut Options,
         mode: ReadMode<'_>,
     ) -> Result<(), Error> {
         let origin = self.out.origin_of_line(self.line_number);
@@ -626,7 +626,7 @@ impl<'input> InputCursor<'input> {
         &mut self,
         mut included: IncludeResult,
         input: IncludeInput,
-        options: &mut Options<'_>,
+        options: &mut Options,
         mode: ReadMode<'_>,
     ) {
         if let Some(attributes) = input.attributes {
@@ -706,7 +706,7 @@ impl<'input> InputCursor<'input> {
         });
     }
 
-    fn accept_include(&mut self, mut included: IncludeResult, line: usize, options: &Options<'_>) {
+    fn accept_include(&mut self, mut included: IncludeResult, line: usize, options: &Options) {
         if let Some(context) = included.comment_context.take() {
             self.scanner.record_preprocessed(&included.content, context);
         } else {
@@ -722,7 +722,7 @@ impl<'input> InputCursor<'input> {
         mut result: PreprocessorResult<'_>,
         line: usize,
         scope: Option<IncludeScope>,
-        options: &mut Options<'_>,
+        options: &mut Options,
     ) -> Result<(), Error> {
         if let Some(scope) = scope {
             scope.finish(&mut result, &mut options.document_attributes)?;
@@ -738,7 +738,7 @@ impl<'input> InputCursor<'input> {
         Ok(())
     }
 
-    fn skip_unchanged_input(&mut self, options: &Options<'_>, include_root: bool) {
+    fn skip_unchanged_input(&mut self, options: &Options, include_root: bool) {
         if (!include_root && self.preprocessor.include_context.depth == 0)
             || self.bulk_consumed
             || self.line_number != 1
@@ -769,7 +769,7 @@ impl<'input> InputCursor<'input> {
 
     pub(super) fn read_all(
         mut self,
-        options: &mut Options<'_>,
+        options: &mut Options,
     ) -> Result<PreprocessorResult<'static>, Error> {
         self.skip_unchanged_input(options, false);
         loop {

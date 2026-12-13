@@ -37,10 +37,17 @@ use acdc_parser::{
 use clap::{ArgAction, Args as ClapArgs, ValueEnum};
 use rayon::prelude::*;
 
+use super::parse::report_timings;
 use crate::{
     error::{self, WarningReport, WarningReportContext},
     timing::{TimingEntry, render_summary},
 };
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum TimingMode {
+    Summary,
+    Precise,
+}
 
 type RawAttributes<'a> = std::collections::HashMap<Cow<'a, str>, AttributeValue<'a>>;
 
@@ -119,9 +126,9 @@ pub(crate) struct Args {
     #[command(flatten)]
     nesting: super::NestingArgs,
 
-    /// Show timing information
-    #[arg(short = 't', long)]
-    timings: bool,
+    /// Show timings. Use --timings=precise to add parser stages in nanoseconds
+    #[arg(short = 't', long, value_enum, num_args = 0..=1, require_equals = true, default_missing_value = "summary")]
+    timings: Option<TimingMode>,
 
     /// Extra directory of PDF fonts (`ttf`, `otf`, `ttc`, `otc`). Repeatable.
     #[cfg(feature = "pdf")]
@@ -383,7 +390,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
         ))
         .doctype(args.doctype)
         .safe_mode(safe_mode)
-        .timings(args.timings)
+        .timings(args.timings.is_some())
         .embedded(args.embedded)
         .output_destination(output_destination.clone())
         .build();
@@ -611,14 +618,14 @@ fn configure_pipeline<P: acdc_converters_core::Converter<'static>>(
 fn run_converter<P, F>(
     args: &Args,
     base_options: &Options,
-    document_attributes: OptionsBuilder<'static>,
+    document_attributes: OptionsBuilder,
     extensions: Option<&Extensions>,
     make_converter: F,
 ) -> MietteResult<ConversionSummary>
 where
     P: acdc_converters_core::Converter<'static>,
     P::Error: Send + 'static,
-    F: Fn(Options, OptionsBuilder<'static>) -> Result<P, P::Error> + Send + Sync,
+    F: Fn(Options, OptionsBuilder) -> Result<P, P::Error> + Send + Sync,
 {
     // Handle stdin separately (no parallelization)
     if args.stdin {
@@ -647,7 +654,10 @@ where
             let now = Instant::now();
             let result = converter.parse_file(file);
             let elapsed = now.elapsed();
-            if result.is_ok() {
+            if result
+                .as_ref()
+                .is_ok_and(|parsed| parsed.timings().is_none())
+            {
                 use acdc_converters_core::PrettyDuration;
                 eprintln!("  Parsed {} in {}", file.display(), elapsed.format_human());
             }
@@ -692,6 +702,7 @@ where
     let parsed = converter
         .parse_from_reader(reader)
         .map_err(|error| error::display(&error))?;
+    report_timings(Path::new("-"), parsed.timings());
     let mut summary = ConversionSummary {
         warning_count: parsed.warnings().render(WarningRenderContext::new()),
         ..ConversionSummary::default()
@@ -705,7 +716,7 @@ where
 
 fn run_multi_file<P, F>(
     base_options: &Options,
-    document_attributes: &OptionsBuilder<'static>,
+    document_attributes: &OptionsBuilder,
     files_to_process: &[PathBuf],
     extensions: Option<&Extensions>,
     make_converter: F,
@@ -713,7 +724,7 @@ fn run_multi_file<P, F>(
 where
     P: acdc_converters_core::Converter<'static>,
     P::Error: Send + 'static,
-    F: Fn(Options, OptionsBuilder<'static>) -> Result<P, P::Error> + Send + Sync,
+    F: Fn(Options, OptionsBuilder) -> Result<P, P::Error> + Send + Sync,
 {
     let show_timings = base_options.timings();
     let multi_file = files_to_process.len() > 1;
@@ -777,6 +788,11 @@ fn convert_parse_result<P>(
 where
     P: acdc_converters_core::Converter<'static>,
 {
+    let parser_timings = parse_result
+        .as_ref()
+        .ok()
+        .and_then(ParseResult::timings)
+        .copied();
     let now = Instant::now();
     let (result, parser_warnings) = match parse_result {
         Ok(mut parsed) => {
@@ -792,6 +808,7 @@ where
         path: file,
         result,
         parser_warnings,
+        parser_timings,
         parse_dur,
         convert_dur,
     }
@@ -801,6 +818,7 @@ struct FileResult<E> {
     path: PathBuf,
     result: Result<ConversionResult, E>,
     parser_warnings: Vec<Warning>,
+    parser_timings: Option<acdc_parser::ParseTimings>,
     parse_dur: Option<Duration>,
     convert_dur: Option<Duration>,
 }
@@ -842,6 +860,7 @@ where
         let mut errors = Vec::new();
 
         for file_result in self {
+            report_timings(&file_result.path, file_result.parser_timings.as_ref());
             summary.warning_count += file_result
                 .parser_warnings
                 .render(WarningRenderContext::new().with_file(&file_result.path));
@@ -1284,7 +1303,7 @@ mod tests {
         let parsed = parse_attribute("max-include-depth=064");
         assert_eq!(parsed.value, AttributeValue::String(Cow::Borrowed("064")));
 
-        let attributes = ParserOptions::with_attributes(build_attributes_map(&[
+        let attributes = ParserOptions::from_attributes(build_attributes_map(&[
             "max-include-depth=064".to_string(),
         ]))?
         .into_document_attributes();
@@ -1473,7 +1492,7 @@ fn show_in_pager(
 fn terminal_converter(
     args: &Args,
     base_options: &Options,
-    document_attributes: OptionsBuilder<'static>,
+    document_attributes: OptionsBuilder,
     output_to_file: bool,
 ) -> Result<acdc_converters_terminal::Converter<'static>, TerminalError> {
     let converter =
@@ -1533,13 +1552,17 @@ fn parse_terminal_file(
     if base_options.timings() {
         let now = Instant::now();
         let result = converter.parse_file(file);
-        if result.is_ok() {
+        if let Ok(parsed) = &result {
             use acdc_converters_core::PrettyDuration;
-            eprintln!(
-                "  Parsed {} in {}",
-                file.display(),
-                now.elapsed().format_human()
-            );
+            if parsed.timings().is_some() {
+                report_timings(file, parsed.timings());
+            } else {
+                eprintln!(
+                    "  Parsed {} in {}",
+                    file.display(),
+                    now.elapsed().format_human()
+                );
+            }
         }
         result
     } else {
@@ -1552,7 +1575,7 @@ fn parse_terminal_file(
 fn run_terminal_stdin(
     args: &Args,
     base_options: &Options,
-    document_attributes: OptionsBuilder<'static>,
+    document_attributes: OptionsBuilder,
     extensions: Option<&Extensions>,
     output_to_file: bool,
 ) -> Result<ConversionSummary, TerminalError> {
@@ -1574,6 +1597,7 @@ fn run_terminal_reader(
     pager: Option<std::process::Command>,
 ) -> Result<ConversionSummary, TerminalError> {
     let parsed = converter.parse_from_reader(reader)?;
+    report_timings(Path::new("-"), parsed.timings());
 
     // Try pager. The pager's screen takeover would visually bury anything we
     // eprintln! before it exits, so we drain warnings up front and print them
@@ -1655,7 +1679,7 @@ fn run_terminal_through_pager(
 fn run_terminal_with_pager(
     args: &Args,
     base_options: &Options,
-    document_attributes: OptionsBuilder<'static>,
+    document_attributes: OptionsBuilder,
     extensions: Option<&Extensions>,
 ) -> Result<ConversionSummary, TerminalError> {
     // Check if --out-file specifies a file (not stdout)
@@ -1963,30 +1987,16 @@ fn parse_attribute(raw_attr: &str) -> ParsedAttribute {
 }
 
 /// Build parser options from CLI args and base options
-fn build_parser_options(args: &Args, base_options: &Options) -> OptionsBuilder<'static> {
-    let mut builder = ParserOptions::builder()
+fn build_parser_options(args: &Args, base_options: &Options) -> OptionsBuilder {
+    ParserOptions::builder()
         .with_safe_mode(base_options.safe_mode())
         .with_compatibility_mode(args.compatibility_mode)
         .with_max_total_include_bytes(args.max_total_include_bytes)
         .with_nesting_limits(args.nesting.limits())
         .with_attributes(build_attribute_overrides(&args.attributes))
-        .with_defaults(build_attributes_map(&args.attributes));
-
-    if base_options.timings() {
-        builder = builder.with_timings();
-    }
-
-    if args.strict {
-        builder = builder.with_strict();
-    }
-
-    if args.force_local_file_xrefs {
-        builder = builder.with_force_local_file_xrefs();
-    }
-
-    if args.warn_unknown_block_macros {
-        builder = builder.with_unknown_block_macro_warnings();
-    }
-
-    builder
+        .with_defaults(build_attributes_map(&args.attributes))
+        .with_timings(args.timings == Some(TimingMode::Precise))
+        .with_strict(args.strict)
+        .with_force_local_file_xrefs(args.force_local_file_xrefs)
+        .with_unknown_block_macro_warnings(args.warn_unknown_block_macros)
 }

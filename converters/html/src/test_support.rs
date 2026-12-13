@@ -83,10 +83,10 @@ pub(crate) fn generated_paragraph(
         "generated",
         ReplaceParagraph(content),
     ))?;
-    Ok(registry
-        .build()
-        .parse("Placeholder.", &Options::default())?
-        .finish()?)
+    let options = Options::builder()
+        .with_extension_registry(registry.build())
+        .build()?;
+    Ok(acdc_parser::parse("Placeholder.", &options)?)
 }
 
 /// Parse a block that `build` makes for a style whose attribute defaults are
@@ -105,10 +105,13 @@ pub(crate) fn defaulted_block(
         )
         .with_defaults(defaults),
     )?;
-    Ok(registry
-        .build()
-        .parse("[defaulted]\n----\ncode\n----\n", &Options::default())?
-        .finish()?)
+    let options = Options::builder()
+        .with_extension_registry(registry.build())
+        .build()?;
+    Ok(acdc_parser::parse(
+        "[defaulted]\n----\ncode\n----\n",
+        &options,
+    )?)
 }
 
 /// A listing for [`defaulted_block`], with `style` as its style when given.

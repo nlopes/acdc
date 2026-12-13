@@ -322,7 +322,7 @@ fn rebuilt_id_less_sections_keep_custom_reftext_for_export() -> Result<(), Error
     builder.register(Extension::tree_processor("edit", InsertBeforeSection))?;
     let edited = builder
         .build()
-        .parse(source, &Options::default())?
+        .start_session(source, &Options::default())?
         .finish()?;
     asg::export_document_with_profile(edited.document(), asg::Profile::Acdc)
         .map_err(|error| format!("after rebuilding: {error}"))?;

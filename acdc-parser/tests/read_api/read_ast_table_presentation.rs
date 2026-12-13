@@ -51,7 +51,7 @@ fn parse_with_declaring_styles(source: &str, options: &Options) -> Result<ParseR
     registry.register(declaring("false", &AttributeValue::Bool(false)))?;
     registry.register(declaring("valueless", &AttributeValue::None))?;
     registry.register(declaring("true", &AttributeValue::Bool(true)))?;
-    Ok(registry.build().parse(source, options)?.finish()?)
+    Ok(registry.build().start_session(source, options)?.finish()?)
 }
 
 /// Text declarations spelled in source, with their decoration over any defaults.

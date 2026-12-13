@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use acdc_parser::{CompatibilityMode, Options, SafeMode};
+use acdc_parser::{CompatibilityMode, Options, ParseTimings, SafeMode};
 
 use super::json::{self, Error, Format};
 
@@ -32,6 +32,10 @@ pub(crate) struct Args {
     #[command(flatten)]
     nesting: super::NestingArgs,
 
+    /// Report elapsed parser stages in nanoseconds on stderr
+    #[arg(short = 't', long)]
+    timings: bool,
+
     /// Output file, or - for stdout
     #[arg(short = 'o', long, default_value = "-")]
     output: PathBuf,
@@ -48,6 +52,7 @@ pub(crate) fn run(args: &Args) -> Result<(), Error> {
     let options = Options::builder()
         .with_compatibility_mode(args.compatibility_mode)
         .with_safe_mode(args.safe_mode)
+        .with_timings(args.timings)
         .with_max_total_include_bytes(args.max_total_include_bytes)
         .with_nesting_limits(args.nesting.limits())
         .build()
@@ -59,6 +64,7 @@ pub(crate) fn run(args: &Args) -> Result<(), Error> {
             } else {
                 acdc_parser::parse_file(&args.input, &options)?
             };
+            report_timings(&args.input, parsed.timings());
             json::warnings(parsed.warnings())?;
             json::document(parsed.document(), args.format)?
         }
@@ -70,9 +76,33 @@ pub(crate) fn run(args: &Args) -> Result<(), Error> {
                 source = std::fs::read_to_string(&args.input)?;
             }
             let parsed = acdc_parser::parse_inline(&source, &options)?;
+            report_timings(&args.input, parsed.timings());
             json::warnings(parsed.warnings())?;
             json::inlines(&parsed, args.format)?
         }
     };
     json::write(&value, &args.output)
+}
+
+pub(super) fn report_timings(input: &Path, timings: Option<&ParseTimings>) {
+    let Some(timings) = timings else { return };
+    let read = timings
+        .read
+        .map_or_else(String::new, |d| format!(" read={}ns", d.as_nanos()));
+    let stages = match timings.preprocess {
+        Some(duration) => format!(
+            "preprocess={}ns parse={}ns",
+            duration.as_nanos(),
+            timings.parse.as_nanos()
+        ),
+        None if timings.read.is_some() => {
+            format!("preprocess+parse={}ns", timings.parse.as_nanos())
+        }
+        None => format!("parse={}ns", timings.parse.as_nanos()),
+    };
+    eprintln!(
+        "  Parser {}{read} {stages} total={}ns",
+        input.display(),
+        timings.total.as_nanos()
+    );
 }

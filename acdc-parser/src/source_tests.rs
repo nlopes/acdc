@@ -654,7 +654,7 @@ impl SourceHandler for Configure {
     }
 }
 
-fn options(mode: CompatibilityMode) -> Result<Options<'static>, Box<dyn std::error::Error>> {
+fn options(mode: CompatibilityMode) -> Result<Options, Box<dyn std::error::Error>> {
     let mut registry = Registry::builder();
     registry.register(Extension::block_macro("configure", Never))?;
     let mut options = Options::builder().with_compatibility_mode(mode).build()?;

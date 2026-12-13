@@ -326,9 +326,9 @@ impl PageSetup {
 
 /// A converter from `AsciiDoc` to PDF output.
 #[derive(Clone, Debug)]
-pub struct Converter<'a> {
+pub struct Converter {
     options: Options,
-    parser_options: ParserOptions<'a>,
+    parser_options: ParserOptions,
     /// Keeps a cross-reference inside a resolved target's text from recursing.
     xref_guard: XrefGuard,
     /// Fallback counter for example captions the parser did not number.
@@ -342,7 +342,7 @@ pub struct Converter<'a> {
     pdf_options: PdfOptions,
 }
 
-impl Converter<'_> {
+impl Converter {
     /// Override PDF-specific conversion options.
     #[must_use]
     pub fn with_pdf_options(mut self, pdf_options: PdfOptions) -> Self {
@@ -497,7 +497,7 @@ impl Converter<'_> {
         let mut converter = Converter::new(self.options.clone(), ParserOptions::builder())?
             .with_pdf_options(self.pdf_options.clone());
         converter.parser_options =
-            ParserOptions::default().with_document_attributes(doc.attributes().into());
+            ParserOptions::builder().build_with_document_attributes(doc.attributes().into());
         // The parser numbers every caption it resolved. These counters only number a title it
         // could not — one on a caller-built block, or added after parsing — so they start past
         // every assigned ordinal instead of colliding with one. Assigning rather than raising

@@ -243,7 +243,7 @@ fn macro_call<'b, 'a>(block: &'b Block<'a>) -> Option<&'b crate::extensions::Mac
     }
 }
 
-fn probe_options(mode: CompatibilityMode) -> Result<Options<'static>, Box<dyn std::error::Error>> {
+fn probe_options(mode: CompatibilityMode) -> Result<Options, Box<dyn std::error::Error>> {
     let mut registry = crate::extensions::Registry::builder();
     registry.register(crate::extensions::BlockMacro::new("probe", UnusedProcessor))?;
     let mut options = Options::builder().with_compatibility_mode(mode).build()?;

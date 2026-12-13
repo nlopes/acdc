@@ -844,8 +844,8 @@ mod tests {
         let document_attributes = DocumentAttributes::default();
         Rc::new(Converter {
             options,
-            parser_options: acdc_parser::Options::default()
-                .with_document_attributes(document_attributes),
+            parser_options: acdc_parser::Options::builder()
+                .build_with_document_attributes(document_attributes),
             toc_entries: Vec::new(),
             references: None,
             xref_guard: acdc_converters_core::xref::XrefGuard::default(),

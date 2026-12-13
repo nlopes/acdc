@@ -177,7 +177,7 @@ pub struct MacroExecutionContext<'a> {
 #[derive(Debug)]
 pub(super) struct LocalTarget<'a> {
     pub(super) call: &'a MacroInvocation<'a>,
-    pub(super) options: &'a Options<'a>,
+    pub(super) options: &'a Options,
     pub(super) entry: Option<&'a Path>,
     pub(super) budget: &'a Cell<usize>,
 }

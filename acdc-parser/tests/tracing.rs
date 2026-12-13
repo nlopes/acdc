@@ -8,7 +8,7 @@ use std::{
 
 use acdc_parser::{
     DocumentAttributeValue, IncludeLoader, IncludeSource, IncludeSourceError,
-    IncludeSourceErrorKind, IncludeSourceTarget, Options, Parser, SafeMode, parse, parse_file,
+    IncludeSourceErrorKind, IncludeSourceTarget, Options, SafeMode, parse, parse_file,
     parse_from_reader, parse_inline,
 };
 
@@ -71,8 +71,7 @@ fn inline_traces_omit_text_labels_and_targets() -> TestResult {
         0
     );
     assert_ne!(
-        Parser::new(source)
-            .parse_inline()?
+        parse_inline(source, &Options::default())?
             .content()
             .inlines()
             .count(),

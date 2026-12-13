@@ -40,7 +40,7 @@ pub(crate) struct SourceReader<'a> {
     initial_leveloffset_ranges: Vec<LeveloffsetRange>,
     /// The include byte budget, shared with block macros that read local targets.
     pub(crate) remaining_include_bytes: Rc<Cell<usize>>,
-    pub(crate) options: Rc<Options<'static>>,
+    pub(crate) options: Rc<Options>,
 }
 
 impl<'a> SourceReader<'a> {
@@ -48,7 +48,7 @@ impl<'a> SourceReader<'a> {
     pub(crate) fn new(
         input: &'a str,
         file: Option<&Path>,
-        options: &Options<'_>,
+        options: &Options,
         warnings: Rc<RefCell<WarningCollection>>,
         arena: &'a Bump,
     ) -> Result<Self, Error> {
@@ -57,13 +57,7 @@ impl<'a> SourceReader<'a> {
             std::borrow::Cow::Borrowed(text) => text,
             std::borrow::Cow::Owned(text) => arena.alloc_str(&text),
         };
-        Self::from_normalized(
-            normalized,
-            file,
-            options.clone().into_static(),
-            warnings,
-            arena,
-        )
+        Self::from_normalized(normalized, file, options.clone(), warnings, arena)
     }
 
     /// The caller owns normalization so its retained source can be borrowed
@@ -71,7 +65,7 @@ impl<'a> SourceReader<'a> {
     pub(crate) fn from_normalized(
         normalized: &'a str,
         file: Option<&Path>,
-        options: Options<'static>,
+        options: Options,
         warnings: Rc<RefCell<WarningCollection>>,
         arena: &'a Bump,
     ) -> Result<Self, Error> {
@@ -147,7 +141,7 @@ impl<'a> SourceReader<'a> {
             .map_or_else(Vec::new, InputCursor::table_header_lookahead)
     }
 
-    pub(crate) fn options_mut(&mut self) -> &mut Options<'static> {
+    pub(crate) fn options_mut(&mut self) -> &mut Options {
         Rc::make_mut(&mut self.options)
     }
 

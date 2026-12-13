@@ -107,7 +107,7 @@ pub(crate) struct ParserState<'a> {
     /// `for_inline_parsing` sub-state is cheap to construct — the old
     /// `Options` deep-clone (including its ~80-entry `DocumentAttributes`
     /// default map) was a meaningful hot spot.
-    pub(crate) options: Rc<Options<'a>>,
+    pub(crate) options: Rc<Options>,
     /// The input being parsed. Borrowed from the caller's buffer so that
     /// model nodes can hold `Cow::Borrowed` references into it without
     /// allocating per-token strings.
@@ -868,7 +868,7 @@ impl<'a> ParserState<'a> {
         Self::new(input, arena, Rc::new(Options::default()))
     }
 
-    pub(crate) fn new(input: &'a str, arena: &'a Bump, options: Rc<Options<'a>>) -> Self {
+    pub(crate) fn new(input: &'a str, arena: &'a Bump, options: Rc<Options>) -> Self {
         Self::with_input(input, Rc::new(LineMap::new(input)), None, arena, options)
     }
 
@@ -876,7 +876,7 @@ impl<'a> ParserState<'a> {
     pub(super) fn new_with_source(
         view: SourceView<'a>,
         arena: &'a Bump,
-        options: Rc<Options<'a>>,
+        options: Rc<Options>,
     ) -> Self {
         Self::with_input(view.input, view.line_map, view.origin, arena, options)
     }
@@ -886,7 +886,7 @@ impl<'a> ParserState<'a> {
         line_map: Rc<LineMap>,
         input_origin: Option<Rc<WindowOrigin<'a>>>,
         arena: &'a Bump,
-        options: Rc<Options<'a>>,
+        options: Rc<Options>,
     ) -> Self {
         let substitutions = SubstitutionPlan::for_mode(options.compatibility_mode);
         let mut state = Self {
@@ -961,7 +961,7 @@ impl<'a> ParserState<'a> {
         use std::sync::LazyLock;
         // Cache empty options to avoid creating default DocumentAttributes (~80 HashMap
         // entries) on every call. Quotes-only parsing doesn't use document attributes.
-        static EMPTY_OPTIONS: LazyLock<Options<'static>> = LazyLock::new(|| Options {
+        static EMPTY_OPTIONS: LazyLock<Options> = LazyLock::new(|| Options {
             document_attributes: DocumentAttributes::empty(),
             ..Options::default()
         });

@@ -17,7 +17,7 @@ fn modes() -> [CompatibilityMode; 2] {
 fn extensions_unordered_list_combines_literal_and_grouped_display_items() -> TestResult {
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse(
+        let mut result = support::registry().start_session(
             ".A *title*\n[#image]\nimage::one.svg[]\n\nOutput.",
             &options,
         )?;
@@ -94,7 +94,7 @@ fn extensions_unordered_list_combines_literal_and_grouped_display_items() -> Tes
 fn extensions_display_freezes_titles_and_defers_renamed_target_captions() -> TestResult {
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse(
+        let mut result = support::registry().start_session(
             "= Document\n:label: Early\n\n.Original *{label}* <&>\n[#figure,reftext='Custom reference']\nimage::original.svg[]\n\n:label: Late\n\n[#output]\nOutput.", &options,
         )?;
         let target = result
@@ -184,7 +184,7 @@ fn extensions_display_freezes_titles_and_defers_renamed_target_captions() -> Tes
 fn extensions_display_removed_identity_never_rebinds_to_reused_id() -> TestResult {
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse(
+        let mut result = support::registry().start_session(
             "= Document\n\n[#gone]\n== Removed\n\n[#figure]\n.Original\nimage::old.svg[]\n\n[#keep]\n== Kept\n\n[#output]\nOutput.", &options,
         )?;
         let image = result
@@ -261,7 +261,7 @@ fn extensions_display_removed_identity_never_rebinds_to_reused_id() -> TestResul
 #[test]
 fn extensions_foreign_display_is_rejected_atomically() -> TestResult {
     let registry = support::registry();
-    let mut first = registry.parse(".Title\nimage::one.svg[]", &Options::default())?;
+    let mut first = registry.start_session(".Title\nimage::one.svg[]", &Options::default())?;
     let image = first
         .query()
         .select(BlockContext::Image)
@@ -270,7 +270,7 @@ fn extensions_foreign_display_is_rejected_atomically() -> TestResult {
         .target()
         .clone();
     let captured = DocumentEditor::new(&mut first, None).capture(&image)?;
-    let mut second = registry.parse("Paragraph.", &Options::default())?;
+    let mut second = registry.start_session("Paragraph.", &Options::default())?;
     let output = second
         .query()
         .blocks()
@@ -300,7 +300,7 @@ fn extensions_display_distinguishes_absent_and_present_empty_titles() -> TestRes
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         for (prefix, expected) in [("", "[renamed]"), (":empty:\n\n.{empty}\n", "")] {
-            let mut result = support::registry().parse(
+            let mut result = support::registry().start_session(
                 &format!("{prefix}[#target,reftext='Generic']\nParagraph."),
                 &options,
             )?;
@@ -376,7 +376,7 @@ fn display_list_before_image(
     mode: CompatibilityMode,
 ) -> Result<ExtensionParseResult, Box<dyn std::error::Error>> {
     let options = Options::builder().with_compatibility_mode(mode).build()?;
-    let mut result = support::registry().parse(
+    let mut result = support::registry().start_session(
         &format!("[#output]\nOutput.\n\n.{title}\n[#figure]\nimage::r.svg[]\n\nSee <<res>>."),
         &options,
     )?;
@@ -490,7 +490,7 @@ fn extensions_symbolic_display_requires_lowering_before_checked_asg() -> TestRes
     fn require_send(_: impl Send) {}
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = support::registry().parse("[#image]\nParagraph.", &options)?;
+        let mut result = support::registry().start_session("[#image]\nParagraph.", &options)?;
         let target = result
             .query()
             .blocks()

@@ -70,7 +70,7 @@ fn passthrough_character_references_preserve_complete_source_spans() -> Result<(
 #[test]
 fn passthrough_character_references_map_generated_values_to_the_reference() -> Result<(), Error> {
     let source = "é pass:a,r[{value}] Ω";
-    let options = Options::with_attributes([("value", "&#169;&#174;")])?;
+    let options = Options::from_attributes([("value", "&#169;&#174;")])?;
     let parsed = parse(source, &options)?;
     let [BlockKind::Paragraph(paragraph)] = &*parsed
         .document()

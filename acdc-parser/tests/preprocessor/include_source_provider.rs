@@ -131,10 +131,10 @@ fn default_options_deny_includes_for_every_input_kind() -> TestResult {
     for options in [
         Options::default(),
         Options::builder().build()?,
-        Options::default().into_static().into_builder().build()?,
+        Options::default().into_builder().build()?,
     ] {
-        assert_eq!(options.safe_mode, SafeMode::Secure);
-        assert!(matches!(options.include_loader, IncludeLoader::System));
+        assert_eq!(options.safe_mode(), SafeMode::Secure);
+        assert!(matches!(options.include_loader(), IncludeLoader::System));
         for parsed in [
             parse(&input, &options)?,
             parse_from_reader(Cursor::new(&input), &options)?,
@@ -343,8 +343,10 @@ fn secure_mode_falls_back_identically_with_and_without_a_provider() -> TestResul
     let input = "include::secret.adoc[]";
 
     let with_provider = parse(input, &options)?;
-    let mut denied = options.clone();
-    denied.include_loader = IncludeLoader::Disabled;
+    let denied = options
+        .into_builder()
+        .with_include_loader(IncludeLoader::Disabled)
+        .build()?;
     let without_provider = parse(input, &denied)?;
 
     assert_eq!(provider.requests(), []);
@@ -529,10 +531,6 @@ fn include_budget_defaults_and_overrides_survive_option_transforms() -> TestResu
             .with_max_total_include_bytes(bytes)
             .build()?;
         assert_eq!(options.max_total_include_bytes(), bytes);
-        assert_eq!(
-            options.clone().into_static().max_total_include_bytes(),
-            bytes
-        );
         assert_eq!(
             options
                 .clone()
@@ -742,7 +740,6 @@ fn file_input_honors_disabled_loader_after_options_round_trip() -> TestResult {
         .with_safe_mode(SafeMode::Server)
         .with_include_loader(IncludeLoader::Disabled)
         .build()?
-        .into_static()
         .into_builder()
         .build()?;
 
@@ -784,7 +781,6 @@ fn provider_survives_options_round_trip_with_locked_attributes() -> TestResult {
         .with_base_dir(&directory.0)
         .with_attribute("part", "part.adoc")
         .build()?
-        .into_static()
         .into_builder()
         .build()?;
     let result = parse(

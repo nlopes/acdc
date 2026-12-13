@@ -139,10 +139,10 @@ fn literal_paragraph(text: &'static str) -> Result<ParseResult, Error> {
             Ok(BlockMacroOutput::paragraph(text))
         },
     ))?;
-    Ok(registry
-        .build()
-        .parse("literal::[]", &Options::default())?
-        .finish()?)
+    let options = Options::builder()
+        .with_extension_registry(registry.build())
+        .build()?;
+    Ok(acdc_parser::parse("literal::[]", &options)?)
 }
 
 #[test]

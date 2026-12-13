@@ -21,10 +21,9 @@
 //!
 //! let mut builder = Registry::builder();
 //! builder.register(Extension::block_macro("greet", Greeting))?;
-//! let registry = builder.build();
-//! let parsed = registry.parse("greet::World[]", &Options::default())?;
-//! assert!(parsed.deferred_blocks().is_empty());
-//! assert_eq!(parsed.finish()?.document().blocks().count(), 1);
+//! let options = Options::builder().with_extension_registry(builder.build()).build()?;
+//! let parsed = acdc_parser::parse("greet::World[]", &options)?;
+//! assert_eq!(parsed.document().blocks().count(), 1);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
@@ -81,10 +80,11 @@
 //!         Ok(BlockMacroOutput::None)
 //!     }
 //! ))?;
-//! let parsed = builder.build().parse(
+//! let options = Options::builder().with_extension_registry(builder.build()).build()?;
+//! let parsed = acdc_parser::parse(
 //!     "configure::expert[]\n\nifdef::audience[]\nVisible to {audience}.\nendif::[]",
-//!     &Options::default(),
-//! )?.finish()?;
+//!     &options,
+//! )?;
 //! assert!(parsed.conditionals().next().unwrap().is_active());
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
@@ -94,7 +94,7 @@
 //! ```
 //! use acdc_parser::{Options, extensions::{BlockContext, Registry}};
 //!
-//! let mut result = Registry::default().parse(".A figure\nimage::figure.svg[]", &Options::default())?;
+//! let mut result = Registry::default().start_session(".A figure\nimage::figure.svg[]", &Options::default())?;
 //! let images: Vec<_> = result.query().select(BlockContext::Image)
 //!     .map(|image| image.target().clone()).collect();
 //! for target in images {
@@ -113,7 +113,7 @@
 //! This includes titles that expand to empty content, attribute titles, sections,
 //! and discrete headings. Titles supplied through builder attribute lists retain
 //! that input with the target's location and source-position attributes.
-//! Ordinary parser entry points do not retain these extension snapshots.
+//! Parsing without a registry skips these snapshots.
 //!
 //! [`DocumentEditor::capture`] freezes a title and its source context. Use
 //! [`CapturedTarget::display`] with [`BlockBuilder::paragraph_inlines`] or
@@ -168,7 +168,7 @@
 //! let mut builder = Registry::builder();
 //! builder.register(Extension::block_macro("request", Request))?;
 //! builder.register(Extension::deferred_processor("request", Fill))?;
-//! let result = builder.build().parse("request::[]", &Options::default())?;
+//! let result = builder.build().start_session("request::[]", &Options::default())?;
 //! assert!(result.deferred_blocks().is_empty());
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
@@ -192,8 +192,7 @@
 //! before returning. An edit error leaves the visible tree, handles, numbering, and
 //! diagnostics unchanged. Earlier successful edits and external effects remain if
 //! a later processor fails; the processor sequence is not transactional. Generated
-//! summaries and copied selections are snapshots. [`ExtensionParseResult::normalize`]
-//! repeats structural repair idempotently without rerunning callbacks or numbering.
+//! summaries and copied selections are snapshots.
 //! The working result retains session state and pending requests; consuming it with
 //! [`ExtensionParseResult::finish`] yields an ordinary finalized [`crate::ParseResult`]
 //! or a located error for an unresolved request. Checked ASG export rejects pending

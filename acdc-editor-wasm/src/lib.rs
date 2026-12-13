@@ -375,7 +375,7 @@ mod tests {
 
     #[test]
     fn editor_preserves_original_numeric_text() -> Result<(), String> {
-        let attributes = acdc_parser::Options::with_attributes([("max-include-depth", "064")])
+        let attributes = acdc_parser::Options::from_attributes([("max-include-depth", "064")])
             .map_err(|e| e.to_string())?
             .into_document_attributes();
         assert_eq!(
