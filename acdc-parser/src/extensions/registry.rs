@@ -461,8 +461,11 @@ impl Registry {
 
     pub(crate) fn reference_normalizers(
         &self,
-    ) -> impl Iterator<Item = Box<dyn ReferenceNormalizer>> + '_ {
-        self.0.normalizers.iter().map(|entry| (entry.factory)())
+    ) -> impl Iterator<Item = (&str, Box<dyn ReferenceNormalizer>)> + '_ {
+        self.0
+            .normalizers
+            .iter()
+            .map(|entry| (entry.name.as_str(), (entry.factory)()))
     }
 
     pub(crate) fn has_tree_processors(&self) -> bool {
@@ -543,10 +546,12 @@ impl Registry {
             &mut crate::Timer,
         ) -> Result<ParseResult, Error>,
     ) -> Result<ExtensionParseResult, Error> {
-        let mut timer = crate::Timer::new(options.timings());
+        let mut timer = crate::Timer::new(options.timings(), !self.is_empty());
         let mut options = options.clone();
         options.extensions = Some(self.clone());
-        let result = self.run_session(&options, |session| parse(&options, session, &mut timer));
+        let result = self.run_session(&options, &mut timer, |session, timer| {
+            parse(&options, session, timer)
+        });
         timer.finish(result, |session, timings| {
             session.parsed.timings = Some(timings);
         })
@@ -555,10 +560,11 @@ impl Registry {
     pub(crate) fn run_session(
         &self,
         options: &Options,
-        parse: impl FnOnce(Option<&mut Session>) -> Result<ParseResult, Error>,
+        timer: &mut crate::Timer,
+        parse: impl FnOnce(Option<&mut Session>, &mut crate::Timer) -> Result<ParseResult, Error>,
     ) -> Result<ExtensionParseResult, Error> {
         let mut session = self.session();
-        let parsed = parse(self.has_input_processors().then_some(&mut session))?;
+        let parsed = parse(self.has_input_processors().then_some(&mut session), timer)?;
         let mut result = ExtensionParseResult::new(parsed, session, options);
         if result.session.processed_blocks {
             result.repair_after_edit()?;
@@ -568,8 +574,11 @@ impl Registry {
             let owner = registration
                 .handles_deferred
                 .then_some(registration.handler.name.as_str());
-            processor
-                .process(&mut DocumentEditor::new(&mut result, owner))
+            timer
+                .processors
+                .measure(registration.kind(), &registration.handler.name, || {
+                    processor.process(&mut DocumentEditor::new(&mut result, owner))
+                })
                 .map_err(|source| Error::tree_processor(&registration.handler.name, source))?;
         }
         result.session.tree_processors = processors;

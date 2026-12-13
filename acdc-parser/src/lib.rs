@@ -218,8 +218,8 @@ pub use source_provider::{
     IncludeLoader, IncludeSource, IncludeSourceError, IncludeSourceErrorKind,
     IncludeSourceProvider, IncludeSourceTarget,
 };
-pub use timing::ParseTimings;
 use timing::Timer;
+pub use timing::{ParseTimings, ProcessorTiming};
 pub use warning::{Warning, WarningKind};
 
 /// Parse `AsciiDoc` content from a reader.
@@ -284,10 +284,10 @@ fn parse_document(
     options: &Options,
     parse: impl FnOnce(Option<&mut extensions::Session>, &mut Timer) -> Result<ParseResult, Error>,
 ) -> Result<ParseResult, Error> {
-    let mut timer = Timer::new(options.timings());
+    let mut timer = Timer::new(options.timings(), options.extension_registry().is_some());
     let result = match options.extension_registry() {
         Some(registry) => registry
-            .run_session(options, |session| parse(session, &mut timer))
+            .run_session(options, &mut timer, parse)
             .and_then(extensions::ExtensionParseResult::finish),
         None => parse(None, &mut timer),
     };
@@ -363,7 +363,7 @@ fn parse_with_source_handler<'s>(
         document_attribute::InputKind::String,
         session,
         handler,
-        &mut Timer::new(false),
+        &mut Timer::new(false, false),
     )
 }
 
@@ -391,7 +391,9 @@ fn parse_source<'s>(
             .map(|session| session as &mut dyn grammar::SourceHandler)
     });
     if let Some(handler) = handler {
-        timer.time_parse(|| parse_ordered_source(input, options, path, warnings, handler))
+        timer.time_parse(|processors| {
+            parse_ordered_source(input, options, path, warnings, handler, processors)
+        })
     } else {
         let start = timer.start_stage();
         let result = {
@@ -405,7 +407,7 @@ fn parse_source<'s>(
         };
         timer.preprocess = start.map(|start| start.elapsed());
         let result = result?;
-        timer.time_parse(|| parse_input(result, options, path, warnings))
+        timer.time_parse(|processors| parse_input(result, options, path, warnings, processors))
     }
 }
 
@@ -494,6 +496,7 @@ fn parse_input(
     mut options: Options,
     file_path: Option<PathBuf>,
     warnings_handle: Rc<RefCell<WarningCollection>>,
+    processors: timing::ProcessorTimer,
 ) -> Result<ParseResult, Error> {
     if let Some(front_matter) = result.front_matter {
         options
@@ -535,6 +538,7 @@ fn parse_input(
             state.leveloffset_scopes = leveloffset_scopes;
             state.source_ranges = source_ranges;
             state.included_files = result.included_files;
+            state.processor_timer = processors;
             state.warnings = warnings_for_state;
             state.warn_unsupported_compat_mode(None);
             if state.document_attributes.contains_key("toc2") {
@@ -578,6 +582,7 @@ fn parse_ordered_source(
     file_path: Option<PathBuf>,
     warnings_handle: Rc<RefCell<WarningCollection>>,
     handler: &mut dyn grammar::SourceHandler,
+    processors: timing::ProcessorTimer,
 ) -> Result<ParseResult, Error> {
     let owner =
         parsed::OwnedInput::new(Preprocessor::normalize(input).into_owned().into_boxed_str());
@@ -602,6 +607,7 @@ fn parse_ordered_source(
                 Rc::clone(&reader.options),
             );
             state.current_file = file_path.clone().map(std::sync::Arc::new);
+            state.processor_timer = processors;
             state.warnings = warnings_for_state;
             state.warn_unsupported_compat_mode(None);
             if state.document_attributes.contains_key("toc2") {
@@ -650,7 +656,7 @@ fn parse_ordered_source(
 /// This function returns an error if the inline content cannot be parsed.
 #[instrument(skip_all, fields(input_len = input.len(), safe_mode = ?options.safe_mode))]
 pub fn parse_inline(input: &str, options: &Options) -> Result<ParseInlineResult, Error> {
-    let mut timer = Timer::new(options.timings());
+    let mut timer = Timer::new(options.timings(), options.extension_registry().is_some());
     let owner = parsed::OwnedInput::new(input.into());
     let options = options
         .clone()
@@ -658,7 +664,7 @@ pub fn parse_inline(input: &str, options: &Options) -> Result<ParseInlineResult,
     let warnings_handle: Rc<RefCell<WarningCollection>> = Rc::default();
     let warnings_for_state = Rc::clone(&warnings_handle);
 
-    let result = timer.time_parse(|| {
+    let result = timer.time_parse(|processors| {
         ParseInlineResult::try_new(owner, warnings_handle, move |owner| {
             let mut state =
                 grammar::ParserState::new(&owner.source, &owner.arena, Rc::new(options));
@@ -671,6 +677,7 @@ pub fn parse_inline(input: &str, options: &Options) -> Result<ParseInlineResult,
                 .inline_ctx
                 .rules
                 .set(grammar::InlineRules::HARD_BREAKS, state.hardbreaks);
+            state.processor_timer = processors;
             state.warnings = warnings_for_state;
             state.warn_unsupported_compat_mode(None);
             let metadata =

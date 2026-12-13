@@ -7,8 +7,8 @@ use crate::{Block, Error, ParseResult, Warning, WarningKind, grammar::ParserStat
 
 use super::{
     BlockMacroOutput, BlockMacroProcessor, BlockStyleOutput, CompoundBlockProcessor, DeferredBlock,
-    DocumentQuery, Invocation, PlaceholderId, RawBlockInput, TargetId, TreeProcessor,
-    query::TargetIndex, target::DocumentIdentity,
+    DocumentQuery, ExtensionKind, Invocation, PlaceholderId, RawBlockInput, TargetId,
+    TreeProcessor, query::TargetIndex, target::DocumentIdentity,
 };
 
 pub(crate) struct Session {
@@ -152,11 +152,15 @@ impl Session {
             }),
             ..Default::default()
         };
-        let output = self
+        let processor = self
             .processors
             .get_mut(processor)
-            .ok_or_else(|| missing_processor(&call.location))?
-            .process(call, &mut context)
+            .ok_or_else(|| missing_processor(&call.location))?;
+        let output = state
+            .processor_timer
+            .measure(ExtensionKind::BlockMacro, &call.name, || {
+                processor.process(call, &mut context)
+            })
             .map_err(|source| Error::processor(call.location.clone(), source))?;
         *assignments = context.assignments;
         for message in context.warnings {
@@ -201,8 +205,14 @@ impl Session {
                         title: extension.title.source(),
                         warnings: &mut warnings,
                     };
-                    let output = processor
-                        .process(raw)
+                    let style = extension
+                        .metadata
+                        .style
+                        .as_deref()
+                        .ok_or_else(|| missing_processor(origin))?;
+                    let output = state
+                        .processor_timer
+                        .measure(ExtensionKind::BlockStyle, style, || processor.process(raw))
                         .map_err(|source| Error::processor(origin.clone(), source))?;
                     for message in warnings {
                         state.add_warning(Warning::new(

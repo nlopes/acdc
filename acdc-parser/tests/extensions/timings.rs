@@ -1,6 +1,10 @@
 use acdc_parser::{
-    ErrorKind, NestingLimits, Options, ParseTimings, extensions::Registry, parse, parse_file,
-    parse_from_reader, parse_inline,
+    ErrorKind, NestingLimits, Options, ParseTimings,
+    extensions::{
+        BlockBuilder, DocumentEditor, Extension, ExtensionKind, MacroExecutionContext,
+        MacroInvocation, RawBlockContext, RawBlockInput, ReferenceContext, Registry,
+    },
+    parse, parse_file, parse_from_reader, parse_inline,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -135,5 +139,110 @@ fn failure_timings_stop_at_the_last_attempted_stage() -> TestResult {
     assert_eq!(error.to_string(), original.to_string());
     assert_eq!(format!("{error:?}"), format!("{original:?}"));
     check_stages(error.timings().ok_or("missing parse timings")?, false, true);
+    Ok(())
+}
+
+#[test]
+fn processor_timings_include_failures() -> TestResult {
+    let mut builder = Registry::builder();
+    builder.register(Extension::raw_block(
+        "example",
+        [RawBlockContext::Listing],
+        |input: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph(input.body.to_string()))),
+    ))?;
+    builder.register(Extension::reference_normalizer(
+        "aliases",
+        |reference: &ReferenceContext<'_>| {
+            Ok((reference.target() == "alias").then(|| "actual".to_owned()))
+        },
+    ))?;
+    builder.register(Extension::tree_processor(
+        "fail",
+        |_: &mut DocumentEditor<'_>| Err("processor failure".into()),
+    ))?;
+    let registry = builder.build();
+
+    let options = Options::builder()
+        .with_extension_registry(registry.clone())
+        .with_timings(true)
+        .build()?;
+    let source = "[#actual]\n[example]\n----\ntext\n----\n\nSee <<alias>>.";
+    for error in [
+        parse(source, &options).err(),
+        registry.start_session(source, &options).err(),
+    ] {
+        let error = error.ok_or("expected processor failure")?;
+        assert_eq!(error.kind(), ErrorKind::Extension);
+        let timings = error.timings().ok_or("timings")?;
+        let entries: Vec<_> = timings
+            .processors()
+            .iter()
+            .map(|p| (p.kind, p.name.as_str(), p.calls))
+            .collect();
+        assert_eq!(
+            entries,
+            [
+                (ExtensionKind::BlockStyle, "example", 1),
+                (ExtensionKind::ReferenceNormalizer, "aliases", 1),
+                (ExtensionKind::TreeProcessor, "fail", 1),
+            ]
+        );
+        assert!(
+            timings
+                .processors()
+                .iter()
+                .all(|p| p.elapsed <= timings.total)
+        );
+    }
+    let fragment = parse_inline("<<alias>>", &options)?;
+    let timings = fragment.timings().ok_or("inline timings")?;
+    assert_eq!(timings.processors().len(), 1);
+    assert_eq!(
+        timings
+            .processors()
+            .first()
+            .ok_or("missing processor")?
+            .kind,
+        ExtensionKind::ReferenceNormalizer
+    );
+    Ok(())
+}
+
+#[test]
+fn processor_timings_aggregate_only_within_one_parse() -> TestResult {
+    let mut builder = Registry::builder();
+    builder.register(Extension::block_macro(
+        "demo",
+        |call: &MacroInvocation<'_>, _: &mut MacroExecutionContext| {
+            Ok(BlockBuilder::paragraph(call.target.to_string()).into())
+        },
+    ))?;
+    let options = Options::builder()
+        .with_extension_registry(builder.build())
+        .with_timings(true)
+        .build()?;
+    for (source, calls) in [("demo::one[]\n\ndemo::two[]", 2), ("demo::three[]", 1)] {
+        let parsed = parse(source, &options)?;
+        let timings = parsed.timings().ok_or("macro timings")?;
+        assert_eq!(timings.processors().len(), 1);
+        assert_eq!(
+            timings
+                .processors()
+                .first()
+                .ok_or("missing processor")?
+                .name,
+            "demo"
+        );
+        assert_eq!(
+            timings
+                .processors()
+                .first()
+                .ok_or("missing processor")?
+                .calls,
+            calls
+        );
+    }
+    let plain = parse("Plain", &options)?;
+    assert!(plain.timings().ok_or("timings")?.processors().is_empty());
     Ok(())
 }
