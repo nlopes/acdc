@@ -1,0 +1,26 @@
+= Comment blocks before the first section
+:toc: preamble
+
+////
+A comment block.
+////
+
+[comment]
+--
+A comment open block.
+--
+
+[comment]
+A comment paragraph.
+
+// A line comment.
+
+:attribute-entry: value
+
+== First section
+
+Body.
+
+== Second section
+
+More.

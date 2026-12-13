@@ -6,7 +6,9 @@ use acdc_converters_core::{
     section::{
         appendix_number_prefix, effective_section_level, part_number_prefix, section_number_prefix,
     },
-    visitor::{BlockVisitor, DocumentVisitor, InlineVisitor, is_formatting_span},
+    visitor::{
+        BlockVisitor, DocumentVisitor, InlineVisitor, is_formatting_span, is_non_content_block,
+    },
 };
 use acdc_parser::{
     AdmonitionVariant, FormatKind, SectionKind,
@@ -163,19 +165,15 @@ impl<'a> BlockVisitor<'a> for PdfVisitor<'a, '_, '_> {
         _traversal: &mut TraversalContext<'a>,
         block: BlockRef<'a>,
     ) -> Result<(), Error> {
+        if is_non_content_block(block) {
+            return Ok(());
+        }
         if self.automatic_preamble_lead_state == AutomaticPreambleLeadState::Pending
-            && !matches!(
-                block.kind(),
-                BlockKind::Paragraph(_) | BlockKind::DocumentAttribute(_) | BlockKind::Comment(_)
-            )
+            && !matches!(block.kind(), BlockKind::Paragraph(_))
         {
             self.automatic_preamble_lead_state = AutomaticPreambleLeadState::Inactive;
         }
-
-        if !matches!(
-            block.kind(),
-            BlockKind::PageBreak(_) | BlockKind::DocumentAttribute(_) | BlockKind::Comment(_)
-        ) {
+        if !matches!(block.kind(), BlockKind::PageBreak(_)) {
             self.explicit_page_break_state = ExplicitPageBreakState::Inactive;
         }
 

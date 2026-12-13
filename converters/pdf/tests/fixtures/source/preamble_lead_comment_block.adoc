@@ -1,0 +1,13 @@
+= Lead after a comment block
+
+////
+A comment block.
+////
+
+Automatic lead paragraph.
+
+Second preamble paragraph.
+
+== Section
+
+Body.

@@ -2,7 +2,24 @@ use acdc_parser::ast::{BlockKind, DocumentRef, HeaderRef};
 
 use crate::{TraversalContext, subtree::LocatedSubtree};
 
-use super::BlockVisitor;
+use super::{BlockVisitor, is_non_content_block};
+
+/// Returns the index of the first top-level section when a preamble precedes it.
+///
+/// A preamble needs a header, a section, and a block before that section that
+/// [`is_non_content_block`] does not skip.
+#[must_use]
+fn preamble_end(document: DocumentRef<'_>) -> Option<usize> {
+    document.header()?;
+    let first_section = document
+        .blocks()
+        .position(|block| matches!(block.kind(), BlockKind::Section(_)))?;
+    document
+        .blocks()
+        .take(first_section)
+        .any(|block| !is_non_content_block(block))
+        .then_some(first_section)
+}
 
 /// Document framing hooks over typed reads.
 ///
@@ -12,8 +29,8 @@ use super::BlockVisitor;
 pub trait DocumentVisitor<'doc>: BlockVisitor<'doc> {
     /// Visit the frame, header, top-level blocks, and supplements.
     ///
-    /// A preamble is wrapped only when a header and section are present and a
-    /// preceding block is neither a comment nor a document attribute assignment.
+    /// A preamble is wrapped only when a header and a section are present, and
+    /// a block before the section is not [`is_non_content_block`].
     ///
     /// # Errors
     ///
@@ -30,23 +47,12 @@ pub trait DocumentVisitor<'doc>: BlockVisitor<'doc> {
             }
             self.visit_body_content_start(context, document)?;
 
-            let first_section = document
-                .blocks()
-                .position(|block| matches!(block.kind(), BlockKind::Section(_)));
-            let emit_preamble = document.header().is_some()
-                && first_section.is_some_and(|index| {
-                    document.blocks().take(index).any(|block| {
-                        !matches!(
-                            block.kind(),
-                            BlockKind::Comment(_) | BlockKind::DocumentAttribute(_)
-                        )
-                    })
-                });
-            if emit_preamble {
+            let preamble_end_index = preamble_end(document);
+            if preamble_end_index.is_some() {
                 self.visit_preamble_start(context, document)?;
             }
             for (index, block) in document.blocks().enumerate() {
-                if emit_preamble && first_section == Some(index) {
+                if preamble_end_index == Some(index) {
                     self.visit_preamble_end(context, document)?;
                 }
                 context.visit_block(self, block)?;
