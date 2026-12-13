@@ -158,6 +158,7 @@ fn pipeline_cli_reader_uses_selected_registrations_and_backend_options() -> Test
             ParserOptions::builder(),
         )?,
         selected.as_ref(),
+        false,
     );
     let summary = convert_reader(
         &converter,
@@ -213,8 +214,9 @@ fn pipeline_cli_terminal_reader_files_and_pager_share_processing() -> TestResult
         .output_destination(OutputDestination::File(reader_output.clone()))
         .build();
     let converter = configure_pipeline(
-        acdc_converters_terminal::Converter::new(options.clone(), ParserOptions::builder())?,
+        acdc_converters_terminal::Converter::new(options, ParserOptions::builder())?,
         selection.as_ref(),
+        false,
     );
     let summary = run_terminal_reader(&converter, "probe::reader[]".as_bytes(), None)?;
     assert_eq!(summary.warning_count, 0);
@@ -227,7 +229,7 @@ fn pipeline_cli_terminal_reader_files_and_pager_share_processing() -> TestResult
     assert_eq!(summary.warning_count, 1);
     assert!(std::fs::read_to_string(&pager_output)?.contains("pager:1"));
     assert_eq!(
-        run_terminal_through_pager(&converter, &options, &[input], pager(&pager_output))?,
+        run_terminal_through_pager(&converter, &[input], pager(&pager_output))?,
         0
     );
     assert!(std::fs::read_to_string(pager_output)?.contains("file:1"));
@@ -256,10 +258,11 @@ fn pipeline_cli_native_lists_use_terminal_reader_and_pager_paths() -> TestResult
             .build();
         let converter = configure_pipeline(
             acdc_converters_terminal::Converter::new(
-                options.clone(),
+                options,
                 ParserOptions::builder().with_compatibility_mode(mode),
             )?,
             selected.as_ref(),
+            false,
         );
         assert_eq!(
             run_terminal_reader(&converter, source.as_bytes(), None)?.warning_count,
@@ -277,7 +280,6 @@ fn pipeline_cli_native_lists_use_terminal_reader_and_pager_paths() -> TestResult
         assert_eq!(
             run_terminal_through_pager(
                 &converter,
-                &options,
                 std::slice::from_ref(&input),
                 pager(&pager_output),
             )?,
