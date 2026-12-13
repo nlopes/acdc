@@ -100,6 +100,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   extensions combine preprocessing and parsing in a single measurement.
   On failure, `error.timings()` includes the elapsed time in the failed
   stage. Stages that did not start have no duration.
+- With timings enabled, `timings.processors()` reports calls and elapsed
+  time per processor, including a processor that returned an error.
 
 - `DocumentAttributesRef::has_document_assignment` tells whether the document supplied an attribute, including an explicit unset.
 - Converters can use `CrossReferenceRef::has_links_in_generated_label()` to

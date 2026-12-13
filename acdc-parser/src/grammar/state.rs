@@ -174,6 +174,7 @@ pub(crate) struct ParserState<'a> {
     pub(crate) included_files: HashSet<String>,
     /// Inline owners share this buffer, map their newly collected diagnostics,
     /// then reinsert them in their parent's coordinates.
+    pub(crate) processor_timer: crate::timing::ProcessorTimer,
     pub(crate) warnings: Rc<RefCell<WarningCollection>>,
     /// Raw cooperative cells retain table escapes until syntax interpretation.
     pub(crate) raw_cell_separator: Option<char>,
@@ -931,6 +932,7 @@ impl<'a> ParserState<'a> {
             leveloffset_scopes: Vec::new(),
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
+            processor_timer: crate::timing::ProcessorTimer::default(),
             warnings: Rc::default(),
             raw_cell_separator: None,
             deferred_section_warnings: Vec::new(),
@@ -1006,6 +1008,7 @@ impl<'a> ParserState<'a> {
             leveloffset_scopes: Vec::new(),
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
+            processor_timer: crate::timing::ProcessorTimer::default(),
             warnings: Rc::default(),
             raw_cell_separator: None,
             deferred_section_warnings: Vec::new(),
@@ -1092,6 +1095,7 @@ impl<'a> ParserState<'a> {
             source_ranges: Vec::new(),
             included_files: HashSet::new(),
             // Each inline owner maps only the diagnostics appended in its scope.
+            processor_timer: parent.processor_timer.clone(),
             warnings: Rc::clone(&parent.warnings),
             raw_cell_separator: None,
             deferred_section_warnings: Vec::new(),

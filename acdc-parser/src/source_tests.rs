@@ -242,9 +242,21 @@ fn source_driver_preserves_selected_include_origins_and_nested_base_directory() 
             &prepared,
             std::rc::Rc::clone(&warnings),
         )?;
-        let expected = crate::parse_input(preprocessed, prepared.clone(), None, warnings)?;
-        let actual =
-            crate::parse_ordered_source(input, prepared, None, std::rc::Rc::default(), &mut ())?;
+        let expected = crate::parse_input(
+            preprocessed,
+            prepared.clone(),
+            None,
+            warnings,
+            crate::timing::ProcessorTimer::default(),
+        )?;
+        let actual = crate::parse_ordered_source(
+            input,
+            prepared,
+            None,
+            std::rc::Rc::default(),
+            &mut (),
+            crate::timing::ProcessorTimer::default(),
+        )?;
         assert_eq!(actual.preprocessed_source(), expected.preprocessed_source());
         assert_eq!(actual.document_storage(), expected.document_storage());
         assert_eq!(actual.warnings(), expected.warnings());
@@ -300,9 +312,21 @@ pub(crate) fn assert_equivalent(input: &str, mode: CompatibilityMode) -> TestRes
             &prepared,
             std::rc::Rc::clone(&warnings),
         )?;
-        let expected = crate::parse_input(preprocessed, prepared.clone(), None, warnings)?;
-        let actual =
-            crate::parse_ordered_source(&input, prepared, None, std::rc::Rc::default(), &mut ())?;
+        let expected = crate::parse_input(
+            preprocessed,
+            prepared.clone(),
+            None,
+            warnings,
+            crate::timing::ProcessorTimer::default(),
+        )?;
+        let actual = crate::parse_ordered_source(
+            &input,
+            prepared,
+            None,
+            std::rc::Rc::default(),
+            &mut (),
+            crate::timing::ProcessorTimer::default(),
+        )?;
         assert_eq!(
             actual.preprocessed_source(),
             expected.preprocessed_source(),
@@ -757,6 +781,7 @@ fn block_nesting_limit_reports_the_first_excess_block(
                 None,
                 std::rc::Rc::default(),
                 &mut (),
+                crate::timing::ProcessorTimer::default(),
             );
             for result in [ordinary, ordered] {
                 if limit == 14 {

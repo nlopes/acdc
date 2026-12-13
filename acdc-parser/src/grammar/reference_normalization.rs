@@ -4,21 +4,21 @@ use std::collections::{HashMap, hash_map::Entry};
 
 use crate::{
     Document, Error, InlineNode, Options, SourceLocation,
-    extensions::{ProcessorError, ReferenceContext, ReferenceNormalizer, Registry},
+    extensions::{ExtensionKind, ProcessorError, ReferenceContext, ReferenceNormalizer, Registry},
     model::XrefSourceSyntax,
 };
 
 use super::{ParserState, location_walk::try_walk_owned_inline_nodes_mut};
 
-struct Normalization<'a> {
-    processors: Vec<Box<dyn ReferenceNormalizer>>,
+struct Normalization<'a, 'r> {
+    processors: Vec<(&'r str, Box<dyn ReferenceNormalizer>)>,
     force_local: bool,
     // Diagnostics, the tree, and copied titles can all refer to the same occurrence.
     rewritten: HashMap<(usize, usize, &'a str), &'a str>,
 }
 
-impl<'a> Normalization<'a> {
-    fn new(options: &Options) -> Self {
+impl<'a, 'r> Normalization<'a, 'r> {
+    fn new(options: &'r Options) -> Self {
         Self {
             processors: options
                 .extensions
@@ -50,8 +50,13 @@ impl<'a> Normalization<'a> {
                 Entry::Occupied(entry) => *entry.get(),
                 Entry::Vacant(entry) => {
                     let source = state.create_error_source_location(location.clone());
-                    let replacement = rewrite(&mut self.processors, target, &source)
-                        .map_err(|error| Error::processor(source, error))?;
+                    let replacement = rewrite(
+                        &mut self.processors,
+                        target,
+                        &source,
+                        &state.processor_timer,
+                    )
+                    .map_err(|error| Error::processor(source, error))?;
                     *entry.insert(
                         replacement
                             .as_deref()
@@ -76,17 +81,20 @@ impl<'a> Normalization<'a> {
 }
 
 fn rewrite(
-    processors: &mut [Box<dyn ReferenceNormalizer>],
+    processors: &mut [(&str, Box<dyn ReferenceNormalizer>)],
     target: &str,
     location: &SourceLocation,
+    timings: &crate::timing::ProcessorTimer,
 ) -> Result<Option<String>, ProcessorError> {
     let mut replacement = None;
-    for processor in processors {
+    for (name, processor) in processors {
         let current = replacement.as_deref().unwrap_or(target);
         if excluded(current) {
             break;
         }
-        if let Some(next) = processor.normalize(&ReferenceContext::new(current, location))? {
+        if let Some(next) = timings.measure(ExtensionKind::ReferenceNormalizer, name, || {
+            processor.normalize(&ReferenceContext::new(current, location))
+        })? {
             replacement = Some(next);
         }
     }
