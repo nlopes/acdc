@@ -3,15 +3,16 @@
 //! Moves all event handling, debouncing, scroll sync, clipboard, and Tab key
 //! logic from JavaScript into Rust/WASM via `web-sys`.
 
-use std::{cell::Cell, fmt::Write as _, rc::Rc};
+use std::{cell::Cell, fmt::Write as _, rc::Rc, time::Duration};
 
+use acdc_converters_core::TimingFormat;
 use wasm_bindgen::{closure::Closure, prelude::*};
 use web_sys::{
     Document, Element, Event, HtmlElement, HtmlSelectElement, HtmlTextAreaElement, KeyboardEvent,
-    MouseEvent, Window,
+    MouseEvent, Performance, Window,
 };
 
-use crate::EditorWarning;
+use crate::{EditorWarning, Timings};
 
 #[wasm_bindgen]
 extern "C" {
@@ -40,6 +41,7 @@ struct EditorState {
     backdrop: Element,
     preview: Element,
     parse_status: HtmlElement,
+    timings: Option<(Element, Performance)>,
     line_numbers_pre: Element,
     line_numbers_container: Element,
     editor_container: HtmlElement,
@@ -106,8 +108,12 @@ impl EditorState {
             .dyn_into()?;
         let body: HtmlElement = doc.body().ok_or("missing body")?;
 
+        let timings = doc
+            .get_element_by_id("editor-timings")
+            .zip(window.performance());
         Ok(Self {
             window,
+            timings,
             editor,
             compatibility_mode,
             draft_spec_notice,
@@ -293,10 +299,37 @@ const fn digit_count(n: usize) -> u32 {
 // Unified parse + highlight + preview
 // ---------------------------------------------------------------------------
 
-/// Parse the editor content once and update both the highlight overlay and the
-/// preview pane. On parse error, keeps the last-good highlight and shows an
-/// error in the parse status badge.
 fn parse_and_update_both(state: &EditorState) {
+    let Some((footer, clock)) = &state.timings else {
+        return update_editor(state, &mut Timings::default());
+    };
+    let mut timings = Timings {
+        clock: Some(&|| clock.now()),
+        ..Timings::default()
+    };
+    update_editor(state, &mut timings);
+    footer.set_inner_html(&timing_report(&timings));
+}
+
+fn timing_report(timings: &Timings<'_>) -> String {
+    let mut html = String::new();
+    for (label, elapsed) in [
+        ("Highlight", timings.highlight),
+        ("Parse", timings.parse),
+        ("Render", timings.render),
+        ("Total", timings.total()),
+    ] {
+        let value = match elapsed {
+            None => "—".to_owned(),
+            Some(Duration::ZERO) => "≈0ms".to_owned(),
+            Some(duration) => TimingFormat::HumanReadable.format(duration),
+        };
+        let _ = write!(html, "<span>{label} <b>{value}</b></span>");
+    }
+    html
+}
+
+fn update_editor(state: &EditorState, timings: &mut Timings<'_>) {
     let input = state.editor.value();
 
     let mode = state.compatibility_mode.as_ref().map_or_else(
@@ -308,7 +341,7 @@ fn parse_and_update_both(state: &EditorState) {
     }
     let result = mode
         .map_err(|error| error.to_string())
-        .and_then(|mode| crate::parse_and_render_with_mode(&input, mode));
+        .and_then(|mode| crate::parse_and_render_timed(&input, mode, timings));
     match result {
         Ok(result) => {
             // Trailing newline keeps the pre height in sync with the textarea
@@ -743,8 +776,21 @@ pub(super) fn setup() -> Result<(), JsValue> {
 }
 
 #[cfg(test)]
-mod warning_tests {
+mod tests {
     use super::*;
+
+    #[test]
+    fn timing_report_distinguishes_clock_resolution_from_skipped_stages() {
+        let timings = Timings {
+            parse: Some(Duration::ZERO),
+            ..Timings::default()
+        };
+        let report = timing_report(&timings);
+        assert!(report.contains("Parse <b>≈0ms</b>"));
+        assert!(report.contains("Highlight <b>—</b>"));
+        assert!(report.contains("Render <b>—</b>"));
+        assert!(report.contains("Total <b>≈0ms</b>"));
+    }
 
     #[test]
     fn warnings_show_escaped_source_files_and_positions() {

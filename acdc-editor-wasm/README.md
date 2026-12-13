@@ -187,6 +187,15 @@ These elements are optional but enable additional features:
 
 - `#btn-copy` - Button that copies rendered HTML to clipboard
 - `#link-issue` - Link that opens a pre-filled GitHub issue with the current source
+- `#editor-timings` - Displays timings for the latest editor update
+
+The supplied footer uses the browser clock to measure parsing, source highlighting,
+and HTML rendering on initial load, after edits, and when the compatibility mode
+changes. Total adds the parser and HTML converter durations before rounding.
+It excludes source highlighting and all browser updates.
+
+An em dash means the stage did not run. A failed parse still shows its elapsed
+time as the total. A value of `≈0ms` means the browser clock did not advance during the stage.
 
 ## Building from source
 
