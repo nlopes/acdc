@@ -10,7 +10,7 @@ use crossterm::{
     style::{PrintStyledContent, Stylize},
 };
 
-use crate::{Error, TerminalVisitor};
+use crate::{Error, TerminalVisitor, delimited::BAR_COLUMNS};
 
 impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
     /// Visit an admonition block (NOTE, TIP, IMPORTANT, WARNING, CAUTION).
@@ -89,10 +89,11 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
 
         // Render content blocks with left border
         for block in admon.blocks() {
-            let content = self.capture(|visitor| traversal.visit_block(visitor, block))?;
+            let content =
+                self.capture_within(BAR_COLUMNS, |visitor| traversal.visit_block(visitor, block))?;
 
             // Word-wrap content to fit within the "│ " prefix
-            let available = converter.terminal_width().saturating_sub(2);
+            let available = converter.terminal_width().saturating_sub(BAR_COLUMNS);
             let wrapped = crate::wrap::wrap_ansi_text(&content, available);
 
             let w = self.writer_mut();

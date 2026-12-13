@@ -71,6 +71,8 @@ terminal_fixture_catalog!([
     (quote_block_with_paragraphs, false),
     (admonition_block, false),
     (admonition_icons, false),
+    (container_inner_width, false),
+    (container_inner_width_source, false, requires: feature = "highlighting"),
     (footnotes, false),
     (table_cell_footnotes, false),
     (footnote_reuse, false),

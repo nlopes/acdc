@@ -6,6 +6,7 @@ use acdc_converters_core::{
 use acdc_converters_dev::output::remove_lines_trailing_whitespace;
 use acdc_converters_terminal::{Capabilities, Converter};
 use acdc_parser::{CompatibilityMode, Options as ParserOptions, parse};
+use unicode_width::UnicodeWidthStr;
 
 mod support;
 
@@ -103,6 +104,22 @@ fn selected_terminal_text_works_in_every_build() -> Result<(), Error> {
                 );
             }
             assert!(warnings.is_empty(), "{warnings:?}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn blocks_inside_containers_fit_the_terminal_width() -> Result<(), Error> {
+    for name in ["container_inner_width", "container_inner_width_source"] {
+        let path = PathBuf::from("tests/fixtures/source").join(format!("{name}.adoc"));
+        let output = String::from_utf8(support::render(&path, false)?.output)?;
+        for line in strip_terminal_sequences(&output).lines() {
+            assert!(
+                line.width() <= 80,
+                "{name}: a line is {} columns wide: {line:?}",
+                line.width()
+            );
         }
     }
     Ok(())

@@ -1,0 +1,68 @@
+= Container Inner Width
+
+== Frames
+
+====
+A paragraph inside an example block that runs long enough to wrap inside the frame.
+
+----
+listing inside an example
+----
+
+'''
+
+****
+A sidebar inside an example.
+****
+====
+
+****
+....
+literal inside a sidebar
+....
+
+--
+An open block inside a sidebar.
+--
+****
+
+--
+----
+listing inside an open block
+----
+--
+
+== Bars
+
+____
+----
+listing inside a quote
+----
+
+====
+An example inside a quote.
+====
+____
+
+[NOTE]
+====
+----
+listing inside a note
+----
+
+****
+A sidebar inside a note.
+****
+====
+
+== Deep nesting
+
+____
+====
+****
+----
+three containers deep
+----
+****
+====
+____

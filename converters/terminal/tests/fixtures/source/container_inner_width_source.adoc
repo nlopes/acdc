@@ -1,0 +1,23 @@
+= Container Inner Width Source
+
+____
+[source,sh]
+----
+make
+----
+____
+
+[NOTE]
+====
+[source,sh]
+----
+make install
+----
+====
+
+====
+[source,sh]
+----
+make check
+----
+====

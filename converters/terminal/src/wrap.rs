@@ -171,8 +171,8 @@ enum Token {
     AnsiEscape(String),
     /// A run of visible non-space characters.
     Word(String),
-    /// One or more spaces.
-    Space,
+    /// A run of this many spaces.
+    Space(usize),
 }
 
 /// Tokenize a single line into ANSI escapes, words, and spaces.
@@ -197,9 +197,11 @@ fn tokenize(line: &str) -> Vec<Token> {
             if !current_word.is_empty() {
                 tokens.push(Token::Word(std::mem::take(&mut current_word)));
             }
-            // Consume consecutive spaces as a single Space token
-            while chars.next_if_eq(&' ').is_some() {}
-            tokens.push(Token::Space);
+            let mut count = 1;
+            while chars.next_if_eq(&' ').is_some() {
+                count += 1;
+            }
+            tokens.push(Token::Space(count));
         } else {
             current_word.push(ch);
         }
@@ -319,8 +321,9 @@ fn wrap_single_line(line: &str, max_width: usize, out: &mut String) {
     let mut col: usize = 0;
     let mut active_codes: Vec<String> = Vec::new();
     let mut line_started = false;
-    // Defer space emission so we don't leave trailing spaces before wraps
-    let mut pending_space = false;
+    // Spaces wait for the next word, so a wrap drops the spaces it breaks at
+    // and the line keeps every other run as written.
+    let mut pending_spaces: usize = 0;
 
     for token in &tokens {
         match token {
@@ -328,14 +331,18 @@ fn wrap_single_line(line: &str, max_width: usize, out: &mut String) {
                 update_ansi_state_full(seq, &mut active_codes);
                 out.push_str(seq);
             }
-            Token::Space => {
+            Token::Space(count) => {
                 if line_started {
-                    pending_space = true;
+                    pending_spaces += count;
+                } else {
+                    // Indentation stays in front of the first word.
+                    out.push_str(&" ".repeat(*count));
+                    col += count;
                 }
             }
             Token::Word(word) => {
                 let wlen = visible_len(word);
-                let needed = if pending_space { 1 + wlen } else { wlen };
+                let needed = pending_spaces + wlen;
 
                 if line_started && col + needed > max_width {
                     // Need to wrap: emit reset, newline, re-apply codes
@@ -348,17 +355,14 @@ fn wrap_single_line(line: &str, max_width: usize, out: &mut String) {
                     }
                     out.push_str(word);
                     col = wlen;
-                    pending_space = false;
                 } else {
-                    if pending_space {
-                        out.push(' ');
-                        col += 1;
-                        pending_space = false;
-                    }
+                    out.push_str(&" ".repeat(pending_spaces));
+                    col += pending_spaces;
                     out.push_str(word);
                     col += wlen;
                     line_started = true;
                 }
+                pending_spaces = 0;
             }
         }
     }
@@ -367,6 +371,17 @@ fn wrap_single_line(line: &str, max_width: usize, out: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spaces_stay_as_written_on_lines_that_fit() {
+        let input = "    let  x = 1;\n│ framed │     │";
+        assert_eq!(wrap_ansi_text(input, 40), input);
+    }
+
+    #[test]
+    fn a_wrap_drops_only_the_spaces_it_breaks_at() {
+        assert_eq!(wrap_ansi_text("  aa  bb   cc", 8), "  aa  bb\ncc");
+    }
 
     #[test]
     fn indent_skips_lines_without_visible_text() {
