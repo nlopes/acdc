@@ -30,6 +30,7 @@ web-sys = { version = "0.3", features = [
     "KeyboardEvent",
     "MouseEvent",
     "Navigator",
+    "Performance",
     "Storage",
     "Window",
 ] }

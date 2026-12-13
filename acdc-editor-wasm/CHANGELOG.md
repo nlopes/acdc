@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The footer shows combined parsing and HTML rendering time after each edit, with source highlighting timed separately.
+
 ### Changed
 
 - Syntax error messages give the position once.

@@ -4,6 +4,8 @@ mod editor;
 #[cfg(test)]
 mod test_sources;
 
+use std::time::Duration;
+
 use wasm_bindgen::prelude::*;
 
 use acdc_converters_core::{Converter as _, Diagnostics, Options, WarningSource};
@@ -90,10 +92,41 @@ pub fn parse_and_render_with_mode(
     input: &str,
     mode: CompatibilityMode,
 ) -> Result<EditorRenderResult, String> {
+    parse_and_render_timed(input, mode, &mut Timings::default())
+}
+
+#[derive(Default)]
+struct Timings<'a> {
+    clock: Option<&'a dyn Fn() -> f64>,
+    parse: Option<Duration>,
+    highlight: Option<Duration>,
+    render: Option<Duration>,
+}
+
+impl Timings<'_> {
+    fn total(&self) -> Option<Duration> {
+        Some(self.parse? + self.render.unwrap_or_default())
+    }
+
+    fn now_ms(&self) -> Option<f64> {
+        self.clock.map(|now| now())
+    }
+
+    fn elapsed(&self, start: Option<f64>) -> Option<Duration> {
+        Duration::try_from_secs_f64((self.now_ms()? - start?) / 1000.0).ok()
+    }
+}
+
+fn parse_and_render_timed(
+    input: &str,
+    mode: CompatibilityMode,
+    timings: &mut Timings<'_>,
+) -> Result<EditorRenderResult, String> {
     parse_and_render_with_attributes(
         input,
         mode,
         [("source-highlighter", AttributeValue::Bool(true))],
+        timings,
     )
 }
 
@@ -101,6 +134,7 @@ fn parse_and_render_with_attributes<'a, N, V>(
     input: &str,
     mode: CompatibilityMode,
     document_attributes: impl IntoIterator<Item = (N, V)>,
+    timings: &mut Timings<'_>,
 ) -> Result<EditorRenderResult, String>
 where
     N: Into<std::borrow::Cow<'a, str>>,
@@ -114,16 +148,19 @@ where
         HtmlVariant::Semantic,
     )
     .map_err(|e| acdc_parser::error_message(&e))?;
-    let parsed = acdc_parser::parse(input, converter.parser_options())
-        .map_err(|e| acdc_parser::error_message(&e))?;
+    let start = timings.now_ms();
+    let parsed = acdc_parser::parse(input, converter.parser_options());
+    timings.parse = timings.elapsed(start);
+    let parsed = parsed.map_err(|e| acdc_parser::error_message(&e))?;
 
-    render_parsed(input, parsed, &converter)
+    render_parsed(input, parsed, &converter, timings)
 }
 
 fn render_parsed(
     input: &str,
     mut parsed: acdc_parser::ParseResult,
     converter: &Converter,
+    timings: &mut Timings<'_>,
 ) -> Result<EditorRenderResult, String> {
     let mut warnings: Vec<EditorWarning> = parsed
         .take_warnings()
@@ -135,7 +172,9 @@ fn render_parsed(
         .collect();
 
     let document = parsed.document();
+    let start = timings.now_ms();
     let highlight_html = ast_highlight::highlight_from_ast(input, document);
+    timings.highlight = timings.elapsed(start);
 
     let render_options = RenderOptions {
         embedded: true,
@@ -146,9 +185,11 @@ fn render_parsed(
     let mut converter_warnings = Vec::new();
     let mut diagnostics = Diagnostics::new(&source, &mut converter_warnings);
     let mut output = Vec::new();
-    converter
-        .convert_to_writer(document, &mut output, &render_options, &mut diagnostics)
-        .map_err(|e| acdc_parser::error_message(&e))?;
+    let start = timings.now_ms();
+    let rendered =
+        converter.convert_to_writer(document, &mut output, &render_options, &mut diagnostics);
+    timings.render = timings.elapsed(start);
+    rendered.map_err(|e| acdc_parser::error_message(&e))?;
     let preview_html = String::from_utf8(output).map_err(|e| format!("{e}"))?;
 
     warnings.extend(converter_warnings.into_iter().map(|w| {
@@ -172,9 +213,47 @@ fn render_parsed(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use acdc_parser::DocumentAttributeValue;
 
     use super::*;
+
+    #[test]
+    fn editor_timings_stop_at_the_failed_stage() -> Result<(), String> {
+        let tick = Cell::new(0.0);
+        let now = || {
+            tick.set(tick.get() + 0.25);
+            tick.get()
+        };
+        let measure = |input: &str| {
+            let mut timings = Timings {
+                clock: Some(&now),
+                ..Timings::default()
+            };
+            let result = parse_and_render_timed(input, CompatibilityMode::default(), &mut timings);
+            (result, timings)
+        };
+        let elapsed = Some(Duration::from_micros(250));
+        let (result, success) = measure("Hello");
+        result?;
+        assert_eq!(success.parse, elapsed);
+        assert_eq!(success.highlight, elapsed);
+        assert_eq!(success.render, elapsed);
+        assert_eq!(success.total(), Some(Duration::from_micros(500)));
+
+        let nested = (4..20).fold("Nested".to_owned(), |body, width| {
+            let delimiter = "=".repeat(width);
+            format!("{delimiter}\n{body}\n{delimiter}")
+        });
+        let (result, failure) = measure(&nested);
+        assert!(result.is_err());
+        assert_eq!(failure.parse, elapsed);
+        assert_eq!(failure.highlight, None);
+        assert_eq!(failure.render, None);
+        assert_eq!(failure.total(), elapsed);
+        Ok(())
+    }
 
     #[test]
     fn source_fixtures_preserve_highlighting_and_preview_in_both_modes() -> Result<(), String> {
@@ -287,7 +366,7 @@ mod tests {
             HtmlVariant::Semantic,
         )?;
         let parsed = acdc_parser::parse(input, converter.parser_options())?;
-        let result = render_parsed(input, parsed, &converter)?;
+        let result = render_parsed(input, parsed, &converter, &mut Timings::default())?;
         let included = result
             .warnings
             .iter()
@@ -395,6 +474,7 @@ mod tests {
             "depth={max-include-depth}",
             CompatibilityMode::default(),
             attributes.into_inputs(),
+            &mut Timings::default(),
         )?;
         assert!(result.preview_html.contains("depth=064"));
         Ok(())

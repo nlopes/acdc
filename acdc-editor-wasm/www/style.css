@@ -31,12 +31,44 @@ html, body {
 }
 
 .site-footer {
-    padding: 6px 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 16px;
+    padding: 6px 16px;
     text-align: center;
     font-size: 12px;
     color: #6c757d;
     background: #f8f9fa;
     border-top: 1px solid #dee2e6;
+}
+
+#editor-timings {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    justify-content: center;
+    gap: 4px 12px;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+}
+
+#editor-timings span {
+    white-space: nowrap;
+}
+
+@media (min-width: 481px) {
+    #editor-timings span:first-child {
+        border-right: 1px solid #80808066;
+        padding-right: 8px;
+    }
+}
+
+#editor-timings b {
+    display: inline-block;
+    min-width: 7.5ch;
+    color: #343a40;
+    font-weight: 600;
 }
 
 .site-footer a {
@@ -1398,8 +1430,17 @@ body.resizing .preview-pane {
 #preview .white-background { background: #fafafa; }
 #preview .yellow-background { background: #fafa00; }
 
-/* Mobile — hide drag affordance on the resize handle */
+@media (max-width: 480px) {
+    #editor-timings {
+        grid-template-columns: repeat(2, auto);
+    }
+}
+
 @media (max-width: 768px) {
+    .site-footer {
+        justify-content: center;
+    }
+
     .resize-handle {
         cursor: default;
     }
@@ -1414,6 +1455,7 @@ body.resizing .preview-pane {
 
     /* Editor chrome */
     .site-footer { background: #1e1e1e; border-top-color: #3a3a3a; color: #8b929a; }
+    #editor-timings b { color: #e9ecef; }
     .site-footer a { color: #adb5bd; }
     .site-footer a:hover { color: #e9ecef; }
     .editor-pane { background: #1e1e1e; }
