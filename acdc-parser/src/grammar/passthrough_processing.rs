@@ -122,7 +122,7 @@ fn finish_passthrough<'a>(
     state: &ParserState<'a>,
 ) -> Vec<InlineNode<'a>> {
     let late_attributes = SubstitutionPlan::from_substitutions(substitutions)
-        .precedes(&Substitution::Replacements, &Substitution::Attributes);
+        .precedes(Substitution::Replacements, Substitution::Attributes);
     let edges = Edges {
         start: !late_attributes
             || nodes
@@ -159,7 +159,7 @@ pub(super) fn prepare_index_catalog<'a>(term: &mut IndexTerm<'a>, state: &Parser
         .unwrap_or_else(|| Box::new(term.clone()));
     catalog.catalog_substitutions = None;
     let mut substitutions = vec![Substitution::SpecialChars];
-    if plan.precedes(&Substitution::Replacements, &Substitution::Macros) {
+    if plan.precedes(Substitution::Replacements, Substitution::Macros) {
         substitutions.push(Substitution::Replacements);
     }
     catalog.for_each_label_mut(|nodes| {
@@ -187,7 +187,7 @@ pub(super) fn prepare_index_catalog<'a>(term: &mut IndexTerm<'a>, state: &Parser
 }
 
 fn index_catalog_needs_resolution(term: &IndexTerm<'_>, plan: SubstitutionPlan) -> bool {
-    let ordinary = plan.precedes(&Substitution::Replacements, &Substitution::Macros);
+    let ordinary = plan.precedes(Substitution::Replacements, Substitution::Macros);
     let needs = |nodes: &[InlineNode<'_>]| {
         nodes
             .iter()
@@ -317,7 +317,7 @@ fn process_intrinsic_attribute<'a>(
     plan: SubstitutionPlan,
     state: &ParserState<'a>,
 ) -> Vec<InlineNode<'a>> {
-    if !plan.precedes(&Substitution::Attributes, &Substitution::SpecialChars) {
+    if !plan.precedes(Substitution::Attributes, Substitution::SpecialChars) {
         return vec![
             whole(
                 state.intern_text(&raw.content),
@@ -328,7 +328,7 @@ fn process_intrinsic_attribute<'a>(
         ];
     }
     let remaining: Vec<_> = plan
-        .after(&Substitution::Attributes)
+        .after(Substitution::Attributes)
         .into_iter()
         .filter(|stage| {
             matches!(
@@ -361,7 +361,7 @@ fn process_passthrough_stages<'a>(
     }
     if !passthrough.attribute_fragments.is_empty() {
         let mut nodes = Vec::new();
-        let remaining = attribute_substitutions.after(&Substitution::Attributes);
+        let remaining = attribute_substitutions.after(Substitution::Attributes);
         let mut cursor = 0;
         for fragment in &passthrough.attribute_fragments {
             if cursor < fragment.range.start {
@@ -522,7 +522,7 @@ fn process_raw_substitutions<'a>(
 
 fn apply_raw_substitution<'a>(
     mut raw: Raw<'a>,
-    substitution: &Substitution,
+    substitution: Substitution,
     following: &[Substitution],
     state: &ParserState<'a>,
 ) -> Vec<InlineNode<'a>> {
@@ -531,7 +531,7 @@ fn apply_raw_substitution<'a>(
             if raw.subs.last() != Some(&Substitution::SpecialChars)
                 || raw.content.contains(['&', '<', '>'])
             {
-                raw.subs.push(substitution.clone());
+                raw.subs.push(substitution);
             }
             vec![InlineNode::Raw(raw)]
         }
@@ -540,7 +540,7 @@ fn apply_raw_substitution<'a>(
                 return fragments;
             }
             if !raw.subs.contains(&Substitution::Replacements) {
-                raw.subs.push(substitution.clone());
+                raw.subs.push(substitution);
             }
             vec![InlineNode::Raw(raw)]
         }
@@ -703,7 +703,7 @@ fn apply_inline_stage<'a>(
     state: &ParserState<'a>,
     edges: Edges,
 ) -> Vec<InlineNode<'a>> {
-    let Some(substitution) = step.active.first() else {
+    let Some(&substitution) = step.active.first() else {
         return nodes;
     };
     if matches!(substitution, Substitution::PostReplacements) {
@@ -766,7 +766,7 @@ fn apply_inline_stage<'a>(
             result.push(node);
         }
     }
-    if *substitution == Substitution::Replacements
+    if substitution == Substitution::Replacements
         && !step.following.is_empty()
         && !state.inline_ctx.rules.contains(InlineRules::INDEX_CATALOG)
     {
@@ -819,7 +819,7 @@ fn process_post_replacements<'a>(
         if let InlineNode::Raw(raw) = node {
             staged.extend(parse_raw_substitution(
                 raw,
-                &Substitution::PostReplacements,
+                Substitution::PostReplacements,
                 state,
             ));
         } else {
@@ -1102,7 +1102,7 @@ fn expand_raw_attributes<'a>(raw: &Raw<'a>, state: &ParserState<'a>) -> Vec<Inli
                 text,
                 &passthrough,
                 state,
-                SubstitutionPlan::only(&Substitution::Attributes),
+                SubstitutionPlan::only(Substitution::Attributes),
             ));
             continue;
         }
@@ -1239,7 +1239,7 @@ fn raw_source_start(raw: &Raw<'_>, state: &ParserState<'_>) -> Option<usize> {
 
 fn parse_raw_substitution<'a>(
     raw: Raw<'a>,
-    substitution: &Substitution,
+    substitution: Substitution,
     state: &ParserState<'a>,
 ) -> Vec<InlineNode<'a>> {
     parse_raw_stage(raw, SubstitutionPlan::only(substitution), state)
@@ -1284,11 +1284,11 @@ fn parse_raw_inlines<'a>(
     resolved_reference_ranges: &[std::ops::Range<usize>],
 ) -> Option<(Vec<InlineNode<'a>>, Vec<Warning>)> {
     let mut rules = state.inline_ctx.rules;
-    rules.set(InlineRules::AUTOLINKS, plan.enabled(&Substitution::Macros));
+    rules.set(InlineRules::AUTOLINKS, plan.enabled(Substitution::Macros));
     rules.remove(InlineRules::HARD_BREAKS);
     rules.set(
         InlineRules::EOI_HARD_BREAK,
-        plan.enabled(&Substitution::PostReplacements),
+        plan.enabled(Substitution::PostReplacements),
     );
     let inline_ctx = InlineContext {
         offset: 0,
@@ -1300,7 +1300,7 @@ fn parse_raw_inlines<'a>(
         child.resolved_reference_ranges = resolved_reference_ranges.to_vec();
     }
 
-    let parsed = if plan.enabled(&Substitution::Quotes) && !plan.enabled(&Substitution::Macros) {
+    let parsed = if plan.enabled(Substitution::Quotes) && !plan.enabled(Substitution::Macros) {
         parse_nested_inlines(content, &mut child, inline_parser::quotes_only_inlines)
     } else {
         parse_nested_inlines(content, &mut child, inline_parser::inlines)

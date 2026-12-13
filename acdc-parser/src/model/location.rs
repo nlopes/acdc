@@ -200,7 +200,8 @@ impl Location {
     ///
     /// # Errors
     /// Returned as strings for easier debugging.
-    pub fn validate(&self, input: &str) -> Result<(), String> {
+    #[cfg(test)]
+    pub(crate) fn validate(&self, input: &str) -> Result<(), String> {
         // Check range validity using the canonical byte offsets
         if self.absolute_start > self.absolute_end {
             return Err(format!(

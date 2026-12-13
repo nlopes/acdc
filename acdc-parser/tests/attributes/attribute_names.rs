@@ -468,5 +468,14 @@ fn documents_expand_references_by_their_mode(
         expected_names.insert(0, "a\u{200C}b");
     }
     assert_eq!(names, expected_names);
+    let source = format!(r"π \{{literal}} {input}");
+    let references: Vec<_> = mode
+        .attribute_references(&source)
+        .map(|(range, name)| {
+            assert_eq!(&source[range], format!("{{{name}}}"));
+            name
+        })
+        .collect();
+    assert_eq!(references, expected_names);
     Ok(())
 }

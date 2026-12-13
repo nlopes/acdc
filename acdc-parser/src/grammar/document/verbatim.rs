@@ -14,10 +14,7 @@ use crate::{
         inline_processing::process_verbatim_inlines,
         location_walk::walk_inline_nodes_mut,
     },
-    model::{
-        Substitution,
-        substitution::{SubstitutionPlan, VERBATIM},
-    },
+    model::{Substitution, substitution::SubstitutionPlan},
 };
 
 /// Verbatim block (`----` listing or `....` literal, including the Markdown fence):
@@ -50,9 +47,7 @@ pub(super) fn verbatim_inlines<'input>(
         state,
         p.content,
         content_location,
-        block_metadata
-            .substitutions
-            .enabled(&Substitution::Callouts),
+        block_metadata.substitutions.enabled(Substitution::Callouts),
         !metadata.attributes.contains_key("line-comment"),
     );
     state.pending_callouts.extend(callouts);
@@ -61,9 +56,9 @@ pub(super) fn verbatim_inlines<'input>(
 
 pub(super) fn verbatim_substitutions(metadata: &BlockParsingMetadata<'_>) -> SubstitutionPlan {
     if let Some(spec) = &metadata.metadata.substitutions {
-        return SubstitutionPlan::from_substitutions(&spec.resolve(VERBATIM));
+        return SubstitutionPlan::from_substitutions(&spec.resolve(Substitution::VERBATIM));
     }
-    SubstitutionPlan::from_substitutions(VERBATIM)
+    SubstitutionPlan::from_substitutions(Substitution::VERBATIM)
 }
 
 fn needs_verbatim_inlines(substitutions: SubstitutionPlan) -> bool {
@@ -73,7 +68,7 @@ fn needs_verbatim_inlines(substitutions: SubstitutionPlan) -> bool {
         Substitution::Macros,
         Substitution::Replacements,
     ]
-    .iter()
+    .into_iter()
     .any(|substitution| substitutions.enabled(substitution))
 }
 
@@ -113,7 +108,7 @@ pub(super) fn resolve_verbatim_inlines<'a>(
                 }));
             }
             let guard = (substitutions
-                .precedes(&Substitution::Callouts, &Substitution::Replacements)
+                .precedes(Substitution::Callouts, Substitution::Replacements)
                 && matches!(inlines.peek(), Some(InlineNode::Callout(_))))
             .then(|| callout_guard(&text.content, comment_prefix))
             .flatten();
@@ -148,7 +143,7 @@ pub(super) fn resolve_verbatim_inlines<'a>(
                 }));
             }
         } else {
-            xml_tail = substitutions.precedes(&Substitution::Callouts, &Substitution::Replacements)
+            xml_tail = substitutions.precedes(Substitution::Callouts, Substitution::Replacements)
                 && matches!(node, InlineNode::Callout(_))
                 && matches!(resolved.last(), Some(InlineNode::Verbatim(text)) if text.content.ends_with("<!--"));
             resolved.push(node);
@@ -201,7 +196,7 @@ pub(super) fn get_literal_paragraph<'input>(
         state,
         content,
         state.create_block_location(content_start, end, offset),
-        substitutions.enabled(&Substitution::Callouts),
+        substitutions.enabled(Substitution::Callouts),
         !metadata.attributes.contains_key("line-comment"),
     );
     if callouts.is_empty() && !needs_verbatim_inlines(substitutions) {

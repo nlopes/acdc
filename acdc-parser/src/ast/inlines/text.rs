@@ -55,7 +55,7 @@ impl<'doc> RawRef<'doc> {
     /// These replace the enclosing block's substitutions; an empty sequence
     /// leaves the text unchanged for raw output.
     pub fn substitutions(self) -> impl Iterator<Item = Substitution> + Send + Sync + 'doc {
-        self.node.subs.iter().cloned()
+        self.node.subs.iter().copied()
     }
 }
 
@@ -84,7 +84,7 @@ impl<'doc> InlinePassthroughRef<'doc> {
 
     /// Requested substitutions in order, before processing the macro content.
     pub fn substitutions(self) -> impl Iterator<Item = Substitution> + Send + Sync + 'doc {
-        self.node.substitutions.iter().cloned()
+        self.node.substitutions.iter().copied()
     }
 }
 

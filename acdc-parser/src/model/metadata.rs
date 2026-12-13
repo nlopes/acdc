@@ -103,7 +103,8 @@ pub(crate) struct BlockMetadata<'a> {
     pub anchors: Vec<Anchor<'a>>,
     /// Substitution settings for block content, available in every build.
     ///
-    /// - `None`: Use block-type defaults (VERBATIM for listing/literal, NORMAL for paragraphs)
+    /// - `None` uses block defaults such as `Substitution::VERBATIM` for
+    ///   listings and literals or `Substitution::NORMAL` for paragraphs.
     /// - `Some(Source(entries))`: Preserve authored entries; resolve against block defaults as needed
     /// - `Some(Explicit([]))`: No substitutions (equivalent to `subs=none`)
     /// - `Some(Explicit(list))`: Use the explicit list of substitutions

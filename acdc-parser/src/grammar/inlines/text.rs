@@ -160,9 +160,9 @@ pub(super) fn parse_footnote_content<'a>(
     content: IndexTermSegment<'a>,
 ) -> Result<Vec<InlineNode<'a>>, &'static str> {
     let plan = state.inline_ctx.substitutions;
-    let frozen = plan.precedes(&Substitution::Macros, &Substitution::Attributes)
-        || plan.precedes(&Substitution::Macros, &Substitution::Quotes)
-        || plan.precedes(&Substitution::Macros, &Substitution::Replacements);
+    let frozen = plan.precedes(Substitution::Macros, Substitution::Attributes)
+        || plan.precedes(Substitution::Macros, Substitution::Quotes)
+        || plan.precedes(Substitution::Macros, Substitution::Replacements);
     if !frozen {
         let metadata = BlockParsingMetadata {
             substitutions: plan,
@@ -182,7 +182,7 @@ pub(super) fn parse_footnote_content<'a>(
     let (source, ranges) = registration_source(state, content);
     let mut inline_ctx = state.inline_ctx;
     inline_ctx.offset = 0;
-    inline_ctx.substitutions = plan.through(&Substitution::Macros);
+    inline_ctx.substitutions = plan.through(Substitution::Macros);
     let mut child = ParserState::for_inline_parsing(source, state, inline_ctx);
     let metadata = BlockParsingMetadata {
         substitutions: inline_ctx.substitutions,
@@ -205,7 +205,7 @@ pub(super) fn registration_source<'a>(
     if !state
         .inline_ctx
         .substitutions
-        .precedes(&Substitution::Macros, &Substitution::Attributes)
+        .precedes(Substitution::Macros, Substitution::Attributes)
     {
         return (content.text, Vec::new());
     }

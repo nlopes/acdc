@@ -260,7 +260,7 @@ fn append_fragments<'a>(
                 .filter(|substitution| {
                     literal_start.is_none() || **substitution != Substitution::Replacements
                 })
-                .cloned()
+                .copied()
                 .collect(),
         }));
     }

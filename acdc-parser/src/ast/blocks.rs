@@ -447,6 +447,13 @@ impl<'doc> SectionRef<'doc> {
 }
 
 impl<'doc> ParagraphRef<'doc> {
+    /// Caption category for this paragraph's style, including unnumbered paragraphs.
+    /// Use [`crate::CaptionKind::for_block`] when visiting a generic block.
+    #[must_use]
+    pub fn caption_kind(self) -> Option<crate::CaptionKind> {
+        crate::CaptionKind::for_style(self.metadata().style())
+    }
+
     /// Read the paragraph body in inline order.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {

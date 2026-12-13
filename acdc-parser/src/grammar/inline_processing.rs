@@ -214,7 +214,7 @@ fn preprocess_inline_content<'a>(
 
     // Avoid the preprocessing pass for ordinary text and literal formulas.
     let needs_preprocessing = content.as_bytes().iter().any(|&b| b == b'{' || b == b'+')
-        || (substitutions.enabled(&Substitution::Macros)
+        || (substitutions.enabled(Substitution::Macros)
             && (content.contains("pass:")
                 || super::inline_preprocessor::has_stem_substitution_list(content)));
 
@@ -237,11 +237,11 @@ fn preprocess_inline_content<'a>(
         content,
         state.source_view(),
         state.arena,
-        substitutions.enabled(&Substitution::Macros),
-        substitutions.enabled(&Substitution::Attributes),
+        substitutions.enabled(Substitution::Macros),
+        substitutions.enabled(Substitution::Attributes),
     );
-    inline_state.defer_monospace = !substitutions.enabled(&Substitution::Attributes)
-        || substitutions.precedes(&Substitution::Quotes, &Substitution::Attributes);
+    inline_state.defer_monospace = !substitutions.enabled(Substitution::Attributes)
+        || substitutions.precedes(Substitution::Quotes, Substitution::Attributes);
     inline_state.set_initial_position(&location, content_start + offset);
     inline_state
         .attribute_value_ranges
@@ -467,13 +467,13 @@ fn parse_inline_syntax<'a>(
         resolved_reference_ranges(processed, state, location);
     if inline_ctx
         .substitutions
-        .precedes(&Substitution::Macros, &Substitution::Attributes)
+        .precedes(Substitution::Macros, Substitution::Attributes)
         || inline_ctx
             .substitutions
-            .precedes(&Substitution::Quotes, &Substitution::Attributes)
+            .precedes(Substitution::Quotes, Substitution::Attributes)
         || inline_ctx
             .substitutions
-            .precedes(&Substitution::Replacements, &Substitution::Attributes)
+            .precedes(Substitution::Replacements, Substitution::Attributes)
     {
         inline_peg_state.late_attribute_sources =
             late_attribute_sources(processed, state, location);

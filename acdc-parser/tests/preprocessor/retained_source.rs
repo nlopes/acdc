@@ -343,8 +343,10 @@ fn block_substitutions_use_the_supplied_baseline(
     let input = format!("[source,sh{attribute}]\n----\n{{shell}} --version\n----\n");
     let parsed = parse(&input, &Options::default())?;
     let substitutions = match listing(&parsed)?.metadata().attributes().get("subs") {
-        Some(AttributeValueRef::Substitutions(spec)) => spec.resolve(acdc_parser::VERBATIM),
-        _ => acdc_parser::VERBATIM.to_vec(),
+        Some(AttributeValueRef::Substitutions(spec)) => {
+            spec.resolve(acdc_parser::Substitution::VERBATIM)
+        }
+        _ => acdc_parser::Substitution::VERBATIM.to_vec(),
     };
     assert_eq!(
         substitutions.contains(&acdc_parser::Substitution::Attributes),

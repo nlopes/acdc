@@ -1510,7 +1510,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
             );
         }
 
-        let fallback = CaptionKind::for_style(para.metadata().style());
+        let fallback = para.caption_kind();
         if is_collapsible_example(Some(para.metadata().attributes()), fallback) {
             return self.write_disclosure(
                 traversal,

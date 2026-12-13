@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 
 use acdc_parser::{
-    NORMAL, Substitution, SymbolKind, VERBATIM,
+    Substitution, SymbolKind,
     ast::{InlineKind, InlineRef, SubstitutionSpecRef},
 };
 
@@ -20,7 +20,11 @@ pub fn effective_subs(
     spec: Option<SubstitutionSpecRef<'_>>,
     is_verbatim: bool,
 ) -> Vec<Substitution> {
-    let baseline = if is_verbatim { VERBATIM } else { NORMAL };
+    let baseline = if is_verbatim {
+        Substitution::VERBATIM
+    } else {
+        Substitution::NORMAL
+    };
     match spec {
         Some(s) => s.resolve(baseline),
         None => baseline.to_vec(),
@@ -528,7 +532,7 @@ fn apply_passthrough_replacements<'a>(
     replacements: &Replacements<'_>,
     text_boundaries: TextBoundaries,
 ) -> Cow<'a, str> {
-    apply_passthrough_replacements_iter(text, subs.iter().cloned(), replacements, text_boundaries)
+    apply_passthrough_replacements_iter(text, subs.iter().copied(), replacements, text_boundaries)
 }
 
 /// Apply a passthrough's replacement profile using an ordered substitution iterator.
@@ -1209,7 +1213,11 @@ mod tests {
         use acdc_parser::SubstitutionSpec;
 
         for is_verbatim in [false, true] {
-            let defaults = if is_verbatim { VERBATIM } else { NORMAL };
+            let defaults = if is_verbatim {
+                Substitution::VERBATIM
+            } else {
+                Substitution::NORMAL
+            };
             assert_eq!(effective_subs(None, is_verbatim), defaults);
             for (spec, expected) in [
                 (SubstitutionSpec::Explicit(Vec::new()), Vec::new()),

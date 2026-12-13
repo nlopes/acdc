@@ -67,7 +67,7 @@ impl SubstitutionPlan {
     #[inline]
     pub(crate) fn from_substitutions(substitutions: &[Substitution]) -> Self {
         let mut ranks = [DISABLED_SUBSTITUTION; SUBSTITUTION_STAGE_COUNT];
-        for (rank, substitution) in substitutions.iter().enumerate() {
+        for (rank, &substitution) in substitutions.iter().enumerate() {
             if let Some(slot) =
                 substitution_stage_index(substitution).and_then(|index| ranks.get_mut(index))
             {
@@ -77,11 +77,11 @@ impl SubstitutionPlan {
         Self { ranks }
     }
 
-    pub(crate) fn only(substitution: &Substitution) -> Self {
-        Self::from_substitutions(std::slice::from_ref(substitution))
+    pub(crate) fn only(substitution: Substitution) -> Self {
+        Self::from_substitutions(&[substitution])
     }
 
-    pub(crate) fn without(mut self, substitution: &Substitution) -> Self {
+    pub(crate) fn without(mut self, substitution: Substitution) -> Self {
         if let Some(rank) =
             substitution_stage_index(substitution).and_then(|index| self.ranks.get_mut(index))
         {
@@ -104,7 +104,7 @@ impl SubstitutionPlan {
     pub(crate) fn for_attribute(mode: CompatibilityMode) -> Self {
         let plan = Self::default();
         if mode == CompatibilityMode::Draft {
-            plan.without(&Substitution::Attributes)
+            plan.without(Substitution::Attributes)
         } else {
             plan
         }
@@ -116,13 +116,13 @@ impl SubstitutionPlan {
         Self::from_substitutions(&spec.resolve(Self::defaults(mode)))
     }
 
-    pub(crate) fn enabled(self, substitution: &Substitution) -> bool {
+    pub(crate) fn enabled(self, substitution: Substitution) -> bool {
         substitution_stage_index(substitution)
             .and_then(|index| self.ranks.get(index))
             .is_some_and(|rank| *rank != DISABLED_SUBSTITUTION)
     }
 
-    pub(crate) fn precedes(self, first: &Substitution, second: &Substitution) -> bool {
+    pub(crate) fn precedes(self, first: Substitution, second: Substitution) -> bool {
         let (Some(first), Some(second)) = (
             substitution_stage_index(first),
             substitution_stage_index(second),
@@ -135,7 +135,7 @@ impl SubstitutionPlan {
         *first != DISABLED_SUBSTITUTION && *second != DISABLED_SUBSTITUTION && first < second
     }
 
-    pub(crate) fn through(mut self, substitution: &Substitution) -> Self {
+    pub(crate) fn through(mut self, substitution: Substitution) -> Self {
         if let Some(last) = substitution_stage_index(substitution)
             .and_then(|index| self.ranks.get(index))
             .copied()
@@ -149,13 +149,13 @@ impl SubstitutionPlan {
         self
     }
 
-    pub(crate) fn after(self, substitution: &Substitution) -> Vec<Substitution> {
+    pub(crate) fn after(self, substitution: Substitution) -> Vec<Substitution> {
         let mut stages: Vec<_> = DEFAULT_PARSER_SUBSTITUTIONS
             .iter()
-            .filter(|stage| self.precedes(substitution, stage))
-            .cloned()
+            .copied()
+            .filter(|&stage| self.precedes(substitution, stage))
             .collect();
-        stages.sort_by_key(|stage| {
+        stages.sort_by_key(|&stage| {
             substitution_stage_index(stage)
                 .and_then(|index| self.ranks.get(index))
                 .copied()
@@ -166,10 +166,11 @@ impl SubstitutionPlan {
     pub(crate) fn stages(self) -> Vec<Substitution> {
         let mut stages: Vec<_> = DEFAULT_PARSER_SUBSTITUTIONS
             .iter()
-            .filter(|stage| self.enabled(stage))
-            .cloned()
+            .copied()
+            .filter(|&stage| self.enabled(stage))
             .collect();
-        stages.sort_by_key(|stage| substitution_stage_index(stage).and_then(|i| self.ranks.get(i)));
+        stages
+            .sort_by_key(|&stage| substitution_stage_index(stage).and_then(|i| self.ranks.get(i)));
         stages
     }
 }
@@ -180,7 +181,7 @@ impl Default for SubstitutionPlan {
     }
 }
 
-const fn substitution_stage_index(substitution: &Substitution) -> Option<usize> {
+const fn substitution_stage_index(substitution: Substitution) -> Option<usize> {
     match substitution {
         Substitution::SpecialChars => Some(0),
         Substitution::Attributes => Some(1),
@@ -194,7 +195,7 @@ const fn substitution_stage_index(substitution: &Substitution) -> Option<usize> 
 }
 
 /// An `AsciiDoc` substitution or named substitution group.
-#[derive(Clone, Debug, Hash, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Hash, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Substitution {
@@ -252,21 +253,23 @@ fn substitution_named(value: &str) -> Option<Substitution> {
     }
 }
 
-/// Default substitutions for header content.
-pub const HEADER: &[Substitution] = &[Substitution::SpecialChars, Substitution::Attributes];
+impl Substitution {
+    /// Default substitutions for header content.
+    pub const HEADER: &'static [Self] = &[Self::SpecialChars, Self::Attributes];
 
-/// Default substitutions for normal content (paragraphs, etc).
-pub const NORMAL: &[Substitution] = &[
-    Substitution::SpecialChars,
-    Substitution::Quotes,
-    Substitution::Attributes,
-    Substitution::Replacements,
-    Substitution::Macros,
-    Substitution::PostReplacements,
-];
+    /// Default substitutions for normal content (paragraphs, etc).
+    pub const NORMAL: &'static [Self] = &[
+        Self::SpecialChars,
+        Self::Quotes,
+        Self::Attributes,
+        Self::Replacements,
+        Self::Macros,
+        Self::PostReplacements,
+    ];
 
-/// Default substitutions for verbatim blocks (listing, literal).
-pub const VERBATIM: &[Substitution] = &[Substitution::SpecialChars, Substitution::Callouts];
+    /// Default substitutions for verbatim blocks (listing, literal).
+    pub const VERBATIM: &'static [Self] = &[Self::SpecialChars, Self::Callouts];
+}
 
 /// The inline `verbatim` group excludes block-only callout processing.
 const PASSTHROUGH_VERBATIM: &[Substitution] = &[Substitution::SpecialChars];
@@ -279,8 +282,8 @@ enum GroupContext {
 
 fn substitution_members(substitution: &Substitution, context: GroupContext) -> &[Substitution] {
     match (substitution, context) {
-        (Substitution::Normal, _) => NORMAL,
-        (Substitution::Verbatim, GroupContext::Block) => VERBATIM,
+        (Substitution::Normal, _) => Substitution::NORMAL,
+        (Substitution::Verbatim, GroupContext::Block) => Substitution::VERBATIM,
         (Substitution::Verbatim, GroupContext::Passthrough) => PASSTHROUGH_VERBATIM,
         (
             Substitution::SpecialChars
@@ -297,12 +300,12 @@ fn substitution_members(substitution: &Substitution, context: GroupContext) -> &
 
 fn append_expanded_substitution(
     result: &mut Vec<Substitution>,
-    substitution: &Substitution,
+    substitution: Substitution,
     context: GroupContext,
 ) {
-    for member in substitution_members(substitution, context) {
+    for member in substitution_members(&substitution, context) {
         if !result.contains(member) {
-            result.push(member.clone());
+            result.push(*member);
         }
     }
 }
@@ -312,7 +315,7 @@ pub(crate) fn resolve_passthrough_substitutions(
     substitutions: &[Substitution],
 ) -> Vec<Substitution> {
     let mut resolved = Vec::with_capacity(substitutions.len());
-    for substitution in substitutions {
+    for &substitution in substitutions {
         append_expanded_substitution(&mut resolved, substitution, GroupContext::Passthrough);
     }
     resolved
@@ -434,7 +437,7 @@ impl SubstitutionSpec {
     }
 
     #[cfg(any(test, feature = "asg"))]
-    pub(crate) fn contains(&self, substitution: &Substitution, defaults: &[Substitution]) -> bool {
+    pub(crate) fn contains(&self, substitution: Substitution, defaults: &[Substitution]) -> bool {
         match self {
             Self::Source(entries) => entries
                 .iter()
@@ -443,16 +446,16 @@ impl SubstitutionSpec {
                     let (name, modifier) = parse_subs_part(entry.trim());
                     let affected = substitution_named(name)?;
                     substitution_members(&affected, GroupContext::Block)
-                        .contains(substitution)
+                        .contains(&substitution)
                         .then_some(!matches!(modifier, Some(SubsModifier::Remove)))
                 })
                 .unwrap_or_else(|| {
                     entries
                         .first()
                         .is_some_and(|entry| parse_subs_part(entry.trim()).1.is_some())
-                        && defaults.contains(substitution)
+                        && defaults.contains(&substitution)
                 }),
-            Self::Explicit(substitutions) => substitutions.contains(substitution),
+            Self::Explicit(substitutions) => substitutions.contains(&substitution),
             // The last operation affecting a substitution determines its membership.
             Self::Modifiers(operations) => operations
                 .iter()
@@ -465,10 +468,10 @@ impl SubstitutionSpec {
                         SubstitutionOp::Remove(affected) => (affected, false),
                     };
                     substitution_members(affected, GroupContext::Block)
-                        .contains(substitution)
+                        .contains(&substitution)
                         .then_some(enabled)
                 })
-                .unwrap_or_else(|| defaults.contains(substitution)),
+                .unwrap_or_else(|| defaults.contains(&substitution)),
         }
     }
 
@@ -480,9 +483,9 @@ impl SubstitutionSpec {
         let mut result = default.to_vec();
         for op in ops {
             match op {
-                SubstitutionOp::Append(sub) => append_substitution(&mut result, sub),
-                SubstitutionOp::Prepend(sub) => prepend_substitution(&mut result, sub),
-                SubstitutionOp::Remove(sub) => remove_substitution(&mut result, sub),
+                SubstitutionOp::Append(sub) => append_substitution(&mut result, *sub),
+                SubstitutionOp::Prepend(sub) => prepend_substitution(&mut result, *sub),
+                SubstitutionOp::Remove(sub) => remove_substitution(&mut result, *sub),
             }
         }
         result
@@ -560,30 +563,30 @@ fn resolve_source_substitutions(entries: &[String], default: &[Substitution]) ->
             continue;
         };
         match modifier {
-            Some(SubsModifier::Prepend) => prepend_substitution(&mut result, &substitution),
-            Some(SubsModifier::Remove) => remove_substitution(&mut result, &substitution),
-            Some(SubsModifier::Append) | None => append_substitution(&mut result, &substitution),
+            Some(SubsModifier::Prepend) => prepend_substitution(&mut result, substitution),
+            Some(SubsModifier::Remove) => remove_substitution(&mut result, substitution),
+            Some(SubsModifier::Append) | None => append_substitution(&mut result, substitution),
         }
     }
     result
 }
 
 /// Append a substitution (or group) to the end of the list.
-fn append_substitution(result: &mut Vec<Substitution>, sub: &Substitution) {
+fn append_substitution(result: &mut Vec<Substitution>, sub: Substitution) {
     append_expanded_substitution(result, sub, GroupContext::Block);
 }
 
 /// Move a substitution (or group) to the beginning, preserving group order.
-fn prepend_substitution(result: &mut Vec<Substitution>, sub: &Substitution) {
+fn prepend_substitution(result: &mut Vec<Substitution>, sub: Substitution) {
     // The prepended occurrence wins, including members already enabled by the baseline.
     remove_substitution(result, sub);
-    let members = substitution_members(sub, GroupContext::Block);
-    result.splice(0..0, members.iter().cloned());
+    let members = substitution_members(&sub, GroupContext::Block);
+    result.splice(0..0, members.iter().copied());
 }
 
 /// Remove a substitution (or group) from the list.
-fn remove_substitution(result: &mut Vec<Substitution>, sub: &Substitution) {
-    for s in substitution_members(sub, GroupContext::Block) {
+fn remove_substitution(result: &mut Vec<Substitution>, sub: Substitution) {
+    for s in substitution_members(&sub, GroupContext::Block) {
         result.retain(|x| x != s);
     }
 }
@@ -595,7 +598,7 @@ mod group_tests {
     #[test]
     fn normal_group_uses_reference_order() {
         assert_eq!(
-            NORMAL,
+            Substitution::NORMAL,
             &[
                 Substitution::SpecialChars,
                 Substitution::Quotes,
@@ -611,7 +614,7 @@ mod group_tests {
     fn passthrough_groups_use_inline_policies() {
         assert_eq!(
             resolve_passthrough_substitutions(&[Substitution::Normal]),
-            NORMAL
+            Substitution::NORMAL
         );
         assert_eq!(
             resolve_passthrough_substitutions(&[Substitution::Verbatim]),
@@ -657,17 +660,17 @@ mod tests {
             ];
             let operations = operations.into_iter().filter_map(|(index, operation)| {
                 substitutions.get(index).map(|substitution| match operation {
-                    0 => SubstitutionOp::Append(substitution.clone()),
-                    1 => SubstitutionOp::Prepend(substitution.clone()),
-                    _ => SubstitutionOp::Remove(substitution.clone()),
+                    0 => SubstitutionOp::Append(*substitution),
+                    1 => SubstitutionOp::Prepend(*substitution),
+                    _ => SubstitutionOp::Remove(*substitution),
                 })
             }).collect();
             let spec = SubstitutionSpec::Modifiers(operations);
-            for defaults in [NORMAL, VERBATIM, &[]] {
+            for defaults in [Substitution::NORMAL, Substitution::VERBATIM, &[]] {
                 let resolved = spec.resolve(defaults);
                 for substitution in &substitutions {
                     proptest::prop_assert_eq!(
-                        spec.contains(substitution, defaults),
+                        spec.contains(*substitution, defaults),
                         resolved.contains(substitution),
                     );
                 }
@@ -692,7 +695,7 @@ mod tests {
                 })
             }).collect();
             let spec = SubstitutionSpec::Source(entries);
-            for defaults in [NORMAL, VERBATIM, &[]] {
+            for defaults in [Substitution::NORMAL, Substitution::VERBATIM, &[]] {
                 let resolved = spec.resolve(defaults);
                 for substitution in [
                     Substitution::SpecialChars, Substitution::Attributes,
@@ -701,7 +704,7 @@ mod tests {
                     Substitution::Callouts, Substitution::Normal, Substitution::Verbatim,
                 ] {
                     proptest::prop_assert_eq!(
-                        spec.contains(&substitution, defaults),
+                        spec.contains(substitution, defaults),
                         resolved.contains(&substitution),
                     );
                 }
@@ -762,13 +765,13 @@ mod tests {
     #[test]
     fn test_parse_subs_normal_expands() {
         let result = parse_subs_attribute("normal");
-        assert_eq!(explicit(&result), NORMAL.to_vec());
+        assert_eq!(explicit(&result), Substitution::NORMAL.to_vec());
     }
 
     #[test]
     fn test_parse_subs_verbatim_expands() {
         let result = parse_subs_attribute("verbatim");
-        assert_eq!(explicit(&result), VERBATIM.to_vec());
+        assert_eq!(explicit(&result), Substitution::VERBATIM.to_vec());
     }
 
     #[test]
@@ -776,8 +779,8 @@ mod tests {
         let result = parse_subs_attribute("+quotes");
         assert_eq!(source_entries(&result), ["+quotes"]);
 
-        // Verify resolved result with VERBATIM baseline
-        let resolved = result.resolve(VERBATIM);
+        // Verify resolved result with Substitution::VERBATIM baseline
+        let resolved = result.resolve(Substitution::VERBATIM);
         assert!(resolved.contains(&Substitution::SpecialChars));
         assert!(resolved.contains(&Substitution::Callouts));
         assert!(resolved.contains(&Substitution::Quotes));
@@ -789,8 +792,8 @@ mod tests {
         let result = parse_subs_attribute("quotes+");
         assert_eq!(source_entries(&result), ["quotes+"]);
 
-        // Verify resolved result with VERBATIM baseline
-        let resolved = result.resolve(VERBATIM);
+        // Verify resolved result with Substitution::VERBATIM baseline
+        let resolved = result.resolve(Substitution::VERBATIM);
         assert_eq!(resolved.first(), Some(&Substitution::Quotes));
         assert!(resolved.contains(&Substitution::SpecialChars));
         assert!(resolved.contains(&Substitution::Callouts));
@@ -801,78 +804,78 @@ mod tests {
         for (spec, baseline, expected) in [
             (
                 "attributes+",
-                NORMAL,
+                Substitution::NORMAL,
                 "attributes,special_chars,quotes,replacements,macros,post_replacements",
             ),
             (
                 "+attributes",
-                NORMAL,
+                Substitution::NORMAL,
                 "special_chars,quotes,attributes,replacements,macros,post_replacements",
             ),
             (
                 "attributes+,quotes+",
-                NORMAL,
+                Substitution::NORMAL,
                 "quotes,attributes,special_chars,replacements,macros,post_replacements",
             ),
             (
                 "quotes+,attributes+",
-                NORMAL,
+                Substitution::NORMAL,
                 "attributes,quotes,special_chars,replacements,macros,post_replacements",
             ),
             (
                 "attributes+,attributes+",
-                NORMAL,
+                Substitution::NORMAL,
                 "attributes,special_chars,quotes,replacements,macros,post_replacements",
             ),
             (
                 "attributes+,normal+",
-                NORMAL,
+                Substitution::NORMAL,
                 "special_chars,quotes,attributes,replacements,macros,post_replacements",
             ),
             (
                 "normal+,attributes+",
-                NORMAL,
+                Substitution::NORMAL,
                 "attributes,special_chars,quotes,replacements,macros,post_replacements",
             ),
             (
                 "verbatim+",
-                NORMAL,
+                Substitution::NORMAL,
                 "special_chars,callouts,quotes,attributes,replacements,macros,post_replacements",
             ),
             (
                 "normal+",
-                VERBATIM,
+                Substitution::VERBATIM,
                 "special_chars,quotes,attributes,replacements,macros,post_replacements,callouts",
             ),
             (
                 "+normal",
-                VERBATIM,
+                Substitution::VERBATIM,
                 "special_chars,callouts,quotes,attributes,replacements,macros,post_replacements",
             ),
             (
                 "normal+,verbatim+,normal+",
-                VERBATIM,
+                Substitution::VERBATIM,
                 "special_chars,quotes,attributes,replacements,macros,post_replacements,callouts",
             ),
-            ("-normal,attributes+", NORMAL, "attributes"),
+            ("-normal,attributes+", Substitution::NORMAL, "attributes"),
             (
                 "attributes+,-attributes",
-                NORMAL,
+                Substitution::NORMAL,
                 "special_chars,quotes,replacements,macros,post_replacements",
             ),
             (
                 "-attributes,+attributes",
-                NORMAL,
+                Substitution::NORMAL,
                 "special_chars,quotes,replacements,macros,post_replacements,attributes",
             ),
             (
                 "normal+,-quotes,quotes+",
-                VERBATIM,
+                Substitution::VERBATIM,
                 "quotes,special_chars,attributes,replacements,macros,post_replacements,callouts",
             ),
             (
                 "verbatim+,-specialchars,+specialchars",
-                NORMAL,
+                Substitution::NORMAL,
                 "callouts,quotes,attributes,replacements,macros,post_replacements,special_chars",
             ),
             (
@@ -899,8 +902,8 @@ mod tests {
         let result = parse_subs_attribute("-specialchars");
         assert_eq!(source_entries(&result), ["-specialchars"]);
 
-        // Verify resolved result with VERBATIM baseline
-        let resolved = result.resolve(VERBATIM);
+        // Verify resolved result with Substitution::VERBATIM baseline
+        let resolved = result.resolve(Substitution::VERBATIM);
         assert!(!resolved.contains(&Substitution::SpecialChars));
         assert!(resolved.contains(&Substitution::Callouts));
     }
@@ -911,8 +914,8 @@ mod tests {
         let ops = source_entries(&result);
         assert_eq!(ops.len(), 2);
 
-        // Verify resolved result with VERBATIM baseline
-        let resolved = result.resolve(VERBATIM);
+        // Verify resolved result with Substitution::VERBATIM baseline
+        let resolved = result.resolve(Substitution::VERBATIM);
         assert_eq!(resolved, []);
     }
 
@@ -922,8 +925,8 @@ mod tests {
         let ops = source_entries(&result);
         assert_eq!(ops.len(), 2);
 
-        // Verify resolved result with VERBATIM baseline
-        let resolved = result.resolve(VERBATIM);
+        // Verify resolved result with Substitution::VERBATIM baseline
+        let resolved = result.resolve(Substitution::VERBATIM);
         assert!(resolved.contains(&Substitution::SpecialChars)); // from default
         assert!(resolved.contains(&Substitution::Quotes)); // added
         assert!(!resolved.contains(&Substitution::Callouts)); // removed
@@ -974,9 +977,9 @@ mod tests {
     fn test_parse_subs_normal_in_list_expands() {
         let result = parse_subs_attribute("normal");
         let subs = explicit(&result);
-        // Should expand to all NORMAL substitutions
-        assert_eq!(subs.len(), NORMAL.len());
-        for sub in NORMAL {
+        // Should expand to all Substitution::NORMAL substitutions
+        assert_eq!(subs.len(), Substitution::NORMAL.len());
+        for sub in Substitution::NORMAL {
             assert!(subs.contains(sub));
         }
     }
@@ -986,9 +989,9 @@ mod tests {
         let result = parse_subs_attribute("+normal");
         // This is modifier syntax, resolve with a baseline that has Callouts
         let resolved = result.resolve(&[Substitution::Callouts]);
-        // Should have Callouts + all of NORMAL
+        // Should have Callouts + all of Substitution::NORMAL
         assert!(resolved.contains(&Substitution::Callouts));
-        for sub in NORMAL {
+        for sub in Substitution::NORMAL {
             assert!(resolved.contains(sub));
         }
     }
@@ -996,8 +999,8 @@ mod tests {
     #[test]
     fn test_parse_subs_remove_normal_group() {
         let result = parse_subs_attribute("-normal");
-        // This is modifier syntax, resolve with NORMAL baseline
-        let resolved = result.resolve(NORMAL);
+        // This is modifier syntax, resolve with Substitution::NORMAL baseline
+        let resolved = result.resolve(Substitution::NORMAL);
         // Removing normal group should leave empty
         assert_eq!(resolved, []);
     }
@@ -1083,7 +1086,7 @@ mod tests {
             explicit(&result),
             &[Substitution::SpecialChars, Substitution::Quotes]
         );
-        assert_eq!(result.resolve(VERBATIM), explicit(&result));
+        assert_eq!(result.resolve(Substitution::VERBATIM), explicit(&result));
     }
 
     #[test]
@@ -1093,7 +1096,7 @@ mod tests {
             explicit(&result),
             &[Substitution::Attributes, Substitution::Quotes]
         );
-        assert_eq!(result.resolve(VERBATIM), explicit(&result));
+        assert_eq!(result.resolve(Substitution::VERBATIM), explicit(&result));
     }
 
     #[test]
@@ -1103,8 +1106,8 @@ mod tests {
         let ops = source_entries(&result);
         assert_eq!(ops.len(), 3);
 
-        // Verify resolved result with VERBATIM baseline
-        let resolved = result.resolve(VERBATIM);
+        // Verify resolved result with Substitution::VERBATIM baseline
+        let resolved = result.resolve(Substitution::VERBATIM);
         assert_eq!(resolved.first(), Some(&Substitution::Attributes)); // prepended
         assert!(resolved.contains(&Substitution::Replacements)); // appended
         assert!(!resolved.contains(&Substitution::Callouts)); // removed
@@ -1114,7 +1117,7 @@ mod tests {
     fn test_parse_subs_modifier_only_at_end() {
         let result = parse_subs_attribute("quotes,-specialchars");
         assert_eq!(explicit(&result), &[Substitution::Quotes]);
-        assert_eq!(result.resolve(VERBATIM), explicit(&result));
+        assert_eq!(result.resolve(Substitution::VERBATIM), explicit(&result));
     }
 
     #[test]
@@ -1169,7 +1172,7 @@ mod tests {
                 spec.split(',').map(str::trim).collect::<Vec<_>>(),
                 "{spec}"
             );
-            for baseline in [NORMAL, VERBATIM, &[]] {
+            for baseline in [Substitution::NORMAL, Substitution::VERBATIM, &[]] {
                 let actual = parsed.resolve(baseline);
                 assert_eq!(
                     actual
@@ -1204,9 +1207,13 @@ mod tests {
                 spec.split(',').map(str::trim).collect::<Vec<_>>(),
                 "{spec}"
             );
-            assert_eq!(parsed.resolve(NORMAL), NORMAL, "{spec}");
             assert_eq!(
-                parsed.resolve(VERBATIM),
+                parsed.resolve(Substitution::NORMAL),
+                Substitution::NORMAL,
+                "{spec}"
+            );
+            assert_eq!(
+                parsed.resolve(Substitution::VERBATIM),
                 [
                     Substitution::SpecialChars,
                     Substitution::Callouts,
@@ -1221,11 +1228,11 @@ mod tests {
     #[test]
     fn test_resolve_modifiers_with_normal_baseline() {
         // This is the key test for the bug fix:
-        // -quotes on a paragraph should remove quotes from NORMAL baseline
+        // -quotes on a paragraph should remove quotes from Substitution::NORMAL baseline
         let result = parse_subs_attribute("-quotes");
-        let resolved = result.resolve(NORMAL);
+        let resolved = result.resolve(Substitution::NORMAL);
 
-        // Should have all of NORMAL except Quotes
+        // Should have all of Substitution::NORMAL except Quotes
         assert!(resolved.contains(&Substitution::SpecialChars));
         assert!(resolved.contains(&Substitution::Attributes));
         assert!(!resolved.contains(&Substitution::Quotes)); // removed
@@ -1236,11 +1243,11 @@ mod tests {
 
     #[test]
     fn test_resolve_modifiers_with_verbatim_baseline() {
-        // -quotes on a listing block: Quotes wasn't in VERBATIM, so no effect
+        // -quotes on a listing block: Quotes wasn't in Substitution::VERBATIM, so no effect
         let result = parse_subs_attribute("-quotes");
-        let resolved = result.resolve(VERBATIM);
+        let resolved = result.resolve(Substitution::VERBATIM);
 
-        // Should still have all of VERBATIM (quotes wasn't there to remove)
+        // Should still have all of Substitution::VERBATIM (quotes wasn't there to remove)
         assert!(resolved.contains(&Substitution::SpecialChars));
         assert!(resolved.contains(&Substitution::Callouts));
         assert!(!resolved.contains(&Substitution::Quotes));
@@ -1250,8 +1257,8 @@ mod tests {
     fn test_resolve_explicit_ignores_baseline() {
         // Explicit lists should ignore the baseline
         let result = parse_subs_attribute("quotes,attributes");
-        let resolved_normal = result.resolve(NORMAL);
-        let resolved_verbatim = result.resolve(VERBATIM);
+        let resolved_normal = result.resolve(Substitution::NORMAL);
+        let resolved_verbatim = result.resolve(Substitution::VERBATIM);
 
         // Both should be the same
         assert_eq!(resolved_normal, resolved_verbatim);
@@ -1447,7 +1454,7 @@ mod tests {
     ) {
         let spec = parse_subs_attribute(subs_attr);
         assert_eq!(
-            !SubstitutionPlan::for_block_spec(&spec, CompatibilityMode::Asciidoctor).enabled(&sub),
+            !SubstitutionPlan::for_block_spec(&spec, CompatibilityMode::Asciidoctor).enabled(sub),
             expected,
             "spec={subs_attr:?} sub={sub:?}"
         );
@@ -1502,6 +1509,28 @@ impl DocumentAttributes<'_> {
 }
 
 impl CompatibilityMode {
+    /// Find unescaped attribute references in source order without expanding them.
+    ///
+    /// Each pair gives the half-open byte range including the braces and the
+    /// borrowed name inside them. Names follow this mode's rules, even if the
+    /// attribute is unset. This scans plain text without parsing inline markup.
+    ///
+    /// ```
+    /// use acdc_parser::CompatibilityMode;
+    ///
+    /// let text = r"π {name} \{literal} {-invalid}";
+    /// let mut refs = CompatibilityMode::Draft.attribute_references(text);
+    /// assert_eq!(refs.next(), Some((3..9, "name")));
+    /// assert_eq!(refs.next(), None);
+    /// ```
+    pub fn attribute_references(
+        self,
+        text: &str,
+    ) -> impl Iterator<Item = (Range<usize>, &str)> + Send + Sync {
+        reference_spans(text, self)
+            .filter_map(|(range, name, escaped)| (!escaped).then_some((range, name)))
+    }
+
     /// Expand references once, resolving each name at the caller's current position.
     ///
     /// For an attribute snapshot, use

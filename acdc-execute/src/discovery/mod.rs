@@ -9,7 +9,7 @@ use acdc_converters_core::{
     visitor::{BlockVisitor, DocumentVisitor},
 };
 use acdc_parser::{
-    ColumnStyle, ParseResult, SourceLocation, Substitution, VERBATIM,
+    ColumnStyle, ParseResult, SourceLocation, Substitution,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, ColumnFormatRef, ContentRef,
         StructuralRef, TableRef,
@@ -198,9 +198,10 @@ fn parse_command_block(
     let description = text_attribute(attributes, "description").map(str::to_owned);
     let expands_attributes =
         if let Some(AttributeValueRef::Substitutions(spec)) = attributes.get("subs") {
-            spec.resolve(VERBATIM).contains(&Substitution::Attributes)
+            spec.resolve(Substitution::VERBATIM)
+                .contains(&Substitution::Attributes)
         } else {
-            VERBATIM.contains(&Substitution::Attributes)
+            Substitution::VERBATIM.contains(&Substitution::Attributes)
         };
     let script = if expands_attributes {
         prepare_script(source_text, traversal, command_id, &location)?

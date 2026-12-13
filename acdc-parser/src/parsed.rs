@@ -532,22 +532,3 @@ fn recover_warnings(handle: Rc<RefCell<WarningCollection>>) -> Vec<Warning> {
         )
         .into_vec()
 }
-
-/// Source text with no AST — returned by consumers (e.g. the LSP) when the
-/// input is available but parsing failed.
-#[derive(Debug, Clone)]
-pub struct OwnedSource(Box<str>);
-
-impl OwnedSource {
-    /// Wrap owned source text.
-    #[must_use]
-    pub fn new(source: impl Into<Box<str>>) -> Self {
-        Self(source.into())
-    }
-
-    /// Borrow the source text.
-    #[must_use]
-    pub fn source(&self) -> &str {
-        &self.0
-    }
-}

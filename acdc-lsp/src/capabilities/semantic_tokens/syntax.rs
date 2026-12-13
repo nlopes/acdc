@@ -865,25 +865,15 @@ pub(super) fn attribute_references(
         let Some(text) = text.get(start..end) else {
             continue;
         };
-        for (offset, _) in text.match_indices('{') {
-            if text
-                .get(..offset)
-                .is_some_and(|prefix| prefix.ends_with('\\'))
-            {
-                continue;
-            }
-            if let Some((name, _)) = text.get(offset + 1..).and_then(|rest| rest.split_once('}'))
-                && mode.is_attribute_reference_name(name)
-            {
-                line_bytes(
-                    line,
-                    start + offset..start + offset + name.len() + 2,
-                    2,
-                    0,
-                    source,
-                    tokens,
-                );
-            }
+        for (span, _) in mode.attribute_references(text) {
+            line_bytes(
+                line,
+                start + span.start..start + span.end,
+                2,
+                0,
+                source,
+                tokens,
+            );
         }
     }
 }

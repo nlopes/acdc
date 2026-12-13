@@ -1350,7 +1350,7 @@ peg::parser! {
             let mut metadata = BlockParsingMetadata::new(state.options.compatibility_mode);
             metadata.metadata.source_context = crate::extensions::SourceContext::capture(state);
             metadata.parent_section_level = parent_section_level;
-            metadata.hardbreaks = state.hardbreaks && metadata.substitutions.enabled(&Substitution::PostReplacements);
+            metadata.hardbreaks = state.hardbreaks && metadata.substitutions.enabled(Substitution::PostReplacements);
             Ok(metadata)
         }
         / meta_start:position!() lines:block_metadata_lines(offset)

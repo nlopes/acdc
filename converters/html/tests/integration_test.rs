@@ -1297,11 +1297,11 @@ fn index_catalog_links_resolve_to_unique_occurrences() -> Result<(), Error> {
 
 #[test]
 fn bibliography_conversion_keeps_parent_safe_mode() -> Result<(), Error> {
-    for mode in [
-        SafeMode::Unsafe,
-        SafeMode::Safe,
-        SafeMode::Server,
-        SafeMode::Secure,
+    for (mode, level) in [
+        (SafeMode::Unsafe, 0),
+        (SafeMode::Safe, 1),
+        (SafeMode::Server, 10),
+        (SafeMode::Secure, 20),
     ] {
         let parsed = parse(
             "[bibliography]\n* [[[ref,pass:a[{safe-mode-name}; {safe-mode-level}]]]] Entry.\n* [[[home,pass:a[{user-home}]]]] Home.\n",
@@ -1327,7 +1327,7 @@ fn bibliography_conversion_keeps_parent_safe_mode() -> Result<(), Error> {
         )?;
         let html = String::from_utf8(output)?;
         assert!(
-            html.contains(&format!("[{}; {}] Entry.", mode.name(), mode.level())),
+            html.contains(&format!("[{mode}; {level}] Entry.")),
             "{html}"
         );
         if mode >= SafeMode::Server {

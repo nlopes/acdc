@@ -869,7 +869,7 @@ pub(super) fn finalize_footnote_text(
 
 fn freeze_registered_text(nodes: &mut [InlineNode<'_>], plan: SubstitutionPlan) {
     let mut substitutions = vec![Substitution::SpecialChars];
-    if plan.precedes(&Substitution::Replacements, &Substitution::Macros) {
+    if plan.precedes(Substitution::Replacements, Substitution::Macros) {
         substitutions.push(Substitution::Replacements);
     }
     for node in nodes {

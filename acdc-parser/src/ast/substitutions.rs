@@ -55,7 +55,7 @@ impl<'doc> SubstitutionSpecRef<'doc> {
             .chain(
                 explicit
                     .iter()
-                    .cloned()
+                    .copied()
                     .map(SubstitutionEntryRef::Substitution),
             )
             .chain(

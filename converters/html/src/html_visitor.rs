@@ -13,7 +13,7 @@ use acdc_converters_core::{
 };
 
 use acdc_parser::{
-    CaptionKind, ColumnStyle, DocumentAttributeValue, NORMAL, Substitution,
+    CaptionKind, ColumnStyle, DocumentAttributeValue, Substitution,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, CaptionRef, ColumnFormatRef,
         ContentRef, DocumentAttributesRef, DocumentRef, FootnoteDefinitionRef, HeaderRef,
@@ -334,7 +334,7 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
 
             render_options,
             diagnostics,
-            current_subs: NORMAL.to_vec(),
+            current_subs: Substitution::NORMAL.to_vec(),
             section_style: None,
             current_section_title: None,
             captured_raw_fragments: None,
@@ -364,7 +364,8 @@ impl<'a, 'd, W: Write> HtmlVisitor<'a, 'd, W> {
         title: Option<ContentRef<'_>>,
     ) -> Result<(), Error> {
         // Titles use normal substitutions, including above a verbatim or subs=none body.
-        let previous_subs = std::mem::replace(&mut self.current_subs, NORMAL.to_vec());
+        let previous_subs =
+            std::mem::replace(&mut self.current_subs, Substitution::NORMAL.to_vec());
         let previous_verbatim = std::mem::replace(&mut self.render_options.inlines_verbatim, false);
         let result = if let Some(title) = title {
             self.visit_content(traversal, title)

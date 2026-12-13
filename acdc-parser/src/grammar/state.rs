@@ -1020,7 +1020,7 @@ impl<'a> ParserState<'a> {
             scope: ParserScope::Document,
             inline_depth: 0,
             inline_ctx: InlineContext {
-                substitutions: SubstitutionPlan::only(&crate::Substitution::Quotes),
+                substitutions: SubstitutionPlan::only(crate::Substitution::Quotes),
                 ..InlineContext::default()
             },
             next_at_sign_cache: Cell::new(None),

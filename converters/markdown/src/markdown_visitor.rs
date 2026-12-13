@@ -1612,7 +1612,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             traversal,
             paragraph.metadata().title(),
             paragraph.metadata().attributes(),
-            CaptionKind::for_style(paragraph.metadata().style()),
+            paragraph.caption_kind(),
         )?;
         match paragraph.metadata().style() {
             Some("quote" | "verse") => {
@@ -1757,19 +1757,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         let metadata = block.metadata();
         self.write_metadata_anchor(metadata.primary_anchor())?;
         let kind = block.kind();
-        let fallback = if matches!(kind, BlockKind::DelimitedExample(_)) {
-            Some(CaptionKind::Example)
-        } else if matches!(kind, BlockKind::DelimitedListing(_)) {
-            (metadata.style() != Some("literal")).then_some(CaptionKind::Listing)
-        } else if matches!(kind, BlockKind::DelimitedLiteral(_)) {
-            matches!(metadata.style(), Some("listing" | "source")).then_some(CaptionKind::Listing)
-        } else if matches!(kind, BlockKind::DelimitedOpen(_)) {
-            CaptionKind::for_style(metadata.style())
-        } else if matches!(kind, BlockKind::DelimitedTable(_)) {
-            Some(CaptionKind::Table)
-        } else {
-            None
-        };
+        let fallback = CaptionKind::for_block(block);
         let collapsible = matches!(kind, BlockKind::DelimitedExample(_))
             && metadata.options().contains("collapsible");
         if !collapsible

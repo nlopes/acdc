@@ -1,5 +1,5 @@
 use acdc_parser::{
-    Options,
+    Options, Substitution, SubstitutionOp, SubstitutionSpec,
     ast::{
         AttributeValueRef, BlockKind, BlockRef, SubstitutionEntryRef, SubstitutionSpecKind,
         SubstitutionSpecRef,
@@ -11,8 +11,6 @@ type Error = Box<dyn std::error::Error>;
 
 #[test]
 fn parsed_substitution_entries_preserve_source_spelling() -> Result<(), Error> {
-    use acdc_parser::{NORMAL, VERBATIM};
-
     for (value, expected) in [
         ("verbatim,-macros", vec!["verbatim", "-macros"]),
         ("normal", vec!["normal"]),
@@ -67,7 +65,7 @@ fn parsed_substitution_entries_preserve_source_spelling() -> Result<(), Error> {
             &serde_json::to_value(&expected)?,
             "{value}"
         );
-        for baseline in [NORMAL, VERBATIM, &[]] {
+        for baseline in [Substitution::NORMAL, Substitution::VERBATIM, &[]] {
             let _ = spec.resolve(baseline);
         }
         assert_eq!(
@@ -83,8 +81,6 @@ fn parsed_substitution_entries_preserve_source_spelling() -> Result<(), Error> {
 
 #[test]
 fn empty_substitution_specs_remain_distinct_from_block_defaults() -> Result<(), Error> {
-    use acdc_parser::{NORMAL, VERBATIM};
-
     for metadata in [
         "",
         "[subs=none]",
@@ -127,7 +123,7 @@ fn empty_substitution_specs_remain_distinct_from_block_defaults() -> Result<(), 
                     Some(&serde_json::json!([])),
                     "{source}"
                 );
-                for baseline in [NORMAL, VERBATIM, &[]] {
+                for baseline in [Substitution::NORMAL, Substitution::VERBATIM, &[]] {
                     assert!(spec.resolve(baseline).is_empty(), "{source}");
                 }
             }
@@ -138,10 +134,11 @@ fn empty_substitution_specs_remain_distinct_from_block_defaults() -> Result<(), 
 
 #[test]
 fn typed_substitution_constructors_keep_their_existing_contract() -> Result<(), Error> {
-    use acdc_parser::{NORMAL, Substitution, SubstitutionOp, SubstitutionSpec, VERBATIM};
-
     let explicit = SubstitutionSpec::Explicit(vec![Substitution::SpecialChars]);
-    assert_eq!(explicit.resolve(NORMAL), [Substitution::SpecialChars]);
+    assert_eq!(
+        explicit.resolve(Substitution::NORMAL),
+        [Substitution::SpecialChars]
+    );
     assert_eq!(
         serde_json::to_value(&explicit)?,
         serde_json::json!(["special_chars"])
@@ -150,7 +147,10 @@ fn typed_substitution_constructors_keep_their_existing_contract() -> Result<(), 
         SubstitutionOp::Append(Substitution::Normal),
         SubstitutionOp::Remove(Substitution::Callouts),
     ]);
-    assert_eq!(modifiers.resolve(VERBATIM), NORMAL);
+    assert_eq!(
+        modifiers.resolve(Substitution::VERBATIM),
+        Substitution::NORMAL
+    );
     assert_eq!(
         serde_json::to_value(&modifiers)?,
         serde_json::json!(["+normal", "-callouts"])

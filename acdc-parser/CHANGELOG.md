@@ -54,6 +54,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stripes at the table's source position directly. Read local declarations
   through `table.metadata().attributes()`.
 - `strip_quotes` is removed. Attribute lists already remove their delimiters.
+- To keep the original input on failure, store a `String` or `Box<str>`
+  instead of `OwnedSource`.
+- Format `SafeMode` with `Display` in place of `name()`. Compare modes directly
+  in place of `level()`. The `safe-mode-level` document attribute still uses
+  0, 1, 10 and 20.
+- `Location::validate()` is removed. Check inclusive byte ranges against
+  the corresponding source. `Location::byte_len()` returns `None` across files.
+- Replace `BlockMetadata::is_default()` with `metadata().attributes().is_empty()`
+  to check for attributes. Read the section ID and kind with
+  `SectionRef::effective_id()` and `kind()` in place of
+  `Section::generate_id_string()` and `SectionKind::from_style()`.
+- Use `CaptionKind::for_block()` or `ParagraphRef::caption_kind()` in place
+  of `CaptionKind::for_delimited()` and `CaptionKind::for_style()`.
+- `ICON_SIZES` and `UNNUMBERED_SECTION_STYLES` are removed. Check the declared
+  `IconRef::size()` against your backend's sizes. Read `SectionRef::number()`
+  to see whether a section has a number.
+- Use `Substitution::NORMAL`, `Substitution::HEADER` and `Substitution::VERBATIM`
+  in place of the crate-level constants.
+  `Substitution` is now `Copy`. In place of `BlockMetadata::uses_substitution()`,
+  read the `subs` attribute, resolve its specification against the block
+  defaults and check the resulting list. An absent `subs` keeps the defaults.
 - Read role and option tokens through `TokensRef`. `is_present()` tells absent
   from explicitly empty.
 - `ElementIdRef::location()` returns `None` for generated section IDs.
@@ -111,6 +132,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   During conversion, `PreparedDocument::prepare_timed_into` reports inline
   macro timings separately for each conversion.
 
+- `CompatibilityMode::attribute_references(text)` returns the names and
+  byte ranges of unescaped references without expanding them.
 - `DocumentAttributesRef::has_document_assignment` tells whether the document supplied an attribute, including an explicit unset.
 - Converters can use `CrossReferenceRef::has_links_in_generated_label()` to
   keep the captured target as the destination when an extension label contains links.

@@ -1,5 +1,5 @@
 use acdc_parser::{
-    CompatibilityMode, NORMAL, Options, Substitution, SubstitutionOp, SubstitutionSpec, VERBATIM,
+    CompatibilityMode, Options, Substitution, SubstitutionOp, SubstitutionSpec,
     ast::{AttributeValueRef, BlockKind, BlockRef, InlineKind, InlineRef, SubstitutionSpecRef},
     parse,
 };
@@ -77,11 +77,11 @@ fn public_substitution_resolution_is_available_in_every_build() {
         Substitution::Quotes,
     ];
     assert_eq!(
-        SubstitutionSpec::apply_modifiers(&operations, VERBATIM),
+        SubstitutionSpec::apply_modifiers(&operations, Substitution::VERBATIM),
         expected
     );
     assert_eq!(
-        SubstitutionSpec::Modifiers(operations).resolve(VERBATIM),
+        SubstitutionSpec::Modifiers(operations).resolve(Substitution::VERBATIM),
         expected
     );
     assert_eq!(
@@ -91,13 +91,16 @@ fn public_substitution_resolution_is_available_in_every_build() {
             "attributes+".into(),
             "q".into()
         ])
-        .resolve(NORMAL),
+        .resolve(Substitution::NORMAL),
         expected
     );
-    assert_eq!(SubstitutionSpec::Explicit(Vec::new()).resolve(NORMAL), []);
     assert_eq!(
-        SubstitutionSpec::Modifiers(Vec::new()).resolve(NORMAL),
-        NORMAL
+        SubstitutionSpec::Explicit(Vec::new()).resolve(Substitution::NORMAL),
+        []
+    );
+    assert_eq!(
+        SubstitutionSpec::Modifiers(Vec::new()).resolve(Substitution::NORMAL),
+        Substitution::NORMAL
     );
 }
 
