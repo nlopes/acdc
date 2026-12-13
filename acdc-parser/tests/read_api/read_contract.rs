@@ -116,7 +116,7 @@ fn nested_reads_preserve_structure_content_and_declarations(
         table.metadata().attributes().get("grid"),
         Some(AttributeValueRef::Text("none"))
     );
-    let presentation = table.presentation().ok_or("missing table presentation")?;
+    let presentation = table.presentation();
     assert_eq!(presentation.frame(), TableFrame::None);
     assert_eq!(presentation.grid(), TableGrid::None);
     assert_eq!(alt.location().start().line(), 10);

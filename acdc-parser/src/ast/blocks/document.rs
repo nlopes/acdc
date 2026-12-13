@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use crate::{
     Author, CompatibilityMode, DocumentAttributeAssignment, DocumentAttributeValue,
-    DocumentAttributes, FootnoteDefinition, model::substitution::substitute_attributes,
+    DocumentAttributes, FootnoteDefinition,
 };
 
 use super::{AttributesRef, ContentRef, DocumentAttributeRef, DocumentRef, LocationRef};
@@ -197,14 +197,11 @@ impl<'doc> DocumentAttributesRef<'doc> {
     /// Expand known attribute references in `text` once, leaving unresolved
     /// references unchanged.
     ///
-    /// Names are read as the document's compatibility mode does; see
-    /// [`CompatibilityMode::is_attribute_reference_name`]. `lookup` supplies
-    /// the values, such as those in effect at a position in the body. A
-    /// backslash before a valid reference is removed and protects that
-    /// reference from lookup. Only valid, unescaped references call `lookup`,
-    /// and inserted values are not scanned again. Other text and line endings
-    /// are preserved. This is one text-only pass: it applies no other
-    /// substitutions and no shell quoting.
+    /// Names follow the document's compatibility mode. A backslash before a
+    /// valid reference is removed and protects it from expansion. Inserted values
+    /// are never rescanned. No other substitutions or shell quoting apply.
+    /// For position-dependent values and errors on missing names, use
+    /// [`CompatibilityMode::try_substitute_attributes`].
     ///
     /// The result borrows the input when no reference is replaced or escape
     /// removed.
@@ -214,18 +211,13 @@ impl<'doc> DocumentAttributesRef<'doc> {
     ///
     /// let parsed = parse("Text.\n", &Options::from_attributes([("name", "value")])?)?;
     /// let attributes = parsed.document().attributes();
-    /// let expanded =
-    ///     attributes.substitute_attributes(r"{name} \{name} {missing}", |name| attributes.get(name));
+    /// let expanded = attributes.substitute_attributes(r"{name} \{name} {missing}");
     /// assert_eq!(expanded, "value {name} {missing}");
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
-    pub fn substitute_attributes<'text, 'value>(
-        self,
-        text: &'text str,
-        lookup: impl FnMut(&str) -> Option<&'value DocumentAttributeValue<'value>>,
-    ) -> Cow<'text, str> {
-        substitute_attributes(text, self.compatibility_mode(), lookup)
+    pub fn substitute_attributes(self, text: &str) -> Cow<'_, str> {
+        self.attributes.substitute_attributes(text)
     }
 
     /// The effective value, including referenceable defaults.

@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use crate::{
     AttributeValue, Block, BlockMetadata, DocumentAttributes, ElementAttributes, Error, Location,
-    Substitution, TitleSlot, apply_attribute_substitutions, grammar::ParserState,
+    TitleSlot, grammar::ParserState,
 };
 
 use super::{ExtensionBlock, MacroInvocation, MacroTarget};
@@ -35,11 +35,7 @@ pub(crate) fn recognize<'a>(
     let target = decode(target);
     let arguments = decode(arguments);
     let source = format!("{name}::{target}[{arguments}]");
-    let target = state.intern_cow(apply_attribute_substitutions(
-        target,
-        &[Substitution::Attributes],
-        &state.document_attributes,
-    ));
+    let target = state.intern_cow(state.document_attributes.substitute_attributes(target));
     if matches!(descriptor.target, MacroTarget::Required) && target.is_empty()
         || matches!(descriptor.target, MacroTarget::Empty) && !target.is_empty()
     {

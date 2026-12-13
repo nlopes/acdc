@@ -351,14 +351,9 @@ pub(crate) fn visit_table<'a, W: Write>(
     table: TableRef<'a>,
     visitor: &mut ManpageVisitor<'a, '_, W>,
 ) -> Result<(), Error> {
-    let converter = visitor.converter;
     let num_cols = column_count(table);
     let grid = grid_rows(table, num_cols);
-    let presentation = table.presentation().unwrap_or_else(|| {
-        TablePresentation::resolve_with(Some(table.metadata().attributes()), |name| {
-            (converter.parser_options.document_attributes()).get(name)
-        })
-    });
+    let presentation = table.presentation();
     if presentation.stripes() != TableStripes::None {
         warn_once(
             &mut visitor.diagnostics,

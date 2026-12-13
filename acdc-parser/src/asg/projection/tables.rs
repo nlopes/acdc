@@ -53,9 +53,10 @@ impl<'a, 'doc> Export<'a, 'doc> {
                 self.table_row(footer, &table.columns, &pointer(path, "footer"))?,
             );
         }
-        if let Some(presentation) = table.presentation() {
-            result.insert("presentation".into(), table_presentation(presentation));
-        }
+        result.insert(
+            "presentation".into(),
+            table_presentation(table.presentation()),
+        );
         metadata::location_property(&mut result, "delimited_location", &table.location, path)?;
         self.block_metadata(&mut result, &block.metadata, Some(&block.title), path)?;
         Ok(result)

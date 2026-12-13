@@ -45,8 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Select language rules with `CompatibilityMode::Asciidoctor` (the default) or
   `CompatibilityMode::Draft`. Only Asciidoctor mode parses setext headings.
   Block `subs=` works in every build.
-- `substitute_attributes()` is no longer public. Use
-  `DocumentAttributesRef::substitute_attributes()` instead.
+- Replace `substitute()` and `substitute_attributes()` with
+  `attributes.substitute_attributes(text)` on a `DocumentAttributesRef`.
+  Missing names stay in the text. For position-dependent values and errors
+  on missing names, use `CompatibilityMode::try_substitute_attributes()`.
+- Use `TableRef::presentation()` in place of `Table::presentation()` and
+  `TablePresentation::from_attributes()`. It returns the frame, grid and
+  stripes at the table's source position directly. Read local declarations
+  through `table.metadata().attributes()`.
 - `strip_quotes` is removed. Attribute lists already remove their delimiters.
 - Read role and option tokens through `TokensRef`. `is_present()` tells absent
   from explicitly empty.

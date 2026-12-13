@@ -25,12 +25,10 @@ fn assert_presentations(tables: &[TableRef<'_>], expected: &[Presentation]) {
     let actual = tables
         .iter()
         .map(|table| {
-            table
-                .presentation()
-                .map(|value| (value.frame(), value.grid(), value.stripes()))
+            let value = table.presentation();
+            (value.frame(), value.grid(), value.stripes())
         })
         .collect::<Vec<_>>();
-    let expected = expected.iter().copied().map(Some).collect::<Vec<_>>();
     assert_eq!(actual, expected);
 }
 

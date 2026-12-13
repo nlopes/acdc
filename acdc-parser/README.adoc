@@ -597,7 +597,8 @@ operations explicitly. Update imports and calls as follows:
 | `Reference::section_name()` | `ReferenceTargetRef::section_category()`
 | `Source::get_filename()` | `SourceRef::file_name()`
 | `Anchor::with_xreflabel()` | Removed; read the label with `AnchorRef::reftext()`
-| `substitute()` | `apply_attribute_substitutions()`
+| `substitute()` / `substitute_attributes()` | Call `attributes.substitute_attributes(text)` on a `DocumentAttributesRef` when the resolved substitutions include `Substitution::Attributes`. For a fallible lookup use `mode.try_substitute_attributes(text, lookup)`
+| `Table::presentation()` / `TablePresentation::from_attributes()` | `TableRef::presentation()` returns the resolved decoration directly. Read declarations with `table.metadata().attributes().get("frame")`, `"grid"` or `"stripes"`
 | `parse_text_for_quotes()` | `parse_inline_formatting()`
 |===
 
@@ -1537,11 +1538,12 @@ have retained text. This text does not change JSON or semantic equality.
 
 `BlockRef::location()` reads any block's location without matching its kind.
 Block styles read the substitutions a block applies with
-`RawBlockInput::substitutions()`. `DocumentAttributesRef::substitute_attributes()`
-performs one text-only attribute pass with values from a lookup you supply; it
-does not apply other inline substitutions or shell quoting. It reads names as
-the document's compatibility mode does, and
-`DocumentAttributesRef::compatibility_mode()` returns that mode.
+`RawBlockInput::substitutions()`. `attributes.substitute_attributes(text)`
+expands references once using the values in that snapshot. Missing references
+stay in the text. A backslash protects a reference and is removed. To use
+values in effect at a particular block and stop at the first missing name,
+call `attributes.compatibility_mode().try_substitute_attributes(text, lookup)`.
+The lookup returns a value or an error. Neither method applies shell quoting.
 
 `ParseResult::source_location()` resolves an AST location to its original file,
 including partial and nested includes. Each location boundary has its own include

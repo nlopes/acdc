@@ -1,7 +1,7 @@
 use std::io::Write;
 
 use acdc_converters_core::{
-    Converter as _, TraversalContext,
+    TraversalContext,
     table::{CellKind, GridRow, column_count, column_widths, grid_rows, has_spans},
 };
 
@@ -763,11 +763,7 @@ pub(crate) fn visit_table<'a, W: std::io::Write>(
     converter: &Converter<'a>,
 ) -> Result<(), Error> {
     let terminal_width = converter.terminal_width();
-    let presentation = tbl.presentation().unwrap_or_else(|| {
-        TablePresentation::resolve_with(Some(tbl.metadata().attributes()), |name| {
-            (converter.document_attributes()).get(name)
-        })
-    });
+    let presentation = tbl.presentation();
 
     let mut table_widget = Table::new();
     table_widget

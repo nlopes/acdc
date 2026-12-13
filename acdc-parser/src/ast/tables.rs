@@ -4,10 +4,7 @@ use crate::{
     model::{Delimited, TableContent},
 };
 
-use super::{
-    AttributeValueRef, AttributesRef, BlockRef, DocumentAttributesRef, FootnoteDefinitionRef,
-    LocationRef,
-};
+use super::{BlockRef, FootnoteDefinitionRef, LocationRef};
 
 /// A table block, including its title and local declarations.
 #[derive(Clone, Copy, Debug)]
@@ -84,28 +81,12 @@ impl<'doc> TableRef<'doc> {
         self.table.columns.iter().map(ColumnFormatRef::from)
     }
 
-    /// Decoration resolved at this table's source position. Parsed tables always resolve one.
+    /// Decoration resolved with the document defaults at this table's source position.
+    /// Read local declarations with `table.metadata().attributes().get("frame")`,
+    /// `"grid"` or `"stripes"`.
     #[must_use]
-    pub fn presentation(self) -> Option<TablePresentation> {
+    pub fn presentation(self) -> TablePresentation {
         self.table.presentation()
-    }
-
-    /// The local `frame` value, without document defaults or interpretation.
-    #[must_use]
-    pub fn declared_frame(self) -> Option<AttributeValueRef<'doc>> {
-        self.metadata().attributes().get("frame")
-    }
-
-    /// The local `grid` value, without document defaults or interpretation.
-    #[must_use]
-    pub fn declared_grid(self) -> Option<AttributeValueRef<'doc>> {
-        self.metadata().attributes().get("grid")
-    }
-
-    /// The local `stripes` value, without document defaults or interpretation.
-    #[must_use]
-    pub fn declared_stripes(self) -> Option<AttributeValueRef<'doc>> {
-        self.metadata().attributes().get("stripes")
     }
 }
 
@@ -240,36 +221,5 @@ impl ColumnFormatRef<'_> {
 impl<'doc> From<&'doc ColumnFormat> for ColumnFormatRef<'doc> {
     fn from(format: &'doc ColumnFormat) -> Self {
         Self { format }
-    }
-}
-
-impl TablePresentation {
-    /// Resolve table decoration from local declarations and a document snapshot.
-    ///
-    /// Absent local declarations use document defaults. A present false or
-    /// valueless declaration masks the document value and uses the built-in
-    /// default. This does not update a table's stored presentation.
-    #[must_use]
-    pub fn resolve(
-        attributes: Option<AttributesRef<'_>>,
-        document_attributes: DocumentAttributesRef<'_>,
-    ) -> Self {
-        Self::resolve_with(attributes, |name| document_attributes.get(name))
-    }
-
-    /// Resolve table decoration using the document values active at this position.
-    ///
-    /// Local declarations follow the same masking rules as [`Self::resolve`].
-    /// The lookup supplies document defaults, including body changes or nested
-    /// scopes. This does not update a table's stored presentation.
-    #[must_use]
-    pub fn resolve_with<'value>(
-        attributes: Option<AttributesRef<'value>>,
-        lookup: impl FnMut(&str) -> Option<&'value crate::DocumentAttributeValue<'value>>,
-    ) -> Self {
-        Self::from_attribute_values(
-            |name| attributes.and_then(|attributes| attributes.get(name)),
-            lookup,
-        )
     }
 }

@@ -311,10 +311,7 @@ fn parse_table_with_cells<'input>(
 
     let mut metadata = block_metadata.metadata.clone();
     metadata.move_positional_attributes_to_attributes();
-    let presentation_defaults = TablePresentation::from_attribute_values(
-        |_| None,
-        |name| state.document_attributes.get(name),
-    );
+    let presentation_defaults = TablePresentation::from_document(&state.document_attributes);
     let location = state.create_block_location(start, end, offset);
     let table_location = state.create_block_location(table_start, end, offset);
     let open_delimiter_location = state.create_location(
@@ -568,15 +565,14 @@ fn parse_table_with_cells<'input>(
         rows.push(TableRow { columns });
     }
 
-    let mut table = TableContent::new(rows, table_location.clone());
+    let mut table = TableContent::new(rows, table_location, &metadata, presentation_defaults);
     table.header = header;
     table.footer = footer;
     table.columns = column_formats;
-    let table = table.with_presentation(&metadata, presentation_defaults);
 
     Ok(Block::DelimitedTable(crate::model::Table(Delimited {
         source_text: None,
-        metadata: metadata.clone(),
+        metadata,
         delimiter: state.intern_str(open_delim).into(),
         body: table,
         title: block_metadata.title.clone(),

@@ -66,67 +66,70 @@ pub struct TablePresentation {
 }
 
 impl TablePresentation {
-    /// Resolve local table decoration and the document defaults in effect.
-    #[must_use]
-    pub(crate) fn from_attributes<'value>(
-        metadata: &'value BlockMetadata<'_>,
-        lookup: impl FnMut(&str) -> Option<&'value crate::DocumentAttributeValue<'value>>,
-    ) -> Self {
-        Self::from_attribute_values(
-            |name| metadata.attributes.get(name).map(AttributeValueRef::from),
-            lookup,
+    pub(crate) fn from_document(attributes: &crate::DocumentAttributes<'_>) -> Self {
+        let value = |name| {
+            attributes.get(name).and_then(|value| {
+                if value.is_presence() {
+                    Some("")
+                } else {
+                    value.text()
+                }
+            })
+        };
+        Self::from_values(
+            value("table-frame"),
+            value("table-grid"),
+            value("table-stripes"),
         )
     }
 
-    pub(crate) fn from_attribute_values<'value>(
-        mut local: impl FnMut(&str) -> Option<AttributeValueRef<'value>>,
-        mut lookup: impl FnMut(&str) -> Option<&'value crate::DocumentAttributeValue<'value>>,
-    ) -> Self {
+    fn from_values(frame: Option<&str>, grid: Option<&str>, stripes: Option<&str>) -> Self {
         Self {
-            frame: resolve_table_attribute(local("frame"), &mut lookup, "table-frame").map_or(
-                TableFrame::All,
-                |value| match value {
-                    "all" => TableFrame::All,
-                    "ends" | "topbot" => TableFrame::Ends,
-                    "sides" => TableFrame::Sides,
-                    _ => TableFrame::None,
-                },
-            ),
-            grid: resolve_table_attribute(local("grid"), &mut lookup, "table-grid").map_or(
-                TableGrid::All,
-                |value| match value {
-                    "all" => TableGrid::All,
-                    "rows" => TableGrid::Rows,
-                    "cols" => TableGrid::Columns,
-                    _ => TableGrid::None,
-                },
-            ),
-            stripes: resolve_table_attribute(local("stripes"), &mut lookup, "table-stripes")
-                .map_or(TableStripes::None, |value| match value {
-                    "all" => TableStripes::All,
-                    "odd" => TableStripes::Odd,
-                    "even" => TableStripes::Even,
-                    "hover" => TableStripes::Hover,
-                    _ => TableStripes::None,
-                }),
+            frame: match frame {
+                None | Some("all") => TableFrame::All,
+                Some("ends" | "topbot") => TableFrame::Ends,
+                Some("sides") => TableFrame::Sides,
+                _ => TableFrame::None,
+            },
+            grid: match grid {
+                None | Some("all") => TableGrid::All,
+                Some("rows") => TableGrid::Rows,
+                Some("cols") => TableGrid::Columns,
+                _ => TableGrid::None,
+            },
+            stripes: match stripes {
+                Some("all") => TableStripes::All,
+                Some("odd") => TableStripes::Odd,
+                Some("even") => TableStripes::Even,
+                Some("hover") => TableStripes::Hover,
+                _ => TableStripes::None,
+            },
         }
     }
 
     fn with_local_attributes(self, metadata: &BlockMetadata<'_>) -> Self {
-        let local = Self::from_attributes(metadata, |_| None);
+        let local = |name| metadata.attributes.get(name).map(AttributeValueRef::from);
+        let frame = local("frame");
+        let grid = local("grid");
+        let stripes = local("stripes");
+        let values = Self::from_values(
+            frame.and_then(local_text),
+            grid.and_then(local_text),
+            stripes.and_then(local_text),
+        );
         Self {
-            frame: if metadata.attributes.contains_key("frame") {
-                local.frame
+            frame: if frame.is_some() {
+                values.frame
             } else {
                 self.frame
             },
-            grid: if metadata.attributes.contains_key("grid") {
-                local.grid
+            grid: if grid.is_some() {
+                values.grid
             } else {
                 self.grid
             },
-            stripes: if metadata.attributes.contains_key("stripes") {
-                local.stripes
+            stripes: if stripes.is_some() {
+                values.stripes
             } else {
                 self.stripes
             },
@@ -152,28 +155,17 @@ impl TablePresentation {
     }
 }
 
-fn resolve_table_attribute<'value>(
-    local: Option<AttributeValueRef<'value>>,
-    lookup: &mut impl FnMut(&str) -> Option<&'value crate::DocumentAttributeValue<'value>>,
-    document_name: &str,
-) -> Option<&'value str> {
-    if let Some(value) = local {
-        return match value {
-            AttributeValueRef::Text(value) => Some(value),
-            AttributeValueRef::Bool(true) => Some(""),
-            AttributeValueRef::Bool(false)
-            | AttributeValueRef::None
-            | AttributeValueRef::Content(_)
-            | AttributeValueRef::ContentList(_)
-            | AttributeValueRef::Tokens(_)
-            | AttributeValueRef::Substitutions(_) => None,
-        };
-    }
-    let value = lookup(document_name)?;
-    if value.is_presence() {
-        Some("")
-    } else {
-        value.text()
+// A present non-text declaration masks the document default.
+fn local_text(value: AttributeValueRef<'_>) -> Option<&str> {
+    match value {
+        AttributeValueRef::Text(value) => Some(value),
+        AttributeValueRef::Bool(true) => Some(""),
+        AttributeValueRef::Bool(false)
+        | AttributeValueRef::None
+        | AttributeValueRef::Content(_)
+        | AttributeValueRef::ContentList(_)
+        | AttributeValueRef::Tokens(_)
+        | AttributeValueRef::Substitutions(_) => None,
     }
 }
 
@@ -311,57 +303,46 @@ pub(crate) struct TableContent<'a> {
     #[serde(default, skip_serializing_if = "are_all_columns_default")]
     pub(crate) columns: Vec<ColumnFormat>,
     #[serde(skip)]
-    presentation: Option<ResolvedTablePresentation>,
+    presentation: ResolvedTablePresentation,
     pub(crate) location: Location,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ResolvedTablePresentation {
+    // Only the test editor can replace a parsed table's local declarations.
+    #[cfg(test)]
     defaults: TablePresentation,
     value: TablePresentation,
 }
 
 impl<'a> TableContent<'a> {
-    /// Create table content with the given rows and delimited span.
-    #[must_use]
-    pub(crate) fn new(rows: Vec<TableRow<'a>>, location: Location) -> Self {
+    pub(crate) fn new(
+        rows: Vec<TableRow<'a>>,
+        location: Location,
+        metadata: &BlockMetadata<'_>,
+        defaults: TablePresentation,
+    ) -> Self {
         Self {
             header: None,
             footer: None,
             rows,
             columns: Vec::new(),
-            presentation: None,
+            presentation: ResolvedTablePresentation {
+                #[cfg(test)]
+                defaults,
+                value: defaults.with_local_attributes(metadata),
+            },
             location,
         }
     }
 
-    #[must_use]
-    pub(crate) fn with_presentation(
-        mut self,
-        metadata: &BlockMetadata<'_>,
-        defaults: TablePresentation,
-    ) -> Self {
-        self.presentation = Some(ResolvedTablePresentation {
-            defaults,
-            value: defaults.with_local_attributes(metadata),
-        });
-        self
-    }
-
     #[cfg(test)]
     pub(super) fn refresh_presentation(&mut self, metadata: &BlockMetadata<'_>) {
-        if let Some(presentation) = &mut self.presentation {
-            presentation.value = presentation.defaults.with_local_attributes(metadata);
-        }
+        self.presentation.value = self.presentation.defaults.with_local_attributes(metadata);
     }
 
-    /// Table decoration that overrides converter defaults, if present.
-    #[must_use]
-    pub(crate) const fn presentation(&self) -> Option<TablePresentation> {
-        match &self.presentation {
-            Some(presentation) => Some(presentation.value),
-            None => None,
-        }
+    pub(crate) const fn presentation(&self) -> TablePresentation {
+        self.presentation.value
     }
 }
 

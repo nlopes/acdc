@@ -5,7 +5,6 @@ use crate::{
     document_attribute::AttributeDeclaration,
     error::{Error, SourceLocation},
     grammar::{ParserState, document::doctype::is_manpage_doctype},
-    model::{apply_attribute_substitutions, substitution::HEADER},
 };
 use std::rc::Rc;
 
@@ -48,13 +47,12 @@ pub(super) fn prepare_manpage_name_attributes<'input>(
             );
         }
 
-        let name = apply_attribute_substitutions(&section.attributes.name, HEADER, &attributes);
+        let name = attributes.substitute_attributes(&section.attributes.name);
         let name = name.split(',').next().unwrap_or_default().trim();
         let name = state.intern_str(name);
-        let purpose =
-            apply_attribute_substitutions(&section.attributes.purpose, HEADER, &attributes);
+        let purpose = attributes.substitute_attributes(&section.attributes.purpose);
         let purpose = state.intern_str(&purpose);
-        let title = apply_attribute_substitutions(section.title, HEADER, &attributes);
+        let title = attributes.substitute_attributes(section.title);
         let title = state.intern_str(&title);
         set_manpage_name_attributes(state, name, Some(purpose), Some(title));
         return;

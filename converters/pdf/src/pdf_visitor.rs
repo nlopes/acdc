@@ -3430,9 +3430,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         let _ = write!(self.writer, ", align: {alignments}, stroke: none");
 
         let grid = grid_rows(table, column_count);
-        let presentation = table.presentation().unwrap_or_else(|| {
-            TablePresentation::resolve_with(attributes, |name| traversal.get(name))
-        });
+        let presentation = table.presentation();
         let header_rows = usize::from(grid.first().is_some_and(|row| row.is_header));
         let row_count = grid.len();
         let available_columns = self

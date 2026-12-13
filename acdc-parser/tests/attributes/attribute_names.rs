@@ -438,8 +438,7 @@ fn every_reference_context_reads_join_controls_by_mode(
     Ok(())
 }
 
-/// A document expands references by its own compatibility mode, with values
-/// from the caller's lookup.
+/// Snapshot and fallible expansion recognize the same names.
 #[rstest::rstest]
 #[case::asciidoctor(CompatibilityMode::Asciidoctor, "{a\u{200C}b}|v|{-x}|{missing}")]
 #[case::draft(CompatibilityMode::Draft, "v|v|{-x}|{missing}")]
@@ -455,12 +454,15 @@ fn documents_expand_references_by_their_mode(
         .build()?;
     let parsed = parse("Text.\n", &options)?;
     let attributes = parsed.document().attributes();
+    let input = "{a\u{200C}b}|{ab}|{-x}|{missing}";
+    assert_eq!(attributes.substitute_attributes(input), expected);
     let mut names = Vec::new();
-    let expanded = attributes.substitute_attributes("{a\u{200C}b}|{ab}|{-x}|{missing}", |name| {
+    let strict = format!("{input}|{{later}}");
+    let result = mode.try_substitute_attributes(&strict, |name| {
         names.push(name.to_owned());
-        attributes.get(name)
+        attributes.get(name).ok_or(name)
     });
-    assert_eq!(expanded, expected);
+    assert_eq!(result, Err("missing"));
     let mut expected_names = vec!["ab", "missing"];
     if mode == CompatibilityMode::Draft {
         expected_names.insert(0, "a\u{200C}b");

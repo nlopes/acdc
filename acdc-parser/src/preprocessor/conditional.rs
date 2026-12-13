@@ -7,7 +7,7 @@ use std::{cmp::Ordering, path::Path};
 use crate::{
     DocumentAttributes, Location,
     error::{Detail, Error, SourceLocation},
-    model::{HEADER, Position, apply_attribute_substitutions},
+    model::Position,
 };
 
 #[derive(Debug)]
@@ -228,7 +228,7 @@ impl EvalValue {
         match self {
             EvalValue::String(s) => {
                 // First we substitute any attributes in the string with their values
-                let s = apply_attribute_substitutions(s, HEADER, attributes);
+                let s = attributes.substitute_attributes(s);
 
                 // Quotes select string comparisons even for numbers and booleans.
                 if let Some(value) = Self::strip_quotes(&s) {
