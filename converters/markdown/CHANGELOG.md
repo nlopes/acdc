@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Comment blocks (`////` and `[comment]` open blocks) alone before the first
   section no longer show a `:toc: preamble` table of contents, as in Asciidoctor.
+- Blocks inside example, quote and sidebar blocks and admonitions start every
+  line with `>`. Code blocks, lists and nested quotes now stay inside the
+  quote.
 
 ## [0.3.0] - 2026-12-12
 

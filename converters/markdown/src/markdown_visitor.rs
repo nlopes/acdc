@@ -327,8 +327,6 @@ pub(crate) struct MarkdownVisitor<'a, 'd, W: Write> {
 enum Separator {
     /// A blank line, after output.
     BlankLine,
-    /// A quote marker, after a `>` line when the block follows output.
-    Quote,
     /// Nothing: the block continues the output before it.
     Nothing,
 }
@@ -1384,8 +1382,6 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         let has_output = matches!(follows, Follows::Output) || self.writer.written() > written;
         match separator {
             Separator::BlankLine if has_output => self.writer.defer("\n"),
-            Separator::Quote if has_output => self.writer.defer(">\n> "),
-            Separator::Quote => self.writer.defer("> "),
             Separator::BlankLine | Separator::Nothing => {}
         }
     }
@@ -1423,12 +1419,30 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         self.visit_siblings(traversal, blocks, Separator::BlankLine, follows)
     }
 
+    /// Render `blocks` on their own, then write them inside a blockquote with
+    /// every line quoted, so that blocks of several lines stay in the quote.
     fn visit_blockquote_blocks(
         &mut self,
         traversal: &mut TraversalContext<'a>,
         blocks: impl Iterator<Item = BlockRef<'a>>,
     ) -> Result<(), Error> {
-        self.visit_siblings(traversal, blocks, Separator::Quote, Follows::Nothing)
+        let text = self.capture(|visitor| {
+            visitor.visit_separated_blocks(traversal, blocks, Follows::Nothing)
+        })?;
+        self.write_prefixed_lines(&text, "> ", ">")
+    }
+
+    /// Write every line of `text` after `prefix`, and every empty line as
+    /// `empty`.
+    fn write_prefixed_lines(&mut self, text: &str, prefix: &str, empty: &str) -> Result<(), Error> {
+        for line in text.lines() {
+            if line.is_empty() {
+                writeln!(self.writer, "{empty}")?;
+            } else {
+                writeln!(self.writer, "{prefix}{line}")?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -1886,12 +1900,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             writeln!(self.writer, "> **{label}**")?;
         }
 
-        self.visit_siblings(
-            traversal,
-            admonition.blocks(),
-            Separator::Quote,
-            Follows::Nothing,
-        )
+        self.visit_blockquote_blocks(traversal, admonition.blocks())
     }
 
     fn visit_discrete_header(
@@ -2876,14 +2885,8 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             return Ok(false);
         }
         writeln!(self.writer)?;
-        let indent = self.list_depth * 4;
-        for line in text.lines() {
-            if line.is_empty() {
-                writeln!(self.writer)?;
-            } else {
-                writeln!(self.writer, "{:indent$}{line}", "")?;
-            }
-        }
+        let indent = " ".repeat(self.list_depth * 4);
+        self.write_prefixed_lines(&text, &indent, "")?;
         Ok(true)
     }
 
