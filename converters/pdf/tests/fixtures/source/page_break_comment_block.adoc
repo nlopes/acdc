@@ -1,0 +1,14 @@
+= Page breaks around a comment block
+
+First page.
+
+<<<
+
+////
+A comment block.
+////
+
+[%always]
+<<<
+
+Third page.

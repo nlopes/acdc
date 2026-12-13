@@ -148,4 +148,5 @@ terminal_fixture_catalog!([
     (subs_code_typography, true),
     (subs_code_typography_highlighting, true, requires: feature = "highlighting"),
     (subs_hardbreak_dialogue, false),
+    (preamble_comment_blocks, false),
 ]);

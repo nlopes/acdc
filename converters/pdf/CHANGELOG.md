@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PDF image resolution, Typst output, rendering and total conversion time
   use the same units as the rest of the timing report.
 
+### Fixed
+
+- Comment blocks (`////` and `[comment]` open blocks) no longer change PDF
+  layout, as in Asciidoctor PDF. Alone before the first section, they don't
+  show a `:toc: preamble` table of contents. The first preamble paragraph keeps
+  its lead style. An `[%always]` page break after `<<<` keeps its blank page.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

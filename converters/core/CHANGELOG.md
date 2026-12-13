@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Readable timings omit redundant fractional zeros, so 53 milliseconds
   appears as `53ms`.
+- Comment blocks (`////` and `[comment]` open blocks) alone before the first
+  section no longer open a preamble, as in Asciidoctor.
 
 ## [0.3.0] - 2026-12-12
 

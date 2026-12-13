@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Comment blocks (`////` and `[comment]` open blocks) alone before the first
+  section no longer show a `:toc: preamble` table of contents, as in Asciidoctor.
+
 ## [0.3.0] - 2026-12-12
 
 ### Breaking changes
