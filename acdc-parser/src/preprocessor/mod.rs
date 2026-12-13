@@ -246,7 +246,7 @@ struct IncludeContext {
 }
 
 impl IncludeContext {
-    fn root(options: &Options<'_>) -> Self {
+    fn root(options: &Options) -> Self {
         let max_depth = options
             .document_attributes
             .get(crate::document_attribute::MAX_INCLUDE_DEPTH_ATTR)
@@ -499,7 +499,7 @@ impl<'input> PreprocessorState<'input> {
         }
     }
 
-    fn record_leveloffset(&mut self, options: &Options<'_>) {
+    fn record_leveloffset(&mut self, options: &Options) {
         let value = options
             .document_attributes
             .text("leveloffset")
@@ -782,7 +782,7 @@ pub(crate) struct Preprocessor {
 }
 
 impl Preprocessor {
-    fn new(options: &Options<'_>, warnings: Rc<RefCell<WarningCollection>>) -> Self {
+    fn new(options: &Options, warnings: Rc<RefCell<WarningCollection>>) -> Self {
         Self {
             warnings,
             include_context: IncludeContext::root(options),
@@ -878,7 +878,7 @@ impl Preprocessor {
         &self,
         text: &str,
         setext: bool,
-        options: &Options<'_>,
+        options: &Options,
     ) -> Option<CommentScanner> {
         let attributes = &options.document_attributes;
         // Dropping an adjacent line comment is the one rewrite that can't be
@@ -947,7 +947,7 @@ impl Preprocessor {
     #[tracing::instrument(skip_all, fields(safe_mode = ?options.safe_mode))]
     pub(crate) fn process_reader<R: std::io::Read>(
         mut reader: R,
-        options: &Options<'_>,
+        options: &Options,
         warnings: Rc<RefCell<WarningCollection>>,
     ) -> Result<PreprocessorResult<'static>, Error> {
         let mut input = String::new();
@@ -967,7 +967,7 @@ impl Preprocessor {
     #[tracing::instrument(skip_all, fields(input_len = input.len(), safe_mode = ?options.safe_mode))]
     pub(crate) fn process<'input>(
         input: &'input str,
-        options: &Options<'_>,
+        options: &Options,
         warnings: Rc<RefCell<WarningCollection>>,
     ) -> Result<PreprocessorResult<'input>, Error> {
         let source_origin = SourceOrigin::memory(options.base_dir.as_deref());
@@ -981,7 +981,7 @@ impl Preprocessor {
     pub(crate) fn process_with_file<'input>(
         input: &'input str,
         file_path: &Path,
-        options: &Options<'_>,
+        options: &Options,
         warnings: Rc<RefCell<WarningCollection>>,
     ) -> Result<PreprocessorResult<'input>, Error> {
         let source_origin = SourceOrigin::entry_file(file_path, options.base_dir.as_deref())?;
@@ -994,7 +994,7 @@ impl Preprocessor {
     #[tracing::instrument(skip_all, fields(safe_mode = ?options.safe_mode))]
     fn process_file<P: AsRef<Path>>(
         file_path: P,
-        options: &Options<'_>,
+        options: &Options,
         warnings: Rc<RefCell<WarningCollection>>,
     ) -> Result<PreprocessorResult<'static>, Error> {
         if file_path.as_ref().parent().is_some() {
@@ -1393,7 +1393,7 @@ impl Preprocessor {
         &self,
         input: &'input str,
         source_origin: Option<&SourceOrigin>,
-        options: &mut Options<'_>,
+        options: &mut Options,
     ) -> Result<PreprocessorResult<'input>, Error> {
         let normalized = Preprocessor::normalize(input);
         let setext = crate::grammar::setext::is_enabled(options.compatibility_mode);
@@ -1441,7 +1441,7 @@ impl Preprocessor {
         &self,
         normalized: &Cow<'input, str>,
         source_origin: Option<&SourceOrigin>,
-        options: &mut Options<'_>,
+        options: &mut Options,
         line_origins: Vec<SourceLineOrigin>,
         front_matter: Option<SkimmedFrontMatter>,
     ) -> Result<PreprocessorResult<'input>, Error> {
@@ -1458,7 +1458,7 @@ impl Preprocessor {
         .read_all(options)
     }
 
-    fn initial_leveloffset_ranges(len: usize, options: &Options<'_>) -> Vec<LeveloffsetRange> {
+    fn initial_leveloffset_ranges(len: usize, options: &Options) -> Vec<LeveloffsetRange> {
         let offset = options
             .document_attributes
             .text("leveloffset")

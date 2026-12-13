@@ -611,14 +611,14 @@ fn configure_pipeline<P: acdc_converters_core::Converter<'static>>(
 fn run_converter<P, F>(
     args: &Args,
     base_options: &Options,
-    document_attributes: OptionsBuilder<'static>,
+    document_attributes: OptionsBuilder,
     extensions: Option<&Extensions>,
     make_converter: F,
 ) -> MietteResult<ConversionSummary>
 where
     P: acdc_converters_core::Converter<'static>,
     P::Error: Send + 'static,
-    F: Fn(Options, OptionsBuilder<'static>) -> Result<P, P::Error> + Send + Sync,
+    F: Fn(Options, OptionsBuilder) -> Result<P, P::Error> + Send + Sync,
 {
     // Handle stdin separately (no parallelization)
     if args.stdin {
@@ -705,7 +705,7 @@ where
 
 fn run_multi_file<P, F>(
     base_options: &Options,
-    document_attributes: &OptionsBuilder<'static>,
+    document_attributes: &OptionsBuilder,
     files_to_process: &[PathBuf],
     extensions: Option<&Extensions>,
     make_converter: F,
@@ -713,7 +713,7 @@ fn run_multi_file<P, F>(
 where
     P: acdc_converters_core::Converter<'static>,
     P::Error: Send + 'static,
-    F: Fn(Options, OptionsBuilder<'static>) -> Result<P, P::Error> + Send + Sync,
+    F: Fn(Options, OptionsBuilder) -> Result<P, P::Error> + Send + Sync,
 {
     let show_timings = base_options.timings();
     let multi_file = files_to_process.len() > 1;
@@ -1284,7 +1284,7 @@ mod tests {
         let parsed = parse_attribute("max-include-depth=064");
         assert_eq!(parsed.value, AttributeValue::String(Cow::Borrowed("064")));
 
-        let attributes = ParserOptions::with_attributes(build_attributes_map(&[
+        let attributes = ParserOptions::from_attributes(build_attributes_map(&[
             "max-include-depth=064".to_string(),
         ]))?
         .into_document_attributes();
@@ -1473,7 +1473,7 @@ fn show_in_pager(
 fn terminal_converter(
     args: &Args,
     base_options: &Options,
-    document_attributes: OptionsBuilder<'static>,
+    document_attributes: OptionsBuilder,
     output_to_file: bool,
 ) -> Result<acdc_converters_terminal::Converter<'static>, TerminalError> {
     let converter =
@@ -1552,7 +1552,7 @@ fn parse_terminal_file(
 fn run_terminal_stdin(
     args: &Args,
     base_options: &Options,
-    document_attributes: OptionsBuilder<'static>,
+    document_attributes: OptionsBuilder,
     extensions: Option<&Extensions>,
     output_to_file: bool,
 ) -> Result<ConversionSummary, TerminalError> {
@@ -1655,7 +1655,7 @@ fn run_terminal_through_pager(
 fn run_terminal_with_pager(
     args: &Args,
     base_options: &Options,
-    document_attributes: OptionsBuilder<'static>,
+    document_attributes: OptionsBuilder,
     extensions: Option<&Extensions>,
 ) -> Result<ConversionSummary, TerminalError> {
     // Check if --out-file specifies a file (not stdout)
@@ -1963,30 +1963,15 @@ fn parse_attribute(raw_attr: &str) -> ParsedAttribute {
 }
 
 /// Build parser options from CLI args and base options
-fn build_parser_options(args: &Args, base_options: &Options) -> OptionsBuilder<'static> {
-    let mut builder = ParserOptions::builder()
+fn build_parser_options(args: &Args, base_options: &Options) -> OptionsBuilder {
+    ParserOptions::builder()
         .with_safe_mode(base_options.safe_mode())
         .with_compatibility_mode(args.compatibility_mode)
         .with_max_total_include_bytes(args.max_total_include_bytes)
         .with_nesting_limits(args.nesting.limits())
         .with_attributes(build_attribute_overrides(&args.attributes))
-        .with_defaults(build_attributes_map(&args.attributes));
-
-    if base_options.timings() {
-        builder = builder.with_timings();
-    }
-
-    if args.strict {
-        builder = builder.with_strict();
-    }
-
-    if args.force_local_file_xrefs {
-        builder = builder.with_force_local_file_xrefs();
-    }
-
-    if args.warn_unknown_block_macros {
-        builder = builder.with_unknown_block_macro_warnings();
-    }
-
-    builder
+        .with_defaults(build_attributes_map(&args.attributes))
+        .with_strict(args.strict)
+        .with_force_local_file_xrefs(args.force_local_file_xrefs)
+        .with_unknown_block_macro_warnings(args.warn_unknown_block_macros)
 }

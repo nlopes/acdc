@@ -210,11 +210,10 @@ impl Case {
         format!("{}::{}", self.name, expectation.variant.name())
     }
 
-    fn options(mode: CompatibilityMode) -> Result<Options<'static>, Error> {
-        Ok(Options::builder()
+    fn options(mode: CompatibilityMode) -> acdc_parser::OptionsBuilder {
+        Options::builder()
             .with_compatibility_mode(mode)
             .with_safe_mode(SafeMode::Unsafe)
-            .build()?)
     }
 
     /// Whether the fixture exercises registered extensions instead of ordinary parsing.
@@ -225,14 +224,10 @@ impl Case {
     }
 
     pub(crate) fn observe(&self, mode: CompatibilityMode) -> Result<Observation, Error> {
-        let options = Self::options(mode)?;
-        let parsed = if self.uses_extensions() {
-            extensions::registry()
-                .parse_file(&self.source, &options)
-                .and_then(acdc_parser::extensions::ExtensionParseResult::finish)
-        } else {
-            parse_file(&self.source, &options)
-        };
+        let options = Self::options(mode)
+            .with_extension_registry(self.uses_extensions().then(extensions::registry))
+            .build()?;
+        let parsed = parse_file(&self.source, &options);
         Ok(self.observation(parsed)?.0)
     }
 
@@ -242,13 +237,12 @@ impl Case {
     /// path without registering anything that could change the document, so
     /// the tree, diagnostics, and preprocessed source must match exactly.
     pub(crate) fn verify_streamed_parity(&self, mode: CompatibilityMode) -> Result<(), Error> {
-        let options = Self::options(mode)?;
+        let options = Self::options(mode).build()?;
         let ordinary = self.observation(parse_file(&self.source, &options))?;
-        let streamed = self.observation(
-            streaming_registry()
-                .parse_file(&self.source, &options)
-                .and_then(acdc_parser::extensions::ExtensionParseResult::finish),
-        )?;
+        let options = Self::options(mode)
+            .with_extension_registry(streaming_registry())
+            .build()?;
+        let streamed = self.observation(parse_file(&self.source, &options))?;
         pretty_assertions::assert_eq!(
             ordinary,
             streamed,

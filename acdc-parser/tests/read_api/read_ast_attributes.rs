@@ -148,7 +148,7 @@ fn scalar_values_and_owned_names_are_read_without_cloning_or_stripping_quotes() 
     )?;
     let parsed = registry
         .build()
-        .parse(
+        .start_session(
             "[carrier,custom=\"\\\"literal quotes\\\"\",empty=]\n----\nbody\n----\n",
             &Options::default(),
         )?

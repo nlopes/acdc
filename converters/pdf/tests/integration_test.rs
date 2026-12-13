@@ -24,7 +24,7 @@ type Error = Box<dyn std::error::Error>;
 fn native_lists_keep_formatted_titles_and_real_pdf_destinations() -> Result<(), Error> {
     let source = "= Lists\n:word: Early\n\nlist-of::quote[]\n\nlist-of::quote[]\n\n<<<\n\n.First *{word}* & title\n[#authored,reftext=Other]\n[quote]\n____\nFirst body.\n____\n\n<<<\n\n.https://example.org[*Second* title]\n[quote]\n____\nSecond body.\n____\n\n:word: Late\n";
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
-        let working = acdc_extensions_lists::registry()?.parse(
+        let working = acdc_extensions_lists::registry()?.start_session(
             source,
             &Options::builder().with_compatibility_mode(mode).build()?,
         )?;
@@ -3623,7 +3623,9 @@ fn included_source_references_create_internal_pdf_destinations() -> Result<(), E
 
 #[test]
 fn force_local_file_xrefs_preserves_external_pdf_urls() -> Result<(), Error> {
-    let options = Options::builder().with_force_local_file_xrefs().build()?;
+    let options = Options::builder()
+        .with_force_local_file_xrefs(true)
+        .build()?;
     let parsed = parse(
         "= URLs\n\n<<https://example.org/other.adoc#target,Remote>>\n\nxref:https://example.org/other.adoc#target[Remote]\n\n[[target]]\n== Local target\n",
         &options,
@@ -3647,7 +3649,9 @@ fn force_local_file_xrefs_preserves_external_pdf_urls() -> Result<(), Error> {
 
 #[test]
 fn force_local_file_xrefs_keeps_punctuated_pdf_targets_local() -> Result<(), Error> {
-    let options = Options::builder().with_force_local_file_xrefs().build()?;
+    let options = Options::builder()
+        .with_force_local_file_xrefs(true)
+        .build()?;
     let parsed = parse(
         "= Local fragments\n\n<<other.adoc#rule.1,Rule one>>\n\nxref:other.adoc#rule.1[Rule one]\n\n<<other.adoc#Rule one>>\n\nxref:other.adoc#missing.id[Missing]\n\n<<<\n\n[[rule.1]]\n== Rule one\n",
         &options,

@@ -41,7 +41,7 @@ pub struct ExtensionParseResult {
 }
 
 impl ExtensionParseResult {
-    pub(super) fn new(parsed: ParseResult, session: Session, options: &crate::Options<'_>) -> Self {
+    pub(super) fn new(parsed: ParseResult, session: Session, options: &crate::Options) -> Self {
         Self {
             mode: options.compatibility_mode,
             nesting_limits: options.nesting_limits,
@@ -72,13 +72,8 @@ impl ExtensionParseResult {
         Ok(self.parsed)
     }
 
-    /// Repair structural catalogs and diagnostics without invoking processors.
-    /// Successful edits already normalize before returning. Repeating this
-    /// operation preserves their observable result and assigned numbers.
-    ///
-    /// # Errors
-    /// Returns a located error if retained semantic content cannot be repaired.
-    pub fn normalize(&mut self) -> Result<(), super::EditError> {
+    #[cfg(test)]
+    pub(super) fn normalize(&mut self) -> Result<(), super::EditError> {
         self.target_index();
         if let Some(index) = self.targets.get_mut() {
             self.parsed

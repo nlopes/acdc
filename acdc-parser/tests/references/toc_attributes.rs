@@ -130,7 +130,7 @@ fn toc2_caller_settings_warn_once_on_each_parse() -> Result<(), Error> {
         Options::builder()
             .with_default_attribute("toc2", true)
             .build()?,
-        Options::with_attributes([("toc2", true)])?,
+        Options::from_attributes([("toc2", true)])?,
     ] {
         for _ in 0..2 {
             let parsed = parse("= T\n:toc2:\n\nBody.\n\n:toc2:\n\nMore.\n", &options)?;

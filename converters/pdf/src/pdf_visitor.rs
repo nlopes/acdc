@@ -236,7 +236,7 @@ impl BlockImageAlignment {
 
 pub(crate) struct PdfVisitor<'a, 'd, 'm> {
     pub(crate) writer: Writer,
-    pub(crate) converter: Converter<'a>,
+    pub(crate) converter: Converter,
     pub(crate) anchors: Anchors<'a>,
 
     assets: &'m ImageMap,
@@ -444,7 +444,7 @@ fn anonymous_footnote_references(document: DocumentRef<'_>) -> HashSet<u32> {
 
 impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
     pub(crate) fn new(
-        converter: Converter<'a>,
+        converter: Converter,
         assets: &'m ImageMap,
         config: TypstSourceConfig<'m>,
         document: DocumentRef<'a>,

@@ -40,7 +40,7 @@ fn processor_errors_keep_their_source_and_invocation_location() -> TestResult {
         ),
         ("Intro.", None, "tree failure"),
     ] {
-        let Err(error) = registry.parse(input, &options) else {
+        let Err(error) = registry.start_session(input, &options) else {
             return Err("processor should fail".into());
         };
         assert_eq!(error.kind(), ErrorKind::Extension);
@@ -129,7 +129,7 @@ fn deferred_handlers_only_resolve_their_own_interleaved_requests() -> TestResult
         }
         let parsed = builder
             .build()
-            .parse(
+            .start_session(
                 "alpha::one[]\n\nbeta::one[]\n\nalpha::two[]\n\nbeta::two[]\n\n[#gone]\n== Removed\n\nalpha::cancel[]\n\nbeta::cancel[]",
                 &Options::default(),
             )?
@@ -191,11 +191,22 @@ fn extensions_finish_checks_pending_requests_and_returns_normal_parse_result() -
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let mut builder = Registry::builder();
         builder.register(Extension::block_macro("request", Defer))?;
-        let pending = builder.build().parse("request::[]", &options)?;
+        let registry = builder.build();
+        let pending = registry.start_session("request::[]", &options)?;
+        assert_eq!(pending.deferred_blocks().len(), 1);
+        let options = options
+            .into_builder()
+            .with_extension_registry(registry)
+            .build()?;
+        let automatic = acdc_parser::parse("request::[]", &options)
+            .err()
+            .ok_or("expected unresolved request")?;
         let error = pending
             .finish()
             .err()
             .ok_or("expected unresolved request")?;
+        assert_eq!(automatic.kind(), error.kind());
+        assert_eq!(automatic.location(), error.location());
         assert_eq!(error.kind(), ErrorKind::Extension);
         assert_eq!(
             error.location().map(|source| source.location.start.line),
@@ -205,10 +216,11 @@ fn extensions_finish_checks_pending_requests_and_returns_normal_parse_result() -
         let mut builder = Registry::builder();
         builder.register(Extension::block_macro("request", Defer))?;
         builder.register(Extension::deferred_processor("request", Fill))?;
-        let parsed: ParseResult = builder
-            .build()
-            .parse(".A *title*\n[#list]\nrequest::[]", &options)?
-            .finish()?;
+        let options = options
+            .into_builder()
+            .with_extension_registry(builder.build())
+            .build()?;
+        let parsed: ParseResult = acdc_parser::parse(".A *title*\n[#list]\nrequest::[]", &options)?;
         let block = parsed.document().blocks().next().ok_or("list")?;
         assert_eq!(
             block.metadata().id().map(ElementIdRef::as_str),
@@ -244,7 +256,7 @@ fn extensions_finish_checks_pending_requests_and_returns_normal_parse_result() -
 fn extensions_typed_queries_preserve_prepared_reference_labels() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let mut result = Registry::default().parse(":label: Early\n\n.A *formatted* title\n[reftext='{label} *label*']\nimage::one.svg[]\n\n:label: Late", &options)?;
+        let mut result = Registry::default().start_session(":label: Early\n\n.A *formatted* title\n[reftext='{label} *label*']\nimage::one.svg[]\n\n:label: Late", &options)?;
         let target = result
             .query()
             .select(BlockContext::Image)
@@ -313,9 +325,7 @@ fn removing_a_section_clears_only_its_duplicate_ids() -> TestResult {
                 matches!(&warning.kind, acdc_parser::WarningKind::DuplicateId { id, .. } if id == "_heading")
             );
         }
-        let mut result = registry.parse(source, &options)?;
-        assert_eq!(result.warnings(), std::slice::from_ref(kept));
-        result.normalize()?;
+        let result = registry.start_session(source, &options)?;
         assert_eq!(result.warnings(), std::slice::from_ref(kept));
     }
     Ok(())
@@ -335,7 +345,7 @@ fn extensions_removal_preserves_cell_footnote_owners_and_prepared_numbers() -> T
                 .get("inside")
                 .is_some()
         );
-        let parsed = builder.build().parse(source, &options)?.finish()?;
+        let parsed = builder.build().start_session(source, &options)?.finish()?;
         assert!(parsed.warnings().iter().any(|warning| matches!(
             &warning.kind,
             acdc_parser::WarningKind::UnresolvedReference { target } if target == "gone"
@@ -408,7 +418,7 @@ fn extensions_preserve_main_recovery_and_header_semantics() -> TestResult {
             // Force the registered-name reader path without executing a callback.
             let source = format!("{source}\n\n\\unused::[]");
             let native = acdc_parser::parse(&source, &options)?;
-            let extended = registry.parse(&source, &options)?.finish()?;
+            let extended = registry.start_session(&source, &options)?.finish()?;
             assert_eq!(
                 serde_json::to_value(extended.document())?,
                 serde_json::to_value(native.document())?,
@@ -442,7 +452,7 @@ fn extensions_preserve_scoped_include_assignments_and_origins() -> TestResult {
             .with_compatibility_mode(mode)
             .build()?;
         let native = acdc_parser::parse(source, &options)?;
-        let extended = registry.parse(source, &options)?.finish()?;
+        let extended = registry.start_session(source, &options)?.finish()?;
         assert_eq!(
             serde_json::to_value(extended.document())?,
             serde_json::to_value(native.document())?,
@@ -479,7 +489,7 @@ fn committed_macro_returns_an_ordinary_image_at_its_include_location() -> TestRe
             }
             let result = registry
                 .build()
-                .parse("Intro.\n\ninclude::branding.adoc[]", &options)?;
+                .start_session("Intro.\n\ninclude::branding.adoc[]", &options)?;
             assert!(result.deferred_blocks().is_empty());
             let logo = result
                 .query()
@@ -532,7 +542,7 @@ fn committed_macro_interprets_builder_attributes_at_the_invocation() -> TestResu
     let registry = registry.build();
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let result = registry.parse(
+        let result = registry.start_session(
             ":label: Early\n\n[#brand.wide]\nlogo::acme[]\n\n:label: Late",
             &options,
         )?;
@@ -583,7 +593,7 @@ fn invalid_direct_macro_output_reports_the_included_invocation() -> TestResult {
         ))?;
         let error = registry
             .build()
-            .parse("include::branding.adoc[]", &options)
+            .start_session("include::branding.adoc[]", &options)
             .err()
             .ok_or("expected invalid builder to fail")?;
         assert_eq!(error.kind(), ErrorKind::Extension);

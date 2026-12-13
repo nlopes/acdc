@@ -203,7 +203,7 @@ fn manpage_title_fallback_warns_while_strict_mode_still_rejects_it(
             source,
             &Options::builder()
                 .with_compatibility_mode(mode)
-                .with_strict()
+                .with_strict(true)
                 .build()?
         ),
         Err(error) if error.kind() == acdc_parser::ErrorKind::Syntax && error.to_string().contains("Non-conforming manpage title")

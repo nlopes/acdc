@@ -67,13 +67,14 @@ fn configured_macros_and_factories_share_one_registration_type() -> TestResult {
     for registration in registrations {
         builder.register(registration)?;
     }
-    let registry = builder.build();
-    let options = Options::default();
+    let options = Options::builder()
+        .with_extension_registry(builder.build())
+        .build()?;
     let source = "[#actual]\nexample::target[]\n\n[example]\n----\ntext\n----\n\nSee <<alias>>.";
     for _ in 0..2 {
-        let parsed = registry.parse(source, &options)?.finish()?;
+        let parsed = acdc_parser::parse(source, &options)?;
         assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
     }
-    assert!(registry.parse("example::[]", &options).is_err());
+    assert!(acdc_parser::parse("example::[]", &options).is_err());
     Ok(())
 }

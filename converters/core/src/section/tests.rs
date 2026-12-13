@@ -9,7 +9,7 @@ use acdc_parser::{
 
 type Error = Box<dyn std::error::Error>;
 
-fn detect(source: &str, options: &Options<'_>) -> Result<bool, Error> {
+fn detect(source: &str, options: &Options) -> Result<bool, Error> {
     let parsed = parse(source, options)?;
     Ok(contains_index_section(parsed.document().blocks()))
 }

@@ -190,7 +190,7 @@ impl Workspace {
     }
 
     /// Return resource-scoped parser options with include loading disabled.
-    pub(crate) fn parser_options_for(&self, uri: &Uri) -> &Options<'static> {
+    pub(crate) fn parser_options_for(&self, uri: &Uri) -> &Options {
         self.parser_profiles.get(self.settings_for(uri))
     }
 
@@ -817,7 +817,7 @@ impl Workspace {
         let raw_text = parsed.text();
         let definitions = crate::state::document::extract_attribute_defs(raw_text);
         let references =
-            crate::state::document::extract_attribute_refs(raw_text, options.compatibility_mode);
+            crate::state::document::extract_attribute_refs(raw_text, options.compatibility_mode());
         let raw_includes = crate::state::document::extract_includes(raw_text);
         let raw_conditionals = conditionals.unwrap_or_else(|| {
             crate::state::document::extract_conditionals(
@@ -833,7 +833,7 @@ impl Workspace {
             included_diagnostics: HashMap::new(),
             parse_diagnostics,
             check_raw_includes: matches!(
-                options.include_loader,
+                options.include_loader(),
                 acdc_parser::IncludeLoader::Disabled
             ),
             anchors,

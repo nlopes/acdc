@@ -137,7 +137,7 @@ fn prepare<'a>(
         title,
         origin,
         &origin.location,
-        |input| inline_context.state(input, &owner.arena),
+        |input| Ok(inline_context.state(input, &owner.arena)),
     )
     .map_err(|error| error.into_edit_error(origin))?;
     attributes.metadata.source_context = Some(std::sync::Arc::new(context));

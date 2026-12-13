@@ -38,8 +38,11 @@ pub(crate) fn defaulted_listing(
         )
         .with_defaults(defaults),
     )?;
-    Ok(registry
-        .build()
-        .parse("[defaulted]\n----\ncode\n----\n", &Options::default())?
-        .finish()?)
+    let options = Options::builder()
+        .with_extension_registry(registry.build())
+        .build()?;
+    Ok(acdc_parser::parse(
+        "[defaulted]\n----\ncode\n----\n",
+        &options,
+    )?)
 }

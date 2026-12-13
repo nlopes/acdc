@@ -4,10 +4,10 @@ use acdc_parser::{CompatibilityMode, Options, SafeMode, Warning, WarningKind, pa
 
 type Error = Box<dyn std::error::Error>;
 
-fn options(mode: CompatibilityMode) -> Result<Options<'static>, acdc_parser::OptionsError> {
+fn options(mode: CompatibilityMode) -> Result<Options, acdc_parser::OptionsError> {
     Options::builder()
         .with_compatibility_mode(mode)
-        .with_unknown_block_macro_warnings()
+        .with_unknown_block_macro_warnings(true)
         .build()
 }
 
@@ -237,7 +237,7 @@ fn unknown_block_macros_do_not_warn_by_default(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let options = Options::builder().with_compatibility_mode(mode).build()?;
-    assert!(!options.unknown_block_macro_warnings);
+    assert!(!options.unknown_block_macro_warnings());
     let parsed = parse(
         "pagelsit::posts[]\n\n====\npagelsit::posts[]\n====\n\n|===\na|pagelsit::posts[]\n|===\n",
         &options,
@@ -266,9 +266,8 @@ fn each_asciidoc_cell_starts_a_block(
 #[test]
 fn rebuilt_options_keep_unknown_block_macro_warnings() -> Result<(), Error> {
     let options = options(CompatibilityMode::Asciidoctor)?;
-    assert!(options.unknown_block_macro_warnings);
+    assert!(options.unknown_block_macro_warnings());
     let rebuilt = options.into_builder().build()?;
-    assert!(rebuilt.unknown_block_macro_warnings);
-    assert!(rebuilt.into_static().unknown_block_macro_warnings);
+    assert!(rebuilt.unknown_block_macro_warnings());
     Ok(())
 }

@@ -135,7 +135,7 @@ fn formatted_attributes_warn_only_on_used_conflicting_named_bodies() -> Result<(
 fn formatted_attributes_obey_locked_and_soft_caller_values() -> Result<(), Error> {
     let source = "= T\n:value: pass:m[footnote:[Rejected.] ((Rejected))]\n\n{value}\n";
     for options in [
-        Options::with_attributes([("value", "Caller")])?,
+        Options::from_attributes([("value", "Caller")])?,
         Options::builder().with_attribute("value", false).build()?,
     ] {
         let parsed = parse(source, &options)?;
@@ -210,7 +210,7 @@ fn formatted_attributes_survive_owned_snapshots_and_compare_by_value() -> Result
     );
     let parsed = parse(
         "{first}\n",
-        &Options::default().with_document_attributes(attributes),
+        &Options::builder().build_with_document_attributes(attributes),
     )?;
     let [BlockKind::Paragraph(paragraph)] = &*parsed
         .document()
@@ -333,7 +333,7 @@ fn formatted_attribute_warnings_follow_assignment_policy() -> Result<(), Error> 
                 assert_eq!(location.location.start.line, u32::try_from(line)?);
             }
             for options in [
-                Options::with_attributes([("value", "Caller")])?,
+                Options::from_attributes([("value", "Caller")])?,
                 Options::builder().with_attribute("value", false).build()?,
             ] {
                 let parsed = parse(&source, &options)?;

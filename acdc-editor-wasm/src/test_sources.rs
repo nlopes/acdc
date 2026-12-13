@@ -21,7 +21,7 @@ impl IncludeSourceProvider for Sources {
     }
 }
 
-pub(super) fn options(sources: &[(&str, &str)]) -> Result<Options<'static>, Box<dyn Error>> {
+pub(super) fn options(sources: &[(&str, &str)]) -> Result<Options, Box<dyn Error>> {
     let base = std::env::temp_dir().canonicalize()?;
     let files = sources
         .iter()

@@ -23,7 +23,7 @@
 
 use std::{fmt::Write as _, fs, hint::black_box};
 
-use acdc_parser::{Options, parse, parse_file};
+use acdc_parser::{Options, parse, parse_file, parse_inline};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 
 const LINE_COUNTS: [usize; 2] = [1_000, 10_000];

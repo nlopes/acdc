@@ -14,7 +14,7 @@ const TAGGED: &str = "ignored\n// tag::body[]\nFirst selected line.\nSecond sele
 
 fn parse_allocations(
     path: &Path,
-    options: &Options<'_>,
+    options: &Options,
     includes: usize,
     selection: &str,
     part: &str,

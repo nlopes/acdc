@@ -18,7 +18,7 @@ impl Sources {
         })
     }
 
-    fn options(self: &Arc<Self>) -> Result<Options<'static>, crate::OptionsError> {
+    fn options(self: &Arc<Self>) -> Result<Options, crate::OptionsError> {
         let provider: Arc<Self> = Arc::clone(self);
         Options::builder()
             .with_safe_mode(SafeMode::Safe)
@@ -36,7 +36,7 @@ impl Sources {
     }
 }
 
-fn process(input: &str, options: &Options<'_>, budget: usize) -> Result<String, Error> {
+fn process(input: &str, options: &Options, budget: usize) -> Result<String, Error> {
     let options = options
         .clone()
         .into_builder()

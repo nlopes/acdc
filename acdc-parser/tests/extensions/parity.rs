@@ -39,11 +39,16 @@ fn assert_streamed_parity(
 /// [`assert_streamed_parity`] with caller-selected options.
 fn assert_streamed_parity_with(
     source: &str,
-    options: &Options<'_>,
+    options: &Options,
 ) -> Result<ParseResult, Box<dyn std::error::Error>> {
-    let mode = options.compatibility_mode;
+    let mode = options.compatibility_mode();
     let ordinary = acdc_parser::parse(source, options)?;
-    let streamed = streaming_registry().parse(source, options)?.finish()?;
+    let options = options
+        .clone()
+        .into_builder()
+        .with_extension_registry(streaming_registry())
+        .build()?;
+    let streamed = acdc_parser::parse(source, &options)?;
     pretty_assertions::assert_eq!(
         serde_json::to_value(streamed.document())?,
         serde_json::to_value(ordinary.document())?,
@@ -100,7 +105,9 @@ fn out_of_sequence_warnings_survive_preprocessor_offset_shifts() -> TestResult {
         let ordinary = acdc_parser::parse(source, &options)?;
         assert_eq!(out_of_sequence(ordinary.warnings()), 1);
         let calls = Arc::new(AtomicUsize::new(0));
-        let extended = greet_registry(&calls)?.parse(source, &options)?.finish()?;
+        let extended = greet_registry(&calls)?
+            .start_session(source, &options)?
+            .finish()?;
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert_eq!(out_of_sequence(extended.warnings()), 1, "{mode:?}");
     }
@@ -119,7 +126,7 @@ fn duplicate_ids(warnings: &[acdc_parser::Warning]) -> Vec<&acdc_parser::Warning
 #[case(include_str!("../../fixtures/tests/xref_nested_duplicate_ids.adoc"), 3)]
 #[case("[[same]]\nNOTE: Content.", 0)]
 #[case("[cols=a,a]\n|===\n2*a|[#same]\nParagraph.\n|===", 0)]
-fn duplicate_ids_survive_normalization_and_an_unrelated_macro(
+fn duplicate_ids_survive_empty_registries_and_an_unrelated_macro(
     #[case] input: &str,
     #[case] expected: usize,
 ) -> TestResult {
@@ -129,12 +136,20 @@ fn duplicate_ids_survive_normalization_and_an_unrelated_macro(
         let ordinary = acdc_parser::parse(&source, &options)?;
         let original = duplicate_ids(ordinary.warnings());
         assert_eq!(original.len(), expected);
-        let mut normalized = Registry::default().parse(&source, &options)?;
-        normalized.normalize()?;
+        let empty = options
+            .clone()
+            .into_builder()
+            .with_extension_registry(Registry::default())
+            .build()?;
+        let normalized = acdc_parser::parse(&source, &empty)?;
         assert_eq!(duplicate_ids(normalized.warnings()), original, "{mode:?}");
 
         let calls = Arc::new(AtomicUsize::new(0));
-        let edited = greet_registry(&calls)?.parse(&source, &options)?.finish()?;
+        let options = options
+            .into_builder()
+            .with_extension_registry(greet_registry(&calls)?)
+            .build()?;
+        let edited = acdc_parser::parse(&source, &options)?;
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert_eq!(duplicate_ids(edited.warnings()), original, "{mode:?}");
     }
@@ -163,13 +178,19 @@ fn duplicate_ids_in_included_files_keep_both_source_locations(#[case] second: &s
         let ordinary = acdc_parser::parse_file(&main, &options)?;
         let original = duplicate_ids(ordinary.warnings());
         assert_eq!(original.len(), 1);
-        let mut normalized = Registry::default().parse_file(&main, &options)?;
-        normalized.normalize()?;
+        let empty = options
+            .clone()
+            .into_builder()
+            .with_extension_registry(Registry::default())
+            .build()?;
+        let normalized = acdc_parser::parse_file(&main, &empty)?;
         assert_eq!(duplicate_ids(normalized.warnings()), original, "{mode:?}");
         let calls = Arc::new(AtomicUsize::new(0));
-        let edited = greet_registry(&calls)?
-            .parse_file(&main, &options)?
-            .finish()?;
+        let options = options
+            .into_builder()
+            .with_extension_registry(greet_registry(&calls)?)
+            .build()?;
+        let edited = acdc_parser::parse_file(&main, &options)?;
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         assert_eq!(duplicate_ids(edited.warnings()), original, "{mode:?}");
     }
@@ -192,7 +213,9 @@ fn caller_leveloffset_applies_in_extension_sessions() -> TestResult {
         );
         assert_eq!(ordinary, [2]);
         let calls = Arc::new(AtomicUsize::new(0));
-        let extended = greet_registry(&calls)?.parse(source, &options)?.finish()?;
+        let extended = greet_registry(&calls)?
+            .start_session(source, &options)?
+            .finish()?;
         let mut levels = Vec::new();
         section_levels(extended.document().blocks(), &mut levels);
         assert_eq!(levels, ordinary, "{source:?}");
@@ -206,7 +229,9 @@ fn macro_lines_with_trailing_text_or_spaced_targets_stay_ordinary_content() -> T
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         for source in ["greet::World[] says hello", "greet:: some term[x]"] {
             let calls = Arc::new(AtomicUsize::new(0));
-            let extended = greet_registry(&calls)?.parse(source, &options)?.finish()?;
+            let extended = greet_registry(&calls)?
+                .start_session(source, &options)?
+                .finish()?;
             assert_eq!(calls.load(Ordering::SeqCst), 0, "{source:?}");
             let ordinary = acdc_parser::parse(source, &options)?;
             let kinds = |blocks: Vec<BlockRef<'_>>| {
@@ -246,7 +271,7 @@ fn unquoted_none_arguments_follow_compatibility_mode() -> TestResult {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let _parsed = builder
             .build()
-            .parse("greet::x[mode=None]", &options)?
+            .start_session("greet::x[mode=None]", &options)?
             .finish()?;
         assert_eq!(
             seen.lock().map_err(|e| e.to_string())?.clone(),
@@ -272,7 +297,7 @@ fn streamed_styled_quote_recovers_at_its_parent_section_boundary() -> TestResult
                 "= Doc\n\n== A\n\n[quote]\n____\n{intro}\n\nifdef::x[]\nX.\nendif::[]\n\n== B\n\ngreet::discarded[]\n{ending}"
             );
             let ordinary = acdc_parser::parse(&source, &options)?;
-            let extended = registry.parse(&source, &options)?.finish()?;
+            let extended = registry.start_session(&source, &options)?.finish()?;
             assert!(
                 ordinary
                     .warnings()
@@ -301,7 +326,7 @@ fn streamed_styled_quote_retains_a_deeper_section() -> TestResult {
     for mode in [CompatibilityMode::Draft, CompatibilityMode::Asciidoctor] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let ordinary = acdc_parser::parse(source, &options)?;
-        let extended = registry.parse(source, &options)?.finish()?;
+        let extended = registry.start_session(source, &options)?.finish()?;
         assert_eq!(ordinary.document().toc_entries().len(), 2);
         assert_eq!(extended.document().toc_entries().len(), 2);
         assert_eq!(extended.warnings(), ordinary.warnings(), "{mode:?}");
@@ -337,7 +362,7 @@ fn table_in_streamed_list_attachment(
     let source =
         format!("{item}\n+\n====\nifdef::x[]\nX.\nendif::[]\ngreet::[]\n{table}\n====\n\nAfter.");
     let ordinary = acdc_parser::parse(&source, &options)?;
-    let extended = registry.parse(&source, &options)?.finish()?;
+    let extended = registry.start_session(&source, &options)?.finish()?;
     assert_eq!(calls.load(Ordering::Relaxed), 1);
     if table.ends_with("\n|===") {
         assert_eq!(ordinary.warnings(), &[]);

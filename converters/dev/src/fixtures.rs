@@ -44,7 +44,12 @@ pub fn parse_fixture_with_options(
     if is_display_fixture(&path) {
         let mut builder = Registry::builder();
         display::register(&mut builder)?;
-        Ok(builder.build().parse_file(path, options)?.finish()?)
+        let options = options
+            .clone()
+            .into_builder()
+            .with_extension_registry(builder.build())
+            .build()?;
+        Ok(parse_file(path, &options)?)
     } else {
         Ok(parse_file(path, options)?)
     }
@@ -65,7 +70,12 @@ pub fn parse_fixture_streamed(
         display::register(&mut builder)?;
     }
     builder.always_read_in_source_order();
-    Ok(builder.build().parse_file(path, options)?.finish()?)
+    let options = options
+        .clone()
+        .into_builder()
+        .with_extension_registry(builder.build())
+        .build()?;
+    Ok(parse_file(path, &options)?)
 }
 
 fn is_display_fixture(path: &Path) -> bool {

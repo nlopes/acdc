@@ -34,10 +34,7 @@ fn paragraph_xrefs<'doc>(
 
 /// The target and plain text of the single cross-reference in `source`.
 fn xref(source: &str, force_local: bool) -> Result<(String, String), Error> {
-    let mut builder = Options::builder();
-    if force_local {
-        builder = builder.with_force_local_file_xrefs();
-    }
+    let builder = Options::builder().with_force_local_file_xrefs(force_local);
     let parsed = parse_inline(source, &builder.build()?)?;
     let [InlineKind::CrossReference(xref)] = &*parsed
         .content()
@@ -74,13 +71,9 @@ fn the_filename_is_kept_by_default() -> Result<(), Error> {
 #[test]
 fn reopening_options_preserves_file_xref_resolution() -> Result<(), Error> {
     for force_local in [false, true] {
-        let mut builder = Options::builder();
-        if force_local {
-            builder = builder.with_force_local_file_xrefs();
-        }
+        let builder = Options::builder().with_force_local_file_xrefs(force_local);
         let options = builder
             .build()?
-            .into_static()
             .into_builder()
             .with_attribute("sectnums", true)
             .build()?;
@@ -191,7 +184,9 @@ fn url_targets_are_preserved_in_both_syntaxes() -> Result<(), Error> {
 fn protected_urls_are_preserved_before_filename_removal() -> Result<(), Error> {
     let target = "https://example.org/other.adoc#anchor";
     let source = "<<https://example.org/pass:[other.adoc]#anchor,Remote>>\n\nxref:https://example.org/pass:[other.adoc]#anchor[Remote]\n";
-    let options = Options::builder().with_force_local_file_xrefs().build()?;
+    let options = Options::builder()
+        .with_force_local_file_xrefs(true)
+        .build()?;
     let parsed = parse(source, &options)?;
     let targets = parsed
         .document()
@@ -214,7 +209,9 @@ fn protected_urls_are_preserved_before_filename_removal() -> Result<(), Error> {
 
 #[test]
 fn forced_fragments_are_local_for_both_syntaxes() -> Result<(), Error> {
-    let options = Options::builder().with_force_local_file_xrefs().build()?;
+    let options = Options::builder()
+        .with_force_local_file_xrefs(true)
+        .build()?;
     for target in [
         "rule.1",
         "urn:rule",
@@ -244,7 +241,9 @@ fn forced_fragments_are_local_for_both_syntaxes() -> Result<(), Error> {
 
 #[test]
 fn forced_fragments_use_local_diagnostics_and_natural_labels() -> Result<(), Error> {
-    let options = Options::builder().with_force_local_file_xrefs().build()?;
+    let options = Options::builder()
+        .with_force_local_file_xrefs(true)
+        .build()?;
     let source = "xref:other.adoc#rule.1[Explicit] <<other.adoc#rule.1>> <<other.adoc#Rule>>\n\nxref:other.adoc#missing.id[] <<other.adoc#missing:id,Missing>>\n\nxref:other.adoc#++rule.1++[Protected]\n\n[[rule.1]]\n== Rule\n";
     let parsed = parse(source, &options)?;
     let xrefs = paragraph_xrefs(parsed.document().blocks());
@@ -288,7 +287,7 @@ fn forced_fragments_are_not_reinterpreted_as_source_paths() -> Result<(), Error>
     let options = Options::builder()
         .with_base_dir("fixtures/preprocessor/xref_catalog")
         .with_safe_mode(SafeMode::Unsafe)
-        .with_force_local_file_xrefs()
+        .with_force_local_file_xrefs(true)
         .build()?;
     let parsed = parse(
         "xref:other.adoc#chapter.adoc[Literal ID]\n\ninclude::chapter.adoc[]\n",
@@ -312,7 +311,7 @@ fn forcing_a_fragment_does_not_load_the_named_file() -> Result<(), Error> {
     let options = Options::builder()
         .with_base_dir("fixtures/tests")
         .with_safe_mode(SafeMode::Unsafe)
-        .with_force_local_file_xrefs()
+        .with_force_local_file_xrefs(true)
         .build()?;
     let parsed = parse("xref:xref_include_target.adoc#included-target[]", &options)?;
     assert!(parsed.document().references().iter().next().is_none());
@@ -326,12 +325,10 @@ fn forcing_a_fragment_does_not_load_the_named_file() -> Result<(), Error> {
 fn forcing_partial_sources_also_redirects_external_file_references() -> Result<(), Error> {
     let source = "= Book\n\nxref:chapter.adoc#catalog-target[] xref:outside.adoc#catalog-target[Outside]\n\ninclude::chapter.adoc[lines=1..2]\n";
     for force_local in [false, true] {
-        let mut builder = Options::builder()
+        let builder = Options::builder()
             .with_base_dir("fixtures/preprocessor/xref_catalog")
-            .with_safe_mode(SafeMode::Unsafe);
-        if force_local {
-            builder = builder.with_force_local_file_xrefs();
-        }
+            .with_safe_mode(SafeMode::Unsafe)
+            .with_force_local_file_xrefs(force_local);
         let parsed = parse(source, &builder.build()?)?;
         assert!(parsed.document().references().contains("catalog-target"));
         assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
@@ -375,10 +372,7 @@ fn prefixes_that_look_like_uri_schemes_are_preserved() -> Result<(), Error> {
 fn scoped_assembly_anchors_work_without_forcing_file_references() -> Result<(), Error> {
     let source = "xref:a:::intro[Alpha] xref:b:::intro[Beta]\n\n[[a:::intro]]\n== Alpha intro\n\n[[b:::intro]]\n== Beta intro\n";
     for force_local in [false, true] {
-        let mut builder = Options::builder();
-        if force_local {
-            builder = builder.with_force_local_file_xrefs();
-        }
+        let builder = Options::builder().with_force_local_file_xrefs(force_local);
         let parsed = parse(source, &builder.build()?)?;
         assert!(parsed.warnings().is_empty(), "{:?}", parsed.warnings());
         let targets = paragraph_xrefs(parsed.document().blocks())

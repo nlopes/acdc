@@ -83,10 +83,10 @@ fn scalar_metadata_does_not_apply_document_toc_encoding() -> Result<(), TestErro
         )
         .with_defaults(defaults),
     )?;
-    let parsed = registry
-        .build()
-        .parse("[carrier]\n----\nbody\n----\n", &Options::default())?
-        .finish()?;
+    let options = Options::builder()
+        .with_extension_registry(registry.build())
+        .build()?;
+    let parsed = acdc_parser::parse("[carrier]\n----\nbody\n----\n", &options)?;
     let block = parsed.document().blocks().next().ok_or("paragraph")?;
     assert_eq!(
         block.metadata().attributes().get("toc"),

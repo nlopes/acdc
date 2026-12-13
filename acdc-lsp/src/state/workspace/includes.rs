@@ -25,18 +25,23 @@ impl Workspace {
     }
 
     pub(super) fn index_with_includes(&self, uri: Uri, text: String, version: i32) -> Vec<Uri> {
-        let mut options = self.parser_options_for(&uri).clone();
+        let options = self.parser_options_for(&uri);
         self.include_dependencies.remove(&uri);
         if u64::try_from(text.len()).unwrap_or(u64::MAX) > MAX_INDEXABLE_FILE_BYTES {
-            return self.index_document_with_options(uri, text, version, &options);
+            return self.index_document_with_options(uri, text, version, options);
         }
         let Some(provider) = self.include_provider(&uri, Arc::new(text.clone())) else {
-            return self.index_document_with_options(uri, text, version, &options);
+            return self.index_document_with_options(uri, text, version, options);
         };
-        options.base_dir = Some(provider.directory.clone());
         let source_provider = Arc::clone(&provider);
-        options.include_loader =
-            IncludeLoader::custom(move |target: &IncludeSourceTarget| source_provider.open(target));
+        let options = options
+            .clone()
+            .into_builder()
+            .with_base_dir(&provider.directory)
+            .with_include_loader(IncludeLoader::custom(
+                move |target: &IncludeSourceTarget| source_provider.open(target),
+            ))
+            .build_with_document_attributes(options.document_attributes().clone());
         let affected = self.index_document_with_options(uri.clone(), text, version, &options);
         self.include_dependencies.insert(
             uri,

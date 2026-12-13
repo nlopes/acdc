@@ -59,16 +59,14 @@ fn producers_before_and_after_lists_keep_registration_order_and_run_once() -> Te
                 builder.register(registration)?;
             }
             let options = Options::builder().with_compatibility_mode(mode).build()?;
-            let mut working = builder
+            let working = builder
                 .build()
-                .parse("list-of::listing[]\n\nproduce::[]", &options)?;
+                .start_session("list-of::listing[]\n\nproduce::[]", &options)?;
             assert_eq!(working.query().select(BlockContext::Listing).count(), 1);
             assert_eq!(
                 working.query().select(BlockContext::Paragraph).count(),
                 usize::from(producer_first)
             );
-            working.normalize()?;
-            working.normalize()?;
             assert_eq!(working.finish()?.warnings(), []);
             assert_eq!(calls.load(Ordering::SeqCst), 1);
         }
@@ -91,7 +89,7 @@ fn parallel_documents_share_registrations_without_sharing_titles_or_ids() -> Tes
                     .build()
                     .map_err(|error| error.to_string())?;
                 let working = registry
-                    .parse(&source, &options)
+                    .start_session(&source, &options)
                     .map_err(|error| error.to_string())?;
                 let ids: Vec<_> = working
                     .query()

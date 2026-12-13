@@ -11,7 +11,7 @@ use acdc_parser::{
     DocumentAttributes, Options as ParserOptions, OptionsBuilder, SafeMode, ast::DocumentRef,
 };
 
-pub(crate) fn converter(builder: OptionsBuilder<'_>) -> Result<Converter<'_>, Box<dyn Error>> {
+pub(crate) fn converter(builder: OptionsBuilder) -> Result<Converter, Box<dyn Error>> {
     Ok(Converter::new(
         Options::builder().safe_mode(SafeMode::Unsafe).build(),
         builder.with_safe_mode(SafeMode::Unsafe),

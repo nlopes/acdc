@@ -281,8 +281,8 @@ impl RegistryBuilder {
     ///         }
     ///         Ok(())
     ///     }))?;
-    /// let registry = builder.build();
-    /// let _parsed = registry.parse("See <<intro>>.", &acdc_parser::Options::default())?.finish()?;
+    /// let options = acdc_parser::Options::builder().with_extension_registry(builder.build()).build()?;
+    /// let _parsed = acdc_parser::parse("See <<intro>>.", &options)?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
@@ -347,8 +347,8 @@ impl RegistryBuilder {
     /// let mut builder = Registry::builder();
     /// builder.register(BlockMacro::new("greet", greet))?;
     /// builder.replace_block_macro(BlockMacro::new("greet", greet).with_target(MacroTarget::Required))?;
-    /// let registry = builder.build();
-    /// assert!(registry.parse("greet::[]", &acdc_parser::Options::default()).is_err());
+    /// let options = acdc_parser::Options::builder().with_extension_registry(builder.build()).build()?;
+    /// assert!(acdc_parser::parse("greet::[]", &options).is_err());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
@@ -471,6 +471,7 @@ impl Registry {
 
     /// Parse with fresh processors and retain this document's deferred requests.
     ///
+    /// This registry takes precedence over any registry in the options.
     /// Macro processors run once at committed block boundaries, before the
     /// reader advances to later conditionals and includes. Attribute changes
     /// follow normal document assignment policy. Reference normalizers run once
@@ -486,35 +487,39 @@ impl Registry {
     ///
     /// # Errors
     /// Returns preprocessing, parsing, or processor errors with source locations.
-    pub fn parse(&self, input: &str, options: &Options<'_>) -> Result<ExtensionParseResult, Error> {
+    pub fn start_session(
+        &self,
+        input: &str,
+        options: &Options,
+    ) -> Result<ExtensionParseResult, Error> {
         self.parse_using(options, |options, session| {
             crate::parse_with_session(input, options, session)
         })
     }
 
-    /// Parse a file with the same session contract as [`Self::parse`].
+    /// Parse a file with the same session contract as [`Self::start_session`].
     ///
     /// # Errors
     /// Returns file, preprocessing, parsing, or processor errors.
-    pub fn parse_file(
+    pub fn start_file_session(
         &self,
         path: impl AsRef<Path>,
-        options: &Options<'_>,
+        options: &Options,
     ) -> Result<ExtensionParseResult, Error> {
         self.parse_using(options, |options, session| {
             crate::parse_file_with_session(path.as_ref(), options, session)
         })
     }
 
-    /// Parse a reader with the same session and source-order contract as [`Self::parse`].
+    /// Parse a reader with the same session and source-order contract as [`Self::start_session`].
     /// Reader input keeps the ordinary reader attribute and include-origin policy.
     ///
     /// # Errors
     /// Returns input, preprocessing, parsing, or processor errors.
-    pub fn parse_from_reader<R: std::io::Read>(
+    pub fn start_reader_session<R: std::io::Read>(
         &self,
         reader: R,
-        options: &Options<'_>,
+        options: &Options,
     ) -> Result<ExtensionParseResult, Error> {
         self.parse_using(options, |options, session| {
             crate::parse_reader_with_session(reader, options, session)
@@ -523,20 +528,22 @@ impl Registry {
 
     fn parse_using(
         &self,
-        options: &Options<'_>,
-        parse: impl FnOnce(&Options<'_>, Option<&mut Session>) -> Result<ParseResult, Error>,
+        options: &Options,
+        parse: impl FnOnce(&Options, Option<&mut Session>) -> Result<ParseResult, Error>,
+    ) -> Result<ExtensionParseResult, Error> {
+        let mut options = options.clone();
+        options.extensions = Some(self.clone());
+        self.run_session(&options, |session| parse(&options, session))
+    }
+
+    pub(crate) fn run_session(
+        &self,
+        options: &Options,
+        parse: impl FnOnce(Option<&mut Session>) -> Result<ParseResult, Error>,
     ) -> Result<ExtensionParseResult, Error> {
         let mut session = self.session();
-        let mut options = options.clone();
-        // Retain title sources for queries even when nothing is registered, so
-        // an empty registry still snapshots attributes at each title. The
-        // ordinary recognizers and inactive source-reader path remain shared.
-        options.extensions = Some(self.clone());
-        let parsed = parse(
-            &options,
-            self.has_input_processors().then_some(&mut session),
-        )?;
-        let mut result = ExtensionParseResult::new(parsed, session, &options);
+        let parsed = parse(self.has_input_processors().then_some(&mut session))?;
+        let mut result = ExtensionParseResult::new(parsed, session, options);
         if result.session.processed_blocks {
             result.repair_after_edit()?;
         }

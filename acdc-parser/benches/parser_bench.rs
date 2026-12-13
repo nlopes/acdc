@@ -1,13 +1,13 @@
 use std::{fmt::Write as _, fs, hint::black_box, time::Duration};
 
 use acdc_parser::{
-    Options, Parser,
+    Options,
     extensions::{
         BlockMacroOutput, BlockMacroProcessor, Extension, InlineConversionContext,
         InlineInvocation, InlineMacroProcessor, InlineMatcher, InlineSpec, MacroInvocation,
         ProcessorError, Registry,
     },
-    parse, parse_file,
+    parse, parse_file, parse_inline,
 };
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 
@@ -17,9 +17,10 @@ fn parse_benchmark(c: &mut Criterion) {
 
     group.bench_function("parse_inline/control", |b| {
         b.iter(|| {
-            black_box(
-                Parser::new(black_box("Plain words with *strong* and _emphasis_.")).parse_inline(),
-            )
+            black_box(parse_inline(
+                black_box("Plain words with *strong* and _emphasis_."),
+                &Options::default(),
+            ))
         });
     });
 
@@ -42,10 +43,7 @@ fn parse_benchmark(c: &mut Criterion) {
         let content = fs::read_to_string(format!("fixtures/tests/{name}.adoc"))
             .expect("Failed to read benchmark fixture file");
         group.bench_with_input(BenchmarkId::new("parse", name), &content, |b, input| {
-            b.iter(|| {
-                let parser = Parser::new(black_box(input));
-                black_box(parser.parse())
-            });
+            b.iter(|| black_box(parse(black_box(input), &Options::default())));
         });
     }
 
@@ -53,11 +51,11 @@ fn parse_benchmark(c: &mut Criterion) {
         ":name: World\n\n[cols=\"3*\"]\n|===\n{}|===\n",
         "3*|Hello *{name}* and _text_.\n".repeat(500)
     );
-    assert!(Parser::new(&duplicated_table).parse().is_ok());
+    assert!(parse(&duplicated_table, &Options::default()).is_ok());
     group.bench_with_input(
         BenchmarkId::new("parse", "table_duplication_500"),
         &duplicated_table,
-        |b, input| b.iter(|| black_box(Parser::new(black_box(input)).parse())),
+        |b, input| b.iter(|| black_box(parse(black_box(input), &Options::default()))),
     );
 
     // Additional benchmark with a larger file
@@ -67,10 +65,7 @@ fn parse_benchmark(c: &mut Criterion) {
         BenchmarkId::new("parse", "ARCHITECTURE"),
         &content,
         |b, input| {
-            b.iter(|| {
-                let parser = Parser::new(black_box(input));
-                black_box(parser.parse())
-            });
+            b.iter(|| black_box(parse(black_box(input), &Options::default())));
         },
     );
 
@@ -87,10 +82,7 @@ fn parse_benchmark(c: &mut Criterion) {
                 BenchmarkId::new("parse", format!("sample_{size}")),
                 &content,
                 |b, input| {
-                    b.iter(|| {
-                        let parser = Parser::new(black_box(input));
-                        black_box(parser.parse())
-                    });
+                    b.iter(|| black_box(parse(black_box(input), &Options::default())));
                 },
             );
         } else {
@@ -128,12 +120,12 @@ fn inline_scanning_benchmark(c: &mut Criterion) {
             "Élan, Ελληνικά, 日本語 and *formatted* text. ".repeat(64),
         ),
     ] {
-        assert!(Parser::new(&input).parse_inline().is_ok());
+        assert!(parse_inline(&input, &Options::default()).is_ok());
         group.bench_with_input(
             BenchmarkId::new("parse_inline", name),
             &input,
             |b, input| {
-                b.iter(|| black_box(Parser::new(black_box(input)).parse_inline()));
+                b.iter(|| black_box(parse_inline(black_box(input), &Options::default())));
             },
         );
     }
@@ -159,9 +151,9 @@ fn attribute_declaration_benchmark(c: &mut Criterion) {
         ("metadata_text_200", metadata_text),
         ("metadata_presence_200", metadata_presence),
     ] {
-        assert!(Parser::new(&input).parse().is_ok());
+        assert!(parse(&input, &Options::default()).is_ok());
         group.bench_with_input(BenchmarkId::new("parse", name), &input, |b, input| {
-            b.iter(|| black_box(Parser::new(black_box(input)).parse()));
+            b.iter(|| black_box(parse(black_box(input), &Options::default())));
         });
     }
     group.finish();
@@ -238,19 +230,25 @@ fn extension_benchmark(c: &mut Criterion) {
     let mut group = c.benchmark_group("extensions");
     let options = Options::default();
     let ordinary = include_str!("../fixtures/tests/basic_header.adoc");
-    let empty = Registry::default();
+    let empty = Options::builder()
+        .with_extension_registry(Registry::default())
+        .build()
+        .expect("valid benchmark options");
     let mut builder = Registry::builder();
     for index in 0..100 {
         builder
             .register(Extension::block_macro(format!("cheap{index}"), CheapMacro))
             .expect("valid benchmark registration");
     }
-    let registered = builder.build();
+    let registered = Options::builder()
+        .with_extension_registry(builder.build())
+        .build()
+        .expect("valid benchmark options");
     group.bench_function("empty_registry", |b| {
-        b.iter(|| black_box(empty.parse(black_box(ordinary), &options)));
+        b.iter(|| black_box(parse(black_box(ordinary), &empty)));
     });
     group.bench_function("unused_registrations_100", |b| {
-        b.iter(|| black_box(registered.parse(black_box(ordinary), &options)));
+        b.iter(|| black_box(parse(black_box(ordinary), &registered)));
     });
     let mut inlines = Registry::builder();
     for index in 0..100 {
@@ -262,14 +260,17 @@ fn extension_benchmark(c: &mut Criterion) {
             ))
             .expect("valid inline registration");
     }
-    let inlines = inlines.build();
+    let inlines = Options::builder()
+        .with_extension_registry(inlines.build())
+        .build()
+        .expect("valid benchmark options");
     group.bench_function("unused_inline_registrations_100", |b| {
-        b.iter(|| black_box(inlines.parse(black_box(ordinary), &options)));
+        b.iter(|| black_box(parse(black_box(ordinary), &inlines)));
     });
     let macros = "cheap0::target[]\n\n".repeat(1000);
-    assert!(registered.parse(&macros, &options).is_ok());
+    assert!(parse(&macros, &registered).is_ok());
     group.bench_function("cheap_callbacks_1000", |b| {
-        b.iter(|| black_box(registered.parse(black_box(&macros), &options)));
+        b.iter(|| black_box(parse(black_box(&macros), &registered)));
     });
     let mut nested = String::new();
     for section in 0..1000 {

@@ -1752,7 +1752,7 @@ fn convert_string_with_warnings(
     for (k, v) in extra_attrs {
         attrs.insert((*k).into(), v.clone());
     }
-    let parser_options = ParserOptions::with_attributes(attrs)?;
+    let parser_options = ParserOptions::from_attributes(attrs)?;
     let parsed = parse(input, &parser_options)?;
     let doc = parsed.document();
     let converter_options = ConverterOptions::builder()
@@ -4049,7 +4049,7 @@ mod copycss {
         attrs.insert("linkcss".into(), AttributeValue::Bool(true));
         attrs.insert("copycss".into(), AttributeValue::String(Cow::Borrowed("")));
 
-        let parser_options = ParserOptions::with_attributes(attrs)?;
+        let parser_options = ParserOptions::from_attributes(attrs)?;
         let parsed = parse(input, &parser_options)?;
         let doc = parsed.document();
 
@@ -4117,7 +4117,7 @@ mod copycss {
             AttributeValue::String("target.css".into()),
         );
 
-        let parser_options = ParserOptions::with_attributes(attrs)?;
+        let parser_options = ParserOptions::from_attributes(attrs)?;
         let parsed = parse(input, &parser_options)?;
         let doc = parsed.document();
 
@@ -4176,7 +4176,7 @@ mod copycss {
         attrs.insert("linkcss".into(), AttributeValue::Bool(true));
         attrs.insert("copycss".into(), AttributeValue::String(Cow::Borrowed("")));
 
-        let parser_options = ParserOptions::with_attributes(attrs)?;
+        let parser_options = ParserOptions::from_attributes(attrs)?;
         let parsed = parse(input, &parser_options)?;
         let doc = parsed.document();
 
@@ -4226,7 +4226,7 @@ mod copycss {
         attrs.insert("linkcss".into(), AttributeValue::Bool(true));
         attrs.insert("copycss".into(), AttributeValue::String(Cow::Borrowed("")));
 
-        let parser_options = ParserOptions::with_attributes(attrs)?;
+        let parser_options = ParserOptions::from_attributes(attrs)?;
         let parsed = parse(input, &parser_options)?;
         let doc = parsed.document();
 

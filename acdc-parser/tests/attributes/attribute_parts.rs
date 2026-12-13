@@ -80,7 +80,12 @@ fn attribute_parts_survives_snapshot_reuse(
     assert_eq!(value.text(), Some("Literal &amp; and &#169;"));
     assert_eq!(spans(value), [("Literal &amp; and &#169;", 1)]);
     assert_eq!(spans(&value.clone().into_static()), spans(value));
-    let reparsed = parse("{label}", &options.with_document_attributes(snapshot))?;
+    let reparsed = parse(
+        "{label}",
+        &options
+            .into_builder()
+            .build_with_document_attributes(snapshot),
+    )?;
     for document in [parsed.document(), reparsed.document()] {
         let references = document
             .content_occurrences()

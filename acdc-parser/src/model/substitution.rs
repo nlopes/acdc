@@ -604,7 +604,7 @@ fn remove_substitution(result: &mut Vec<Substitution>, sub: &Substitution) {
 /// ```
 /// use acdc_parser::{Options, Substitution, apply_attribute_substitutions};
 ///
-/// let options = Options::with_attributes([("version", "1.0")])?;
+/// let options = Options::from_attributes([("version", "1.0")])?;
 /// let attrs = options.document_attributes();
 ///
 /// let result = apply_attribute_substitutions("Version {version}", &[Substitution::Attributes], attrs);

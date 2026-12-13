@@ -15,7 +15,7 @@ pub(super) fn derive_author_attrs<'a>(
     arena: &'a Bump,
     header: &mut Header<'a>,
     attrs: &mut DocumentAttributes<'a>,
-    options: &Rc<Options<'a>>,
+    options: &Rc<Options>,
 ) {
     let author_changed = ingest_author_attribute(arena, header, attrs, options);
     set_author_attrs(&header.authors, attrs, author_changed);
@@ -37,7 +37,7 @@ fn ingest_author_attribute<'a>(
     arena: &'a Bump,
     header: &mut Header<'a>,
     attrs: &DocumentAttributes<'a>,
-    options: &Rc<Options<'a>>,
+    options: &Rc<Options>,
 ) -> bool {
     let Some(author) = attrs.text("author") else {
         return false;

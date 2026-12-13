@@ -36,7 +36,7 @@ fn extensions_invocations_preserve_source_before_target_expansion() -> TestResul
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let result = builder
             .build()
-            .parse(&format!("= Document\n:which: expanded\n\n{CALL}"), &options)?
+            .start_session(&format!("= Document\n:which: expanded\n\n{CALL}"), &options)?
             .finish()?;
         assert_eq!(result.warnings(), []);
         let block = result.document_storage().blocks.first().ok_or("output")?;
@@ -59,7 +59,7 @@ fn extensions_deferred_source_keeps_quotes_slots_and_normal_cell_escapes() -> Te
                 format!("[cols=a]\n|===\n|{call}\n|==="),
                 format!("[cols=a]\n|===\n|{call}\n\nifdef::never[]\nIgnored\nendif::[]\n|==="),
             ] {
-                let result = support::registry().parse(&input, &options)?;
+                let result = support::registry().start_session(&input, &options)?;
                 let request = result.deferred_blocks().first().ok_or("deferred")?;
                 let expected = if input.starts_with("[cols=a]") {
                     call.replace("\\|", "|")
@@ -120,7 +120,7 @@ fn local_macro_target_uses_include_provider_origin_and_shared_budget() -> TestRe
         .with_max_total_include_bytes("read::data.txt[]\n".len() + 4)
         .build()?;
     let result = registry
-        .parse("include::nested/part.adoc[]\n\nread::next.txt[]", &options)?
+        .start_session("include::nested/part.adoc[]\n\nread::next.txt[]", &options)?
         .finish()?;
     assert_eq!(paragraph_text(&result.document_storage().blocks[0]), "data");
     let [warning] = result.warnings() else {
@@ -142,14 +142,18 @@ fn local_macro_target_uses_include_provider_origin_and_shared_budget() -> TestRe
         3
     );
     options.include_loader = IncludeLoader::Disabled;
-    let result = registry.parse("read::data.txt[]", &options)?.finish()?;
+    let result = registry
+        .start_session("read::data.txt[]", &options)?
+        .finish()?;
     assert!(
         result.warnings()[0]
             .to_string()
             .contains("loading is disabled")
     );
     options.safe_mode = SafeMode::Secure;
-    let result = registry.parse("read::data.txt[]", &options)?.finish()?;
+    let result = registry
+        .start_session("read::data.txt[]", &options)?
+        .finish()?;
     assert!(
         result.warnings()[0]
             .to_string()

@@ -176,7 +176,7 @@ impl PreviewStore {
     }
 }
 
-fn parser_options(input: &PreviewInput) -> acdc_parser::OptionsBuilder<'static> {
+fn parser_options(input: &PreviewInput) -> acdc_parser::OptionsBuilder {
     let mut parser_options = acdc_parser::Options::builder()
         .with_safe_mode(SafeMode::Server)
         .with_compatibility_mode(input.compatibility_mode)

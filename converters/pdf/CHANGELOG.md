@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Store the PDF `Converter` without a lifetime parameter. It owns its parser
+  options.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

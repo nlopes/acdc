@@ -64,15 +64,15 @@ fn diagram_consumer_builds_images_and_literal_figures_with_normal_rendering()
             Options::builder().embedded(true).build(),
             acdc_parser::Options::builder().with_compatibility_mode(mode),
         )?;
-        let mut working = builder.build().parse(source, converter.parser_options())?;
+        let working = builder
+            .build()
+            .start_session(source, converter.parser_options())?;
         let image = working
             .query()
             .select(BlockContext::Image)
             .next()
             .ok_or("image")?;
         assert!(matches!(image.block().kind(), BlockKind::Image(_)));
-        working.normalize()?;
-        working.normalize()?;
         let parsed = working.finish()?;
         assert_eq!(parsed.warnings(), []);
         let render = RenderOptions {

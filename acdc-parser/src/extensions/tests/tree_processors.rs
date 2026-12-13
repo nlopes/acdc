@@ -72,8 +72,10 @@ fn extensions_tree_processors_are_fresh_local_and_retained_until_result_drop() -
     ))?;
     let registry = builder.build();
     assert!(!registry.is_empty());
-    let first = registry.parse("defer::[]", &Options::default())?;
-    let second = registry.clone().parse("defer::[]", &Options::default())?;
+    let first = registry.start_session("defer::[]", &Options::default())?;
+    let second = registry
+        .clone()
+        .start_session("defer::[]", &Options::default())?;
     assert_eq!(
         paragraph_text(&first.parsed.document_storage().blocks[0]),
         "1"
@@ -117,7 +119,7 @@ fn extensions_tree_errors_stop_later_processors_at_included_request() -> TestRes
         .with_safe_mode(SafeMode::Unsafe)
         .build()?;
     let error = registry
-        .parse_file(
+        .start_file_session(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("fixtures/tests/includes/extensions/extension-tree-error.adoc"),
             &options,
@@ -146,7 +148,11 @@ fn extensions_tree_errors_stop_later_processors_at_included_request() -> TestRes
             .and_then(|location| location.file.as_ref())
             .is_some_and(|file| file.ends_with("extension-tree-error.adoc"))
     );
-    assert!(registry.parse("defer::[]", &Options::default()).is_err());
+    assert!(
+        registry
+            .start_session("defer::[]", &Options::default())
+            .is_err()
+    );
     assert_eq!(calls.load(Ordering::Relaxed), 1);
     assert_eq!(drops.load(Ordering::Relaxed), 4);
     Ok(())
@@ -166,7 +172,7 @@ impl TreeProcessor for CheckedEdits {
             .clone();
         let before = serde_json::to_string(editor.document_storage()).expect("document JSON");
         let foreign = Registry::default()
-            .parse("Foreign", &Options::default())
+            .start_session("Foreign", &Options::default())
             .expect("valid foreign document");
         let foreign_target = foreign
             .query()
@@ -231,9 +237,10 @@ fn extensions_tree_errors_report_a_returned_parser_error_location() -> TestResul
             )
         },
     ))?;
-    let error = builder
-        .build()
-        .parse("Text.", &Options::default())
+    let options = Options::builder()
+        .with_extension_registry(builder.build())
+        .build()?;
+    let error = acdc_parser::parse("Text.", &options)
         .err()
         .ok_or("tree processor should fail")?;
     assert_eq!(error.kind(), acdc_parser::ErrorKind::Extension);
@@ -268,7 +275,7 @@ fn extensions_tree_only_registry_preserves_parsing_and_checks_edits_before_mutat
     );
     let result = builder
         .build()
-        .parse("[#existing]\nOriginal", &Options::default())?;
+        .start_session("[#existing]\nOriginal", &Options::default())?;
     assert_eq!(result.parsed.document_storage().blocks.len(), 2);
     Ok(())
 }
@@ -316,7 +323,7 @@ fn extensions_tree_edits_follow_list_compound_and_table_cell_containers() -> Tes
     let mut builder = Registry::builder();
     builder.register(Extension::block_macro("defer", support::Defer))?;
     builder.register(Extension::deferred_processor("defer", FillNested))?;
-    let result = builder.build().parse(
+    let result = builder.build().start_session(
         include_str!("../../../fixtures/tests/includes/extensions/extension-tree-nested.adoc"),
         &Options::default(),
     )?;
@@ -431,7 +438,7 @@ impl TreeProcessor for RemoveFirstAndAssign {
 fn extensions_tree_removal_preserves_duplicate_and_hidden_section_numbers() -> TestResult {
     let mut builder = Registry::builder();
     builder.register(Extension::tree_processor("remove", RemoveFirstAndAssign))?;
-    let result = builder.build().parse("= Guide\n:sectnums:\n:sectnumlevels: 1\n:idprefix:\n\n[#duplicate]\n== First\n\n[#duplicate]\n== Second\n\n=== !!!\n\nSee <<duplicate>>.", &Options::default())?;
+    let result = builder.build().start_session("= Guide\n:sectnums:\n:sectnumlevels: 1\n:idprefix:\n\n[#duplicate]\n== First\n\n[#duplicate]\n== Second\n\n=== !!!\n\nSee <<duplicate>>.", &Options::default())?;
     let document = result.parsed.document_storage();
     assert_eq!(document.references["duplicate"].section_number(), Some("2"));
     assert_eq!(document.toc_entries.len(), 2);
@@ -470,7 +477,7 @@ fn extensions_generated_captions_keep_source_labels_and_advance_past_removed_ord
     let mut builder = Registry::builder();
     builder.register(Extension::block_macro("defer", support::Defer))?;
     builder.register(Extension::deferred_processor("defer", RemoveAndFill))?;
-    let result = builder.build().parse(
+    let result = builder.build().start_session(
         include_str!("../../../fixtures/tests/includes/extensions/extension-tree-captions.adoc"),
         &Options::default(),
     )?;
@@ -531,7 +538,7 @@ fn extensions_tree_order_and_snapshot_selection() -> TestResult {
             }
         }
     }
-    let result = builder.build().parse("[#gone]\n== Remove\n\nRemoved\n\n[#stay]\n== Keep\n\n.Title\n[#snapshot]\n[role=kept]\ndefer::content[]\n\nproduce::discard[]", &Options::default())?;
+    let result = builder.build().start_session("[#gone]\n== Remove\n\nRemoved\n\n[#stay]\n== Keep\n\n.Title\n[#snapshot]\n[role=kept]\ndefer::content[]\n\nproduce::discard[]", &Options::default())?;
     assert_eq!(calls.load(Ordering::Relaxed), 3);
     assert!(result.deferred_blocks().is_empty());
     let query = result.query();
@@ -627,7 +634,7 @@ fn extensions_removed_handles_do_not_rebind_and_surviving_paths_shift() -> TestR
     let mut builder = Registry::builder();
     builder.register(Extension::block_macro("defer", support::Defer))?;
     builder.register(Extension::deferred_processor("defer", CaptureAndRemove))?;
-    let result = builder.build().parse(
+    let result = builder.build().start_session(
         "[#gone]\n== Remove\n\ndefer::pending[]\n\n[#stay]\n== Keep\n\nSurvives",
         &Options::default(),
     )?;
@@ -650,7 +657,7 @@ fn extensions_removal_repairs_catalogs_without_renumbering_survivors() -> TestRe
         "remove",
         Remove(Arc::new(AtomicUsize::new(0))),
     ))?;
-    let result = builder.build().parse(
+    let result = builder.build().start_session(
         include_str!("../../../fixtures/tests/includes/extensions/extension-tree-numbering.adoc"),
         &Options::default(),
     )?;

@@ -53,7 +53,7 @@ fn document_attribute_pass_preserves_caller_policy() -> Result<(), Error> {
     for (options, expected_header, expected_body) in [
         (Options::default(), "Header", "Body"),
         (
-            Options::with_attributes([("value", AttributeValue::from("pass:[Caller]"))])?,
+            Options::from_attributes([("value", AttributeValue::from("pass:[Caller]"))])?,
             "pass:[Caller]",
             "pass:[Caller]",
         ),

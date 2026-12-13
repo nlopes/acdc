@@ -76,7 +76,9 @@ fn parsed_snapshots_retain_prepared_fragments_and_definition_time_references() -
             snapshot.get("name").and_then(DocumentAttributeValue::text),
             Some("Early")
         );
-        let options = options.with_document_attributes(snapshot);
+        let options = options
+            .into_builder()
+            .build_with_document_attributes(snapshot);
         let parsed = parse(".Title {alias}\nBody.\n\n{alias}\n", &options)?;
         let [BlockKind::Paragraph(titled), BlockKind::Paragraph(body)] = &*parsed
             .document()

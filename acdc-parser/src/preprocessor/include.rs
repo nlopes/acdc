@@ -122,7 +122,7 @@ Escaping the directive is necessary even if it appears in a verbatim block since
 not aware of the surrounding document structure.
 */
 #[derive(Debug)]
-pub(super) struct Include<'a> {
+pub(super) struct Include {
     source_origin: SourceOrigin,
     target: Target,
     target_original: String,
@@ -135,7 +135,7 @@ pub(super) struct Include<'a> {
     encoding: Option<String>,
     opts: Vec<String>,
     depth: Option<usize>,
-    options: Options<'a>,
+    options: Options,
     context: IncludeContext,
     // Location information for error reporting
     line_number: usize,
@@ -275,9 +275,9 @@ impl<'a> LocationContext<'a> {
 /// The grammar needs the owning file path, parser options, caller URI authority,
 /// location info for diagnostics, and a shared warnings sink. Passing them as one
 /// struct keeps each generated rule under clippy's argument-count limit.
-struct IncludeParserInputs<'a, 'b> {
+struct IncludeParserInputs<'b> {
     source_origin: &'b SourceOrigin,
-    options: &'b Options<'a>,
+    options: &'b Options,
     context: IncludeContext,
     location: LocationContext<'b>,
     warnings: &'b Rc<RefCell<WarningCollection>>,
@@ -507,7 +507,7 @@ impl IncludeResult {
     }
 }
 
-impl<'a> Include<'a> {
+impl Include {
     fn resolve_content_selection(
         line_ranges: Option<Vec<LinesRange>>,
         tag: Option<String>,
@@ -629,7 +629,7 @@ impl<'a> Include<'a> {
         source_origin: &SourceOrigin,
         line: &str,
         location: LocationContext<'_>,
-        options: &Options<'a>,
+        options: &Options,
         include_context: IncludeContext,
         warnings: &Rc<RefCell<WarningCollection>>,
     ) -> Result<Self, Error> {
@@ -934,7 +934,7 @@ impl<'a> Include<'a> {
     }
 
     // Keep scoped options off each recursive include frame.
-    fn scoped_options(&self) -> Result<Option<Box<Options<'a>>>, Error> {
+    fn scoped_options(&self) -> Result<Option<Box<Options>>, Error> {
         let Some(value) = &self.level_offset else {
             return Ok(None);
         };
@@ -960,7 +960,7 @@ impl<'a> Include<'a> {
         self,
         source_origin: SourceOrigin,
         line_origins: Vec<SourceLineOrigin>,
-        scoped_options: Option<Box<Options<'a>>>,
+        scoped_options: Option<Box<Options>>,
     ) -> IncludeInput {
         let scope = scoped_options.as_ref().map(|options| IncludeScope {
             current: Self::leveloffset_assignment(&options.document_attributes),
@@ -993,7 +993,7 @@ impl<'a> Include<'a> {
             source_origin,
             line_origins,
             context,
-            attributes: scoped_options.map(|options| options.document_attributes.into_static()),
+            attributes: scoped_options.map(|options| options.document_attributes),
             scope,
         }
     }
@@ -1581,11 +1581,11 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
-    pub(super) fn parse_include<'a>(
+    pub(super) fn parse_include(
         path: &Path,
         line: &str,
-        options: &Options<'a>,
-    ) -> Result<Include<'a>, Error> {
+        options: &Options,
+    ) -> Result<Include, Error> {
         let source_origin = SourceOrigin::File {
             path: path.join("source.adoc"),
             base_dir: path.to_path_buf(),

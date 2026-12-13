@@ -74,7 +74,7 @@ impl Extension {
     /// Return `Ok(None)` to leave the current target unchanged.
     ///
     /// Targets with a URI scheme or starting with `//` skip the remaining normalizers.
-    /// [`with_force_local_file_xrefs()`](crate::OptionsBuilder::with_force_local_file_xrefs)
+    /// [`with_force_local_file_xrefs(true)`](crate::OptionsBuilder::with_force_local_file_xrefs)
     /// applies after the last one.
     ///
     /// ```
@@ -93,10 +93,8 @@ impl Extension {
     ///             .map(|id| format!("new.adoc#{id}")))
     ///     }
     /// ))?;
-    /// let parsed = builder
-    ///     .build()
-    ///     .parse("xref:old.adoc#intro[Introduction]", &Options::default())?
-    ///     .finish()?;
+    /// let options = Options::builder().with_extension_registry(builder.build()).build()?;
+    /// let parsed = acdc_parser::parse("xref:old.adoc#intro[Introduction]", &options)?;
     /// let Some(BlockKind::Paragraph(paragraph)) =
     ///     parsed.document().blocks().next().map(BlockRef::kind)
     /// else {

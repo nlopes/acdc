@@ -7,7 +7,7 @@ use acdc_pdf_theme::Theme;
 
 use crate::{Converter, Error, MAX_THEME_FILE_BYTES};
 
-impl Converter<'_> {
+impl Converter {
     pub(super) fn validate_theme_config_paths(
         &self,
         source_file: Option<&Path>,

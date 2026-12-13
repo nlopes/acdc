@@ -29,13 +29,14 @@ use std::{
     time::Duration,
 };
 
-use acdc_parser::{Options, Parser, parse, parse_file};
+use acdc_parser::{Options, parse, parse_file, parse_inline};
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 
-fn include_options() -> Options<'static> {
-    let mut options = Options::default();
-    options.safe_mode = acdc_parser::SafeMode::Unsafe;
-    options
+fn include_options() -> Options {
+    Options::builder()
+        .with_safe_mode(acdc_parser::SafeMode::Unsafe)
+        .build()
+        .expect("valid include options")
 }
 
 /// Recursively collect every `*.adoc` under `dir`, excluding the fixtures added by
@@ -216,9 +217,10 @@ fn sizes_benchmark(c: &mut Criterion) {
 fn includes_benchmark(c: &mut Criterion) {
     c.bench_function("parse_inline/control", |b| {
         b.iter(|| {
-            black_box(
-                Parser::new(black_box("Plain words with *strong* and _emphasis_.")).parse_inline(),
-            )
+            black_box(parse_inline(
+                black_box("Plain words with *strong* and _emphasis_."),
+                &Options::default(),
+            ))
         });
     });
     let corpus = IncludeCorpus::generate();

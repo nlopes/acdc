@@ -146,7 +146,12 @@ fn document_attribute_snapshots_preserve_values_provenance_and_input_policy(
     assert_eq!(&retained, original);
 
     let input = ":locked: changed\n:literal-at: changed\n:processor: changed\n\nNext.\n";
-    let replay = parse(input, &options.with_document_attributes(copied))?;
+    let replay = parse(
+        input,
+        &options
+            .into_builder()
+            .build_with_document_attributes(copied),
+    )?;
     let values = replay.document().attributes();
     for name in ["flag", "removed", "figure-caption", "max-include-depth"] {
         assert_eq!(values.assignment(name), original.assignment(name), "{name}");

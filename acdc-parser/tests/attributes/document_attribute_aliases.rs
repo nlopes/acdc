@@ -6,7 +6,7 @@ use acdc_parser::{
 
 type Error = Box<dyn std::error::Error>;
 
-fn first_section_number(source: &str, options: &Options<'_>) -> Result<Option<String>, Error> {
+fn first_section_number(source: &str, options: &Options) -> Result<Option<String>, Error> {
     let parsed = parse(source, options)?;
     let Some(BlockKind::Section(section)) = parsed.document().blocks().next().map(BlockRef::kind)
     else {

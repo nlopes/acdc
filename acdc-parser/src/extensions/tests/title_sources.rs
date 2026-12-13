@@ -12,7 +12,7 @@ fn extensions_title_sources_retain_input_and_pre_substitution_attributes() -> Te
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         for registry in [Registry::default(), support::registry()] {
-            let parsed = registry.parse(source, &options)?;
+            let parsed = registry.start_session(source, &options)?;
             let query = parsed.query();
             let titles = query
                 .blocks()
@@ -106,7 +106,7 @@ fn extensions_title_sources_follow_committed_macros_includes_and_cell_scopes() -
             .with_safe_mode(SafeMode::Unsafe)
             .with_base_dir(directory.path())
             .build()?;
-        let parsed = support::registry().parse(source, &options)?;
+        let parsed = support::registry().start_session(source, &options)?;
         let query = parsed.query();
         let images = query.select(BlockContext::Image).collect::<Vec<_>>();
         assert_eq!(images.len(), 3);
@@ -154,7 +154,7 @@ fn extensions_title_sources_follow_committed_macros_includes_and_cell_scopes() -
 fn extensions_attribute_title_sources_record_their_own_substitution_policy() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let parsed = Registry::default().parse(
+        let parsed = Registry::default().start_session(
             "= Document\n:label: Early\n\n[title=\"{label} *double*\"]\nParagraph.\n\n[title='{label} *single*']\nParagraph.\n\n[title=]\nParagraph.",
             &options,
         )?;
@@ -190,7 +190,7 @@ fn extensions_setext_titles_retain_source_and_ordinary_parsing_stays_equivalent(
     let source =
         "= Document\n:label: Early\n\nSection {label}\n---------------\n\n.A title\nParagraph.";
     let native = acdc_parser::parse(source, &Options::default())?;
-    let extended = Registry::default().parse(source, &Options::default())?;
+    let extended = Registry::default().start_session(source, &Options::default())?;
     let query = extended.query();
     let heading = query
         .select(BlockContext::Section)
@@ -223,7 +223,7 @@ fn extensions_title_sources_survive_placeholder_replacement_and_preserve_caption
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let source = "= Document\n:label: Early\n:example-caption: Before\n\n.Pending {label}\n[example]\ndefer::[]\n\n.Original {label}\n====\n:example-caption: Inside\n\nBody.\n====\n\n:label: Late";
-        let mut result = support::registry().parse(source, &options)?;
+        let mut result = support::registry().start_session(source, &options)?;
         let target = result
             .deferred_blocks()
             .first()

@@ -42,10 +42,8 @@ use super::{
 ///
 /// let mut builder = Registry::builder();
 /// builder.register(Extension::tree_processor("draft", DraftNotice))?;
-/// let parsed = builder
-///     .build()
-///     .parse("First paragraph.", &Options::default())?
-///     .finish()?;
+/// let options = Options::builder().with_extension_registry(builder.build()).build()?;
+/// let parsed = acdc_parser::parse("First paragraph.", &options)?;
 /// assert_eq!(parsed.document().blocks().count(), 2);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```

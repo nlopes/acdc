@@ -530,12 +530,12 @@ fn removing_an_id_less_section_keeps_toc_numbers_with_their_sections() -> Result
 /// repairs its catalogs.
 fn edit(
     source: &str,
-    options: &Options<'_>,
+    options: &Options,
     processor: impl TreeProcessor + Clone + Send + Sync + 'static,
 ) -> Result<ParseResult, Error> {
     let mut builder = Registry::builder();
     builder.register(Extension::tree_processor("edit", processor))?;
-    Ok(builder.build().parse(source, options)?.finish()?)
+    Ok(builder.build().start_session(source, options)?.finish()?)
 }
 
 /// Inserts a paragraph before the first block of one context, leaving the

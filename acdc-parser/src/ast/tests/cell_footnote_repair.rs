@@ -11,7 +11,7 @@ use crate::{
 
 type Error = Box<dyn std::error::Error>;
 
-fn options(mode: CompatibilityMode) -> Result<Options<'static>, Error> {
+fn options(mode: CompatibilityMode) -> Result<Options, Error> {
     Ok(Options::builder().with_compatibility_mode(mode).build()?)
 }
 

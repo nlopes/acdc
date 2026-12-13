@@ -42,7 +42,7 @@ fn hide_empty_section_follows_reference_string_truthiness_and_first_slot() -> Te
             let source = format!(
                 "= Document\n\n[#lists]\n== Lists\n\nlist-of::image[{arguments}]\n\n[#keep]\n== Keep\n\nBody."
             );
-            let result = acdc_extensions_lists::registry()?.parse(&source, &options)?;
+            let result = acdc_extensions_lists::registry()?.start_session(&source, &options)?;
             let sections: Vec<_> = result
                 .query()
                 .select(BlockContext::Section)
@@ -67,7 +67,7 @@ fn hide_empty_section_follows_reference_string_truthiness_and_first_slot() -> Te
 fn matching_untitled_nodes_keep_the_section_even_when_no_entries_are_generated() -> TestResult {
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let result = acdc_extensions_lists::registry()?.parse("= Document\n\n[#lists]\n== Lists\n\nlist-of::image[hide_empty_section=true]\n\n== Targets\n\nimage::untitled.svg[]", &options)?;
+        let result = acdc_extensions_lists::registry()?.start_session("= Document\n\n[#lists]\n== Lists\n\nlist-of::image[hide_empty_section=true]\n\n== Targets\n\nimage::untitled.svg[]", &options)?;
         assert_eq!(result.query().select(BlockContext::Section).count(), 2);
         assert_eq!(result.query().select(BlockContext::Paragraph).count(), 0);
         assert_eq!(result.finish()?.warnings(), []);
@@ -80,7 +80,7 @@ fn removal_cancels_pending_descendants_and_later_requests_observe_removed_target
     let source = "= Document\n\n[#gone]\n== Gone\n\nlist-of::image[hide_empty_section=true]\n\nlist-of::unknown[]\n\n=== Child\n\n.Title\nKept only until its section disappears.\n\nlist-of::paragraph[]\n\n[#keep]\n== Keep\n\nlist-of::paragraph[]";
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let result = acdc_extensions_lists::registry()?.parse(source, &options)?;
+        let result = acdc_extensions_lists::registry()?.start_session(source, &options)?;
         assert_eq!(result.query().blocks().count(), 1);
         assert_eq!(
             result
@@ -109,7 +109,7 @@ fn hiding_inside_nested_containers_removes_the_nearest_section_only() -> TestRes
             let source = format!(
                 "= Document\n\n[#parent]\n== Parent\n\nBody.\n\n[#child]\n=== Child\n\n{container}\n\n[#keep]\n== Keep\n\nBody."
             );
-            let result = acdc_extensions_lists::registry()?.parse(&source, &options)?;
+            let result = acdc_extensions_lists::registry()?.start_session(&source, &options)?;
             let sections: Vec<_> = result
                 .query()
                 .select(BlockContext::Section)
@@ -137,7 +137,7 @@ fn calls_without_a_section_and_in_cells_preserve_the_surrounding_document() -> T
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         for (body, sections, paragraphs) in cases {
             let result = acdc_extensions_lists::registry()?
-                .parse(&format!("= Document\n\n{body}"), &options)?;
+                .start_session(&format!("= Document\n\n{body}"), &options)?;
             assert_eq!(
                 result.query().select(BlockContext::Section).count(),
                 sections,
@@ -170,7 +170,7 @@ fn actual_false_and_nil_attribute_defaults_are_disabled() -> TestResult {
             )
             .with_defaults(defaults),
         )?;
-        let result = builder.build().parse(
+        let result = builder.build().start_session(
             "= Document\n\n== Lists\n\nlist-of::image[]",
             &Options::default(),
         )?;
@@ -185,7 +185,7 @@ fn removed_section_repairs_catalogs_footnotes_and_preserves_surviving_ordinals()
     let source = "= Document\n:sectnums:\n\n[#gone]\n== Gone\n\nRemoved footnote:gone[Removed definition].\n\n.Removed figure\n[#gone-figure]\nimage::gone.svg[]\n\nlist-of::video[true]\n\n[#keep]\n== Keep\n\nSurviving footnote:kept[Surviving definition].\n\n.Surviving figure\n[#kept-figure]\nimage::kept.svg[]\n\nlist-of::image[]";
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let result = acdc_extensions_lists::registry()?.parse(source, &options)?;
+        let result = acdc_extensions_lists::registry()?.start_session(source, &options)?;
         let image = result
             .query()
             .select(BlockContext::Image)
@@ -217,7 +217,7 @@ fn earlier_lists_keep_captured_titles_when_a_later_request_removes_the_target() 
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
         let parsed = acdc_extensions_lists::registry()?
-            .parse(source, &options)?
+            .start_session(source, &options)?
             .finish()?;
         assert_eq!(parsed.warnings().len(), 1);
         assert!(
@@ -264,7 +264,7 @@ fn a_matching_block_with_an_empty_title_keeps_the_section_without_a_list() -> Te
     let source = "= Document\n\n== Lists\n\nlist-of::paragraph[true]\n\n== Targets\n\n.{empty}\nParagraph.\n\n.&#32;\nSpace.\n\n.footnote:[Note]\nFootnote.";
     for mode in modes() {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let result = acdc_extensions_lists::registry()?.parse(source, &options)?;
+        let result = acdc_extensions_lists::registry()?.start_session(source, &options)?;
         assert_eq!(result.query().select(BlockContext::Section).count(), 2);
         assert_eq!(result.query().select(BlockContext::Paragraph).count(), 3);
         assert_eq!(result.finish()?.warnings(), []);

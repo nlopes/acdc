@@ -207,7 +207,7 @@ impl std::fmt::Display for MarkdownVariant {
 #[derive(Clone, Debug)]
 pub struct Converter<'a> {
     options: Options,
-    parser_options: ParserOptions<'a>,
+    parser_options: ParserOptions,
     /// The document's cross-reference targets, so `<<id>>` resolves to its
     /// target's reference text; absent until a document is converted.
     references: Option<ReferencesRef<'a>>,
@@ -335,8 +335,8 @@ impl<'a> Converter<'a> {
     fn for_document<'doc>(&self, doc: DocumentRef<'doc>) -> Converter<'doc> {
         Converter {
             options: self.options.clone(),
-            parser_options: ParserOptions::default()
-                .with_document_attributes(doc.attributes().into()),
+            parser_options: ParserOptions::builder()
+                .build_with_document_attributes(doc.attributes().into()),
             references: Some(doc.references()),
             xref_guard: XrefGuard::default(),
             document: Some(doc),
@@ -429,7 +429,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
 
     fn new(
         options: Options,
-        parser_options: acdc_parser::OptionsBuilder<'a>,
+        parser_options: acdc_parser::OptionsBuilder,
     ) -> Result<Self, Self::Error> {
         let mut parser_options = parser_options;
         parser_options =
@@ -458,7 +458,7 @@ impl<'a> acdc_converters_core::Converter<'a> for Converter<'a> {
         &self.options
     }
 
-    fn parser_options(&self) -> &ParserOptions<'a> {
+    fn parser_options(&self) -> &ParserOptions {
         &self.parser_options
     }
 

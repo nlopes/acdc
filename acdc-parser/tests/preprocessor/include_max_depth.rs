@@ -64,7 +64,7 @@ impl Drop for IncludeTree {
     }
 }
 
-fn options(max_depth: &str) -> Result<Options<'_>, acdc_parser::OptionsError> {
+fn options(max_depth: &str) -> Result<Options, acdc_parser::OptionsError> {
     Options::builder()
         .with_safe_mode(acdc_parser::SafeMode::Unsafe)
         .with_attribute("max-include-depth", max_depth)

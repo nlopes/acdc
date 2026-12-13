@@ -212,7 +212,7 @@ impl<'doc> DocumentAttributesRef<'doc> {
     /// ```
     /// use acdc_parser::{Options, parse};
     ///
-    /// let parsed = parse("Text.\n", &Options::with_attributes([("name", "value")])?)?;
+    /// let parsed = parse("Text.\n", &Options::from_attributes([("name", "value")])?)?;
     /// let attributes = parsed.document().attributes();
     /// let expanded =
     ///     attributes.substitute_attributes(r"{name} \{name} {missing}", |name| attributes.get(name));

@@ -408,10 +408,10 @@ fn generated_paragraph_has_no_source_text() -> TestResult {
         [RawBlockContext::Listing],
         |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Generated *text*."))),
     ))?;
-    let parsed = registry
-        .build()
-        .parse("[generated]\n----\nbody\n----\n", &Options::default())?
-        .finish()?;
+    let options = Options::builder()
+        .with_extension_registry(registry.build())
+        .build()?;
+    let parsed = acdc_parser::parse("[generated]\n----\nbody\n----\n", &options)?;
     let block = parsed.document().blocks().next().ok_or("generated block")?;
     let BlockKind::Paragraph(paragraph) = block.kind() else {
         return Err("expected generated paragraph".into());

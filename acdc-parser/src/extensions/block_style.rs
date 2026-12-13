@@ -133,7 +133,8 @@ impl BlockStyle {
     /// registry.register(BlockStyle::raw("sketch", [RawBlockContext::Listing],
     ///     |input: RawBlockInput<'_>| Ok(Some(BlockBuilder::literal(input.body)))
     /// ))?;
-    /// let parsed = registry.build().parse("[sketch]\n----\n{x} *raw*\n----", &Options::default())?.finish()?;
+    /// let options = Options::builder().with_extension_registry(registry.build()).build()?;
+    /// let parsed = acdc_parser::parse("[sketch]\n----\n{x} *raw*\n----", &options)?;
     /// assert_eq!(parsed.document().blocks().count(), 1);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -174,7 +175,8 @@ impl BlockStyle {
     /// registry.register(BlockStyle::compound("panel", [RawBlockContext::Listing],
     ///     |_: RawBlockInput<'_>| Ok(BlockStyleOutput::ParseChildren)
     /// ))?;
-    /// let parsed = registry.build().parse("[panel]\n----\nA paragraph.\n----", &Options::default())?.finish()?;
+    /// let options = Options::builder().with_extension_registry(registry.build()).build()?;
+    /// let parsed = acdc_parser::parse("[panel]\n----\nA paragraph.\n----", &options)?;
     /// let block = parsed.document().blocks().next().unwrap();
     /// assert!(matches!(block.kind(), BlockKind::DelimitedOpen(panel) if panel.blocks().count() == 1));
     /// # Ok::<(), Box<dyn std::error::Error>>(())

@@ -178,8 +178,8 @@ fn nesting_limit_setters_preserve_the_other_depth() -> Result<(), Error> {
     let defaults = NestingLimits::default();
     let inline = Options::builder().with_max_inline_depth(3).build()?;
     let block = Options::builder().with_max_block_depth(5).build()?;
-    assert_eq!(inline.nesting_limits.block, defaults.block);
-    assert_eq!(block.nesting_limits.inline, defaults.inline);
+    assert_eq!(inline.nesting_limits().block, defaults.block);
+    assert_eq!(block.nesting_limits().inline, defaults.inline);
 
     let inline_first = inline.into_builder().with_max_block_depth(5).build()?;
     let block_first = block.into_builder().with_max_inline_depth(3).build()?;
@@ -187,8 +187,8 @@ fn nesting_limit_setters_preserve_the_other_depth() -> Result<(), Error> {
         inline: 3,
         block: 5,
     };
-    assert_eq!(inline_first.nesting_limits, expected);
-    assert_eq!(block_first.nesting_limits, expected);
+    assert_eq!(inline_first.nesting_limits(), expected);
+    assert_eq!(block_first.nesting_limits(), expected);
     Ok(())
 }
 
@@ -200,10 +200,9 @@ fn caller_nesting_limits_control_inline_recovery() -> Result<(), Error> {
         let options = Options::builder()
             .with_nesting_limits(limits)
             .build()?
-            .into_static()
             .into_builder()
             .build()?;
-        assert_eq!(options.nesting_limits, limits);
+        assert_eq!(options.nesting_limits(), limits);
         for parsed in [
             parse_inline(text, &options)?,
             parse_inline_formatting_with_limits(text, limits),
