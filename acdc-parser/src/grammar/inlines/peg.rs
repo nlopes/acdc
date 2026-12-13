@@ -40,14 +40,13 @@ use crate::{
         },
         state::{InlineRules, InlineUrlBoundary, ParserScope},
     },
-    model::substitution::HEADER,
 };
 use std::ops::Range;
 
 peg::parser! {
     pub(crate) grammar inline_parser(state: &mut ParserState<'input>) for str {
         use std::borrow::Cow;
-        use crate::model::{apply_attribute_substitutions, Substitution, substitution::parse_substitution};
+        use crate::model::{Substitution, substitution::parse_substitution};
 
         // Each action gets the byte range of its preceding sequence.
         inject span_start(_input, l, _r) -> usize { l }
@@ -2283,7 +2282,7 @@ peg::parser! {
         )
         double_close_square_bracket()
         {?
-            let substituted_id = state.intern_cow(apply_attribute_substitutions(id, HEADER, &state.document_attributes));
+            let substituted_id = state.intern_cow(state.document_attributes.substitute_attributes(id));
             let source = reftext.map(|(start, text)| crate::grammar::reference_text::capture_inline(state, text, start + state.inline_ctx.offset, true));
             let xreflabel = source.map(|id| crate::grammar::reference_text::resolve(state, id)).transpose().map_err(|_| "reference label")?;
             Ok(InlineNode::Anchor(Anchor {

@@ -12,7 +12,7 @@ use acdc_parser::{
     ColumnStyle, ParseResult, SourceLocation, Substitution, VERBATIM,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, ColumnFormatRef, ContentRef,
-        DocumentAttributesRef, StructuralRef, TableRef,
+        StructuralRef, TableRef,
     },
 };
 
@@ -67,7 +67,6 @@ impl<'doc> BlockVisitor<'doc> for CommandCollector<'doc> {
                 block,
                 metadata.attributes(),
                 self.parsed.resolve_location(block.location()),
-                self.parsed.document().attributes(),
                 traversal,
             )?;
             command.metadata.section_title = self.section_title.map(|title| {
@@ -148,7 +147,6 @@ fn parse_command_block(
     block: BlockRef<'_>,
     attributes: AttributesRef<'_>,
     location: SourceLocation,
-    document: DocumentAttributesRef<'_>,
     traversal: &TraversalContext<'_>,
 ) -> Result<(CommandBlock, Vec<CommandId>), DiscoveryError> {
     let anchor = block
@@ -205,7 +203,7 @@ fn parse_command_block(
             VERBATIM.contains(&Substitution::Attributes)
         };
     let script = if expands_attributes {
-        prepare_script(source_text, document, traversal, command_id, &location)?
+        prepare_script(source_text, traversal, command_id, &location)?
     } else {
         source_text.to_owned()
     };
@@ -217,26 +215,22 @@ fn parse_command_block(
 
 fn prepare_script(
     source: &str,
-    document: DocumentAttributesRef<'_>,
     traversal: &TraversalContext<'_>,
     id: &str,
     location: &SourceLocation,
 ) -> Result<String, DiscoveryError> {
-    let mut missing = None;
-    let script = document.substitute_attributes(source, |name| {
-        let value = traversal.get(name);
-        if value.is_none() && missing.is_none() {
-            missing = Some(name.to_owned());
-        }
-        value
-    });
-    if let Some(name) = missing {
-        return Err(DiscoveryError::MissingAttribute {
-            id: id.to_owned(),
-            name,
-            location: Box::new(location.clone()),
-        });
-    }
+    let script = traversal
+        .header()
+        .compatibility_mode()
+        .try_substitute_attributes(source, |name| {
+            traversal
+                .get(name)
+                .ok_or_else(|| DiscoveryError::MissingAttribute {
+                    id: id.to_owned(),
+                    name: name.to_owned(),
+                    location: Box::new(location.clone()),
+                })
+        })?;
     Ok(script.into_owned())
 }
 

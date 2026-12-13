@@ -22,7 +22,7 @@
 //! when their substitution is active. Each converter decides how those nodes
 //! appear in its output.
 
-use std::{borrow::Cow, sync::Arc};
+use std::{borrow::Cow, convert::Infallible, ops::Range, sync::Arc};
 
 use serde::Serialize;
 
@@ -586,84 +586,6 @@ fn remove_substitution(result: &mut Vec<Substitution>, sub: &Substitution) {
     for s in substitution_members(sub, GroupContext::Block) {
         result.retain(|x| x != s);
     }
-}
-
-/// Apply attribute-expansion stages selected by a substitution sequence.
-///
-/// Iterates through the substitution list and applies each in order:
-///
-/// - `Attributes` - Expands `{name}` references using document attributes
-/// - `Normal` / `Verbatim` - Recursively applies the corresponding substitution group
-/// - All others (`SpecialChars`, `Quotes`, `Replacements`, `Macros`,
-///   `PostReplacements`, `Callouts`) - No-op; handled by the converter
-///   (`SpecialChars`, `Quotes`, `Replacements`) or by the grammar
-///   (`Macros`, `PostReplacements`, `Callouts`).
-///
-/// # Example
-///
-/// ```
-/// use acdc_parser::{Options, Substitution, apply_attribute_substitutions};
-///
-/// let options = Options::from_attributes([("version", "1.0")])?;
-/// let attrs = options.document_attributes();
-///
-/// let result = apply_attribute_substitutions("Version {version}", &[Substitution::Attributes], attrs);
-/// assert_eq!(result, "Version 1.0");
-/// # Ok::<(), acdc_parser::Error>(())
-/// ```
-#[must_use]
-pub fn apply_attribute_substitutions<'a, 'b>(
-    text: &'b str,
-    substitutions: &[Substitution],
-    attributes: &DocumentAttributes<'a>,
-) -> Cow<'b, str>
-where
-    'a: 'b,
-{
-    let mut result = Cow::Borrowed(text);
-    for substitution in substitutions {
-        match substitution {
-            Substitution::Attributes => {
-                if let Cow::Owned(expanded) =
-                    substitute_attributes(&result, attributes.reference_mode(), |name| {
-                        attributes.get(name)
-                    })
-                {
-                    result = Cow::Owned(expanded);
-                }
-            }
-            // These substitutions are handled elsewhere — the converter
-            // (`SpecialChars`, `Quotes`, `Replacements`) or the grammar
-            // (`Macros`, `PostReplacements`, `Callouts`). They are no-ops
-            // here in `apply_attribute_substitutions()`.
-            Substitution::SpecialChars
-            | Substitution::Quotes
-            | Substitution::Replacements
-            | Substitution::Macros
-            | Substitution::PostReplacements
-            | Substitution::Callouts => {}
-            // Group substitutions expand recursively
-            Substitution::Normal => {
-                let current = std::mem::take(&mut result);
-                result = match current {
-                    Cow::Borrowed(s) => apply_attribute_substitutions(s, NORMAL, attributes),
-                    Cow::Owned(s) => Cow::Owned(
-                        apply_attribute_substitutions(&s, NORMAL, attributes).into_owned(),
-                    ),
-                };
-            }
-            Substitution::Verbatim => {
-                let current = std::mem::take(&mut result);
-                result = match current {
-                    Cow::Borrowed(s) => apply_attribute_substitutions(s, VERBATIM, attributes),
-                    Cow::Owned(s) => Cow::Owned(
-                        apply_attribute_substitutions(&s, VERBATIM, attributes).into_owned(),
-                    ),
-                };
-            }
-        }
-    }
-    result
 }
 
 #[cfg(test)]
@@ -1362,16 +1284,15 @@ mod tests {
         );
 
         // Resolve an attribute that is in the attributes map.
-        let resolved = apply_attribute_substitutions("{weight}", HEADER, &attributes);
+        let resolved = attributes.substitute_attributes("{weight}");
         assert_eq!(resolved, "weight");
 
         // Resolve two attributes that are in the attributes map.
-        let resolved = apply_attribute_substitutions("{weight} {mass}", HEADER, &attributes);
+        let resolved = attributes.substitute_attributes("{weight} {mass}");
         assert_eq!(resolved, "weight mass");
 
         // Resolve without attributes in the map
-        let resolved =
-            apply_attribute_substitutions("value {attribute_volume}", HEADER, &attributes);
+        let resolved = attributes.substitute_attributes("value {attribute_volume}");
         assert_eq!(resolved, attribute_volume_repeat);
     }
 
@@ -1379,7 +1300,7 @@ mod tests {
     fn test_resolve_typed_default_and_original_text() {
         let mut attributes = DocumentAttributes::default();
         assert_eq!(
-            apply_attribute_substitutions("depth={max-include-depth}", HEADER, &attributes),
+            attributes.substitute_attributes("depth={max-include-depth}"),
             "depth=64"
         );
 
@@ -1389,7 +1310,7 @@ mod tests {
                 .is_ok()
         );
         assert_eq!(
-            apply_attribute_substitutions("depth={max-include-depth}", HEADER, &attributes),
+            attributes.substitute_attributes("depth={max-include-depth}"),
             "depth=064"
         );
 
@@ -1399,20 +1320,13 @@ mod tests {
                 .is_ok()
         );
         assert_eq!(
-            apply_attribute_substitutions("before{present}after", HEADER, &attributes),
+            attributes.substitute_attributes("before{present}after"),
             "beforeafter"
         );
     }
 
     #[test]
     fn test_substitute_single_pass_expansion() {
-        // Test that the apply_attribute_substitutions() function does single-pass expansion.
-        // When foo's value is "{bar}", apply_attribute_substitutions("{foo}") returns the literal
-        // "{bar}" string - it does NOT recursively resolve {bar}.
-        //
-        // This is correct behavior because:
-        // 1. Definition-time resolution is handled separately (in the grammar parser)
-        // 2. The apply_attribute_substitutions function just replaces one level of references
         let mut attributes = DocumentAttributes::default();
         assert!(attributes.insert("foo".into(), "{bar}".into()).is_ok());
         assert!(
@@ -1421,7 +1335,7 @@ mod tests {
                 .is_ok()
         );
 
-        let resolved = apply_attribute_substitutions("{foo}", HEADER, &attributes);
+        let resolved = attributes.substitute_attributes("{foo}");
         assert_eq!(resolved, "{bar}");
     }
 
@@ -1440,7 +1354,7 @@ mod tests {
             "{attrÔ}test",
         ];
         for value in values {
-            let resolved = apply_attribute_substitutions(value, HEADER, &attributes);
+            let resolved = attributes.substitute_attributes(value);
             assert_eq!(resolved, value);
         }
     }
@@ -1581,6 +1495,32 @@ mod tests {
     }
 }
 
+impl DocumentAttributes<'_> {
+    pub(crate) fn substitute_attributes<'text>(&self, text: &'text str) -> Cow<'text, str> {
+        substitute_attributes(text, self.reference_mode(), |name| self.get(name))
+    }
+}
+
+impl CompatibilityMode {
+    /// Expand references once, resolving each name at the caller's current position.
+    ///
+    /// For an attribute snapshot, use
+    /// [`DocumentAttributesRef::substitute_attributes`](crate::ast::DocumentAttributesRef::substitute_attributes).
+    /// Use this method when a missing value must stop expansion. Escaped references
+    /// lose their backslash and skip lookup. Inserted values are never rescanned.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first error from `lookup` without visiting later names.
+    pub fn try_substitute_attributes<'text, 'value, E>(
+        self,
+        text: &'text str,
+        mut lookup: impl FnMut(&'text str) -> Result<&'value super::DocumentAttributeValue<'value>, E>,
+    ) -> Result<Cow<'text, str>, E> {
+        substitute_attributes_with_ranges(text, self, |name| lookup(name).map(Some), |_, _| {})
+    }
+}
+
 /// Expand known attribute references once, reading names as `mode` does and
 /// leaving unresolved references unchanged. A backslash before a valid reference
 /// is removed and protects that reference from lookup. Only valid, unescaped
@@ -1589,9 +1529,15 @@ mod tests {
 pub(crate) fn substitute_attributes<'text, 'value>(
     text: &'text str,
     mode: CompatibilityMode,
-    lookup: impl FnMut(&str) -> Option<&'value super::DocumentAttributeValue<'value>>,
+    mut lookup: impl FnMut(&str) -> Option<&'value super::DocumentAttributeValue<'value>>,
 ) -> Cow<'text, str> {
-    substitute_attributes_with_ranges(text, mode, lookup, |_, _| {})
+    let Ok(result) = substitute_attributes_with_ranges(
+        text,
+        mode,
+        |name| Ok::<_, Infallible>(lookup(name)),
+        |_, _| {},
+    );
+    result
 }
 
 /// Resolve attribute source and return a diagnostic for unsupported profiles.
@@ -1727,10 +1673,10 @@ fn resolve_attribute_references<'text>(
 ) -> super::DocumentAttributeValue<'text> {
     let mut ranges = Vec::new();
     let mut fragments = Vec::new();
-    let text = substitute_attributes_with_ranges(
+    let Ok(text) = substitute_attributes_with_ranges(
         text,
         attributes.reference_mode(),
-        |name| attributes.get(name),
+        |name| Ok::<_, Infallible>(attributes.get(name)),
         |value, offset| {
             fragments.extend(
                 value
@@ -1986,49 +1932,53 @@ fn expand_attribute_entry_references(
     (output, prepared)
 }
 
-fn substitute_attributes_with_ranges<'text, 'value>(
+fn reference_spans(
+    text: &str,
+    mode: CompatibilityMode,
+) -> impl Iterator<Item = (Range<usize>, &str, bool)> {
+    text.match_indices('{').filter_map(move |(start, _)| {
+        let candidate = &text[start + 1..];
+        let (name, rest) = candidate.split_at(reference_name_len(candidate, mode));
+        if name.is_empty() || !rest.starts_with('}') {
+            return None;
+        }
+        let escaped = text[..start].ends_with('\\');
+        Some((start..start + name.len() + 2, name, escaped))
+    })
+}
+
+fn substitute_attributes_with_ranges<'text, 'value, E>(
     text: &'text str,
     mode: CompatibilityMode,
-    mut lookup: impl FnMut(&str) -> Option<&'value super::DocumentAttributeValue<'value>>,
+    mut lookup: impl FnMut(
+        &'text str,
+    ) -> Result<Option<&'value super::DocumentAttributeValue<'value>>, E>,
     mut substituted: impl FnMut(&super::DocumentAttributeValue<'value>, usize),
-) -> Cow<'text, str> {
-    let mut remaining = text;
-    let mut unwritten = text;
+) -> Result<Cow<'text, str>, E> {
+    let mut cursor = 0;
     let mut output: Option<String> = None;
-    while let Some((prefix, candidate)) = remaining.split_once('{') {
-        let name_len = reference_name_len(candidate, mode);
-        let (name, after_name) = candidate.split_at(name_len);
-        let Some(rest) = after_name.strip_prefix('}') else {
-            remaining = after_name;
-            continue;
-        };
-        remaining = rest;
-        if name.is_empty() {
-            continue;
-        }
-        let prefix_len = unwritten.len() - candidate.len() - 1;
-        if prefix.ends_with('\\') {
+    for (range, name, escaped) in reference_spans(text, mode) {
+        if escaped {
             let output = output.get_or_insert_with(|| String::with_capacity(text.len()));
-            output.push_str(unwritten.split_at(prefix_len - 1).0);
-            output.push('{');
-            output.push_str(name);
-            output.push('}');
-            unwritten = rest;
-        } else if let Some(value) = lookup(name) {
+            output.push_str(&text[cursor..range.start - 1]);
+            output.push_str(&text[range.clone()]);
+        } else if let Some(value) = lookup(name)? {
             let output = output.get_or_insert_with(|| String::with_capacity(text.len()));
-            output.push_str(unwritten.split_at(prefix_len).0);
+            output.push_str(&text[cursor..range.start]);
             substituted(value, output.len());
             let _ = value.write_text(output);
-            unwritten = rest;
+        } else {
+            continue;
         }
+        cursor = range.end;
     }
-    match output {
+    Ok(match output {
         Some(mut output) => {
-            output.push_str(unwritten);
+            output.push_str(&text[cursor..]);
             Cow::Owned(output)
         }
         None => Cow::Borrowed(text),
-    }
+    })
 }
 
 #[cfg(test)]

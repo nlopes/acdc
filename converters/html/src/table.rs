@@ -2,8 +2,8 @@ use std::io::Write;
 
 use acdc_converters_core::{TraversalContext, table::column_widths};
 use acdc_parser::{
-    CaptionKind, ColumnStyle, HorizontalAlignment, TableFrame, TableGrid, TablePresentation,
-    TableStripes, VerticalAlignment,
+    CaptionKind, ColumnStyle, HorizontalAlignment, TableFrame, TableGrid, TableStripes,
+    VerticalAlignment,
     ast::{
         AttributeValueRef, AttributesRef, BlockKind, ColumnFormatRef, ContentRef, InlineKind,
         TableCellRef, TableRef,
@@ -376,9 +376,7 @@ pub(crate) fn render_table<'a, W: Write>(
 
     // Build table classes. Order matches asciidoctor:
     // frame, grid, stripes, sizing (stretch/fit-content), float, roles.
-    let presentation = table.presentation().unwrap_or_else(|| {
-        TablePresentation::resolve(attributes, converter.document_attributes().into())
-    });
+    let presentation = table.presentation();
     let frame = frame_class(presentation.frame());
     let grid = grid_class(presentation.grid());
     let (sizing, width_style) = table_sizing(table.metadata().attributes());

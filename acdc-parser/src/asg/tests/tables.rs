@@ -39,7 +39,10 @@ fn empty_table_parts_keep_presence_and_prepared_column_values() -> Result<(), Er
                 value.pointer("/blocks/0/columns/1/width/value"),
                 Some(&json!(0))
             );
-            assert!(value.pointer("/blocks/0/presentation").is_none());
+            assert_eq!(
+                value.pointer("/blocks/0/presentation"),
+                Some(&json!({"frame":"all", "grid":"all", "stripes":"none"}))
+            );
             assert!(value.pointer("/blocks/0/delimited_location").is_none());
         }
     }

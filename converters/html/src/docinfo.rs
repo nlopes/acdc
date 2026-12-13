@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use acdc_converters_core::Diagnostics;
-use acdc_parser::{DocumentAttributes, SafeMode, Substitution, apply_attribute_substitutions};
+use acdc_parser::{DocumentAttributes, SafeMode, ast::DocumentAttributesRef};
 
 /// Resolved docinfo content for each injection position.
 ///
@@ -59,14 +59,14 @@ impl DocInfo {
         let docinfo_dir = resolve_docinfo_dir(attributes, source_dir);
 
         // Determine substitutions to apply
-        let subs = resolve_docinfo_subs(attributes, diagnostics);
+        let passes = attribute_passes(attributes, diagnostics);
 
         let head = load_position_content(
             &positions,
             Position::Head,
             &docinfo_dir,
             docname,
-            &subs,
+            passes,
             attributes,
         );
         let header = load_position_content(
@@ -74,7 +74,7 @@ impl DocInfo {
             Position::Header,
             &docinfo_dir,
             docname,
-            &subs,
+            passes,
             attributes,
         );
         let footer = load_position_content(
@@ -82,7 +82,7 @@ impl DocInfo {
             Position::Footer,
             &docinfo_dir,
             docname,
-            &subs,
+            passes,
             attributes,
         );
 
@@ -212,18 +212,13 @@ fn resolve_docinfo_dir(attributes: &DocumentAttributes, source_dir: Option<&Path
     base.to_path_buf()
 }
 
-/// Determine substitutions to apply to docinfo content.
-///
-/// `:docinfosubs:` controls this; default is `attributes` only.
-fn resolve_docinfo_subs(
-    attributes: &DocumentAttributes,
-    diagnostics: &mut Diagnostics<'_>,
-) -> Vec<Substitution> {
+/// Count each requested attribute pass, including repeated entries.
+fn attribute_passes(attributes: &DocumentAttributes, diagnostics: &mut Diagnostics<'_>) -> usize {
     if let Some(subs_str) = attributes.get("docinfosubs").and_then(|value| value.text()) {
-        let mut subs = Vec::new();
+        let mut passes = 0;
         for token in subs_str.split(',') {
             match token.trim() {
-                "attributes" => subs.push(Substitution::Attributes),
+                "attributes" => passes += 1,
                 other => {
                     diagnostics.warn_with_advice(
                         format!("unsupported docinfosubs value `{other}`, ignoring value"),
@@ -232,9 +227,9 @@ fn resolve_docinfo_subs(
                 }
             }
         }
-        subs
+        passes
     } else {
-        vec![Substitution::Attributes]
+        1
     }
 }
 
@@ -266,7 +261,7 @@ fn load_position_content(
     target: Position,
     docinfo_dir: &Path,
     docname: Option<&str>,
-    subs: &[Substitution],
+    passes: usize,
     attributes: &DocumentAttributes,
 ) -> Option<String> {
     let mut parts = Vec::new();
@@ -287,11 +282,15 @@ fn load_position_content(
         let path = docinfo_dir.join(&filename);
         match std::fs::read_to_string(&path) {
             Ok(content) => {
-                let processed = if subs.is_empty() {
-                    content
-                } else {
-                    apply_attribute_substitutions(&content, subs, attributes).into_owned()
-                };
+                let attributes = DocumentAttributesRef::from(attributes);
+                let mut processed = content;
+                for _ in 0..passes {
+                    if let std::borrow::Cow::Owned(expanded) =
+                        attributes.substitute_attributes(&processed)
+                    {
+                        processed = expanded;
+                    }
+                }
                 if !processed.trim().is_empty() {
                     parts.push(processed);
                 }
@@ -406,9 +405,9 @@ mod tests {
             .build()?
             .into_document_attributes();
 
-        let substitutions = resolve_docinfo_subs(&attributes, &mut diag);
+        let passes = attribute_passes(&attributes, &mut diag);
 
-        assert_eq!(substitutions, []);
+        assert_eq!(passes, 0);
         assert!(
             warnings
                 .first()

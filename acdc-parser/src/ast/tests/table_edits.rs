@@ -9,9 +9,9 @@ fn table<'doc>(block: &'doc Table<'doc>) -> TableRef<'doc> {
     TableRef::new(&block.0)
 }
 
-fn decoration(block: &Table<'_>) -> Result<(TableFrame, TableGrid, TableStripes), Error> {
-    let value = table(block).presentation().ok_or("missing presentation")?;
-    Ok((value.frame(), value.grid(), value.stripes()))
+fn decoration(block: &Table<'_>) -> (TableFrame, TableGrid, TableStripes) {
+    let value = table(block).presentation();
+    (value.frame(), value.grid(), value.stripes())
 }
 
 #[rstest::rstest]
@@ -31,13 +31,19 @@ fn metadata_replacement_updates_resolved_table_controls(
     metadata.attributes.set("stripes".into(), "odd".into());
     let edited = original.clone().with_metadata(metadata);
     let table = table(&edited);
-    assert_eq!(table.declared_frame(), Some(AttributeValueRef::Text("all")));
-    assert_eq!(table.declared_grid(), Some(AttributeValueRef::Text("rows")));
     assert_eq!(
-        table.declared_stripes(),
+        table.metadata().attributes().get("frame"),
+        Some(AttributeValueRef::Text("all"))
+    );
+    assert_eq!(
+        table.metadata().attributes().get("grid"),
+        Some(AttributeValueRef::Text("rows"))
+    );
+    assert_eq!(
+        table.metadata().attributes().get("stripes"),
         Some(AttributeValueRef::Text("odd"))
     );
-    let presentation = table.presentation().ok_or("missing presentation")?;
+    let presentation = table.presentation();
     assert_eq!(presentation.frame(), TableFrame::All);
     assert_eq!(presentation.grid(), TableGrid::Rows);
     assert_eq!(presentation.stripes(), TableStripes::Odd);
@@ -83,19 +89,19 @@ fn removing_controls_restores_defaults_at_each_table(
                 metadata.attributes.remove(name);
             }
             *edited.metadata_mut() = metadata;
-            assert_eq!(decoration(&edited)?, expected);
+            assert_eq!(decoration(&edited), expected);
             let mut metadata = edited.metadata().clone();
             for name in ["frame", "grid", "stripes"] {
                 metadata.attributes.set(name.into(), "all".into());
             }
             *edited.metadata_mut() = metadata;
             assert_eq!(
-                decoration(&edited)?,
+                decoration(&edited),
                 (TableFrame::All, TableGrid::All, TableStripes::All)
             );
         }
         assert_eq!(
-            decoration(original)?,
+            decoration(original),
             (TableFrame::None, TableGrid::None, TableStripes::None)
         );
     }
@@ -147,7 +153,7 @@ fn present_controls_mask_document_defaults_after_edits(
             metadata.attributes.set(name.into(), value.clone());
         }
         *edited.metadata_mut() = metadata;
-        assert_eq!(decoration(&edited)?, expected);
+        assert_eq!(decoration(&edited), expected);
     }
     Ok(())
 }
@@ -200,10 +206,10 @@ fn nested_table_edits_keep_scopes_columns_and_cells_independent(
     metadata.attributes.set("cols".into(), "<.<e".into());
     metadata.attributes.set("custom".into(), "".into());
     *edited.metadata_mut() = metadata;
-    assert_eq!(decoration(&edited)?, nested_expected);
-    assert_eq!(decoration(outer)?, outer_expected);
+    assert_eq!(decoration(&edited), nested_expected);
+    assert_eq!(decoration(outer), outer_expected);
     assert_eq!(
-        decoration(nested)?,
+        decoration(nested),
         (TableFrame::None, TableGrid::None, TableStripes::None)
     );
     let before = &nested.0.body;
@@ -222,7 +228,7 @@ fn nested_table_edits_keep_scopes_columns_and_cells_independent(
     metadata.attributes.set("frame".into(), "none".into());
     *edited_outer.metadata_mut() = metadata;
     assert_eq!(
-        decoration(&edited_outer)?,
+        decoration(&edited_outer),
         (TableFrame::None, outer_expected.1, outer_expected.2)
     );
     let edited_outer_table = &edited_outer.0.body;

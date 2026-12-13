@@ -1,6 +1,6 @@
 use crate::{
-    CompatibilityMode, DocumentAttributes, Location, Options, Table, TableFrame, TableGrid,
-    TablePresentation, TableStripes, ast::TableRef, parse,
+    CompatibilityMode, Location, Options, Table, TableFrame, TableGrid, TablePresentation,
+    TableStripes, ast::TableRef, parse,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -10,24 +10,8 @@ fn decoration(value: TablePresentation) -> Decoration {
     (value.frame(), value.grid(), value.stripes())
 }
 
-fn resolve(block: &Table<'_>, defaults: &DocumentAttributes<'_>) -> TablePresentation {
-    let expected = TablePresentation::from_attributes(&block.0.metadata, |name| defaults.get(name));
-    let attributes = Some(TableRef::new(&block.0).metadata().attributes());
-    let actual = TablePresentation::resolve(attributes, defaults.into());
-    assert_eq!(actual, expected);
-    assert_eq!(
-        TablePresentation::resolve_with(attributes, |name| defaults.get(name)),
-        expected
-    );
-    actual
-}
-
-fn empty_table() -> Table<'static> {
-    Table::new(Vec::new(), Location::default())
-}
-
 #[rstest::rstest]
-fn explicit_resolution_preserves_stored_source_position_and_unresolved_tables(
+fn tables_store_source_defaults_and_new_tables_use_builtins(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {
     let parsed = parse(
@@ -52,21 +36,12 @@ fn explicit_resolution_preserves_stored_source_position_and_unresolved_tables(
         (TableFrame::Ends, TableGrid::Columns, TableStripes::Even),
     ]) {
         let table = TableRef::new(&block.0);
-        let stored = table.presentation().ok_or("missing stored presentation")?;
-        assert_eq!(decoration(stored), expected);
-        assert_eq!(
-            decoration(resolve(block, &parsed.document_storage().attributes)),
-            (TableFrame::Sides, TableGrid::Rows, TableStripes::Odd)
-        );
-        assert_eq!(table.presentation(), Some(stored));
+        assert_eq!(decoration(table.presentation()), expected);
     }
-    let constructed = empty_table();
-    let table = TableRef::new(&constructed.0);
-    assert_eq!(table.presentation(), None);
+    let constructed = Table::new(Vec::new(), Location::default());
     assert_eq!(
-        decoration(resolve(&constructed, &parsed.document_storage().attributes)),
-        (TableFrame::Sides, TableGrid::Rows, TableStripes::Odd)
+        TableRef::new(&constructed.0).presentation(),
+        TablePresentation::default()
     );
-    assert_eq!(table.presentation(), None);
     Ok(())
 }

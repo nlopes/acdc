@@ -4,7 +4,7 @@ use std::ptr;
 
 use acdc_converters_core::TraversalContext;
 use acdc_parser::{
-    CompatibilityMode, DocumentAttributeValue, Options, TableFrame, TableGrid, TablePresentation,
+    CompatibilityMode, DocumentAttributeValue, Options, TableFrame, TableGrid,
     ast::{BlockKind, DocumentAttributesRef, TableCellRef, TableRowRef},
     parse,
 };
@@ -175,6 +175,11 @@ fn typed_nested_cells_restore_parent_state_after_success_and_error() -> Result<(
 
 #[test]
 fn table_decoration_lookup_follows_nested_scopes_and_restores_body_defaults() -> Result<(), Error> {
+    fn grid<'doc>(context: &TraversalContext<'doc>) -> Option<&'doc str> {
+        context
+            .get("table-grid")
+            .and_then(DocumentAttributeValue::as_str)
+    }
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let parsed = parse(
             "= Doc\n:table-frame: all\n\nBody.\n\n:table-frame: sides\n\n[cols=\"a,a\"]\n|===\n|\nOne.\n\n:table-grid: cols\n\nLater.\n|\nTwo.\n\n:table-grid: rows\n\nLater.\n|===\n",
@@ -200,35 +205,30 @@ fn table_decoration_lookup_follows_nested_scopes_and_restores_body_defaults() ->
                 context.apply(event);
             }
         }
-        let grid = |context: &TraversalContext<'_>| {
-            TablePresentation::resolve_with(None, |name| context.get(name)).grid()
-        };
-        assert_eq!(
-            TablePresentation::resolve_with(None, |name| context.get(name)).frame(),
-            TableFrame::Sides
-        );
-        assert_eq!(grid(&context), TableGrid::All);
+        assert_eq!(table.presentation().frame(), TableFrame::Sides);
+        assert_eq!(table.presentation().grid(), TableGrid::All);
+        assert_eq!(grid(&context), None);
         let result = context.with_table_cell(first, |context| {
             replay_cell(context, first);
-            assert_eq!(grid(context), TableGrid::Columns);
+            assert_eq!(grid(context), Some("cols"));
             let nested = context.with_table_cell(second, |context| {
                 replay_cell(context, second);
-                assert_eq!(grid(context), TableGrid::Rows);
+                assert_eq!(grid(context), Some("rows"));
                 Err::<(), _>("nested conversion failed")
             });
             assert!(nested.is_err());
-            assert_eq!(grid(context), TableGrid::Columns);
+            assert_eq!(grid(context), Some("cols"));
             Err::<(), _>("conversion failed")
         });
         assert!(result.is_err());
-        assert_eq!(grid(&context), TableGrid::All);
+        assert_eq!(grid(&context), None);
+        assert_eq!(context.header().get("table-grid"), None);
         assert_eq!(
-            TablePresentation::resolve(None, context.header()).grid(),
-            TableGrid::All
-        );
-        assert_eq!(
-            TablePresentation::resolve(None, context.header()).frame(),
-            TableFrame::All
+            context
+                .header()
+                .get("table-frame")
+                .and_then(DocumentAttributeValue::as_str),
+            Some("all")
         );
     }
     Ok(())

@@ -534,7 +534,11 @@ fn build_delimited_pass<'input>(
                     )),
                 ));
             }
-            state.intern_cow(crate::apply_attribute_substitutions(content, &substitutions, &state.document_attributes))
+            if substitutions.contains(&Substitution::Attributes) {
+                state.intern_cow(state.document_attributes.substitute_attributes(content))
+            } else {
+                content
+            }
         });
         metadata.move_positional_attributes_to_attributes();
         metadata.style = None;

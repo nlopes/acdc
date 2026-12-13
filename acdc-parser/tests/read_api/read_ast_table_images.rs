@@ -116,12 +116,15 @@ fn nested_reads_keep_concrete_types_content_and_declarations(
     assert_eq!(bold_word(alt)?, "Bird");
     assert_eq!(bold_word(tooltip)?, "Hover");
     assert_eq!(
-        table.declared_frame(),
+        table.metadata().attributes().get("frame"),
         Some(AttributeValueRef::Text("none"))
     );
-    assert_eq!(table.declared_grid(), Some(AttributeValueRef::Text("none")));
-    assert_eq!(table.declared_stripes(), None);
-    let presentation = table.presentation().ok_or("missing presentation")?;
+    assert_eq!(
+        table.metadata().attributes().get("grid"),
+        Some(AttributeValueRef::Text("none"))
+    );
+    assert_eq!(table.metadata().attributes().get("stripes"), None);
+    let presentation = table.presentation();
     assert_eq!(presentation.frame(), TableFrame::None);
     assert_eq!(presentation.grid(), TableGrid::None);
     assert_eq!(alt.location().start().line(), 10);
@@ -211,10 +214,10 @@ fn local_declarations_remain_separate_from_source_order_presentation() -> Result
         (TableFrame::Ends, TableGrid::Columns),
     ] {
         let table = tables.next().ok_or("missing table")?;
-        assert_eq!(table.declared_frame(), None);
-        assert_eq!(table.declared_grid(), None);
-        assert_eq!(table.declared_stripes(), None);
-        let presentation = table.presentation().ok_or("missing presentation")?;
+        assert_eq!(table.metadata().attributes().get("frame"), None);
+        assert_eq!(table.metadata().attributes().get("grid"), None);
+        assert_eq!(table.metadata().attributes().get("stripes"), None);
+        let presentation = table.presentation();
         assert_eq!(
             (
                 presentation.frame(),
@@ -226,15 +229,18 @@ fn local_declarations_remain_separate_from_source_order_presentation() -> Result
     }
     let table = tables.next().ok_or("missing local table")?;
     assert_eq!(
-        table.declared_frame(),
+        table.metadata().attributes().get("frame"),
         Some(AttributeValueRef::Text("topbot"))
     );
     assert_eq!(
-        table.declared_grid(),
+        table.metadata().attributes().get("grid"),
         Some(AttributeValueRef::Text("INVALID"))
     );
-    assert_eq!(table.declared_stripes(), Some(AttributeValueRef::Text("")));
-    let presentation = table.presentation().ok_or("missing presentation")?;
+    assert_eq!(
+        table.metadata().attributes().get("stripes"),
+        Some(AttributeValueRef::Text(""))
+    );
+    let presentation = table.presentation();
     assert_eq!(
         (
             presentation.frame(),
@@ -265,7 +271,7 @@ fn header_only_tables_preserve_presence_and_exact_scalar_values() -> Result<(), 
         table.columns().next().ok_or("missing column")?.width(),
         ColumnWidth::Percentage(75)
     );
-    assert!(table.declared_frame().is_none());
+    assert!(table.metadata().attributes().get("frame").is_none());
 
     let parsed = parse(
         "[title=\"\",frame=\"\\\"literal quotes\\\"\",grid=]\n|===\n|a\n|===",
@@ -278,11 +284,14 @@ fn header_only_tables_preserve_presence_and_exact_scalar_values() -> Result<(), 
     };
     assert!(table.metadata().title().is_some_and(ContentRef::is_empty));
     assert_eq!(
-        table.declared_frame(),
+        table.metadata().attributes().get("frame"),
         Some(AttributeValueRef::Text("\"literal quotes\""))
     );
-    assert_eq!(table.declared_grid(), Some(AttributeValueRef::Text("")));
-    assert!(table.declared_stripes().is_none());
+    assert_eq!(
+        table.metadata().attributes().get("grid"),
+        Some(AttributeValueRef::Text(""))
+    );
+    assert!(table.metadata().attributes().get("stripes").is_none());
     Ok(())
 }
 

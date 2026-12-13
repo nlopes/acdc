@@ -71,13 +71,12 @@ use crate::{
         setext,
         state::{BlockContext, UntitledHeaderEntries},
     },
-    model::{ListLevel, SectionKind, SectionLevel, Substitution, section, substitution::HEADER},
+    model::{ListLevel, SectionKind, SectionLevel, Substitution, section},
 };
 use std::{borrow::Cow, ops::Range, rc::Rc};
 
 peg::parser! {
     pub(crate) grammar document_parser(state: &mut ParserState<'input>) for str {
-        use crate::model::apply_attribute_substitutions;
 
         // Each action gets the byte range of its preceding sequence.
         // Resolve line and column positions only when a node needs a location.
@@ -626,7 +625,7 @@ peg::parser! {
         rule author_line() -> Vec<Author<'input>>
             = !document_attribute_match() !comment()
               start:position!() author_line:$([^'\n']+) end:position!() {?
-                let substituted_cow = apply_attribute_substitutions(author_line.trim(), HEADER, &state.document_attributes);
+                let substituted_cow = state.document_attributes.substitute_attributes(author_line.trim());
                 // Intern any owned substitution result so the downstream
                 // `authors()` parse can yield `Author<'input>` that outlives
                 // this action block.
@@ -739,7 +738,7 @@ peg::parser! {
         /// Parse revision line with attribute reference support
         rule revision_pre_substitution() -> ()
             = rev_line:$([^'\n']+) {?
-                let substituted_cow = apply_attribute_substitutions(rev_line.trim(), HEADER, &state.document_attributes);
+                let substituted_cow = state.document_attributes.substitute_attributes(rev_line.trim());
                 let substituted: &'input str = match substituted_cow {
                     Cow::Borrowed(s) => s,
                     Cow::Owned(s) => state.intern_str(&s),
@@ -1909,7 +1908,7 @@ peg::parser! {
         = &media_block_ahead_true() "video::" target:$([^'[' | '\n' | '\r']+) attributes:cached_macro_attributes(block_metadata) end:position!()
           block_macro_end()
         {
-            let target = apply_attribute_substitutions(target, &[Substitution::Attributes], &state.document_attributes);
+            let target = state.document_attributes.substitute_attributes(target);
             let source = Source::from_str_borrowed(state.intern_str(&target))?;
             let metadata_from_attributes = attributes.metadata;
             let title = block_metadata.title.clone();
@@ -3572,7 +3571,7 @@ peg::parser! {
         eol()
         {
             let (id, reftext) = result;
-            let substituted_id = state.intern_cow(apply_attribute_substitutions(id, HEADER, &state.document_attributes));
+            let substituted_id = state.intern_cow(state.document_attributes.substitute_attributes(id));
             // `end` is captured before the trailing eol() so the anchor's
             // location doesn't include the newline.
             Anchor {
@@ -3616,7 +3615,7 @@ peg::parser! {
         )
         double_close_square_bracket()
         {?
-            let substituted_id = state.intern_cow(apply_attribute_substitutions(id, HEADER, &state.document_attributes));
+            let substituted_id = state.intern_cow(state.document_attributes.substitute_attributes(id));
             let source = reftext.map(|(start, text)| crate::grammar::reference_text::capture_inline(state, text, start + offset, true));
             let xreflabel = source.map(|id| crate::grammar::reference_text::resolve(state, id)).transpose().map_err(|_| "reference label")?;
             Ok(InlineNode::Anchor(Anchor {

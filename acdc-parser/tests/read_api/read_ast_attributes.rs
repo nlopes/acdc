@@ -66,16 +66,13 @@ fn nested_callers_read_typed_and_generic_content_consistently(
     );
     assert_eq!(
         table.metadata().attributes().get("frame"),
-        table.declared_frame()
+        Some(AttributeValueRef::Text("none"))
     );
     assert_eq!(
         table.metadata().attributes().get("grid"),
-        table.declared_grid()
+        Some(AttributeValueRef::Text("none"))
     );
-    assert_eq!(
-        table.metadata().attributes().get("stripes"),
-        table.declared_stripes()
-    );
+    assert_eq!(table.metadata().attributes().get("stripes"), None);
     let cell = table
         .rows()
         .next()

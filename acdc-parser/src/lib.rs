@@ -195,7 +195,7 @@ pub use model::{
     MAX_TOC_LEVELS, NORMAL, PassthroughKind, Position, SectionKind, StemNotation, Substitution,
     SubstitutionOp, SubstitutionSpec, SymbolKind, TableFrame, TableGrid, TablePresentation,
     TableStripes, UNNUMBERED_SECTION_STYLES, VERBATIM, VerticalAlignment, XrefCaptionLabel,
-    XrefSignifier, XrefStyle, apply_attribute_substitutions,
+    XrefSignifier, XrefStyle,
 };
 // The owned tree is crate-private. Callers read it through `ast` views and change it
 // with `extensions`; internal code names its types from the root.

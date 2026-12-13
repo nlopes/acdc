@@ -387,7 +387,12 @@ impl<'a> Table<'a> {
     #[must_use]
     pub(crate) fn new(rows: Vec<TableRow<'a>>, location: Location) -> Self {
         Self(Delimited::new(
-            TableContent::new(rows, location.clone()),
+            TableContent::new(
+                rows,
+                location.clone(),
+                &crate::BlockMetadata::default(),
+                crate::TablePresentation::default(),
+            ),
             "|===",
             location,
         ))
