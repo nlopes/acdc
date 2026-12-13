@@ -123,6 +123,7 @@ use acdc_parser::{
     ast::{AttributesRef, CaptionRef, DocumentAttributesRef, DocumentRef, ReferencesRef},
 };
 
+mod block_output;
 mod error;
 mod index;
 mod markdown_visitor;

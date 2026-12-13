@@ -15,7 +15,6 @@ use acdc_converters_core::{
     link::{autolink_fallback, link_fallback, mailto_fallback, mailto_target},
     list::OrderedListNumbering,
     media::{resolve_target, with_time_range_from_attributes},
-    output::CaptureOutput,
     role::role_text,
     section::{
         appendix_number_prefix, book_chapter_signifier, effective_section_level,
@@ -28,6 +27,8 @@ use acdc_converters_core::{
     visitor::{BlockVisitor, DocumentVisitor},
     xref::{CaptionPrefix, CaptionTail, InterdocumentLinks, XrefDisplay, resolve_reference},
 };
+
+use crate::block_output::BlockOutput;
 use acdc_parser::{
     AdmonitionVariant, CaptionKind, ColumnStyle, ColumnWidth, FormatKind, HorizontalAlignment,
     ListItemCheckedStatus, Location, SectionKind, SourceLocation, Substitution, VerticalAlignment,
@@ -303,7 +304,7 @@ fn strip_callout_guard<'a>(text: &'a str, language_prefix: Option<&str>) -> Cow<
 
 /// Markdown visitor that generates Markdown output from `AsciiDoc` AST.
 pub(crate) struct MarkdownVisitor<'a, 'd, W: Write> {
-    writer: CaptureOutput<W>,
+    writer: BlockOutput<W>,
     pub(crate) converter: &'d Converter<'a>,
 
     /// Per-conversion diagnostics handle.
@@ -317,9 +318,51 @@ pub(crate) struct MarkdownVisitor<'a, 'd, W: Write> {
     current_section_title: Option<String>,
     /// Footnotes collected for document-end output as `(id, number, rendered content)`.
     footnotes: Vec<(String, u32, String)>,
-    /// Whether a subtree's blocks wrote output, so its footnotes are
-    /// separated from them.
-    subtree_has_output: bool,
+    /// The blocks being visited and what separates them.
+    siblings: Siblings,
+}
+
+/// What separates a block from the output before it among its siblings.
+#[derive(Clone, Copy, Debug)]
+enum Separator {
+    /// A blank line, after output.
+    BlankLine,
+    /// A quote marker, after a `>` line when the block follows output.
+    Quote,
+    /// Nothing: the block continues the output before it.
+    Nothing,
+}
+
+/// What a container's blocks follow.
+#[derive(Clone, Copy, Debug)]
+enum Follows {
+    /// Nothing the container wrote, so its first block that writes isn't
+    /// separated from the container's surroundings a second time.
+    Nothing,
+    /// Output of the container's own, such as a section heading.
+    Output,
+}
+
+/// The blocks of one container, as the visitor goes through them.
+#[derive(Clone, Copy, Debug)]
+struct Siblings {
+    separator: Separator,
+    follows: Follows,
+    /// Bytes written when the blocks started.
+    written: u64,
+    /// Separators deferred when the blocks started. They belong to the
+    /// container, so its first block that writes flushes them.
+    deferred_len: usize,
+}
+
+impl Siblings {
+    /// The top-level blocks, or the blocks of a capture.
+    const ROOT: Self = Self {
+        separator: Separator::BlankLine,
+        follows: Follows::Nothing,
+        written: 0,
+        deferred_len: 0,
+    };
 }
 
 impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
@@ -330,7 +373,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         diagnostics: Diagnostics<'d>,
     ) -> Self {
         Self {
-            writer: CaptureOutput::new(writer),
+            writer: BlockOutput::new(writer),
             converter,
 
             diagnostics,
@@ -341,7 +384,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
             collect_index_terms: true,
             current_section_title: None,
             footnotes: Vec::new(),
-            subtree_has_output: false,
+            siblings: Siblings::ROOT,
         }
     }
 
@@ -1131,7 +1174,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         write_body: F,
     ) -> Result<(), Error>
     where
-        F: FnOnce(&mut Self, &mut TraversalContext<'a>) -> Result<bool, Error>,
+        F: FnOnce(&mut Self, &mut TraversalContext<'a>) -> Result<(), Error>,
     {
         if is_open {
             writeln!(self.writer, "<details open>")?;
@@ -1147,7 +1190,9 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         writeln!(self.writer, "</summary>")?;
         // Blank line so inner content is rendered as Markdown inside <details>.
         writeln!(self.writer)?;
-        if write_body(self, traversal)? {
+        let written = self.writer.written();
+        write_body(self, traversal)?;
+        if self.writer.written() > written {
             writeln!(self.writer)?;
         }
         writeln!(self.writer, "</details>")?;
@@ -1316,86 +1361,66 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         traversal: &mut TraversalContext<'a>,
         toc_macro: Option<TableOfContentsRef<'_>>,
         placement: &str,
-        has_output: bool,
-    ) -> Result<bool, Error> {
+    ) -> Result<(), Error> {
         if !self.toc_will_render(toc_macro, placement) {
-            return Ok(has_output);
+            return Ok(());
         }
-        if has_output {
-            writeln!(self.writer)?;
-        }
+        self.start_block();
         self.with_index_collection(false, |visitor| {
             visitor.render_toc(traversal, toc_macro, placement)
-        })?;
-        Ok(true)
+        })
     }
 
-    fn block_has_output(&self, block: BlockRef<'a>) -> bool {
-        match block.kind() {
-            BlockKind::DelimitedOpen(node) => {
-                node.blocks().any(|block| self.block_has_output(block))
-            }
-            BlockKind::DelimitedQuote(node) => {
-                node.blocks().any(|block| self.block_has_output(block))
-            }
-            BlockKind::DelimitedTable(table) => {
-                self.variant() == MarkdownVariant::CommonMark
-                    || table.header().is_some()
-                    || table.rows().next().is_some()
-                    || table.footer().is_some()
-            }
-            BlockKind::TableOfContents(toc) => {
-                toc.metadata().primary_anchor().is_some()
-                    || self.toc_will_render(Some(toc), "macro")
-            }
-            BlockKind::Comment(_)
-            | BlockKind::DocumentAttribute(_)
-            | BlockKind::DelimitedComment(_) => false,
-            BlockKind::Admonition(_)
-            | BlockKind::DiscreteHeading(_)
-            | BlockKind::ThematicBreak(_)
-            | BlockKind::PageBreak(_)
-            | BlockKind::UnorderedList(_)
-            | BlockKind::OrderedList(_)
-            | BlockKind::CalloutList(_)
-            | BlockKind::DescriptionList(_)
-            | BlockKind::Section(_)
-            | BlockKind::Paragraph(_)
-            | BlockKind::Image(_)
-            | BlockKind::Audio(_)
-            | BlockKind::Video(_)
-            | BlockKind::DelimitedExample(_)
-            | BlockKind::DelimitedListing(_)
-            | BlockKind::DelimitedLiteral(_)
-            | BlockKind::DelimitedSidebar(_)
-            | BlockKind::DelimitedPassthrough(_)
-            | BlockKind::DelimitedVerse(_)
-            | BlockKind::DelimitedStem(_)
-            | _ => true,
+    /// Defer the separator of the next block among the current siblings, in
+    /// place of any deferred by an earlier sibling that wrote nothing.
+    fn start_block(&mut self) {
+        let Siblings {
+            separator,
+            follows,
+            written,
+            deferred_len,
+        } = self.siblings;
+        self.writer.drop_deferred_since(written, deferred_len);
+        let has_output = matches!(follows, Follows::Output) || self.writer.written() > written;
+        match separator {
+            Separator::BlankLine if has_output => self.writer.defer("\n"),
+            Separator::Quote if has_output => self.writer.defer(">\n> "),
+            Separator::Quote => self.writer.defer("> "),
+            Separator::BlankLine | Separator::Nothing => {}
         }
     }
 
+    /// Visit `blocks` as siblings that `separator` separates. A block that
+    /// writes nothing is not separated.
+    fn visit_siblings(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        blocks: impl Iterator<Item = BlockRef<'a>>,
+        separator: Separator,
+        follows: Follows,
+    ) -> Result<(), Error> {
+        let siblings = Siblings {
+            separator,
+            follows,
+            written: self.writer.written(),
+            deferred_len: self.writer.deferred_len(),
+        };
+        let parent = replace(&mut self.siblings, siblings);
+        let result = traversal.visit_blocks(self, blocks);
+        self.writer
+            .drop_deferred_since(siblings.written, siblings.deferred_len);
+        self.siblings = parent;
+        result
+    }
+
+    /// Visit `blocks` separated by blank lines.
     fn visit_separated_blocks(
         &mut self,
         traversal: &mut TraversalContext<'a>,
         blocks: impl Iterator<Item = BlockRef<'a>>,
-        mut has_output: bool,
-    ) -> Result<bool, Error> {
-        for block in blocks {
-            if matches!(block.kind(), BlockKind::DocumentAttribute(_)) {
-                traversal.visit_block(self, block)?;
-                continue;
-            }
-            if !self.block_has_output(block) {
-                continue;
-            }
-            if has_output {
-                writeln!(self.writer)?;
-            }
-            traversal.visit_block(self, block)?;
-            has_output = true;
-        }
-        Ok(has_output)
+        follows: Follows,
+    ) -> Result<(), Error> {
+        self.visit_siblings(traversal, blocks, Separator::BlankLine, follows)
     }
 
     fn visit_blockquote_blocks(
@@ -1403,23 +1428,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         traversal: &mut TraversalContext<'a>,
         blocks: impl Iterator<Item = BlockRef<'a>>,
     ) -> Result<(), Error> {
-        let mut has_output = false;
-        for block in blocks {
-            if matches!(block.kind(), BlockKind::DocumentAttribute(_)) {
-                traversal.visit_block(self, block)?;
-                continue;
-            }
-            if !self.block_has_output(block) {
-                continue;
-            }
-            if has_output {
-                writeln!(self.writer, ">")?;
-            }
-            write!(self.writer, "> ")?;
-            traversal.visit_block(self, block)?;
-            has_output = true;
-        }
-        Ok(())
+        self.visit_siblings(traversal, blocks, Separator::Quote, Follows::Nothing)
     }
 }
 
@@ -1440,54 +1449,13 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         );
     }
 
-    fn render_document(
-        &mut self,
-        traversal: &mut TraversalContext<'a>,
-        doc: DocumentRef<'a>,
-    ) -> Result<(), Error> {
-        let mut has_output = false;
-        if let Some(header) = doc
-            .header()
-            .filter(|header| header.title().is_some_and(|title| !title.is_empty()))
-        {
-            self.visit_header(traversal, header)?;
-            has_output = true;
-        }
-        has_output = self.render_placed_toc(traversal, None, "auto", has_output)?;
-        let first_section = doc
-            .blocks()
-            .position(|block| matches!(block.kind(), BlockKind::Section(_)));
-        let split = first_section.unwrap_or_else(|| doc.blocks().count());
-        let emit_preamble = doc.header().is_some()
-            && first_section.is_some()
-            && doc.blocks().take(split).any(|block| {
-                !matches!(
-                    block.kind(),
-                    BlockKind::Comment(_) | BlockKind::DocumentAttribute(_)
-                )
-            });
-        has_output =
-            self.visit_separated_blocks(traversal, doc.blocks().take(split), has_output)?;
-        if emit_preamble {
-            has_output = self.render_placed_toc(traversal, None, "preamble", has_output)?;
-        }
-        has_output =
-            self.visit_separated_blocks(traversal, doc.blocks().skip(split), has_output)?;
-        if !self.write_footnotes(has_output)? {
-            writeln!(self.writer)?;
-        }
-        Ok(())
-    }
-
-    /// Write the definitions of the footnotes recorded so far, after a blank
-    /// line if `has_output`. Returns whether anything has been written.
-    fn write_footnotes(&mut self, has_output: bool) -> Result<bool, Error> {
+    /// Write the definitions of the footnotes recorded so far, separated
+    /// like a top-level block.
+    fn write_footnotes(&mut self) -> Result<(), Error> {
         if self.footnotes.is_empty() {
-            return Ok(has_output);
+            return Ok(());
         }
-        if has_output {
-            writeln!(self.writer)?;
-        }
+        self.start_block();
         let footnotes = take(&mut self.footnotes);
         if self.variant() == MarkdownVariant::GitHubFlavored {
             for (id, _, content) in footnotes {
@@ -1501,10 +1469,10 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 writeln!(self.writer, "{content}")?;
             }
         }
-        Ok(true)
+        Ok(())
     }
 
-    fn visit_header(
+    fn write_header(
         &mut self,
         traversal: &mut TraversalContext<'a>,
         header: HeaderRef<'_>,
@@ -1587,7 +1555,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             self.heading_level = level as usize;
 
             // Keep authored content before the generated catalog.
-            self.visit_separated_blocks(traversal, section.blocks(), true)?;
+            self.visit_separated_blocks(traversal, section.blocks(), Follows::Output)?;
             if section.kind() == SectionKind::Index && self.converter.generate_index() {
                 let converter = self.converter;
                 crate::index::render(&mut self.writer, converter, self.heading_level + 1)?;
@@ -1621,7 +1589,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 |v, traversal| {
                     v.write_content(traversal, paragraph.content())?;
                     writeln!(v.writer)?;
-                    Ok(true)
+                    Ok(())
                 },
             );
         }
@@ -1815,7 +1783,9 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                         traversal,
                         metadata.title(),
                         metadata.options().contains("open"),
-                        |v, traversal| v.visit_separated_blocks(traversal, node.blocks(), false),
+                        |v, traversal| {
+                            v.visit_separated_blocks(traversal, node.blocks(), Follows::Nothing)
+                        },
                     )?;
                 } else {
                     self.write_warning(
@@ -1831,7 +1801,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 self.visit_blockquote_blocks(traversal, node.blocks())?;
             }
             BlockKind::DelimitedOpen(node) => {
-                self.visit_separated_blocks(traversal, node.blocks(), false)?;
+                self.visit_separated_blocks(traversal, node.blocks(), Follows::Nothing)?;
             }
             BlockKind::DelimitedPassthrough(node) => {
                 self.write_raw_block_content(node.content())?;
@@ -1916,19 +1886,12 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             writeln!(self.writer, "> **{label}**")?;
         }
 
-        let mut has_body = false;
-        for block in admonition.blocks() {
-            if !self.block_has_output(block) {
-                continue;
-            }
-            if has_body {
-                writeln!(self.writer, ">")?;
-            }
-            write!(self.writer, "> ")?;
-            traversal.visit_block(self, block)?;
-            has_body = true;
-        }
-        Ok(())
+        self.visit_siblings(
+            traversal,
+            admonition.blocks(),
+            Separator::Quote,
+            Follows::Nothing,
+        )
     }
 
     fn visit_discrete_header(
@@ -2822,7 +2785,12 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                 BlockKind::OrderedList(_) | BlockKind::UnorderedList(_)
             ) {
                 writeln!(self.writer)?;
-                traversal.visit_block(self, block)?;
+                self.visit_siblings(
+                    traversal,
+                    std::iter::once(block),
+                    Separator::Nothing,
+                    Follows::Nothing,
+                )?;
                 writeln!(self.writer)?;
             } else if self.write_indented_blocks(traversal, std::iter::once(block))? {
                 writeln!(self.writer)?;
@@ -2875,7 +2843,12 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
                     writeln!(self.writer)?;
                     wrote_blocks = false;
                 }
-                traversal.visit_block(self, block)?;
+                self.visit_siblings(
+                    traversal,
+                    std::iter::once(block),
+                    Separator::Nothing,
+                    Follows::Nothing,
+                )?;
             }
             self.write_indented_blocks(traversal, pending.into_iter())?;
             Ok(())
@@ -2897,9 +2870,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             return Ok(false);
         }
         let text = self.capture(|visitor| {
-            visitor
-                .visit_separated_blocks(traversal, blocks, false)
-                .map(drop)
+            visitor.visit_separated_blocks(traversal, blocks, Follows::Nothing)
         })?;
         if text.trim().is_empty() {
             return Ok(false);
@@ -3094,7 +3065,9 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         self.writer.push_capture();
         let in_link_text = replace(&mut self.in_link_text, false);
         let list_depth = replace(&mut self.list_depth, 0);
+        let siblings = replace(&mut self.siblings, Siblings::ROOT);
         let result = render(self);
+        self.siblings = siblings;
         self.list_depth = list_depth;
         self.in_link_text = in_link_text;
         let output = self.writer.pop_capture();
@@ -3112,12 +3085,11 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         let rendered = self.capture(|visitor| {
             if scoped {
                 traversal.with_table_cell(cell, |traversal| {
-                    visitor.visit_separated_blocks(traversal, cell.blocks(), false)
+                    visitor.visit_separated_blocks(traversal, cell.blocks(), Follows::Nothing)
                 })
             } else {
-                visitor.visit_separated_blocks(traversal, cell.blocks(), false)
+                visitor.visit_separated_blocks(traversal, cell.blocks(), Follows::Nothing)
             }
-            .map(drop)
         })?;
         let content = flatten_table_cell(&rendered);
         match style {
@@ -3174,6 +3146,16 @@ impl<'a, W: Write> acdc_converters_core::visitor::InlineVisitor<'a> for Markdown
 impl<'a, W: Write> BlockVisitor<'a> for MarkdownVisitor<'a, '_, W> {
     type Error = Error;
 
+    /// Defer the block's separator, which only its first output writes.
+    fn before_block(
+        &mut self,
+        _traversal: &mut TraversalContext<'a>,
+        _block: BlockRef<'a>,
+    ) -> Result<(), Error> {
+        self.start_block();
+        Ok(())
+    }
+
     fn visit_block(
         &mut self,
         traversal: &mut TraversalContext<'a>,
@@ -3215,25 +3197,44 @@ impl<'a, W: Write> BlockVisitor<'a> for MarkdownVisitor<'a, '_, W> {
 }
 
 impl<'a, W: Write> DocumentVisitor<'a> for MarkdownVisitor<'a, '_, W> {
-    fn visit_document(
+    /// Render the header only when it has a title.
+    fn visit_header(
         &mut self,
         traversal: &mut TraversalContext<'a>,
-        document: DocumentRef<'a>,
+        header: HeaderRef<'a>,
     ) -> Result<(), Error> {
-        traversal.with_document(document, |traversal| {
-            self.render_document(traversal, document)
-        })
+        if header.title().is_some_and(|title| !title.is_empty()) {
+            self.write_header(traversal, header)?;
+        }
+        Ok(())
     }
 
-    /// Separate the part's blocks as the document separates its top-level
-    /// blocks.
-    fn visit_subtree_blocks(
+    fn visit_body_content_start(
         &mut self,
         traversal: &mut TraversalContext<'a>,
-        subtree: &LocatedSubtree<'a>,
+        _document: DocumentRef<'a>,
     ) -> Result<(), Error> {
-        self.subtree_has_output =
-            self.visit_separated_blocks(traversal, subtree.blocks(), false)?;
+        self.render_placed_toc(traversal, None, "auto")
+    }
+
+    fn visit_preamble_end(
+        &mut self,
+        traversal: &mut TraversalContext<'a>,
+        _document: DocumentRef<'a>,
+    ) -> Result<(), Error> {
+        self.render_placed_toc(traversal, None, "preamble")
+    }
+
+    /// The footnote definitions, or a newline for a document without output.
+    fn visit_document_supplements(
+        &mut self,
+        _traversal: &mut TraversalContext<'a>,
+        _document: DocumentRef<'a>,
+    ) -> Result<(), Error> {
+        self.write_footnotes()?;
+        if self.writer.written() == 0 {
+            writeln!(self.writer)?;
+        }
         Ok(())
     }
 
@@ -3244,7 +3245,7 @@ impl<'a, W: Write> DocumentVisitor<'a> for MarkdownVisitor<'a, '_, W> {
         _traversal: &mut TraversalContext<'a>,
         _subtree: &LocatedSubtree<'a>,
     ) -> Result<(), Error> {
-        self.write_footnotes(self.subtree_has_output).map(drop)
+        self.write_footnotes()
     }
 }
 

@@ -1,0 +1,63 @@
+= Empty blocks
+
+First paragraph.
+
+// A line comment.
+
+:an-attribute: value
+
+////
+A comment block.
+////
+
+Second paragraph.
+
+--
+// Only a comment.
+--
+
+toc::[]
+
+|===
+|===
+
+Third paragraph.
+
+====
+Quoted first.
+
+// A comment between quoted blocks.
+
+Quoted second.
+====
+
+[NOTE]
+====
+Admonition first.
+
+:inner-attribute: value
+
+////
+A comment block.
+////
+
+Admonition second.
+====
+
+* Item one
++
+--
+// Only a comment.
+--
+* Item two
+
+== Section
+
+// A comment before the section body.
+
+Section body.
+
+[comment]
+--
+A comment open block.
+--
