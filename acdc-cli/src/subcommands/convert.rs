@@ -19,7 +19,7 @@ use std::{
 ))]
 use acdc_converters_core::Converter as _;
 use acdc_converters_core::{
-    ConversionResult, Doctype, GeneratorMetadata, Options, OutputDestination,
+    ConversionResult, Doctype, GeneratorMetadata, Options, OutputDestination, TimingFormat,
     pipeline::{ExtensionCatalog, Extensions, Pipeline, PipelineTimings},
 };
 #[cfg(feature = "html")]
@@ -38,16 +38,18 @@ use acdc_parser::{
 use clap::{ArgAction, Args as ClapArgs, ValueEnum};
 use rayon::prelude::*;
 
-use super::parse::{report_timings, timing_line};
 use crate::{
     error::{self, WarningReport, WarningReportContext},
-    timing::{TimingEntry, render_extension_timings, render_summary},
+    timing::{
+        convert::{TimingEntry, render_extension_timings, render_summary},
+        parser_report, report_timings, timing_format,
+    },
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 enum TimingMode {
     Summary,
-    Precise,
+    Detailed,
 }
 
 type RawAttributes<'a> = std::collections::HashMap<Cow<'a, str>, AttributeValue<'a>>;
@@ -127,9 +129,13 @@ pub(crate) struct Args {
     #[command(flatten)]
     nesting: super::NestingArgs,
 
-    /// Show file and extension timings. Use --timings=precise for parser stages and extension callbacks in nanoseconds
+    /// Show timings in nanoseconds. Use --timings=detailed for parser stages and extension callbacks
     #[arg(short = 't', long, value_enum, num_args = 0..=1, require_equals = true, default_missing_value = "summary")]
     timings: Option<TimingMode>,
+
+    /// Choose ns, µs, ms or s for each duration instead of exact nanoseconds
+    #[arg(long, requires = "timings")]
+    human_readable: bool,
 
     /// Extra directory of PDF fonts (`ttf`, `otf`, `ttc`, `otc`). Repeatable.
     #[cfg(feature = "pdf")]
@@ -392,6 +398,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
         .doctype(args.doctype)
         .safe_mode(safe_mode)
         .timings(args.timings.is_some())
+        .timing_format(timing_format(args.human_readable))
         .embedded(args.embedded)
         .output_destination(output_destination.clone())
         .build();
@@ -643,9 +650,7 @@ where
         let stdin = std::io::stdin();
         let mut reader = BufReader::new(stdin.lock());
         let result = convert_reader(&converter, &mut reader);
-        if let Some(timings) = converter.timings() {
-            render_extension_timings(&timings, args.timings == Some(TimingMode::Precise));
-        }
+        report_extension_timings(&converter, args.timings);
         return result;
     }
 
@@ -673,7 +678,7 @@ where
             (file.clone(), parse_result, None),
             &converter,
         )]
-        .report(args.timings)?;
+        .report(args.timings, base_options.timing_format())?;
         summary.warning_count += parser_warning_count;
         return Ok(summary);
     }
@@ -686,6 +691,19 @@ where
         args.timings,
         make_converter,
     )
+}
+
+fn report_extension_timings<P: acdc_converters_core::Converter<'static>>(
+    pipeline: &Pipeline<P>,
+    mode: Option<TimingMode>,
+) {
+    if let Some(timings) = pipeline.timings() {
+        render_extension_timings(
+            &timings,
+            mode == Some(TimingMode::Detailed),
+            pipeline.converter().options().timing_format(),
+        );
+    }
 }
 
 fn detailed_parser_timings<P: acdc_converters_core::Converter<'static>>(
@@ -707,15 +725,14 @@ fn parse_with_report<P: acdc_converters_core::Converter<'static>>(
     input: &Path,
     parse: impl FnOnce() -> Result<ParseResult, acdc_parser::Error>,
 ) -> Result<ParseResult, acdc_parser::Error> {
-    use acdc_converters_core::PrettyDuration;
-
-    if !pipeline.converter().options().timings() {
+    let options = pipeline.converter().options();
+    if !options.timings() {
         return parse();
     }
     let start = Instant::now();
     let result = parse();
     if detailed_parser_timings(pipeline) {
-        report_timings(input, attempt_timings(&result));
+        report_timings(input, attempt_timings(&result), options.timing_format());
     } else if result.is_err() || input != Path::new("-") {
         let label = if result.is_ok() {
             "Parsed"
@@ -725,7 +742,7 @@ fn parse_with_report<P: acdc_converters_core::Converter<'static>>(
         eprintln!(
             "  {label} {} in {}",
             input.display(),
-            start.elapsed().format_human()
+            options.timing_format().format(start.elapsed())
         );
     }
     result
@@ -777,14 +794,7 @@ where
     // For multi-file + timings: suppress the converter's per-file timing output since
     // we'll print a summary table instead.
     let converter_options = if show_timings && multi_file {
-        Options::builder()
-            .generator_metadata(base_options.generator_metadata().clone())
-            .doctype(base_options.doctype())
-            .safe_mode(base_options.safe_mode())
-            .timings(false)
-            .embedded(base_options.embedded())
-            .output_destination(base_options.output_destination().clone())
-            .build()
+        base_options.clone().into_builder().timings(false).build()
     } else {
         base_options.clone()
     };
@@ -816,10 +826,10 @@ where
             .iter()
             .filter_map(FileResult::timing_entry)
             .collect();
-        render_summary(&timing_entries, wall_clock);
+        render_summary(&timing_entries, wall_clock, base_options.timing_format());
     }
 
-    file_results.report(timings)
+    file_results.report(timings, base_options.timing_format())
 }
 
 fn convert_parse_result<P>(
@@ -832,7 +842,13 @@ where
     // Single-file runs already reported parser timings in parse_with_report.
     let timed = parse_dur.is_some();
     let parser_timings = if timed && detailed_parser_timings(converter) {
-        attempt_timings(&parse_result).map(|timings| timing_line(&file, timings))
+        attempt_timings(&parse_result).map(|timings| {
+            parser_report(
+                &file,
+                timings,
+                converter.converter().options().timing_format(),
+            )
+        })
     } else {
         None
     };
@@ -893,14 +909,22 @@ impl ConversionSummary {
 }
 
 trait FileResultsReporter {
-    fn report(self, mode: Option<TimingMode>) -> MietteResult<ConversionSummary>;
+    fn report(
+        self,
+        mode: Option<TimingMode>,
+        units: TimingFormat,
+    ) -> MietteResult<ConversionSummary>;
 }
 
 impl<E> FileResultsReporter for Vec<FileResult<E>>
 where
     E: Error + 'static,
 {
-    fn report(self, mode: Option<TimingMode>) -> MietteResult<ConversionSummary> {
+    fn report(
+        self,
+        mode: Option<TimingMode>,
+        units: TimingFormat,
+    ) -> MietteResult<ConversionSummary> {
         let mut summary = ConversionSummary::default();
         let mut errors = Vec::new();
 
@@ -926,7 +950,7 @@ where
             }
         }
 
-        render_extension_timings(&timings, mode == Some(TimingMode::Precise));
+        render_extension_timings(&timings, mode == Some(TimingMode::Detailed), units);
         if !errors.is_empty() {
             eprintln!("\nFailed to process {} file(s):", errors.len());
             for (idx, (file, err)) in errors.iter().enumerate() {
@@ -1705,9 +1729,7 @@ fn run_terminal_with_pager(
     } else {
         run_terminal_files(&converter, selected_input_files(args), pager)
     };
-    if let Some(timings) = converter.timings() {
-        render_extension_timings(&timings, args.timings == Some(TimingMode::Precise));
-    }
+    report_extension_timings(&converter, args.timings);
     result
 }
 
@@ -2005,7 +2027,7 @@ fn build_parser_options(args: &Args, base_options: &Options) -> OptionsBuilder {
         .with_nesting_limits(args.nesting.limits())
         .with_attributes(build_attribute_overrides(&args.attributes))
         .with_defaults(build_attributes_map(&args.attributes))
-        .with_timings(args.timings == Some(TimingMode::Precise))
+        .with_timings(args.timings == Some(TimingMode::Detailed))
         .with_strict(args.strict)
         .with_force_local_file_xrefs(args.force_local_file_xrefs)
         .with_unknown_block_macro_warnings(args.warn_unknown_block_macros)

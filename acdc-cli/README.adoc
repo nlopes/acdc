@@ -211,16 +211,21 @@ See link:../acdc-parser/README.adoc#include-source-size-limit[Include source siz
 These resource limits deliberately differ from Asciidoctor.
 
 Use `--timings` for parse/conversion timings, `--strict` to turn supported fallbacks into errors, `--safe` or `--safe-mode` for parser safety policy, and `--embedded` to suppress enclosing document structure where the backend supports embedded output.
-Use `--timings=precise` to add per-input parser measurements in nanoseconds on stderr.
+Use `--timings=detailed` to add per-input parser stages and extension callbacks on stderr.
+Durations use exact nanoseconds by default.
+Add `--human-readable` to either timing mode to select ns, µs, ms or s for each duration and round to at most two decimal places.
+For example, `53000000ns` becomes `53ms`.
+The CLI rejects `--human-readable` without `--timings`.
 If parsing fails, the measurements include the failed stage and omit stages that did not start.
 When a source-order extension interleaves preprocessing and parsing, `preprocess+parse` covers both.
 
 With `--extension`, the timing report includes one row per selected package across all input files.
-Use `--timings=precise` to see which callbacks took the most time.
 
 [source,console]
 ----
-acdc convert --extension lists --extension terminal --timings=precise guide.adoc
+acdc convert --timings guide.adoc
+acdc convert --timings --human-readable guide.adoc
+acdc convert --timings=detailed --human-readable --extension lists --extension terminal guide.adoc
 ----
 
 For example, `lists` runs the `list-of` block macro and a deferred processor.
@@ -501,12 +506,14 @@ stdin. `--type inline` parses an inline fragment instead of a document.
 ....
 acdc parse guide.adoc
 acdc parse --timings guide.adoc
+acdc parse --timings --human-readable guide.adoc
 printf '*Bold*' | acdc parse --type inline
 acdc parse --format upstream-asg --compatibility-mode draft guide.adoc
 acdc parse --format acdc-asg-v1 -o guide.json guide.adoc
 ....
 
-`--timings` reports elapsed parser stages in nanoseconds on stderr, even on failure.
+`--timings` reports each parser stage in nanoseconds on stderr, even on failure.
+Add `--human-readable` to select the unit for each duration automatically.
 It keeps the JSON output separate.
 The total includes parser setup and excludes JSON serialization.
 Inline timing starts after the CLI reads the fragment. The host clock determines the resolution.
