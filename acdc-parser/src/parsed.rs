@@ -9,20 +9,19 @@
 //!
 //! Consumers reach the AST via `.document()` or `.content()`; bumpalo never
 //! appears in a public signature.
-//!
-//! `OwnedSource` covers the parse-failure case (we have the text but no
-//! AST) without paying for an empty arena.
 
 use std::{
     borrow::Cow,
-    cell::{OnceCell, RefCell},
+    cell::RefCell,
     collections::HashMap,
     path::{Path, PathBuf},
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, OnceLock},
 };
 
 use bumpalo::Bump;
+use self_cell::MutBorrow;
+use thread_local::ThreadLocal;
 
 use crate::{
     Document, InlineNode, Location, SourceLocation, Warning, WarningKind, model::SourceRange,
@@ -77,11 +76,22 @@ impl SourceFiles {
 /// source text and the arena that parser-allocated strings live in. The
 /// AST dependent borrows from both fields simultaneously via their shared
 /// owner lifetime.
-#[derive(Debug)]
 pub(crate) struct OwnedInput {
     pub(crate) source: Box<str>,
-    pub(crate) arena: Bump,
-    processed_source: OnceCell<Box<str>>,
+    // The cell builder borrows the arena exactly once. MutBorrow keeps it
+    // alive but prevents any later access, including through shared reads.
+    arena: MutBorrow<Bump>,
+    processed_source: OnceLock<Box<str>>,
+    edits: OnceLock<Box<ThreadLocal<Bump>>>,
+}
+
+impl std::fmt::Debug for OwnedInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OwnedInput")
+            .field("source", &self.source)
+            .field("processed_source", &self.processed_source)
+            .finish_non_exhaustive()
+    }
 }
 
 impl OwnedInput {
@@ -94,9 +104,18 @@ impl OwnedInput {
         let arena = Bump::with_capacity(source.len());
         Self {
             source,
-            arena,
-            processed_source: OnceCell::new(),
+            arena: MutBorrow::new(arena),
+            processed_source: OnceLock::new(),
+            edits: OnceLock::new(),
         }
+    }
+
+    // Extension edits can still intern text between parsing and finish().
+    // ThreadLocal lends a Bump only to its own thread, but owns the chunks
+    // until the cell drops, even if the editing thread exits first. Ordinary
+    // parses and reads never allocate this storage.
+    pub(crate) fn edit_arena(&self) -> &Bump {
+        self.edits.get_or_init(Box::default).get_or_default()
     }
 
     pub(crate) fn finish_source<'a>(&'a self, source: Cow<'a, str>) -> &'a str {
@@ -133,7 +152,9 @@ mod source_storage_tests {
                 parsed.preprocessed_source(),
                 owner.source.as_ref()
             ));
-            assert!(owner.arena.allocated_bytes() <= 8 * input.len() + 16_384);
+            assert!(owner.edits.get().is_none());
+            let arena = parsed.cell.into_owner().arena.into_inner();
+            assert!(arena.allocated_bytes() <= 8 * input.len() + 16_384);
         }
         Ok(())
     }
@@ -211,6 +232,7 @@ impl ConditionalEvaluation {
 
 /// Owns a parsed document, its backing text, and non-fatal warnings.
 ///
+/// Share a finished result between reader threads with [`Arc`].
 /// A successful parse can contain recovered content. Check [`Self::source_recovery`]
 /// when the application requires complete input, and [`Self::warnings`] for all diagnostics.
 #[derive(Debug)]
@@ -238,9 +260,10 @@ impl ParseResult {
         warnings_handle: Rc<RefCell<WarningCollection>>,
         source_files: SourceFiles,
         conditionals: Vec<ConditionalEvaluation>,
-        builder: impl for<'a> FnOnce(&'a OwnedInput) -> Result<Document<'a>, E>,
+        builder: impl for<'a> FnOnce(&'a OwnedInput, &'a Bump) -> Result<Document<'a>, E>,
     ) -> Result<Self, E> {
-        let cell = ParsedDocumentCell::try_new(owner, builder)?;
+        let cell =
+            ParsedDocumentCell::try_new(owner, |input| builder(input, input.arena.borrow_mut()))?;
         Ok(Self::from_cell(
             cell,
             warnings_handle,
@@ -254,6 +277,7 @@ impl ParseResult {
         warnings_handle: Rc<RefCell<WarningCollection>>,
         builder: impl for<'a> FnOnce(
             &'a OwnedInput,
+            &'a Bump,
             &mut SourceFiles,
             &mut Vec<ConditionalEvaluation>,
         ) -> Result<Document<'a>, E>,
@@ -261,7 +285,12 @@ impl ParseResult {
         let mut source_files = SourceFiles::default();
         let mut conditionals = Vec::new();
         let cell = ParsedDocumentCell::try_new(owner, |owner| {
-            builder(owner, &mut source_files, &mut conditionals)
+            builder(
+                owner,
+                owner.arena.borrow_mut(),
+                &mut source_files,
+                &mut conditionals,
+            )
         })?;
         Ok(Self::from_cell(
             cell,
@@ -438,6 +467,7 @@ impl ParseResult {
 
 /// Inline content and its source text, with any nonfatal warnings.
 ///
+/// Share a finished result between reader threads with [`Arc`].
 /// Read content through [`Self::content`]. The backing slice is private:
 ///
 /// ```compile_fail,E0624
@@ -465,9 +495,10 @@ impl ParseInlineResult {
     pub(crate) fn try_new<E>(
         owner: OwnedInput,
         warnings_handle: Rc<RefCell<WarningCollection>>,
-        builder: impl for<'a> FnOnce(&'a OwnedInput) -> Result<Vec<InlineNode<'a>>, E>,
+        builder: impl for<'a> FnOnce(&'a OwnedInput, &'a Bump) -> Result<Vec<InlineNode<'a>>, E>,
     ) -> Result<Self, E> {
-        let cell = ParsedInlineCell::try_new(owner, builder)?;
+        let cell =
+            ParsedInlineCell::try_new(owner, |input| builder(input, input.arena.borrow_mut()))?;
         Ok(Self {
             timings: None,
             cell,
@@ -479,11 +510,11 @@ impl ParseInlineResult {
     /// Used by [`crate::parse_inline_formatting`].
     pub(crate) fn from_infallible(
         owner: OwnedInput,
-        builder: impl for<'a> FnOnce(&'a OwnedInput) -> (Vec<InlineNode<'a>>, Vec<Warning>),
+        builder: impl for<'a> FnOnce(&'a OwnedInput, &'a Bump) -> (Vec<InlineNode<'a>>, Vec<Warning>),
     ) -> Self {
         let mut warnings = Vec::new();
         let cell = ParsedInlineCell::new(owner, |input| {
-            let (nodes, collected) = builder(input);
+            let (nodes, collected) = builder(input, input.arena.borrow_mut());
             warnings = collected;
             nodes
         });

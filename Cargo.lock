@@ -297,6 +297,7 @@ dependencies = [
  "syn 3.0.10",
  "tempfile",
  "thiserror",
+ "thread_local",
  "tracing",
  "tracing-test",
  "ureq",

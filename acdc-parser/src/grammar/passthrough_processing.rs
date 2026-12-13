@@ -1597,8 +1597,8 @@ pub fn parse_inline_formatting_with_limits(
     limits: crate::NestingLimits,
 ) -> ParseInlineResult {
     let owner = OwnedInput::new(content.into());
-    ParseInlineResult::from_infallible(owner, |owner| {
-        parse_text_for_quotes_in(&owner.arena, &owner.source, limits)
+    ParseInlineResult::from_infallible(owner, |owner, arena| {
+        parse_text_for_quotes_in(arena, &owner.source, limits)
     })
 }
 

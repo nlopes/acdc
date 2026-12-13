@@ -1,13 +1,14 @@
-use std::borrow::Cow;
+use std::{borrow::Cow, sync::Arc};
 
 use acdc_parser::{
-    AttributeValue, CompatibilityMode, ElementAttributes, FormatKind, Options, ParseResult,
-    TableFrame, TableGrid,
+    AttributeValue, CompatibilityMode, ElementAttributes, FormatKind, Options, ParseInlineResult,
+    ParseResult, TableFrame, TableGrid,
     ast::{
-        AttributeValueRef, BlockKind, BlockRef, DocumentRef, FormattedRef, InlineImageRef,
-        InlineKind, InlineRef,
+        AttributeValueRef, BlockKind, BlockRef, ContentRef, DocumentRef, FormattedRef,
+        InlineImageRef, InlineKind, InlineRef,
     },
-    parse,
+    extensions::{BlockContext, Registry},
+    parse, parse_inline,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -155,9 +156,9 @@ fn scalar_reads_borrow_exact_owned_text() -> Result<(), Error> {
 
 #[test]
 fn callers_can_share_immutable_document_reads() -> Result<(), Error> {
-    fn assert_send<T: Send>() {}
     fn assert_send_sync<T: Send + Sync>() {}
-    assert_send::<ParseResult>();
+    assert_send_sync::<ParseResult>();
+    assert_send_sync::<ParseInlineResult>();
     assert_send_sync::<DocumentRef<'_>>();
 
     let parsed = parse("A paragraph.", &Options::default())?;
@@ -165,6 +166,67 @@ fn callers_can_share_immutable_document_reads() -> Result<(), Error> {
     std::thread::scope(|scope| {
         scope.spawn(move || assert_eq!(document.blocks().count(), 1));
         assert_eq!(document.blocks().count(), 1);
+    });
+    Ok(())
+}
+
+#[test]
+fn shared_owners_outlive_the_parsing_thread() -> Result<(), Error> {
+    fn has_expansion(content: ContentRef<'_>) -> bool {
+        content.inlines().any(
+            |node| matches!(node.kind(), InlineKind::Plain(text) if text.text().contains("reader")),
+        )
+    }
+
+    let (document, inline, id) = std::thread::spawn(|| {
+        let options = Options::from_attributes([("name", "reader")])?;
+        let mut session = Registry::builder()
+            .build()
+            .start_session("Hello, {name}.", &options)?;
+        let target = session
+            .query()
+            .select(BlockContext::Paragraph)
+            .next()
+            .ok_or("missing paragraph")?
+            .target()
+            .clone();
+        let id = session.ensure_id(&target)?.to_owned();
+        let document = session.finish()?;
+        let inline = parse_inline("*Hello*, {name}.", &options)?;
+        Ok::<_, Box<dyn std::error::Error + Send + Sync>>((
+            Arc::new(document),
+            Arc::new(inline),
+            id,
+        ))
+    })
+    .join()
+    .map_err(|_| "parser panicked")?
+    .map_err(|error| error.to_string())?;
+    let id = id.as_str();
+    std::thread::scope(|scope| {
+        for _ in 0..2 {
+            let document = Arc::clone(&document);
+            let inline = Arc::clone(&inline);
+            scope.spawn(move || {
+                assert_eq!(document.preprocessed_source(), "Hello, {name}.");
+                assert_eq!(document.warnings(), []);
+                let paragraph = document.document().blocks().next().and_then(|block| {
+                    let BlockKind::Paragraph(p) = block.kind() else {
+                        return None;
+                    };
+                    Some(p)
+                });
+                assert!(paragraph.is_some_and(|p| has_expansion(p.content())));
+                assert!(
+                    paragraph
+                        .and_then(|p| p.metadata().primary_anchor())
+                        .is_some_and(|anchor| anchor.id() == id)
+                );
+                assert_eq!(inline.preprocessed_source(), "*Hello*, {name}.");
+                assert_eq!(inline.warnings(), []);
+                assert!(has_expansion(inline.content()));
+            });
+        }
     });
     Ok(())
 }

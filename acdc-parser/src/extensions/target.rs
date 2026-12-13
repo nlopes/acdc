@@ -134,7 +134,7 @@ impl ExtensionParseResult {
                 suffix += 1;
             }
             self.parsed.with_document_mut(|owner, document| {
-                let id: &str = owner.arena.alloc_str(&id);
+                let id: &str = owner.edit_arena().alloc_str(&id);
                 let block = path
                     .get_mut(&mut document.blocks)
                     .ok_or(EditError::UnknownTarget)?;
