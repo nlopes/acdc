@@ -133,9 +133,10 @@ pub use acdc_converters_core::subtree::{Subtree, SubtreeError};
 pub use error::Error;
 use markdown_visitor::MarkdownVisitor;
 
-/// Markdown output flavour, owned by the markdown converter.
+/// Markdown output flavor, owned by the markdown converter.
 ///
-/// Pick a variant via [`Converter::with_variant`]; [`Converter::new`]
+/// Pick a variant via [`Converter::with_variant`];
+/// [`Converter::new`](acdc_converters_core::Converter::new)
 /// defaults to [`MarkdownVariant::GitHubFlavored`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum MarkdownVariant {
