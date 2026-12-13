@@ -150,6 +150,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their retained substitutions in the converter through
   `DocumentAttributeValue::parts()` and `RawRef::text_part()`.
 
+### Performance
+
+- On five sample documents from 5 KB to 50 MB, elapsed time and CPU time
+  for parsing both fell by 53–64% compared with 0.11.0. On the 50 MB
+  document, peak memory fell from 1.68 GiB to 0.32 GiB.
+- If you keep a document with many conditionals open, the result can use
+  more memory. It keeps each decision for `parsed.conditionals()`. With
+  1,000 empty `ifeval` blocks the result held 43,360 bytes, up from 4,584.
+  See the [parser and converter measurements](https://github.com/nlopes/acdc/pull/604)
+  for the results by document size and output format.
+
 ### Added
 
 - Use `OptionsBuilder::with_conceal_paths(true)` to hide host paths in

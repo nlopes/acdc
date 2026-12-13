@@ -1,0 +1,215 @@
+= Parsing and converting the same documents with acdc-parser 0.11.0 and 0.12.0
+
+If I parse a 1 MB document and keep the result around, how much memory am I holding on to?
+
+It depends on what you measure.
+In 0.12.0 the process peaked at 11.79 MiB.
+The parse result itself held on to 2.58 MiB, down from 32.89 MiB in 0.11.0.
+That excludes the copy of the source I passed to the parser.
+
+== Parsing
+
+I called `parse(input, &Options::default())` with the source already in memory.
+Parse time includes creating the options and dropping the result.
+Process CPU is the user and system time for the whole process, including reading the file, divided by the number of parses.
+Peak RSS is the most memory the process had resident at any one time.
+
+Read each row from 0.11.0 to 0.12.0.
+The first change column is the change in parse time.
+A negative number means it took less time.
+
+[cols="1,2,3,1,3,3,1",options="header"]
+|===
+|Input |Bytes |Parse time |Change |Process CPU |Peak RSS |RSS change
+
+|5 KB |5,357 |417 → 148 µs |−64.4% |418 → 149 µs |4.78 → 5.30 MiB |+10.9%
+|50 KB |50,863 |4.42 → 2.09 ms |−52.9% |4.42 → 2.10 ms |6.38 → 5.71 MiB |−10.5%
+|1 MB |1,023,982 |90.91 → 39.97 ms |−56.2% |91.29 → 40.16 ms |39.49 → 11.79 MiB |−70.1%
+|10 MB |10,240,482 |1.01 → 0.43 s |−57.4% |1.03 → 0.44 s |350.48 → 70.21 MiB |−80.0%
+|50 MB |51,199,593 |5.09 → 2.17 s |−58.0% |5.22 → 2.21 s |1.68 → 0.32 GiB |−81.0%
+|250 MiB |262,143,971 |25.90 → 11.16 s |−57.2% |26.50 → 11.35 s |8.69 → 1.63 GiB |−81.3%
+|===
+
+0.12.0 took less time in all 80 pairs up to 50 MB.
+I also tried a 250 MiB document with 120,408 top-level blocks.
+I only ran four pairs at that size, so I'd treat that last row as a rough indication of what happens with a much larger document.
+
+== How much memory does the parser use?
+
+Look at the 5 KB document.
+If I'd stopped at RSS, I'd have concluded that parsing it took more memory in 0.12.0.
+The process peaked at 5.30 MiB, but dropping the result freed just 14,286 bytes.
+The rest of the process includes the executable, the source I read from disk and memory the allocator can reuse.
+
+I measured the heap separately, with the input already in memory.
+I parsed each document three times and used the third parse to leave out one-time initialization.
+I checked that the bytes still allocated when `parse` returned were freed when I dropped the result.
+
+[cols="1,2,3,3,3,1",options="header"]
+|===
+|Input |Allocations |Total bytes allocated |Peak live bytes |Bytes held by the result |Change in bytes held
+
+|5 KB |433 → 281 |171,737 → 70,922 |140,895 → 28,321 |132,579 → 14,286 |−89.2%
+|50 KB |5,857 → 3,702 |2,329,690 → 947,690 |1,796,427 → 273,238 |1,734,771 → 136,236 |−92.1%
+|1 MB |113,612 → 71,503 |46,329,410 → 18,972,793 |35,920,300 → 5,345,561 |34,487,592 → 2,700,118 |−92.2%
+|10 MB |1,130,998 → 710,866 |466,108,199 → 191,621,617 |356,680,590 → 56,145,925 |342,185,754 → 27,222,917 |−92.0%
+|50 MB |5,647,380 → 3,549,423 |2,289,837,349 → 946,075,836 |1,764,886,539 → 276,708,136 |1,702,294,455 → 136,411,714 |−92.0%
+|===
+
+What about the total number of bytes allocated?
+The parser allocates and frees memory as it goes. For the 1 MB document, those allocations added up to 18.09 MiB in 0.12.0.
+At most 5.10 MiB was in use at any one time.
+If you're keeping the result around, the last two columns are the ones I'd look at.
+
+== What happens if the document uses `ifeval`?
+
+The article I used for the other measurements doesn't contain a single `ifeval`.
+I wanted to know what it costs to make those decisions when they add nothing to the output.
+
+I used a document with a title, two attributes and one paragraph.
+I set `level` to `high` and `number` to `3.25`.
+For the second row I inserted 500 copies of this pair before the paragraph, using the comparisons from `conditional_bench`.
+
+[source,asciidoc]
+----
+\ifeval::["{level}" == "high"]
+\endif::[]
+\ifeval::[{number} < 2.5]
+\endif::[]
+----
+
+I checked the decisions by putting text inside each conditional.
+Both versions included the first line 500 times and left out the second every time.
+Then I took the text out and timed the empty conditionals.
+In both versions the preprocessed source was 52 bytes long and the document had one top-level block.
+
+[cols="2,3,3,2,3,3",options="header"]
+|===
+|Comparisons |Parse time |Process CPU |CPU change |Peak live bytes |Bytes held by the result
+
+|None |4.76 → 2.50 µs |5.12 → 2.83 µs |−44.6% |8,980 → 3,132 |4,584 → 2,240
+|1,000 |292 → 195 µs |298 → 200 µs |−32.8% |24,648 → 78,823 |4,584 → 43,360
+|===
+
+I ran 16 pairs in the default mode, averaging 2,048 parses per sample without conditionals and 128 with them.
+The heap figures come from separate runs, as above.
+
+Why does the result take up more memory when I haven't added anything to the output?
+In 0.12.0 I can call `parsed.conditionals()` to find out which parts of the document were active and where each conditional started and ended.
+The parser keeps those decisions even if I never ask for them.
+
+I checked what happened when the vector that holds those decisions had to grow.
+At 512 comparisons the result held 22,880 bytes. At 513 it held 43,360 bytes.
+It stayed there through 1,024 and went up to 84,320 bytes at 1,025.
+In 0.11.0 it held 4,584 bytes in all four cases.
+
+== Conversion
+
+How much time do I save if all I want is an HTML file?
+
+For HTML, the full command on the 1 MB input went from 261 to 105 ms.
+Of that, converting the parsed document and writing the file went from 44 to 17 ms.
+The full command also includes startup, reading the file, parsing it and exiting.
+I used the CLI from each revision, so these numbers include changes to the converters as well.
+
+On a small document, a faster converter may save you very little time overall.
+For the 5 KB input, the HTML converter saved 333 µs.
+The full command still took 4.91 ms.
+
+For terminal output at 5 KB, the full command used 1.5% more CPU time in the first run.
+I repeated the 5 KB and 1 MB text conversions one format at a time on the same core.
+This time the terminal command used 10.2% less CPU time at 5 KB.
+Peak RSS was the same for both versions in each run.
+I wouldn't draw a conclusion about that small file. At 1 MB all six text commands used at least 55% less CPU time in both runs.
+
+I'd compare the two versions within each row. The load on the machine varied enough between runs to make comparisons across formats misleading.
+For example, when I repeated the 1 MB HTML run, the full command took 145 ms in 0.11.0 and 62 ms in 0.12.0.
+The CPU time savings were similar, 57.5% on the repeat and 59.8% in the table. Peak RSS fell by about 55% both times.
+The change column applies to conversion.
+Command CPU and peak RSS cover the whole command.
+GFM stands for GitHub Flavored Markdown.
+
+[cols="2,1,3,1,3,3,3",options="header"]
+|===
+|Output |Input |Conversion |Change |Full command |Command CPU |Peak RSS
+
+|HTML |5 KB |620 → 287 µs |−53.6% |5.33 → 4.91 ms |5.09 → 4.66 ms |15.90 → 15.90 MiB
+|HTML |50 KB |2.54 → 1.07 ms |−57.6% |17.03 → 9.65 ms |16.78 → 9.39 ms |15.72 → 16.09 MiB
+|HTML |1 MB |44.25 → 17.49 ms |−60.4% |260.65 → 104.74 ms |260.38 → 104.48 ms |47.76 → 21.59 MiB
+|HTML |10 MB |296.48 → 100.87 ms |−66.3% |1.75 → 0.68 s |1.75 → 0.68 s |358.38 → 79.36 MiB
+|HTML |50 MB |1.48 → 0.50 s |−66.4% |8.06 → 3.19 s |8.05 → 3.19 s |1.69 → 0.33 GiB
+|Semantic HTML |5 KB |344 → 180 µs |−49.5% |2.92 → 2.75 ms |2.79 → 2.62 ms |15.71 → 15.73 MiB
+|Semantic HTML |50 KB |1.42 → 0.63 ms |−55.3% |9.42 → 5.81 ms |9.28 → 5.68 ms |15.56 → 16.13 MiB
+|Semantic HTML |1 MB |23.48 → 9.29 ms |−60.3% |145.42 → 61.06 ms |145.21 → 60.87 ms |47.76 → 21.60 MiB
+|Semantic HTML |10 MB |257.03 → 85.33 ms |−66.6% |1.46 → 0.59 s |1.46 → 0.59 s |358.38 → 79.39 MiB
+|Semantic HTML |50 MB |1.40 → 0.46 s |−67.3% |7.96 → 3.07 s |7.95 → 3.06 s |1.69 → 0.33 GiB
+|CommonMark |5 KB |350 → 141 µs |−60.5% |3.84 → 3.69 ms |3.61 → 3.46 ms |15.43 → 15.43 MiB
+|CommonMark |50 KB |700 → 376 µs |−45.8% |10.11 → 6.40 ms |9.92 → 6.22 ms |16.16 → 16.17 MiB
+|CommonMark |1 MB |10.00 → 4.99 ms |−50.0% |141.67 → 58.99 ms |141.48 → 58.80 ms |48.02 → 21.57 MiB
+|CommonMark |10 MB |109.53 → 55.30 ms |−49.9% |1.50 → 0.61 s |1.50 → 0.61 s |358.26 → 79.17 MiB
+|CommonMark |50 MB |559.73 → 276.45 ms |−50.4% |7.25 → 2.97 s |7.24 → 2.96 s |1.69 → 0.33 GiB
+|GFM |5 KB |300 → 129 µs |−57.2% |3.29 → 3.13 ms |3.11 → 2.98 ms |15.75 → 15.75 MiB
+|GFM |50 KB |736 → 406 µs |−45.2% |9.47 → 5.90 ms |9.29 → 5.72 ms |15.86 → 16.17 MiB
+|GFM |1 MB |10.57 → 5.35 ms |−49.4% |138.18 → 59.45 ms |137.83 → 59.27 ms |48.11 → 21.63 MiB
+|GFM |10 MB |119.91 → 59.34 ms |−50.0% |1.47 → 0.58 s |1.47 → 0.58 s |358.38 → 79.18 MiB
+|GFM |50 MB |613.95 → 304.12 ms |−49.8% |7.12 → 2.93 s |7.11 → 2.92 s |1.69 → 0.33 GiB
+|Terminal |5 KB |351 → 165 µs |−53.0% |3.54 → 3.59 ms |3.36 → 3.41 ms |15.82 → 15.82 MiB
+|Terminal |50 KB |1.56 → 0.95 ms |−39.0% |10.84 → 6.93 ms |10.66 → 6.75 ms |15.89 → 16.22 MiB
+|Terminal |1 MB |24.12 → 13.14 ms |−45.4% |157.83 → 66.60 ms |157.64 → 66.41 ms |48.12 → 21.60 MiB
+|Terminal |10 MB |235.22 → 128.97 ms |−46.2% |1.44 → 0.64 s |1.44 → 0.64 s |358.60 → 79.17 MiB
+|Terminal |50 MB |1.35 → 0.75 s |−44.0% |8.02 → 3.56 s |8.01 → 3.54 s |1.69 → 0.33 GiB
+|Manpage |5 KB |421 → 148 µs |−65.7% |3.94 → 3.66 ms |3.74 → 3.46 ms |15.36 → 15.36 MiB
+|Manpage |50 KB |1.75 → 0.51 ms |−70.9% |11.20 → 6.54 ms |11.01 → 6.35 ms |15.75 → 15.75 MiB
+|Manpage |1 MB |27.98 → 6.53 ms |−76.4% |160.55 → 60.28 ms |160.36 → 60.08 ms |47.38 → 21.33 MiB
+|Manpage |10 MB |343.74 → 70.67 ms |−79.2% |1.71 → 0.65 s |1.71 → 0.64 s |358.33 → 79.07 MiB
+|Manpage |50 MB |1.96 → 0.35 s |−82.2% |8.78 → 2.96 s |8.78 → 2.95 s |1.69 → 0.33 GiB
+|PDF |5 KB |18.88 → 12.97 ms |−31.6% |23.16 → 16.93 ms |26.15 → 19.06 ms |38.80 → 34.70 MiB
+|PDF |50 KB |139.44 → 87.74 ms |−37.1% |151.57 → 95.75 ms |174.24 → 105.92 ms |95.98 → 57.87 MiB
+|PDF |1 MB |2.61 → 1.59 s |−39.4% |2.78 → 1.67 s |3.21 → 1.84 s |812.56 → 425.58 MiB
+|PDF |10 MB |26.95 → 15.45 s |−44.6% |28.44 → 16.17 s |32.40 → 18.08 s |7.23 → 3.74 GiB
+|===
+
+Both versions produced 558 pages for the 1 MB document and 5,590 pages for the 10 MB one.
+I stopped at 10 MB for PDF. An earlier run at 50 MB needed about 35 GiB of RAM, more than I had available this time.
+
+== What I measured
+
+I used the first complete article in `acdc-parser/fixtures/samples/different-sizes/test_sample_1MB.adoc`.
+The file is identical in both revisions.
+I kept one header, numbered the section titles and IDs in each copy and stopped at the section boundary closest to each size.
+The smallest document is mostly prose. The larger ones also have tables, lists, links and source listings.
+For manpage I gave the same body a manpage header, NAME and SYNOPSIS.
+
+Both parsers found a header and the same number of top-level blocks at each size, without warnings or source recovery.
+I added a marker at the end of each document and checked that it made it into each output.
+For PDF I looked for it in the text of the last three pages.
+This checks that we got to the end of the document. The output can differ between versions.
+Both versions warned about the CommonMark table fallback and unsupported table widths in GFM.
+
+I didn't use includes or register any extensions.
+If most of your time goes into reading other files or running an extension, I'd measure that separately.
+
+=== Running the comparison
+
+* I compared the `acdc-parser-v0.11.0` tag (`80fb68dc9`) with the 0.12.0 candidate.
+  Its Rust sources match `7a478781c`.
+  I used each revision's lockfile, Rust 1.100.1 and Linux on an Intel Core i5-12600K.
+* I used the default parser features for each version, release optimization, fat LTO and one codegen unit.
+  Each sample averaged 1,024 parses for 5 KB, 128 for 50 KB and 8 for 1 MB. From 10 MB up I timed one parse per process.
+  I ran 16 pairs per size through 50 MB and 4 at 250 MiB.
+* Through 50 MB I took the median peak RSS of three separate runs with one parse per process.
+  At 250 MiB I used the peak RSS of the timed processes.
+  I used `allocation-counter` 0.8.1 in separate builds for the heap measurements.
+* I built `acdc-cli` 0.2.0 and 0.5.0 with `--release --features all-backends`, 16 codegen units and LTO off.
+  Both the CLI and the parser used `panic=unwind`.
+  I used `acdc convert --timings --no-pager -S secure` with file output and timed the whole command separately.
+  The older CLI rounds its stage timings.
+* For text output I ran 16, 16, 12, 8 and 8 pairs in order of increasing size, using the median of seven runs per version for 5 KB and three for 50 KB.
+  I split the text converters into three groups on separate cores.
+  PDF ran separately on four cores with 12, 12, 8 and 4 pairs.
+* I ran each pair on the same cores and reversed the order between pairs.
+  I pinned the workspace checks to separate cores during the main runs. The machine was shared.
+  The tables use the original runs. I kept the extra checks on small text conversions separate.
+  Times and peak RSS are medians for each version. Time changes are the median of the changes within each pair, so they can differ from the ratio of the two displayed values.
+  As a control I timed the same checksum in both parser builds. Both elapsed time and CPU time changed by less than 0.1%.
+  I wouldn't read much into differences of a few percent.
