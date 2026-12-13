@@ -137,6 +137,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their retained substitutions in the converter through
   `DocumentAttributeValue::parts()` and `RawRef::text_part()`.
 
+### Performance
+
+- Parsing took 31–42% less time than in 0.11.0 on five documents from
+  5 KB to 50 MB. On the 50 MB document, peak memory went from 1.68 to
+  1.46 GiB. See the [parser and converter measurements](benches/0.12.0.adoc)
+  for the inputs, timings and cases where conversion took longer.
+
 ### Added
 
 - `Substitution` is now `Copy`.
