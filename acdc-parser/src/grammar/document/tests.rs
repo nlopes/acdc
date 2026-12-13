@@ -1188,7 +1188,7 @@ Content C.
         .iter()
         .filter_map(|b| {
             if let Block::Section(s) = b {
-                Some(s)
+                Some(s.as_ref())
             } else {
                 None
             }
@@ -1317,7 +1317,7 @@ fn test_setext_manpage_style_document() -> Result<(), Error> {
         .iter()
         .filter_map(|b| {
             if let Block::Section(s) = b {
-                Some(s)
+                Some(s.as_ref())
             } else {
                 None
             }
@@ -1384,7 +1384,7 @@ References.
         .iter()
         .filter_map(|b| {
             if let Block::Section(s) = b {
-                Some(s)
+                Some(s.as_ref())
             } else {
                 None
             }

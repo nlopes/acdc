@@ -38,10 +38,10 @@ fn media_targets_and_retained_slots_are_read_from_owners() -> Result<(), Error> 
             );
         }
     }
-    let document = single(Block::Image(Image::new(
+    let document = single(Block::Image(Box::new(Image::new(
         Source::name("photo.png"),
         Location::default(),
-    )));
+    ))));
     assert_eq!(
         asg::export_document((&document).into())?.pointer("/blocks/0/target"),
         Some(&json!("photo.png"))

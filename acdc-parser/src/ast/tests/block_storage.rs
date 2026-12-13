@@ -16,7 +16,7 @@ fn typed_section_numbers_read_stored_values_without_renumbering(
         let Some(Block::Section(section)) = parsed.document_storage().blocks.first() else {
             return Err("expected section".into());
         };
-        let mut section = section.clone();
+        let mut section = section.as_ref().clone();
         section.level = 3;
         section.kind = SectionKind::Appendix;
         assert_eq!(SectionRef::from(&section).number(), section.number());
@@ -47,7 +47,7 @@ fn typed_heading_ids_preserve_assigned_collisions_and_owner_edits(
         let Block::Section(section) = block else {
             return Err("expected section".into());
         };
-        let read = SectionRef::from(section);
+        let read = SectionRef::from(section.as_ref());
         let id = read.resolve_id();
         assert!(matches!(id, std::borrow::Cow::Borrowed(_)));
         assert_eq!(id, section.id());
@@ -57,7 +57,7 @@ fn typed_heading_ids_preserve_assigned_collisions_and_owner_edits(
         );
         ids.push(id.into_owned());
 
-        let mut edited = section.clone();
+        let mut edited = section.as_ref().clone();
         edited.title = TitleSlot::default();
         assert_eq!(SectionRef::from(&edited).resolve_id(), section.id());
         edited.metadata.id = Some(crate::Anchor::new("", Location::default()));

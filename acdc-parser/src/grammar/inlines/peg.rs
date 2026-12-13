@@ -14,7 +14,9 @@ use crate::{
         inline_preprocessor::InlinePreprocessorParserState,
         inline_processing::process_inlines,
         inlines::{
-            attributes::{Shorthand, parse_content, process_media_content},
+            attributes::{
+                InlineAttributes, Shorthand, formatted_span, parse_content, process_media_content,
+            },
             bare_urls::bare_url_path_end,
             index_terms::{
                 IndexTermForm, IndexTermSegment, expand_escaped_index_terms, parse_index_term,
@@ -126,7 +128,7 @@ peg::parser! {
             } else {
                 roles.into_iter().flat_map(crate::model::split_tokens).collect()
             };
-            Ok(InlineNode::Raw(Raw {
+            Ok(InlineNode::raw(Raw {
                 metadata: Some(Box::new(crate::InlineMetadata { roles, id })),
                 content: pass.text.clone().unwrap_or_default(),
                 subs: pass.substitutions.clone(),
@@ -422,7 +424,7 @@ peg::parser! {
             let escapes = usize::from(structural_token_allowed(
                 state, Substitution::Macros, span_start, content.len(),
             ));
-            InlineNode::Raw(Raw {
+            InlineNode::raw(Raw {
                 metadata: None,
                 content: std::borrow::Cow::Borrowed(&content[escapes..]),
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
@@ -452,7 +454,7 @@ peg::parser! {
             } else {
                 0
             };
-            InlineNode::Raw(Raw {
+            InlineNode::raw(Raw {
                 metadata: None,
                 content: (&content[escapes.min(content.len() - 1)..]).into(),
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
@@ -626,7 +628,7 @@ peg::parser! {
                 }));
             }
 
-            Ok(InlineNode::Footnote(footnote))
+            Ok(InlineNode::Footnote(Box::new(footnote)))
         }
 
         rule footnote_match() -> (usize, Option<&'input str>, usize, &'input str, usize)
@@ -700,13 +702,13 @@ peg::parser! {
         {
             tracing::debug!("Found pass inline");
             let location = state.create_block_location(span_start, span_end, state.inline_ctx.offset);
-            InlineNode::Passthrough(InlinePassthrough {
+            InlineNode::Passthrough(Box::new(InlinePassthrough {
                 attribute_fragments: Box::default(),
                 text: Some(content.into()),
                 substitutions: substitutions.into_iter().filter_map(|s| parse_substitution(s.trim())).collect(),
                 location,
                 kind: PassthroughKind::Macro,
-            })
+            }))
         }
 
         /// Match inline pass without consuming - for use in negative lookaheads.
@@ -880,11 +882,11 @@ peg::parser! {
         {?
             let target = parse_content(state, target, span_start + 5, AttributeQuote::Unquoted).map_err(|_| "invalid menu target")?;
             let items = parse_menu_items(state, items, start).map_err(|_| "invalid menu items")?;
-            Ok(InlineNode::MenuPath(MenuPath {
+            Ok(InlineNode::MenuPath(Box::new(MenuPath {
                 target,
                 items,
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
-            }))
+            })))
         }
 
         /// Match inline menu without consuming.
@@ -896,11 +898,11 @@ peg::parser! {
             let mut labels = parse_menu_items(state, content.text, content.start)
                 .map_err(|_| "invalid implicit menu labels")?.into_iter();
             let target = labels.next().ok_or("missing implicit menu target")?;
-            Ok(InlineNode::MenuPath(MenuPath {
+            Ok(InlineNode::MenuPath(Box::new(MenuPath {
                 target,
                 items: labels.collect(),
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
-            }))
+            })))
         }
 
         rule inline_implicit_menu_match()
@@ -1123,12 +1125,12 @@ peg::parser! {
             tracing::debug!("Found autolink inline");
             let interned_url = state.intern_cow(url);
             let url_source = Source::from_str_borrowed(interned_url).map_err(|_| "failed to parse autolink URL")?;
-            Ok(InlineNode::Autolink(Autolink {
+            Ok(InlineNode::Autolink(Box::new(Autolink {
                 url: url_source,
                 bracketed,
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                 hide_uri_scheme: state.document_attributes.contains_key("hide-uri-scheme"),
-            }))
+            })))
         }
 
         /// Match inline autolink without consuming - for use in negative lookaheads.
@@ -1208,17 +1210,18 @@ peg::parser! {
         = "icon:" source:source() "[" start:position!() content:link_macro_content() "]"
         {?
             let parsed = process_media_content(state, &content, start, true).map_err(|_| "invalid icon content")?;
+            let metadata = parsed.metadata.into_fields();
             Ok(InlineNode::Icon(Box::new(Icon {
                 alt: parsed.alt,
                 tooltip: parsed.tooltip,
                 target: source,
                 metadata: crate::InlineMetadata {
-                    id: parsed.metadata.id.map(|anchor| crate::ElementId::new(anchor.id, anchor.location)),
-                    roles: parsed.metadata.roles,
+                    id: metadata.id.map(|anchor| crate::ElementId::new(anchor.id, anchor.location)),
+                    roles: metadata.roles,
                 },
                 macro_attributes: crate::model::MacroAttributes {
-                    attributes: parsed.metadata.attributes,
-                    options: parsed.metadata.options,
+                    attributes: metadata.attributes,
+                    options: metadata.options,
                 },
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
             })))
@@ -1260,17 +1263,18 @@ peg::parser! {
         = "image:" source:media_source() "[" start:position!() content:link_macro_content() "]"
         {?
             let parsed = process_media_content(state, &content, start, false).map_err(|_| "invalid image content")?;
+            let metadata = parsed.metadata.into_fields();
             Ok(InlineNode::Image(Box::new(crate::InlineImage {
                 alt: parsed.alt,
                 tooltip: parsed.tooltip,
                 source,
                 metadata: crate::InlineMetadata {
-                    id: parsed.metadata.id.map(|anchor| crate::ElementId::new(anchor.id, anchor.location)),
-                    roles: parsed.metadata.roles,
+                    id: metadata.id.map(|anchor| crate::ElementId::new(anchor.id, anchor.location)),
+                    roles: metadata.roles,
                 },
                 macro_attributes: crate::model::MacroAttributes {
-                    attributes: parsed.metadata.attributes,
-                    options: parsed.metadata.options,
+                    attributes: metadata.attributes,
+                    options: metadata.options,
                 },
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
             })))
@@ -1538,15 +1542,6 @@ peg::parser! {
         rule bold_text_unconstrained() -> InlineNode<'input>
             = attrs:inline_attributes()? start:position!() "**" content_start:position!() content:$(empty_quote_content() &"**" / (!"**" [_])+) close:position!() "**" check_quote_markers((start, 2), (close, 2)) end:position!()
         {?
-            let role = attrs.as_ref().and_then(|(roles, _id)| {
-                if roles.is_empty() {
-                    None
-                } else {
-                    Some(state.intern_join(roles.iter(), " "))
-                }
-            });
-            let id = attrs.and_then(|(_roles, id)| id);
-
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
                 ..BlockParsingMetadata::default()
@@ -1556,14 +1551,12 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained bold text content"
             )?;
-            Ok(InlineNode::Formatted(Formatted {
-                kind: FormatKind::Bold,
-                content: content.into(),
-                role: role.map(Into::into),
-                id: id.map(Box::new),
-                form: FormattingForm::Unconstrained,
-                location: state.create_block_location(start, end, state.inline_ctx.offset),
-            }))
+            Ok(formatted_span(state, attrs, Formatted::new(
+                FormatKind::Bold,
+                FormattingForm::Unconstrained,
+                content,
+                state.create_block_location(start, end, state.inline_ctx.offset),
+            )))
         }
 
         /// Match unconstrained bold without consuming - for use in negative lookaheads.
@@ -1646,15 +1639,6 @@ peg::parser! {
         close:position!() "*" check_quote_markers((start, 1), (close, 1))
         end:position!() &constrained_boundary_follow('*')
         {?
-            let role = attrs.as_ref().and_then(|(roles, _id)| {
-                if roles.is_empty() {
-                    None
-                } else {
-                    Some(state.intern_join(roles.iter(), " "))
-                }
-            });
-            let id = attrs.and_then(|(_roles, id)| id);
-
             // Check if we're at start of input OR preceded by word boundary character
             let absolute_pos = start + state.inline_ctx.offset;
             if !check_constrained_opening_boundary(absolute_pos, state.input.as_bytes(), state.outer_constrained_delimiter, b'*') {
@@ -1685,14 +1669,12 @@ peg::parser! {
             state.outer_constrained_delimiter = saved_delimiter;
             let (content, _) = result?;
 
-            Ok(InlineNode::Formatted(Formatted {
-                kind: FormatKind::Bold,
-                content: content.into(),
-                role: role.map(Into::into),
-                id: id.map(Box::new),
-                form: FormattingForm::Constrained,
-                location: state.create_block_location(start, end, state.inline_ctx.offset),
-            }))
+            Ok(formatted_span(state, attrs, Formatted::new(
+                FormatKind::Bold,
+                FormattingForm::Constrained,
+                content,
+                state.create_block_location(start, end, state.inline_ctx.offset),
+            )))
         }
 
         rule bold_text_constrained_match() -> ()
@@ -1719,15 +1701,6 @@ peg::parser! {
         close:position!() "_" check_quote_markers((start, 1), (close, 1))
         end:position!() &constrained_boundary_follow('_')
         {?
-            let role = attrs.as_ref().and_then(|(roles, _id)| {
-                if roles.is_empty() {
-                    None
-                } else {
-                    Some(state.intern_join(roles.iter(), " "))
-                }
-            });
-            let id = attrs.and_then(|(_roles, id)| id);
-
             // Check if we're at start of input OR preceded by word boundary character
             let absolute_pos = start + state.inline_ctx.offset;
             if !check_constrained_opening_boundary(absolute_pos, state.input.as_bytes(), state.outer_constrained_delimiter, b'_') {
@@ -1756,14 +1729,12 @@ peg::parser! {
             );
             state.outer_constrained_delimiter = saved_delimiter;
             let (content, _) = result?;
-            Ok(InlineNode::Formatted(Formatted {
-                kind: FormatKind::Italic,
-                content: content.into(),
-                role: role.map(Into::into),
-                id: id.map(Box::new),
-                form: FormattingForm::Constrained,
-                location: state.create_block_location(start, end, state.inline_ctx.offset),
-            }))
+            Ok(formatted_span(state, attrs, Formatted::new(
+                FormatKind::Italic,
+                FormattingForm::Constrained,
+                content,
+                state.create_block_location(start, end, state.inline_ctx.offset),
+            )))
         }
 
         rule italic_text_constrained_match() -> ()
@@ -1784,15 +1755,6 @@ peg::parser! {
         rule italic_text_unconstrained() -> InlineNode<'input>
             = attrs:inline_attributes()? start:position!() "__" content_start:position!() content:$(empty_quote_content() &"__" / (!"__" [_])+) close:position!() "__" check_quote_markers((start, 2), (close, 2)) end:position!()
         {?
-            let role = attrs.as_ref().and_then(|(roles, _id)| {
-                if roles.is_empty() {
-                    None
-                } else {
-                    Some(state.intern_join(roles.iter(), " "))
-                }
-            });
-            let id = attrs.and_then(|(_roles, id)| id);
-
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
                 ..BlockParsingMetadata::default()
@@ -1802,14 +1764,12 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained italic text content"
             )?;
-            Ok(InlineNode::Formatted(Formatted {
-                kind: FormatKind::Italic,
-                content: content.into(),
-                role: role.map(Into::into),
-                id: id.map(Box::new),
-                form: FormattingForm::Unconstrained,
-                location: state.create_block_location(start, end, state.inline_ctx.offset),
-            }))
+            Ok(formatted_span(state, attrs, Formatted::new(
+                FormatKind::Italic,
+                FormattingForm::Unconstrained,
+                content,
+                state.create_block_location(start, end, state.inline_ctx.offset),
+            )))
         }
 
         /// Match unconstrained italic without consuming - for use in negative lookaheads.
@@ -1819,15 +1779,6 @@ peg::parser! {
         rule monospace_text_unconstrained() -> InlineNode<'input>
             = attrs:inline_attributes()? start:position!() "``" content_start:position!() content:$(empty_quote_content() &"``" / (!"``" [_])+) close:position!() "``" check_quote_markers((start, 2), (close, 2)) end:position!()
         {?
-            let role = attrs.as_ref().and_then(|(roles, _id)| {
-                if roles.is_empty() {
-                    None
-                } else {
-                    Some(state.intern_join(roles.iter(), " "))
-                }
-            });
-            let id = attrs.and_then(|(_roles, id)| id);
-
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
                 ..BlockParsingMetadata::default()
@@ -1837,14 +1788,12 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained monospace text content"
             )?;
-            Ok(InlineNode::Formatted(Formatted {
-                kind: FormatKind::Monospace,
-                content: content.into(),
-                role: role.map(Into::into),
-                id: id.map(Box::new),
-                form: FormattingForm::Unconstrained,
-                location: state.create_block_location(start, end, state.inline_ctx.offset),
-            }))
+            Ok(formatted_span(state, attrs, Formatted::new(
+                FormatKind::Monospace,
+                FormattingForm::Unconstrained,
+                content,
+                state.create_block_location(start, end, state.inline_ctx.offset),
+            )))
         }
 
         /// Match unconstrained monospace without consuming - for use in negative lookaheads.
@@ -1867,15 +1816,6 @@ peg::parser! {
         end:position!()
         &monospace_boundary_follow()
         {?
-            let role = attrs.as_ref().and_then(|(roles, _id)| {
-                if roles.is_empty() {
-                    None
-                } else {
-                    Some(state.intern_join(roles.iter(), " "))
-                }
-            });
-            let id = attrs.and_then(|(_roles, id)| id);
-
             // Check if we're at start of input OR preceded by word boundary character
             let absolute_pos = start + state.inline_ctx.offset;
             if !check_code_opening_boundary(state, absolute_pos) {
@@ -1904,14 +1844,12 @@ peg::parser! {
             );
             state.outer_constrained_delimiter = saved_delimiter;
             let (content, _) = result?;
-            Ok(InlineNode::Formatted(Formatted {
-                kind: FormatKind::Monospace,
-                content: content.into(),
-                role: role.map(Into::into),
-                id: id.map(Box::new),
-                form: FormattingForm::Constrained,
-                location: state.create_block_location(start, end, state.inline_ctx.offset),
-            }))
+            Ok(formatted_span(state, attrs, Formatted::new(
+                FormatKind::Monospace,
+                FormattingForm::Constrained,
+                content,
+                state.create_block_location(start, end, state.inline_ctx.offset),
+            )))
         }
 
         rule monospace_text_constrained_match() -> ()
@@ -1932,15 +1870,6 @@ peg::parser! {
         rule highlight_text_unconstrained() -> InlineNode<'input>
             = attrs:inline_attributes()? start:position!() "##" content_start:position!() content:$(empty_quote_content() &"##" / (!"##" [_])+) close:position!() "##" check_quote_markers((start, 2), (close, 2)) end:position!()
         {?
-            let role = attrs.as_ref().and_then(|(roles, _id)| {
-                if roles.is_empty() {
-                    None
-                } else {
-                    Some(state.intern_join(roles.iter(), " "))
-                }
-            });
-            let id = attrs.and_then(|(_roles, id)| id);
-
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
                 ..BlockParsingMetadata::default()
@@ -1950,14 +1879,12 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained highlight text content"
             )?;
-            Ok(InlineNode::Formatted(Formatted {
-                kind: FormatKind::Highlight,
-                content: content.into(),
-                role: role.map(Into::into),
-                id: id.map(Box::new),
-                form: FormattingForm::Unconstrained,
-                location: state.create_block_location(start, end, state.inline_ctx.offset),
-            }))
+            Ok(formatted_span(state, attrs, Formatted::new(
+                FormatKind::Highlight,
+                FormattingForm::Unconstrained,
+                content,
+                state.create_block_location(start, end, state.inline_ctx.offset),
+            )))
         }
 
         /// Match unconstrained highlight without consuming - for use in negative lookaheads.
@@ -1974,15 +1901,6 @@ peg::parser! {
         end:position!()
         &constrained_boundary_follow('#')
         {?
-            let role = attrs.as_ref().and_then(|(roles, _id)| {
-                if roles.is_empty() {
-                    None
-                } else {
-                    Some(state.intern_join(roles.iter(), " "))
-                }
-            });
-            let id = attrs.and_then(|(_roles, id)| id);
-
             // Check if we're at start of input OR preceded by word boundary character
             let absolute_pos = start + state.inline_ctx.offset;
             if !check_constrained_opening_boundary(absolute_pos, state.input.as_bytes(), state.outer_constrained_delimiter, b'#') {
@@ -2012,14 +1930,12 @@ peg::parser! {
             );
             state.outer_constrained_delimiter = saved_delimiter;
             let (content, _) = result?;
-            Ok(InlineNode::Formatted(Formatted {
-                kind: FormatKind::Highlight,
-                content: content.into(),
-                role: role.map(Into::into),
-                id: id.map(Box::new),
-                form: FormattingForm::Constrained,
-                location: state.create_block_location(start, end, state.inline_ctx.offset),
-            }))
+            Ok(formatted_span(state, attrs, Formatted::new(
+                FormatKind::Highlight,
+                FormattingForm::Constrained,
+                content,
+                state.create_block_location(start, end, state.inline_ctx.offset),
+            )))
         }
 
         rule highlight_text_constrained_match() -> ()
@@ -2041,15 +1957,6 @@ peg::parser! {
         rule superscript_text() -> InlineNode<'input>
             = attrs:inline_attributes()? start:position!() "^" content_start:position!() content:$(empty_quote_content() &"^" / [^('^' | ' ' | '\t' | '\n')]+) close:position!() "^" check_quote_markers((start, 1), (close, 1)) end:position!()
         {?
-            let role = attrs.as_ref().and_then(|(roles, _id)| {
-                if roles.is_empty() {
-                    None
-                } else {
-                    Some(state.intern_join(roles.iter(), " "))
-                }
-            });
-            let id = attrs.and_then(|(_roles, id)| id);
-
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
                 ..BlockParsingMetadata::default()
@@ -2059,14 +1966,12 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 1, state.inline_ctx.offset, content),
                 "could not process superscript text content"
             )?;
-            Ok(InlineNode::Formatted(Formatted {
-                kind: FormatKind::Superscript,
-                content: content.into(),
-                role: role.map(Into::into),
-                id: id.map(Box::new),
-                form: FormattingForm::Unconstrained,
-                location: state.create_block_location(start, end, state.inline_ctx.offset),
-            }))
+            Ok(formatted_span(state, attrs, Formatted::new(
+                FormatKind::Superscript,
+                FormattingForm::Unconstrained,
+                content,
+                state.create_block_location(start, end, state.inline_ctx.offset),
+            )))
         }
 
         /// Match superscript text without consuming - for use in negative lookaheads.
@@ -2077,15 +1982,6 @@ peg::parser! {
         rule subscript_text() -> InlineNode<'input>
             = attrs:inline_attributes()? start:position!() "~" content_start:position!() content:$(empty_quote_content() &"~" / [^('~' | ' ' | '\t' | '\n')]+) close:position!() "~" check_quote_markers((start, 1), (close, 1)) end:position!()
         {?
-            let role = attrs.as_ref().and_then(|(roles, _id)| {
-                if roles.is_empty() {
-                    None
-                } else {
-                    Some(state.intern_join(roles.iter(), " "))
-                }
-            });
-            let id = attrs.and_then(|(_roles, id)| id);
-
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
                 ..BlockParsingMetadata::default()
@@ -2095,14 +1991,12 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 1, state.inline_ctx.offset, content),
                 "could not process subscript text content"
             )?;
-            Ok(InlineNode::Formatted(Formatted {
-                kind: FormatKind::Subscript,
-                content: content.into(),
-                role: role.map(Into::into),
-                id: id.map(Box::new),
-                form: FormattingForm::Unconstrained,
-                location: state.create_block_location(start, end, state.inline_ctx.offset),
-            }))
+            Ok(formatted_span(state, attrs, Formatted::new(
+                FormatKind::Subscript,
+                FormattingForm::Unconstrained,
+                content,
+                state.create_block_location(start, end, state.inline_ctx.offset),
+            )))
         }
 
         /// Match subscript text without consuming - for use in negative lookaheads.
@@ -2113,15 +2007,6 @@ peg::parser! {
         rule curved_quotation_text() -> InlineNode<'input>
             = attrs:inline_attributes()? start:position!() "\"`" content_start:position!() content:$(empty_quote_content() &"`\"" / (!("`\"") [_])+) close:position!() "`\"" check_quote_markers((start, 2), (close, 2)) end:position!()
         {?
-            let role = attrs.as_ref().and_then(|(roles, _id)| {
-                if roles.is_empty() {
-                    None
-                } else {
-                    Some(state.intern_join(roles.iter(), " "))
-                }
-            });
-            let id = attrs.and_then(|(_roles, id)| id);
-
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
                 ..BlockParsingMetadata::default()
@@ -2131,14 +2016,12 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process curved quotation text content"
             )?;
-            Ok(InlineNode::Formatted(Formatted {
-                kind: FormatKind::DoubleQuoted,
-                content: content.into(),
-                role: role.map(Into::into),
-                id: id.map(Box::new),
-                form: FormattingForm::Unconstrained,
-                location: state.create_block_location(start, end, state.inline_ctx.offset),
-            }))
+            Ok(formatted_span(state, attrs, Formatted::new(
+                FormatKind::DoubleQuoted,
+                FormattingForm::Unconstrained,
+                content,
+                state.create_block_location(start, end, state.inline_ctx.offset),
+            )))
         }
 
         /// Match curved quotation text without consuming - for use in negative lookaheads.
@@ -2149,15 +2032,6 @@ peg::parser! {
         rule curved_apostrophe_text() -> InlineNode<'input>
             = attrs:inline_attributes()? start:position!() "'`" content_start:position!() content:$(empty_quote_content() &"`'" / (!("`'") [_])+) close:position!() "`'" check_quote_markers((start, 2), (close, 2)) end:position!()
         {?
-            let role = attrs.as_ref().and_then(|(roles, _id)| {
-                if roles.is_empty() {
-                    None
-                } else {
-                    Some(state.intern_join(roles.iter(), " "))
-                }
-            });
-            let id = attrs.and_then(|(_roles, id)| id);
-
             let bm = BlockParsingMetadata {
                 substitutions: state.inline_ctx.substitutions,
                 ..BlockParsingMetadata::default()
@@ -2167,14 +2041,12 @@ peg::parser! {
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process curved apostrophe text content"
             )?;
-            Ok(InlineNode::Formatted(Formatted {
-                kind: FormatKind::SingleQuoted,
-                content: content.into(),
-                role: role.map(Into::into),
-                id: id.map(Box::new),
-                form: FormattingForm::Unconstrained,
-                location: state.create_block_location(start, end, state.inline_ctx.offset),
-            }))
+            Ok(formatted_span(state, attrs, Formatted::new(
+                FormatKind::SingleQuoted,
+                FormattingForm::Unconstrained,
+                content,
+                state.create_block_location(start, end, state.inline_ctx.offset),
+            )))
         }
 
         /// Match curved apostrophe text without consuming - for use in negative lookaheads.
@@ -2232,7 +2104,7 @@ peg::parser! {
                 anchor.xreflabel = Some(crate::grammar::reference_text::resolve(state, source).map_err(|_| "reference label")?);
                 anchor.reftext_source = Some(source);
             }
-            Ok(InlineNode::Anchor(anchor))
+            Ok(InlineNode::Anchor(Box::new(anchor)))
         }
 
         // Share recognition with lookaheads so plain text and xref labels stop at
@@ -2285,13 +2157,13 @@ peg::parser! {
             let substituted_id = state.intern_cow(state.document_attributes.substitute_attributes(id));
             let source = reftext.map(|(start, text)| crate::grammar::reference_text::capture_inline(state, text, start + state.inline_ctx.offset, true));
             let xreflabel = source.map(|id| crate::grammar::reference_text::resolve(state, id)).transpose().map_err(|_| "reference label")?;
-            Ok(InlineNode::Anchor(Anchor {
+            Ok(InlineNode::Anchor(Box::new(Anchor {
                 id: substituted_id.into(),
                 xreflabel,
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
                 reftext_source: source,
                 ..Anchor::default()
-            }))
+            })))
         }
 
         rule inline_anchor_match() -> ()
@@ -2396,7 +2268,7 @@ peg::parser! {
         /// This is a simplified version of block attributes, used for inline formatting
         /// A bare first positional value is a role; only a leading . or # starts shorthand.
         /// In inline context, % is a literal character, not an option separator.
-        rule inline_attributes() -> (Vec<&'input str>, Option<crate::ElementId<'input>>)
+        rule inline_attributes() -> InlineAttributes<'input>
         = open_square_bracket() role:bare_inline_role() [^']']* close_square_bracket()
         { (vec![role], None) }
         / open_square_bracket() whitespace()* shorthands:inline_shorthand()+ [^']']* close_square_bracket()

@@ -599,7 +599,7 @@ impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
         match block.kind() {
             BlockKind::TableOfContents(node) => Self::TableOfContents(node.node.clone()),
             BlockKind::Admonition(node) => Self::Admonition(node.node.clone()),
-            BlockKind::DiscreteHeading(node) => Self::DiscreteHeading(node.node.clone()),
+            BlockKind::DiscreteHeading(node) => Self::DiscreteHeading(Box::new(node.node.clone())),
             BlockKind::DocumentAttribute(node) => Self::DocumentAttribute(node.node.clone()),
             BlockKind::ThematicBreak(node) => Self::ThematicBreak(node.node.clone()),
             BlockKind::PageBreak(node) => Self::PageBreak(node.node.clone()),
@@ -608,27 +608,45 @@ impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
             BlockKind::CalloutList(node) => Self::CalloutList(node.node.clone()),
             BlockKind::DescriptionList(node) => Self::DescriptionList(node.node.clone()),
             BlockKind::Extension(node) => Self::Extension(Box::new(node.node.clone())),
-            BlockKind::Section(node) => Self::Section(node.node.clone()),
+            BlockKind::Section(node) => Self::Section(Box::new(node.node.clone())),
             BlockKind::Paragraph(node) => Self::Paragraph(node.node.clone()),
-            BlockKind::Image(node) => Self::Image(node.node.clone()),
-            BlockKind::Audio(node) => Self::Audio(node.node.clone()),
-            BlockKind::Video(node) => Self::Video(node.node.clone()),
+            BlockKind::Image(node) => Self::Image(Box::new(node.node.clone())),
+            BlockKind::Audio(node) => Self::Audio(Box::new(node.node.clone())),
+            BlockKind::Video(node) => Self::Video(Box::new(node.node.clone())),
             BlockKind::Comment(node) => Self::Comment(node.node.clone()),
             BlockKind::DelimitedComment(node) => {
-                Self::DelimitedComment(DelimitedComment(node.node.clone()))
+                Self::DelimitedComment(DelimitedComment(Box::new(node.node.clone())))
             }
-            BlockKind::DelimitedExample(node) => Self::DelimitedExample(Example(node.node.clone())),
-            BlockKind::DelimitedListing(node) => Self::DelimitedListing(Listing(node.node.clone())),
-            BlockKind::DelimitedLiteral(node) => Self::DelimitedLiteral(Literal(node.node.clone())),
-            BlockKind::DelimitedOpen(node) => Self::DelimitedOpen(Open(node.node.clone())),
-            BlockKind::DelimitedSidebar(node) => Self::DelimitedSidebar(Sidebar(node.node.clone())),
+            BlockKind::DelimitedExample(node) => {
+                Self::DelimitedExample(Example(Box::new(node.node.clone())))
+            }
+            BlockKind::DelimitedListing(node) => {
+                Self::DelimitedListing(Listing(Box::new(node.node.clone())))
+            }
+            BlockKind::DelimitedLiteral(node) => {
+                Self::DelimitedLiteral(Literal(Box::new(node.node.clone())))
+            }
+            BlockKind::DelimitedOpen(node) => {
+                Self::DelimitedOpen(Open(Box::new(node.node.clone())))
+            }
+            BlockKind::DelimitedSidebar(node) => {
+                Self::DelimitedSidebar(Sidebar(Box::new(node.node.clone())))
+            }
             BlockKind::DelimitedPassthrough(node) => {
-                Self::DelimitedPassthrough(Passthrough(node.node.clone()))
+                Self::DelimitedPassthrough(Passthrough(Box::new(node.node.clone())))
             }
-            BlockKind::DelimitedQuote(node) => Self::DelimitedQuote(Quote(node.node.clone())),
-            BlockKind::DelimitedVerse(node) => Self::DelimitedVerse(Verse(node.node.clone())),
-            BlockKind::DelimitedStem(node) => Self::DelimitedStem(StemBlock(node.node.clone())),
-            BlockKind::DelimitedTable(node) => Self::DelimitedTable(Table(node.block.clone())),
+            BlockKind::DelimitedQuote(node) => {
+                Self::DelimitedQuote(Quote(Box::new(node.node.clone())))
+            }
+            BlockKind::DelimitedVerse(node) => {
+                Self::DelimitedVerse(Verse(Box::new(node.node.clone())))
+            }
+            BlockKind::DelimitedStem(node) => {
+                Self::DelimitedStem(StemBlock(Box::new(node.node.clone())))
+            }
+            BlockKind::DelimitedTable(node) => {
+                Self::DelimitedTable(Table(Box::new(node.block.clone())))
+            }
         }
     }
 }

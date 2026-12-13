@@ -57,7 +57,7 @@ impl<'doc> FormattedRef<'doc> {
     #[must_use]
     pub fn is_marked(self) -> bool {
         self.node.kind == FormatKind::Highlight
-            && self.node.id.is_none()
-            && self.node.role.is_none()
+            && self.node.id().is_none()
+            && self.node.role().is_none()
     }
 }

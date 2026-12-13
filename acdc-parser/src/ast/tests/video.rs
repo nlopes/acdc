@@ -28,7 +28,7 @@ fn video_copies_preserve_parsed_values_and_allow_independent_edits(
     else {
         return Err("expected original video".into());
     };
-    assert_eq!(&copy, original);
+    assert_eq!(&copy, original.as_ref());
     assert_eq!(
         copy.source.to_string(),
         "RvRhUHTV_8k,_SvwdK_HibQ,SGqg_ZzThDU"

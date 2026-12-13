@@ -29,7 +29,7 @@ fn empty_span_ids_keep_their_presence() -> Result<(), Error> {
         Vec::new(),
         Location::default(),
     );
-    span.id = Some(Box::new(ElementId::new("", Location::default())));
+    span.set_id(Some(ElementId::new("", Location::default())));
     let value = export(
         &Content::new(vec![InlineNode::Formatted(span)]),
         asg::Profile::Acdc,
@@ -46,7 +46,7 @@ fn empty_passthrough_roles_have_no_mapping() {
         roles: Vec::new().into(),
         id: None,
     }));
-    let content = Content::new(vec![InlineNode::Raw(raw)]);
+    let content = Content::new(vec![InlineNode::raw(raw)]);
     for profile in [asg::Profile::Upstream, asg::Profile::Acdc] {
         assert!(
             matches!(export(&content, profile), Err(asg::Error::Unsupported { path, .. }) if path == "/0/metadata/roles")
@@ -66,15 +66,19 @@ fn nested_label_errors_keep_their_owners() -> Result<(), Error> {
             "/0/inlines/0",
         ),
         (
-            InlineNode::MenuPath(MenuPath::new(invalid()?, Vec::new(), Location::default())),
+            InlineNode::MenuPath(Box::new(MenuPath::new(
+                invalid()?,
+                Vec::new(),
+                Location::default(),
+            ))),
             "/0/target/0",
         ),
         (
-            InlineNode::MenuPath(MenuPath::new(
+            InlineNode::MenuPath(Box::new(MenuPath::new(
                 plain.clone(),
                 vec![invalid()?],
                 Location::default(),
-            )),
+            ))),
             "/0/items/0/0",
         ),
         (
@@ -126,7 +130,7 @@ fn blank_span_roles_preserve_generic_highlights() -> Result<(), Error> {
 
 #[test]
 fn asg_does_not_run_pending_passthrough_operations() {
-    let content = Content::new(vec![InlineNode::Raw(Raw::new(
+    let content = Content::new(vec![InlineNode::raw(Raw::new(
         "{missing}",
         vec![Substitution::Attributes],
         Location::default(),

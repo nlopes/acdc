@@ -378,28 +378,16 @@ mod tests {
                 mode: BlockAttributeMode::Macro,
             })
         };
+        let mut alt = BlockMetadata::default();
+        alt.alt_source = Some(pending());
+        let mut first = BlockMetadata::default();
+        first.first_source = Some(pending());
+        let mut reftext = BlockMetadata::default();
+        reftext.reftext_source = Some(0);
         for (property, metadata) in [
-            (
-                "alt_source",
-                BlockMetadata {
-                    alt_source: Some(pending()),
-                    ..BlockMetadata::default()
-                },
-            ),
-            (
-                "first_source",
-                BlockMetadata {
-                    first_source: Some(pending()),
-                    ..BlockMetadata::default()
-                },
-            ),
-            (
-                "reftext_source",
-                BlockMetadata {
-                    reftext_source: Some(0),
-                    ..BlockMetadata::default()
-                },
-            ),
+            ("alt_source", alt),
+            ("first_source", first),
+            ("reftext_source", reftext),
         ] {
             assert!(
                 matches!(check(&metadata, "/blocks/0", Profile::Upstream), Err(Error::Unsupported {path, ..})

@@ -61,11 +61,11 @@ impl<'a> MarkedText<'a> for crate::Formatted<'a> {
     type Content = Vec<InlineNode<'a>>;
 
     fn id(&self) -> Option<&ElementId<'a>> {
-        self.id.as_deref()
+        self.id()
     }
 
     fn id_mut(&mut self) -> Option<&mut ElementId<'a>> {
-        self.id.as_deref_mut()
+        self.id_mut()
     }
 
     fn location(&self) -> &Location {

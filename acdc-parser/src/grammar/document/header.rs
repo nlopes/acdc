@@ -40,7 +40,7 @@ pub(super) fn merge_header_metadata<'input>(
                 push_metadata_anchor(state, &mut metadata, anchor)?;
             }
             AttributeOrAnchorLine::Attributes(attributes) => {
-                let attr_metadata = attributes.metadata;
+                let attr_metadata = attributes.metadata.into_fields();
                 if attr_metadata.id.is_some() {
                     metadata.id = attr_metadata.id;
                 }

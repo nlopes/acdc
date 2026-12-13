@@ -18,7 +18,7 @@ fn note<'a>(id: Option<&'a str>, body: Option<Vec<InlineNode<'a>>>, number: u32)
     if let Some(body) = body {
         note.replace_content(body);
     }
-    InlineNode::Footnote(note)
+    InlineNode::Footnote(Box::new(note))
 }
 
 fn plain(text: &str) -> InlineNode<'_> {

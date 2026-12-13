@@ -3,7 +3,7 @@
 use std::{borrow::Cow, ops::Range};
 
 use crate::{
-    Anchor, BlockMetadata, Content, ElementId, Error, InlineMetadata,
+    Anchor, BlockMetadata, Content, ElementId, Error, Formatted, InlineMetadata, InlineNode,
     grammar::{
         ParserState,
         attributes::{AttributeQuote, ScannedAttribute, scan_attribute_list},
@@ -18,6 +18,26 @@ use crate::{
 pub(super) enum Shorthand<'input> {
     Id(ElementId<'input>),
     Role(Cow<'input, str>),
+}
+
+pub(super) type InlineAttributes<'a> = (Vec<&'a str>, Option<ElementId<'a>>);
+
+/// A single role is already backed by the document. Only joined roles need
+/// arena storage, and only after the parser accepts the formatting delimiters.
+pub(super) fn formatted_span<'a>(
+    state: &ParserState<'a>,
+    attrs: Option<InlineAttributes<'a>>,
+    span: Formatted<'a>,
+) -> InlineNode<'a> {
+    let Some((roles, id)) = attrs else {
+        return InlineNode::Formatted(span);
+    };
+    let role = match roles.as_slice() {
+        [] => None,
+        [role] => Some(*role),
+        _ => Some(state.intern_join(roles, " ")),
+    };
+    InlineNode::Formatted(span.with_attributes(role.map(Into::into), id))
 }
 
 fn media_metadata<'input>(

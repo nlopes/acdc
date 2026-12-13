@@ -33,11 +33,11 @@ fn prepared_labels_preserve_empty_components_and_inline_structure() -> Result<()
                     vec![Content::default(), formatted.clone(), Content::default()],
                     Location::default(),
                 )),
-                InlineNode::MenuPath(MenuPath::new(
+                InlineNode::MenuPath(Box::new(MenuPath::new(
                     Content::default(),
                     vec![Content::default(), formatted],
                     Location::default(),
-                )),
+                ))),
             ],
             Location::default(),
         ))],

@@ -37,7 +37,7 @@ fn owner_conversions_preserve_typed_content_and_locations() -> Result<(), Error>
     let Block::Section(section) = block else {
         return Err("expected section".into());
     };
-    assert_eq!(SectionRef::from(section).level(), 1);
+    assert_eq!(SectionRef::from(section.as_ref()).level(), 1);
     let Some(Block::Paragraph(paragraph)) = section.content.first() else {
         return Err("missing paragraph".into());
     };

@@ -52,7 +52,7 @@ fn prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_s
 fn anchor_children_and_bibliography_keep_explicit_boundaries() -> Result<(), Error> {
     let anchor = Anchor::new("inline", Location::default()).with_reftext(Some(invalid_label()?));
     let document = paragraph_document(Paragraph::new(
-        vec![InlineNode::Anchor(anchor)],
+        vec![InlineNode::Anchor(Box::new(anchor))],
         Location::default(),
     ));
     let result = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc);
@@ -63,7 +63,7 @@ fn anchor_children_and_bibliography_keep_explicit_boundaries() -> Result<(), Err
     let mut anchor = Anchor::new("entry", Location::default());
     anchor.set_bibliography(None);
     let document = paragraph_document(Paragraph::new(
-        vec![InlineNode::Anchor(anchor)],
+        vec![InlineNode::Anchor(Box::new(anchor))],
         Location::default(),
     ));
     let result = asg::export_document_with_profile((&document).into(), asg::Profile::Acdc);

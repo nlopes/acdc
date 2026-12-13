@@ -477,7 +477,7 @@ impl<'doc> AttributesRef<'doc> {
                 .as_ref()
                 .and_then(|metadata| metadata.id.as_ref())
                 .map(ElementIdRef::from),
-            Owner::Formatted(node) => node.id.as_deref().map(ElementIdRef::from),
+            Owner::Formatted(node) => node.id().map(ElementIdRef::from),
             Owner::InlineImage(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
             Owner::Icon(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
             Owner::CrossReference(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
@@ -517,7 +517,7 @@ impl<'doc> AttributesRef<'doc> {
             Owner::Raw(node) => {
                 TokensRef::new(node.metadata.as_ref().map(|metadata| &metadata.roles))
             }
-            Owner::Formatted(node) => TokensRef::from_text(node.role.as_deref()),
+            Owner::Formatted(node) => TokensRef::from_text(node.role().map(AsRef::as_ref)),
             Owner::InlineImage(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::Icon(node) => TokensRef::new(Some(&node.metadata.roles)),
             Owner::CrossReference(node) => TokensRef::new(Some(&node.metadata.roles)),

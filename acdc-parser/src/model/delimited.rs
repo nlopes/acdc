@@ -61,7 +61,7 @@ impl<B: PartialEq> PartialEq for Delimited<'_, B> {
 
 impl<'a> Delimited<'a, ()> {
     /// Attach a body to fields assembled before the grammar chose the block's kind.
-    pub(crate) fn with_body<B>(self, body: B) -> Delimited<'a, B> {
+    pub(crate) fn with_body<B>(self, body: B) -> Box<Delimited<'a, B>> {
         let Self {
             metadata,
             body: (),
@@ -72,7 +72,7 @@ impl<'a> Delimited<'a, ()> {
             close_delimiter_location,
             source_text,
         } = self;
-        Delimited {
+        Box::new(Delimited {
             metadata,
             body,
             delimiter,
@@ -81,13 +81,13 @@ impl<'a> Delimited<'a, ()> {
             open_delimiter_location,
             close_delimiter_location,
             source_text,
-        }
+        })
     }
 }
 
 impl<'a, B> Delimited<'a, B> {
-    pub(crate) fn new(body: B, delimiter: &'a str, location: Location) -> Self {
-        Self {
+    pub(crate) fn new(body: B, delimiter: &'a str, location: Location) -> Box<Self> {
+        Box::new(Self {
             metadata: BlockMetadata::default(),
             body,
             delimiter: delimiter.into(),
@@ -96,7 +96,7 @@ impl<'a, B> Delimited<'a, B> {
             open_delimiter_location: None,
             close_delimiter_location: None,
             source_text: None,
-        }
+        })
     }
 }
 
@@ -260,7 +260,7 @@ macro_rules! inline_kind {
 
 /// An example block (`====`) containing child blocks.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Example<'a>(pub(crate) Delimited<'a, Vec<Block<'a>>>);
+pub(crate) struct Example<'a>(pub(crate) Box<Delimited<'a, Vec<Block<'a>>>>);
 
 compound_kind! {
     Example, name = "example", delimiter = "====";
@@ -268,7 +268,7 @@ compound_kind! {
 
 /// An open block (`--`) containing child blocks.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Open<'a>(pub(crate) Delimited<'a, Vec<Block<'a>>>);
+pub(crate) struct Open<'a>(pub(crate) Box<Delimited<'a, Vec<Block<'a>>>>);
 
 compound_kind! {
     Open, name = "open", delimiter = "--";
@@ -277,7 +277,7 @@ compound_kind! {
 
 /// A quote block (`____`) containing child blocks.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Quote<'a>(pub(crate) Delimited<'a, Vec<Block<'a>>>);
+pub(crate) struct Quote<'a>(pub(crate) Box<Delimited<'a, Vec<Block<'a>>>>);
 
 compound_kind! {
     Quote, name = "quote", delimiter = "____";
@@ -286,7 +286,7 @@ compound_kind! {
 
 /// A sidebar block (`****`) containing child blocks.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Sidebar<'a>(pub(crate) Delimited<'a, Vec<Block<'a>>>);
+pub(crate) struct Sidebar<'a>(pub(crate) Box<Delimited<'a, Vec<Block<'a>>>>);
 
 compound_kind! {
     Sidebar, name = "sidebar", delimiter = "****";
@@ -294,7 +294,7 @@ compound_kind! {
 
 /// A listing block (`----`), typically source code.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Listing<'a>(pub(crate) Delimited<'a, Content<'a>>);
+pub(crate) struct Listing<'a>(pub(crate) Box<Delimited<'a, Content<'a>>>);
 
 inline_kind! {
     Listing, name = "listing", delimiter = "----", serialize = "inlines";
@@ -303,7 +303,7 @@ inline_kind! {
 
 /// A literal block (`....`) rendered with its whitespace preserved.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Literal<'a>(pub(crate) Delimited<'a, Content<'a>>);
+pub(crate) struct Literal<'a>(pub(crate) Box<Delimited<'a, Content<'a>>>);
 
 inline_kind! {
     Literal, name = "literal", delimiter = "....", serialize = "inlines";
@@ -311,7 +311,7 @@ inline_kind! {
 
 /// A passthrough block (`++++`) passed to the output without substitutions.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Passthrough<'a>(pub(crate) Delimited<'a, Content<'a>>);
+pub(crate) struct Passthrough<'a>(pub(crate) Box<Delimited<'a, Content<'a>>>);
 
 inline_kind! {
     Passthrough, name = "pass", delimiter = "++++", serialize = "inlines";
@@ -319,7 +319,7 @@ inline_kind! {
 
 /// A verse block (`____` with the `verse` style) that preserves line breaks.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Verse<'a>(pub(crate) Delimited<'a, Content<'a>>);
+pub(crate) struct Verse<'a>(pub(crate) Box<Delimited<'a, Content<'a>>>);
 
 inline_kind! {
     Verse, name = "verse", delimiter = "____", serialize = "inlines";
@@ -328,7 +328,7 @@ inline_kind! {
 // The retained comment body keeps its historical `blocks` key in serialized output.
 /// A delimited comment block (`////`), which is not rendered.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct DelimitedComment<'a>(pub(crate) Delimited<'a, Content<'a>>);
+pub(crate) struct DelimitedComment<'a>(pub(crate) Box<Delimited<'a, Content<'a>>>);
 
 inline_kind! {
     DelimitedComment, name = "comment", delimiter = "////", serialize = "blocks";
@@ -336,7 +336,7 @@ inline_kind! {
 
 /// A STEM block containing a formula in LaTeX or `AsciiMath` notation.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct StemBlock<'a>(pub(crate) Delimited<'a, StemContent<'a>>);
+pub(crate) struct StemBlock<'a>(pub(crate) Box<Delimited<'a, StemContent<'a>>>);
 
 delimited_kind! {
     StemBlock, name = "stem", delimiter = "++++";
@@ -372,7 +372,7 @@ impl Serialize for StemBlock<'_> {
 
 /// A table block (`|===`), with its rows and column formats.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Table<'a>(pub(crate) Delimited<'a, TableContent<'a>>);
+pub(crate) struct Table<'a>(pub(crate) Box<Delimited<'a, TableContent<'a>>>);
 
 delimited_kind! {
     Table, name = "table", delimiter = "|===", serialize = "content";

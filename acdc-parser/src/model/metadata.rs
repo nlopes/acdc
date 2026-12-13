@@ -1,7 +1,11 @@
 //! Block metadata types for `AsciiDoc` documents.
 
-use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::{
+    borrow::Cow,
+    collections::BTreeMap,
+    ops::{Deref, DerefMut},
+    sync::LazyLock,
+};
 
 use serde::Serialize;
 
@@ -50,10 +54,47 @@ impl<'a> BlockPrefixEvents<'a> {
 /// A `BlockMetadata` represents the metadata of a block in a document.
 ///
 /// Equality includes the values and empty slots of positional attributes, but not
-/// their source locations. The block's own [`Self::location`] still participates.
+/// their source locations. The block's own location still participates.
+///
+/// Most blocks have no metadata. Share a read-only default until a field is
+/// written, then give that block its own storage.
+#[derive(Clone, Default)]
+pub(crate) struct BlockMetadata<'a>(Option<Box<BlockMetadataFields<'a>>>);
+
+impl<'a> Deref for BlockMetadata<'a> {
+    type Target = BlockMetadataFields<'a>;
+
+    fn deref(&self) -> &Self::Target {
+        static EMPTY: LazyLock<BlockMetadataFields<'static>> =
+            LazyLock::new(BlockMetadataFields::default);
+        match &self.0 {
+            Some(fields) => fields,
+            None => &EMPTY,
+        }
+    }
+}
+
+impl DerefMut for BlockMetadata<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.0.get_or_insert_with(Default::default)
+    }
+}
+
+impl std::fmt::Debug for BlockMetadata<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.deref().fmt(formatter)
+    }
+}
+
+impl Serialize for BlockMetadata<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.deref().serialize(serializer)
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
-#[non_exhaustive]
-pub(crate) struct BlockMetadata<'a> {
+#[serde(rename = "BlockMetadata")]
+pub(crate) struct BlockMetadataFields<'a> {
     #[serde(skip)]
     pub(crate) source_context: Option<std::sync::Arc<crate::extensions::SourceContext<'a>>>,
     #[serde(skip)]
@@ -121,7 +162,7 @@ pub(crate) struct BlockMetadata<'a> {
 
 impl PartialEq for BlockMetadata<'_> {
     fn eq(&self, other: &Self) -> bool {
-        let Self {
+        let BlockMetadataFields {
             source_context: _,
             attribute_positions: _,
             prefix_events,
@@ -142,7 +183,7 @@ impl PartialEq for BlockMetadata<'_> {
             attribution,
             citetitle,
             location,
-        } = self;
+        } = &**self;
         prefix_events == &other.prefix_events
             && caption == &other.caption
             && attributes == &other.attributes
@@ -163,6 +204,16 @@ impl PartialEq for BlockMetadata<'_> {
 }
 
 impl<'a> BlockMetadata<'a> {
+    /// Visit existing fields without allocating metadata for a bare block.
+    pub(crate) fn existing_mut(&mut self) -> Option<&mut BlockMetadataFields<'a>> {
+        self.0.as_deref_mut()
+    }
+
+    pub(crate) fn into_fields(self) -> BlockMetadataFields<'a> {
+        self.0
+            .map_or_else(BlockMetadataFields::default, |fields| *fields)
+    }
+
     /// Explicit caption content, independent of generated labels and counters.
     #[must_use]
     pub(crate) fn caption_content(&self) -> Option<&super::Content<'a>> {
@@ -181,7 +232,8 @@ impl<'a> BlockMetadata<'a> {
 
     /// The selected explicit ID, otherwise the last retained block anchor.
     pub(crate) fn id_anchor(&self) -> Option<&Anchor<'a>> {
-        self.id.as_ref().or_else(|| self.anchors.last())
+        let fields = self.0.as_ref()?;
+        fields.id.as_ref().or_else(|| fields.anchors.last())
     }
 
     pub(crate) fn heading_anchor(&self) -> Option<&Anchor<'a>> {
@@ -307,7 +359,7 @@ impl<'a> BlockMetadata<'a> {
     /// Iterate over retained positional slots after the first attribute-list entry.
     ///
     /// The first entry is usually a block style, or alt text or a poster in a media
-    /// macro. It is excluded even when parsing consumes or clears [`Self::style`].
+    /// macro. It is excluded even when parsing consumes or clears `style`.
     ///
     /// For block attribute lists, surrounding quotes are removed and document-attribute
     /// references are expanded; inline markup remains literal. Empty strings (quoted
@@ -321,8 +373,8 @@ impl<'a> BlockMetadata<'a> {
     /// Values remain available after context-specific routing. This positional view
     /// is not added to JSON. Markdown fence languages do not add positional slots.
     ///
-    /// This is a snapshot of the parsed, merged slots. Changing [`Self::attributes`]
-    /// or [`Self::style`] afterward does not update it. For example, after parsing
+    /// This is a snapshot of the parsed, merged slots. Changing `attributes`
+    /// or `style` afterward does not update it. For example, after parsing
     /// `[source,rust]`, setting the named `language` attribute to `python` leaves
     /// positional slot 0 as `Some("rust")`. Metadata created with [`Self::new`] or
     /// [`Self::default`] has no positional slots; setting attributes does not add them.
@@ -341,11 +393,14 @@ impl<'a> BlockMetadata<'a> {
     }
 
     fn retain_positional_attributes(&mut self) {
-        self.retained_positional_attributes
-            .get_or_insert_with(|| self.positional_attributes.clone());
+        let fields = &mut **self;
+        fields
+            .retained_positional_attributes
+            .get_or_insert_with(|| fields.positional_attributes.clone());
     }
 
     pub(crate) fn take_next_positional_attribute(&mut self) -> Option<PositionalAttribute<'a>> {
+        self.0.as_ref()?;
         self.retain_positional_attributes();
         if self.positional_attributes.is_empty() {
             None
@@ -355,11 +410,14 @@ impl<'a> BlockMetadata<'a> {
     }
 
     pub(crate) fn move_positional_attributes_to_attributes(&mut self) {
-        let positional_attributes = std::mem::take(&mut self.positional_attributes);
-        if self.style.as_deref() != Some("source") {
+        let Some(fields) = self.existing_mut() else {
+            return;
+        };
+        let positional_attributes = std::mem::take(&mut fields.positional_attributes);
+        if fields.style.as_deref() != Some("source") {
             for attribute in &positional_attributes {
                 if !attribute.value.is_empty() {
-                    self.attributes.insert_if_absent(
+                    fields.attributes.insert_if_absent(
                         std::borrow::Cow::Borrowed(attribute.value),
                         AttributeValue::None,
                     );
@@ -367,8 +425,8 @@ impl<'a> BlockMetadata<'a> {
             }
         }
         // Moving at finalization avoids cloning slots that routing did not consume.
-        if self.retained_positional_attributes.is_none() {
-            self.retained_positional_attributes = Some(positional_attributes);
+        if fields.retained_positional_attributes.is_none() {
+            fields.retained_positional_attributes = Some(positional_attributes);
         }
     }
 
@@ -384,8 +442,8 @@ impl<'a> BlockMetadata<'a> {
     }
 
     pub(crate) fn take_prefix_events(&mut self) -> Vec<Block<'a>> {
-        self.prefix_events
-            .take()
+        self.existing_mut()
+            .and_then(|fields| fields.prefix_events.take())
             .map_or_else(Vec::new, |events| events.0)
     }
 
@@ -426,6 +484,9 @@ impl<'a> BlockMetadata<'a> {
     /// caption labels and ordinals do not make metadata nonempty.
     #[must_use]
     pub(crate) fn is_empty_for_serialization(&self) -> bool {
+        if self.0.is_none() {
+            return true;
+        }
         self.roles.is_absent()
             && self.options.is_absent()
             && self.style.is_none()
@@ -713,6 +774,37 @@ mod serialization_tests {
         });
         assert!(metadata.is_empty_for_serialization());
         assert_eq!(serde_json::to_value(metadata)?, serde_json::json!({}));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Block, BlockMetadata};
+
+    #[test]
+    fn bare_paragraphs_share_empty_metadata() -> Result<(), crate::Error> {
+        assert_eq!(size_of::<BlockMetadata<'_>>(), size_of::<usize>());
+        let parsed = crate::parse("one\n\ntwo\n", &crate::Options::default())?;
+        let blocks = &parsed.document_storage().blocks;
+        assert_eq!(blocks.len(), 2);
+        for block in blocks {
+            assert!(matches!(block, Block::Paragraph(paragraph) if paragraph.metadata.0.is_none()));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn metadata_writes_are_local_to_each_clone() -> Result<(), serde_json::Error> {
+        let empty = BlockMetadata::default();
+        assert_eq!(serde_json::to_string(&empty)?, "{}");
+        let mut edited = empty.clone().with_style("source");
+        let original = edited.clone();
+        edited.style = None;
+        assert_eq!(original.style.as_deref(), Some("source"));
+        assert_eq!(edited, empty);
+        assert_eq!(serde_json::to_string(&edited)?, "{}");
+        assert!(empty.0.is_none());
         Ok(())
     }
 }

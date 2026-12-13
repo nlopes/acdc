@@ -5,9 +5,7 @@ use serde::{
     ser::{SerializeMap, Serializer},
 };
 
-use crate::{ElementId, Location, Substitution};
-
-use crate::model::Content;
+use crate::{ElementId, Location, Substitution, model::Content};
 
 /// The form of an inline formatting element (how it was expressed in the source)
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -60,12 +58,17 @@ impl FormatKind {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Formatted<'a> {
     pub(crate) kind: FormatKind,
-    pub(crate) role: Option<Cow<'a, str>>,
-    // Span IDs are rare; boxing keeps every inline node smaller.
-    pub(crate) id: Option<Box<ElementId<'a>>>,
+    attributes: Option<Box<SpanAttributes<'a>>>,
     pub(crate) form: FormattingForm,
     pub(crate) content: Content<'a>,
     pub(crate) location: Location,
+}
+
+// Most formatting spans have neither an ID nor a role.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct SpanAttributes<'a> {
+    role: Option<Cow<'a, str>>,
+    id: Option<ElementId<'a>>,
 }
 
 impl<'a> Formatted<'a> {
@@ -80,12 +83,34 @@ impl<'a> Formatted<'a> {
         let content = content.into();
         Self {
             kind,
-            role: None,
-            id: None,
+            attributes: None,
             form,
             content,
             location,
         }
+    }
+
+    #[must_use]
+    pub(crate) fn with_attributes(
+        mut self,
+        role: Option<Cow<'a, str>>,
+        id: Option<ElementId<'a>>,
+    ) -> Self {
+        self.attributes =
+            (role.is_some() || id.is_some()).then(|| Box::new(SpanAttributes { role, id }));
+        self
+    }
+
+    pub(crate) fn role(&self) -> Option<&Cow<'a, str>> {
+        self.attributes.as_ref()?.role.as_ref()
+    }
+
+    pub(crate) fn id(&self) -> Option<&ElementId<'a>> {
+        self.attributes.as_ref()?.id.as_ref()
+    }
+
+    pub(crate) fn id_mut(&mut self) -> Option<&mut ElementId<'a>> {
+        self.attributes.as_mut()?.id.as_mut()
     }
 
     /// Which formatting this span applies.
@@ -105,13 +130,19 @@ impl<'a> Formatted<'a> {
     /// [`Option::replace`]. An empty role stays present.
     #[cfg(all(test, feature = "asg"))]
     pub(crate) fn replace_role(&mut self, role: impl Into<Cow<'a, str>>) -> Option<Cow<'a, str>> {
-        self.role.replace(role.into())
+        self.attributes
+            .get_or_insert_default()
+            .role
+            .replace(role.into())
     }
 
     /// Replace the span's ID without updating reference catalogs.
-    #[cfg(all(test, feature = "asg"))]
     pub(crate) fn set_id(&mut self, id: Option<ElementId<'a>>) {
-        self.id = id.map(Box::new);
+        if id.is_none() && self.role().is_none() {
+            self.attributes = None;
+        } else {
+            self.attributes.get_or_insert_default().id = id;
+        }
     }
 }
 
@@ -351,5 +382,35 @@ impl Serialize for CalloutMarker {
         state.serialize_entry("number", &self.number)?;
         state.serialize_entry("location", &self.location)?;
         state.end()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formatted_spans_store_attributes_only_when_present() {
+        let span = Formatted::new(
+            FormatKind::Bold,
+            FormattingForm::Constrained,
+            Content::default(),
+            Location::default(),
+        );
+        let mut identified = span
+            .clone()
+            .with_attributes(None, Some(ElementId::new("target", Location::default())));
+        assert!(identified.id().is_some());
+        identified.set_id(None);
+        assert!(identified.attributes.is_none());
+        assert_eq!(identified, span);
+
+        let mut styled = span.with_attributes(
+            Some("red".into()),
+            Some(ElementId::new("other", Location::default())),
+        );
+        styled.set_id(None);
+        assert!(styled.id().is_none());
+        assert_eq!(styled.role().map(AsRef::as_ref), Some("red"));
     }
 }

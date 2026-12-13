@@ -169,12 +169,12 @@ fn list_attachments_cannot_gain_sections() -> Result<(), Error> {
         .first_mut()
         .ok_or("item")?
         .blocks
-        .push(Block::Section(crate::Section::new(
+        .push(Block::Section(Box::new(crate::Section::new(
             crate::Content::new(Vec::new()),
             1,
             Vec::new(),
             Location::default(),
-        )));
+        ))));
     assert!(
         matches!(asg::export_document((&document).into()), Err(asg::Error::Unsupported {path, construct: Some("section"), ..})
         if path == "/blocks/0/items/0/blocks/0")
