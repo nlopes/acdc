@@ -1577,6 +1577,107 @@ fn precise_timings_report_each_input_once() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[cfg(all(feature = "html-terminal", feature = "lists"))]
+#[test]
+fn extension_timings_cover_parser_and_renderer_callbacks() -> Result<(), Box<dyn Error>> {
+    let source = "list-of::quote[]\n\n[terminal,cols=20,rows=3]\n----\nhello\n----";
+    let mut args = vec![
+        "convert",
+        "--stdin",
+        "--embedded",
+        "--extension",
+        "lists",
+        "--extension",
+        "terminal",
+    ];
+    let plain = run_acdc(&args, Some(source))?;
+    assert!(plain.status.success(), "{}", output_text(&plain.stderr));
+    assert!(!output_text(&plain.stderr).contains("Extension callbacks"));
+    args.push("--timings=precise");
+    let timed = run_acdc(&args, Some(source))?;
+    let stderr = output_text(&timed.stderr);
+    assert!(timed.status.success(), "{stderr}");
+    assert_eq!(plain.stdout, timed.stdout);
+    let (_, table) = stderr
+        .split_once("Extension callbacks")
+        .ok_or("missing extension times")?;
+    for name in [
+        "lists",
+        "terminal",
+        "block macro list-of",
+        "deferred processor list-of",
+        "renderer selection",
+        "render",
+    ] {
+        let line = table
+            .lines()
+            .find(|line| line.trim_start().starts_with(&format!("{name} ")))
+            .ok_or_else(|| format!("missing {name} in {table}"))?;
+        let (time, _) = line.split_once("ns  (").ok_or("missing call count")?;
+        time.split_whitespace()
+            .next_back()
+            .ok_or("missing duration")?
+            .parse::<u128>()?;
+    }
+    Ok(())
+}
+
+#[cfg(all(feature = "html", feature = "lists"))]
+#[test]
+fn extension_timings_include_a_failing_macro_and_skip_unreached_processors()
+-> Result<(), Box<dyn Error>> {
+    let output = run_acdc(
+        &[
+            "convert",
+            "--stdin",
+            "--extension",
+            "lists",
+            "--timings=precise",
+        ],
+        Some("list-of::quote[enhanced_rendering=true]"),
+    )?;
+    let stderr = output_text(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("block macro list-of"), "{stderr}");
+    assert!(stderr.contains("(1 call)"), "{stderr}");
+    assert!(!stderr.contains("deferred processor"), "{stderr}");
+    assert!(stderr.contains(" total="), "{stderr}");
+    Ok(())
+}
+
+#[cfg(all(feature = "html", feature = "lists"))]
+#[test]
+fn extension_timings_combine_files_and_deduplicate_packages() -> Result<(), Box<dyn Error>> {
+    let temp = tempdir()?;
+    let first = temp.path().join("first.adoc");
+    let second = temp.path().join("second.adoc");
+    for path in [&first, &second] {
+        fs::write(path, "list-of::quote[]")?;
+    }
+    let output = run_acdc(
+        &[
+            "convert",
+            "--extension",
+            "lists",
+            "--extension",
+            "lists",
+            "--timings",
+            first.to_str().ok_or("first path")?,
+            second.to_str().ok_or("second path")?,
+        ],
+        None,
+    )?;
+    let stderr = output_text(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let (_, table) = stderr
+        .split_once("Extension callbacks")
+        .ok_or("missing extension times")?;
+    assert_eq!(table.matches("  lists ").count(), 1);
+    assert!(table.contains("(4 calls)"), "{table}");
+    assert!(!table.contains("list-of"));
+    Ok(())
+}
+
 #[cfg(feature = "html")]
 #[test]
 fn converts_multiple_files_with_a_timing_summary() -> Result<(), Box<dyn Error>> {
@@ -1603,6 +1704,7 @@ fn converts_multiple_files_with_a_timing_summary() -> Result<(), Box<dyn Error>>
     assert!(first.with_extension("html").is_file());
     assert!(second.with_extension("html").is_file());
     assert!(stderr.contains("Total (2 files)"));
+    assert!(!stderr.contains("Extension callbacks"));
     assert!(!stderr.contains(" preprocess="));
     assert!(stderr.contains("Wall clock"));
     Ok(())

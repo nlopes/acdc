@@ -215,6 +215,22 @@ Use `--timings=precise` to add per-input parser measurements in nanoseconds on s
 If parsing fails, the measurements include the failed stage and omit stages that did not start.
 When a source-order extension interleaves preprocessing and parsing, `preprocess+parse` covers both.
 
+With `--extension`, the timing report includes one row per selected package across all input files.
+Use `--timings=precise` to see which callbacks took the most time.
+
+[source,console]
+----
+acdc convert --extension lists --extension terminal --timings=precise guide.adoc
+----
+
+For example, `lists` runs the `list-of` block macro and a deferred processor.
+The `terminal` extension checks blocks during HTML conversion and renders the ones it accepts.
+Selection counts include declined blocks.
+Callback totals include calls that returned errors and exclude processor construction.
+A renderer's time excludes work delegated to the next renderer or to child blocks.
+Callback times overlap parsing and conversion. Do not add them to the file total.
+Parallel calls can add up to more than the wall-clock time.
+
 Values passed with `-a` or `--attribute` take precedence over matching attribute entries in the document.
 Use `-a name`, `-a name=value`, or `-a name!` to set, assign, or unset a locked value.
 Add `@` to the name or value, such as `-a name@=value`, `-a name=value@`, or

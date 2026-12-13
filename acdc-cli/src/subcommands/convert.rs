@@ -20,7 +20,7 @@ use std::{
 use acdc_converters_core::Converter as _;
 use acdc_converters_core::{
     ConversionResult, Doctype, GeneratorMetadata, Options, OutputDestination,
-    pipeline::{ExtensionCatalog, Extensions, Pipeline},
+    pipeline::{ExtensionCatalog, Extensions, Pipeline, PipelineTimings},
 };
 #[cfg(feature = "html")]
 use acdc_converters_html::HtmlVariant;
@@ -31,7 +31,8 @@ use acdc_converters_pdf::{PageOrientation, PageSize, PdfOptions, ThemeFormat};
 #[cfg(feature = "terminal")]
 use acdc_converters_terminal::Error as TerminalError;
 use acdc_parser::{
-    AttributeValue, Options as ParserOptions, OptionsBuilder, ParseResult, SafeMode, Warning,
+    AttributeValue, Options as ParserOptions, OptionsBuilder, ParseResult, ParseTimings, SafeMode,
+    Warning,
 };
 
 use clap::{ArgAction, Args as ClapArgs, ValueEnum};
@@ -40,7 +41,7 @@ use rayon::prelude::*;
 use super::parse::{report_timings, timing_line};
 use crate::{
     error::{self, WarningReport, WarningReportContext},
-    timing::{TimingEntry, render_summary},
+    timing::{TimingEntry, render_extension_timings, render_summary},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -126,7 +127,7 @@ pub(crate) struct Args {
     #[command(flatten)]
     nesting: super::NestingArgs,
 
-    /// Show timings. Use --timings=precise to add parser stages in nanoseconds
+    /// Show file and extension timings. Use --timings=precise for parser stages and extension callbacks in nanoseconds
     #[arg(short = 't', long, value_enum, num_args = 0..=1, require_equals = true, default_missing_value = "summary")]
     timings: Option<TimingMode>,
 
@@ -604,12 +605,16 @@ fn selected_input_files(args: &Args) -> &[PathBuf] {
 fn configure_pipeline<P: acdc_converters_core::Converter<'static>>(
     converter: P,
     extensions: Option<&Extensions>,
+    timed: bool,
 ) -> Pipeline<P> {
-    let pipeline = Pipeline::new(converter);
-    match extensions {
-        Some(registrations) => pipeline.with_extensions(registrations.clone()),
-        None => pipeline,
+    let mut pipeline = Pipeline::new(converter);
+    if let Some(registrations) = extensions {
+        pipeline = pipeline.with_extensions(registrations.clone());
+        if timed {
+            pipeline = pipeline.with_timings(true);
+        }
     }
+    pipeline
 }
 
 /// Run a converter against the inputs. The factory supplies backend-specific
@@ -633,10 +638,15 @@ where
             make_converter(base_options.clone(), document_attributes)
                 .map_err(|e| error::display(&e))?,
             extensions,
+            base_options.timings(),
         );
         let stdin = std::io::stdin();
         let mut reader = BufReader::new(stdin.lock());
-        return convert_reader(&converter, &mut reader);
+        let result = convert_reader(&converter, &mut reader);
+        if let Some(timings) = converter.timings() {
+            render_extension_timings(&timings, args.timings == Some(TimingMode::Precise));
+        }
+        return result;
     }
 
     // When --out-file is specified with multiple files, only process the first file
@@ -649,22 +659,9 @@ where
             make_converter(base_options.clone(), document_attributes)
                 .map_err(|e| error::display(&e))?,
             extensions,
+            base_options.timings(),
         );
-        let parse_result = if base_options.timings() {
-            let now = Instant::now();
-            let result = converter.parse_file(file);
-            let elapsed = now.elapsed();
-            if result
-                .as_ref()
-                .is_ok_and(|parsed| parsed.timings().is_none())
-            {
-                use acdc_converters_core::PrettyDuration;
-                eprintln!("  Parsed {} in {}", file.display(), elapsed.format_human());
-            }
-            result
-        } else {
-            converter.parse_file(file)
-        };
+        let parse_result = parse_with_report(&converter, file, || converter.parse_file(file));
         let mut parser_warning_count = 0;
         let parse_result = parse_result.map(|mut parsed| {
             parser_warning_count = parsed
@@ -675,9 +672,8 @@ where
         let mut summary = vec![convert_parse_result(
             (file.clone(), parse_result, None),
             &converter,
-            false,
         )]
-        .report()?;
+        .report(args.timings)?;
         summary.warning_count += parser_warning_count;
         return Ok(summary);
     }
@@ -687,8 +683,52 @@ where
         &document_attributes,
         files_to_process,
         extensions,
+        args.timings,
         make_converter,
     )
+}
+
+fn detailed_parser_timings<P: acdc_converters_core::Converter<'static>>(
+    pipeline: &Pipeline<P>,
+) -> bool {
+    // The pipeline also collects parser timings for extensions in summary mode.
+    pipeline.converter().parser_options().timings()
+}
+
+fn attempt_timings(result: &Result<ParseResult, acdc_parser::Error>) -> Option<&ParseTimings> {
+    match result {
+        Ok(parsed) => parsed.timings(),
+        Err(error) => error.timings(),
+    }
+}
+
+fn parse_with_report<P: acdc_converters_core::Converter<'static>>(
+    pipeline: &Pipeline<P>,
+    input: &Path,
+    parse: impl FnOnce() -> Result<ParseResult, acdc_parser::Error>,
+) -> Result<ParseResult, acdc_parser::Error> {
+    use acdc_converters_core::PrettyDuration;
+
+    if !pipeline.converter().options().timings() {
+        return parse();
+    }
+    let start = Instant::now();
+    let result = parse();
+    if detailed_parser_timings(pipeline) {
+        report_timings(input, attempt_timings(&result));
+    } else if result.is_err() || input != Path::new("-") {
+        let label = if result.is_ok() {
+            "Parsed"
+        } else {
+            "Failed to parse"
+        };
+        eprintln!(
+            "  {label} {} in {}",
+            input.display(),
+            start.elapsed().format_human()
+        );
+    }
+    result
 }
 
 fn convert_reader<P>(
@@ -699,11 +739,10 @@ where
     P: acdc_converters_core::Converter<'static>,
     P::Error: 'static,
 {
-    let parsed = converter
-        .parse_from_reader(reader)
-        .inspect_err(|error| report_timings(Path::new("-"), error.timings()))
-        .map_err(|error| error::display(&error))?;
-    report_timings(Path::new("-"), parsed.timings());
+    let parsed = parse_with_report(converter, Path::new("-"), || {
+        converter.parse_from_reader(reader)
+    })
+    .map_err(|error| error::display(&error))?;
     let mut summary = ConversionSummary {
         warning_count: parsed.warnings().render(WarningRenderContext::new()),
         ..ConversionSummary::default()
@@ -720,6 +759,7 @@ fn run_multi_file<P, F>(
     document_attributes: &OptionsBuilder,
     files_to_process: &[PathBuf],
     extensions: Option<&Extensions>,
+    timings: Option<TimingMode>,
     make_converter: F,
 ) -> MietteResult<ConversionSummary>
 where
@@ -755,6 +795,7 @@ where
             let converter = configure_pipeline(
                 make_converter(converter_options.clone(), document_attributes.clone())?,
                 extensions,
+                show_timings,
             );
             let entry = if show_timings {
                 let now = Instant::now();
@@ -764,7 +805,7 @@ where
                 let result = converter.parse_file(file);
                 (file.clone(), result, None)
             };
-            Ok(convert_parse_result(entry, &converter, show_timings))
+            Ok(convert_parse_result(entry, &converter))
         })
         .collect::<Result<_, _>>()
         .map_err(|e| error::display(&e))?;
@@ -778,23 +819,24 @@ where
         render_summary(&timing_entries, wall_clock);
     }
 
-    file_results.report()
+    file_results.report(timings)
 }
 
 fn convert_parse_result<P>(
     (file, parse_result, parse_dur): TimedParseResult,
     converter: &Pipeline<P>,
-    show_timings: bool,
 ) -> FileResult<P::Error>
 where
     P: acdc_converters_core::Converter<'static>,
 {
-    let parser_timings = match &parse_result {
-        Ok(parsed) => parsed.timings(),
-        Err(error) => error.timings(),
-    }
-    .map(|timings| timing_line(&file, timings));
-    let now = Instant::now();
+    // Single-file runs already reported parser timings in parse_with_report.
+    let timed = parse_dur.is_some();
+    let parser_timings = if timed && detailed_parser_timings(converter) {
+        attempt_timings(&parse_result).map(|timings| timing_line(&file, timings))
+    } else {
+        None
+    };
+    let now = (timed && parse_result.is_ok()).then(Instant::now);
     let (result, parser_warnings) = match parse_result {
         Ok(mut parsed) => {
             let parser_warnings = parsed.take_warnings();
@@ -803,13 +845,14 @@ where
         }
         Err(error) => (Err(error.into()), Vec::new()),
     };
-    let convert_dur = show_timings.then(|| now.elapsed());
+    let convert_dur = now.map(|start| start.elapsed());
 
     FileResult {
         path: file,
         result,
         parser_warnings,
         parser_timings,
+        extension_timings: converter.timings(),
         parse_dur,
         convert_dur,
     }
@@ -820,6 +863,7 @@ struct FileResult<E> {
     result: Result<ConversionResult, E>,
     parser_warnings: Vec<Warning>,
     parser_timings: Option<String>,
+    extension_timings: Option<PipelineTimings>,
     parse_dur: Option<Duration>,
     convert_dur: Option<Duration>,
 }
@@ -829,7 +873,7 @@ impl<E> FileResult<E> {
         Some(TimingEntry {
             path: self.path.clone(),
             parse: self.parse_dur?,
-            convert: self.convert_dur?,
+            convert: self.convert_dur,
         })
     }
 }
@@ -849,18 +893,22 @@ impl ConversionSummary {
 }
 
 trait FileResultsReporter {
-    fn report(self) -> MietteResult<ConversionSummary>;
+    fn report(self, mode: Option<TimingMode>) -> MietteResult<ConversionSummary>;
 }
 
 impl<E> FileResultsReporter for Vec<FileResult<E>>
 where
     E: Error + 'static,
 {
-    fn report(self) -> MietteResult<ConversionSummary> {
+    fn report(self, mode: Option<TimingMode>) -> MietteResult<ConversionSummary> {
         let mut summary = ConversionSummary::default();
         let mut errors = Vec::new();
 
+        let mut timings = PipelineTimings::default();
         for file_result in self {
+            if let Some(snapshot) = file_result.extension_timings {
+                timings.merge(snapshot);
+            }
             if let Some(line) = file_result.parser_timings {
                 eprintln!("{line}");
             }
@@ -878,6 +926,7 @@ where
             }
         }
 
+        render_extension_timings(&timings, mode == Some(TimingMode::Precise));
         if !errors.is_empty() {
             eprintln!("\nFailed to process {} file(s):", errors.len());
             for (idx, (file, err)) in errors.iter().enumerate() {
@@ -1251,7 +1300,7 @@ mod tests {
             .output_destination(OutputDestination::Stdout)
             .build();
         let converter = Pipeline::new(acdc_converters_terminal::Converter::new(
-            options.clone(),
+            options,
             ParserOptions::builder(),
         )?);
         let mut pager = Command::new("/bin/sh");
@@ -1265,8 +1314,7 @@ mod tests {
             .stdin(Stdio::piped())
             .stdout(Stdio::null());
 
-        let warning_count =
-            run_terminal_through_pager(&converter, &options, &[warning, clean], pager)?;
+        let warning_count = run_terminal_through_pager(&converter, &[warning, clean], pager)?;
 
         assert_eq!(warning_count, 2);
         let rendered = std::fs::read_to_string(captured)?;
@@ -1547,64 +1595,14 @@ enum ImageMode {
 }
 
 #[cfg(feature = "terminal")]
-fn parse_terminal_file(
-    base_options: &Options,
-    converter: &Pipeline<acdc_converters_terminal::Converter<'static>>,
-    file: &Path,
-) -> Result<ParseResult, acdc_parser::Error> {
-    if base_options.timings() {
-        let now = Instant::now();
-        let result = converter
-            .parse_file(file)
-            .inspect_err(|error| report_timings(file, error.timings()));
-        if let Ok(parsed) = &result {
-            use acdc_converters_core::PrettyDuration;
-            if parsed.timings().is_some() {
-                report_timings(file, parsed.timings());
-            } else {
-                eprintln!(
-                    "  Parsed {} in {}",
-                    file.display(),
-                    now.elapsed().format_human()
-                );
-            }
-        }
-        result
-    } else {
-        converter.parse_file(file)
-    }
-}
-
-/// Convert stdin, using a pager for interactive stdout when enabled.
-#[cfg(feature = "terminal")]
-fn run_terminal_stdin(
-    args: &Args,
-    base_options: &Options,
-    document_attributes: OptionsBuilder,
-    extensions: Option<&Extensions>,
-    output_to_file: bool,
-) -> Result<ConversionSummary, TerminalError> {
-    let pager = pager_command(args.no_pager || output_to_file);
-    let converter = configure_pipeline(
-        terminal_converter(args, base_options, document_attributes, output_to_file)?
-            .with_deferred_graphics(pager.is_some()),
-        extensions,
-    );
-    let stdin = std::io::stdin();
-    let mut reader = BufReader::new(stdin.lock());
-    run_terminal_reader(&converter, &mut reader, pager)
-}
-
-#[cfg(feature = "terminal")]
 fn run_terminal_reader(
     converter: &Pipeline<acdc_converters_terminal::Converter<'static>>,
     reader: impl std::io::Read,
     pager: Option<std::process::Command>,
 ) -> Result<ConversionSummary, TerminalError> {
-    let parsed = converter
-        .parse_from_reader(reader)
-        .inspect_err(|error| report_timings(Path::new("-"), error.timings()))?;
-    report_timings(Path::new("-"), parsed.timings());
+    let parsed = parse_with_report(converter, Path::new("-"), || {
+        converter.parse_from_reader(reader)
+    })?;
 
     // Try pager. The pager's screen takeover would visually bury anything we
     // eprintln! before it exits, so we drain warnings up front and print them
@@ -1647,7 +1645,6 @@ fn run_terminal_reader(
 #[cfg(feature = "terminal")]
 fn run_terminal_through_pager(
     converter: &Pipeline<acdc_converters_terminal::Converter<'static>>,
-    base_options: &Options,
     files: &[PathBuf],
     pager: std::process::Command,
 ) -> Result<usize, TerminalError> {
@@ -1660,7 +1657,7 @@ fn run_terminal_through_pager(
     let rendered = files
         .iter()
         .try_for_each(|file| -> Result<(), TerminalError> {
-            let mut parsed = parse_terminal_file(base_options, converter, file)?;
+            let mut parsed = parse_with_report(converter, file, || converter.parse_file(file))?;
             let parser_warnings = parsed.take_warnings();
             converter.write_to(
                 parsed.document(),
@@ -1696,31 +1693,37 @@ fn run_terminal_with_pager(
         OutputDestination::File(_)
     );
 
-    if args.stdin {
-        return run_terminal_stdin(
-            args,
-            base_options,
-            document_attributes,
-            extensions,
-            output_to_file,
-        );
-    }
-
-    let files_to_process = selected_input_files(args);
     let pager = pager_command(args.no_pager || output_to_file);
     let converter = configure_pipeline(
         terminal_converter(args, base_options, document_attributes, output_to_file)?
             .with_deferred_graphics(pager.is_some()),
         extensions,
+        base_options.timings(),
     );
+    let result = if args.stdin {
+        run_terminal_reader(&converter, BufReader::new(std::io::stdin().lock()), pager)
+    } else {
+        run_terminal_files(&converter, selected_input_files(args), pager)
+    };
+    if let Some(timings) = converter.timings() {
+        render_extension_timings(&timings, args.timings == Some(TimingMode::Precise));
+    }
+    result
+}
+
+#[cfg(feature = "terminal")]
+fn run_terminal_files(
+    converter: &Pipeline<acdc_converters_terminal::Converter<'static>>,
+    files_to_process: &[PathBuf],
+    pager: Option<std::process::Command>,
+) -> Result<ConversionSummary, TerminalError> {
     let mut summary = ConversionSummary::default();
 
     if let Some(pager) = pager {
-        summary.warning_count =
-            run_terminal_through_pager(&converter, base_options, files_to_process, pager)?;
+        summary.warning_count = run_terminal_through_pager(converter, files_to_process, pager)?;
     } else {
         for file in files_to_process {
-            let parsed = parse_terminal_file(base_options, &converter, file)?;
+            let parsed = parse_with_report(converter, file, || converter.parse_file(file))?;
             summary.warning_count += parsed
                 .warnings()
                 .render(WarningRenderContext::new().with_file(file));
