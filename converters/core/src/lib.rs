@@ -303,6 +303,7 @@ pub struct Options {
     doctype: Doctype,
     safe_mode: SafeMode,
     timings: bool,
+    timing_format: TimingFormat,
     embedded: bool,
     /// Output destination for conversion.
     output_destination: OutputDestination,
@@ -313,6 +314,20 @@ impl Options {
     #[must_use]
     pub fn builder() -> OptionsBuilder {
         OptionsBuilder::default()
+    }
+
+    /// Change selected settings while preserving the others.
+    #[must_use]
+    pub fn into_builder(self) -> OptionsBuilder {
+        OptionsBuilder {
+            generator_metadata: self.generator_metadata,
+            doctype: self.doctype,
+            safe_mode: self.safe_mode,
+            timings: self.timings,
+            timing_format: self.timing_format,
+            embedded: self.embedded,
+            output_destination: self.output_destination,
+        }
     }
 
     /// Get the generator metadata.
@@ -337,6 +352,12 @@ impl Options {
     #[must_use]
     pub fn timings(&self) -> bool {
         self.timings
+    }
+
+    /// Units used for the backend's timing messages.
+    #[must_use]
+    pub fn timing_format(&self) -> TimingFormat {
+        self.timing_format
     }
 
     /// Get whether to output an embeddable document.
@@ -366,6 +387,7 @@ pub struct OptionsBuilder {
     doctype: Doctype,
     safe_mode: SafeMode,
     timings: bool,
+    timing_format: TimingFormat,
     embedded: bool,
     output_destination: OutputDestination,
 }
@@ -399,6 +421,13 @@ impl OptionsBuilder {
         self
     }
 
+    /// Choose timing units without changing whether timings are enabled.
+    #[must_use]
+    pub fn timing_format(mut self, format: TimingFormat) -> Self {
+        self.timing_format = format;
+        self
+    }
+
     /// Enable or disable embedded output mode.
     ///
     /// When true, converters should output content without document wrappers.
@@ -426,58 +455,45 @@ impl OptionsBuilder {
             doctype: self.doctype,
             safe_mode: self.safe_mode,
             timings: self.timings,
+            timing_format: self.timing_format,
             embedded: self.embedded,
             output_destination: self.output_destination,
         }
     }
 }
 
-/// Extension trait for formatting [`Duration`](std::time::Duration) in human-readable form.
-pub trait PrettyDuration {
-    /// Returns a human-readable string representation of the duration.
-    ///
-    /// - Automatically selects appropriate unit (ns, µs, ms, s)
-    /// - Rounds to 2 decimal places
-    /// - Strips trailing zeros
-    fn format_human(&self) -> String;
-
-    /// Returns a detailed timing string with specified precision.
-    ///
-    /// # Arguments
-    /// * `precision` - Number of decimal places (0-9)
-    fn format_human_with_precision(&self, precision: u8) -> String;
+/// Display units for elapsed times. The underlying measurements remain unchanged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TimingFormat {
+    /// Exact integer nanoseconds with an `ns` suffix.
+    Nanoseconds,
+    /// Choose a unit by magnitude and round to at most two decimal places.
+    #[default]
+    HumanReadable,
 }
 
-impl PrettyDuration for std::time::Duration {
-    fn format_human(&self) -> String {
-        let nanos = self.as_nanos();
-
-        match nanos {
-            0..=999 => format!("{nanos}ns"),
-            1_000..=999_999 => format!("{:.2}µs", f64::from(self.subsec_nanos()) / 1_000.0),
-            1_000_000..=999_999_999 => {
-                format!("{:.2}ms", f64::from(self.subsec_nanos()) / 1_000_000.0)
-            }
-            _ => format!("{:.2}s", self.as_secs_f64()),
-        }
-        .trim_end_matches('0')
-        .trim_end_matches('.')
-        .to_string()
-    }
-
-    fn format_human_with_precision(&self, precision: u8) -> String {
-        let precision = precision.min(9);
-        let nanos = self.as_nanos();
-        let precision = usize::from(precision);
-        match nanos {
-            0..=999 => format!("{nanos}ns"),
-            1_000..=999_999 => format!("{:.1$}µs", nanos / 1_000, precision),
-            1_000_000..=999_999_999 => {
-                format!("{:.1$}ms", nanos / 1_000_000, precision)
-            }
-            _ => format!("{:.1$}s", self.as_secs_f64(), precision),
+impl TimingFormat {
+    /// Format one duration with its unit.
+    #[must_use]
+    pub fn format(self, duration: std::time::Duration) -> String {
+        match self {
+            Self::Nanoseconds => format!("{}ns", duration.as_nanos()),
+            Self::HumanReadable => format_human(duration),
         }
     }
+}
+
+fn format_human(duration: std::time::Duration) -> String {
+    let (value, unit) = match duration.as_nanos() {
+        nanos @ 0..=999 => return format!("{nanos}ns"),
+        1_000..=999_999 => (f64::from(duration.subsec_nanos()) / 1_000.0, "µs"),
+        1_000_000..=999_999_999 => (f64::from(duration.subsec_nanos()) / 1_000_000.0, "ms"),
+        _ => (duration.as_secs_f64(), "s"),
+    };
+    let mut text = format!("{value:.2}");
+    text.truncate(text.trim_end_matches('0').trim_end_matches('.').len());
+    text.push_str(unit);
+    text
 }
 
 /// Generator metadata for tracking which tool produced the output.
@@ -751,12 +767,15 @@ pub trait Converter<'a>: Sized {
         if let Some(start) = start {
             let elapsed = start.elapsed();
             tracing::debug!(
-                time = elapsed.format_human_with_precision(3),
+                time = ?elapsed,
                 source = ?source_file,
                 destination = ?output_path,
                 "time to convert document"
             );
-            println!("  Time to convert document: {}", elapsed.format_human());
+            println!(
+                "  Time to convert document: {}",
+                self.options().timing_format().format(elapsed)
+            );
         }
 
         println!("Generated {} file: {}", self.name(), output_path.display());
@@ -837,6 +856,25 @@ pub fn find_parser_error<'e>(e: &'e (dyn std::error::Error + 'static)) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timings_preserve_nanoseconds_or_choose_readable_units() {
+        for (nanos, expected) in [
+            (0, "0ns"),
+            (530, "530ns"),
+            (12_300, "12.3µs"),
+            (53_000_000, "53ms"),
+            (53_006_000, "53.01ms"),
+            (10_000_000_000, "10s"),
+        ] {
+            let duration = std::time::Duration::from_nanos(nanos);
+            assert_eq!(
+                TimingFormat::Nanoseconds.format(duration),
+                format!("{nanos}ns")
+            );
+            assert_eq!(TimingFormat::HumanReadable.format(duration), expected);
+        }
+    }
 
     #[test]
     fn conversion_result_exposes_post_conversion_output_attributes() {

@@ -9,12 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `acdc parse --timings` and `acdc convert --timings=precise` report elapsed
-  parser stages in nanoseconds on stderr, including time spent before a
-  parse failure.
-- `acdc convert --timings` reports the elapsed time and number of calls
-  for each selected extension across all inputs. Use `--timings=precise`
-  to see the individual callbacks in nanoseconds.
+- `acdc parse --timings` and `acdc convert --timings=detailed` report parser
+  stages on stderr, including time spent before a parse failure.
+- `acdc convert --timings` reports elapsed time and call counts for each
+  selected extension across all inputs. Use `--timings=detailed` to see
+  individual callbacks.
+- Timings default to integer nanoseconds. Add `--human-readable` to
+  `--timings` or `--timings=detailed` to display durations in ns, µs, ms or s.
 
 ### Changed
 

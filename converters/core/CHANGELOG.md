@@ -7,7 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- `PrettyDuration` is removed. Use `TimingFormat::HumanReadable.format(duration)` for readable durations.
+
 ### Added
+
+- Use `Options::into_builder()` to change converter settings while preserving the other options.
+
+- Use `TimingFormat::Nanoseconds` to print exact durations in backend
+  timing reports. The library default keeps automatic units.
 
 - Enable `Pipeline::with_timings(true)` to measure parser stages and extension
   callbacks. Each pipeline reports its own totals, including failed calls,
@@ -20,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Inline macros can return sequences of formatted text and line breaks.
   Converters report warnings once per invocation, including when a later
   macro fails.
+
+### Fixed
+
+- Readable timings omit redundant fractional zeros, so 53 milliseconds
+  appears as `53ms`.
 
 ## [0.3.0] - 2026-12-12
 

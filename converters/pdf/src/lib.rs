@@ -21,7 +21,7 @@ use std::{
 };
 
 use acdc_converters_core::{
-    BackendProfile, Converter as _, Diagnostics, InlineTextTransform, Options, PrettyDuration,
+    BackendProfile, Converter as _, Diagnostics, InlineTextTransform, Options, TimingFormat,
     TraversalContext, Warning, author_name, document_attribute_text,
     icon::{
         IconMode, custom_image_source as admonition_icon_source, image_source as icon_image_source,
@@ -1163,13 +1163,13 @@ struct PdfTimings {
 }
 
 impl PdfTimings {
-    fn write_report(&self, resolved_document_image_count: usize) {
+    fn write_report(&self, resolved_document_image_count: usize, units: TimingFormat) {
         eprintln!(
             "  Resolved {resolved_document_image_count} document PDF image(s) in {}",
-            self.assets.format_human()
+            units.format(self.assets)
         );
-        eprintln!("  Emitted Typst markup in {}", self.emit.format_human());
-        eprintln!("  Rendered PDF in {}", self.render.format_human());
+        eprintln!("  Emitted Typst markup in {}", units.format(self.emit));
+        eprintln!("  Rendered PDF in {}", units.format(self.render));
     }
 }
 

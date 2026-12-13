@@ -1481,6 +1481,68 @@ fn toc2_caller_unset_and_modern_toc_settings_do_not_warn() -> Result<(), Box<dyn
     Ok(())
 }
 
+fn timing_value<'a>(report: &'a str, label: &str) -> Result<&'a str, Box<dyn Error>> {
+    let mut rows = report
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix(label)?.strip_prefix(' '));
+    let row = rows
+        .next()
+        .ok_or_else(|| format!("missing {label} in {report}"))?;
+    assert!(rows.next().is_none(), "duplicate {label} in {report}");
+    let elapsed = row
+        .split_once("  (")
+        .map_or(row, |(duration, _)| duration)
+        .trim();
+    assert_eq!(elapsed.split_whitespace().count(), 1, "{row}");
+    Ok(elapsed)
+}
+
+fn check_timing_row(report: &str, label: &str) -> Result<(), Box<dyn Error>> {
+    timing_value(report, label)?
+        .strip_suffix("ns")
+        .ok_or("expected nanoseconds")?
+        .parse::<u128>()?;
+    Ok(())
+}
+
+#[test]
+fn human_readable_requires_timings() -> Result<(), Box<dyn Error>> {
+    for args in [
+        &["parse", "--human-readable"][..],
+        #[cfg(feature = "html")]
+        &["convert", "--stdin", "--human-readable"],
+    ] {
+        let output = run_acdc(args, Some("Hello."))?;
+        let stderr = output_text(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{stderr}");
+        assert!(stderr.contains("--timings"), "{stderr}");
+    }
+    Ok(())
+}
+
+#[test]
+fn human_readable_timings_use_one_scaled_duration() -> Result<(), Box<dyn Error>> {
+    let source = "A paragraph.\n\n".repeat(100);
+    for args in [
+        &["parse", "--timings", "--human-readable"][..],
+        #[cfg(feature = "html")]
+        &[
+            "convert",
+            "--stdin",
+            "--human-readable",
+            "--timings=detailed",
+        ],
+    ] {
+        let output = run_acdc(args, Some(&source))?;
+        let stderr = output_text(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        let total = timing_value(&stderr, "total")?;
+        assert!(total.ends_with('s') && !total.ends_with("ns"), "{stderr}");
+        assert!(!stderr.contains("Nanoseconds"), "{stderr}");
+    }
+    Ok(())
+}
+
 #[test]
 fn parser_timings_keep_json_on_stdout() -> Result<(), Box<dyn Error>> {
     for kind in ["block", "inline"] {
@@ -1494,16 +1556,19 @@ fn parser_timings_keep_json_on_stdout() -> Result<(), Box<dyn Error>> {
             serde_json::from_slice::<serde_json::Value>(&timed.stdout)?
         );
         assert!(!output_text(&plain.stderr).contains("Parser -"));
-        assert_eq!(stderr.contains(" read="), kind == "block");
-        assert_eq!(stderr.contains(" preprocess="), kind == "block");
-        for key in ["parse=", "total="] {
-            let nanos = stderr
-                .split_whitespace()
-                .find_map(|part| part.strip_prefix(key))
-                .and_then(|value| value.strip_suffix("ns"))
-                .ok_or("missing duration")?;
-            nanos.parse::<u128>()?;
+        for stage in ["read", "preprocess"] {
+            if kind == "block" {
+                check_timing_row(&stderr, stage)?;
+            } else {
+                assert!(
+                    !stderr
+                        .lines()
+                        .any(|line| line.trim_start().starts_with(stage))
+                );
+            }
         }
+        check_timing_row(&stderr, "parse")?;
+        check_timing_row(&stderr, "total")?;
     }
     Ok(())
 }
@@ -1519,14 +1584,14 @@ fn failed_parse_timings_report_the_attempted_stages_once() -> Result<(), Box<dyn
         vec!["parse", "--timings", "--max-block-depth", "1"],
         vec![
             "convert",
-            "--timings=precise",
+            "--timings=detailed",
             "--max-block-depth",
             "1",
             "--stdin",
         ],
         vec![
             "convert",
-            "--timings=precise",
+            "--timings=detailed",
             "--max-block-depth",
             "1",
             path.to_str().ok_or("path")?,
@@ -1539,8 +1604,8 @@ fn failed_parse_timings_report_the_attempted_stages_once() -> Result<(), Box<dyn
         let stderr = output_text(&output.stderr);
         assert_eq!(output.status.code(), Some(1), "{stderr}");
         assert!(stderr.contains("block nesting exceeds"), "{stderr}");
-        for stage in [" read=", " preprocess=", " parse=", " total="] {
-            assert_eq!(stderr.matches(stage).count(), 1, "{stderr}");
+        for stage in ["read", "preprocess", "parse", "total"] {
+            check_timing_row(&stderr, stage)?;
         }
     }
     Ok(())
@@ -1548,7 +1613,7 @@ fn failed_parse_timings_report_the_attempted_stages_once() -> Result<(), Box<dyn
 
 #[cfg(feature = "html")]
 #[test]
-fn precise_timings_report_each_input_once() -> Result<(), Box<dyn Error>> {
+fn detailed_timings_report_each_input_once() -> Result<(), Box<dyn Error>> {
     let temp = tempdir()?;
     let first = temp.path().join("first.adoc");
     let second = temp.path().join("second.adoc");
@@ -1560,18 +1625,18 @@ fn precise_timings_report_each_input_once() -> Result<(), Box<dyn Error>> {
         &[first.as_ref()][..],
         &[first.as_ref(), second.as_ref()][..],
     ] {
-        let mut args = vec!["convert", "--timings=precise"];
+        let mut args = vec!["convert", "--timings=detailed"];
         args.extend_from_slice(files);
         let output = run_acdc(&args, None)?;
         let stderr = output_text(&output.stderr);
         assert!(output.status.success(), "{stderr}");
         assert_eq!(
-            stderr.matches(" preprocess=").count(),
+            stderr.matches("  preprocess ").count(),
             files.len(),
             "{stderr}"
         );
         for file in files {
-            assert_eq!(stderr.matches(&format!("Parser {file} read=")).count(), 1);
+            assert_eq!(stderr.matches(&format!("Parser {file}\n")).count(), 1);
         }
     }
     Ok(())
@@ -1593,7 +1658,7 @@ fn extension_timings_cover_parser_and_renderer_callbacks() -> Result<(), Box<dyn
     let plain = run_acdc(&args, Some(source))?;
     assert!(plain.status.success(), "{}", output_text(&plain.stderr));
     assert!(!output_text(&plain.stderr).contains("Extension callbacks"));
-    args.push("--timings=precise");
+    args.push("--timings=detailed");
     let timed = run_acdc(&args, Some(source))?;
     let stderr = output_text(&timed.stderr);
     assert!(timed.status.success(), "{stderr}");
@@ -1609,15 +1674,20 @@ fn extension_timings_cover_parser_and_renderer_callbacks() -> Result<(), Box<dyn
         "renderer selection",
         "render",
     ] {
-        let line = table
-            .lines()
-            .find(|line| line.trim_start().starts_with(&format!("{name} ")))
-            .ok_or_else(|| format!("missing {name} in {table}"))?;
-        let (time, _) = line.split_once("ns  (").ok_or("missing call count")?;
-        time.split_whitespace()
-            .next_back()
-            .ok_or("missing duration")?
-            .parse::<u128>()?;
+        check_timing_row(table, name)?;
+    }
+    check_timing_row(&stderr, "preprocess+parse")?;
+    args.push("--human-readable");
+    let readable = run_acdc(&args, Some(source))?;
+    let stderr = output_text(&readable.stderr);
+    assert!(readable.status.success(), "{stderr}");
+    assert_eq!(plain.stdout, readable.stdout);
+    for name in ["terminal", "render"] {
+        let duration = timing_value(&stderr, name)?;
+        assert!(
+            duration.ends_with('s') && !duration.ends_with("ns"),
+            "{stderr}"
+        );
     }
     Ok(())
 }
@@ -1632,7 +1702,7 @@ fn extension_timings_include_a_failing_macro_and_skip_unreached_processors()
             "--stdin",
             "--extension",
             "lists",
-            "--timings=precise",
+            "--timings=detailed",
         ],
         Some("list-of::quote[enhanced_rendering=true]"),
     )?;
@@ -1641,7 +1711,7 @@ fn extension_timings_include_a_failing_macro_and_skip_unreached_processors()
     assert!(stderr.contains("block macro list-of"), "{stderr}");
     assert!(stderr.contains("(1 call)"), "{stderr}");
     assert!(!stderr.contains("deferred processor"), "{stderr}");
-    assert!(stderr.contains(" total="), "{stderr}");
+    check_timing_row(&stderr, "total")?;
     Ok(())
 }
 
@@ -1674,6 +1744,7 @@ fn extension_timings_combine_files_and_deduplicate_packages() -> Result<(), Box<
         .ok_or("missing extension times")?;
     assert_eq!(table.matches("  lists ").count(), 1);
     assert!(table.contains("(4 calls)"), "{table}");
+    check_timing_row(table, "lists")?;
     assert!(!table.contains("list-of"));
     Ok(())
 }
@@ -1705,8 +1776,8 @@ fn converts_multiple_files_with_a_timing_summary() -> Result<(), Box<dyn Error>>
     assert!(second.with_extension("html").is_file());
     assert!(stderr.contains("Total (2 files)"));
     assert!(!stderr.contains("Extension callbacks"));
-    assert!(!stderr.contains(" preprocess="));
-    assert!(stderr.contains("Wall clock"));
+    check_timing_row(&stderr, "Wall clock")?;
+    assert!(!stderr.contains("  preprocess "));
     Ok(())
 }
 

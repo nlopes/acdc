@@ -6,7 +6,7 @@ use std::{
     time::Instant,
 };
 
-use acdc_converters_core::{ConversionResult, Diagnostics, Options, PrettyDuration, WarningSource};
+use acdc_converters_core::{ConversionResult, Diagnostics, Options, WarningSource};
 use acdc_parser::ast::DocumentRef;
 
 use crate::{Converter, Error, PDF_BACKEND, PdfOptions};
@@ -64,9 +64,10 @@ impl acdc_converters_core::Converter<'_> for Converter {
         self.validate_theme_config_paths(source_file, output_path)?;
         let rendered = self.render_document(doc, source_file, diagnostics)?;
         if self.options().timings() {
-            rendered
-                .timings
-                .write_report(rendered.resolved_document_image_count);
+            rendered.timings.write_report(
+                rendered.resolved_document_image_count,
+                self.options().timing_format(),
+            );
         }
         writer.write_all(&rendered.pdf)?;
         Ok(())
@@ -102,7 +103,10 @@ impl acdc_converters_core::Converter<'_> for Converter {
         writer.flush()?;
         if let Some(start) = start {
             let elapsed = start.elapsed();
-            println!("  Time to convert document: {}", elapsed.format_human());
+            println!(
+                "  Time to convert document: {}",
+                self.options().timing_format().format(elapsed)
+            );
         }
         println!("Generated {} file: {}", self.name(), output_path.display());
         Ok(ConversionResult::file(output_path.to_path_buf(), warnings))

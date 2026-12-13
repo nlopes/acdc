@@ -11,13 +11,6 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 ))]
 mod error;
 mod subcommands;
-#[cfg(any(
-    feature = "html",
-    feature = "manpage",
-    feature = "markdown",
-    feature = "pdf",
-    feature = "terminal"
-))]
 mod timing;
 
 #[derive(Parser)]

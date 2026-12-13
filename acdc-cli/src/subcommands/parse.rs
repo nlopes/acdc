@@ -3,9 +3,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use acdc_parser::{CompatibilityMode, Options, ParseTimings, SafeMode};
+use acdc_parser::{CompatibilityMode, Options, SafeMode};
 
 use super::json::{self, Error, Format};
+use crate::timing::{report_timings, timing_format};
 
 /// Parse a document or inline fragment into native JSON or checked ASG
 #[derive(clap::Args)]
@@ -32,9 +33,13 @@ pub(crate) struct Args {
     #[command(flatten)]
     nesting: super::NestingArgs,
 
-    /// Report elapsed parser stages in nanoseconds on stderr
+    /// Report parser stages in nanoseconds on stderr
     #[arg(short = 't', long)]
     timings: bool,
+
+    /// Choose ns, µs, ms or s for each duration instead of exact nanoseconds
+    #[arg(long, requires = "timings")]
+    human_readable: bool,
 
     /// Output file, or - for stdout
     #[arg(short = 'o', long, default_value = "-")]
@@ -49,6 +54,7 @@ enum InputKind {
 
 pub(crate) fn run(args: &Args) -> Result<(), Error> {
     args.format.check_available()?;
+    let format = timing_format(args.human_readable);
     let options = Options::builder()
         .with_compatibility_mode(args.compatibility_mode)
         .with_safe_mode(args.safe_mode)
@@ -64,8 +70,8 @@ pub(crate) fn run(args: &Args) -> Result<(), Error> {
             } else {
                 acdc_parser::parse_file(&args.input, &options)
             }
-            .inspect_err(|error| report_timings(&args.input, error.timings()))?;
-            report_timings(&args.input, parsed.timings());
+            .inspect_err(|error| report_timings(&args.input, error.timings(), format))?;
+            report_timings(&args.input, parsed.timings(), format);
             json::warnings(parsed.warnings())?;
             json::document(parsed.document(), args.format)?
         }
@@ -77,39 +83,11 @@ pub(crate) fn run(args: &Args) -> Result<(), Error> {
                 source = std::fs::read_to_string(&args.input)?;
             }
             let parsed = acdc_parser::parse_inline(&source, &options)
-                .inspect_err(|error| report_timings(&args.input, error.timings()))?;
-            report_timings(&args.input, parsed.timings());
+                .inspect_err(|error| report_timings(&args.input, error.timings(), format))?;
+            report_timings(&args.input, parsed.timings(), format);
             json::warnings(parsed.warnings())?;
             json::inlines(&parsed, args.format)?
         }
     };
     json::write(&value, &args.output)
-}
-
-pub(super) fn report_timings(input: &Path, timings: Option<&ParseTimings>) {
-    if let Some(timings) = timings {
-        eprintln!("{}", timing_line(input, timings));
-    }
-}
-
-pub(super) fn timing_line(input: &Path, timings: &ParseTimings) -> String {
-    let read = timings
-        .read
-        .map_or_else(String::new, |d| format!(" read={}ns", d.as_nanos()));
-    let preprocess = timings
-        .preprocess
-        .map_or_else(String::new, |d| format!(" preprocess={}ns", d.as_nanos()));
-    let parse = timings.parse.map_or_else(String::new, |d| {
-        let stage = if timings.read.is_some() && timings.preprocess.is_none() {
-            "preprocess+parse"
-        } else {
-            "parse"
-        };
-        format!(" {stage}={}ns", d.as_nanos())
-    });
-    format!(
-        "  Parser {}{read}{preprocess}{parse} total={}ns",
-        input.display(),
-        timings.total.as_nanos()
-    )
 }
