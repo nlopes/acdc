@@ -1,0 +1,78 @@
+= Quoted Multi-line Blocks
+
+== Example
+
+====
+Intro.
+
+----
+line one
+
+line two
+----
+
+* first
+* second
+====
+
+== Quote
+
+[quote, Someone]
+____
+A quote that
+spans two lines.
+
+. one
+. two
+____
+
+== Sidebar
+
+****
+....
+literal one
+literal two
+....
+
+[verse]
+_____
+verse one
+verse two
+_____
+****
+
+== Admonition
+
+[NOTE]
+====
+Run this:
+
+[source,sh]
+----
+make
+make install
+----
+
+Term:: definition
+Other:: definition
+====
+
+== Nested
+
+====
+_____
+Inner first.
+
+Inner second
+on two lines.
+_____
+====
+
+== In a list
+
+* item
++
+____
+quoted one
+quoted two
+____

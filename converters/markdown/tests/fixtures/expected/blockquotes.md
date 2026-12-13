@@ -4,7 +4,7 @@
 ## Simple Quote
 
 > This is a quote block with attribution.
-It can span multiple lines.
+> It can span multiple lines.
 > — https://example.com\[Someone\], <cite>Source Title</cite>
 
 <a id="_quote_without_attribution"></a>
