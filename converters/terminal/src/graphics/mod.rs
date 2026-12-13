@@ -24,12 +24,11 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
     rc::Rc,
-    sync::{Arc, OnceLock},
 };
 
 use acdc_converters_core::TraversalContext;
 use acdc_parser::{SafeMode, ast::DocumentRef};
-use resvg::usvg::fontdb;
+use resvg::usvg::FontdbResolver;
 
 use self::{
     picture::Picture,
@@ -153,7 +152,7 @@ pub(crate) struct Graphics {
     /// Failures to report through the document's diagnostics.
     warnings: Vec<String>,
     /// System fonts for SVG text, loaded the first time an SVG draws text.
-    fonts: OnceLock<Arc<fontdb::Database>>,
+    fonts: FontdbResolver,
 }
 
 impl std::fmt::Debug for Graphics {
@@ -184,7 +183,7 @@ impl Graphics {
             placements: HashMap::new(),
             ids: HashSet::new(),
             warnings: Vec::new(),
-            fonts: OnceLock::new(),
+            fonts: FontdbResolver::system(),
         }
     }
 
@@ -280,17 +279,9 @@ impl Graphics {
         if self.failed.contains(key) {
             return None;
         }
-        let fonts = &self.fonts;
-        let system_fonts = || {
-            Arc::clone(fonts.get_or_init(|| {
-                let mut database = fontdb::Database::new();
-                database.load_system_fonts();
-                Arc::new(database)
-            }))
-        };
         let decoded = location
             .read()
-            .and_then(|bytes| Picture::decode(&bytes, &system_fonts));
+            .and_then(|bytes| Picture::decode(&bytes, &self.fonts));
         match decoded {
             Ok(picture) => {
                 let picture = Rc::new(picture);

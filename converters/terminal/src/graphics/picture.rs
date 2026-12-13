@@ -1,7 +1,7 @@
 //! Decode image bytes and render them as PNG at the size a placement needs. A
 //! PNG that already fits is sent as read.
 
-use std::{borrow::Cow, cell::OnceCell, io::Cursor, sync::Arc};
+use std::{borrow::Cow, cell::OnceCell, io::Cursor};
 
 use image::{
     DynamicImage, ExtendedColorType, ImageDecoder, ImageEncoder, ImageFormat, ImageReader, Limits,
@@ -9,7 +9,7 @@ use image::{
 };
 use resvg::{
     tiny_skia::{Pixmap, Transform},
-    usvg::{self, fontdb::Database},
+    usvg::{self, FontResolver},
 };
 
 /// Decoded raster images may allocate at most this many bytes.
@@ -33,25 +33,21 @@ pub(super) enum Picture {
 impl Picture {
     /// Decode PNG, JPEG, GIF, WebP, BMP, TIFF, or SVG bytes.
     ///
-    /// `fonts` is called only when an SVG draws text, the first time it needs a
-    /// font. An SVG may embed `data:` images but never loads files or URLs.
-    pub(super) fn decode<F>(bytes: &[u8], fonts: &F) -> Result<Self, String>
-    where
-        F: Fn() -> Arc<Database> + Sync,
-    {
+    /// `fonts` is asked for a font only when an SVG draws text. An SVG may
+    /// embed `data:` images but never loads files or URLs.
+    pub(super) fn decode(bytes: &[u8], fonts: &dyn FontResolver) -> Result<Self, String> {
         if bytes.is_empty() {
             return Err("the image is empty".into());
         }
         if looks_like_svg(bytes) {
-            let options = usvg::Options {
-                image_href_resolver: usvg::ImageHrefResolver {
+            let resolvers = usvg::Resolvers {
+                image_href: usvg::ImageHrefResolver {
                     resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
-                    resolve_string: Box::new(|_, _| None),
+                    resolve_string: Box::new(|_, _, _| None),
                 },
-                font_resolver: lazy_font_resolver(fonts),
-                ..usvg::Options::default()
+                font: fonts,
             };
-            return usvg::Tree::from_data(bytes, &options)
+            return usvg::Tree::from_data(bytes, &usvg::Options::default(), &resolvers)
                 .map(|tree| Self::Vector(Box::new(tree)))
                 .map_err(|error| format!("invalid SVG: {error}"));
         }
@@ -208,36 +204,6 @@ fn is_large_reduction(from: (u32, u32), to: (u32, u32)) -> bool {
     u64::from(to.0) * 2 <= u64::from(from.0) || u64::from(to.1) * 2 <= u64::from(from.1)
 }
 
-/// usvg's default font selection, after filling the SVG's empty font database
-/// from `fonts` the first time a text element asks for a font.
-fn lazy_font_resolver<F>(fonts: &F) -> usvg::FontResolver<'_>
-where
-    F: Fn() -> Arc<Database> + Sync,
-{
-    let select_font = usvg::FontResolver::default_font_selector();
-    let select_fallback = usvg::FontResolver::default_fallback_selector();
-    usvg::FontResolver {
-        select_font: Box::new(move |font, database| {
-            load_fonts(database, fonts);
-            select_font(font, database)
-        }),
-        select_fallback: Box::new(move |character, used, database| {
-            load_fonts(database, fonts);
-            select_fallback(character, used, database)
-        }),
-    }
-}
-
-/// Replace an empty font database with `fonts`.
-///
-/// usvg allows only additions to a database it has handed out font IDs from.
-/// An empty database has handed out none, so replacing it is safe.
-fn load_fonts(database: &mut Arc<Database>, fonts: &impl Fn() -> Arc<Database>) {
-    if database.is_empty() {
-        *database = fonts();
-    }
-}
-
 /// Round a pixel length up to a whole, positive pixel count.
 #[allow(
     clippy::cast_possible_truncation,
@@ -262,14 +228,19 @@ fn looks_like_svg(bytes: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use resvg::usvg::{FontdbResolver, fontdb::Database};
 
     use super::*;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-    fn no_fonts() -> Arc<Database> {
-        Arc::new(Database::new())
+    fn no_fonts() -> FontdbResolver {
+        FontdbResolver::default()
     }
 
     fn png(width: u32, height: u32) -> Result<Vec<u8>, image::ImageError> {
@@ -286,7 +257,7 @@ mod tests {
 
     #[test]
     fn raster_is_reduced_but_not_enlarged() -> TestResult {
-        let picture = Picture::decode(&png(40, 20)?, &no_fonts)?;
+        let picture = Picture::decode(&png(40, 20)?, &no_fonts())?;
         assert_eq!(picture.size(), (40, 20));
         assert_eq!(png_size(&picture.to_png(10, 10)?)?, (10, 5));
         assert_eq!(png_size(&picture.to_png(400, 400)?)?, (40, 20));
@@ -296,7 +267,7 @@ mod tests {
     #[test]
     fn fitting_png_is_sent_as_read() -> TestResult {
         let bytes = png(40, 20)?;
-        let picture = Picture::decode(&bytes, &no_fonts)?;
+        let picture = Picture::decode(&bytes, &no_fonts())?;
         assert_eq!(picture.to_png(40, 20)?.as_ref(), bytes.as_slice());
         assert_eq!(png_size(&picture.to_png(20, 20)?)?, (20, 10));
         Ok(())
@@ -308,7 +279,7 @@ mod tests {
         let truncated = bytes
             .get(..bytes.len().saturating_sub(PNG_END.len() + 4))
             .ok_or("the PNG is too short")?;
-        assert!(Picture::decode(truncated, &no_fonts).is_err());
+        assert!(Picture::decode(truncated, &no_fonts()).is_err());
         Ok(())
     }
 
@@ -316,7 +287,7 @@ mod tests {
     fn other_formats_are_sent_as_png() -> TestResult {
         let mut bmp = Vec::new();
         DynamicImage::new_rgba8(4, 2).write_to(&mut Cursor::new(&mut bmp), ImageFormat::Bmp)?;
-        let picture = Picture::decode(&bmp, &no_fonts)?;
+        let picture = Picture::decode(&bmp, &no_fonts())?;
         let sent = picture.to_png(40, 20)?;
         assert!(sent.starts_with(b"\x89PNG"));
         assert_eq!(png_size(&sent)?, (4, 2));
@@ -333,7 +304,7 @@ mod tests {
         let mut bytes = Vec::new();
         DynamicImage::ImageRgba8(stripes)
             .write_to(&mut Cursor::new(&mut bytes), image::ImageFormat::Png)?;
-        let picture = Picture::decode(&bytes, &no_fonts)?;
+        let picture = Picture::decode(&bytes, &no_fonts())?;
         let reduced = image::load_from_memory(&picture.to_png(2, 2)?)?.to_rgba8();
         assert_eq!(reduced.dimensions(), (2, 1));
         assert!(
@@ -356,7 +327,7 @@ mod tests {
     #[test]
     fn svg_is_drawn_at_the_requested_size() -> TestResult {
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>"#;
-        let picture = Picture::decode(svg, &no_fonts)?;
+        let picture = Picture::decode(svg, &no_fonts())?;
         assert_eq!(picture.size(), (20, 10));
         let rendered = image::load_from_memory(&picture.to_png(80, 80)?)?.to_rgba8();
         assert_eq!(rendered.dimensions(), (80, 40));
@@ -367,7 +338,7 @@ mod tests {
     #[test]
     fn svg_does_not_load_external_images() -> TestResult {
         let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="4" height="4"><image width="4" height="4" xlink:href="secret.png"/></svg>"#;
-        let picture = Picture::decode(svg, &no_fonts)?;
+        let picture = Picture::decode(svg, &no_fonts())?;
         let rendered = image::load_from_memory(&picture.to_png(4, 4)?)?.to_rgba8();
         assert!(rendered.pixels().all(|pixel| pixel.0[3] == 0));
         Ok(())
@@ -375,11 +346,14 @@ mod tests {
 
     #[test]
     fn svg_fonts_load_only_for_text() -> TestResult {
-        let loads = AtomicUsize::new(0);
-        let fonts = || {
-            loads.fetch_add(1, Ordering::Relaxed);
-            no_fonts()
-        };
+        let loads = Arc::new(AtomicUsize::new(0));
+        let fonts = FontdbResolver::new({
+            let loads = Arc::clone(&loads);
+            move || {
+                loads.fetch_add(1, Ordering::Relaxed);
+                Database::new()
+            }
+        });
         let shapes = br#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>"#;
         Picture::decode(shapes, &fonts)?;
         assert_eq!(loads.load(Ordering::Relaxed), 0);
@@ -392,7 +366,7 @@ mod tests {
 
     #[test]
     fn unknown_bytes_are_rejected() {
-        assert!(Picture::decode(b"not an image", &no_fonts).is_err());
-        assert!(Picture::decode(b"", &no_fonts).is_err());
+        assert!(Picture::decode(b"not an image", &no_fonts()).is_err());
+        assert!(Picture::decode(b"", &no_fonts()).is_err());
     }
 }

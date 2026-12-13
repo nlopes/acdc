@@ -28,14 +28,15 @@ fn detect_with_limit(bytes: &[u8], max_decoded_bytes: u64) -> Result<Detected, E
         return Err(Error::Empty);
     }
     if looks_like_svg(bytes) {
-        let options = usvg::Options {
-            image_href_resolver: usvg::ImageHrefResolver {
+        let resolvers = usvg::Resolvers {
+            image_href: usvg::ImageHrefResolver {
                 resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
-                resolve_string: Box::new(|_, _| None),
+                resolve_string: Box::new(|_, _, _| None),
             },
-            ..usvg::Options::default()
+            ..usvg::Resolvers::default()
         };
-        usvg::Tree::from_data(bytes, &options).map_err(|error| Error::Svg(error.to_string()))?;
+        usvg::Tree::from_data(bytes, &usvg::Options::default(), &resolvers)
+            .map_err(|error| Error::Svg(error.to_string()))?;
         return Ok(Detected { extension: "svg" });
     }
 
