@@ -23,9 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Store `Options` and `OptionsBuilder` without lifetime parameters. Use getters
   to read settings and `into_builder()` to change them. Pass a boolean to
-  `with_strict`. Use `Options::from_attributes` for application overrides.
-  Use `parse` or `parse_inline` in place of `Parser`. The CLI still supports
-  `--timings`. The parser no longer accepts a timing flag.
+  `with_strict` and `with_timings`. Use `Options::from_attributes` for application
+  overrides. Use `parse` or `parse_inline` in place of `Parser`.
 
 - `OptionsBuilder::build()` and `Options::from_attributes()` now return
   `OptionsError`. Match `OptionsError::InvalidAttribute` to read the attribute
@@ -95,6 +94,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `references()` and `reference(id)`.
 
 ### Added
+
+- Use `with_timings(true)` and `result.timings()` to measure document or inline
+  parsing. The result reports elapsed time as `Duration` values. Source-order
+  extensions combine preprocessing and parsing in a single measurement.
 
 - `DocumentAttributesRef::has_document_assignment` tells whether the document supplied an attribute, including an explicit unset.
 - Converters can use `CrossReferenceRef::has_links_in_generated_label()` to

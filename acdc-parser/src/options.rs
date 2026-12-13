@@ -117,6 +117,13 @@ impl CompatibilityMode {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum FileXrefMode {
+    #[default]
+    SourceAware,
+    ForceLocal,
+}
+
 /// Owned parser configuration. Reuse it across inputs or call [`Self::into_builder`]
 /// to change individual settings.
 #[derive(Debug, Clone, Default)]
@@ -131,8 +138,9 @@ pub struct Options {
     pub(crate) nesting_limits: NestingLimits,
     pub(crate) base_dir: Option<PathBuf>,
     pub(crate) strict: bool,
+    pub(crate) timings: bool,
     pub(crate) unknown_block_macro_warnings: bool,
-    pub(crate) force_local_file_xrefs: bool,
+    pub(crate) file_xref_mode: FileXrefMode,
 }
 
 impl Options {
@@ -233,6 +241,12 @@ impl Options {
         self.unknown_block_macro_warnings
     }
 
+    /// Whether this configuration requests elapsed times for each parse.
+    #[must_use]
+    pub const fn timings(&self) -> bool {
+        self.timings
+    }
+
     /// The registry used for each new parse session.
     #[must_use]
     pub const fn extension_registry(&self) -> Option<&crate::extensions::Registry> {
@@ -257,7 +271,7 @@ impl Options {
     /// Whether file cross references always target the current document.
     #[must_use]
     pub const fn force_local_file_xrefs(&self) -> bool {
-        self.force_local_file_xrefs
+        matches!(self.file_xref_mode, FileXrefMode::ForceLocal)
     }
 
     /// Consume the options and return their validated attribute collection.
@@ -324,6 +338,25 @@ fn owned_attribute<'a>(
 }
 
 impl OptionsBuilder {
+    /// Collect [`crate::ParseTimings`] on each successful document or inline parse.
+    /// Disabled by default. Bare WebAssembly has no system clock and returns no timings.
+    ///
+    /// ```
+    /// use acdc_parser::{Options, parse};
+    ///
+    /// let options = Options::builder().with_timings(true).build()?;
+    /// let parsed = parse("Hello, *world*.", &options)?;
+    /// if let Some(timings) = parsed.timings() {
+    ///     println!("{} ns", timings.total.as_nanos());
+    /// }
+    /// # Ok::<(), acdc_parser::Error>(())
+    /// ```
+    #[must_use]
+    pub fn with_timings(mut self, enabled: bool) -> Self {
+        self.options.timings = enabled;
+        self
+    }
+
     /// Run the registered extensions on each parse. Pass `None` to clear the registry.
     #[must_use]
     pub fn with_extension_registry(
@@ -537,7 +570,11 @@ impl OptionsBuilder {
     /// ```
     #[must_use]
     pub fn with_force_local_file_xrefs(mut self, enabled: bool) -> Self {
-        self.options.force_local_file_xrefs = enabled;
+        self.options.file_xref_mode = if enabled {
+            FileXrefMode::ForceLocal
+        } else {
+            FileXrefMode::SourceAware
+        };
         self
     }
 

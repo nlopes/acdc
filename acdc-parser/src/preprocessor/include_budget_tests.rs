@@ -367,7 +367,7 @@ fn include_budget_resets_between_parses_with_the_same_options() -> TestResult {
         "abc"
     );
     assert_eq!(
-        Preprocessor::process_reader("include::a.log[]".as_bytes(), &options, Rc::default())?.text,
+        crate::parse_from_reader("include::a.log[]".as_bytes(), &options)?.preprocessed_source(),
         "abc"
     );
     Ok(())

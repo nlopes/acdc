@@ -528,7 +528,7 @@ call `to_string()` on the error for the same message. Conversion to
 
 Replace `Parser::new(input).parse()` with `parse(input, &options)` and use
 `parse_inline(input, &options)` for inline content. Read settings through
-getters such as `options.safe_mode()`. The CLI still accepts `--timings`.
+getters such as `options.safe_mode()`. Pass a boolean to `with_timings`.
 
 `OptionsBuilder::build()` and `Options::from_attributes()` return `OptionsError`.
 `OptionsError::InvalidAttribute` identifies the rejected attribute or default.
@@ -925,6 +925,15 @@ same options for multiple documents. To change one setting, use
 `options.into_builder().with_strict(enabled).build()?`. To run extensions,
 set `with_extension_registry(registry)`. Read the current registry with
 `options.extension_registry()`.
+
+Set `with_timings(true)` to collect elapsed times on successful parses.
+`result.timings()` returns reading, preprocessing, parsing and total durations.
+Only files and readers have a read stage. Inline fragments have no preprocessing
+stage. When extensions process the source in order, the parse stage includes
+preprocessing. The total includes setup and tree processors. For explicit
+sessions it stops before manual edits and `finish()`.
+Use `timings.total.as_nanos()` for unrounded nanoseconds. Resolution depends on
+the host clock. Bare WebAssembly returns `None`.
 
 * **Safe mode** - `Safe`, `Secure`, `Server`, `Unsafe`
 * **Strict mode** - Rejects manpage titles that do not use `name(volume)`;

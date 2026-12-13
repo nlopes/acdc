@@ -85,8 +85,7 @@ pub(crate) struct PreprocessorResult<'input> {
 
 impl PreprocessorResult<'_> {
     /// Materialize any borrowed text into an owned `PreprocessorResult<'static>`.
-    /// Used by `process_file` / `process_reader` where the source buffer is a
-    /// local and cannot outlive the function.
+    #[cfg(test)]
     fn into_owned(self) -> PreprocessorResult<'static> {
         PreprocessorResult {
             text: Cow::Owned(self.text.into_owned()),
@@ -942,26 +941,6 @@ impl Preprocessor {
             scanner.record(line, attributes);
         }
         Some(scanner)
-    }
-
-    #[tracing::instrument(skip_all, fields(safe_mode = ?options.safe_mode))]
-    pub(crate) fn process_reader<R: std::io::Read>(
-        mut reader: R,
-        options: &Options,
-        warnings: Rc<RefCell<WarningCollection>>,
-    ) -> Result<PreprocessorResult<'static>, Error> {
-        let mut input = String::new();
-        reader.read_to_string(&mut input).inspect_err(|e| {
-            tracing::error!(error_kind = ?e.kind(), "failed to read from reader");
-        })?;
-        // The local `input` cannot outlive this function, so materialize any
-        // borrowed text into an owned result.
-        let source_origin = SourceOrigin::memory(options.base_dir.as_deref());
-        let preprocessor = Self::new(options, warnings);
-        let mut options = options.clone();
-        Ok(preprocessor
-            .process_inner(&input, Some(&source_origin), &mut options)?
-            .into_owned())
     }
 
     #[tracing::instrument(skip_all, fields(input_len = input.len(), safe_mode = ?options.safe_mode))]

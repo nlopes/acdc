@@ -216,6 +216,7 @@ impl ConditionalEvaluation {
 #[derive(Debug)]
 #[must_use = "ignoring a ParseResult drops any warnings the parser produced"]
 pub struct ParseResult {
+    pub(crate) timings: Option<Box<crate::ParseTimings>>,
     cell: ParsedDocumentCell,
     warnings: Vec<Warning>,
     source_recovery: Option<Box<Warning>>,
@@ -224,6 +225,13 @@ pub struct ParseResult {
 }
 
 impl ParseResult {
+    /// Elapsed times when enabled with [`crate::OptionsBuilder::with_timings`]
+    /// and supported by the host.
+    #[must_use]
+    pub fn timings(&self) -> Option<&crate::ParseTimings> {
+        self.timings.as_deref()
+    }
+
     /// Build the document with its source map and collect warnings after construction.
     pub(crate) fn try_new<E>(
         owner: OwnedInput,
@@ -288,6 +296,7 @@ impl ParseResult {
             })
             .map(|warning| Box::new(Warning::new(warning.kind.clone(), warning.location.clone())));
         Self {
+            timings: None,
             cell,
             warnings,
             source_recovery,
@@ -439,11 +448,19 @@ impl ParseResult {
 #[derive(Debug)]
 #[must_use = "ignoring a ParseInlineResult drops any warnings the parser produced"]
 pub struct ParseInlineResult {
+    pub(crate) timings: Option<Box<crate::ParseTimings>>,
     cell: ParsedInlineCell,
     warnings: Vec<Warning>,
 }
 
 impl ParseInlineResult {
+    /// Elapsed times when enabled with [`crate::OptionsBuilder::with_timings`]
+    /// and supported by the host.
+    #[must_use]
+    pub fn timings(&self) -> Option<&crate::ParseTimings> {
+        self.timings.as_deref()
+    }
+
     /// Internal constructor. Counterpart to [`ParseResult::try_new`].
     pub(crate) fn try_new<E>(
         owner: OwnedInput,
@@ -452,6 +469,7 @@ impl ParseInlineResult {
     ) -> Result<Self, E> {
         let cell = ParsedInlineCell::try_new(owner, builder)?;
         Ok(Self {
+            timings: None,
             cell,
             warnings: recover_warnings(warnings_handle),
         })
@@ -469,7 +487,11 @@ impl ParseInlineResult {
             warnings = collected;
             nodes
         });
-        Self { cell, warnings }
+        Self {
+            timings: None,
+            cell,
+            warnings,
+        }
     }
 
     /// Borrow the inline-node slice.

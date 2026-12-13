@@ -6,6 +6,7 @@ mod inline_macros;
 mod parity;
 mod raw_styles;
 mod recovery;
+mod timings;
 
 use std::rc::Rc;
 

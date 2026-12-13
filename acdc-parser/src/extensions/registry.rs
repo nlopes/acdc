@@ -472,6 +472,7 @@ impl Registry {
     /// Parse with fresh processors and retain this document's deferred requests.
     ///
     /// This registry takes precedence over any registry in the options.
+    /// Timings stop when the session is returned, before manual edits or [`ExtensionParseResult::finish`].
     /// Macro processors run once at committed block boundaries, before the
     /// reader advances to later conditionals and includes. Attribute changes
     /// follow normal document assignment policy. Reference normalizers run once
@@ -492,8 +493,15 @@ impl Registry {
         input: &str,
         options: &Options,
     ) -> Result<ExtensionParseResult, Error> {
-        self.parse_using(options, |options, session| {
-            crate::parse_with_session(input, options, session)
+        self.parse_using(options, |options, session, timer| {
+            crate::parse_source(
+                input,
+                options,
+                crate::document_attribute::InputKind::String,
+                session,
+                None,
+                timer,
+            )
         })
     }
 
@@ -506,8 +514,8 @@ impl Registry {
         path: impl AsRef<Path>,
         options: &Options,
     ) -> Result<ExtensionParseResult, Error> {
-        self.parse_using(options, |options, session| {
-            crate::parse_file_with_session(path.as_ref(), options, session)
+        self.parse_using(options, |options, session, timer| {
+            crate::parse_file_with_session(path.as_ref(), options, session, timer)
         })
     }
 
@@ -521,19 +529,27 @@ impl Registry {
         reader: R,
         options: &Options,
     ) -> Result<ExtensionParseResult, Error> {
-        self.parse_using(options, |options, session| {
-            crate::parse_reader_with_session(reader, options, session)
+        self.parse_using(options, |options, session, timer| {
+            crate::parse_reader_with_session(reader, options, session, timer)
         })
     }
 
     fn parse_using(
         &self,
         options: &Options,
-        parse: impl FnOnce(&Options, Option<&mut Session>) -> Result<ParseResult, Error>,
+        parse: impl FnOnce(
+            &Options,
+            Option<&mut Session>,
+            &mut crate::Timer,
+        ) -> Result<ParseResult, Error>,
     ) -> Result<ExtensionParseResult, Error> {
+        let mut timer = crate::Timer::new(options.timings());
         let mut options = options.clone();
         options.extensions = Some(self.clone());
-        self.run_session(&options, |session| parse(&options, session))
+        let mut result =
+            self.run_session(&options, |session| parse(&options, session, &mut timer))?;
+        result.parsed.timings = timer.finish();
+        Ok(result)
     }
 
     pub(crate) fn run_session(
