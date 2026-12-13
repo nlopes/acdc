@@ -54,6 +54,9 @@ enum TimingMode {
 
 type RawAttributes<'a> = std::collections::HashMap<Cow<'a, str>, AttributeValue<'a>>;
 
+mod extensions;
+use extensions::{AssetBase, Selection};
+
 #[cfg(test)]
 #[path = "convert/pipeline_tests.rs"]
 mod pipeline_tests;
@@ -92,6 +95,10 @@ pub(crate) struct Args {
         hide = extension_flag_hidden()
     )]
     extensions: Vec<String>,
+
+    #[cfg(feature = "diagram")]
+    #[command(flatten)]
+    diagram: Box<extensions::DiagramArgs>,
 
     /// Backend output format
     ///
@@ -351,7 +358,10 @@ const BUILT_IN_EXTENSIONS: &[BuiltInExtension] = &[
 
 /// `--extension` names handled outside the catalog, for packages configured per
 /// input from their own options.
-const CONFIGURED_EXTENSIONS: &[&str] = &[];
+const CONFIGURED_EXTENSIONS: &[&str] = &[
+    #[cfg(feature = "diagram")]
+    "diagram",
+];
 
 /// Keep `--extension` out of `--help` until the build accepts a package name.
 const fn extension_flag_hidden() -> bool {
@@ -375,9 +385,7 @@ pub(crate) fn run(args: &Args) -> MietteResult<()> {
 fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResult<()> {
     let backend = args.backend.resolve(args.variant)?;
 
-    let extensions = available
-        .select(&args.extensions)
-        .map_err(|error| error::display(&error))?;
+    let extensions = Selection::new(args, available, backend.asset_base())?;
 
     #[cfg(feature = "pdf")]
     validate_pdf_options(args, backend)?;
@@ -410,7 +418,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
             args,
             &options,
             document_attributes,
-            extensions.as_ref(),
+            &extensions,
             move |opts, attrs| {
                 acdc_converters_html::Converter::new_with_variant(opts, attrs, variant)
             },
@@ -419,7 +427,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
         #[cfg(feature = "terminal")]
         Backend::Terminal => {
             // Terminal outputs to stdout with optional pager support
-            run_terminal_with_pager(args, &options, document_attributes, extensions.as_ref())
+            run_terminal_with_pager(args, &options, document_attributes, &extensions)
                 .map_err(|e| error::display(&e))
         }
 
@@ -428,7 +436,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
             args,
             &options,
             document_attributes,
-            extensions.as_ref(),
+            &extensions,
             acdc_converters_manpage::Converter::new,
         ),
 
@@ -437,7 +445,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
             args,
             &options,
             document_attributes,
-            extensions.as_ref(),
+            &extensions,
             move |opts, attrs| {
                 acdc_converters_markdown::Converter::new(opts, attrs)
                     .map(|converter| converter.with_variant(variant))
@@ -451,7 +459,7 @@ fn run_with_extensions(args: &Args, available: &ExtensionCatalog) -> MietteResul
                 args,
                 &options,
                 document_attributes,
-                extensions.as_ref(),
+                &extensions,
                 move |opts, attrs| {
                     acdc_converters_pdf::Converter::new(opts, attrs)
                         .map(|converter| converter.with_pdf_options(pdf_options.clone()))
@@ -631,7 +639,7 @@ fn run_converter<P, F>(
     args: &Args,
     base_options: &Options,
     document_attributes: OptionsBuilder,
-    extensions: Option<&Extensions>,
+    extensions: &Selection,
     make_converter: F,
 ) -> MietteResult<ConversionSummary>
 where
@@ -644,7 +652,7 @@ where
         let converter = configure_pipeline(
             make_converter(base_options.clone(), document_attributes)
                 .map_err(|e| error::display(&e))?,
-            extensions,
+            extensions.for_input(None),
             base_options.timings(),
         );
         let stdin = std::io::stdin();
@@ -663,7 +671,7 @@ where
         let converter = configure_pipeline(
             make_converter(base_options.clone(), document_attributes)
                 .map_err(|e| error::display(&e))?,
-            extensions,
+            extensions.for_input(Some(file)),
             base_options.timings(),
         );
         let parse_result = parse_with_report(&converter, file, || converter.parse_file(file));
@@ -775,7 +783,7 @@ fn run_multi_file<P, F>(
     base_options: &Options,
     document_attributes: &OptionsBuilder,
     files_to_process: &[PathBuf],
-    extensions: Option<&Extensions>,
+    extensions: &Selection,
     timings: Option<TimingMode>,
     make_converter: F,
 ) -> MietteResult<ConversionSummary>
@@ -804,7 +812,7 @@ where
         .map(|file| -> Result<_, P::Error> {
             let converter = configure_pipeline(
                 make_converter(converter_options.clone(), document_attributes.clone())?,
-                extensions,
+                extensions.for_input(Some(file)),
                 show_timings,
             );
             let entry = if show_timings {
@@ -1032,7 +1040,7 @@ mod tests {
         let cli = crate::Cli::try_parse_from(raw).map_err(|error| miette::miette!(error))?;
         match cli.command {
             Commands::Parse(_) => Err(miette::miette!("test command selected parse")),
-            Commands::Convert(args) => Ok(args),
+            Commands::Convert(args) => Ok(*args),
             #[cfg(feature = "execute")]
             Commands::Execute(_) => Err(miette::miette!("test command selected execute")),
             #[cfg(feature = "inspect")]
@@ -1323,10 +1331,9 @@ mod tests {
             .safe_mode(SafeMode::Unsafe)
             .output_destination(OutputDestination::Stdout)
             .build();
-        let converter = Pipeline::new(acdc_converters_terminal::Converter::new(
-            options,
-            ParserOptions::builder(),
-        )?);
+        let converter =
+            acdc_converters_terminal::Converter::new(options, ParserOptions::builder())?;
+        let extensions = Selection::Shared(None);
         let mut pager = Command::new("/bin/sh");
         pager
             .args([
@@ -1338,7 +1345,13 @@ mod tests {
             .stdin(Stdio::piped())
             .stdout(Stdio::null());
 
-        let warning_count = run_terminal_through_pager(&converter, &[warning, clean], pager)?;
+        let warning_count = run_terminal_through_pager(
+            &converter,
+            &extensions,
+            &[warning, clean],
+            pager,
+            &mut None,
+        )?;
 
         assert_eq!(warning_count, 2);
         let rendered = std::fs::read_to_string(captured)?;
@@ -1668,32 +1681,36 @@ fn run_terminal_reader(
 /// image commands can reach the terminal first.
 #[cfg(feature = "terminal")]
 fn run_terminal_through_pager(
-    converter: &Pipeline<acdc_converters_terminal::Converter<'static>>,
+    converter: &acdc_converters_terminal::Converter<'static>,
+    extensions: &Selection,
     files: &[PathBuf],
     pager: std::process::Command,
+    timings: &mut Option<PipelineTimings>,
 ) -> Result<usize, TerminalError> {
     let mut deferred: Vec<(Vec<Warning>, PathBuf)> = Vec::new();
     let mut converter_warnings = Vec::new();
     let mut text = Vec::new();
-    let source = converter.converter().warning_source();
+    let source = converter.warning_source();
     let mut diagnostics = acdc_converters_core::Diagnostics::new(&source, &mut converter_warnings);
     // Show what was rendered before reporting an input that failed.
     let rendered = files
         .iter()
         .try_for_each(|file| -> Result<(), TerminalError> {
-            let mut parsed = parse_with_report(converter, file, || converter.parse_file(file))?;
+            let pipeline = terminal_pipeline(converter, extensions, Some(file));
+            let mut parsed = parse_with_report(&pipeline, file, || pipeline.parse_file(file))?;
             let parser_warnings = parsed.take_warnings();
-            converter.write_to(
+            pipeline.write_to(
                 parsed.document(),
                 &mut text,
                 Some(file),
                 None,
                 &mut diagnostics,
             )?;
+            add_extension_timings(timings, &pipeline);
             deferred.push((parser_warnings, file.clone()));
             Ok(())
         });
-    show_in_pager(pager, &converter.converter().take_graphics(), &text)?;
+    show_in_pager(pager, &converter.take_graphics(), &text)?;
     rendered?;
     let mut warning_count = 0;
     for (warnings, file) in &deferred {
@@ -1703,12 +1720,43 @@ fn run_terminal_through_pager(
     Ok(warning_count)
 }
 
+/// Pair `converter` with the registrations selected for `input`, which may
+/// differ by source directory.
+///
+/// Clones of the terminal converter share its images and counters, so every
+/// input still adds to the one set of images the terminal receives.
+#[cfg(feature = "terminal")]
+fn terminal_pipeline(
+    converter: &acdc_converters_terminal::Converter<'static>,
+    extensions: &Selection,
+    input: Option<&Path>,
+) -> Pipeline<acdc_converters_terminal::Converter<'static>> {
+    configure_pipeline(
+        converter.clone(),
+        extensions.for_input(input),
+        converter.options().timings(),
+    )
+}
+
+/// Add the extension calls made through `pipeline` to `total`.
+#[cfg(feature = "terminal")]
+fn add_extension_timings(
+    total: &mut Option<PipelineTimings>,
+    pipeline: &Pipeline<acdc_converters_terminal::Converter<'static>>,
+) {
+    if let Some(snapshot) = pipeline.timings() {
+        total
+            .get_or_insert_with(PipelineTimings::default)
+            .merge(snapshot);
+    }
+}
+
 #[cfg(feature = "terminal")]
 fn run_terminal_with_pager(
     args: &Args,
     base_options: &Options,
     document_attributes: OptionsBuilder,
-    extensions: Option<&Extensions>,
+    extensions: &Selection,
 ) -> Result<ConversionSummary, TerminalError> {
     // Check if --out-file specifies a file (not stdout)
     // If so, write directly to file without pager
@@ -1718,41 +1766,57 @@ fn run_terminal_with_pager(
     );
 
     let pager = pager_command(args.no_pager || output_to_file);
-    let converter = configure_pipeline(
-        terminal_converter(args, base_options, document_attributes, output_to_file)?
-            .with_deferred_graphics(pager.is_some()),
+    let converter = terminal_converter(args, base_options, document_attributes, output_to_file)?
+        .with_deferred_graphics(pager.is_some());
+    if args.stdin {
+        let pipeline = terminal_pipeline(&converter, extensions, None);
+        let result = run_terminal_reader(&pipeline, BufReader::new(std::io::stdin().lock()), pager);
+        report_extension_timings(&pipeline, args.timings);
+        return result;
+    }
+    let mut timings = None;
+    let result = run_terminal_files(
+        &converter,
         extensions,
-        base_options.timings(),
+        selected_input_files(args),
+        pager,
+        &mut timings,
     );
-    let result = if args.stdin {
-        run_terminal_reader(&converter, BufReader::new(std::io::stdin().lock()), pager)
-    } else {
-        run_terminal_files(&converter, selected_input_files(args), pager)
-    };
-    report_extension_timings(&converter, args.timings);
+    if let Some(timings) = timings {
+        render_extension_timings(
+            &timings,
+            args.timings == Some(TimingMode::Detailed),
+            base_options.timing_format(),
+        );
+    }
     result
 }
 
 #[cfg(feature = "terminal")]
 fn run_terminal_files(
-    converter: &Pipeline<acdc_converters_terminal::Converter<'static>>,
+    converter: &acdc_converters_terminal::Converter<'static>,
+    extensions: &Selection,
     files_to_process: &[PathBuf],
     pager: Option<std::process::Command>,
+    timings: &mut Option<PipelineTimings>,
 ) -> Result<ConversionSummary, TerminalError> {
     let mut summary = ConversionSummary::default();
 
     if let Some(pager) = pager {
-        summary.warning_count = run_terminal_through_pager(converter, files_to_process, pager)?;
+        summary.warning_count =
+            run_terminal_through_pager(converter, extensions, files_to_process, pager, timings)?;
     } else {
         for file in files_to_process {
-            let parsed = parse_with_report(converter, file, || converter.parse_file(file))?;
+            let pipeline = terminal_pipeline(converter, extensions, Some(file));
+            let parsed = parse_with_report(&pipeline, file, || pipeline.parse_file(file))?;
             summary.warning_count += parsed
                 .warnings()
                 .render(WarningRenderContext::new().with_file(file));
             summary.record(
-                converter.convert(parsed.document(), Some(file))?,
+                pipeline.convert(parsed.document(), Some(file))?,
                 WarningRenderContext::new().with_file(file),
             );
+            add_extension_timings(timings, &pipeline);
         }
     }
 
@@ -1890,6 +1954,24 @@ enum Backend {
     Markdown(MarkdownVariant),
     #[cfg(feature = "pdf")]
     Pdf,
+}
+
+impl Backend {
+    /// Directory this backend resolves linked images from.
+    fn asset_base(self) -> AssetBase {
+        match self {
+            #[cfg(feature = "html")]
+            Self::Html(_) => AssetBase::Output,
+            #[cfg(feature = "manpage")]
+            Self::Manpage => AssetBase::Output,
+            #[cfg(feature = "markdown")]
+            Self::Markdown(_) => AssetBase::Output,
+            #[cfg(feature = "terminal")]
+            Self::Terminal => AssetBase::Source,
+            #[cfg(feature = "pdf")]
+            Self::Pdf => AssetBase::Source,
+        }
+    }
 }
 
 impl Display for BackendArg {
