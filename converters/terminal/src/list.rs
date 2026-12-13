@@ -229,16 +229,8 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         // terminal first.
         #[cfg(feature = "images")]
         self.writer.flush()?;
-        let converter = self.converter;
-        let width = converter
-            .terminal_width
-            .replace(converter.terminal_width().saturating_sub(indent));
-        // Lists inside the block indent relative to the block.
-        let previous = converter.list_indent.replace(0);
-        let result = self.capture(|visitor| traversal.visit_block(visitor, block));
-        converter.list_indent.set(previous);
-        converter.terminal_width.set(width);
-        let rendered = result?;
+        let rendered =
+            self.capture_within(indent, |visitor| traversal.visit_block(visitor, block))?;
         self.writer
             .write_all(indent_ansi_lines(&rendered, indent).as_bytes())?;
         Ok(())

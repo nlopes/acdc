@@ -125,6 +125,26 @@ impl<'a, 'd, W: Write> TerminalVisitor<'a, 'd, W> {
         Ok(String::from_utf8(output)?)
     }
 
+    /// Render into a temporary buffer, as [`Self::capture`] does, for a
+    /// container that takes `columns` of the width around what it renders.
+    /// The blocks inside lay out in the width that is left, and lists inside
+    /// indent from the container's edge.
+    pub(crate) fn capture_within(
+        &mut self,
+        columns: usize,
+        render: impl FnOnce(&mut Self) -> Result<(), Error>,
+    ) -> Result<String, Error> {
+        let converter = self.converter;
+        let width = converter
+            .terminal_width
+            .replace(converter.terminal_width().saturating_sub(columns));
+        let list_indent = converter.list_indent.replace(0);
+        let result = self.capture(render);
+        converter.list_indent.set(list_indent);
+        converter.terminal_width.set(width);
+        result
+    }
+
     /// Warn that a block could not be rendered.
     fn visit_unhandled_block(
         &mut self,

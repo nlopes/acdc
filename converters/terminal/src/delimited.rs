@@ -21,6 +21,13 @@ use crate::{
     wrap::{pad_to_width, wrap_ansi_text},
 };
 
+/// Columns a frame takes around its content: a border and a space on each
+/// side.
+const FRAME_COLUMNS: usize = 4;
+
+/// Columns a `│ ` bar takes before its content.
+pub(crate) const BAR_COLUMNS: usize = 2;
+
 struct BoxChars {
     tl: &'static str,
     tr: &'static str,
@@ -57,7 +64,7 @@ fn render_boxed_content<W: Write + ?Sized>(
     chars: &BoxChars,
     color: Color,
 ) -> Result<(), Error> {
-    let inner_width = terminal_width.saturating_sub(4); // 2 for border + 2 for padding
+    let inner_width = terminal_width.saturating_sub(FRAME_COLUMNS);
     let horiz = chars.horiz;
 
     // Top border with label
@@ -279,8 +286,9 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             String::new()
         };
 
-        // Render content to buffer
-        let content = self.capture(|visitor| traversal.visit_blocks(visitor, blocks))?;
+        let content = self.capture_within(FRAME_COLUMNS, |visitor| {
+            traversal.visit_blocks(visitor, blocks)
+        })?;
 
         let color = Color::Cyan;
         render_boxed_content(
@@ -308,12 +316,13 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         // Render title if present
         self.render_title_with_wrapper(traversal, title, "", "\n")?;
 
-        // Render content to temporary buffer
-        let content = self.capture(|visitor| traversal.visit_blocks(visitor, blocks))?;
+        let content = self.capture_within(BAR_COLUMNS, |visitor| {
+            traversal.visit_blocks(visitor, blocks)
+        })?;
         let color = converter.appearance.colors.admon_tip; // Green for quotes
 
         // Word-wrap content to fit within the "│ " prefix
-        let available = converter.terminal_width().saturating_sub(2);
+        let available = converter.terminal_width().saturating_sub(BAR_COLUMNS);
         let wrapped = wrap_ansi_text(&content, available);
 
         // Left border with `│` on each line, content in italic
@@ -344,7 +353,9 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
     ) -> Result<(), Error> {
         let converter = self.converter;
         let label = extract_heading_content(title, converter.references);
-        let content = self.capture(|visitor| traversal.visit_blocks(visitor, blocks))?;
+        let content = self.capture_within(FRAME_COLUMNS, |visitor| {
+            traversal.visit_blocks(visitor, blocks)
+        })?;
         render_boxed_content(
             self.writer_mut(),
             &label,
@@ -381,8 +392,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
             String::new()
         };
 
-        // Render content to buffer
-        let content = self.capture(|visitor| body(visitor, traversal))?;
+        let content = self.capture_within(FRAME_COLUMNS, |visitor| body(visitor, traversal))?;
 
         let color = Color::Blue;
         render_boxed_content(
