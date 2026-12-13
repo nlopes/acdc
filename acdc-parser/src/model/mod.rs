@@ -288,10 +288,8 @@ pub(crate) struct Comment<'a> {
 ///
 /// A block is a structural element in a document that can contain other blocks.
 /// Variants match [`crate::ast::BlockKind`] one to one.
-// The variant sizes differ widely by design: delimited blocks and `Image` are large
-// value types while `PageBreak`/`Comment` are tiny. Boxing the large variants is a
-// separate refactor; the disparity is structural, not a per-node-allocation concern.
-#[allow(clippy::large_enum_variant)]
+/// Keep the large, less frequent payloads out of line. Every paragraph in
+/// a block vector otherwise reserves room for an entire table or section.
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(untagged)]
@@ -302,7 +300,7 @@ pub(crate) enum Block<'a> {
     // The main one that would need changing is the Paragraph and the Delimited Example
     // blocks, where we currently use this but don't need to.
     Admonition(Admonition<'a>),
-    Audio(Audio<'a>),
+    Audio(Box<Audio<'a>>),
     CalloutList(CalloutList<'a>),
     Comment(Comment<'a>),
     DelimitedComment(DelimitedComment<'a>),
@@ -317,18 +315,18 @@ pub(crate) enum Block<'a> {
     DelimitedTable(Table<'a>),
     DelimitedVerse(Verse<'a>),
     DescriptionList(DescriptionList<'a>),
-    DiscreteHeading(DiscreteHeading<'a>),
+    DiscreteHeading(Box<DiscreteHeading<'a>>),
     DocumentAttribute(DocumentAttribute<'a>),
     Extension(Box<crate::extensions::ExtensionBlock<'a>>),
-    Image(Image<'a>),
+    Image(Box<Image<'a>>),
     OrderedList(OrderedList<'a>),
     PageBreak(PageBreak<'a>),
     Paragraph(Paragraph<'a>),
-    Section(Section<'a>),
+    Section(Box<Section<'a>>),
     TableOfContents(TableOfContents<'a>),
     ThematicBreak(ThematicBreak<'a>),
     UnorderedList(UnorderedList<'a>),
-    Video(Video<'a>),
+    Video(Box<Video<'a>>),
 }
 
 impl<'a> Block<'a> {

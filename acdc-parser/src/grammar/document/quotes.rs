@@ -146,7 +146,7 @@ pub(super) fn build_quote_with_parser<'a>(
         };
         parse_content(state, request, parser)?
     };
-    Ok(Block::DelimitedQuote(Quote(Delimited {
+    Ok(Block::DelimitedQuote(Quote(Box::new(Delimited {
         source_text: None,
         metadata,
         delimiter: delimiter.into(),
@@ -155,7 +155,7 @@ pub(super) fn build_quote_with_parser<'a>(
         location: state.create_block_location(params.start, params.end, params.offset),
         open_delimiter_location: None,
         close_delimiter_location: None,
-    })))
+    }))))
 }
 
 pub(super) fn parse_markdown_content<'a>(

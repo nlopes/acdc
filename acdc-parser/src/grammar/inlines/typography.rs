@@ -148,7 +148,7 @@ fn resolve_plain_with_context<'a>(
 }
 
 pub(in crate::grammar) fn resolve_raw<'a>(
-    raw: Raw<'a>,
+    raw: Box<Raw<'a>>,
     state: &ParserState<'a>,
     edges: Edges,
 ) -> Vec<InlineNode<'a>> {
@@ -159,7 +159,7 @@ pub(in crate::grammar) fn resolve_raw<'a>(
 }
 
 fn resolve_raw_with_context<'a>(
-    raw: Raw<'a>,
+    raw: Box<Raw<'a>>,
     state: &ParserState<'a>,
     edges: Edges,
     words: WordContext,
@@ -498,7 +498,7 @@ fn append_resolved<'a>(
     };
     let plain = |range: Range<usize>| {
         if let Some(subs) = raw_subs {
-            InlineNode::Raw(Raw {
+            InlineNode::raw(Raw {
                 metadata: None,
                 content: std::borrow::Cow::Borrowed(&text[range.clone()]),
                 location: locate(range),
@@ -536,14 +536,14 @@ fn append_resolved<'a>(
                             .substitutions
                             .enabled(Substitution::SpecialChars)
                 {
-                    InlineNode::Raw(Raw {
+                    InlineNode::raw(Raw {
                         metadata: None,
                         content: std::borrow::Cow::Borrowed(&text[range]),
                         location: node_location,
                         subs: vec![Substitution::SpecialChars],
                     })
                 } else {
-                    InlineNode::Raw(Raw {
+                    InlineNode::raw(Raw {
                         metadata: None,
                         content: decoded.into(),
                         location: node_location,
@@ -581,7 +581,7 @@ fn protected_literal<'a>(
     } else {
         literal
     };
-    InlineNode::Raw(Raw {
+    InlineNode::raw(Raw {
         metadata: None,
         content: content.into(),
         location,

@@ -810,7 +810,7 @@ mod tests {
         ));
         let mut comment =
             crate::Comment::new(crate::CommentKind::Paragraph, "hidden", Location::default());
-        comment.prefix_events = metadata.prefix_events;
+        comment.prefix_events = metadata.prefix_events.take();
         let document = crate::Document {
             blocks: vec![crate::Block::Comment(comment)],
             ..crate::Document::default()
@@ -822,13 +822,13 @@ mod tests {
 
     #[test]
     fn unresolved_macro_and_callout_owners_are_rejected() {
-        let pass = InlineNode::Passthrough(InlinePassthrough {
+        let pass = InlineNode::Passthrough(Box::new(InlinePassthrough {
             attribute_fragments: Box::default(),
             text: Some("literal".into()),
             substitutions: Vec::new(),
             location: Location::default(),
             kind: PassthroughKind::Macro,
-        });
+        }));
         for (node, owner) in [
             (pass, "passthrough"),
             (

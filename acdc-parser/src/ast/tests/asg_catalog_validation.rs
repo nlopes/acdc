@@ -42,7 +42,7 @@ mod footnotes {
         document.blocks.push(Block::Paragraph(Paragraph::new(
             occurrences
                 .into_iter()
-                .map(InlineNode::Footnote)
+                .map(|note| InlineNode::Footnote(Box::new(note)))
                 .collect::<Vec<_>>(),
             Location::default(),
         )));
@@ -108,18 +108,18 @@ mod footnotes {
             document(
                 vec![
                     FootnoteDefinition::new(
-                        vec![InlineNode::Footnote(Footnote::reference(
+                        vec![InlineNode::Footnote(Box::new(Footnote::reference(
                             2,
                             Location::default(),
-                        ))],
+                        )))],
                         1,
                         Location::default(),
                     ),
                     FootnoteDefinition::new(
-                        vec![InlineNode::Footnote(Footnote::reference(
+                        vec![InlineNode::Footnote(Box::new(Footnote::reference(
                             1,
                             Location::default(),
-                        ))],
+                        )))],
                         2,
                         Location::default(),
                     ),
@@ -165,10 +165,10 @@ mod icons {
             )],
         );
         document.blocks.push(Block::Paragraph(Paragraph::new(
-            vec![InlineNode::Footnote(Footnote::reference(
+            vec![InlineNode::Footnote(Box::new(Footnote::reference(
                 1,
                 Location::default(),
-            ))],
+            )))],
             Location::default(),
         )));
         assert!(
@@ -201,7 +201,7 @@ mod integration {
         if let Some(id) = id {
             note.replace_id(id);
         }
-        InlineNode::Footnote(note)
+        InlineNode::Footnote(Box::new(note))
     }
 
     fn document(content: Vec<InlineNode<'static>>) -> Document<'static> {
@@ -240,7 +240,8 @@ mod integration {
                 matches!(export(&document), Err(asg::Error::Unsupported{path,construct:Some("footnote"),..}) if path == format!("/blocks/0/inlines/0/catalog/term/0/{suffix}"))
             );
         }
-        let definition = InlineNode::Footnote(Footnote::new(Vec::new(), 0, Location::default()));
+        let definition =
+            InlineNode::Footnote(Box::new(Footnote::new(Vec::new(), 0, Location::default())));
         assert!(
             matches!(export(&document(vec![captured(vec![definition])])), Err(asg::Error::Unsupported{path,..}) if path == "/blocks/0/inlines/0/catalog/term/0/number")
         );
@@ -253,7 +254,7 @@ mod integration {
         let mut definition = FootnoteDefinition::new(text("Canonical"), 7, Location::default());
         definition.replace_id("note");
         let mut document = document(vec![captured(vec![
-            InlineNode::Footnote(old),
+            InlineNode::Footnote(Box::new(old)),
             note(0, Some("unresolved")),
         ])]);
         set_footnotes(&mut document, [definition]);

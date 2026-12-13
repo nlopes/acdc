@@ -2337,8 +2337,7 @@
         "kind": "struct",
         "fields": [
           "kind",
-          "role",
-          "id",
+          "attributes",
           "form",
           "content",
           "location"
@@ -2354,13 +2353,8 @@
           "policy": "formatted-span-kind",
           "upstream": "#/$defs/inlineSpan/properties/variant"
         },
-        "role": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
-        },
-        "id": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/inlineSpan"
+        "attributes": {
+          "policy": "the-pinned-inline-span-reference-forms-have"
         },
         "form": {
           "policy": "preserve-constrained-unconstrained-form-without-re-reading",
@@ -2376,6 +2370,28 @@
         }
       },
       "strict_export_group": "literal-content"
+    },
+    "src/model/inlines/text.rs::SpanAttributes": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "role",
+          "id"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "unsupported"
+      },
+      "properties": {
+        "role": {
+          "policy": "the-pinned-inline-span-reference-forms-have"
+        },
+        "id": {
+          "policy": "the-pinned-inline-span-reference-forms-have"
+        }
+      },
+      "strict_export_group": "inline-controls"
     },
     "src/model/inlines/text.rs::CalloutMarker": {
       "shape": {
@@ -3341,6 +3357,26 @@
       "strict_export_group": "source-state"
     },
     "src/model/metadata.rs::BlockMetadata": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "0"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/blockMetadata"
+      },
+      "properties": {
+        "0": {
+          "policy": "use-block-metadata-only-where-the-owning",
+          "upstream": "#/$defs/blockMetadata"
+        }
+      },
+      "strict_export_group": "block-metadata"
+    },
+    "src/model/metadata.rs::BlockMetadataFields": {
       "shape": {
         "kind": "struct",
         "fields": [
@@ -6329,7 +6365,7 @@
       "additions": {
         "content": {
           "owners": {
-            "BlockMetadata": [
+            "BlockMetadataFields": [
               "caption",
               "attribution",
               "citetitle"
@@ -6390,10 +6426,13 @@
           "owners": {
             "Formatted": [
               "kind",
-              "id",
-              "role",
+              "attributes",
               "form",
               "content"
+            ],
+            "SpanAttributes": [
+              "role",
+              "id"
             ],
             "Link": [
               "metadata",
@@ -6686,7 +6725,7 @@
               "xreflabel",
               "location"
             ],
-            "BlockMetadata": [
+            "BlockMetadataFields": [
               "id",
               "anchors",
               "reftext"
@@ -6780,9 +6819,12 @@
               "kind",
               "content",
               "form",
-              "role",
-              "id",
+              "attributes",
               "location"
+            ],
+            "SpanAttributes": [
+              "role",
+              "id"
             ]
           },
           "schema_pointers": [

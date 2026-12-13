@@ -54,7 +54,7 @@ fn asg_distinguishes_absent_and_present_empty_section_titles() -> Result<(), Err
         let mut section = Section::new(Content::default(), 1, Vec::new(), Location::default());
         section.set_title(title);
         let document = Document {
-            blocks: vec![Block::Section(section)],
+            blocks: vec![Block::Section(Box::new(section))],
             ..Document::default()
         };
         let result = asg::export_document((&document).into());

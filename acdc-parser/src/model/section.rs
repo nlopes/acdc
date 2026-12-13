@@ -1242,68 +1242,36 @@ mod tests {
         );
 
         // metadata has a specific id in metadata.id
-        let metadata = BlockMetadata {
-            id: Some(Anchor {
-                id: "custom_id".into(),
-                location: Location::default(),
-                ..Anchor::default()
-            }),
-            ..Default::default()
-        };
+        let mut metadata = BlockMetadata::default();
+        metadata.id = Some(Anchor::new("custom_id", Location::default()));
         assert_eq!(
             Section::generate_id(&arena, &metadata, inlines),
             SafeId::Explicit("custom_id")
         );
 
         // metadata has anchor in metadata.anchors (from [[id]] or [#id] syntax)
-        let metadata = BlockMetadata {
-            anchors: vec![Anchor {
-                id: "anchor_id".into(),
-                location: Location::default(),
-                ..Anchor::default()
-            }],
-            ..Default::default()
-        };
+        let mut metadata = BlockMetadata::default();
+        metadata.anchors = vec![Anchor::new("anchor_id", Location::default())];
         assert_eq!(
             Section::generate_id(&arena, &metadata, inlines),
             SafeId::Explicit("anchor_id")
         );
 
         // with multiple anchors, the last one is used (matches asciidoctor behavior)
-        let metadata = BlockMetadata {
-            anchors: vec![
-                Anchor {
-                    id: "first_anchor".into(),
-                    location: Location::default(),
-                    ..Anchor::default()
-                },
-                Anchor {
-                    id: "last_anchor".into(),
-                    location: Location::default(),
-                    ..Anchor::default()
-                },
-            ],
-            ..Default::default()
-        };
+        let mut metadata = BlockMetadata::default();
+        metadata.anchors = vec![
+            Anchor::new("first_anchor", Location::default()),
+            Anchor::new("last_anchor", Location::default()),
+        ];
         assert_eq!(
             Section::generate_id(&arena, &metadata, inlines),
             SafeId::Explicit("last_anchor")
         );
 
         // metadata.id takes precedence over metadata.anchors
-        let metadata = BlockMetadata {
-            id: Some(Anchor {
-                id: "from_id".into(),
-                location: Location::default(),
-                ..Anchor::default()
-            }),
-            anchors: vec![Anchor {
-                id: "from_anchors".into(),
-                location: Location::default(),
-                ..Anchor::default()
-            }],
-            ..Default::default()
-        };
+        let mut metadata = BlockMetadata::default();
+        metadata.id = Some(Anchor::new("from_id", Location::default()));
+        metadata.anchors = vec![Anchor::new("from_anchors", Location::default())];
         assert_eq!(
             Section::generate_id(&arena, &metadata, inlines),
             SafeId::Explicit("from_id")

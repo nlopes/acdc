@@ -205,7 +205,9 @@ pub(super) fn build_paragraph<'a>(
     } else {
         let mut metadata = block_metadata.metadata.clone();
         metadata.move_positional_attributes_to_attributes();
-        metadata.style = selected_style.map(Into::into);
+        if let Some(style) = selected_style {
+            metadata.style = Some(style.into());
+        }
 
         tracing::debug!(node_count = content.len(), "found paragraph block");
         Ok(Block::Paragraph(Paragraph {

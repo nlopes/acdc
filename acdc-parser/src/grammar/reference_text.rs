@@ -81,8 +81,8 @@ fn quote_parts<'a>(source: &'a str, nodes: &[InlineNode<'a>]) -> Option<Vec<Quot
             };
             parts.push(QuotePart::Open(
                 marker,
-                span.role.clone(),
-                span.id.as_ref().map(|id| id.id.clone()),
+                span.role().cloned(),
+                span.id().map(|id| id.id.clone()),
             ));
             append(source, span.content.inlines(), parts)?;
             parts.push(QuotePart::Close);
@@ -376,7 +376,7 @@ pub(super) fn resolve_shared<'a>(
             InlineRules::default(),
         )?
     } else {
-        vec![InlineNode::Raw(Raw {
+        vec![InlineNode::raw(Raw {
             metadata: None,
             content: value.text.into(),
             location: state.create_location(
@@ -520,6 +520,9 @@ pub(super) fn resolve_metadata<'a>(
     state: &mut ParserState<'a>,
     metadata: &mut crate::BlockMetadata<'a>,
 ) -> Result<(), Error> {
+    let Some(metadata) = metadata.existing_mut() else {
+        return Ok(());
+    };
     let selected = metadata.reftext_source.or_else(|| {
         metadata
             .anchors

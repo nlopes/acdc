@@ -654,11 +654,12 @@ where
             (self.visit_inline)(node)?;
         }
         node.try_for_each_content_attribute_mut(|nodes| self.inlines(nodes))?;
-        // The formatted-text variants are distinct struct types, so each needs its own
-        // arm (they can't share an or-pattern binding).
         match node {
             InlineNode::Formatted(t) => {
-                self.formatting(t.id.as_deref_mut(), t.content.inlines_mut())?;
+                if let Some(id) = t.id_mut() {
+                    self.element_id(id)?;
+                }
+                self.inlines(t.content.inlines_mut())?;
             }
             InlineNode::Footnote(f) => {
                 if self.footnote_bodies
@@ -733,17 +734,6 @@ where
         Ok(())
     }
 
-    fn formatting(
-        &mut self,
-        id: Option<&mut crate::ElementId<'a>>,
-        content: &mut Vec<InlineNode<'a>>,
-    ) -> Result<(), E> {
-        if let Some(id) = id {
-            self.element_id(id)?;
-        }
-        self.inlines(content)
-    }
-
     fn cross_reference(&mut self, x: &mut crate::CrossReference<'a>) -> Result<(), E> {
         if self.include_derived
             && let Some(content) = &mut x.document_reftext
@@ -812,6 +802,9 @@ where
     }
 
     fn metadata(&mut self, metadata: &mut BlockMetadata<'a>) -> Result<(), E> {
+        let Some(metadata) = metadata.existing_mut() else {
+            return Ok(());
+        };
         self.optional_location(&mut metadata.location)?;
         self.reference_text(&mut metadata.reftext, &mut metadata.reftext_source)?;
         if let Some(crate::Caption::CustomContent(caption)) = &mut metadata.caption {

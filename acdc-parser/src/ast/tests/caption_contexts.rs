@@ -85,7 +85,7 @@ fn current_caption_context_does_not_replace_the_stored_caption() -> Result<(), E
         return Err("delimited listing".into());
     };
     let stored = delimited.metadata.caption.clone().ok_or("stored caption")?;
-    let block = Block::DelimitedExample(crate::model::Example(Delimited {
+    let block = Block::DelimitedExample(crate::model::Example(Box::new(Delimited {
         metadata: delimited.metadata,
         body: Vec::new(),
         delimiter: delimited.delimiter,
@@ -94,7 +94,7 @@ fn current_caption_context_does_not_replace_the_stored_caption() -> Result<(), E
         open_delimiter_location: delimited.open_delimiter_location,
         close_delimiter_location: delimited.close_delimiter_location,
         source_text: delimited.source_text,
-    }));
+    })));
     let block = BlockRef::from(&block);
     let kind = CaptionKind::for_block(block);
     assert_eq!(kind, Some(Example));

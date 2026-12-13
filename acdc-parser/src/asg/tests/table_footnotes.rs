@@ -26,9 +26,9 @@ fn prepared_cells_reject_foreign_bindings_and_duplicate_global_numbers() -> Resu
         .ok_or("cell")?;
     let mut document = Document::from(parsed.document());
     document.blocks.push(Block::Paragraph(Paragraph::new(
-        vec![InlineNode::Footnote(
+        vec![InlineNode::Footnote(Box::new(
             Footnote::reference(1, Location::default()).with_id("same"),
-        )],
+        ))],
         Location::default(),
     )));
     let before = serde_json::to_value(&document)?;

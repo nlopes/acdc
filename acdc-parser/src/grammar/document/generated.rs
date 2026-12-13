@@ -297,12 +297,8 @@ fn remap<'a>(
     origin: &Location,
     input: &'a str,
 ) {
-    for anchor in prepared
-        .metadata
-        .id
-        .iter_mut()
-        .chain(&mut prepared.metadata.anchors)
-    {
+    let metadata = &mut *prepared.metadata;
+    for anchor in metadata.id.iter_mut().chain(&mut metadata.anchors) {
         if !previous
             .id
             .iter()
@@ -324,9 +320,9 @@ fn remap<'a>(
     }
     for (current, old) in [
         (&mut prepared.alt, &None),
-        (&mut prepared.metadata.reftext, &previous.reftext),
-        (&mut prepared.metadata.attribution, &previous.attribution),
-        (&mut prepared.metadata.citetitle, &previous.citetitle),
+        (&mut metadata.reftext, &previous.reftext),
+        (&mut metadata.attribution, &previous.attribution),
+        (&mut metadata.citetitle, &previous.citetitle),
     ] {
         if current != old
             && let Some(content) = current
@@ -338,8 +334,8 @@ fn remap<'a>(
             );
         }
     }
-    if prepared.metadata.caption != previous.caption
-        && let Some(crate::Caption::CustomContent(content)) = &mut prepared.metadata.caption
+    if metadata.caption != previous.caption
+        && let Some(crate::Caption::CustomContent(content)) = &mut metadata.caption
     {
         crate::grammar::location_walk::map_generated_locations(
             content.inlines_mut(),

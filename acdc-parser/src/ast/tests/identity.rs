@@ -16,7 +16,7 @@ fn retained_id_origin_survives_direct_metadata_edits() -> Result<(), Error> {
     let crate::Block::Section(explicit) = owners.next().ok_or("explicit")? else {
         return Err("section".into());
     };
-    let mut explicit = explicit.clone();
+    let mut explicit = explicit.as_ref().clone();
     explicit.metadata = BlockMetadata::default();
     let id = SectionRef::from(&explicit)
         .metadata()
@@ -27,7 +27,7 @@ fn retained_id_origin_survives_direct_metadata_edits() -> Result<(), Error> {
     let crate::Block::Section(generated) = owners.next().ok_or("generated")? else {
         return Err("section".into());
     };
-    let mut generated = generated.clone();
+    let mut generated = generated.as_ref().clone();
     generated.metadata.id = Some(Anchor::new("override", Location::default()));
     assert_eq!(
         SectionRef::from(&generated)

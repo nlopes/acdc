@@ -127,7 +127,7 @@ fn resolve_text<'a>(
     };
     let fragment = |range: Range<usize>| {
         if let Some(subs) = raw_subs {
-            InlineNode::Raw(Raw {
+            InlineNode::raw(Raw {
                 metadata: None,
                 content: std::borrow::Cow::Borrowed(&text[range.clone()]),
                 location: locate(range),
@@ -163,7 +163,7 @@ fn resolve_text<'a>(
                     result.push(fragment(reference.range.clone()));
                 }
             }
-            Value::Literal(content, escaping) => result.push(InlineNode::Raw(Raw {
+            Value::Literal(content, escaping) => result.push(InlineNode::raw(Raw {
                 metadata: None,
                 content: content.into(),
                 location,

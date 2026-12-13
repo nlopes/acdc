@@ -379,7 +379,7 @@ mod tests {
     };
 
     fn reference() -> InlineNode<'static> {
-        InlineNode::Footnote(Footnote::reference(1, Location::default()))
+        InlineNode::Footnote(Box::new(Footnote::reference(1, Location::default())))
     }
 
     #[test]
@@ -397,11 +397,11 @@ mod tests {
         )));
         let mut document = Document::default();
         let notes = [2, 1].map(|number| {
-            InlineNode::Footnote(Footnote::new(
+            InlineNode::Footnote(Box::new(Footnote::new(
                 vec![InlineNode::Plain(Plain::new("body", Location::default()))],
                 number,
                 Location::default(),
-            ))
+            )))
         });
         document.blocks = vec![Block::Paragraph(Paragraph::new(
             notes

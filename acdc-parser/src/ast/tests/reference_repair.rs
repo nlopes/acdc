@@ -416,12 +416,14 @@ fn shared_description_list_definitions_keep_one_catalog_and_repair_atomically(
     let mut groups = list.items().to_vec();
     let item = groups.first_mut().ok_or("group")?;
     let mut definition = item.take_definition().ok_or("definition")?;
-    definition.blocks_mut().push(Block::Section(Section::new(
-        Content::default(),
-        1,
-        Vec::new(),
-        Location::default(),
-    )));
+    definition
+        .blocks_mut()
+        .push(Block::Section(Box::new(Section::new(
+            Content::default(),
+            1,
+            Vec::new(),
+            Location::default(),
+        ))));
     item.set_definition(Some(definition));
     let mut broken = list;
     *broken.items_mut() = groups;

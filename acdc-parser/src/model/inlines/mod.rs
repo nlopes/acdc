@@ -30,15 +30,15 @@ use crate::{Anchor, InlineImage, Location};
 ///
 /// Variants match [`crate::ast::InlineKind`] one to one, apart from
 /// [`InlineNode::Extension`], which the read API presents as plain text.
-/// Large macro nodes are boxed to keep the enum small; build them with
-/// `InlineNode::from(node)` to avoid naming the box.
+/// Store large, uncommon payloads out of line so plain text and ordinary
+/// formatting fit in a small slot without their own heap allocations.
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum InlineNode<'a> {
     /// Inline anchor: `[[id]]` or `anchor:id[]`.
-    Anchor(Anchor<'a>),
+    Anchor(Box<Anchor<'a>>),
     /// Auto-detected URL: `<\https://example.com>`.
-    Autolink(Autolink<'a>),
+    Autolink(Box<Autolink<'a>>),
     /// UI button: `btn:[Label]`.
     Button(Button<'a>),
     /// Callout reference marker in verbatim content: `<1>`, `<.>`, etc.
@@ -49,7 +49,7 @@ pub(crate) enum InlineNode<'a> {
     /// Authored macro spelling retained for conversion.
     Extension(Box<crate::extensions::RetainedInline<'a>>),
     /// Footnote reference: `footnote:[content]` or `footnote:id[content]`.
-    Footnote(Footnote<'a>),
+    Footnote(Box<Footnote<'a>>),
     /// Inline formatting such as `*bold*` or `_italic_`; see [`FormatKind`].
     Formatted(Formatted<'a>),
     /// Icon macro: `icon:name[attributes]`.
@@ -66,13 +66,13 @@ pub(crate) enum InlineNode<'a> {
     /// Email link: `mailto:address[text]`.
     Mailto(Box<Mailto<'a>>),
     /// Menu path: `menu:TopLevel[Item > Subitem]`.
-    MenuPath(MenuPath<'a>),
+    MenuPath(Box<MenuPath<'a>>),
     /// Inline passthrough: `pass:[content]`.
-    Passthrough(InlinePassthrough<'a>),
+    Passthrough(Box<InlinePassthrough<'a>>),
     /// Ordinary text that inherits substitutions from its enclosing block.
     Plain(Plain<'a>),
     /// Passthrough text that carries its own substitutions instead of inheriting them.
-    Raw(Raw<'a>),
+    Raw(Box<Raw<'a>>),
     StandaloneCurvedApostrophe(StandaloneCurvedApostrophe),
     /// Inline math: `stem:[formula]` or `latexmath:[...]` / `asciimath:[...]`.
     Stem(Stem<'a>),
@@ -84,7 +84,11 @@ pub(crate) enum InlineNode<'a> {
     Verbatim(Verbatim<'a>),
 }
 
-impl InlineNode<'_> {
+impl<'a> InlineNode<'a> {
+    pub(crate) fn raw(text: Raw<'a>) -> Self {
+        Self::Raw(Box::new(text))
+    }
+
     /// Returns the source location of this inline node.
     #[must_use]
     pub(crate) fn location(&self) -> &Location {
@@ -269,10 +273,10 @@ where
     map.serialize_entry("type", "inline")?;
     map.serialize_entry("variant", span.kind.json_variant())?;
     map.serialize_entry("form", &span.form)?;
-    if let Some(role) = &span.role {
+    if let Some(role) = span.role() {
         map.serialize_entry("role", role)?;
     }
-    if let Some(id) = &span.id {
+    if let Some(id) = span.id() {
         map.serialize_entry("id", &id.id)?;
     }
     map.serialize_entry("inlines", &span.content)?;

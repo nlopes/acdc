@@ -96,15 +96,11 @@ impl std::fmt::Debug for OwnedInput {
 
 impl OwnedInput {
     pub(crate) fn new(source: Box<str>) -> Self {
-        // Seed the arena with one chunk sized to the input. Most arena
-        // memory ends up holding interned strings + AST nodes whose total
-        // footprint correlates with source length, so this avoids the
-        // first ~10 chunk-grow round-trips through the global allocator
-        // on documents larger than a few KB.
-        let arena = Bump::with_capacity(source.len());
+        // Most text borrows the source directly. Grow the arena only when
+        // substitutions or other generated strings actually need storage.
         Self {
             source,
-            arena: MutBorrow::new(arena),
+            arena: MutBorrow::new(Bump::new()),
             processed_source: OnceLock::new(),
             edits: OnceLock::new(),
         }

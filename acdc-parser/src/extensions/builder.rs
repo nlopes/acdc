@@ -330,13 +330,13 @@ impl BlockBuilder {
                 block.title = title;
                 Block::Paragraph(block)
             }
-            BuilderBody::Image(target) => Block::Image(Image {
+            BuilderBody::Image(target) => Block::Image(Box::new(Image {
                 source: Source::from_str_borrowed(arena.alloc_str(&target))?,
                 alt: None,
                 title,
                 metadata,
                 location,
-            }),
+            })),
             BuilderBody::Literal(text) => {
                 build_verbatim(arena, &text, false, location, metadata, title)
             }

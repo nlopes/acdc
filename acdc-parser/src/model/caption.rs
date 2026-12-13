@@ -404,7 +404,7 @@ fn renumber_block(block: &mut Block<'_>, counters: &mut CaptionCounters) {
     renumber_children(block, counters);
 
     let titled = block.title().is_some();
-    if let Some(metadata) = block.metadata_mut()
+    if let Some(metadata) = block.metadata_mut().and_then(BlockMetadata::existing_mut)
         && let Some(Caption::Numbered { kind, number, .. }) = &mut metadata.caption
     {
         *number = titled.then(|| counters.next(*kind)).flatten();

@@ -6,7 +6,10 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 fn with_video(source: Source<'_>) -> Document<'_> {
     Document {
-        blocks: vec![Block::Video(Video::new(source, Location::default()))],
+        blocks: vec![Block::Video(Box::new(Video::new(
+            source,
+            Location::default(),
+        )))],
         ..Document::default()
     }
 }

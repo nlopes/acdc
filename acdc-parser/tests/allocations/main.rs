@@ -45,6 +45,7 @@ mod read_ast_content_allocations;
 mod read_ast_identity;
 mod read_ast_location_equality;
 mod read_ast_traversal_allocations;
+mod retained_document;
 mod stem_allocations;
 
 fn main() -> ExitCode {
@@ -63,6 +64,7 @@ fn main() -> ExitCode {
         read_ast_identity::trials(),
         read_ast_location_equality::trials(),
         read_ast_traversal_allocations::trials(),
+        retained_document::trials(),
         stem_allocations::trials(),
     ]
     .into_iter()

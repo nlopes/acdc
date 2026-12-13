@@ -709,7 +709,7 @@ pub(super) fn process_verbatim_inlines<'a>(
                 return node;
             };
             if text.escaped {
-                InlineNode::Raw(crate::Raw {
+                InlineNode::raw(crate::Raw {
                     metadata: None,
                     content: text.content,
                     location: text.location,

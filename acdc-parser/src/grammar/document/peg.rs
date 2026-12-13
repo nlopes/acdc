@@ -1126,7 +1126,7 @@ peg::parser! {
                 location,
             );
             heading.reference_text = Some(reference_text);
-            Ok(Block::DiscreteHeading(heading))
+            Ok(Block::DiscreteHeading(Box::new(heading)))
         }
 
         rule document_attribute_block(offset: usize) -> Result<Block<'input>, Error>
@@ -1226,7 +1226,7 @@ peg::parser! {
             section.reference_text = Some(reference_text);
             section.id_settings = id_settings;
             section.heading_location = heading_location;
-            Ok(Block::Section(section))
+            Ok(Block::Section(Box::new(section)))
         }
 
         /// Setext-style section header: Title underlined with `-`, `~`, `^`, or `+`
@@ -1333,7 +1333,7 @@ peg::parser! {
             section.reference_text = Some(reference_text);
             section.id_settings = id_settings;
             section.heading_location = heading_location;
-            Ok(Block::Section(section))
+            Ok(Block::Section(Box::new(section)))
         }
 
         rule block_metadata(offset: usize, parent_section_level: Option<SectionLevel>) -> Result<BlockParsingMetadata<'input>, Error>
@@ -1348,7 +1348,9 @@ peg::parser! {
         // Other blocks without a metadata prefix use the document defaults directly.
         = !block_metadata_line_match() !media_block_ahead_true() !markdown_code_delimiter() {
             let mut metadata = BlockParsingMetadata::new(state.options.compatibility_mode);
-            metadata.metadata.source_context = crate::extensions::SourceContext::capture(state);
+            if let Some(context) = crate::extensions::SourceContext::capture(state) {
+                metadata.metadata.source_context = Some(context);
+            }
             metadata.parent_section_level = parent_section_level;
             metadata.hardbreaks = state.hardbreaks && metadata.substitutions.enabled(Substitution::PostReplacements);
             Ok(metadata)
@@ -1875,14 +1877,14 @@ peg::parser! {
             metadata.alt_source = None;
             metadata.attributes.remove("alt");
             metadata.move_positional_attributes_to_attributes();
-            Ok(Block::Image(Image {
+            Ok(Block::Image(Box::new(Image {
                 title,
                 alt,
                 source,
                 metadata,
                 location: state.create_block_location(start, end, offset),
 
-            }))
+            })))
         }
 
         rule audio(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
@@ -1895,12 +1897,12 @@ peg::parser! {
             merge_macro_metadata(&mut metadata, &metadata_from_attributes, state.options.compatibility_mode);
             metadata.first_source = None;
             metadata.move_positional_attributes_to_attributes();
-            Ok(Block::Audio(Audio {
+            Ok(Block::Audio(Box::new(Audio {
                 title,
                 source,
                 metadata,
                 location: state.create_block_location(start, end, offset),
-            }))
+            })))
         }
 
         // Preserve commas until the converter interprets a provider's playlist syntax.
@@ -1915,12 +1917,12 @@ peg::parser! {
             let mut metadata = block_metadata.metadata.clone();
             route_media_attributes(&mut metadata, &metadata_from_attributes, state.options.compatibility_mode, true);
             metadata.move_positional_attributes_to_attributes();
-            Ok(Block::Video(Video {
+            Ok(Block::Video(Box::new(Video {
                 title,
                 source,
                 metadata,
                 location: state.create_block_location(start, end, offset),
-            }))
+            })))
         }
 
         rule thematic_break_marker()
@@ -3618,13 +3620,13 @@ peg::parser! {
             let substituted_id = state.intern_cow(state.document_attributes.substitute_attributes(id));
             let source = reftext.map(|(start, text)| crate::grammar::reference_text::capture_inline(state, text, start + offset, true));
             let xreflabel = source.map(|id| crate::grammar::reference_text::resolve(state, id)).transpose().map_err(|_| "reference label")?;
-            Ok(InlineNode::Anchor(Anchor {
+            Ok(InlineNode::Anchor(Box::new(Anchor {
                 id: substituted_id.into(),
                 xreflabel,
                 location: state.create_block_location(span_start, span_end, offset),
                 reftext_source: source,
                 ..Anchor::default()
-            }))
+            })))
         }
 
         rule inline_anchor_match() -> ()

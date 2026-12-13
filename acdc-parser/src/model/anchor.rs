@@ -551,7 +551,7 @@ mod tests {
             content: Vec::new().into(),
         }));
         let direct = serde_json::to_value(&anchor)?;
-        let node = serde_json::to_value(InlineNode::Anchor(anchor))?;
+        let node = serde_json::to_value(InlineNode::Anchor(Box::new(anchor)))?;
         assert_eq!(direct.get("bibliography_label"), Some(&json!([])));
         assert_eq!(node.get("bibliography_label"), Some(&json!([])));
         assert!(!direct.to_string().contains("unexported cache"));

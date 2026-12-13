@@ -396,7 +396,7 @@ fn display_copy<'a>(nodes: &[InlineNode<'a>]) -> Vec<InlineNode<'a>> {
     macro_rules! span {
         ($variant:ident, $span:expr) => {{
             let mut span = $span.clone();
-            span.id = None;
+            span.set_id(None);
             span.content = display_copy(span.content.inlines()).into();
             InlineNode::$variant(span)
         }};

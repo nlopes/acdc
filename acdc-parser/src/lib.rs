@@ -1384,10 +1384,8 @@ mod tests {
             );
             assert_ne!(*metadata, &edited, "named attributes still affect equality");
         }
-        let empty = BlockMetadata {
-            retained_positional_attributes: Some(Vec::new()),
-            ..BlockMetadata::default()
-        };
+        let mut empty = BlockMetadata::default();
+        empty.retained_positional_attributes = Some(Vec::new());
         assert_eq!(empty, BlockMetadata::default());
         assert_eq!(BlockMetadata::new().positional_attributes().len(), 0);
         Ok(())

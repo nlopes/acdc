@@ -570,16 +570,18 @@ fn parse_table_with_cells<'input>(
     table.footer = footer;
     table.columns = column_formats;
 
-    Ok(Block::DelimitedTable(crate::model::Table(Delimited {
-        source_text: None,
-        metadata,
-        delimiter: state.intern_str(open_delim).into(),
-        body: table,
-        title: block_metadata.title.clone(),
-        location,
-        open_delimiter_location: Some(open_delimiter_location),
-        close_delimiter_location,
-    })))
+    Ok(Block::DelimitedTable(crate::model::Table(Box::new(
+        Delimited {
+            source_text: None,
+            metadata,
+            delimiter: state.intern_str(open_delim).into(),
+            body: table,
+            title: block_metadata.title.clone(),
+            location,
+            open_delimiter_location: Some(open_delimiter_location),
+            close_delimiter_location,
+        },
+    ))))
 }
 
 pub(super) fn finalize_footnotes(blocks: &mut [Block<'_>]) {
@@ -656,7 +658,7 @@ fn simple_cell_nodes(nodes: &[InlineNode<'_>]) -> bool {
                 FormatKind::Bold | FormatKind::Italic | FormatKind::Monospace
             ) =>
         {
-            text.id.is_none() && simple_cell_nodes(text.content.inlines())
+            text.id().is_none() && simple_cell_nodes(text.content.inlines())
         }
         InlineNode::Autolink(_)
         | InlineNode::Button(_)

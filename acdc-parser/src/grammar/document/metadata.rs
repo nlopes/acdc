@@ -308,7 +308,7 @@ fn literal_attribute_inlines<'a>(
     if source.text.is_empty() {
         Vec::new()
     } else {
-        vec![InlineNode::Raw(crate::Raw {
+        vec![InlineNode::raw(crate::Raw {
             metadata: None,
             content: source.text.into(),
             location: state.create_block_location(
@@ -337,7 +337,7 @@ pub(super) enum AttributeOrAnchorLine<'input> {
 /// example can change that example's caption, as in asciidoctor. Caption numbers
 /// are assigned after the document is complete.
 pub(super) fn assign_block_caption<'input>(state: &ParserState<'input>, block: &mut Block<'input>) {
-    if let Some(metadata) = block.metadata_mut() {
+    if let Some(metadata) = block.metadata_mut().and_then(BlockMetadata::existing_mut) {
         metadata.alt_source = None;
     }
     let Some(kind) = CaptionKind::for_block(BlockRef::from(&*block)) else {
@@ -369,6 +369,10 @@ pub(super) fn order_block_prefix_events(mut blocks: Vec<Block<'_>>) -> Vec<Block
                 !matches!(block, Block::DocumentAttribute(attribute) if !attribute.is_accepted())
             });
         }
+        // Only trim vectors that have grown beyond the initial small buffer.
+        if blocks.capacity() > 4 {
+            blocks.shrink_to_fit();
+        }
         return blocks;
     }
 
@@ -390,6 +394,7 @@ pub(super) fn order_block_prefix_events(mut blocks: Vec<Block<'_>>) -> Vec<Block
         }
         ordered.push(block);
     }
+    ordered.shrink_to_fit();
     ordered
 }
 
@@ -455,6 +460,7 @@ fn merge_attribute_metadata<'input>(
         }
         target.named.extend(positions.named);
     }
+    let attribute_metadata = attribute_metadata.into_fields();
     metadata.anchors.extend(attribute_metadata.anchors);
     if attribute_metadata.reftext_source.is_some() {
         metadata.reftext_source = attribute_metadata.reftext_source;
@@ -830,7 +836,8 @@ fn extract_source_attributes<'a>(
                     false,
                 )
             {
-                metadata.attributes.set(name.into(), attribute.value.into());
+                let value = attribute.value;
+                metadata.attributes.set(name.into(), value.into());
             }
         }
     }
@@ -1135,13 +1142,11 @@ fn resolve_quote_content<'a>(
     sources: &mut QuoteSources<'a>,
     mode: BlockAttributeMode,
 ) -> Result<(), Error> {
-    for (source, content) in [
-        (&mut sources.attribution, &mut metadata.attribution),
-        (&mut sources.citetitle, &mut metadata.citetitle),
-    ] {
-        if let Some(source) = source.take() {
-            *content = Some(resolve_quoted_content(state, &source, mode)?);
-        }
+    if let Some(source) = sources.attribution.take() {
+        metadata.attribution = Some(resolve_quoted_content(state, &source, mode)?);
+    }
+    if let Some(source) = sources.citetitle.take() {
+        metadata.citetitle = Some(resolve_quoted_content(state, &source, mode)?);
     }
     Ok(())
 }
@@ -1283,14 +1288,14 @@ pub(super) fn resolve_block_content_attributes<'a>(
                         true,
                     )));
         if use_first {
-            (selected.first_source, position)
+            (selected.first_source.take(), position)
         } else {
             let position = selected
                 .attribute_positions
                 .as_ref()
                 .and_then(|positions| positions.named.get("alt"))
                 .copied();
-            (selected.alt_source, position)
+            (selected.alt_source.take(), position)
         }
     } else {
         (None, None)
@@ -1338,19 +1343,15 @@ mod tests {
     #[test]
     fn merging_substitutions_distinguishes_absent_and_explicit_empty() {
         for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
-            let mut metadata = BlockMetadata {
-                substitutions: Some(crate::SubstitutionSpec::Explicit(vec![
-                    Substitution::Quotes,
-                ])),
-                ..BlockMetadata::default()
-            };
+            let mut metadata = BlockMetadata::default();
+            metadata.substitutions = Some(crate::SubstitutionSpec::Explicit(vec![
+                Substitution::Quotes,
+            ]));
             let original = metadata.clone();
             merge_attribute_metadata(&mut metadata, BlockMetadata::default(), mode);
             assert_eq!(metadata, original);
-            let empty = BlockMetadata {
-                substitutions: Some(crate::SubstitutionSpec::Explicit(Vec::new())),
-                ..BlockMetadata::default()
-            };
+            let mut empty = BlockMetadata::default();
+            empty.substitutions = Some(crate::SubstitutionSpec::Explicit(Vec::new()));
             merge_attribute_metadata(&mut metadata, empty.clone(), mode);
             assert_eq!(metadata, empty);
         }

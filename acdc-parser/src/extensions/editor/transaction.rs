@@ -332,8 +332,8 @@ fn caption(
     let Some(context) = &metadata.source_context else {
         return Ok(());
     };
-    metadata.caption = Some(Caption::resolve(metadata, &context.attributes, kind));
-    if let Some(Caption::Numbered { number, .. }) = &mut metadata.caption
+    let mut caption = Caption::resolve(metadata, &context.attributes, kind);
+    if let Caption::Numbered { number, .. } = &mut caption
         && titled
     {
         *number = Some(
@@ -342,6 +342,7 @@ fn caption(
                 .ok_or_else(|| failure(origin, "caption counter overflow"))?,
         );
     }
+    metadata.caption = Some(caption);
     Ok(())
 }
 

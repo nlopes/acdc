@@ -366,7 +366,7 @@ fn map_locations<'a>(
                     return Ok(expanded.map(|mut nodes| {
                         for node in &mut nodes {
                             if let InlineNode::Plain(plain) = node {
-                                *node = InlineNode::Raw(crate::Raw {
+                                *node = InlineNode::raw(crate::Raw {
                                     metadata: None,
                                     content: plain.content.clone(),
                                     location: plain.location.clone(),
@@ -1003,7 +1003,7 @@ fn attribute_fragment<'a>(
         || {
             let (content, escaping) = super::character_references::literal(content, subs.len());
             subs.resize(escaping, Substitution::SpecialChars);
-            InlineNode::Raw(crate::Raw {
+            InlineNode::raw(crate::Raw {
                 metadata: None,
                 content: ctx.state.intern_str(&content).into(),
                 location,

@@ -10,20 +10,20 @@ use bumpalo::collections::String as BumpString;
 /// block `line-comment` value selects ordinary markers only, even when the value is empty.
 pub(super) fn resolve_verbatim_callouts<'a>(
     state: &ParserState<'a>,
-    text: &str,
+    text: &'a str,
     base_location: Location,
     callouts_enabled: bool,
     xml_callouts_enabled: bool,
 ) -> (Vec<InlineNode<'a>>, Vec<CalloutMarker>) {
-    let arena = state.arena;
-    if !callouts_enabled {
+    // Without a possible marker or a CR to normalize, the original text
+    // already is the complete segment. The enabled path skips empty segments.
+    if !callouts_enabled || (!text.is_empty() && !text.contains('<') && !text.contains('\r')) {
         return verbatim_without_callouts(state, text, base_location);
     }
     let mut inlines = Vec::new();
     let mut callouts = Vec::new();
     let mut auto_number = 1usize;
-    // Allocate text in the arena to avoid a heap allocation and copy for each node.
-    let mut segment = VerbatimSegment::new(arena);
+    let mut segment = VerbatimSegment::new(state.arena, text);
     let mut line_start = 0;
     let lines = text.split_inclusive('\n');
 
@@ -127,7 +127,7 @@ pub(super) fn resolve_verbatim_callouts<'a>(
 
 fn verbatim_without_callouts<'a>(
     state: &ParserState<'a>,
-    text: &str,
+    text: &'a str,
     base_location: Location,
 ) -> (Vec<InlineNode<'a>>, Vec<CalloutMarker>) {
     let location = if text.is_empty() {
@@ -135,11 +135,9 @@ fn verbatim_without_callouts<'a>(
     } else {
         state.create_block_location(0, text.len(), base_location.absolute_start)
     };
-    let mut content = BumpString::new_in(state.arena);
-    content.push_str(text);
     (
         vec![InlineNode::Verbatim(Verbatim {
-            content: content.into_bump_str().into(),
+            content: text.into(),
             location,
         })],
         Vec::new(),
@@ -147,15 +145,17 @@ fn verbatim_without_callouts<'a>(
 }
 
 struct VerbatimSegment<'a> {
-    content: BumpString<'a>,
+    source: &'a str,
+    rewritten: BumpString<'a>,
     source_start: Option<usize>,
     source_end: usize,
 }
 
 impl<'a> VerbatimSegment<'a> {
-    fn new(arena: &'a bumpalo::Bump) -> Self {
+    fn new(arena: &'a bumpalo::Bump, source: &'a str) -> Self {
         Self {
-            content: BumpString::new_in(arena),
+            source,
+            rewritten: BumpString::new_in(arena),
             source_start: None,
             source_end: 0,
         }
@@ -167,17 +167,29 @@ impl<'a> VerbatimSegment<'a> {
         }
         debug_assert!(source_start < source_end);
         debug_assert!(self.source_start.is_none() || self.source_end == source_start);
-        self.source_start.get_or_insert(source_start);
+        let start = *self.source_start.get_or_insert(source_start);
         self.source_end = source_end;
-        self.content.push_str(content);
+        // Callouts split a listing into contiguous slices. Only copy a slice
+        // when an escaped marker or normalized line ending changes its text.
+        if self.rewritten.is_empty() {
+            if &self.source[source_start..source_end] == content {
+                return;
+            }
+            self.rewritten.push_str(&self.source[start..source_start]);
+        }
+        self.rewritten.push_str(content);
     }
 
     fn flush(&mut self, state: &ParserState<'a>, base_offset: usize) -> Option<InlineNode<'a>> {
         let source_start = self.source_start.take()?;
         let source_end = std::mem::take(&mut self.source_end);
-        let content = std::mem::replace(&mut self.content, BumpString::new_in(state.arena));
+        let content = if self.rewritten.is_empty() {
+            &self.source[source_start..source_end]
+        } else {
+            std::mem::replace(&mut self.rewritten, BumpString::new_in(state.arena)).into_bump_str()
+        };
         Some(InlineNode::Verbatim(Verbatim {
-            content: content.into_bump_str().into(),
+            content: content.into(),
             location: state.create_block_location(source_start, source_end, base_offset),
         }))
     }
