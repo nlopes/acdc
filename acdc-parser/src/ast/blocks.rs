@@ -30,14 +30,10 @@ macro_rules! delimited_ref {
         #[derive(Clone, Copy, Debug)]
         pub struct $name<$lifetime> {
             node: &$lifetime Delimited<$lifetime, $body>,
-            pub(in crate::ast) body: &$lifetime $body,
+            packed: Option<PackedBlocks<$lifetime>>,
         }
 
         impl<$lifetime> $name<$lifetime> {
-            pub(super) fn new(node: &$lifetime Delimited<$lifetime, $body>) -> Self {
-                Self { node, body: &node.body }
-            }
-
             /// The source span of this node.
             #[must_use]
             pub fn location(self) -> LocationRef<$lifetime> {
@@ -60,7 +56,7 @@ struct PackedBlocks<'doc> {
 
 #[derive(Debug)]
 pub(super) enum Blocks<'doc> {
-    Cell(Option<crate::model::CellParagraph<'doc>>),
+    Cell(Option<ParagraphRef<'doc>>),
     Stored(std::slice::Iter<'doc, Block<'doc>>),
     Packed(&'doc Packed<'doc>, BlockRows<'doc>),
 }
@@ -75,10 +71,18 @@ impl<'doc> Blocks<'doc> {
 
     pub(super) fn cell(cell: &'doc crate::TableCell<'doc>) -> Self {
         if let Some(p) = cell.content.paragraph() {
-            Self::Cell(Some(p))
+            Self::Cell(Some(ParagraphRef {
+                node: ParagraphSource::Cell(p),
+            }))
         } else {
             Self::Stored(cell.content.explicit_blocks().iter())
         }
+    }
+
+    pub(super) fn packed_cell(store: &'doc Packed<'doc>, span: Span, body: Rows) -> Self {
+        Self::Cell(Some(ParagraphRef {
+            node: ParagraphSource::PackedCell(store, span, body),
+        }))
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -97,16 +101,14 @@ impl<'doc> Iterator for Blocks<'doc> {
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Cell(node) => Some(BlockRef {
-                kind: BlockKind::Paragraph(ParagraphRef {
-                    node: ParagraphSource::Cell(node.take()?),
-                }),
+                kind: BlockKind::Paragraph(node.take()?),
             }),
             Self::Stored(iter) => iter.next().map(BlockRef::from),
             Self::Packed(store, iter) => {
                 let kind = match iter.next(store)? {
                     BlockRow::Section { section, children } => BlockKind::Section(SectionRef {
                         node: store.section(section),
-                        packed: Some(PackedBlocks {
+                        body: SectionBody::Packed(PackedBlocks {
                             store,
                             rows: children,
                         }),
@@ -134,6 +136,17 @@ impl<'doc> Iterator for Blocks<'doc> {
                             return Some(BlockRef::from(list));
                         }
                     }
+                    BlockRow::Delimited { block, body } => {
+                        return Some(BlockRef::with_body(
+                            store.block(block),
+                            Some(PackedBlocks { store, rows: body }),
+                        ));
+                    }
+                    BlockRow::Table {
+                        block,
+                        cells,
+                        width,
+                    } => BlockKind::DelimitedTable(TableRef::packed(store, block, cells, width)),
                     BlockRow::Other(id) => {
                         return Some(BlockRef::from(store.block(id)));
                     }
@@ -180,12 +193,40 @@ macro_rules! container_ref {
 }
 
 container_ref!(DocumentRef, Document, blocks, "A document.");
-container_ref!(
-    SectionRef,
-    Section,
-    content,
-    "A section. Equality and hashing identify the same node in the live document."
-);
+/// A section. Equality and hashing identify the same node in the live document.
+#[derive(Clone, Copy, Debug)]
+pub struct SectionRef<'doc> {
+    pub(super) node: &'doc crate::model::section::SectionRecord<'doc>,
+    body: SectionBody<'doc>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum SectionBody<'doc> {
+    Stored(&'doc Section<'doc>),
+    Packed(PackedBlocks<'doc>),
+}
+
+impl<'doc> SectionRef<'doc> {
+    fn new(section: &'doc Section<'doc>) -> Self {
+        Self {
+            node: &section.record,
+            body: SectionBody::Stored(section),
+        }
+    }
+
+    /// The source span of this node.
+    #[must_use]
+    pub fn location(self) -> LocationRef<'doc> {
+        LocationRef::new(&self.node.location)
+    }
+
+    pub(super) fn block_iter(self) -> Blocks<'doc> {
+        match self.body {
+            SectionBody::Stored(section) => Blocks::Stored(section.content.iter()),
+            SectionBody::Packed(blocks) => Blocks::new(&[], Some(blocks)),
+        }
+    }
+}
 
 impl<'doc> From<&'doc Tree<'doc>> for DocumentRef<'doc> {
     fn from(tree: &'doc Tree<'doc>) -> Self {
@@ -209,6 +250,7 @@ pub struct ParagraphRef<'doc> {
 enum ParagraphSource<'doc> {
     Stored(&'doc Paragraph<'doc>),
     Cell(crate::model::CellParagraph<'doc>),
+    PackedCell(&'doc Packed<'doc>, Span, Rows),
     Packed(&'doc Packed<'doc>, Span, Rows),
     Short(&'doc Packed<'doc>, Span, Rows),
 }
@@ -275,9 +317,9 @@ delimited_ref!(
 );
 delimited_ref!(QuoteRef<'doc>, Vec<Block<'doc>>, "A quote block.");
 delimited_ref!(VerseRef<'doc>, crate::Content<'doc>, "A verse block.");
-delimited_ref!(
+node_ref!(
     StemBlockRef<'doc>,
-    crate::model::StemContent<'doc>,
+    Delimited<'doc, crate::model::StemContent<'doc>>,
     "A mathematical block."
 );
 
@@ -623,9 +665,9 @@ impl<'doc> ParagraphRef<'doc> {
         match self.node {
             ParagraphSource::Stored(p) => LocationRef::new(&p.location),
             ParagraphSource::Cell(p) => LocationRef::new(p.location),
-            ParagraphSource::Short(store, span, _) | ParagraphSource::Packed(store, span, _) => {
-                LocationRef::indexed(&store.lines, span)
-            }
+            ParagraphSource::PackedCell(store, span, _)
+            | ParagraphSource::Short(store, span, _)
+            | ParagraphSource::Packed(store, span, _) => LocationRef::indexed(&store.lines, span),
         }
     }
 
@@ -634,16 +676,20 @@ impl<'doc> ParagraphRef<'doc> {
     pub fn metadata(self) -> BlockMetadataRef<'doc> {
         BlockMetadataRef::new(match self.node {
             ParagraphSource::Stored(p) => AttributesRef::block(&p.metadata, &p.title),
-            ParagraphSource::Cell(_) | ParagraphSource::Short(..) | ParagraphSource::Packed(..) => {
-                AttributesRef::empty()
-            }
+            ParagraphSource::Cell(_)
+            | ParagraphSource::PackedCell(..)
+            | ParagraphSource::Short(..)
+            | ParagraphSource::Packed(..) => AttributesRef::empty(),
         })
     }
 
     fn model(self) -> Paragraph<'doc> {
         match self.node {
             ParagraphSource::Stored(p) => p.clone(),
-            ParagraphSource::Cell(_) | ParagraphSource::Short(..) | ParagraphSource::Packed(..) => {
+            ParagraphSource::Cell(_)
+            | ParagraphSource::PackedCell(..)
+            | ParagraphSource::Short(..)
+            | ParagraphSource::Packed(..) => {
                 let mut p = Paragraph::new(
                     self.content().as_inlines().into_owned(),
                     self.location().into(),
@@ -671,7 +717,8 @@ impl<'doc> ParagraphRef<'doc> {
             ParagraphSource::Short(store, span, tokens) => {
                 ContentRef::short(Tokens::new(store, span, tokens))
             }
-            ParagraphSource::Packed(store, _, body) => ContentRef::packed(store, body),
+            ParagraphSource::PackedCell(store, _, body)
+            | ParagraphSource::Packed(store, _, body) => ContentRef::packed(store, body),
         }
     }
 
@@ -682,7 +729,7 @@ impl<'doc> ParagraphRef<'doc> {
     pub fn source_text(self) -> Option<&'doc str> {
         match self.node {
             ParagraphSource::Stored(p) => p.source_text(),
-            ParagraphSource::Cell(_) => None,
+            ParagraphSource::Cell(_) | ParagraphSource::PackedCell(..) => None,
             ParagraphSource::Short(store, span, _) | ParagraphSource::Packed(store, span, _) => {
                 Some(store.text(span))
             }
@@ -760,6 +807,33 @@ impl serde::Serialize for StoredBlock<'_> {
                     list.serialize(serializer)
                 }
             }
+            BlockRow::Delimited { block, body } => {
+                let header = store.block(block);
+                let children = PackedBlocks { store, rows: body };
+                let content = ContentRef::packed(store, body);
+                #[expect(
+                    clippy::wildcard_enum_match_arm,
+                    reason = "only delimited bodies use these rows, other blocks serialize directly"
+                )]
+                match header {
+                    Block::DelimitedExample(node) => node.serialize_body(serializer, &children),
+                    Block::DelimitedOpen(node) => node.serialize_body(serializer, &children),
+                    Block::DelimitedSidebar(node) => node.serialize_body(serializer, &children),
+                    Block::DelimitedQuote(node) => node.serialize_body(serializer, &children),
+                    Block::DelimitedListing(node) => node.serialize_body(serializer, &content),
+                    Block::DelimitedLiteral(node) => node.serialize_body(serializer, &content),
+                    Block::DelimitedVerse(node) => node.serialize_body(serializer, &content),
+                    Block::DelimitedPassthrough(node) => node.serialize_body(serializer, &content),
+                    Block::DelimitedComment(node) => node.serialize_body(serializer, &content),
+                    _ => header.serialize(serializer),
+                }
+            }
+            BlockRow::Table {
+                block,
+                cells,
+                width,
+            } => super::tables::StoredTable(TableRef::packed(store, block, cells, width))
+                .serialize(serializer),
             BlockRow::Other(id) => store.block(id).serialize(serializer),
             BlockRow::Section { section, children } => {
                 let blocks = PackedBlocks {
@@ -800,6 +874,12 @@ impl<'doc> From<&'doc Paragraph<'doc>> for ParagraphRef<'doc> {
 
 impl<'doc> From<&'doc Block<'doc>> for BlockRef<'doc> {
     fn from(block: &'doc Block<'doc>) -> Self {
+        Self::with_body(block, None)
+    }
+}
+
+impl<'doc> BlockRef<'doc> {
+    fn with_body(block: &'doc Block<'doc>, packed: Option<PackedBlocks<'doc>>) -> Self {
         let kind = match block {
             Block::TableOfContents(node) => {
                 BlockKind::TableOfContents(TableOfContentsRef::new(node))
@@ -826,20 +906,43 @@ impl<'doc> From<&'doc Block<'doc>> for BlockRef<'doc> {
             Block::Audio(node) => BlockKind::Audio(AudioRef::new(node)),
             Block::Video(node) => BlockKind::Video(VideoRef::new(node)),
             Block::Comment(node) => BlockKind::Comment(CommentRef::new(node)),
-            Block::DelimitedComment(node) => {
-                BlockKind::DelimitedComment(DelimitedCommentRef::new(&node.0))
-            }
-            Block::DelimitedExample(node) => BlockKind::DelimitedExample(ExampleRef::new(&node.0)),
-            Block::DelimitedListing(node) => BlockKind::DelimitedListing(ListingRef::new(&node.0)),
-            Block::DelimitedLiteral(node) => BlockKind::DelimitedLiteral(LiteralRef::new(&node.0)),
-            Block::DelimitedOpen(node) => BlockKind::DelimitedOpen(OpenRef::new(&node.0)),
-            Block::DelimitedSidebar(node) => BlockKind::DelimitedSidebar(SidebarRef::new(&node.0)),
+            Block::DelimitedComment(node) => BlockKind::DelimitedComment(DelimitedCommentRef {
+                node: &node.0,
+                packed,
+            }),
+            Block::DelimitedExample(node) => BlockKind::DelimitedExample(ExampleRef {
+                node: &node.0,
+                packed,
+            }),
+            Block::DelimitedListing(node) => BlockKind::DelimitedListing(ListingRef {
+                node: &node.0,
+                packed,
+            }),
+            Block::DelimitedLiteral(node) => BlockKind::DelimitedLiteral(LiteralRef {
+                node: &node.0,
+                packed,
+            }),
+            Block::DelimitedOpen(node) => BlockKind::DelimitedOpen(OpenRef {
+                node: &node.0,
+                packed,
+            }),
+            Block::DelimitedSidebar(node) => BlockKind::DelimitedSidebar(SidebarRef {
+                node: &node.0,
+                packed,
+            }),
             Block::DelimitedTable(node) => BlockKind::DelimitedTable(TableRef::new(&node.0)),
-            Block::DelimitedPassthrough(node) => {
-                BlockKind::DelimitedPassthrough(PassthroughRef::new(&node.0))
-            }
-            Block::DelimitedQuote(node) => BlockKind::DelimitedQuote(QuoteRef::new(&node.0)),
-            Block::DelimitedVerse(node) => BlockKind::DelimitedVerse(VerseRef::new(&node.0)),
+            Block::DelimitedPassthrough(node) => BlockKind::DelimitedPassthrough(PassthroughRef {
+                node: &node.0,
+                packed,
+            }),
+            Block::DelimitedQuote(node) => BlockKind::DelimitedQuote(QuoteRef {
+                node: &node.0,
+                packed,
+            }),
+            Block::DelimitedVerse(node) => BlockKind::DelimitedVerse(VerseRef {
+                node: &node.0,
+                packed,
+            }),
             Block::DelimitedStem(node) => BlockKind::DelimitedStem(StemBlockRef::new(&node.0)),
         };
         Self { kind }
@@ -904,7 +1007,7 @@ impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
     fn from(block: BlockRef<'doc>) -> Self {
         use crate::{
             DelimitedComment, Example, Listing, Literal, Open, Passthrough, Quote, Sidebar,
-            StemBlock, Table, Verse,
+            StemBlock, Verse,
         };
 
         match block.kind() {
@@ -919,51 +1022,44 @@ impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
             BlockKind::CalloutList(node) => Self::CalloutList(node.node.clone()),
             BlockKind::DescriptionList(node) => Self::DescriptionList(node.node.clone()),
             BlockKind::Extension(node) => Self::Extension(Box::new(node.node.clone())),
-            BlockKind::Section(node) => {
-                let mut section = node.node.clone();
-                if node.packed.is_some() {
-                    section.content = node.blocks().map(Block::from).collect();
-                }
-                Self::Section(Box::new(section))
-            }
+            BlockKind::Section(node) => Self::Section(Box::new(match node.body {
+                SectionBody::Stored(section) => section.clone(),
+                SectionBody::Packed(_) => Section {
+                    record: node.node.clone(),
+                    content: node.blocks().map(Block::from).collect(),
+                    reference_text: None,
+                },
+            })),
             BlockKind::Paragraph(node) => Self::Paragraph(node.model()),
             BlockKind::Image(node) => Self::Image(Box::new(node.node.clone())),
             BlockKind::Audio(node) => Self::Audio(Box::new(node.node.clone())),
             BlockKind::Video(node) => Self::Video(Box::new(node.node.clone())),
             BlockKind::Comment(node) => Self::Comment(node.node.clone()),
             BlockKind::DelimitedComment(node) => {
-                Self::DelimitedComment(DelimitedComment(Box::new(node.node.clone())))
+                Self::DelimitedComment(DelimitedComment(Box::new(node.model())))
             }
             BlockKind::DelimitedExample(node) => {
-                Self::DelimitedExample(Example(Box::new(node.node.clone())))
+                Self::DelimitedExample(Example(Box::new(node.model())))
             }
             BlockKind::DelimitedListing(node) => {
-                Self::DelimitedListing(Listing(Box::new(node.node.clone())))
+                Self::DelimitedListing(Listing(Box::new(node.model())))
             }
             BlockKind::DelimitedLiteral(node) => {
-                Self::DelimitedLiteral(Literal(Box::new(node.node.clone())))
+                Self::DelimitedLiteral(Literal(Box::new(node.model())))
             }
-            BlockKind::DelimitedOpen(node) => {
-                Self::DelimitedOpen(Open(Box::new(node.node.clone())))
-            }
+            BlockKind::DelimitedOpen(node) => Self::DelimitedOpen(Open(Box::new(node.model()))),
             BlockKind::DelimitedSidebar(node) => {
-                Self::DelimitedSidebar(Sidebar(Box::new(node.node.clone())))
+                Self::DelimitedSidebar(Sidebar(Box::new(node.model())))
             }
             BlockKind::DelimitedPassthrough(node) => {
-                Self::DelimitedPassthrough(Passthrough(Box::new(node.node.clone())))
+                Self::DelimitedPassthrough(Passthrough(Box::new(node.model())))
             }
-            BlockKind::DelimitedQuote(node) => {
-                Self::DelimitedQuote(Quote(Box::new(node.node.clone())))
-            }
-            BlockKind::DelimitedVerse(node) => {
-                Self::DelimitedVerse(Verse(Box::new(node.node.clone())))
-            }
+            BlockKind::DelimitedQuote(node) => Self::DelimitedQuote(Quote(Box::new(node.model()))),
+            BlockKind::DelimitedVerse(node) => Self::DelimitedVerse(Verse(Box::new(node.model()))),
             BlockKind::DelimitedStem(node) => {
                 Self::DelimitedStem(StemBlock(Box::new(node.node.clone())))
             }
-            BlockKind::DelimitedTable(node) => {
-                Self::DelimitedTable(Table(Box::new(node.block.clone())))
-            }
+            BlockKind::DelimitedTable(node) => Self::DelimitedTable(node.model()),
         }
     }
 }

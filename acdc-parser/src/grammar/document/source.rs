@@ -1276,7 +1276,7 @@ pub(crate) fn document_from_source<'a>(
         prefix.header,
         prefix.attributes,
         blocks,
-        false,
+        None,
     )?;
     *conditionals = result.conditionals;
     Ok(document)

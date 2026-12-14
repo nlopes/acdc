@@ -271,12 +271,21 @@ impl<'a> SectionIdSettings<'a> {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub(crate) struct Section<'a> {
+    pub(crate) record: SectionRecord<'a>,
+    pub(crate) content: Vec<Block<'a>>,
+    // Retained until the reference catalog assigns the section's ID.
+    pub(crate) reference_text: Option<&'a str>,
+}
+
+/// Fields shared by the mutable section and the immutable section table.
+/// The latter stores children as a row range and has no pending reference text.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SectionRecord<'a> {
     pub(crate) heading_location: Location,
     pub(crate) occurrence: Option<SectionOccurrence>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) title: TitleSlot<'a>,
     pub(crate) level: SectionLevel,
-    pub(crate) content: Vec<Block<'a>>,
     /// The section's structural category (special-section style, or `Normal`).
     pub(crate) kind: SectionKind,
     numbering: SectionNumbering,
@@ -284,9 +293,21 @@ pub(crate) struct Section<'a> {
     // Retain the origin of the assigned ID across semantic edits.
     pub(crate) id_generated: bool,
     pub(crate) id_settings: SectionIdSettings<'a>,
-    // Retained until the reference catalog assigns the section's ID.
-    pub(crate) reference_text: Option<&'a str>,
     pub(crate) location: Location,
+}
+
+impl<'a> std::ops::Deref for Section<'a> {
+    type Target = SectionRecord<'a>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.record
+    }
+}
+
+impl std::ops::DerefMut for Section<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.record
+    }
 }
 
 impl<'a> Section<'a> {
@@ -300,19 +321,21 @@ impl<'a> Section<'a> {
         location: Location,
     ) -> Self {
         Self {
-            heading_location: location.clone(),
-            occurrence: None,
-            metadata,
-            title,
-            level,
+            record: SectionRecord {
+                heading_location: location.clone(),
+                occurrence: None,
+                metadata,
+                title,
+                level,
+                kind,
+                numbering,
+                id: None,
+                id_generated: false,
+                id_settings: SectionIdSettings::default(),
+                location,
+            },
             content,
-            kind,
-            numbering,
-            id: None,
-            id_generated: false,
-            id_settings: SectionIdSettings::default(),
             reference_text: None,
-            location,
         }
     }
 
@@ -325,21 +348,15 @@ impl<'a> Section<'a> {
         content: Vec<Block<'a>>,
         location: Location,
     ) -> Self {
-        Self {
-            heading_location: location.clone(),
-            occurrence: None,
-            metadata: BlockMetadata::default(),
-            title: TitleSlot::from(Some(title.into())),
+        Self::parsed(
+            BlockMetadata::default(),
+            TitleSlot::from(Some(title.into())),
             level,
             content,
-            kind: SectionKind::Normal,
-            numbering: SectionNumbering::disabled(),
-            id: None,
-            id_generated: false,
-            id_settings: SectionIdSettings::default(),
-            reference_text: None,
+            SectionKind::Normal,
+            SectionNumbering::disabled(),
             location,
-        }
+        )
     }
 
     /// Attach metadata and classify the section from its prepared style.
@@ -358,13 +375,13 @@ impl<'a> Section<'a> {
     /// ID is kept. Document catalogs are not repaired.
     #[cfg(test)]
     pub(crate) fn metadata_mut(&mut self) -> MetadataMut<'_, 'a> {
-        let previous_id = Self::explicit_id(&self.metadata).cloned();
+        let previous_id = Self::explicit_id(&self.record.metadata).cloned();
         MetadataMut::new(
-            &mut self.metadata,
+            &mut self.record.metadata,
             DerivedFromMetadata::Section(SectionMetadataSync {
-                kind: &mut self.kind,
-                id: &mut self.id,
-                id_generated: &mut self.id_generated,
+                kind: &mut self.record.kind,
+                id: &mut self.record.id,
+                id_generated: &mut self.record.id_generated,
                 previous_id,
             }),
         )
@@ -375,7 +392,9 @@ impl<'a> Section<'a> {
     pub(crate) fn set_title(&mut self, title: Option<Content<'a>>) {
         self.title = TitleSlot::from(title);
     }
+}
 
+impl<'a> SectionRecord<'a> {
     /// Return the explicit or parser-assigned section ID.
     ///
     /// Parsed sections avoid collisions with preceding targets when generating IDs.
@@ -384,7 +403,7 @@ impl<'a> Section<'a> {
     /// explicit one; this still derives one from its title.
     #[must_use]
     pub(crate) fn id(&self) -> Cow<'a, str> {
-        Self::explicit_id(&self.metadata)
+        Section::explicit_id(&self.metadata)
             .or(self.id.as_ref())
             .map_or_else(
                 || {
@@ -402,7 +421,7 @@ impl<'a> Section<'a> {
     /// A section has no ID when it was parsed while `sectids` was unset and has
     /// no explicit ID.
     pub(crate) fn effective_id(&self) -> Option<Cow<'a, str>> {
-        (Self::explicit_id(&self.metadata).is_some()
+        (Section::explicit_id(&self.metadata).is_some()
             || self.id.is_some()
             || self.id_settings.sectids)
             .then(|| self.id())
@@ -420,7 +439,8 @@ impl<'a> Section<'a> {
             end: self.heading_location.end.clone(),
         }
     }
-
+}
+impl Section<'_> {
     /// Include or exclude this section from automatic numbering.
     ///
     /// [`Section::new`] disables numbering.
@@ -445,7 +465,8 @@ impl<'a> Section<'a> {
     pub(crate) fn numbering_is_disabled(&self) -> bool {
         !self.numbering.enabled && self.numbering.number.is_none()
     }
-
+}
+impl SectionRecord<'_> {
     pub(crate) fn preserve_toc_number(&self, entry: &mut TocEntry<'_>) {
         entry.set_number(self.numbering.number.clone());
     }
@@ -612,6 +633,7 @@ pub(crate) fn number_parsed_sections<'a>(
     blocks: &mut [Block<'a>],
     toc_entries: &mut [TocEntry<'a>],
     references: &mut HashMap<Cow<'a, str>, ReferenceTarget<'a>>,
+    headings: &mut crate::compact::Headings<'a>,
     is_book: bool,
 ) {
     let mut state = NumberingState::default();
@@ -636,6 +658,14 @@ pub(crate) fn number_parsed_sections<'a>(
             if let Some(entry) = toc_entries.get_mut(toc_index) {
                 if let Some(id) = &section.id {
                     entry.id.clone_from(id);
+                    if let Some(heading) = headings.get_mut(id)
+                        && heading.index == toc_index
+                    {
+                        heading.section = Some(SectionReference {
+                            name,
+                            number: numbers.reference,
+                        });
+                    }
                 }
                 entry.xreflabel = section
                     .metadata
@@ -1071,7 +1101,7 @@ impl<'a> Section<'a> {
     /// directly.
     ///
     /// Returns the `Display`-formatted form (prefixed with `_` for generated IDs)
-    /// without checking for collisions. Use [`Section::id`] for parsed sections.
+    /// without checking for collisions. Use [`SectionRecord::id`] for parsed sections.
     #[must_use]
     pub(crate) fn generate_id_string(
         metadata: &BlockMetadata<'a>,
@@ -1101,7 +1131,7 @@ impl Serialize for Section<'_> {
     }
 }
 
-impl Section<'_> {
+impl SectionRecord<'_> {
     pub(crate) fn serialize_content<S: Serializer>(
         &self,
         serializer: S,

@@ -334,7 +334,7 @@ fn included_definition_provenance_survives_promotion_in_an_asciidoc_cell(
             }
         })
         .ok_or("cell")?;
-    let mut cell = cell.cell.clone();
+    let mut cell = cell.model();
     cell.blocks_mut().remove(0);
     edited.blocks = vec![Block::DelimitedTable(crate::Table::new(
         vec![crate::TableRow::new(vec![cell])],

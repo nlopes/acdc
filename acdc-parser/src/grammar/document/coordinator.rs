@@ -614,7 +614,7 @@ pub(crate) fn document_with_storage<'a>(
         prefix.header,
         prefix.attributes,
         order_block_prefix_events(blocks),
-        direct.is_some_and(crate::compact::Direct::has_preamble),
+        direct,
     ))
 }
 
@@ -648,7 +648,7 @@ pub(super) fn document_with_execution<'a>(
         prefix.header,
         prefix.attributes,
         blocks,
-        false,
+        None,
     ))
 }
 

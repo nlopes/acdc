@@ -21,7 +21,8 @@ use crate::{
         document::{
             author::{derive_author_attrs, register_author_attrs},
             construction::{
-                ConstructionMode, DelimitedConstruction, QuoteConstruction, commit_content,
+                AcceptedBlock, ConstructionMode, DelimitedConstruction, QuoteConstruction,
+                commit_content,
             },
             coordinator::{BlockParent, BlockStep, BlockStepKind, DocumentPrefix, NestedPrefix},
             delimited::{DelimitedKind, DelimitedParams, block_content, build_delimited_block},
@@ -1633,23 +1634,29 @@ peg::parser! {
                 "block metadata parse error"
             })
           })
-          block:(
-            delimited_block(start, offset, &block_metadata)
-            / styled_verbatim_paragraph(start, offset, &block_metadata)
-            / excessive_list_item(start, offset, &block_metadata)
-            / extension_macro(start, offset, &block_metadata)
-            / image(start, offset, &block_metadata)
-            / audio(start, offset, &block_metadata)
-            / video(start, offset, &block_metadata)
-            / toc(start, offset, &block_metadata)
-            / thematic_break(start, offset, &block_metadata)
-            / page_break(start, offset, &block_metadata)
-            / list(start, offset, &block_metadata)
-            / quoted_paragraph(start, offset, &block_metadata)
-            / markdown_blockquote(start, offset, &block_metadata)
-            / paragraph_with_list_boundary(start, offset, &block_metadata, None, direct)
+          accepted:(
+            params:generic_delimited_params(start, offset) { AcceptedBlock::Delimited(params) }
+            / block:(
+                table_block(start, offset, &block_metadata)
+                / styled_verbatim_paragraph(start, offset, &block_metadata)
+                / excessive_list_item(start, offset, &block_metadata)
+                / extension_macro(start, offset, &block_metadata)
+                / image(start, offset, &block_metadata)
+                / audio(start, offset, &block_metadata)
+                / video(start, offset, &block_metadata)
+                / toc(start, offset, &block_metadata)
+                / thematic_break(start, offset, &block_metadata)
+                / page_break(start, offset, &block_metadata)
+                / list(start, offset, &block_metadata)
+                / quoted_paragraph(start, offset, &block_metadata)
+                / markdown_blockquote(start, offset, &block_metadata)
+                / paragraph_with_list_boundary(start, offset, &block_metadata, None, direct)
+            ) { AcceptedBlock::Ready(block) }
           ) {
-            let mut block = block?;
+            let mut block = match accepted {
+                AcceptedBlock::Delimited(params) => build_delimited_block(state, block_metadata, &params)?,
+                AcceptedBlock::Ready(block) => block?,
+            };
             assign_block_caption(state, &mut block);
             Ok(block)
           }
@@ -1739,7 +1746,7 @@ peg::parser! {
         rule generic_delimited_block(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
             = params:generic_delimited_params(start, offset)
         {
-            build_delimited_block(state, block_metadata, &params)
+            build_delimited_block(state, block_metadata.clone(), &params)
         }
 
         rule generic_delimited_params(start: usize, offset: usize) -> DelimitedParams<'input>
@@ -1793,7 +1800,7 @@ peg::parser! {
         // match *only* a comment block (to absorb it after a `+`), so this gated
         // entry point reuses the shared skeleton and builder.
         rule comment_block(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
-            = params:comment_block_params(start, offset) { build_delimited_block(state, block_metadata, &params) }
+            = params:comment_block_params(start, offset) { build_delimited_block(state, block_metadata.clone(), &params) }
 
         rule comment_block_params(start: usize, offset: usize) -> DelimitedParams<'input>
             = open_start:position!() open_delim:comment_delimiter() (eol() / ![_])

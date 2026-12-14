@@ -230,7 +230,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Keeping a parsed document in memory takes less space, especially when it
-  has many sections, short paragraphs, list items, or formatted spans.
+  has many sections, short paragraphs, list items, formatted spans, table
+  cells, footnotes, or source blocks.
 - The parser depends on `serde_json` only with the `asg` feature.
 - The end of the document header depends on the compatibility mode.
   Asciidoctor mode ignores empty lines before the title, as Asciidoctor does.

@@ -225,3 +225,64 @@ fn authored_reference_labels_keep_their_own_catalog() -> Result<(), Error> {
     );
     Ok(())
 }
+
+#[test]
+fn native_rows_retain_attached_blocks_and_share_defining_notes() -> Result<(), Error> {
+    use crate::{
+        ast::{BlockKind, InlineKind},
+        compact::{BlockRow, InlineRow},
+    };
+    let source = "A footnote:key[Shared *note*.] and footnote:key[].\n\n|===\n|A |B\n|C |*D*\n|===\n\n[source,rust]\n----\nfn main() {}\n----\n\n* First\n+\nA continuation.\n\n* Second\n";
+    let result = crate::parse(source, &Options::default())?;
+    let doc = result.document();
+    let store = doc.store().ok_or("missing native document")?;
+    let [
+        _,
+        BlockRow::Table { cells, .. },
+        BlockRow::Delimited { body, .. },
+        BlockRow::List { items, .. },
+    ] = store.blocks(store.root)
+    else {
+        return Err("missing compact table, listing or list".into());
+    };
+    assert_eq!(store.cells(*cells).len(), 4);
+    assert!(matches!(store.inlines(*body), [InlineRow::Verbatim { .. }]));
+    assert_eq!(
+        store
+            .items(*items)
+            .first()
+            .ok_or("first item")?
+            .attached
+            .range()
+            .len(),
+        1
+    );
+    let BlockKind::Paragraph(p) = doc.blocks().next().ok_or("paragraph")?.kind() else {
+        return Err("expected paragraph".into());
+    };
+    let mut notes = p.content().inlines().filter_map(|inline| {
+        if let InlineKind::Footnote(note) = inline.kind() {
+            Some(note)
+        } else {
+            None
+        }
+    });
+    let defining = notes.next().ok_or("definition")?;
+    let definition = result
+        .document_storage()
+        .footnotes
+        .first()
+        .ok_or("catalog")?;
+    assert!(std::sync::Arc::ptr_eq(
+        defining.node.content.as_ref().ok_or("body")?,
+        &definition.content
+    ));
+    let mut edited = definition.clone();
+    std::sync::Arc::make_mut(&mut edited.content)
+        .inlines_mut()
+        .clear();
+    assert!(edited.content.is_empty());
+    assert!(!defining.content().ok_or("shared body")?.is_empty());
+    assert!(notes.next().ok_or("reference")?.content().is_none());
+    Ok(())
+}

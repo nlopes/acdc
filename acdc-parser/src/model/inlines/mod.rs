@@ -293,7 +293,7 @@ where
     map.serialize_entry("name", "footnote")?;
     map.serialize_entry("type", "inline")?;
     map.serialize_entry("id", &f.id)?;
-    if let Some(content) = &f.content {
+    if let Some(content) = f.content.as_deref() {
         map.serialize_entry("inlines", content)?;
     }
     map.serialize_entry("location", &f.location)

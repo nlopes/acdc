@@ -523,6 +523,9 @@ fn overlay_positional_slots<'a>(
     mode: CompatibilityMode,
 ) {
     if destination.len() < source.len() {
+        // A source block often keeps just its language. Each spare slot
+        // would also keep space for a full source location.
+        destination.reserve_exact(source.len() - destination.len());
         destination.resize(source.len(), PositionalAttribute::default());
     }
     for (destination, attribute) in destination.iter_mut().zip(source) {

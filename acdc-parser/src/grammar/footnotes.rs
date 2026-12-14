@@ -107,10 +107,13 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
         } else {
             return;
         }
-        try_walk_content_footnote_roots_mut(content.inlines_mut(), &mut |note| {
-            self.collect(note, authored);
-            Ok::<_, Infallible>(())
-        })
+        try_walk_content_footnote_roots_mut(
+            std::sync::Arc::make_mut(content).inlines_mut(),
+            &mut |note| {
+                self.collect(note, authored);
+                Ok::<_, Infallible>(())
+            },
+        )
         .unwrap_or_else(|never| match never {});
     }
 
@@ -195,9 +198,10 @@ impl<'a, 'work> Rebuilder<'a, 'work> {
         if let Some(key) = key.clone() {
             self.registrations.insert(key, Registration::Visiting);
         }
-        try_walk_content_footnote_roots_mut(definition.content.inlines_mut(), &mut |child| {
-            self.visit(child)
-        })?;
+        try_walk_content_footnote_roots_mut(
+            std::sync::Arc::make_mut(&mut definition.content).inlines_mut(),
+            &mut |child| self.visit(child),
+        )?;
         let number = self.last_number.get().checked_add(1).ok_or_else(|| {
             RebuildError::FootnoteNumberOverflow {
                 location: Box::new(note.location.clone()),
@@ -265,7 +269,7 @@ fn repair_owner<'a>(
         rebuilder.add_catalog(definition, &authored_anonymous);
     }
     for definition in catalog.iter() {
-        let mut content = definition.content.clone();
+        let mut content = (*definition.content).clone();
         try_walk_content_footnote_roots_mut(content.inlines_mut(), &mut |note| {
             rebuilder.collect(note, false);
             Ok::<_, Infallible>(())

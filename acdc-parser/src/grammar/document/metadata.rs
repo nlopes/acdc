@@ -1431,7 +1431,7 @@ pub(super) fn metadata_comment<'a>(
         MetadataComment::Line(comment) => Ok(Block::Comment(comment)),
         MetadataComment::Delimited(params) => build_delimited_block(
             state,
-            &BlockParsingMetadata::new(state.options.compatibility_mode),
+            BlockParsingMetadata::new(state.options.compatibility_mode),
             &params,
         ),
     }

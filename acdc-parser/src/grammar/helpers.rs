@@ -13,7 +13,7 @@ pub(super) struct PositionWithOffset {
 }
 
 // Used purely in the grammar to represent the parsed block details
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct BlockParsingMetadata<'input> {
     pub(crate) metadata: BlockMetadata<'input>,
     pub(crate) title: TitleSlot<'input>,

@@ -63,7 +63,7 @@ impl<'doc> VerbatimRef<'doc> {
     /// The literal or code text, with its retained whitespace.
     #[must_use]
     pub fn text(self) -> &'doc str {
-        &self.node.content
+        self.text
     }
 }
 

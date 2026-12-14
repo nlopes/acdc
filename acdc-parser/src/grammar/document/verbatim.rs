@@ -6,7 +6,7 @@ use crate::{
     grammar::{
         ParserState,
         document::{
-            callouts::resolve_verbatim_callouts,
+            callouts::{resolve_verbatim_callouts, single_verbatim_segment},
             delimited::{DelimitedKind, DelimitedParams, DelimitedShell},
             paragraph::common_indent,
         },
@@ -43,6 +43,17 @@ pub(super) fn verbatim_inlines<'input>(
 ) -> Result<Vec<crate::InlineNode<'input>>, Error> {
     metadata.move_positional_attributes_to_attributes();
     let content_location = state.create_block_location(p.content_start, p.content_end, p.offset);
+    // The default verbatim substitutions leave a single unmarked segment
+    // intact. Its complete body location was already computed above.
+    if block_metadata.metadata.substitutions.is_none()
+        && p.content_start.checked_add(p.content.len()) == Some(p.content_end)
+        && single_verbatim_segment(p.content)
+    {
+        return Ok(vec![InlineNode::Verbatim(Verbatim::new(
+            p.content,
+            content_location,
+        ))]);
+    }
     let (inlines, callouts) = resolve_verbatim_callouts(
         state,
         p.content,

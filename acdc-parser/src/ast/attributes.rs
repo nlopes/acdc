@@ -1,7 +1,7 @@
 use crate::{
     BlockMetadata, CrossReference, DiscreteHeading, ElementAttributes, Formatted, Header, Icon,
-    Image, IndexTerm, IndexTermRelationship, InlineImage, Link, Mailto, Raw, Section,
-    TableOfContents, ThematicBreak, TitleSlot, UrlMacro,
+    Image, IndexTerm, IndexTermRelationship, InlineImage, Link, Mailto, Raw, TableOfContents,
+    ThematicBreak, TitleSlot, UrlMacro,
 };
 
 use super::{
@@ -86,7 +86,7 @@ enum BlockShape<'doc> {
     /// The ID is the heading anchor.
     Header,
     /// The ID is the heading anchor, else the assigned ID.
-    Section(&'doc Section<'doc>),
+    Section(&'doc crate::model::section::SectionRecord<'doc>),
     /// The ID is the metadata's primary anchor, else the generated ID.
     DiscreteHeading(&'doc DiscreteHeading<'doc>),
     /// Anchors and a title, without block metadata.
@@ -177,7 +177,7 @@ impl<'doc> AttributesRef<'doc> {
         )
     }
 
-    pub(super) fn section(owner: &'doc Section<'doc>) -> Self {
+    pub(super) fn section(owner: &'doc crate::model::section::SectionRecord<'doc>) -> Self {
         Self::from_block(
             Some(&owner.metadata),
             Some(&owner.title),

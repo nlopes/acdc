@@ -330,7 +330,7 @@ pub(super) fn try_walk_scoped_inline_nodes_mut<'a, E>(
     }
     walker.blocks(blocks)?;
     for definition in footnotes {
-        walker.inlines(definition.content.inlines_mut())?;
+        walker.inlines(std::sync::Arc::make_mut(&mut definition.content).inlines_mut())?;
     }
     Ok(())
 }
@@ -440,7 +440,7 @@ where
     fn footnotes(&mut self, footnotes: &mut [crate::FootnoteDefinition<'a>]) -> Result<(), E> {
         for footnote in footnotes {
             (self.visit_location)(&mut footnote.location)?;
-            self.inlines(footnote.content.inlines_mut())?;
+            self.inlines(std::sync::Arc::make_mut(&mut footnote.content).inlines_mut())?;
         }
         Ok(())
     }
@@ -687,7 +687,7 @@ where
                 if self.footnote_bodies
                     && let Some(content) = &mut f.content
                 {
-                    self.inlines(content.inlines_mut())?;
+                    self.inlines(Arc::make_mut(content).inlines_mut())?;
                 }
             }
             InlineNode::Link(l) => {
@@ -915,7 +915,9 @@ where
                     {
                         for definition in &mut scope.footnotes {
                             (self.visit_location)(&mut definition.location)?;
-                            self.inlines(definition.content.inlines_mut())?;
+                            self.inlines(
+                                std::sync::Arc::make_mut(&mut definition.content).inlines_mut(),
+                            )?;
                         }
                     }
                 }

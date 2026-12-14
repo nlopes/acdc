@@ -4802,18 +4802,46 @@
       "shape": {
         "kind": "struct",
         "fields": [
+          "record",
+          "content",
+          "reference_text"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/section"
+      },
+      "properties": {
+        "record": {
+          "policy": "candidate",
+          "upstream": "#/$defs/section"
+        },
+        "content": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/section"
+        },
+        "reference_text": {
+          "policy": "no-direct-field-mapping-is-established-for",
+          "upstream": "#/$defs/section"
+        }
+      },
+      "strict_export_group": "core"
+    },
+    "src/model/section.rs::SectionRecord": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
           "heading_location",
           "occurrence",
           "metadata",
           "title",
           "level",
-          "content",
           "kind",
           "numbering",
           "id",
           "id_generated",
           "id_settings",
-          "reference_text",
           "location"
         ],
         "variants": {}
@@ -4841,10 +4869,6 @@
           "policy": "direct-property",
           "upstream": "#/$defs/abstractHeading/properties/level"
         },
-        "content": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/section"
-        },
         "kind": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/section"
@@ -4862,10 +4886,6 @@
         },
         "id_settings": {
           "policy": "derived-catalog"
-        },
-        "reference_text": {
-          "policy": "no-direct-field-mapping-is-established-for",
-          "upstream": "#/$defs/section"
         },
         "location": {
           "policy": "use-authored-endpoint-coordinates-omit-an-unavailable",

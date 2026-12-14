@@ -3,6 +3,12 @@
 use crate::{CalloutMarker, InlineNode, Location, Verbatim, grammar::ParserState};
 use bumpalo::collections::String as BumpString;
 
+// Empty input produces no segment with callouts enabled. A CR requires
+// the line-by-line normalization path even if no marker is present.
+pub(super) fn single_verbatim_segment(text: &str) -> bool {
+    !text.is_empty() && !text.contains('<') && !text.contains('\r')
+}
+
 /// Splits trailing callout sequences into text and structured references with exact locations.
 ///
 /// Escaped markers remain literal and do not consume an automatic number. Recognized XML
@@ -15,9 +21,7 @@ pub(super) fn resolve_verbatim_callouts<'a>(
     callouts_enabled: bool,
     xml_callouts_enabled: bool,
 ) -> (Vec<InlineNode<'a>>, Vec<CalloutMarker>) {
-    // Without a possible marker or a CR to normalize, the original text
-    // already is the complete segment. The enabled path skips empty segments.
-    if !callouts_enabled || (!text.is_empty() && !text.contains('<') && !text.contains('\r')) {
+    if !callouts_enabled || single_verbatim_segment(text) {
         return verbatim_without_callouts(state, text, base_location);
     }
     let mut inlines = Vec::new();

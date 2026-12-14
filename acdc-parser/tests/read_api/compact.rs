@@ -112,6 +112,11 @@ fn compact_preserves_the_public_tree() -> TestResult {
             ":word: replacement\n\nA *{word}* and *longer than sixteen characters* then *🌍*.\n",
             "Text [.hot]*bold* and link:https://example.org[link] footnote:[a *note*].\n\n.Title\n[#named]\nAnother.\n\n* One\n* Two\n",
             "= Title\n:sectnums:\n\n== A\n\nFirst.\n\n.Image\nimage::bird.svg[]\n\n=== B\n\nBack to <<_a>>.\n",
+            "= Test\n:sectnums:\n\n== One\n\n== One\n\nSee <<_one>>, <<_one_2>>, and <<One>>.\n\n[[_one]]\n== Duplicate\n",
+            "= Test\n\n== First\n\nFirst footnote:key[Body with *bold* and <<_next>>.] and footnote:key[].\n\n== Next\n\nAnother footnote:[More].\n",
+            "[cols=\"1,2\",options=\"header,footer\"]\n|===\n|A |B\n|é |*β*\n|plain |second _word_\n|1 |2\n|===\n",
+            "* [x] First <<target>>\n+\n.Attached\n----\ncode\n----\n\n* Second\n** Nested\n\n[[target]]\n== Last\n",
+            ".Example\n====\nFirst child.\n\nAnother *paragraph*.\n====\n\n[source,rust]\n----\nlet n = 1;\n----\n\n....\n A literal.\n....\n\n++++\n<x>\n++++\n\n////\nComment.\n////\n",
             "Start.\n\n----\ncode\n----\n\n|===\n|A |B\n|===\n\nEnd.\n",
             "Title.\n\n[cols=\"1,1,1\",options=\"header,footer\"]\n|===\n|A |B |C\n|é |*β* |x\\|y\n|plain l|_literal_ a|Nested footnote:[note]\n|1 |2 |3\n|===\n\nEnd.\n",
             "Start.\n\nVisit https://example.org/a or link:path[here]. See <<_next>> footnote:[one].\n\n== Next\n\nimage:bird.svg[Bird] pass:[<b>] indexterm:[term]\n",
@@ -306,7 +311,7 @@ fn compact_exports_both_profiles() -> TestResult {
 fn compact_cells_preserve_asg_blocks() -> TestResult {
     use acdc_parser::asg::{self, Profile};
 
-    let source = "[cols=\"1,1,1\"]\n|===\n|plain |*bold* l|*literal*\n|two *words* |x _y_ |a *b* c\n|é |x\\|y a|Nested\n|===\n";
+    let source = "[cols=\"1,1\"]\n|===\n|_one_ |*two*\n|é |three\n|===\n\n[cols=\"1,1,1\"]\n|===\n|plain |*bold* l|*literal*\n|two *words* |x _y_ |a *b* c\n|é |x\\|y a|Nested\n|===\n";
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let export = |compact| -> Result<_, Box<dyn std::error::Error>> {
             let options = Options::builder()

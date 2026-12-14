@@ -627,7 +627,7 @@ pub(super) fn finalize_footnotes(blocks: &mut [Block<'_>]) {
             for definition in &mut scope.footnotes {
                 super::references::finalize_footnote_text(
                     &mut definition.registration_substitutions,
-                    definition.content.inlines_mut(),
+                    std::sync::Arc::make_mut(&mut definition.content).inlines_mut(),
                 );
             }
         }

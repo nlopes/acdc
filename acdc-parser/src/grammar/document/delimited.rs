@@ -13,9 +13,7 @@ use crate::{
         source::QuoteLines,
         state::BlockContext,
     },
-    model::Delimited,
-    model::SectionLevel,
-    model::StemContent,
+    model::{Delimited, SectionLevel, StemContent},
 };
 
 use super::{RecognitionError, table::InitialAttributes};
@@ -355,7 +353,7 @@ pub(super) type DelimitedShell<'input> = Delimited<'input, ()>;
 /// If the closing delimiter is missing, keep the block and warn, as in asciidoctor.
 pub(super) fn build_delimited_block<'input>(
     state: &mut ParserState<'input>,
-    block_metadata: &BlockParsingMetadata<'input>,
+    block_metadata: BlockParsingMetadata<'input>,
     p: &DelimitedParams<'input>,
 ) -> Result<Block<'input>, Error> {
     build_delimited_block_with_parser(state, block_metadata, p, &mut GrammarContent)
@@ -363,7 +361,7 @@ pub(super) fn build_delimited_block<'input>(
 
 pub(super) fn build_delimited_block_with_parser<'input>(
     state: &mut ParserState<'input>,
-    block_metadata: &BlockParsingMetadata<'input>,
+    mut block_metadata: BlockParsingMetadata<'input>,
     p: &DelimitedParams<'input>,
     parser: &mut impl ContentParser<'input>,
 ) -> Result<Block<'input>, Error> {
@@ -373,11 +371,20 @@ pub(super) fn build_delimited_block_with_parser<'input>(
         ..*p
     };
     let p = &resolved;
+    // The parser owns these fields once the opener has committed.
+    // Verse and custom substitutions still consult the original inline context.
+    let metadata = if block_metadata.metadata.style.as_deref() == Some("verse")
+        || block_metadata.metadata.substitutions.is_some()
+    {
+        block_metadata.metadata.clone()
+    } else {
+        std::mem::take(&mut block_metadata.metadata)
+    };
     let shell = Delimited {
-        metadata: block_metadata.metadata.clone(),
+        metadata,
         body: (),
         delimiter: p.open_delim.into(),
-        title: block_metadata.title.clone(),
+        title: std::mem::take(&mut block_metadata.title),
         location: state.create_block_location(p.start, p.end, p.offset),
         open_delimiter_location: Some(state.create_location(
             p.open_start + p.offset,
@@ -387,6 +394,7 @@ pub(super) fn build_delimited_block_with_parser<'input>(
         source_text: Some(p.source_text),
     };
 
+    let block_metadata = &block_metadata;
     match p.kind {
         DelimitedKind::Example => build_delimited_example(state, block_metadata, shell, p, parser),
         DelimitedKind::Comment => Ok(build_delimited_comment(state, shell, p)),
@@ -419,7 +427,7 @@ fn build_delimited_example<'input>(
         parser,
     )?;
     // An admonition style (NOTE/TIP/…) turns the example block into an admonition.
-    if let Some(style) = block_metadata.metadata.style.as_deref()
+    if let Some(style) = shell.metadata.style.as_deref()
         && let Ok(variant) = style.parse::<AdmonitionVariant>()
     {
         shell.metadata.style = None;
@@ -469,7 +477,7 @@ fn build_delimited_open<'input>(
     parser: &mut impl ContentParser<'input>,
 ) -> Result<Block<'input>, Error> {
     shell.metadata.move_positional_attributes_to_attributes();
-    if block_metadata.metadata.style.as_deref() == Some("comment") {
+    if shell.metadata.style.as_deref() == Some("comment") {
         shell.metadata.style = None;
         let body = comment_body(state, p);
         return Ok(Block::DelimitedComment(DelimitedComment(

@@ -76,7 +76,7 @@ macro_rules! location_read {
         }
     )*};
 }
-location_read!(PlainRef, SymbolRef, FormattedRef);
+location_read!(PlainRef, SymbolRef, FormattedRef, VerbatimRef);
 
 node_ref!(
     CharacterReferenceRef<'doc>,
@@ -89,11 +89,12 @@ node_ref!(
     crate::Raw<'doc>,
     "Passthrough text with its own substitutions."
 );
-node_ref!(
-    VerbatimRef<'doc>,
-    crate::Verbatim<'doc>,
-    "Text with verbatim whitespace and escaping."
-);
+/// Text with verbatim whitespace and escaping.
+#[derive(Clone, Copy, Debug)]
+pub struct VerbatimRef<'doc> {
+    text: &'doc str,
+    location: LocationRef<'doc>,
+}
 node_ref!(
     StandaloneCurvedApostropheRef<'doc>,
     crate::StandaloneCurvedApostrophe,
@@ -327,6 +328,9 @@ impl<'doc> InlineRef<'doc> {
                 escaped,
                 location,
             }),
+            InlineRow::Verbatim { span } => {
+                InlineNode::Verbatim(crate::Verbatim::new(store.text(span), location))
+            }
             InlineRow::Symbol { kind, .. } => InlineNode::Symbol(crate::Symbol { kind, location }),
             InlineRow::Formatted { span, kind, form } => {
                 InlineNode::Formatted(crate::Formatted::new(
@@ -380,6 +384,10 @@ impl<'doc> InlineRef<'doc> {
                     escaped,
                     location: self.location(),
                 }),
+                InlineRow::Verbatim { span } => InlineKind::Verbatim(VerbatimRef {
+                    text: store.text(span),
+                    location: self.location(),
+                }),
                 InlineRow::Symbol { kind, .. } => InlineKind::Symbol(SymbolRef {
                     kind,
                     location: self.location(),
@@ -412,7 +420,8 @@ impl<'doc> InlineRef<'doc> {
             Read::Stored(node) => LocationRef::from(node.location()),
             Read::Short(store, span, _) => LocationRef::indexed(&store.lines, span),
             Read::Packed(store, row) => match *row {
-                InlineRow::Plain { span, .. }
+                InlineRow::Verbatim { span }
+                | InlineRow::Plain { span, .. }
                 | InlineRow::Symbol { span, .. }
                 | InlineRow::Formatted { span, .. } => LocationRef::indexed(&store.lines, span),
                 InlineRow::Nested { id, .. } => {
@@ -476,7 +485,10 @@ impl<'doc> From<&'doc InlineNode<'doc>> for InlineKind<'doc> {
             InlineNode::Extension(call) => InlineKind::Plain(PlainRef::new(&call.literal)),
             InlineNode::Plain(node) => InlineKind::Plain(PlainRef::new(node)),
             InlineNode::Raw(node) => InlineKind::Raw(RawRef::new(node)),
-            InlineNode::Verbatim(node) => InlineKind::Verbatim(VerbatimRef::new(node)),
+            InlineNode::Verbatim(node) => InlineKind::Verbatim(VerbatimRef {
+                text: &node.content,
+                location: LocationRef::new(&node.location),
+            }),
             InlineNode::Formatted(node) => InlineKind::Formatted(FormattedRef::new(node)),
             InlineNode::StandaloneCurvedApostrophe(node) => {
                 InlineKind::StandaloneCurvedApostrophe(StandaloneCurvedApostropheRef::new(node))

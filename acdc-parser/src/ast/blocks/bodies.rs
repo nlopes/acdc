@@ -81,7 +81,19 @@ macro_rules! compound_body {
             impl<'doc> $name<'doc> {
                 /// Direct child blocks in content order.
                 pub fn blocks(self) -> impl Iterator<Item = BlockRef<'doc>> + Send + Sync + 'doc {
-                    self.body.iter().map(BlockRef::from)
+                    self.block_iter()
+                }
+
+                pub(in crate::ast) fn block_iter(self) -> super::Blocks<'doc> {
+                    super::Blocks::new(&self.node.body, self.packed)
+                }
+
+                pub(super) fn model(self) -> crate::model::Delimited<'doc,Vec<Block<'doc>>> {
+                    let mut node = self.node.clone();
+                    if self.packed.is_some() {
+                        node.body = self.blocks().map(Block::from).collect();
+                    }
+                    node
                 }
             }
         )+
@@ -97,7 +109,18 @@ macro_rules! inline_body {
                 /// Parsed body content, preserving inline kinds and whitespace.
                 #[must_use]
                 pub fn content(self) -> ContentRef<'doc> {
-                    ContentRef::from(self.body)
+                    match self.packed {
+                        Some(body) => ContentRef::packed(body.store,body.rows),
+                        None => ContentRef::from(&self.node.body),
+                    }
+                }
+
+                pub(super) fn model(self) -> crate::model::Delimited<'doc,crate::Content<'doc>> {
+                    let mut node = self.node.clone();
+                    if self.packed.is_some() {
+                        node.body = self.content().into();
+                    }
+                    node
                 }
             }
         )+
@@ -116,13 +139,13 @@ impl<'doc> StemBlockRef<'doc> {
     /// The formula text, without rendering.
     #[must_use]
     pub fn text(self) -> &'doc str {
-        &self.body.content
+        &self.node.body.content
     }
 
     /// The formula's resolved notation.
     #[must_use]
     pub fn notation(self) -> StemNotation {
-        self.body.notation
+        self.node.body.notation
     }
 }
 
