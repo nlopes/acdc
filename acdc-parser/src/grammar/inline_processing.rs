@@ -533,6 +533,7 @@ fn parse_inline_syntax<'a>(
     let simple = !verbatim
         && scan::allowed(state, block_metadata)
         && processed.passthroughs.is_empty()
+        && processed.source_map.replacements.is_empty()
         && scan::replacement_text(text);
     let inlines = parse_nested_inlines(text, &mut inline_peg_state, |text, state| {
         parse_inline_nodes(state, text, verbatim, autolinks, simple)
