@@ -229,6 +229,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Parsing lists, tables, and paragraphs with simple formatting or Unicode
+  text is faster. Documents with many headings or automatic links also
+  take less memory to keep open.
 - Parsing long lists and tables uses less peak memory. Documents with many
   short paragraphs, source listings, or links also parse faster.
 - Keeping a parsed document in memory takes less space, especially when it

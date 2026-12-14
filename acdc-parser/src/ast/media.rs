@@ -75,7 +75,13 @@ impl<'doc> InlineImageRef<'doc> {
 /// A media target.
 #[derive(Clone, Copy, Debug)]
 pub struct SourceRef<'doc> {
-    source: &'doc Source<'doc>,
+    source: SourceView<'doc>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum SourceView<'doc> {
+    Stored(&'doc Source<'doc>),
+    Canonical(&'doc str, u16),
 }
 
 /// The form of a media target, before converter path resolution.
@@ -91,19 +97,33 @@ pub enum SourceKind<'doc> {
 }
 
 impl<'doc> SourceRef<'doc> {
+    pub(super) fn canonical(url: &'doc str, suffix: u16) -> Self {
+        Self {
+            source: SourceView::Canonical(url, suffix),
+        }
+    }
+
     /// The UTF-8 filename, or the complete symbolic name.
     ///
     /// URLs use the final parsed path segment, excluding query and fragment.
     /// A trailing URL slash or a non-UTF-8 filename returns `None`.
     #[must_use]
     pub fn file_name(self) -> Option<&'doc str> {
-        self.source.file_name()
+        match self.source {
+            SourceView::Stored(source) => source.file_name(),
+            SourceView::Canonical(_, 0) => None,
+            SourceView::Canonical(url, len) => url.get(url.len() - usize::from(len)..),
+        }
     }
 
     /// The target's semantic kind and value.
     #[must_use]
     pub fn kind(self) -> SourceKind<'doc> {
-        match self.source {
+        let source = match self.source {
+            SourceView::Stored(source) => source,
+            SourceView::Canonical(url, _) => return SourceKind::Url(url),
+        };
+        match source {
             Source::Path(path) => SourceKind::Path(path.as_path()),
             Source::Url(url) => SourceKind::Url(url.as_str()),
             Source::Name(name) => SourceKind::Name(name),
@@ -113,12 +133,17 @@ impl<'doc> SourceRef<'doc> {
 
 impl<'doc> From<&'doc Source<'doc>> for SourceRef<'doc> {
     fn from(source: &'doc Source<'doc>) -> Self {
-        Self { source }
+        Self {
+            source: SourceView::Stored(source),
+        }
     }
 }
 
 impl fmt::Display for SourceRef<'_> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.source.fmt(formatter)
+        match self.source {
+            SourceView::Stored(source) => source.fmt(formatter),
+            SourceView::Canonical(url, _) => formatter.write_str(url),
+        }
     }
 }

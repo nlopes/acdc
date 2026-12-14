@@ -137,11 +137,31 @@ node_ref!(
 );
 node_ref!(LinkRef<'doc>, crate::Link<'doc>, "An explicit link.");
 node_ref!(MailtoRef<'doc>, crate::Mailto<'doc>, "An email link.");
-node_ref!(
-    AutolinkRef<'doc>,
-    crate::Autolink<'doc>,
-    "An automatic link."
-);
+/// An automatic link.
+#[derive(Clone, Copy, Debug)]
+pub struct AutolinkRef<'doc> {
+    target: super::SourceRef<'doc>,
+    location: LocationRef<'doc>,
+    bracketed: bool,
+    hide_uri_scheme: bool,
+}
+
+impl<'doc> AutolinkRef<'doc> {
+    fn new(node: &'doc crate::Autolink<'doc>) -> Self {
+        Self {
+            target: (&node.url).into(),
+            location: (&node.location).into(),
+            bracketed: node.bracketed,
+            hide_uri_scheme: node.hides_uri_scheme(),
+        }
+    }
+
+    /// The source span of this node.
+    #[must_use]
+    pub fn location(self) -> LocationRef<'doc> {
+        self.location
+    }
+}
 node_ref!(
     CrossReferenceRef<'doc>,
     crate::CrossReference<'doc>,
@@ -329,6 +349,19 @@ impl<'doc> InlineRef<'doc> {
         };
         let location = self.location().into();
         Cow::Owned(match *row {
+            InlineRow::Autolink {
+                span,
+                suffix,
+                hide_uri_scheme,
+            } => InlineNode::Autolink(Box::new(crate::Autolink {
+                url: crate::Source::Url(crate::model::SourceUrl::from_canonical(
+                    store.text(span),
+                    suffix,
+                )),
+                bracketed: false,
+                hide_uri_scheme,
+                location,
+            })),
             InlineRow::Plain { span, escaped } => InlineNode::Plain(crate::Plain {
                 content: Cow::Borrowed(store.text(span)),
                 escaped,
@@ -398,6 +431,16 @@ impl<'doc> InlineRef<'doc> {
                 }
             }
             Read::Packed(store, row) => match *row {
+                InlineRow::Autolink {
+                    span,
+                    suffix,
+                    hide_uri_scheme,
+                } => InlineKind::Autolink(AutolinkRef {
+                    target: super::SourceRef::canonical(store.text(span), suffix),
+                    location: self.location(),
+                    bracketed: false,
+                    hide_uri_scheme,
+                }),
                 InlineRow::Plain { span, escaped } => InlineKind::Plain(PlainRef {
                     text: store.text(span),
                     escaped,
@@ -443,13 +486,14 @@ impl<'doc> InlineRef<'doc> {
             Read::Short(store, span, _) => LocationRef::indexed(&store.lines, span),
             Read::Packed(store, row) => match *row {
                 InlineRow::Verbatim { span }
+                | InlineRow::Autolink { span, .. }
                 | InlineRow::Plain { span, .. }
                 | InlineRow::Symbol { span, .. }
                 | InlineRow::Formatted { span, .. } => LocationRef::indexed(&store.lines, span),
                 InlineRow::Nested { id, .. } => {
                     LocationRef::indexed(&store.lines, store.nested(id).0)
                 }
-                InlineRow::Definition(id) => LocationRef::new(&store.note(id).location),
+                InlineRow::Definition(id) => store.note(id).location(store),
                 InlineRow::Rich(id) => LocationRef::new(store.rich(id).location()),
                 InlineRow::Other(id) => LocationRef::new(store.inline(id).location()),
             },

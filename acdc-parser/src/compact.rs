@@ -7,12 +7,12 @@ mod short;
 pub(crate) use direct::Direct;
 pub(crate) use short::{BlockRows, Token, Tokens};
 
-use std::{borrow::Cow, collections::HashMap, fmt, mem, ops::Range};
+use std::{borrow::Cow, collections::HashMap, fmt, mem, ops::Range, sync::Arc};
 
 use crate::{
     Block, Document, FormatKind, FormattingForm, InlineNode, Location, Paragraph, Position,
     ReferenceTarget, SymbolKind, TocEntry,
-    ast::RichInline,
+    ast::{LocationRef, RichInline},
     model::{DefinitionOrigin, SectionReference},
 };
 
@@ -99,12 +99,13 @@ impl<'a> Tree<'a> {
             if let Some(id) = section.id.as_deref()
                 && let Some(heading) = packed.headings.get(id)
                 && let Some(entry) = toc.get(heading.index())
-                && entry.records_heading(section.occurrence.as_ref(), &section.heading_location)
+                && let heading_location = Location::from(stored.locations.heading(&packed.lines))
+                && entry.records_heading(section.occurrence.as_ref(), &heading_location)
             {
                 section.title.share_content(&entry.title);
                 if let Some(slot) = order.get_mut(heading.index())
                     && entry.occurrence == section.occurrence
-                    && entry.location == section.heading_location
+                    && entry.location == heading_location
                     && entry.level == section.level
                     && entry.kind == section.kind
                     && entry.number() == section.number()
@@ -278,7 +279,7 @@ impl<'a> Columns<'a> {
 #[derive(Debug, Default)]
 pub(crate) struct Lines<'a> {
     columns: Option<Box<Columns<'a>>>,
-    starts: Vec<u32>,
+    starts: Arc<[u32]>,
     dense: Option<std::sync::Arc<crate::grammar::DenseLines>>,
     origins: crate::grammar::Origins,
 }
@@ -287,9 +288,8 @@ impl<'a> Lines<'a> {
     fn new(source: &'a str) -> Self {
         let mut starts = vec![0];
         starts.extend(source.match_indices('\n').map(|(i, _)| index(i + 1)));
-        starts.shrink_to_fit();
         Self {
-            starts,
+            starts: starts.into(),
             columns: Columns::new(source),
             ..Self::default()
         }
@@ -297,7 +297,7 @@ impl<'a> Lines<'a> {
 
     fn direct(map: &crate::grammar::LineMap, ranges: &[crate::model::SourceRange]) -> Self {
         Self {
-            starts: Vec::new(),
+            starts: Arc::default(),
             columns: None,
             dense: map.dense.clone(),
             origins: crate::grammar::Origins::new(ranges, map),
@@ -432,6 +432,11 @@ pub(crate) struct Grid {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum InlineRow {
+    Autolink {
+        span: Span,
+        suffix: u16,
+        hide_uri_scheme: bool,
+    },
     Verbatim {
         span: Span,
     },
@@ -584,25 +589,74 @@ pub(crate) struct Item {
 
 #[derive(Debug)]
 pub(crate) struct SectionRow<'a> {
-    pub(crate) record: crate::model::section::SectionRecord<'a>,
+    pub(crate) record: crate::model::section::SectionData<'a>,
+    pub(crate) locations: SectionLocations,
     pub(crate) plain_title: Option<Span>,
 }
 
-impl<'a> From<crate::model::section::SectionRecord<'a>> for SectionRow<'a> {
-    fn from(record: crate::model::section::SectionRecord<'a>) -> Self {
-        Self {
-            record,
-            plain_title: None,
+/// Keep the original pair when a section crosses files or its endpoints
+/// cannot be represented exactly by the document's line index.
+#[derive(Debug)]
+pub(crate) enum SectionLocations {
+    Indexed { body: Span, heading: Span },
+    Original(Box<(Location, Location)>),
+}
+
+impl SectionLocations {
+    pub(crate) fn body<'a>(&'a self, lines: &'a Lines<'a>) -> LocationRef<'a> {
+        match self {
+            Self::Indexed { body, .. } => LocationRef::indexed(lines, *body),
+            Self::Original(pair) => (&pair.0).into(),
         }
+    }
+
+    pub(crate) fn heading<'a>(&'a self, lines: &'a Lines<'a>) -> LocationRef<'a> {
+        match self {
+            Self::Indexed { heading, .. } => LocationRef::indexed(lines, *heading),
+            Self::Original(pair) => (&pair.1).into(),
+        }
+    }
+}
+
+impl<'a> Packed<'a> {
+    fn push_section(&mut self, record: crate::model::section::SectionRecord<'a>) {
+        let locations = if self.lines.origins.is_empty()
+            && let Some(body) = self.span(&record.location)
+            && let Some(heading) = self.span(&record.heading_location)
+        {
+            SectionLocations::Indexed { body, heading }
+        } else {
+            SectionLocations::Original(Box::new((record.location, record.heading_location)))
+        };
+        self.sections.push(SectionRow {
+            record: record.data,
+            locations,
+            plain_title: None,
+        });
     }
 }
 
 #[derive(Debug)]
 pub(crate) struct Note<'a> {
-    pub(crate) location: Location,
+    location: NoteLocation,
     pub(crate) id: Option<Cow<'a, str>>,
     pub(crate) number: u32,
     pub(crate) body: Rows,
+}
+
+#[derive(Debug)]
+enum NoteLocation {
+    Indexed(Span),
+    Original(Box<Location>),
+}
+
+impl Note<'_> {
+    pub(crate) fn location<'a>(&'a self, store: &'a Packed<'a>) -> LocationRef<'a> {
+        match &self.location {
+            NoteLocation::Indexed(span) => LocationRef::indexed(&store.lines, *span),
+            NoteLocation::Original(location) => location.as_ref().into(),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -836,7 +890,13 @@ impl<'a> Packed<'a> {
         self.notes = mem::take(definitions)
             .into_iter()
             .map(|note| Note {
-                location: note.location,
+                location: if self.lines.origins.is_empty()
+                    && let Some(span) = self.span(&note.location)
+                {
+                    NoteLocation::Indexed(span)
+                } else {
+                    NoteLocation::Original(Box::new(note.location))
+                },
                 id: note.id,
                 number: note.number,
                 body: self
@@ -847,6 +907,18 @@ impl<'a> Packed<'a> {
     }
 
     fn keep_inline(&mut self, node: InlineNode<'a>) -> InlineRow {
+        if let InlineNode::Autolink(link) = &node
+            && !link.bracketed
+            && let crate::Source::Url(url) = &link.url
+            && let Some(suffix) = url.file_suffix_len()
+            && let Some(span) = self.text_span(&link.location, url.as_str())
+        {
+            return InlineRow::Autolink {
+                span,
+                suffix,
+                hide_uri_scheme: link.hide_uri_scheme,
+            };
+        }
         match RichInline::pack(node) {
             Ok(rich) => {
                 let id = index(self.rich_inlines.len());
@@ -952,7 +1024,7 @@ impl<'a> Packed<'a> {
                 (Block::Section(mut section), _) if section.metadata.caption.is_none() => {
                     let children = self.push_blocks(mem::take(&mut section.content));
                     let id = index(self.sections.len());
-                    self.sections.push(section.record.into());
+                    self.push_section(section.record);
                     BlockRow::Section {
                         section: id,
                         children,

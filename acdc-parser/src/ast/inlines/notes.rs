@@ -12,10 +12,10 @@ impl<'doc> FootnoteRef<'doc> {
     /// The source span of this node.
     #[must_use]
     pub fn location(self) -> LocationRef<'doc> {
-        LocationRef::new(match self.node {
-            Occurrence::Stored(note) => &note.location,
-            Occurrence::Definition(_, note) => &note.location,
-        })
+        match self.node {
+            Occurrence::Stored(note) => (&note.location).into(),
+            Occurrence::Definition(store, note) => note.location(store),
+        }
     }
 
     /// The named footnote key; `None` for an anonymous note.

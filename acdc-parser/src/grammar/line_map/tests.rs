@@ -8,7 +8,7 @@ fn test_line_map_single_line() {
     let input = "Hello, World!";
     let line_map = LineMap::new(input);
 
-    assert_eq!(line_map.line_starts, vec![0]);
+    assert_eq!(line_map.compact_starts().as_ref(), &[0]);
 
     // Start of input
     let pos = line_map.offset_to_position(0, input);
@@ -31,7 +31,7 @@ fn test_line_map_multiple_lines() {
     let input = "Line 1\nLine 2\nLine 3";
     let line_map = LineMap::new(input);
 
-    assert_eq!(line_map.line_starts, vec![0, 7, 14]);
+    assert_eq!(line_map.compact_starts().as_ref(), &[0, 7, 14]);
 
     // Start of first line
     let pos = line_map.offset_to_position(0, input);
@@ -64,7 +64,7 @@ fn test_line_map_empty_lines() {
     let input = "Line 1\n\nLine 3";
     let line_map = LineMap::new(input);
 
-    assert_eq!(line_map.line_starts, vec![0, 7, 8]);
+    assert_eq!(line_map.compact_starts().as_ref(), &[0, 7, 8]);
 
     // Start of empty line
     let pos = line_map.offset_to_position(7, input);
@@ -114,7 +114,7 @@ fn test_line_map_empty_input() {
     let input = "";
     let line_map = LineMap::new(input);
 
-    assert_eq!(line_map.line_starts, vec![0]);
+    assert_eq!(line_map.compact_starts().as_ref(), &[0]);
 
     let pos = line_map.offset_to_position(0, input);
     assert_eq!(pos.line, 1);
@@ -196,5 +196,26 @@ fn compact_newline_index_matches_every_offset() {
             );
             assert_eq!(compact.offset_to_line(i), normal.offset_to_line(i));
         }
+    }
+}
+
+#[test]
+fn sparse_unicode_document_reuses_the_index_for_nonsequential_reads() {
+    let source = "alpha β🙂 long text\nsecond line with spaces\n日本語\n".repeat(12);
+    let compact = LineMap::for_compact(&source);
+    let wide = LineMap::new(&source);
+    assert!(std::sync::Arc::ptr_eq(
+        &compact.compact_starts(),
+        &compact.compact_starts()
+    ));
+    for offset in (0..=source.len())
+        .rev()
+        .step_by(3)
+        .chain((0..=source.len()).step_by(7))
+    {
+        assert_eq!(
+            compact.offset_to_position(offset, &source),
+            wide.offset_to_position(offset, &source)
+        );
     }
 }

@@ -169,6 +169,7 @@ pub(super) fn walk_reference_texts_mut<'a, E>(
     visit: &mut impl FnMut(&mut Option<Content<'a>>, &mut Option<usize>) -> Result<(), E>,
 ) -> Result<(), E> {
     let mut walker = AstWalker::new(|_| Ok(()), |_| Ok(()), visit, |_| Ok(true));
+    walker.inline_visit = InlineVisit::Registered;
     if let Some(header) = header {
         walker.header(header)?;
     }
@@ -179,7 +180,9 @@ pub(super) fn walk_document_reference_texts_mut<'a, E>(
     document: &mut Document<'a>,
     visit: &mut impl FnMut(&mut Option<Content<'a>>, &mut Option<usize>) -> Result<(), E>,
 ) -> Result<(), E> {
-    AstWalker::new(|_| Ok(()), |_| Ok(()), visit, |_| Ok(true)).document(document)
+    let mut walker = AstWalker::new(|_| Ok(()), |_| Ok(()), visit, |_| Ok(true));
+    walker.inline_visit = InlineVisit::Registered;
+    walker.document(document)
 }
 
 pub(super) fn walk_inline_reference_texts_mut<'a, E>(
@@ -278,6 +281,9 @@ pub(super) fn try_walk_table_cells_mut<'a, E>(
 ) -> Result<(), E> {
     let mut walker = AstWalker::new(|_| Ok(()), |_| Ok(()), |_, _| Ok(()), visit);
     walker.include_derived = false;
+    // Cells can own blocks, but inline content cannot own a table.
+    // Avoid detaching shared titles merely to walk their text.
+    walker.inline_visit = InlineVisit::Skip;
     walker.blocks(blocks)
 }
 
@@ -354,6 +360,7 @@ pub(crate) fn expand_document_inlines<'a, E>(
 
 enum InlineVisit {
     All,
+    Skip,
     Registered,
     DocumentLabels,
 }
@@ -618,8 +625,9 @@ where
     }
 
     fn title(&mut self, title: &mut crate::TitleSlot<'a>) -> Result<(), E> {
-        if matches!(self.inline_visit, InlineVisit::Registered)
-            && matches!(title.as_inlines(), [InlineNode::Plain(_)])
+        if matches!(self.inline_visit, InlineVisit::Skip)
+            || (matches!(self.inline_visit, InlineVisit::Registered)
+                && matches!(title.as_inlines(), [InlineNode::Plain(_)]))
         {
             return Ok(());
         }
@@ -657,6 +665,9 @@ where
     }
 
     fn inline_slice(&mut self, nodes: &mut [InlineNode<'a>]) -> Result<(), E> {
+        if matches!(self.inline_visit, InlineVisit::Skip) {
+            return Ok(());
+        }
         for node in nodes {
             self.inline(node)?;
         }

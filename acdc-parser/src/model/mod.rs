@@ -55,9 +55,7 @@ pub(crate) use lists::{
     DescriptionListTerm, ListItem, ListLevel, OrderedList, UnorderedList,
 };
 pub use location::*;
-#[cfg(test)]
-pub(crate) use media::SourceUrl;
-pub(crate) use media::{Audio, Image, InlineImage, Source, Video};
+pub(crate) use media::{Audio, Image, InlineImage, Source, SourceUrl, Video};
 pub(crate) use metadata::{
     AttributePosition, BlockMetadata, BlockPrefixEvents, ElementId, InlineMetadata,
     MacroAttributes, PositionalAttribute,
