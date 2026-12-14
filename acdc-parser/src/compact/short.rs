@@ -168,7 +168,8 @@ impl<'doc> Tokens<'doc> {
 #[derive(Debug)]
 pub(crate) struct BlockRows<'doc> {
     rows: std::slice::Iter<'doc, BlockRow>,
-    lengths: &'doc [u8],
+    lengths: Rows,
+    width: Option<std::num::NonZeroU8>,
     start: u32,
 }
 
@@ -176,17 +177,18 @@ impl<'doc> BlockRows<'doc> {
     pub(crate) fn new(store: &'doc Packed<'doc>, rows: Rows) -> Self {
         Self {
             rows: store.blocks(rows).iter(),
-            lengths: &[],
+            lengths: Rows::default(),
+            width: None,
             start: 0,
         }
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.rows.len() == 0 && self.lengths.is_empty()
+        self.rows.len() == 0 && self.lengths.len == 0
     }
 
     pub(crate) fn lower_bound(&self) -> usize {
-        self.rows.len() + self.lengths.len()
+        self.rows.len() + self.lengths.len as usize
     }
 
     #[expect(
@@ -195,27 +197,40 @@ impl<'doc> BlockRows<'doc> {
     )]
     #[inline]
     pub(crate) fn next(&mut self, store: &'doc Packed<'doc>) -> Option<BlockRow> {
-        if self.lengths.is_empty() {
+        if self.lengths.len == 0 {
             let row = *self.rows.next()?;
-            let BlockRow::PlainRun { span, lengths } = row else {
+            let BlockRow::PlainRun {
+                span,
+                lengths,
+                width,
+            } = row
+            else {
                 return Some(row);
             };
             self.start = span.start;
-            self.lengths = &store.lengths[lengths.range()];
+            self.lengths = lengths;
+            self.width = width;
         }
-        let (&len, rest) = self.lengths.split_first()?;
-        self.lengths = rest;
+        let len = if let Some(width) = self.width {
+            width.get()
+        } else {
+            let len = store.lengths[self.lengths.start as usize];
+            self.lengths.start += 1;
+            len
+        };
+        self.lengths.len -= 1;
         let span = Span {
             start: self.start,
             end: self.start + u32::from(len) - 1,
         };
-        if !rest.is_empty() {
+        if self.lengths.len > 0 {
             self.start = span.end + 3;
         }
         // The returned row describes just one literal. Its length is in the span.
         Some(BlockRow::PlainRun {
             span,
             lengths: Rows::default(),
+            width: None,
         })
     }
 }

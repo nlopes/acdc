@@ -5,7 +5,7 @@ use crate::{
         AttributeValueRef, AttributesRef, BlockKind, BlockRef, ContentRef, InlineImageRef,
         ParagraphRef, SubstitutionSpecKind, SubstitutionSpecRef,
     },
-    parse,
+    editable::parse,
 };
 
 type Error = Box<dyn std::error::Error>;

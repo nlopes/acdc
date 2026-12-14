@@ -1,4 +1,4 @@
-use crate::{Block, CompatibilityMode, InlineNode, Options, parse};
+use crate::{Block, CompatibilityMode, InlineNode, Options, editable::parse};
 type Error = Box<dyn std::error::Error>;
 
 fn attribute_text<'n>(node: &'n InlineNode<'_>) -> Result<&'n str, Error> {

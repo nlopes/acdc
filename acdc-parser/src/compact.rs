@@ -77,6 +77,18 @@ impl<'a> Tree<'a> {
                 );
             }
         }
+        // Mutable finalization may have split the original heading and TOC
+        // title. Share identical content again, preserving each authored source.
+        for section in &mut packed.sections {
+            if let Some(id) = section.id.as_deref()
+                && let Some(heading) = packed.headings.get(id)
+            {
+                let entry = heading.entry(&self.document.toc_entries);
+                if entry.records_heading(section.occurrence.as_ref(), &section.heading_location) {
+                    section.title.share_content(&entry.title);
+                }
+            }
+        }
         self.document.references.shrink_to_fit();
         self.packed = Some(Box::new(packed));
     }
@@ -100,7 +112,7 @@ impl Counts {
         let saved = (self.blocks as usize - self.other_blocks) * size_of::<Block<'_>>()
             + (self.inlines as usize - self.other_inlines) * size_of::<InlineNode<'_>>();
         let cost = size_of::<Packed<'_>>()
-            + packed.lines.0.len() * size_of::<u32>()
+            + packed.lines.starts.len() * size_of::<u32>()
             + self.blocks as usize * size_of::<BlockRow>()
             + self.inlines as usize * size_of::<InlineRow>();
         saved > cost
@@ -168,42 +180,58 @@ fn index(value: usize) -> u32 {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Lines(Vec<u32>, Option<std::sync::Arc<crate::grammar::DenseLines>>);
+pub(crate) struct Lines {
+    starts: Vec<u32>,
+    dense: Option<std::sync::Arc<crate::grammar::DenseLines>>,
+    origins: crate::grammar::Origins,
+}
 
 impl Lines {
     fn new(source: &str) -> Self {
         let mut starts = vec![0];
         starts.extend(source.match_indices('\n').map(|(i, _)| index(i + 1)));
         starts.shrink_to_fit();
-        Self(starts, None)
-    }
-
-    fn direct(map: &crate::grammar::LineMap) -> Self {
-        Self(Vec::new(), map.dense.clone())
-    }
-
-    // Listings and other opaque blocks never need a second line index.
-    // Wait until a paragraph or list actually needs source-backed spans.
-    fn prepare(&mut self, source: &str) {
-        if self.0.is_empty() && self.1.is_none() {
-            *self = Self::new(source);
+        Self {
+            starts,
+            ..Self::default()
         }
     }
 
+    fn direct(map: &crate::grammar::LineMap, ranges: &[crate::model::SourceRange]) -> Self {
+        Self {
+            starts: Vec::new(),
+            dense: map.dense.clone(),
+            origins: crate::grammar::Origins::new(ranges, map),
+        }
+    }
+
+    pub(crate) fn absolute(&self, offset: u32) -> usize {
+        let offset = offset as usize;
+        self.origins.absolute(offset)
+    }
+
+    pub(crate) fn original_position(
+        &self,
+        offset: u32,
+    ) -> (u32, u32, Option<&std::sync::Arc<Vec<String>>>) {
+        let (line, column) = self.position(offset);
+        self.origins.position(offset as usize, line, column)
+    }
+
     fn matches(&self, pos: &Position, offset: u32) -> bool {
-        if self.1.is_some() {
+        if self.dense.is_some() {
             return pos.file.is_none() && (pos.line, pos.column) == self.position(offset);
         }
         let Some(line) = pos.line.checked_sub(1).map(|line| line as usize) else {
             return false;
         };
         pos.file.is_none()
-            && self.0.get(line).is_some_and(|&start| {
+            && self.starts.get(line).is_some_and(|&start| {
                 offset
                     .checked_sub(start)
                     .is_some_and(|delta| delta + 1 == pos.column)
             })
-            && self.0.get(line + 1).is_none_or(|&next| offset < next)
+            && self.starts.get(line + 1).is_none_or(|&next| offset < next)
     }
 
     #[expect(
@@ -211,12 +239,12 @@ impl Lines {
         reason = "line zero starts at offset zero, so partition_point cannot be zero"
     )]
     pub(crate) fn position(&self, offset: u32) -> (u32, u32) {
-        if let Some(index) = &self.1 {
+        if let Some(index) = &self.dense {
             let (line, start) = index.at(offset as usize);
             return (line + 1, offset - start + 1);
         }
-        let line = self.0.partition_point(|&start| start <= offset);
-        (index(line), offset - self.0[line - 1] + 1)
+        let line = self.starts.partition_point(|&start| start <= offset);
+        (index(line), offset - self.starts[line - 1] + 1)
     }
 }
 
@@ -230,11 +258,28 @@ pub(crate) struct Span {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum BlockRow {
-    Section { section: u32, children: Rows },
-    Paragraph { span: Span, body: Rows },
-    Short { span: Span, tokens: Rows },
-    PlainRun { span: Span, lengths: Rows },
-    List { block: u32, items: Rows },
+    Section {
+        section: u32,
+        children: Rows,
+    },
+    Paragraph {
+        span: Span,
+        body: Rows,
+        pending: bool,
+    },
+    Short {
+        span: Span,
+        tokens: Rows,
+    },
+    PlainRun {
+        span: Span,
+        lengths: Rows,
+        width: Option<std::num::NonZeroU8>,
+    },
+    List {
+        block: u32,
+        items: Rows,
+    },
     Other(u32),
 }
 
@@ -387,6 +432,7 @@ impl<'a> Packed<'a> {
         let end = u32::try_from(location.absolute_end).ok()?;
         (start <= end
             && (end as usize) < self.source.len()
+            && self.lines.origins.covers(start as usize, end as usize)
             && self.lines.matches(&location.start, start)
             && self.lines.matches(&location.end, end))
         .then_some(Span { start, end })
@@ -443,6 +489,7 @@ impl<'a> Packed<'a> {
                     }
                 }
                 (Block::Paragraph(p), Some(span)) => BlockRow::Paragraph {
+                    pending: false,
                     span,
                     body: self.push_inlines(p.content.into_inlines()),
                 },

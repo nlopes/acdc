@@ -38,7 +38,9 @@
 //!
 //! # How
 //!
-//! For every node, this pass rewrites its `absolute_start`/`absolute_end` byte offsets
+//! Compact rows use the same segment cover on demand. Only spans fully
+//! contained in a single authored segment are eligible for this treatment.
+//! For every remaining node, this pass rewrites its `absolute_start`/`absolute_end` byte offsets
 //! and `start`/`end` line numbers to the original source, and stamps the originating
 //! file on each boundary independently (so a span crossing a file boundary reports each
 //! endpoint's own file). Columns are normally left untouched — same-file line edits and
@@ -75,14 +77,22 @@ pub(crate) fn remap_document_to_source<'a>(
     input: &'a str,
     line_map: &LineMap,
     retain_id_origins: bool,
+    storage: Option<&crate::compact::Direct<'_>>,
 ) {
     if ranges.is_empty() {
         return;
     }
-    let remapper = Remapper::new(ranges, input, line_map);
-    walk_document_locations_mut(doc, retain_id_origins.then_some(input), &mut |loc| {
-        remapper.remap_one(loc);
-    });
+    let mut visit = |origins: &Origins| {
+        let remapper = origins.remapper(ranges, input, line_map);
+        walk_document_locations_mut(doc, retain_id_origins.then_some(input), &mut |loc| {
+            remapper.remap_one(loc);
+        });
+    };
+    if let Some(builder) = storage {
+        builder.with_origins(visit);
+    } else {
+        visit(&Origins::new(ranges, line_map));
+    }
 }
 
 /// Rewrite every location in a standalone inline slice (the inline-only parse
@@ -96,7 +106,8 @@ pub(crate) fn remap_inlines_to_source(
     if ranges.is_empty() {
         return;
     }
-    let remapper = Remapper::new(ranges, input, line_map);
+    let origins = Origins::new(ranges, line_map);
+    let remapper = origins.remapper(ranges, input, line_map);
     for node in inlines {
         walk_inline_locations_mut(node, &mut |loc| remapper.remap_one(loc));
     }
@@ -106,30 +117,35 @@ struct Remapper<'a> {
     input: &'a str,
     line_map: &'a LineMap,
     ranges: &'a [SourceRange],
-    /// Preprocessed (1-indexed) start line of each range, precomputed so `map_offset`
-    /// resolves a source line with a single `LineMap` lookup (for the queried offset)
-    /// instead of also looking up the range start every time. Parallel to `ranges`.
-    preproc_start_lines: Vec<u32>,
-    /// One shared `Arc<Vec<String>>` per distinct `include::` chain, keyed by the
-    /// range's `file_chain`, so stamping a node's file is a refcount bump rather than
-    /// cloning the chain per node. Primary-input ranges (empty chain) are not interned
-    /// — their content keeps `file: None`.
-    chains: HashMap<&'a [String], Arc<Vec<String>>>,
-    /// Sorted, de-duplicated range-boundary offsets, so a point's containing range is a
-    /// binary search instead of an O(R) reverse scan. Segment `i` spans
-    /// `[boundaries[i], boundaries[i + 1])`.
-    boundaries: Vec<usize>,
-    /// Innermost range covering each segment, as an index into `ranges`, or `None`
-    /// where no range covers it. Length is `boundaries.len().saturating_sub(1)`.
-    /// "Innermost" = last-recorded = highest index, matching the old `iter().rev()`.
-    segment_cover: Vec<Option<usize>>,
-    /// Nearby node endpoints usually remain within the same compressed segment.
+    origins: &'a Origins,
     last_segment: Cell<usize>,
 }
 
-impl<'a> Remapper<'a> {
-    fn new(ranges: &'a [SourceRange], input: &'a str, line_map: &'a LineMap) -> Self {
-        let mut chains: HashMap<&'a [String], Arc<Vec<String>>> = HashMap::new();
+/// Both eager location rewriting and immutable reads use the same segment
+/// cover. Only the former needs the parser's source ranges and lookup cache.
+#[derive(Debug, Default)]
+pub(crate) struct Origins {
+    boundaries: Vec<usize>,
+    segment_cover: Vec<Option<usize>>,
+    ranges: Vec<Origin>,
+}
+
+#[derive(Debug)]
+struct Origin {
+    start: usize,
+    offset: usize,
+    merged_line: u32,
+    line: u32,
+    shift: isize,
+    chain: Option<Arc<Vec<String>>>,
+}
+
+impl Origins {
+    pub(crate) fn new(ranges: &[SourceRange], line_map: &LineMap) -> Self {
+        if ranges.is_empty() {
+            return Self::default();
+        }
+        let mut chains: HashMap<&[String], Arc<Vec<String>>> = HashMap::new();
         for range in ranges {
             if !range.file_chain.is_empty() {
                 chains
@@ -161,21 +177,86 @@ impl<'a> Remapper<'a> {
         boundaries.dedup();
         let segment_cover = Self::build_segment_cover(ranges, &boundaries);
 
-        let preproc_start_lines = ranges
+        let ranges = ranges
             .iter()
-            .map(|range| line_map.offset_to_line(range.start_offset))
+            .map(|range| Origin {
+                start: range.start_offset,
+                offset: range.source_start_offset,
+                merged_line: line_map.offset_to_line(range.start_offset),
+                line: u32::try_from(range.start_line).unwrap_or(u32::MAX),
+                shift: range.column_shift,
+                chain: chains.get(range.file_chain.as_slice()).cloned(),
+            })
             .collect();
 
         Self {
+            boundaries,
+            segment_cover,
+            ranges,
+        }
+    }
+
+    fn remapper<'a>(
+        &'a self,
+        ranges: &'a [SourceRange],
+        input: &'a str,
+        line_map: &'a LineMap,
+    ) -> Remapper<'a> {
+        Remapper {
             input,
             line_map,
             ranges,
-            preproc_start_lines,
-            chains,
-            boundaries,
-            segment_cover,
+            origins: self,
             last_segment: Cell::new(0),
         }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.ranges.is_empty()
+    }
+
+    fn segment(&self, offset: usize) -> Option<usize> {
+        let index = self
+            .boundaries
+            .partition_point(|&b| b <= offset)
+            .checked_sub(1)?;
+        self.segment_cover.get(index)?.map(|_| index)
+    }
+
+    // Spans crossing include boundaries or synthetic scope controls need
+    // both endpoints rewritten together, so leave those in the location walk.
+    pub(crate) fn covers(&self, start: usize, end: usize) -> bool {
+        self.is_empty()
+            || self
+                .segment(start)
+                .and_then(|i| self.boundaries.get(i + 1))
+                .is_some_and(|&limit| end < limit)
+    }
+
+    fn origin(&self, offset: usize) -> Option<&Origin> {
+        self.ranges
+            .get((*self.segment_cover.get(self.segment(offset)?)?)?)
+    }
+
+    pub(crate) fn absolute(&self, offset: usize) -> usize {
+        self.origin(offset)
+            .filter(|r| r.shift == 0)
+            .map_or(offset, |r| r.offset + (offset - r.start))
+    }
+
+    pub(crate) fn position(
+        &self,
+        offset: usize,
+        line: u32,
+        column: u32,
+    ) -> (u32, u32, Option<&Arc<Vec<String>>>) {
+        self.origin(offset).map_or((line, column, None), |r| {
+            (
+                r.line + line.saturating_sub(r.merged_line),
+                shift_column(column, r.shift),
+                r.chain.as_ref(),
+            )
+        })
     }
 
     /// For each segment `[boundaries[i], boundaries[i + 1])`, the index of the innermost
@@ -184,7 +265,7 @@ impl<'a> Remapper<'a> {
     /// Each range covers a contiguous run of segments (its start and end are themselves
     /// boundaries). Stamping the ranges in recorded order lets a later (inner) range
     /// overwrite an earlier (outer) one, so "innermost = last-recorded" falls out for
-    /// free — no priority tracking needed. For the example in [`Remapper::new`] the cover
+    /// free — no priority tracking needed. For the example in [`Origins::new`] the cover
     /// ends up as `[r0, r1, r3, r1, r2]`. One-time cost is the total covered length
     /// (near-linear for the shallow nesting real includes produce).
     fn build_segment_cover(ranges: &[SourceRange], boundaries: &[usize]) -> Vec<Option<usize>> {
@@ -202,46 +283,43 @@ impl<'a> Remapper<'a> {
         }
         cover
     }
+}
 
+impl Remapper<'_> {
     /// Map one preprocessed byte offset to `(source_offset, source_line)` within its
     /// innermost containing range, plus that range — via a binary search over the
     /// precomputed segment cover (O(log R)). The source line goes through the shared
     /// [`LineMap::source_line`] so it can't drift from the diagnostic paths.
-    fn map_offset(&self, abs: usize) -> Option<(usize, u32, &'a SourceRange)> {
+    fn map_offset(&self, abs: usize) -> Option<(usize, u32, usize)> {
         let range_index = covering_range_index(
-            &self.boundaries,
-            &self.segment_cover,
+            &self.origins.boundaries,
+            &self.origins.segment_cover,
             abs,
             &self.last_segment,
         )?;
         let range = self.ranges.get(range_index)?;
-        let preproc_start_line = *self.preproc_start_lines.get(range_index)?;
-        let source_line = self.line_map.source_line_from(
-            u32::try_from(range.start_line).unwrap_or(u32::MAX),
-            preproc_start_line,
-            abs,
-        );
-        Some((range.source_offset(abs), source_line, range))
-    }
-
-    /// The interned `include::` chain for a range, or `None` for primary-input ranges
-    /// (empty chain) so their content keeps `file: None`.
-    fn range_file(&self, range: &SourceRange) -> Option<Arc<Vec<String>>> {
-        self.chains.get(range.file_chain.as_slice()).cloned()
+        let origin = self.origins.ranges.get(range_index)?;
+        let source_line = self
+            .line_map
+            .source_line_from(origin.line, origin.merged_line, abs);
+        Some((range.source_offset(abs), source_line, range_index))
     }
 
     fn source_start(&self, loc: &mut Location) -> Option<usize> {
         // A document can begin with generated include scope controls. Anchor
         // its start to the first authored range within the enclosing span.
         let first = self
+            .origins
             .boundaries
             .partition_point(|&offset| offset < loc.absolute_start);
         let next = self
+            .origins
             .segment_cover
             .get(first..)?
             .iter()
             .position(Option::is_some)?;
         let start = *self
+            .origins
             .boundaries
             .get(first + next)
             .filter(|&&start| start <= loc.absolute_end)?;
@@ -254,14 +332,16 @@ impl<'a> Remapper<'a> {
         // Generated scope controls have no source. Keep enclosing spans anchored
         // to the last authored character before those controls.
         let before = self
+            .origins
             .boundaries
             .partition_point(|&offset| offset <= probe)
             .saturating_sub(1);
         let end = self
+            .origins
             .segment_cover
             .get(..before)
             .and_then(|cover| cover.iter().rposition(Option::is_some))
-            .and_then(|index| self.boundaries.get(index + 1))
+            .and_then(|index| self.origins.boundaries.get(index + 1))
             .and_then(|&end| self.input.get(..end))
             .map(str::trim_end)
             .and_then(|prefix| prefix.char_indices().next_back())
@@ -297,22 +377,25 @@ impl<'a> Remapper<'a> {
             .or_else(|| self.map_offset(self.source_end(loc, end_probe)))
             .unwrap_or((src_start, start_line, start_range));
 
+        let Some((start, end)) = self.ranges.get(start_range).zip(self.ranges.get(end_range))
+        else {
+            return;
+        };
         remap_endpoints(
             loc,
-            (src_start, start_line, start_range),
-            (src_end, end_line, end_range),
+            (src_start, start_line, start),
+            (src_end, end_line, end),
         );
-        // `range_file` hashes the include chain, so resolve once and reuse when start and
-        // end fall in the same range — the case for nearly every node (single-file spans),
-        // including the end-probe fallback, which reuses `start_range`.
-        let start_file = self.range_file(start_range);
-        let end_file = if std::ptr::eq(start_range, end_range) {
-            start_file.clone()
-        } else {
-            self.range_file(end_range)
-        };
-        loc.start.file = start_file;
-        loc.end.file = end_file;
+        loc.start.file = self
+            .origins
+            .ranges
+            .get(start_range)
+            .and_then(|r| r.chain.clone());
+        loc.end.file = self
+            .origins
+            .ranges
+            .get(end_range)
+            .and_then(|r| r.chain.clone());
     }
 }
 
@@ -403,7 +486,8 @@ mod tests {
         included.start_line = 2;
         included.file_chain.push("part.adoc".into());
         let ranges = [parent, included];
-        let remapper = Remapper::new(&ranges, input, &line_map);
+        let origins = Origins::new(&ranges, &line_map);
+        let remapper = origins.remapper(&ranges, input, &line_map);
         let mut location = Location {
             absolute_start: 0,
             absolute_end: input.len() - 1,
@@ -440,10 +524,11 @@ mod tests {
             .collect();
         boundaries.sort_unstable();
         boundaries.dedup();
-        let segment_cover = Remapper::build_segment_cover(&raw, &boundaries);
+        let segment_cover = Origins::build_segment_cover(&raw, &boundaries);
         let input = "x".repeat(220);
         let line_map = LineMap::new(&input);
-        let remapper = Remapper::new(&raw, &input, &line_map);
+        let origins = Origins::new(&raw, &line_map);
+        let remapper = origins.remapper(&raw, &input, &line_map);
 
         let last_segment = Cell::new(0);
         for abs in (0..220)
@@ -507,7 +592,8 @@ mod tests {
         final_range.source_start_offset = 200;
         let ranges = [first, final_range];
         let line_map = LineMap::new(input);
-        let remapper = Remapper::new(&ranges, input, &line_map);
+        let origins = Origins::new(&ranges, &line_map);
+        let remapper = origins.remapper(&ranges, input, &line_map);
         let mut location = Location {
             absolute_start: 0,
             absolute_end: input.len() - 1,

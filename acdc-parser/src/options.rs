@@ -104,8 +104,8 @@ pub(crate) enum FileXrefMode {
 
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) enum DocumentStorage {
-    #[default]
     Standard,
+    #[default]
     Compact,
 }
 
@@ -227,7 +227,7 @@ impl Options {
         self.unknown_block_macro_warnings
     }
 
-    /// Whether document parsing requests compact, read-only storage.
+    /// Whether document parsing requests compact, read-only storage. Defaults to `true`.
     #[must_use]
     pub const fn compact_document(&self) -> bool {
         matches!(self.storage, DocumentStorage::Compact)
@@ -349,18 +349,18 @@ impl OptionsBuilder {
         self
     }
 
-    /// Build compact storage while parsing a document. Disabled by default.
+    /// Build compact storage while parsing a document. Enabled by default.
     ///
-    /// The parser can release ordinary paragraphs as soon as it recognizes
-    /// them. Blocks that still need reference resolution or other processing
-    /// keep their editable form until that work finishes. Source remapping and
-    /// extension sessions use the ordinary builder and compact after parsing.
-    /// This does not affect standalone inline parsing.
+    /// The parser stores ordinary text, formatting and simple list items as
+    /// it reads them, including text from included files. Small documents and
+    /// complex blocks can keep their original storage. Extension sessions
+    /// remain editable until they finish. Set this to `false` to use the
+    /// previous storage throughout. Standalone inline parsing is unchanged.
     ///
     /// ```
     /// use acdc_parser::{Options, parse};
     ///
-    /// let options = Options::builder().with_compact_document(true).build()?;
+    /// let options = Options::builder().with_compact_document(false).build()?;
     /// let result = parse("One.\n\nTwo.", &options)?;
     /// assert_eq!(result.document().blocks().count(), 2);
     /// # Ok::<(), Box<dyn std::error::Error>>(())

@@ -50,7 +50,9 @@ impl<'doc> LocationRef<'doc> {
     pub fn start(self) -> PositionRef<'doc> {
         match self.source {
             Source::Stored(location) => PositionRef::new(&location.start),
-            Source::Indexed(lines, span) => PositionRef::indexed(lines.position(span.start)),
+            Source::Indexed(lines, span) => {
+                PositionRef::indexed(lines.original_position(span.start))
+            }
         }
     }
 
@@ -59,7 +61,7 @@ impl<'doc> LocationRef<'doc> {
     pub fn end(self) -> PositionRef<'doc> {
         match self.source {
             Source::Stored(location) => PositionRef::new(&location.end),
-            Source::Indexed(lines, span) => PositionRef::indexed(lines.position(span.end)),
+            Source::Indexed(lines, span) => PositionRef::indexed(lines.original_position(span.end)),
         }
     }
 
@@ -71,7 +73,7 @@ impl<'doc> LocationRef<'doc> {
     pub fn absolute_start(self) -> usize {
         match self.source {
             Source::Stored(location) => location.absolute_start,
-            Source::Indexed(_, span) => span.start as usize,
+            Source::Indexed(lines, span) => lines.absolute(span.start),
         }
     }
 
@@ -80,7 +82,7 @@ impl<'doc> LocationRef<'doc> {
     pub fn absolute_end(self) -> usize {
         match self.source {
             Source::Stored(location) => location.absolute_end,
-            Source::Indexed(_, span) => span.end as usize,
+            Source::Indexed(lines, span) => lines.absolute(span.end),
         }
     }
 }
@@ -104,12 +106,8 @@ impl<'doc> PositionRef<'doc> {
         }
     }
 
-    fn indexed((line, column): (u32, u32)) -> Self {
-        Self {
-            line,
-            column,
-            file: None,
-        }
+    fn indexed((line, column, file): (u32, u32, Option<&'doc Arc<Vec<String>>>)) -> Self {
+        Self { line, column, file }
     }
 
     fn to_position(self) -> Position {

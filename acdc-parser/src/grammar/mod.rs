@@ -49,5 +49,5 @@ pub(crate) use inlines::inline_parser;
 pub(crate) use line_map::{DenseLines, LineMap};
 pub(crate) use location_walk::{walk_document_inline_nodes_mut, walk_inline_nodes_mut};
 pub use passthrough_processing::{parse_inline_formatting, parse_inline_formatting_with_limits};
-pub(crate) use source_remap::{remap_document_to_source, remap_inlines_to_source};
+pub(crate) use source_remap::{Origins, remap_document_to_source, remap_inlines_to_source};
 pub(crate) use state::{InlineRules, ParserScope, ParserState};

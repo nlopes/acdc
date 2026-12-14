@@ -789,7 +789,7 @@ mod tests {
     #[test]
     fn bare_paragraphs_share_empty_metadata() -> Result<(), crate::Error> {
         assert_eq!(size_of::<BlockMetadata<'_>>(), size_of::<usize>());
-        let parsed = crate::parse("one\n\ntwo\n", &crate::Options::default())?;
+        let parsed = crate::editable::parse("one\n\ntwo\n", &crate::Options::default())?;
         let blocks = &parsed.document_storage().blocks;
         assert_eq!(blocks.len(), 2);
         for block in blocks {

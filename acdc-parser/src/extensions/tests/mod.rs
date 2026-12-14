@@ -303,7 +303,7 @@ fn extensions_empty_or_unused_registry_preserves_document_and_warnings() -> Test
         "[format=unknown]\n|===\n|Cell\n\nifdef::missing[]\nrecord::inactive[]\nendif::[]\n|===",
         "[format=unknown,cols=a]\n|===\n|[subs=unknown]\nText\n\nifdef::missing[]\nrecord::inactive[]\nendif::[]\n|===",
     ] {
-        let ordinary = acdc_parser::parse(input, &options)?;
+        let ordinary = crate::editable::parse(input, &options)?;
         for registry in [Registry::default(), support::registry()] {
             let parsed = registry.start_session(input, &options)?;
             assert_eq!(

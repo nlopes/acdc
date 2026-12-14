@@ -68,7 +68,14 @@ fn compact_document_reads(mode: CompatibilityMode) -> Result<(), Error> {
     let count = 513;
     let source = "A *small* paragraph.\n\n".repeat(count);
     let options = Options::builder().with_compatibility_mode(mode).build()?;
-    let parsed = parse(&source, &options)?.into_compact();
+    let parsed = parse(
+        &source,
+        &options
+            .into_builder()
+            .with_compact_document(false)
+            .build()?,
+    )?
+    .into_compact();
     let region = Region::new(ALLOCATOR);
     let mut spans = 0;
     for _ in 0..3 {
@@ -109,10 +116,7 @@ fn compact_document_reads(mode: CompatibilityMode) -> Result<(), Error> {
 }
 
 fn direct_compact_document(mode: CompatibilityMode) -> Result<(), Error> {
-    let options = Options::builder()
-        .with_compatibility_mode(mode)
-        .with_compact_document(true)
-        .build()?;
+    let options = Options::builder().with_compatibility_mode(mode).build()?;
     for (source, blocks, formatted) in [
         ("a\n\n".repeat(1786), 1786, 0),
         ("*x* ".repeat(1339), 1, 1339),

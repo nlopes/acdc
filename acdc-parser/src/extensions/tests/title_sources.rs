@@ -189,7 +189,7 @@ fn extensions_attribute_title_sources_record_their_own_substitution_policy() -> 
 fn extensions_setext_titles_retain_source_and_ordinary_parsing_stays_equivalent() -> TestResult {
     let source =
         "= Document\n:label: Early\n\nSection {label}\n---------------\n\n.A title\nParagraph.";
-    let native = acdc_parser::parse(source, &Options::default())?;
+    let native = crate::editable::parse(source, &Options::default())?;
     let extended = Registry::default().start_session(source, &Options::default())?;
     let query = extended.query();
     let heading = query

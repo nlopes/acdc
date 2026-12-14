@@ -4,7 +4,7 @@ use crate::{
         CalloutListRef, DescriptionListRef, DescriptionListTermRef, ListItemRef, OrderedListRef,
         UnorderedListRef,
     },
-    parse,
+    editable::parse,
 };
 
 type Error = Box<dyn std::error::Error>;

@@ -336,17 +336,21 @@ impl ParseResult {
     /// positions are read on demand without caching expanded nodes. Content
     /// that cannot be represented exactly keeps its original storage.
     ///
-    /// This adds work after parsing and can temporarily increase peak memory.
-    /// Savings depend on the input. Calling this again has no effect.
+    /// Document parsing already requests compact storage by default.
+    /// Calling this on an already compact result has no effect. For a result
+    /// built with [`crate::OptionsBuilder::with_compact_document`] disabled,
+    /// the extra pass can temporarily increase peak memory. Savings depend
+    /// on the input.
     /// Checked ASG export and conversion that expands deferred displays
     /// or inline macros can still make a temporary copy of the tree.
     ///
     /// ```
     /// use acdc_parser::{Options, parse};
     ///
-    /// let parsed = parse("A *small* paragraph.", &Options::default())?.into_compact();
+    /// let options = Options::builder().with_compact_document(false).build()?;
+    /// let parsed = parse("A *small* paragraph.", &options)?.into_compact();
     /// assert_eq!(parsed.document().blocks().count(), 1);
-    /// # Ok::<(), acdc_parser::Error>(())
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn into_compact(mut self) -> Self {
         self.cell
@@ -380,8 +384,13 @@ impl ParseResult {
         &mut self,
         edit: impl for<'a> FnOnce(&'a OwnedInput, &mut Document<'a>) -> R,
     ) -> R {
-        self.cell
-            .with_dependent_mut(|owner, tree| edit(owner, &mut tree.document))
+        self.cell.with_dependent_mut(|owner, tree| {
+            debug_assert!(
+                tree.packed.is_none(),
+                "only unfinished extension sessions may edit"
+            );
+            edit(owner, &mut tree.document)
+        })
     }
 
     pub(crate) fn replace_reference_warnings(&mut self, warnings: Vec<Warning>) {

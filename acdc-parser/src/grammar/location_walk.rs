@@ -906,7 +906,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::{try_walk_inline_locations_mut, walk_inline_locations_mut};
-    use crate::{Block, Options, parse};
+    use crate::{Block, Options, editable::parse};
 
     #[rstest::rstest]
     #[case("*Outer _nested_ tail*")]
