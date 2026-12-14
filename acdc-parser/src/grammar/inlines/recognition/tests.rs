@@ -47,6 +47,43 @@ fn ordinary_runs_leave_profiled_attribute_effects_to_the_grammar() {
 }
 
 #[test]
+fn macro_names_at_colons_stop_plain_runs() {
+    for name in [
+        "anchor:",
+        "asciimath:",
+        "btn:",
+        "footnote:",
+        "ftp://",
+        "http://",
+        "https://",
+        "image:",
+        "icon:",
+        "indexterm:",
+        "indexterm2:",
+        "irc://",
+        "kbd:",
+        "link:",
+        "latexmath:",
+        "menu:",
+        "mailto:",
+        "pass:",
+        "stem:",
+        "xref:",
+    ] {
+        for offset in [0, 1, 248, 255, 256, 257, 512] {
+            let input = format!("{}{name}target[]", "a".repeat(offset));
+            let state = ParserState::new_for_test(&input);
+            assert_eq!(plain_text_end(&state, 0), offset, "{input}");
+            assert!(!plain_text_start(&state, offset), "{input}");
+        }
+    }
+    let before = "anchors: http: ftp:/ https: irc: menus: ";
+    let input = format!("{before}footnote:[note]");
+    let state = ParserState::new_for_test(&input);
+    assert_eq!(plain_text_end(&state, 0), before.len());
+}
+
+#[test]
 fn lookahead_crosses_run_boundaries_and_can_backtrack() {
     for length in [1, 63, 64, 255, 256, 257, 512] {
         let prefix = "a".repeat(length);
