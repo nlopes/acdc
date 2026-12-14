@@ -39,3 +39,17 @@ fn unhandled_blocks_emit_a_structured_warning_with_source_context() -> Result<()
     assert!(warning.source_location().is_some(), "{warnings:?}");
     Ok(())
 }
+
+#[test]
+fn literal_text_escapes_adjacent_delimiters_and_existing_entities_once() {
+    type Visitor<'a> = MarkdownVisitor<'a, 'a, Vec<u8>>;
+    assert!(matches!(
+        Visitor::escape_literal("plain café"),
+        std::borrow::Cow::Borrowed(_)
+    ));
+    assert_eq!(
+        Visitor::escape_literal("α[&amp;]*_>β|\\<"),
+        r"α\[&amp;amp;\]\*\_\>β\|\\\<"
+    );
+    assert_eq!(Visitor::escape_markdown("&amp;[x]"), r"&amp;\[x\]");
+}

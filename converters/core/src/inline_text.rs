@@ -154,6 +154,10 @@ impl<'t, 'd> InlineTextTransform<'t, 'd> {
     ) -> fmt::Result {
         let siblings = inlines.clone();
         for (index, node) in inlines.enumerate() {
+            if let InlineKind::Plain(text) = node.kind() {
+                w.write_str(text.text())?;
+                continue;
+            }
             let context = Self {
                 text_boundaries: self.text_boundaries.for_inline_refs(
                     Some(node),

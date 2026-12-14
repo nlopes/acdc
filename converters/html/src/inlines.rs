@@ -5,6 +5,7 @@
 //! including intentional HTML. IDs and attribute values are escaped when written.
 
 use std::{
+    borrow::Cow,
     io::{self, Write},
     rc::Rc,
 };
@@ -29,7 +30,7 @@ use acdc_parser::{
 
 use crate::{
     Error, HtmlVariant, HtmlVisitor, IndexCatalogRelationship, IndexTermLabel, RenderOptions,
-    constants::{encode_html_entities, escape_ampersands},
+    constants::{Ampersands, encode_html_entities, escape_ampersands},
     image::image_link_control_attributes,
     image_helpers::attribute_scalar,
     source::{SourceInline, SourceInlines, SourceText, TextKind},
@@ -98,7 +99,7 @@ fn passthrough_substitution_text(
     }
 
     if applied_special_chars {
-        encode_html_entities(&text.replace('>', "&gt;").replace('<', "&lt;"))
+        encode_html_entities(&text, Ampersands::AlreadyHandled).into_owned()
     } else {
         text
     }
@@ -354,6 +355,18 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         let siblings = nodes.clone();
         let result = (|| {
             for (index, node) in nodes.enumerate() {
+                // A plain fragment needs no neighbor context. Leave link
+                // labels on the normal path so anchors reopen correctly.
+                if self.inline_link.is_none()
+                    && let InlineKind::Plain(text) = node.kind()
+                {
+                    self.write_plain(
+                        text.text(),
+                        self.render_options.hardbreaks,
+                        self.current_subs.contains(&Substitution::SpecialChars),
+                    )?;
+                    continue;
+                }
                 let boundaries = if self.render_options.in_inline_span {
                     TextBoundaries::NONE
                 } else {
@@ -621,12 +634,20 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
         options: &RenderOptions,
         subs: &[Substitution],
     ) -> Result<(), Error> {
+        self.write_plain(
+            text,
+            options.hardbreaks,
+            subs.contains(&Substitution::SpecialChars),
+        )
+    }
+
+    fn write_plain(&mut self, text: &str, hardbreaks: bool, escape: bool) -> Result<(), Error> {
         if text.is_empty() {
             return Ok(());
         }
-        let text = escape_inline_text(text, subs);
+        let text = escape_inline_text(text, escape);
         let w = self.writer_mut();
-        if options.hardbreaks {
+        if hardbreaks {
             write!(w, "{}", text.replace('\n', "<br>"))?;
         } else {
             write!(w, "{text}")?;
@@ -656,7 +677,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
     }
 
     fn render_verbatim(&mut self, text: &str, subs: &[Substitution]) -> Result<(), Error> {
-        write!(self.writer_mut(), "{}", escape_inline_text(text, subs))?;
+        write!(
+            self.writer_mut(),
+            "{}",
+            escape_inline_text(text, subs.contains(&Substitution::SpecialChars))
+        )?;
         Ok(())
     }
 
@@ -984,11 +1009,7 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
             .substitutions()
             .any(|sub| sub == Substitution::SpecialChars)
         {
-            encode_html_entities(
-                &escape_ampersands(text)
-                    .replace('>', "&gt;")
-                    .replace('<', "&lt;"),
-            )
+            encode_html_entities(&escape_ampersands(text), Ampersands::AlreadyHandled).into_owned()
         } else {
             text.to_owned()
         };
@@ -1641,15 +1662,11 @@ impl<'a, W: Write> HtmlVisitor<'a, '_, W> {
     }
 }
 
-fn escape_inline_text(text: &str, subs: &[Substitution]) -> String {
-    if !subs.contains(&Substitution::SpecialChars) {
-        return text.to_owned();
+fn escape_inline_text(text: &str, escape: bool) -> Cow<'_, str> {
+    if !escape {
+        return Cow::Borrowed(text);
     }
-    let text = text
-        .replace('&', "&amp;")
-        .replace('>', "&gt;")
-        .replace('<', "&lt;");
-    encode_html_entities(&text)
+    encode_html_entities(text, Ampersands::Escape)
 }
 
 pub(crate) fn tooltip_attribute(content: Option<ContentRef<'_>>) -> String {

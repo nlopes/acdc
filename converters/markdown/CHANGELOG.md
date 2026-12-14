@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- CommonMark and GitHub Flavored Markdown use fewer temporary strings
+  when escaping prose.
+
 ### Fixed
 
 - Comment blocks (`////` and `[comment]` open blocks) alone before the first

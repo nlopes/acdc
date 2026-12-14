@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A renderer that delegates a block or renders its children only receives
   credit for the time it spends outside that traversal.
 
+### Changed
+
+- HTML and semantic HTML render prose faster, especially when it contains
+  a mix of plain and formatted text.
+
 ### Fixed
 
 - Comment blocks (`////` and `[comment]` open blocks) alone before the first

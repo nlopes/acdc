@@ -215,6 +215,10 @@ impl<'a, 'd, W: Write> TerminalVisitor<'a, 'd, W> {
         let siblings = nodes.clone();
         let result = (|| {
             for (index, node) in nodes.enumerate() {
+                if let InlineKind::Plain(text) = node.kind() {
+                    self.write_plain_text(text.text())?;
+                    continue;
+                }
                 self.text_boundaries = outer.for_inline_refs(
                     Some(node),
                     siblings.clone().take(index).rev(),
