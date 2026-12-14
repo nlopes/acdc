@@ -62,6 +62,18 @@ impl<'a> TitleSlot<'a> {
         self.content.as_mut().map(Arc::make_mut)
     }
 
+    pub(crate) fn shares_storage(&self, other: &Self) -> bool {
+        fn same<T>(left: Option<&Arc<T>>, right: Option<&Arc<T>>) -> bool {
+            match (left, right) {
+                (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+                (None, None) => true,
+                _ => false,
+            }
+        }
+        same(self.content.as_ref(), other.content.as_ref())
+            && same(self.source.as_ref(), other.source.as_ref())
+    }
+
     pub(crate) fn share_content(&mut self, other: &Self) {
         if self.content == other.content {
             self.content.clone_from(&other.content);

@@ -272,7 +272,7 @@ impl<'doc> InlineRef<'doc> {
     pub(super) fn same_value(self, other: Self) -> bool {
         let span = |read: Self| match read.node {
             Read::Short(_, s, t) => t.format(s).is_some(),
-            Read::Packed(_, InlineRow::Formatted { .. }) => true,
+            Read::Packed(_, InlineRow::Formatted { .. } | InlineRow::Nested { .. }) => true,
             Read::Stored(_) | Read::Packed(..) => false,
         };
         if span(self) || span(other) {
@@ -328,12 +328,22 @@ impl<'doc> InlineRef<'doc> {
                 location,
             }),
             InlineRow::Symbol { kind, .. } => InlineNode::Symbol(crate::Symbol { kind, location }),
-            InlineRow::Formatted {
-                kind, form, body, ..
-            } => InlineNode::Formatted(crate::Formatted::new(
+            InlineRow::Formatted { span, kind, form } => {
+                InlineNode::Formatted(crate::Formatted::new(
+                    kind,
+                    form,
+                    ContentRef::short(Tokens::plain(store, span.inner(form)))
+                        .as_inlines()
+                        .into_owned(),
+                    location,
+                ))
+            }
+            InlineRow::Nested { kind, form, id } => InlineNode::Formatted(crate::Formatted::new(
                 kind,
                 form,
-                ContentRef::packed(store, body).as_inlines().into_owned(),
+                ContentRef::packed(store, store.nested(id).1)
+                    .as_inlines()
+                    .into_owned(),
                 location,
             )),
             InlineRow::Rich(id) => store.rich(id).model(),
@@ -374,13 +384,18 @@ impl<'doc> InlineRef<'doc> {
                     kind,
                     location: self.location(),
                 }),
-                InlineRow::Formatted {
-                    kind, form, body, ..
-                } => InlineKind::Formatted(FormattedRef {
+                InlineRow::Formatted { span, kind, form } => InlineKind::Formatted(FormattedRef {
                     kind,
                     form,
                     location: self.location(),
-                    content: ContentRef::packed(store, body),
+                    content: ContentRef::short(Tokens::plain(store, span.inner(form))),
+                    attributes: None,
+                }),
+                InlineRow::Nested { kind, form, id } => InlineKind::Formatted(FormattedRef {
+                    kind,
+                    form,
+                    location: self.location(),
+                    content: ContentRef::packed(store, store.nested(id).1),
                     attributes: None,
                 }),
                 InlineRow::Rich(id) => store.rich(id).kind(),
@@ -400,6 +415,9 @@ impl<'doc> InlineRef<'doc> {
                 InlineRow::Plain { span, .. }
                 | InlineRow::Symbol { span, .. }
                 | InlineRow::Formatted { span, .. } => LocationRef::indexed(&store.lines, span),
+                InlineRow::Nested { id, .. } => {
+                    LocationRef::indexed(&store.lines, store.nested(id).0)
+                }
                 InlineRow::Rich(id) => LocationRef::new(store.rich(id).location()),
                 InlineRow::Other(id) => LocationRef::new(store.inline(id).location()),
             },

@@ -178,6 +178,7 @@ impl<'a> Direct<'a> {
         packed.tokens.shrink_to_fit();
         packed.sections.shrink_to_fit();
         packed.inlines.shrink_to_fit();
+        packed.nested.shrink_to_fit();
         packed.other_blocks.shrink_to_fit();
         packed.other_inlines.shrink_to_fit();
         packed.rich_inlines.shrink_to_fit();
@@ -206,13 +207,12 @@ impl<'a> Builder<'a> {
         let nodes = p.content.inlines();
         let start = index(self.packed.inlines.len());
         let warn = warn_macros && p.source_text.is_some_and(|s| s.contains("::"));
-        let body = if let Some(end) = resolved_end(start, nodes)
-            && !warn
-            && self.packed.can_detach(nodes)
+        let body = if resolved_end(start, nodes).is_some() && !warn && self.packed.can_detach(nodes)
         {
-            // Reserve children as well as siblings for a long formatted paragraph.
+            // A plain formatting span occupies one row including its child.
+            // Reserve siblings only and grow for genuinely nested content.
             if start == 0 {
-                self.packed.inlines.reserve_exact(end as usize);
+                self.packed.inlines.reserve_exact(nodes.len());
             }
             self.packed.push_inlines(p.content.into_inlines())
         } else {
@@ -407,12 +407,7 @@ impl<'a> Packed<'a> {
                 && resolved_end(0, f.content.inlines()).is_some()
                 && self.can_detach(f.content.inlines())
             {
-                InlineRow::Formatted {
-                    span,
-                    kind: f.kind,
-                    form: f.form,
-                    body: self.push_inlines(mem::take(&mut f.content).into_inlines()),
-                }
+                self.push_format(span, f.kind, f.form, mem::take(&mut f.content))
             } else {
                 return true;
             };

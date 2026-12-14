@@ -1,6 +1,10 @@
 use std::{borrow::Cow, collections::HashMap, iter::FusedIterator};
 
-use crate::{ReferenceTarget, SectionKind, TocEntry, compact::Heading, model::SectionOccurrence};
+use crate::{
+    ReferenceTarget, Section, SectionKind, TocEntry,
+    compact::{Heading, Packed},
+    model::SectionOccurrence,
+};
 
 use super::{CaptionRef, ContentRef, DocumentRef, SectionRef};
 
@@ -13,14 +17,48 @@ pub struct ReferenceTargetRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum Target<'doc> {
     Stored(&'doc ReferenceTarget<'doc>),
-    Heading(&'doc TocEntry<'doc>, &'doc Heading<'doc>),
+    Heading(TocEntryRef<'doc>, &'doc Heading<'doc>),
 }
 
-node_ref!(
-    TocEntryRef<'doc>,
-    TocEntry<'doc>,
-    "A registered table-of-contents entry."
-);
+/// A registered table-of-contents entry.
+#[derive(Clone, Copy, Debug)]
+pub struct TocEntryRef<'doc> {
+    node: Entry<'doc>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Entry<'doc> {
+    Stored(&'doc TocEntry<'doc>),
+    Section(&'doc Section<'doc>),
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Toc<'doc> {
+    Stored(&'doc [TocEntry<'doc>]),
+    Shared(&'doc Packed<'doc>),
+}
+
+impl<'doc> Toc<'doc> {
+    fn len(self) -> usize {
+        match self {
+            Self::Stored(entries) => entries.len(),
+            Self::Shared(store) => store.toc_order.len(),
+        }
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "indices refer to immutable TOC order"
+    )]
+    fn entry(self, index: usize) -> TocEntryRef<'doc> {
+        match self {
+            Self::Stored(entries) => TocEntryRef::from(&entries[index]),
+            Self::Shared(store) => TocEntryRef {
+                node: Entry::Section(store.section(store.toc_order[index])),
+            },
+        }
+    }
+}
 
 /// Registered cross-reference targets, keyed by ID.
 ///
@@ -31,17 +69,24 @@ node_ref!(
 pub struct ReferencesRef<'doc> {
     references: &'doc HashMap<Cow<'doc, str>, ReferenceTarget<'doc>>,
     headings: Option<&'doc HashMap<Cow<'doc, str>, Heading<'doc>>>,
-    toc: &'doc [TocEntry<'doc>],
+    toc: Toc<'doc>,
 }
 
 impl<'doc> DocumentRef<'doc> {
+    fn toc(self) -> Toc<'doc> {
+        match self.store() {
+            Some(store) if !store.toc_order.is_empty() => Toc::Shared(store),
+            _ => Toc::Stored(&self.node.toc_entries),
+        }
+    }
+
     /// Registered cross-reference targets, including aliases and the document target.
     #[must_use]
     pub fn references(self) -> ReferencesRef<'doc> {
         ReferencesRef {
             references: &self.node.references,
             headings: self.store().map(|store| &store.headings),
-            toc: &self.node.toc_entries,
+            toc: self.toc(),
         }
     }
 
@@ -55,7 +100,8 @@ impl<'doc> DocumentRef<'doc> {
     + Send
     + Sync
     + 'doc {
-        self.node.toc_entries.iter().map(TocEntryRef::from)
+        let toc = self.toc();
+        (0..toc.len()).map(move |index| toc.entry(index))
     }
 }
 
@@ -71,7 +117,7 @@ impl<'doc> ReferencesRef<'doc> {
 
     fn heading(self, h: &'doc Heading<'doc>) -> ReferenceTargetRef<'doc> {
         ReferenceTargetRef {
-            node: Target::Heading(h.entry(self.toc), h),
+            node: Target::Heading(self.toc.entry(h.index), h),
         }
     }
 
@@ -112,7 +158,7 @@ impl<'doc> ReferencesRef<'doc> {
 struct Targets<'doc> {
     stored: std::collections::hash_map::Iter<'doc, Cow<'doc, str>, ReferenceTarget<'doc>>,
     headings: std::collections::hash_map::Iter<'doc, Cow<'doc, str>, Heading<'doc>>,
-    toc: &'doc [TocEntry<'doc>],
+    toc: Toc<'doc>,
 }
 
 impl<'doc> Iterator for Targets<'doc> {
@@ -126,7 +172,7 @@ impl<'doc> Iterator for Targets<'doc> {
             (
                 id.as_ref(),
                 ReferenceTargetRef {
-                    node: Target::Heading(h.entry(self.toc), h),
+                    node: Target::Heading(self.toc.entry(h.index), h),
                 },
             )
         })
@@ -146,14 +192,14 @@ impl<'doc> ReferenceTargetRef<'doc> {
     pub fn location(self) -> super::LocationRef<'doc> {
         match self.node {
             Target::Stored(target) => (&target.location).into(),
-            Target::Heading(entry, _) => (&entry.location).into(),
+            Target::Heading(entry, _) => entry.location(),
         }
     }
 
     fn occurrence(self) -> Option<&'doc SectionOccurrence> {
         match self.node {
             Target::Stored(target) => target.occurrence.as_ref(),
-            Target::Heading(entry, _) => entry.occurrence.as_ref(),
+            Target::Heading(entry, _) => entry.occurrence(),
         }
     }
 
@@ -161,7 +207,7 @@ impl<'doc> ReferenceTargetRef<'doc> {
     pub(super) fn model(self) -> ReferenceTarget<'doc> {
         match self.node {
             Target::Stored(target) => target.clone(),
-            Target::Heading(entry, h) => h.expand(entry),
+            Target::Heading(entry, h) => h.expand(&entry.into()),
         }
     }
 
@@ -195,7 +241,7 @@ impl<'doc> ReferenceTargetRef<'doc> {
     pub fn target(self) -> &'doc str {
         match self.node {
             Target::Stored(t) => &t.target,
-            Target::Heading(e, _) => &e.id,
+            Target::Heading(e, _) => e.id(),
         }
     }
 
@@ -203,7 +249,7 @@ impl<'doc> ReferenceTargetRef<'doc> {
     #[must_use]
     pub fn matches_toc_entry(self, entry: TocEntryRef<'_>) -> bool {
         self.target() == entry.id()
-            && match (self.occurrence(), entry.node.occurrence.as_ref()) {
+            && match (self.occurrence(), entry.occurrence()) {
                 (Some(reference), Some(entry)) => reference == entry,
                 (None, None) => true,
                 _ => false,
@@ -219,7 +265,7 @@ impl<'doc> ReferenceTargetRef<'doc> {
     pub fn title(self) -> Option<ContentRef<'doc>> {
         match self.node {
             Target::Stored(t) => t.title.as_ref().map(ContentRef::from),
-            Target::Heading(e, _) => e.title.content(),
+            Target::Heading(e, _) => e.title(),
         }
     }
 
@@ -264,53 +310,84 @@ impl<'doc> ReferenceTargetRef<'doc> {
 }
 
 impl<'doc> TocEntryRef<'doc> {
+    /// The source span of this node.
+    #[must_use]
+    pub fn location(self) -> super::LocationRef<'doc> {
+        match self.node {
+            Entry::Stored(entry) => (&entry.location).into(),
+            Entry::Section(section) => (&section.heading_location).into(),
+        }
+    }
+
+    fn occurrence(self) -> Option<&'doc SectionOccurrence> {
+        match self.node {
+            Entry::Stored(entry) => entry.occurrence.as_ref(),
+            Entry::Section(section) => section.occurrence.as_ref(),
+        }
+    }
+
     /// Whether this entry records the section's heading occurrence or source location.
     /// Repeated inclusions can have identical source locations. Match those in document order.
     #[must_use]
     pub fn records_heading(self, section: SectionRef<'_>) -> bool {
-        self.node.records_heading(
-            section.node.occurrence.as_ref(),
-            &section.node.heading_location,
-        )
+        match (self.occurrence(), &section.node.occurrence) {
+            (Some(entry), Some(section)) => entry == section,
+            _ => self.location() == (&section.node.heading_location).into(),
+        }
     }
 
     /// The registered section ID.
     #[must_use]
     pub fn id(self) -> &'doc str {
-        &self.node.id
+        match self.node {
+            Entry::Stored(entry) => &entry.id,
+            Entry::Section(section) => section.id.as_deref().unwrap_or_default(),
+        }
     }
 
     /// The stored section title, including a present empty title.
     #[must_use]
     pub fn title(self) -> Option<ContentRef<'doc>> {
-        self.node.title.content()
+        match self.node {
+            Entry::Stored(entry) => entry.title.content(),
+            Entry::Section(section) => section.title.content(),
+        }
     }
 
     /// The stored reference label, including an explicitly empty label.
     #[must_use]
     pub fn xreflabel(self) -> Option<ContentRef<'doc>> {
-        self.node
-            .xreflabel
-            .as_ref()
-            .map(|label| ContentRef::new(label.inlines()))
+        match self.node {
+            Entry::Stored(entry) => entry.xreflabel.as_ref().map(ContentRef::from),
+            Entry::Section(_) => None,
+        }
     }
 
     /// The stored section level.
     #[must_use]
     pub fn level(self) -> u8 {
-        self.node.level
+        match self.node {
+            Entry::Stored(entry) => entry.level,
+            Entry::Section(section) => section.level,
+        }
     }
 
     /// The section's structural category.
     #[must_use]
     pub fn kind(self) -> SectionKind {
-        self.node.kind
+        match self.node {
+            Entry::Stored(entry) => entry.kind,
+            Entry::Section(section) => section.kind,
+        }
     }
 
     /// The assigned heading number without a signifier or trailing punctuation.
     #[must_use]
     pub fn number(self) -> Option<&'doc str> {
-        self.node.number()
+        match self.node {
+            Entry::Stored(entry) => entry.number(),
+            Entry::Section(section) => section.number(),
+        }
     }
 }
 
@@ -324,15 +401,31 @@ impl<'doc> From<&'doc ReferenceTarget<'doc>> for ReferenceTargetRef<'doc> {
 
 impl<'doc> From<&'doc TocEntry<'doc>> for TocEntryRef<'doc> {
     fn from(entry: &'doc TocEntry<'doc>) -> Self {
-        Self::new(entry)
+        Self {
+            node: Entry::Stored(entry),
+        }
     }
 }
 
 /// Copies the stored TOC entry, including its assigned number and source location.
 /// Source text remains borrowed. The copy does not discover or refresh headings.
-#[cfg(test)]
 impl<'doc> From<TocEntryRef<'doc>> for TocEntry<'doc> {
     fn from(entry: TocEntryRef<'doc>) -> Self {
-        entry.node.clone()
+        match entry.node {
+            Entry::Stored(entry) => entry.clone(),
+            Entry::Section(section) => {
+                let mut entry = Self::for_section(
+                    section.id.clone().unwrap_or_default(),
+                    section.title.clone(),
+                    section.level,
+                    None,
+                    section.kind,
+                    section.heading_location.clone(),
+                );
+                entry.occurrence.clone_from(&section.occurrence);
+                section.preserve_toc_number(&mut entry);
+                entry
+            }
+        }
     }
 }

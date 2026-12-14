@@ -1,6 +1,6 @@
 use acdc_parser::{
     CompatibilityMode, Options, ParseResult, SafeMode,
-    ast::{BlockKind, DocumentRef, InlineKind, StructuralRef},
+    ast::{BlockKind, DocumentRef, InlineKind, InlineRef, StructuralRef},
     extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
     parse, parse_file,
 };
@@ -19,6 +19,19 @@ fn compare(before: DocumentRef<'_>, after: DocumentRef<'_>) -> TestResult {
             before.highest_caption_number(kind),
             after.highest_caption_number(kind)
         );
+    }
+    assert_eq!(before.toc_entries().len(), after.toc_entries().len());
+    for (a, b) in before.toc_entries().rev().zip(after.toc_entries().rev()) {
+        assert_eq!(a.id(), b.id());
+        assert_eq!(a.level(), b.level());
+        assert_eq!(a.kind(), b.kind());
+        assert_eq!(a.number(), b.number());
+        assert_eq!(a.title(), b.title());
+        assert_eq!(a.xreflabel(), b.xreflabel());
+        assert_eq!(a.location(), b.location());
+        if let Some(target) = after.references().get(b.id()) {
+            assert_eq!(target.matches_toc_entry(a), target.matches_toc_entry(b));
+        }
     }
     assert_eq!(before.references().len(), after.references().iter().len());
     for (id, b) in after.references().iter() {
@@ -93,6 +106,10 @@ fn compact_preserves_the_public_tree() -> TestResult {
             "= Title\n:toc:\n\n== One\n\nPlain *bold _nested_* ... (C) and `code`.\n\n=== Two\n\nMore text.\n\n== Three\n\nLast.\n",
             ":word: replacement\n\n{word} with café 🌍 *after*.\n\nNext paragraph.\n",
             "A first line\r\nand a *second* line.\r\n\r\nEnd.\r\n",
+            "= Guide\n:sectnums:\n:sectnumlevels: 1\n\n== One\n\n*bold* and **double** with _italic *nested*_ and #é#.\n\n=== Child\n\n<<_one>>.\n\n== Next\n\nLast.\n",
+            "= Guide\n:sectids!:\n\n== One\n\nSome *text*.\n\n== Two\n\nMore.\n",
+            "= Guide\n\n[[one,Custom label]]\n== One\n\nSee <<one>>.\n\n== Two\n\nLast.\n",
+            ":word: replacement\n\nA *{word}* and *longer than sixteen characters* then *🌍*.\n",
             "Text [.hot]*bold* and link:https://example.org[link] footnote:[a *note*].\n\n.Title\n[#named]\nAnother.\n\n* One\n* Two\n",
             "= Title\n:sectnums:\n\n== A\n\nFirst.\n\n.Image\nimage::bird.svg[]\n\n=== B\n\nBack to <<_a>>.\n",
             "Start.\n\n----\ncode\n----\n\n|===\n|A |B\n|===\n\nEnd.\n",
@@ -512,6 +529,42 @@ fn compact_across_nested_and_indented_sources() -> TestResult {
         )?;
         compare(regular.document(), native.document())?;
         assert_eq!(native.warnings(), regular.warnings());
+    }
+    Ok(())
+}
+
+#[test]
+fn compact_inline_windows_agree_in_both_directions() -> TestResult {
+    for source in [
+        "Some *short* and _simple_ text.",
+        "A *longer than sixteen* span and <<label>> with **nested _style_**.",
+        "A *bold* word with #色# and *café*.",
+    ] {
+        for compact in [true, false] {
+            let options = Options::builder().with_compact_document(compact).build()?;
+            let parsed = parse(source, &options)?;
+            let BlockKind::Paragraph(p) =
+                parsed.document().blocks().next().ok_or("paragraph")?.kind()
+            else {
+                return Err("expected paragraph".into());
+            };
+            let nodes = p.content().inlines();
+            let locations = nodes.clone().map(InlineRef::location).collect::<Vec<_>>();
+            for index in 0..=locations.len() {
+                let mut forward = nodes.clone();
+                assert_eq!(
+                    forward.nth(index).map(InlineRef::location),
+                    locations.get(index).copied()
+                );
+                assert_eq!(forward.len(), locations.len().saturating_sub(index + 1));
+                let mut backward = nodes.clone();
+                assert_eq!(
+                    backward.nth_back(index).map(InlineRef::location),
+                    locations.iter().rev().nth(index).copied()
+                );
+                assert_eq!(backward.len(), forward.len());
+            }
+        }
     }
     Ok(())
 }

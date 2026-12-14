@@ -849,13 +849,15 @@ impl<'doc> From<&'doc Block<'doc>> for BlockRef<'doc> {
 // Prepared displays expand a private copy of the document.
 impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
     fn from(document: DocumentRef<'doc>) -> Self {
+        let toc_entries: Vec<_> = document.toc_entries().map(crate::TocEntry::from).collect();
         let (blocks, references) = if let Some(store) = document.store() {
             let mut references = document.node.references.clone();
             references.extend(store.headings.iter().map(|(key, heading)| {
-                (
-                    key.clone(),
-                    heading.expand(heading.entry(&document.node.toc_entries)),
-                )
+                #[expect(
+                    clippy::indexing_slicing,
+                    reason = "heading indices refer to immutable TOC order"
+                )]
+                (key.clone(), heading.expand(&toc_entries[heading.index]))
             }));
             (document.blocks().map(Block::from).collect(), references)
         } else {
@@ -889,7 +891,7 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
             attributes: document.attributes.clone(),
             blocks,
             footnotes: document.footnotes.clone(),
-            toc_entries: document.toc_entries.clone(),
+            toc_entries,
             references,
             location: document.location.clone(),
         }
