@@ -1,6 +1,4 @@
-mod peg;
-
-use peg::conditional_parser;
+mod conditional_parser;
 
 use std::{cmp::Ordering, path::Path};
 

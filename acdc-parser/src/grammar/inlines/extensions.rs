@@ -97,12 +97,12 @@ pub(in crate::grammar) fn arguments<'a>(
 pub(super) fn recognize<'a>(
     state: &ParserState<'a>,
     start: usize,
-) -> peg::RuleResult<InlineNode<'a>> {
+) -> Option<(usize, InlineNode<'a>)> {
     let Some(registry) = &state.options.extensions else {
-        return peg::RuleResult::Failed;
+        return None;
     };
     let Some(candidates) = &state.inline_candidates else {
-        return peg::RuleResult::Failed;
+        return None;
     };
     let index = candidates.offsets.partition_point(|c| c.start < start);
     for candidate in candidates
@@ -147,7 +147,7 @@ pub(super) fn recognize<'a>(
         } else {
             InlineNode::Plain(literal)
         };
-        return peg::RuleResult::Matched(end, node);
+        return Some((end, node));
     }
     // Reuse the remainder of an already scanned plain run between calls.
     let limit = candidates.plain_end.get();
@@ -157,25 +157,25 @@ pub(super) fn recognize<'a>(
             .offsets
             .get(next)
             .map_or(limit, |c| limit.min(c.start));
-        return peg::RuleResult::Matched(
+        return Some((
             end,
             InlineNode::Plain(Plain::new(
                 &state.input[start..end],
                 state.create_block_location(start, end, state.inline_ctx.offset),
             )),
-        );
+        ));
     }
-    peg::RuleResult::Failed
+    None
 }
 
-/// An ordinary text run can cross a registered prefix. Leave the suffix to PEG;
-/// formatted spans and built-in macros keep ownership of their entire match.
+/// An ordinary text run can cross a registered prefix. Let the inline parser read the suffix.
+/// Formatted spans and built-in macros keep ownership of their entire match.
 pub(super) fn clip<'a>(
     state: &ParserState<'a>,
     start: usize,
     end: usize,
     node: InlineNode<'a>,
-) -> peg::RuleResult<InlineNode<'a>> {
+) -> (usize, InlineNode<'a>) {
     if let Some(candidates) = &state.inline_candidates
         && matches!(&node, InlineNode::Plain(plain) if !plain.escaped && state.input.get(start..end).is_some_and(|source| std::ptr::eq(&raw const *plain.content, source)))
     {
@@ -183,11 +183,11 @@ pub(super) fn clip<'a>(
         if let Some(call) = candidates.offsets.get(index).filter(|c| c.start < end) {
             candidates.plain_end.set(end);
             let location = state.create_block_location(start, call.start, state.inline_ctx.offset);
-            return peg::RuleResult::Matched(
+            return (
                 call.start,
                 InlineNode::Plain(Plain::new(&state.input[start..call.start], location)),
             );
         }
     }
-    peg::RuleResult::Matched(end, node)
+    (end, node)
 }

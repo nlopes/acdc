@@ -198,9 +198,7 @@ pub(crate) struct ParserState<'a> {
     pub(super) outer_constrained_delimiter: Option<u8>,
     /// Whether this state parses document content or a nested inline segment.
     pub(crate) scope: ParserScope,
-    /// Context set before entering the PEG inline parser. These fields are
-    /// constant within a single `inlines()` call, allowing rules to be
-    /// argument-free and thus cacheable by the PEG packrat memoizer.
+    /// Context shared by the inline readers for the duration of a single parse.
     pub(crate) inline_ctx: InlineContext,
     pub(super) inline_depth: usize,
     /// Target positions that share an absent or incomplete link label.

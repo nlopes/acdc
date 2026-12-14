@@ -13,15 +13,12 @@ use crate::{CompatibilityMode, Options};
 fn inline_error_preserves_cause_and_reports_document_position() -> Result<(), &'static str> {
     let arena = Bump::new();
     let state = ParserState::new("Title\ntext", &arena, Rc::new(Options::default()));
-    let mut failure = peg::error::ErrorState::new(1);
-    failure.reparse_for_error();
-    failure.mark_failure(1, "closing delimiter");
-    let cause = failure.into_parse_error("text");
+    let cause = crate::cursor::SyntaxError::at("text", 1, "closing delimiter");
     let error = super::adjust_peg_error_position(cause.clone(), "Title\n".len(), &state);
     assert_eq!(error.kind(), crate::ErrorKind::Syntax);
     assert_eq!(error.to_string(), "PEG parsing error");
     let reported = std::error::Error::source(&error)
-        .and_then(|source| source.downcast_ref::<peg::error::ParseError<peg::str::LineCol>>())
+        .and_then(|source| source.downcast_ref::<crate::cursor::SyntaxError>())
         .ok_or("original PEG error")?;
     assert_eq!(reported.expected, cause.expected);
     assert_eq!((reported.location.line, reported.location.column), (2, 2));

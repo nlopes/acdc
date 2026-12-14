@@ -1,12 +1,11 @@
 //! Inline preprocessing state and source mapping.
 
-mod peg;
+pub(crate) mod inline_preprocessing;
 mod recognition;
 
 use recognition::{constrained_passthrough_end, constrained_passthrough_start};
 
-pub(crate) use peg::inline_preprocessing;
-pub(super) use recognition::has_stem_substitution_list;
+pub(super) use recognition::needs_macro_preprocessing;
 
 pub(super) fn unchanged(text: &str) -> bool {
     recognition::unprocessed_end(text, 0) == text.len()
@@ -32,7 +31,7 @@ use crate::{
 /// Parser state for the inline preprocessor.
 ///
 /// Uses `Cell` for simple values and `RefCell` for collections to support
-/// interior mutability within PEG action blocks.
+/// interior mutability across inline preprocessing rules.
 ///
 /// Position tracking uses `LineMap` (immutable, O(log n) lookups) instead of
 /// incremental `PositionTracker` - we only maintain the byte offset and compute
@@ -53,7 +52,6 @@ pub(crate) struct InlinePreprocessorParserState<'a> {
     pub(crate) input: RefCell<&'a str>,
     substring_start_offset: Cell<usize>,
     /// Warnings collected during PEG parsing for post-parse emission.
-    /// Uses `RefCell` for interior mutability in PEG action blocks.
     pub(crate) warnings: RefCell<WarningCollection>,
     /// Whether macro substitutions are enabled for this block.
     /// When `false`, `pass:[]` macros are not extracted by the preprocessor.

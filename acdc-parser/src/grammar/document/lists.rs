@@ -87,7 +87,7 @@ pub(super) struct OrdinaryListLayout {
     pub(super) has_own_metadata: bool,
 }
 
-// PEG repeats borrow their captures. Collect each committed item directly,
+// Collect each committed item directly,
 // retaining the first error just as the ordered result collection does.
 #[derive(Default)]
 pub(super) struct ListItems<'a> {
@@ -624,43 +624,25 @@ pub(super) const fn calculate_item_end(
     }
 }
 
-/// Find a description-list marker after at least one term character on this line.
-/// A marker must be followed by a space, a newline, or end of input.
-/// This scan avoids a PEG rule call at each byte.
+/// Return the byte offset of the first marker or the end of this line.
+/// Paragraph lookahead also accepts a tab after the marker.
 #[inline]
-pub(super) fn find_dlist_marker(bytes: &[u8], pos: usize) -> bool {
-    let Some(tail) = bytes.get(pos..) else {
-        return false;
-    };
-    for offset in memchr::memchr3_iter(b'\n', b':', b';', tail) {
-        let i = pos + offset;
-        let Some(&b) = bytes.get(i) else { return false };
-        if b == b'\n' {
-            return false;
-        }
-        if i > pos {
-            let marker_len = if b == b':' {
-                let colons = bytes
-                    .iter()
-                    .skip(i)
-                    .take(4)
-                    .take_while(|&&c| c == b':')
-                    .count();
-                if colons >= 2 { colons } else { 0 }
-            } else if bytes.get(i + 1) == Some(&b';') {
-                2
-            } else {
-                0
-            };
-            if marker_len > 0 {
-                let after = bytes.get(i + marker_len).copied();
-                if matches!(after, None | Some(b'\n' | b' ')) {
-                    return true;
-                }
-            }
+pub(super) fn description_term_end(bytes: &[u8], allow_tab: bool) -> Option<usize> {
+    for index in memchr::memchr3_iter(b'\n', b':', b';', bytes) {
+        let tail = bytes.get(index..)?;
+        let width = match tail {
+            [b'\n', ..] => return Some(index),
+            [b':', b':', b':', b':', ..] => 4,
+            [b':', b':', b':', ..] => 3,
+            [b':', b':', ..] | [b';', b';', ..] => 2,
+            _ => continue,
+        };
+        let next = tail.get(width);
+        if matches!(next, None | Some(b'\n' | b' ')) || (allow_tab && next == Some(&b'\t')) {
+            return Some(index);
         }
     }
-    false
+    None
 }
 
 fn item_delimiter<'input>(item: &DescriptionListItem<'input>) -> Cow<'input, str> {
@@ -760,4 +742,24 @@ pub(super) fn build_description_list_topology(
     let mut items = VecDeque::from(items);
     let delimiter = items.front().map_or(Cow::Borrowed(""), item_delimiter);
     nest_description_list_items(&mut items, &delimiter, &mut Vec::new())
+}
+
+#[test]
+fn description_markers_stop_at_the_first_valid_separator_or_newline() {
+    for (input, end) in [
+        ("ü:: text", Some(2)),
+        ("a::b;; text", Some(4)),
+        ("a::\tb::: c", Some(5)),
+        ("a::::: text", Some(2)),
+        ("a\nb:: text", Some(1)),
+        ("short;", None),
+        ("last::", Some(4)),
+    ] {
+        assert_eq!(
+            description_term_end(input.as_bytes(), false),
+            end,
+            "{input:?}"
+        );
+    }
+    assert_eq!(description_term_end(b"a::\tb::: c", true), Some(1));
 }

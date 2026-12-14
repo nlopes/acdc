@@ -42,17 +42,21 @@ The implementation also handles compatibility, recovery, and source tracking, so
 **Debugging is straightforward**.
 Named rules and tracing help locate the boundary that accepted or rejected input.
 
-**It's readable**.
-PEG grammars read almost like pseudocode from the spec.
-Compare that to hand-written recursive descent parsers or complex parser combinator chains, and it's a clear win for maintainability.
+=== How the parser reads input
 
-**Implementation**.
-I'm using https://github.com/kevinmehall/rust-peg[rust-peg], which generates efficient parsers from PEG grammar definitions embedded right in the Rust source.
+The rules are Rust functions that share a byte cursor.
+They try alternatives in order and rewind the cursor when an alternative fails.
+Lookahead leaves the cursor where it started.
+Neither operation undoes a change to parser state, so a rule should commit changes only once it has recognized its input.
+
+On the common path, the first byte selects which rules can match.
+For longer runs, `memchr` searches for a delimiter or the start of the next line.
+When a parse fails, the parser reruns the rule to collect the expected tokens at the furthest point it reached.
 
 === The trade-offs
 
-PEG parser generation adds compile time, and backtracking can add runtime work.
-The parser already has performance work for allocation, attributes, source mapping, and verbatim content.
+Writing the rules out in Rust makes the grammar longer.
+It also lets us control where we scan, backtrack, and build nodes.
 I use focused checks while editing and paired benchmark runs before claiming a speed improvement.
 
 == Three-stage processing pipeline
@@ -83,7 +87,7 @@ The preprocessed text gets transformed into an Abstract Syntax Tree (AST).
 
 ==== Main document grammar
 
-The primary PEG grammar lives in `grammar/document/peg.rs` using the `peg::parser!` macro.
+The block parser starts in `grammar/document/document_parser.rs`.
 It handles document structure (header, sections, blocks), block-level elements (paragraphs, lists, tables, delimited blocks), attributes and metadata, and all the nesting rules.
 
 ==== Registered extensions

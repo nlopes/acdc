@@ -268,7 +268,7 @@ impl<'a> SourceInput<'a> {
         }
         // Alphabetic lines can introduce a macro or a description item. All
         // other block openers start with punctuation, digits, or whitespace.
-        // These reject filters avoid starting PEG for ordinary prose lines.
+        // These reject filters avoid starting the block parser for ordinary prose lines.
         if is_prose_line(line) {
             return SourceLine::Text;
         }

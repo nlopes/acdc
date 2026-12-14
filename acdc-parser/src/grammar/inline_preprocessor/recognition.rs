@@ -31,19 +31,29 @@ pub(super) fn constrained_passthrough_end(source: &str, start: usize) -> Option<
     None
 }
 
-pub(in crate::grammar) fn has_stem_substitution_list(source: &str) -> bool {
-    ["stem:", "asciimath:", "latexmath:"]
-        .into_iter()
-        .any(|prefix| {
-            source.split(prefix).skip(1).any(|tail| {
-                tail.split_once('[').is_some_and(|(controls, _)| {
-                    !controls.is_empty()
-                        && controls.bytes().all(|byte| {
-                            byte.is_ascii_alphabetic() || matches!(byte, b',' | b'+' | b'-' | b'_')
-                        })
-                })
-            })
-        })
+/// Search for the shared delimiter once. Ordinary links often contain
+/// colons but need neither passthrough extraction nor formula controls.
+pub(in crate::grammar) fn needs_macro_preprocessing(source: &str) -> bool {
+    let bytes = source.as_bytes();
+    memchr::memchr_iter(b':', bytes).any(|colon| {
+        let (prefix, tail) = bytes.split_at(colon);
+        if prefix.ends_with(b"pass") {
+            return true;
+        }
+        if !(prefix.ends_with(b"stem")
+            || prefix.ends_with(b"asciimath")
+            || prefix.ends_with(b"latexmath"))
+        {
+            return false;
+        }
+        let mut controls = tail.iter().copied().skip(1).peekable();
+        if controls.peek() == Some(&b'[') {
+            return false;
+        }
+        controls
+            .find(|byte| !byte.is_ascii_alphabetic() && !matches!(byte, b',' | b'+' | b'-' | b'_'))
+            == Some(b'[')
+    })
 }
 
 /// Skip text up to an exact macro prefix or a possible substitution.
@@ -129,5 +139,26 @@ fn preprocessing_recognizes_macros_across_windows_and_stops_before_markers() {
         }
         let plain = format!("{prefix}λkbd:no passable: and other: text");
         assert_eq!(unprocessed_end(&plain, 0), plain.len());
+    }
+}
+
+#[test]
+fn preprocessing_distinguishes_literal_formulas_from_macro_controls() {
+    for source in [
+        "λ: pass:[x]",
+        "a:stem:quotes[x]",
+        "asciimath:-quotes,attributes[y]",
+        "latexmath:abc_def[π]",
+    ] {
+        assert!(needs_macro_preprocessing(source), "{source}");
+    }
+    for source in [
+        "passive:[]",
+        "λ:stem:[x]",
+        "latexmath: quotes[x]",
+        "asciimath:ä[x]",
+        "stem:quoted",
+    ] {
+        assert!(!needs_macro_preprocessing(source), "{source}");
     }
 }

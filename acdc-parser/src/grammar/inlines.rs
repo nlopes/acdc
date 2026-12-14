@@ -8,8 +8,8 @@ mod attributes;
 mod bare_urls;
 pub(super) mod extensions;
 mod index_terms;
+pub(crate) mod inline_parser;
 mod links;
-mod peg;
 mod recognition;
 #[cfg(test)]
 #[allow(clippy::expect_used)]
@@ -18,9 +18,7 @@ mod text;
 pub(super) mod typography;
 mod ui;
 
-pub(crate) use peg::inline_parser;
-
-type InlineParse<'a> = Result<Vec<InlineNode<'a>>, ::peg::error::ParseError<::peg::str::LineCol>>;
+type InlineParse<'a> = Result<Vec<InlineNode<'a>>, crate::cursor::SyntaxError>;
 
 pub(super) fn parse_nested_inlines<'a>(
     text: &'a str,

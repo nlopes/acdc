@@ -1618,7 +1618,7 @@ pub(super) fn parse_text_for_quotes_in<'a>(
     }
 
     // Fast path: if content has no formatting markers, return as plain text
-    // without creating a ParserState or invoking the PEG parser.
+    // without creating a ParserState or invoking the inline parser.
     // Covers ~87% of calls in typical documents.
     let plain_text = || {
         vec![InlineNode::Plain(Plain {
@@ -1801,7 +1801,7 @@ mod tests {
     // === Divergence Prevention Tests ===
     //
     // These tests verify that parse_inline_formatting produces the same structural
-    // output as the main PEG parser for common inline formatting patterns.
+    // output as the main inline parser for common inline formatting patterns.
     // If these tests fail after grammar changes, update parse_inline_formatting.
 
     #[test]

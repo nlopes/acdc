@@ -11,7 +11,7 @@ use crate::{Position, model::SourceRange};
 ///
 /// # Key Properties
 ///
-/// - **Immutable**: Safe for use in PEG action blocks and backtracking parsers
+/// - **Immutable**: Safe for use in lookahead and backtracking
 /// - **Efficient**: `O(n)` construction, `O(log n)` line lookup, `O(1)` column
 ///   for ASCII lines, `O(line_length)` column for lines with non-ASCII content
 /// - **UTF-8 aware**: Handles multi-byte characters correctly by falling back

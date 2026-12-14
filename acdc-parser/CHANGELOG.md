@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes
 
+- If you downcast a grammar error's source to a `peg::error::ParseError`,
+  use `Error::kind()` and `Error::location()` instead. The parser no longer
+  depends on `peg`. Use `error_message()` for the full diagnostic.
 - Match `Error::kind()` against `ErrorKind` and use `Error::location()` in
   place of `source_location()`.
 - An `Error` message no longer repeats its cause, such as the I/O error text.
@@ -231,6 +234,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Documents with a mix of prose, lists, and tables parse faster. Short
+  paragraphs with inline formatting also take less time to parse.
 - Parsing lists, tables, and paragraphs with simple formatting or Unicode
   text is faster. Documents with many headings or automatic links also
   take less memory to keep open.

@@ -167,6 +167,7 @@ mod author_attributes;
 mod blocks;
 mod compact;
 mod constants;
+mod cursor;
 mod document_attribute;
 mod error;
 pub mod extensions;
@@ -465,7 +466,7 @@ fn parse_file_with_session(
 /// Helper to convert a PEG parse error to our `SourceLocation` type,
 /// resolving the correct file and line for included content.
 fn peg_error_to_source_location(
-    error: &peg::error::ParseError<peg::str::LineCol>,
+    error: &crate::cursor::SyntaxError,
     state: &grammar::ParserState,
 ) -> SourceLocation {
     let offset = state.input_offset(error.location.offset);

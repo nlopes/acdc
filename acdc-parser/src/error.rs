@@ -2,6 +2,7 @@ use std::{fmt, path::PathBuf};
 
 use crate::{
     IncludeSourceError, ParseTimings,
+    cursor::SyntaxError,
     extensions::{EditError, ProcessorError},
     model::{Location, Position, SectionLevel},
 };
@@ -137,17 +138,11 @@ pub(crate) enum Detail {
 
     /// The cause reports the same position as the error, so the message omits it.
     #[error("PEG parsing error")]
-    PegParse(
-        Box<SourceLocation>,
-        #[source] peg::error::ParseError<peg::str::LineCol>,
-    ),
+    PegParse(Box<SourceLocation>, #[source] SyntaxError),
 
     /// The cause reports the same position as the error, so the message omits it.
     #[error("Parsing error")]
-    Grammar(
-        Box<SourceLocation>,
-        #[source] peg::error::ParseError<peg::str::LineCol>,
-    ),
+    Grammar(Box<SourceLocation>, #[source] SyntaxError),
 
     #[error("Invalid URL at {0}")]
     InvalidUrl(Box<SourceLocation>, #[source] url::ParseError),
@@ -201,7 +196,7 @@ pub(crate) enum Detail {
     Url(#[source] url::ParseError),
 
     #[error("Parsing error")]
-    ParseGrammar(#[source] peg::error::ParseError<peg::str::LineCol>),
+    ParseGrammar(#[source] SyntaxError),
 
     #[error("Document edit failed")]
     Edit(#[source] EditError),
@@ -292,13 +287,13 @@ impl Error {
     }
 
     /// A document grammar failure at `location`.
-    pub(crate) fn grammar(location: SourceLocation, mut cause: PegError) -> Self {
+    pub(crate) fn grammar(location: SourceLocation, mut cause: SyntaxError) -> Self {
         align_peg_position(&mut cause, &location);
         Self(Detail::Grammar(Box::new(location), cause))
     }
 
     /// An inline grammar failure at `location`.
-    pub(crate) fn peg_parse(location: SourceLocation, mut cause: PegError) -> Self {
+    pub(crate) fn peg_parse(location: SourceLocation, mut cause: SyntaxError) -> Self {
         align_peg_position(&mut cause, &location);
         Self(Detail::PegParse(Box::new(location), cause))
     }
@@ -542,12 +537,10 @@ pub fn error_message(error: &dyn std::error::Error) -> String {
     message
 }
 
-pub(crate) type PegError = peg::error::ParseError<peg::str::LineCol>;
-
 /// Give a grammar failure the line and column of `location`. A failure in a
 /// substring or an included file otherwise reports a position relative to the
 /// text the grammar read, which differs from [`Error::location`].
-pub(crate) fn align_peg_position(cause: &mut PegError, location: &SourceLocation) {
+pub(crate) fn align_peg_position(cause: &mut SyntaxError, location: &SourceLocation) {
     let start = &location.location.start;
     cause.location.line = usize::try_from(start.line).unwrap_or(usize::MAX);
     cause.location.column = usize::try_from(start.column).unwrap_or(usize::MAX);
@@ -663,12 +656,7 @@ mod tests {
         use std::error::Error as _;
 
         let location = SourceLocation::at_position(None, Position::new(2, 3));
-        let grammar_failure = || {
-            let mut failure = peg::error::ErrorState::new(0);
-            failure.reparse_for_error();
-            failure.mark_failure(0, "a closing delimiter");
-            failure.into_parse_error("text")
-        };
+        let grammar_failure = || crate::cursor::SyntaxError::at("text", 0, "a closing delimiter");
         let overflow = u8::try_from(300_u16).err().ok_or("300 fits in u8")?;
         let errors = [
             Error::from(ParseEnumError::new("unknown widget".into())),

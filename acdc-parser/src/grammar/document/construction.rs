@@ -42,7 +42,7 @@ pub(super) fn commit_content<'a>(
     content
 }
 
-/// Ordinary parsing retains complete PEG construction. The ordered mode
+/// Ordinary parsing retains complete block construction. The ordered mode
 /// returns accepted parents before constructing their child blocks.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ConstructionMode {

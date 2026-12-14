@@ -1,6 +1,4 @@
-mod peg;
-
-use peg::attribute_parser;
+mod attribute_parser;
 
 use crate::{
     CompatibilityMode, DocumentAttributes, Error, Options,

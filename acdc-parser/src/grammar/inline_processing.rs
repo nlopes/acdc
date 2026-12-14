@@ -150,7 +150,7 @@ fn position_offset(input: &str, position: &Position) -> usize {
 /// When PEG parses a substring of the document, it reports positions relative to that substring.
 /// This function converts those positions to the correct positions in the original document.
 fn adjust_peg_error_position(
-    err: peg::error::ParseError<peg::str::LineCol>,
+    err: crate::cursor::SyntaxError,
     doc_start_offset: usize,
     state: &ParserState,
 ) -> Error {
@@ -166,7 +166,7 @@ fn adjust_peg_error_position(
 ///
 /// Records a content-recovery warning at the original source position.
 pub(super) fn adjust_and_log_parse_error(
-    err: &peg::error::ParseError<peg::str::LineCol>,
+    err: &crate::cursor::SyntaxError,
     doc_start_offset: usize,
     state: &ParserState,
     context: &str,
@@ -179,7 +179,7 @@ pub(super) fn adjust_and_log_parse_error(
 }
 
 pub(super) fn parse_error_warning(
-    err: &peg::error::ParseError<peg::str::LineCol>,
+    err: &crate::cursor::SyntaxError,
     doc_start_offset: usize,
     state: &ParserState,
     context: &str,
@@ -216,9 +216,7 @@ fn preprocess_inline_content<'a>(
     // Avoid the preprocessing pass for ordinary text and literal formulas.
     let needs_preprocessing = memchr::memchr2(b'{', b'+', content.as_bytes()).is_some()
         || (substitutions.enabled(Substitution::Macros)
-            && content.contains(':')
-            && (content.contains("pass:")
-                || super::inline_preprocessor::has_stem_substitution_list(content)));
+            && super::inline_preprocessor::needs_macro_preprocessing(content));
 
     if !needs_preprocessing {
         // Hot path: no preprocessing trigger characters. Borrow directly from
@@ -448,7 +446,7 @@ pub(super) fn plain_text(text: &str) -> bool {
     !text.is_empty()
 }
 
-/// Use the same PEG nodes on text that cannot contain substitutions,
+/// Use the same inline nodes on text that cannot contain substitutions,
 /// escapes, macros, index terms, typographic replacements or line breaks.
 /// Anything else goes through normal preprocessing and finalization.
 pub(super) fn short_inlines<'a>(
@@ -614,7 +612,7 @@ fn parse_inline_nodes<'a>(
     verbatim: bool,
     autolinks: bool,
     simple: bool,
-) -> Result<Vec<InlineNode<'a>>, peg::error::ParseError<peg::str::LineCol>> {
+) -> Result<Vec<InlineNode<'a>>, crate::cursor::SyntaxError> {
     if simple {
         return Ok(vec![InlineNode::Plain(Plain {
             content: text.into(),

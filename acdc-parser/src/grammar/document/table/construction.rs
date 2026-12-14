@@ -1,4 +1,4 @@
-//! Accepted table layout with cell construction deferred until after PEG returns.
+//! Accepted table layout with cell construction deferred until after recognizing the closing delimiter.
 
 use std::mem;
 

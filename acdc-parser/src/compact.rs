@@ -276,7 +276,18 @@ impl<'a> Columns<'a> {
     }
 
     fn column(&self, start: usize, offset: usize) -> u32 {
-        if offset - start <= COLUMN_CHUNK {
+        // A byte and character count that agree at both checkpoints
+        // prove the complete intervening range is ASCII. This includes
+        // most lines in otherwise multilingual documents.
+        let first = start / COLUMN_CHUNK;
+        let last = offset.div_ceil(COLUMN_CHUNK);
+        if self.starts.get(last).is_some_and(|&end| {
+            self.starts
+                .get(first)
+                .is_some_and(|&begin| (end - begin) as usize == (last - first) * COLUMN_CHUNK)
+        }) {
+            index(offset - start) + 1
+        } else if offset - start <= COLUMN_CHUNK {
             index(self.source[start..offset].chars().count()) + 1
         } else {
             self.before(offset) - self.before(start) + 1

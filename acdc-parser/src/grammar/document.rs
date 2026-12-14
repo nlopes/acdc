@@ -8,6 +8,7 @@ mod construction;
 mod coordinator;
 mod delimited;
 mod doctype;
+pub(crate) mod document_parser;
 mod finish;
 mod generated;
 mod header;
@@ -16,7 +17,6 @@ pub(super) mod lists;
 mod manpage;
 mod metadata;
 mod paragraph;
-mod peg;
 mod quotes;
 mod references;
 mod revision;
@@ -33,10 +33,9 @@ pub(crate) use generated::{
     replace_source as replace_generated_source,
 };
 pub(crate) use metadata::order_block_prefix_events;
-pub(crate) use peg::document_parser;
 pub(crate) use source::{Assignments as SourceAssignments, SourceHandler, document_from_source};
 
-type RecognitionError = ::peg::error::ParseError<::peg::str::LineCol>;
+type RecognitionError = crate::cursor::SyntaxError;
 
 #[cfg(test)]
 #[allow(

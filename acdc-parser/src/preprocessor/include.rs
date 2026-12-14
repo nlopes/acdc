@@ -64,14 +64,12 @@
 //! ranges. This keeps the text unchanged and avoids unnecessary processing.
 
 mod attributes;
-mod peg;
+mod include_parser;
 
 use attributes::{
     AttributeMissingPolicy, ParsedAttribute, parse_include_attributes,
     substitute_include_attributes,
 };
-
-use peg::include_parser;
 
 use std::{
     cell::RefCell,
@@ -270,7 +268,7 @@ impl<'a> LocationContext<'a> {
     }
 }
 
-/// Bundled inputs for the `include_parser` PEG grammar.
+/// Bundled inputs for the `include_parser` grammar.
 ///
 /// The grammar needs the owning file path, parser options, caller URI authority,
 /// location info for diagnostics, and a shared warnings sink. Passing them as one
