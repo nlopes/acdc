@@ -54,6 +54,15 @@ pub(in crate::grammar) fn has_stem_substitution_list(source: &str) -> bool {
 )]
 pub(super) fn unprocessed_end(input: &str, start: usize) -> usize {
     let bytes = input.as_bytes();
+    // Short gaps between substitutions are common. A colon might belong
+    // to a macro, so defer that case to the full window below.
+    for (pos, &byte) in bytes.iter().enumerate().skip(start).take(8) {
+        match byte {
+            b'{' | b'+' | b'\\' | b'`' => return pos,
+            b':' => break,
+            _ => {}
+        }
+    }
     let mut pos = start;
     // Search a bounded window, including enough lookahead for a macro
     // straddling its end. Never rescan an arbitrarily long suffix after a

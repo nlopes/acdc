@@ -80,18 +80,14 @@ peg::parser! {
         rule inlines() -> Cow<'input, str> = quiet!{
             text:(
                 inherited_attribute()
-                / unsupported_stem_macro()
-                / stem_macro()
-                /
-                // KeyboardShortcut macros can contain plus signs that would otherwise start passthroughs.
-                kbd_macro()
+                // Run each group only at a possible opening byte. Preserve
+                // counter precedence and check escaped passthroughs first.
+                / &['{'] value:(counter_reference() / attribute_reference() / escaped_attribute_reference()) { value }
+                / &['\\'] value:(escaped_passthrough() / escaped_attribute_reference()) { value }
+                / &['a' | 'l' | 's'] value:(unsupported_stem_macro() / stem_macro()) { value }
+                / kbd_macro()
                 / monospace()
-                / escaped_passthrough()
                 / passthrough()
-                // Recognize counters before attributes: counter names contain a colon.
-                / counter_reference()
-                / escaped_attribute_reference()
-                / attribute_reference()
             ) { Cow::Owned(text) }
             / text:unprocessed_text() { Cow::Borrowed(text) }
         } / expected!("inlines parser failed")
