@@ -93,12 +93,18 @@ are both `Send + Sync`. Share either in an `Arc` for concurrent reads.
 Keep an `ExtensionParseResult` on its original thread until `finish()` returns
 the shareable `ParseResult`.
 
-If you keep a document around after parsing, you can call
-`let parsed = parsed.into_compact();` before sharing it. The result still owns
-its source and supports the same reads. Ordinary paragraphs, text and formatting
-can share compact storage. Reading them again does not build up a cache.
-The extra pass costs time and can temporarily increase peak memory. Documents
-with many tables, lists or includes may save little. Checked ASG export and
+To reduce memory use during parsing, set
+`Options::builder().with_compact_document(true).build()?`.
+The parser can store ordinary paragraphs and simple list items as it reads
+them. You get the same `ParseResult` and can use the same converters. The
+result owns its source. Reading text and positions again does not build up
+a cache. This option is off by default.
+
+If you already have a result, use `let parsed = parsed.into_compact();`
+before sharing it. That extra pass can temporarily increase peak memory.
+The parser also uses this approach when it needs to remap source locations
+or finish an extension session. Savings depend on the document. Tables and
+nested lists can still take up most of the space. Checked ASG export and
 conversion that expands deferred labels or inline macros can still build a
 temporary copy.
 

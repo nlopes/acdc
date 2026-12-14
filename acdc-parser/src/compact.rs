@@ -2,6 +2,11 @@
 //! even when they have descendants of their own. Exceptions keep their original
 //! model values, so reads never have to parse source text a second time.
 
+mod direct;
+mod short;
+pub(crate) use direct::Direct;
+pub(crate) use short::{BlockRows, Token, Tokens};
+
 use std::{borrow::Cow, collections::HashMap, fmt, mem, ops::Range};
 
 use crate::{
@@ -52,6 +57,10 @@ impl<'a> Tree<'a> {
         packed.other_blocks.reserve_exact(counts.other_blocks);
         packed.other_inlines.reserve_exact(counts.other_inlines);
         packed.root = packed.push_blocks(mem::take(&mut self.document.blocks));
+        self.install(packed);
+    }
+
+    fn install(&mut self, mut packed: Packed<'a>) {
         self.document.toc_entries.shrink_to_fit();
         for (index, entry) in self.document.toc_entries.iter().enumerate() {
             if let Some(target) = self.document.references.get(entry.id.as_ref())
@@ -152,24 +161,39 @@ impl Rows {
 
 #[expect(
     clippy::expect_used,
-    reason = "preflight bounds all table and source indices"
+    reason = "source length bounds structural rows, expanded inlines are checked separately"
 )]
 fn index(value: usize) -> u32 {
     u32::try_from(value).expect("row counts and input length checked before packing")
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Lines(Vec<u32>);
+pub(crate) struct Lines(Vec<u32>, Option<std::sync::Arc<crate::grammar::DenseLines>>);
 
 impl Lines {
     fn new(source: &str) -> Self {
         let mut starts = vec![0];
         starts.extend(source.match_indices('\n').map(|(i, _)| index(i + 1)));
         starts.shrink_to_fit();
-        Self(starts)
+        Self(starts, None)
+    }
+
+    fn direct(map: &crate::grammar::LineMap) -> Self {
+        Self(Vec::new(), map.dense.clone())
+    }
+
+    // Listings and other opaque blocks never need a second line index.
+    // Wait until a paragraph or list actually needs source-backed spans.
+    fn prepare(&mut self, source: &str) {
+        if self.0.is_empty() && self.1.is_none() {
+            *self = Self::new(source);
+        }
     }
 
     fn matches(&self, pos: &Position, offset: u32) -> bool {
+        if self.1.is_some() {
+            return pos.file.is_none() && (pos.line, pos.column) == self.position(offset);
+        }
         let Some(line) = pos.line.checked_sub(1).map(|line| line as usize) else {
             return false;
         };
@@ -187,6 +211,10 @@ impl Lines {
         reason = "line zero starts at offset zero, so partition_point cannot be zero"
     )]
     pub(crate) fn position(&self, offset: u32) -> (u32, u32) {
+        if let Some(index) = &self.1 {
+            let (line, start) = index.at(offset as usize);
+            return (line + 1, offset - start + 1);
+        }
         let line = self.0.partition_point(|&start| start <= offset);
         (index(line), offset - self.0[line - 1] + 1)
     }
@@ -204,6 +232,9 @@ pub(crate) struct Span {
 pub(crate) enum BlockRow {
     Section { section: u32, children: Rows },
     Paragraph { span: Span, body: Rows },
+    Short { span: Span, tokens: Rows },
+    PlainRun { span: Span, lengths: Rows },
+    List { block: u32, items: Rows },
     Other(u32),
 }
 
@@ -246,7 +277,7 @@ impl<'a> Heading<'a> {
             && target.location == entry.location
             && target.occurrence == entry.occurrence
             && target.title.as_ref() == entry.title.as_content()
-            && matches!(entry.title.as_inlines(), [InlineNode::Plain(_)])
+            && direct::resolved_end(0, entry.title.as_inlines()).is_some()
     }
 
     #[expect(
@@ -267,6 +298,15 @@ impl<'a> Heading<'a> {
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct Item<'a> {
+    pub(crate) span: Span,
+    pub(crate) marker: Cow<'a, str>,
+    pub(crate) level: u8,
+    pub(crate) checked: Option<crate::ListItemCheckedStatus>,
+    pub(crate) principal: Rows,
+}
+
 #[derive(Default)]
 pub(crate) struct Packed<'a> {
     source: &'a str,
@@ -274,8 +314,11 @@ pub(crate) struct Packed<'a> {
     pub(crate) lines: Lines,
     pub(crate) root: Rows,
     blocks: Vec<BlockRow>,
+    tokens: Vec<Token>,
+    lengths: Vec<u8>,
+    items: Vec<Item<'a>>,
     inlines: Vec<InlineRow>,
-    sections: Vec<Section<'a>>,
+    pub(crate) sections: Vec<Section<'a>>,
     pub(crate) other_blocks: Vec<Block<'a>>,
     other_inlines: Vec<InlineNode<'a>>,
 }
@@ -291,6 +334,14 @@ impl fmt::Debug for Packed<'_> {
 }
 
 impl<'a> Packed<'a> {
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "item ranges are assigned at insertion"
+    )]
+    pub(crate) fn items(&self, rows: Rows) -> &[Item<'a>] {
+        &self.items[rows.range()]
+    }
+
     #[expect(
         clippy::indexing_slicing,
         reason = "private row ranges are reserved together and never removed"

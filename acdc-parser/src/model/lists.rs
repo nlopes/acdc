@@ -354,6 +354,16 @@ impl Serialize for UnorderedList<'_> {
     where
         S: Serializer,
     {
+        self.serialize_items(serializer, &self.items)
+    }
+}
+
+impl UnorderedList<'_> {
+    pub(crate) fn serialize_items<S: Serializer>(
+        &self,
+        serializer: S,
+        items: &impl Serialize,
+    ) -> Result<S::Ok, S::Error> {
         let mut state = serializer.serialize_map(None)?;
         state.serialize_entry("name", "list")?;
         state.serialize_entry("type", "block")?;
@@ -365,7 +375,7 @@ impl Serialize for UnorderedList<'_> {
         if !self.metadata.is_empty_for_serialization() {
             state.serialize_entry("metadata", &self.metadata)?;
         }
-        state.serialize_entry("items", &self.items)?;
+        state.serialize_entry("items", items)?;
         state.serialize_entry("location", &self.location)?;
         state.end()
     }
@@ -376,6 +386,16 @@ impl Serialize for OrderedList<'_> {
     where
         S: Serializer,
     {
+        self.serialize_items(serializer, &self.items)
+    }
+}
+
+impl OrderedList<'_> {
+    pub(crate) fn serialize_items<S: Serializer>(
+        &self,
+        serializer: S,
+        items: &impl Serialize,
+    ) -> Result<S::Ok, S::Error> {
         let mut state = serializer.serialize_map(None)?;
         state.serialize_entry("name", "list")?;
         state.serialize_entry("type", "block")?;
@@ -387,7 +407,7 @@ impl Serialize for OrderedList<'_> {
         if !self.metadata.is_empty_for_serialization() {
             state.serialize_entry("metadata", &self.metadata)?;
         }
-        state.serialize_entry("items", &self.items)?;
+        state.serialize_entry("items", items)?;
         state.serialize_entry("location", &self.location)?;
         state.end()
     }
@@ -439,6 +459,16 @@ impl Serialize for ListItem<'_> {
     where
         S: Serializer,
     {
+        self.serialize_principal(serializer, &self.principal)
+    }
+}
+
+impl ListItem<'_> {
+    pub(crate) fn serialize_principal<S: Serializer>(
+        &self,
+        serializer: S,
+        principal: &impl Serialize,
+    ) -> Result<S::Ok, S::Error> {
         let mut state = serializer.serialize_map(None)?;
         state.serialize_entry("name", "listItem")?;
         state.serialize_entry("type", "block")?;
@@ -452,7 +482,7 @@ impl Serialize for ListItem<'_> {
         // Uncomment the line below if level information is added in the future.
         //
         // state.serialize_entry("level", &self.level)?;
-        state.serialize_entry("principal", &self.principal)?;
+        state.serialize_entry("principal", principal)?;
         if !self.blocks.is_empty() {
             state.serialize_entry("blocks", &self.blocks)?;
         }

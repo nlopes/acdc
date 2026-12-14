@@ -1,6 +1,7 @@
 use crate::{
-    ListItemCheckedStatus,
+    ListItem, ListItemCheckedStatus,
     ast::{AnchorRef, CalloutMarkerRef},
+    compact::{Item, Packed, Rows},
 };
 
 use super::{
@@ -8,11 +9,67 @@ use super::{
     UnorderedListRef,
 };
 
-node_ref!(
-    ListItemRef<'doc>,
-    crate::ListItem<'doc>,
-    "An ordered or unordered list item."
-);
+/// An ordered or unordered list item.
+#[derive(Clone, Copy, Debug)]
+pub struct ListItemRef<'doc> {
+    node: ItemSource<'doc>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum ItemSource<'doc> {
+    Stored(&'doc ListItem<'doc>),
+    Packed(&'doc Packed<'doc>, &'doc Item<'doc>),
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::ast) enum Items<'doc> {
+    Stored(std::slice::Iter<'doc, ListItem<'doc>>),
+    Packed(&'doc Packed<'doc>, std::slice::Iter<'doc, Item<'doc>>),
+}
+
+impl<'doc> Iterator for Items<'doc> {
+    type Item = ListItemRef<'doc>;
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        let node = match self {
+            Self::Stored(iter) => ItemSource::Stored(iter.next()?),
+            Self::Packed(store, iter) => ItemSource::Packed(store, iter.next()?),
+        };
+        Some(ListItemRef { node })
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            Self::Stored(iter) => iter.size_hint(),
+            Self::Packed(_, iter) => iter.size_hint(),
+        }
+    }
+}
+
+impl ExactSizeIterator for Items<'_> {}
+
+pub(super) struct StoredItems<'doc>(pub(super) &'doc Packed<'doc>, pub(super) Rows);
+
+impl serde::Serialize for StoredItems<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let items = self.0.items(self.1);
+        serializer.collect_seq(items.iter().map(|item| StoredItem(self.0, item)))
+    }
+}
+
+struct StoredItem<'doc>(&'doc Packed<'doc>, &'doc Item<'doc>);
+
+impl serde::Serialize for StoredItem<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let item = ListItemRef {
+            node: ItemSource::Packed(self.0, self.1),
+        };
+        item.shell()
+            .serialize_principal(serializer, &item.principal())
+    }
+}
+
 node_ref!(
     DescriptionListItemRef<'doc>,
     crate::DescriptionListItem<'doc>,
@@ -49,16 +106,38 @@ macro_rules! list_reads {
 }
 
 list_reads!(
-    UnorderedListRef, ListItemRef;
-    OrderedListRef, ListItemRef;
     DescriptionListRef, DescriptionListItemRef;
     CalloutListRef, CalloutListItemRef;
 );
 
 macro_rules! marked_list {
-    ($($name:ident),+ $(,)?) => {
+    ($($name:ident, $owner:ident);+ $(;)?) => {
         $(
             impl<'doc> $name<'doc> {
+                /// Items in their retained order. Clones have independent positions.
+                pub fn items(self) -> impl Iterator<Item=ListItemRef<'doc>> + Clone + Send + Sync + 'doc {
+                    self.item_iter()
+                }
+
+                pub(in crate::ast) fn item_iter(self) -> Items<'doc> {
+                    match self.packed {
+                        None => Items::Stored(self.node.items.iter()),
+                        Some(p) => Items::Packed(p.store, p.store.items(p.rows).iter()),
+                    }
+                }
+
+                pub(super) fn model(self) -> crate::$owner<'doc> {
+                    let mut list = self.node.clone();
+                    if self.packed.is_some() {
+                        list.items = self.items().map(|item| {
+                            let mut model = item.shell();
+                            model.principal = item.principal().into();
+                            model
+                        }).collect();
+                    }
+                    list
+                }
+
                 /// The retained list marker, without rendered numbering.
                 #[must_use]
                 pub fn marker(self) -> &'doc str {
@@ -69,7 +148,7 @@ macro_rules! marked_list {
     };
 }
 
-marked_list!(UnorderedListRef, OrderedListRef);
+marked_list!(UnorderedListRef, UnorderedList; OrderedListRef, OrderedList);
 
 macro_rules! principal_item {
     ($($name:ident, $owner:ident);+ $(;)?) => {
@@ -96,25 +175,84 @@ macro_rules! principal_item {
     };
 }
 
-principal_item!(ListItemRef, ListItem; CalloutListItemRef, CalloutListItem);
+principal_item!(CalloutListItemRef, CalloutListItem);
+
+impl<'doc> From<&'doc ListItem<'doc>> for ListItemRef<'doc> {
+    fn from(item: &'doc ListItem<'doc>) -> Self {
+        Self {
+            node: ItemSource::Stored(item),
+        }
+    }
+}
 
 impl<'doc> ListItemRef<'doc> {
+    fn shell(self) -> ListItem<'doc> {
+        ListItem {
+            level: self.level(),
+            marker: self.marker().into(),
+            checked: self.checked(),
+            principal: crate::Content::default(),
+            blocks: Vec::new(),
+            location: self.location().into(),
+        }
+    }
+
+    /// The source span of this node.
+    #[must_use]
+    pub fn location(self) -> LocationRef<'doc> {
+        match self.node {
+            ItemSource::Stored(node) => LocationRef::new(&node.location),
+            ItemSource::Packed(store, node) => LocationRef::indexed(&store.lines, node.span),
+        }
+    }
+
+    /// Inline content after the marker, excluding attached blocks.
+    #[must_use]
+    #[inline]
+    pub fn principal(self) -> ContentRef<'doc> {
+        match self.node {
+            ItemSource::Stored(node) => ContentRef::new(node.principal.inlines()),
+            ItemSource::Packed(store, node) => ContentRef::packed(store, node.principal),
+        }
+    }
+
+    pub(in crate::ast) fn attached(self) -> &'doc [crate::Block<'doc>] {
+        match self.node {
+            ItemSource::Stored(node) => &node.blocks,
+            ItemSource::Packed(..) => &[],
+        }
+    }
+
+    /// Blocks attached by nesting or continuation, in content order.
+    pub fn blocks(self) -> impl Iterator<Item = BlockRef<'doc>> + Send + Sync + 'doc {
+        self.attached().iter().map(BlockRef::from)
+    }
+
     /// The item's retained nesting level.
     #[must_use]
     pub fn level(self) -> u8 {
-        self.node.level
+        match self.node {
+            ItemSource::Stored(node) => node.level,
+            ItemSource::Packed(_, node) => node.level,
+        }
     }
 
     /// The item's retained marker, without rendered numbering.
     #[must_use]
     pub fn marker(self) -> &'doc str {
-        &self.node.marker
+        match self.node {
+            ItemSource::Stored(node) => &node.marker,
+            ItemSource::Packed(_, node) => &node.marker,
+        }
     }
 
     /// Checklist state; `None` distinguishes an ordinary item from an unchecked one.
     #[must_use]
     pub fn checked(self) -> Option<ListItemCheckedStatus> {
-        self.node.checked
+        match self.node {
+            ItemSource::Stored(node) => node.checked,
+            ItemSource::Packed(_, node) => node.checked,
+        }
     }
 }
 

@@ -106,6 +106,31 @@ fn style_admonition(metadata: &BlockMetadata<'_>, start: usize) -> Option<(Strin
         .map(|style| (style.to_string(), start, start))
 }
 
+pub(super) fn short_paragraph<'a>(
+    state: &ParserState<'a>,
+    block_metadata: &BlockParsingMetadata<'a>,
+    builder: &crate::compact::Direct<'a>,
+    params: &ParagraphParams<'a>,
+) -> Option<Paragraph<'a>> {
+    if params.start != params.content_start
+        || params.offset != 0
+        || params.admonition.is_some()
+        || !block_metadata.metadata.is_default()
+        || block_metadata.title.is_present()
+        || params.content.starts_with([' ', '\t'])
+    {
+        return None;
+    }
+    let tokens =
+        crate::grammar::inline_processing::short_inlines(state, block_metadata, params.content)?;
+    let mut paragraph = Paragraph::new(
+        Vec::new(),
+        state.create_block_location(params.start, params.end, 0),
+    );
+    paragraph.source_text = Some(params.content);
+    builder.short(&paragraph, tokens).then_some(paragraph)
+}
+
 pub(super) fn build_paragraph<'a>(
     state: &mut ParserState<'a>,
     block_metadata: &BlockParsingMetadata<'a>,

@@ -304,9 +304,13 @@ pub(crate) fn renumber_captions(blocks: &mut [Block<'_>]) {
 /// The highest ordinal assigned to a caption of `kind` anywhere in `blocks`, or 0 when none
 /// carries one. A converter numbering a block the parser could not — a caller-built one, or a
 /// parsed one that gained its title afterwards — starts past this so it cannot collide.
-pub(crate) fn highest_caption_number(blocks: &[Block<'_>], kind: CaptionKind) -> u32 {
+pub(crate) fn highest_caption_number(
+    blocks: &[Block<'_>],
+    sections: &[crate::Section<'_>],
+    kind: CaptionKind,
+) -> u32 {
     let mut highest = 0;
-    visit_captions(blocks, &mut |caption| {
+    let mut visit = |caption: &Caption<'_>| {
         if let Caption::Numbered {
             kind: caption_kind,
             number: Some(number),
@@ -316,7 +320,14 @@ pub(crate) fn highest_caption_number(blocks: &[Block<'_>], kind: CaptionKind) ->
         {
             highest = highest.max(number.get());
         }
-    });
+    };
+    visit_captions(blocks, &mut visit);
+    // Compact sections live outside the ordinary block slice.
+    for section in sections {
+        if let Some(caption) = &section.metadata.caption {
+            visit(caption);
+        }
+    }
     highest
 }
 

@@ -34,16 +34,19 @@ mod utf8_utils;
 pub(crate) use attributes::{
     BlockAttributeMode, block_attribute_line, block_attribute_style, style_overrides_block_form,
 };
+#[cfg(test)]
+pub(crate) use document::document as parse_document;
 pub(crate) use document::{
-    GeneratedContext, SourceAssignments, SourceHandler, document as parse_document,
-    document_from_source, document_parser, prepare_generated, replace_generated_source,
+    GeneratedContext, SourceAssignments, SourceHandler, document_from_source, document_parser,
+    document_with_storage as parse_document_with_storage, order_block_prefix_events,
+    prepare_generated, replace_generated_source,
 };
 pub(crate) use inline_preprocessor::{
     InlinePreprocessorParserState, ProcessedContent, inline_preprocessing,
 };
 pub(crate) use inline_processing::process_inlines;
 pub(crate) use inlines::inline_parser;
-pub(crate) use line_map::LineMap;
+pub(crate) use line_map::{DenseLines, LineMap};
 pub(crate) use location_walk::{walk_document_inline_nodes_mut, walk_inline_nodes_mut};
 pub use passthrough_processing::{parse_inline_formatting, parse_inline_formatting_with_limits};
 pub(crate) use source_remap::{remap_document_to_source, remap_inlines_to_source};

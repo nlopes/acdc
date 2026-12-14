@@ -112,7 +112,7 @@ impl Document<'_> {
     /// cannot collide with the parser's.
     #[must_use]
     pub(crate) fn highest_caption_number(&self, kind: CaptionKind) -> u32 {
-        caption::highest_caption_number(&self.blocks, kind)
+        caption::highest_caption_number(&self.blocks, &[], kind)
     }
 }
 

@@ -349,7 +349,7 @@ pub(super) fn assign_block_caption<'input>(state: &ParserState<'input>, block: &
     }
 }
 
-pub(super) fn order_block_prefix_events(mut blocks: Vec<Block<'_>>) -> Vec<Block<'_>> {
+pub(crate) fn order_block_prefix_events(mut blocks: Vec<Block<'_>>) -> Vec<Block<'_>> {
     let mut has_rejected = false;
     let needs_ordering = blocks.iter().any(|block| {
         if let Block::Comment(comment) = block {

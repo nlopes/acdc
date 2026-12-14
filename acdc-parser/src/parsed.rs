@@ -255,11 +255,10 @@ impl ParseResult {
         warnings_handle: Rc<RefCell<WarningCollection>>,
         source_files: SourceFiles,
         conditionals: Vec<ConditionalEvaluation>,
-        builder: impl for<'a> FnOnce(&'a OwnedInput, &'a Bump) -> Result<Document<'a>, E>,
+        builder: impl for<'a> FnOnce(&'a OwnedInput, &'a Bump) -> Result<Tree<'a>, E>,
     ) -> Result<Self, E> {
-        let cell = ParsedDocumentCell::try_new(owner, |input| {
-            builder(input, input.arena.borrow_mut()).map(Tree::from)
-        })?;
+        let cell =
+            ParsedDocumentCell::try_new(owner, |input| builder(input, input.arena.borrow_mut()))?;
         Ok(Self::from_cell(
             cell,
             warnings_handle,

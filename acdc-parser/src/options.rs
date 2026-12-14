@@ -102,6 +102,13 @@ pub(crate) enum FileXrefMode {
     ForceLocal,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) enum DocumentStorage {
+    #[default]
+    Standard,
+    Compact,
+}
+
 /// Owned parser configuration. Reuse it across inputs or call [`Self::into_builder`]
 /// to change individual settings.
 #[derive(Debug, Clone, Default)]
@@ -117,6 +124,7 @@ pub struct Options {
     pub(crate) base_dir: Option<PathBuf>,
     pub(crate) strict: bool,
     pub(crate) timings: bool,
+    pub(crate) storage: DocumentStorage,
     pub(crate) unknown_block_macro_warnings: bool,
     pub(crate) file_xref_mode: FileXrefMode,
 }
@@ -217,6 +225,12 @@ impl Options {
     #[must_use]
     pub const fn unknown_block_macro_warnings(&self) -> bool {
         self.unknown_block_macro_warnings
+    }
+
+    /// Whether document parsing requests compact, read-only storage.
+    #[must_use]
+    pub const fn compact_document(&self) -> bool {
+        matches!(self.storage, DocumentStorage::Compact)
     }
 
     /// Whether this configuration requests elapsed times for each parse.
@@ -332,6 +346,32 @@ impl OptionsBuilder {
     #[must_use]
     pub fn with_timings(mut self, enabled: bool) -> Self {
         self.options.timings = enabled;
+        self
+    }
+
+    /// Build compact storage while parsing a document. Disabled by default.
+    ///
+    /// The parser can release ordinary paragraphs as soon as it recognizes
+    /// them. Blocks that still need reference resolution or other processing
+    /// keep their editable form until that work finishes. Source remapping and
+    /// extension sessions use the ordinary builder and compact after parsing.
+    /// This does not affect standalone inline parsing.
+    ///
+    /// ```
+    /// use acdc_parser::{Options, parse};
+    ///
+    /// let options = Options::builder().with_compact_document(true).build()?;
+    /// let result = parse("One.\n\nTwo.", &options)?;
+    /// assert_eq!(result.document().blocks().count(), 2);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn with_compact_document(mut self, enabled: bool) -> Self {
+        self.options.storage = if enabled {
+            DocumentStorage::Compact
+        } else {
+            DocumentStorage::Standard
+        };
         self
     }
 

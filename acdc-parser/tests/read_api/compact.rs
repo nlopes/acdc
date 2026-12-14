@@ -1,6 +1,7 @@
 use acdc_parser::{
     CompatibilityMode, Options, ParseResult, SafeMode,
     ast::{BlockKind, DocumentRef, InlineKind, StructuralRef},
+    extensions::{BlockBuilder, BlockStyle, RawBlockContext, RawBlockInput, Registry},
     parse, parse_file,
 };
 
@@ -60,6 +61,14 @@ fn compare(before: DocumentRef<'_>, after: DocumentRef<'_>) -> TestResult {
         }
     }
     for (a, b) in before.descendants().zip(after.descendants()) {
+        if let (StructuralRef::ListItem(x), StructuralRef::ListItem(y)) = (a, b) {
+            assert_eq!(x.location(), y.location());
+            assert_eq!(x.level(), y.level());
+            assert_eq!(x.marker(), y.marker());
+            assert_eq!(x.checked(), y.checked());
+            assert_eq!(x.principal(), y.principal());
+            assert_eq!(x.blocks().count(), y.blocks().count());
+        }
         if let (StructuralRef::Block(x), StructuralRef::Block(y)) = (a, b) {
             assert_eq!(x.location(), y.location());
             if let (BlockKind::Paragraph(p), BlockKind::Paragraph(q)) = (x.kind(), y.kind()) {
@@ -91,6 +100,17 @@ fn compact_preserves_the_public_tree() -> TestResult {
             assert_eq!(original.warnings(), packed.warnings());
             assert_eq!(original.preprocessed_source(), packed.preprocessed_source());
             compare(original.document(), packed.document())?;
+            let direct = parse(
+                source,
+                &options
+                    .clone()
+                    .into_builder()
+                    .with_compact_document(true)
+                    .build()?,
+            )?;
+            assert_eq!(original.warnings(), direct.warnings());
+            assert_eq!(original.preprocessed_source(), direct.preprocessed_source());
+            compare(original.document(), direct.document())?;
         }
     }
     Ok(())
@@ -111,6 +131,11 @@ fn compact_preserves_included_source_positions() -> TestResult {
     let regular = parse_file(&main, &options)?;
     let compact = parse_file(&main, &options)?.into_compact();
     compare(regular.document(), compact.document())?;
+    let direct = parse_file(
+        &main,
+        &options.into_builder().with_compact_document(true).build()?,
+    )?;
+    compare(regular.document(), direct.document())?;
     let last = compact
         .document()
         .blocks()
@@ -187,11 +212,17 @@ fn compact_reads_are_shareable() -> TestResult {
         Ok(())
     }
     let parsed = parse("== Section\n\n*first* (C)\n", &Options::default())?.into_compact();
-    std::thread::scope(|scope| {
-        let worker = scope.spawn(|| read(&parsed));
-        assert_eq!(read(&parsed), Ok(()));
-        assert_eq!(worker.join().ok(), Some(Ok(())));
-    });
+    let direct = parse(
+        "== Section\n\n*first* (C)\n",
+        &Options::builder().with_compact_document(true).build()?,
+    )?;
+    for parsed in [parsed, direct] {
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(|| read(&parsed));
+            assert_eq!(read(&parsed), Ok(()));
+            assert_eq!(worker.join().ok(), Some(Ok(())));
+        });
+    }
     Ok(())
 }
 
@@ -200,13 +231,18 @@ fn compact_reads_are_shareable() -> TestResult {
 fn compact_exports_both_profiles() -> TestResult {
     use acdc_parser::asg::{self, Profile};
 
-    let source = "== Section\n\nA *bold* word.\n\nAnother paragraph.\n";
+    let source = "== Section\n\nA *bold* word.\n\nAnother paragraph.\n\n. First\n. *Second*\n\n* More\n* Items\n";
     let regular = parse(source, &Options::default())?;
     let compact = parse(source, &Options::default())?.into_compact();
+    let direct = parse(
+        source,
+        &Options::builder().with_compact_document(true).build()?,
+    )?;
     for profile in [Profile::Upstream, Profile::Acdc] {
         let export =
             |parsed: &ParseResult| asg::export_document_with_profile(parsed.document(), profile);
         assert_eq!(export(&regular)?, export(&compact)?);
+        assert_eq!(export(&regular)?, export(&direct)?);
         for (a, b) in regular
             .document()
             .content_occurrences()
@@ -216,6 +252,152 @@ fn compact_exports_both_profiles() -> TestResult {
                 asg::export_inlines_with_profile(a.content(), profile)?,
                 asg::export_inlines_with_profile(b.content(), profile)?
             );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn compact_preserves_interleaved_blocks_and_diagnostics() -> TestResult {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder()
+            .with_compatibility_mode(mode)
+            .with_unknown_block_macro_warnings(true)
+            .build()?;
+        let direct = options
+            .clone()
+            .into_builder()
+            .with_compact_document(true)
+            .build()?;
+        assert!(!options.compact_document());
+        assert!(direct.compact_document());
+        for source in [
+            "Preamble.\n\n=== Deep\n\nSimple *text*.\n\n==== Child\n\nLater.\n",
+            "// before\n\n= Title\n\nabc\n\ncustom::thing[]\n\nxyz\n\n== Section\n\ncustom::next[]",
+            "= Title\n:sectnums:\n\n== One\n\nAlpha\n\n[#k]\nFirst\n\nBeta\n\n<<k>> <<missing>>\n\nGamma\n\n=== Inner\n\n_Italic_\n\n== One\n\nThe end.",
+            "One\n\n* List\n* Another\n\nTwo\n\n----\ncode\n----\n\nThree\n\n[cols=\"a\"]\n|===\n|Inside\n\nCell\n|===\n\nFour",
+            "A\n\n== First\n\n=== Empty\n\n=== Next\n\nEnd\n\n== Second",
+            "abc\n\n== Heading\n\nfootnote:[Note]\n\nParagraph.\n\n.Title\n// prefix\nimage::example.png[]\n\nAfter",
+            "* [x] First\n* [ ] Second *item*\n\n. Ordered\n. Next\n\n* Parent\n** Nested\n* Last\n+\nText",
+            "[bibliography]\n== Sources\n\n* [[[a]]] Book\n* [[[b]]] Another\n\n<<a>>",
+            "== *A title*\n\n* item one\n* item two\n\n== Section with (C)\n\n. footnote:[One]\n. End",
+            "Top\n===\n\nFirst\n\nSection\n-------\n\nNext\n\nSibling\n-------\n\nLast",
+        ] {
+            let a = parse(source, &options)?;
+            let b = parse(source, &direct)?;
+            assert_eq!(a.warnings(), b.warnings(), "{source}");
+            compare(a.document(), b.document())?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn compact_short_runs_keep_positions_and_double_ended_reads() -> TestResult {
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let direct = options
+            .clone()
+            .into_builder()
+            .with_compact_document(true)
+            .build()?;
+        for source in [
+            "a\n\nbcd\n\nxx\n\n\nmore\n\n=== Child\n\ny\n\nzz\n\n== Next\n\nend".to_owned(),
+            "a\n\nbb\n\n".repeat(145),
+            "*x* ".repeat(128),
+            "This is *bold* with _italic_ and **double** `code` #mark#".to_owned(),
+            "A *longer than sixteen* tail\n\n*bold _nested_*\n\n*unfinished".to_owned(),
+            "a\n\n*ok*\n\n*not closed\n\nend".to_owned(),
+            "x\n\n".repeat(400) + "*one* and *two*\n\nlast",
+            "A\n\n".repeat(100) + "語\n\nÉ *accent*",
+            "abc\n\n".repeat(15000) + "*one* and *two*",
+        ] {
+            let a = parse(&source, &options)?;
+            let b = parse(&source, &direct)?;
+            compare(a.document(), b.document())?;
+            assert_eq!(a.warnings(), b.warnings());
+            for (a, b) in a
+                .document()
+                .content_occurrences()
+                .zip(b.document().content_occurrences())
+            {
+                let mut left = a.content().inlines();
+                let mut right = b.content().inlines();
+                while left.len() > 0 {
+                    assert_eq!(left.len(), right.len());
+                    let (l, r) = if left.len() % 2 == 0 {
+                        (left.next(), right.next())
+                    } else {
+                        (left.next_back(), right.next_back())
+                    };
+                    assert_eq!(
+                        l.ok_or("original")?.location(),
+                        r.ok_or("compact")?.location()
+                    );
+                }
+                assert!(right.next().is_none());
+                assert!(right.next_back().is_none());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn compact_after_extension_session() -> TestResult {
+    let mut registry = Registry::builder();
+    registry.register(BlockStyle::raw(
+        "replace",
+        [RawBlockContext::Listing],
+        |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Replaced."))),
+    ))?;
+    let normal = Options::builder()
+        .with_extension_registry(registry.build())
+        .build()?;
+    let direct = normal
+        .clone()
+        .into_builder()
+        .with_compact_document(true)
+        .build()?;
+    let source = "First\n\n[replace]\n----\nbody\n----\n\nLast *one*\n";
+    let regular = parse(source, &normal)?;
+    let compact = parse(source, &direct)?;
+    let session = direct
+        .extension_registry()
+        .ok_or("missing registry")?
+        .start_session(source, &direct)?;
+    compare(regular.document(), session.finish()?.document())?;
+    compare(regular.document(), compact.document())?;
+    assert_eq!(regular.warnings(), compact.warnings());
+    assert!(serde_json::to_string(&compact.document())?.contains("Replaced."));
+    Ok(())
+}
+
+#[test]
+fn compact_respects_nesting_limits() -> TestResult {
+    for limit in 1..=3 {
+        let options = Options::builder()
+            .with_max_inline_depth(limit)
+            .with_max_block_depth(limit)
+            .build()?;
+        let direct = options
+            .clone()
+            .into_builder()
+            .with_compact_document(true)
+            .build()?;
+        for source in [
+            "Text *bold* and _italic_",
+            "*nested _italic_*",
+            "== Parent\n\n=== Child\n\n==== More\n\nText",
+        ] {
+            match (parse(source, &options), parse(source, &direct)) {
+                (Ok(a), Ok(b)) => {
+                    compare(a.document(), b.document())?;
+                    assert_eq!(a.warnings(), b.warnings());
+                }
+                (Err(a), Err(b)) => assert_eq!(a.to_string(), b.to_string()),
+                _ => return Err(format!("different results at depth {limit} for {source}").into()),
+            }
         }
     }
     Ok(())

@@ -568,9 +568,18 @@ where
     }
 }
 
+#[cfg(test)]
 pub(crate) fn document<'a>(
     input: &'a str,
     state: &mut ParserState<'a>,
+) -> Result<Result<Document<'a>, Error>, RecognitionError> {
+    document_with_storage(input, state, None)
+}
+
+pub(crate) fn document_with_storage<'a>(
+    input: &'a str,
+    state: &mut ParserState<'a>,
+    direct: Option<&crate::compact::Direct<'a>>,
 ) -> Result<Result<Document<'a>, Error>, RecognitionError> {
     // Ordinary parsing retains the recursive construction fast path.
     let prefix = match document_parser::document_prefix(input, state)? {
@@ -578,7 +587,12 @@ pub(crate) fn document<'a>(
         Err(error) => return Ok(Err(error)),
     };
     let mut blocks = prefix.comments;
-    let body = document_parser::remaining_blocks(input, state, prefix.body_offset);
+    let body = if let Some(builder) = direct {
+        builder.prefix(std::mem::take(&mut blocks));
+        document_parser::compact_body(input, state, prefix.body_offset, builder)
+    } else {
+        document_parser::remaining_blocks(input, state, prefix.body_offset)
+    };
     if let Some(error) = state.block_nesting_error.take() {
         return Ok(Err(*error));
     }
@@ -600,6 +614,7 @@ pub(crate) fn document<'a>(
         prefix.header,
         prefix.attributes,
         order_block_prefix_events(blocks),
+        direct.is_some_and(crate::compact::Direct::has_preamble),
     ))
 }
 
@@ -633,6 +648,7 @@ pub(super) fn document_with_execution<'a>(
         prefix.header,
         prefix.attributes,
         blocks,
+        false,
     ))
 }
 
