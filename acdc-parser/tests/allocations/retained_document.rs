@@ -57,6 +57,19 @@ fn short_paragraphs(mode: CompatibilityMode) -> Result<(), Error> {
     check_retained(&source, mode, count, 8192 + count * 320)
 }
 
+fn unicode_columns(mode: CompatibilityMode) -> Result<(), Error> {
+    let source = "日本語 *Été* café\n\n".repeat(256);
+    // Source, line index, paragraph and inline spans, plus fixed overhead.
+    check_retained(&source, mode, 256, 8192 + source.len() + 256 * 140)
+}
+
+fn table_cells(mode: CompatibilityMode) -> Result<(), Error> {
+    let rows = 256;
+    let source = format!("[cols=2]\n|===\n{}|===\n", "|a |b\n".repeat(rows));
+    // A one-paragraph cell should hold a single block and its inline text.
+    check_retained(&source, mode, 1, 8192 + rows * 2 * 480)
+}
+
 fn formatted_text(mode: CompatibilityMode) -> Result<(), Error> {
     let count = 513;
     let source = "*a* ".repeat(count);
@@ -157,6 +170,6 @@ fn direct_compact_document(mode: CompatibilityMode) -> Result<(), Error> {
 
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     trials! {
-        modes: [plain_text_retains_one_source_buffer, listing_with_callout, short_paragraphs, formatted_text, compact_document_reads, direct_compact_document],
+        modes: [plain_text_retains_one_source_buffer, listing_with_callout, short_paragraphs, unicode_columns, table_cells, formatted_text, compact_document_reads, direct_compact_document],
     }
 }

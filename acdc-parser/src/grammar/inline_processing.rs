@@ -85,7 +85,7 @@ pub(super) fn process_mapped_inlines<'a>(
         }
         state.add_warning(warning);
     }
-    let (mut nodes, _) = match parsed {
+    let mut nodes = match parsed {
         Ok(parsed) => parsed,
         Err(mut error) => {
             if let Error(crate::error::Detail::PegParse(location, cause)) = &mut error {
@@ -409,12 +409,12 @@ fn parse_processed_inlines<'a>(
     )
 }
 
-fn plain_text(text: &str) -> bool {
+pub(super) fn plain_text(text: &str) -> bool {
     !text.is_empty()
         && text.bytes().all(|byte| {
             byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b',' | b';' | b'.' | b'!' | b'?')
         })
-        && !text.contains("...")
+        && memchr::memmem::find(text.as_bytes(), b"...").is_none()
 }
 
 /// Use the same PEG nodes on text that cannot contain substitutions,
@@ -705,10 +705,34 @@ fn parse_bibliography_label<'a>(
     })))
 }
 
-/// Process inline content and retain its preprocessed source without internal placeholders.
-///
-/// The inline nodes contain the display representation. The returned source restores protected
-/// passthrough content for callers such as natural cross-reference lookup.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InlineTarget {
+    Content,
+    Heading,
+    Verbatim,
+}
+
+/// Only natural cross-reference lookup needs the restored heading text.
+/// Other callers keep their authored source and the parsed nodes.
+pub(super) fn heading_inlines<'a>(
+    state: &mut ParserState<'a>,
+    block_metadata: &BlockParsingMetadata,
+    start: usize,
+    end: usize,
+    offset: usize,
+    content: &'a str,
+) -> Result<(Vec<InlineNode<'a>>, &'a str), Error> {
+    process_inline_content(
+        state,
+        block_metadata,
+        start,
+        end,
+        offset,
+        content,
+        InlineTarget::Heading,
+    )
+}
+
 #[tracing::instrument(skip_all, fields(content_start = content_start, end = end, offset = offset))]
 pub(crate) fn process_inlines<'a>(
     state: &mut ParserState<'a>,
@@ -717,7 +741,7 @@ pub(crate) fn process_inlines<'a>(
     end: usize,
     offset: usize,
     content: &'a str,
-) -> Result<(Vec<InlineNode<'a>>, &'a str), Error> {
+) -> Result<Vec<InlineNode<'a>>, Error> {
     process_inline_content(
         state,
         block_metadata,
@@ -725,8 +749,9 @@ pub(crate) fn process_inlines<'a>(
         end,
         offset,
         content,
-        false,
+        InlineTarget::Content,
     )
+    .map(|(nodes, _)| nodes)
 }
 
 pub(super) fn process_verbatim_inlines<'a>(
@@ -742,7 +767,7 @@ pub(super) fn process_verbatim_inlines<'a>(
         content_start + content.len(),
         0,
         content,
-        true,
+        InlineTarget::Verbatim,
     )?;
     Ok(nodes
         .into_iter()
@@ -774,8 +799,9 @@ fn process_inline_content<'a>(
     end: usize,
     offset: usize,
     content: &'a str,
-    verbatim: bool,
+    target: InlineTarget,
 ) -> Result<(Vec<InlineNode<'a>>, &'a str), Error> {
+    let verbatim = target == InlineTarget::Verbatim;
     let (location, mut processed) = preprocess_inline_content(
         state,
         content_start,
@@ -804,7 +830,7 @@ fn process_inline_content<'a>(
     processed.attribute_substitutions = block_metadata.substitutions;
     let inlines =
         super::location_mapping::map_paragraph_locations(state, &processed, content, &location)?;
-    let source = if processed.passthroughs.is_empty() {
+    let source = if target != InlineTarget::Heading || processed.passthroughs.is_empty() {
         source
     } else {
         let restored =

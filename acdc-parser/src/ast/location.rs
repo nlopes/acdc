@@ -8,7 +8,7 @@ use crate::{
 #[derive(Clone, Copy, Debug)]
 enum Source<'doc> {
     Stored(&'doc Location),
-    Indexed(&'doc Lines, Span),
+    Indexed(&'doc Lines<'doc>, Span),
 }
 
 /// A source span with inclusive endpoints.
@@ -39,7 +39,7 @@ impl<'doc> LocationRef<'doc> {
         }
     }
 
-    pub(super) fn indexed(lines: &'doc Lines, span: Span) -> Self {
+    pub(super) fn indexed(lines: &'doc Lines<'doc>, span: Span) -> Self {
         Self {
             source: Source::Indexed(lines, span),
         }

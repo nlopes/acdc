@@ -73,7 +73,7 @@ pub(super) fn build_quote_with_parser<'a>(
     let mut metadata = block_metadata.metadata.clone();
     metadata.style = Some("quote".into());
     if let Some(attribution) = &params.attribution {
-        let (author, _) = process_inlines(
+        let author = process_inlines(
             state,
             block_metadata,
             attribution.author_start,
@@ -83,7 +83,7 @@ pub(super) fn build_quote_with_parser<'a>(
         )?;
         metadata.attribution = Some(Content::new(author));
         if let Some((citation, start)) = attribution.citation {
-            let (citation, _) = process_inlines(
+            let citation = process_inlines(
                 state,
                 block_metadata,
                 start,

@@ -225,17 +225,14 @@ pub(super) fn resolve_title<'a>(
 ) -> Result<TitleSlot<'a>, Error> {
     let retained = retain_metadata_title(state, &source, offset);
     let inlines = match source {
-        TitleSource::Dot { source, start, end } => {
-            process_inlines(
-                state,
-                &BlockParsingMetadata::new(state.options.compatibility_mode),
-                start,
-                end,
-                offset,
-                source,
-            )?
-            .0
-        }
+        TitleSource::Dot { source, start, end } => process_inlines(
+            state,
+            &BlockParsingMetadata::new(state.options.compatibility_mode),
+            start,
+            end,
+            offset,
+            source,
+        )?,
         TitleSource::Attribute(source)
             if state.options.compatibility_mode == CompatibilityMode::Draft
                 && source.quote != AttributeQuote::Single =>

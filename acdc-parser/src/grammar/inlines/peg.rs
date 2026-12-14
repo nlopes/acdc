@@ -1557,7 +1557,7 @@ peg::parser! {
                 ..BlockParsingMetadata::default()
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found unconstrained bold text inline");
-            let (content, _) = process_inlines_or_err!(
+            let content = process_inlines_or_err!(
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained bold text content"
             )?;
@@ -1677,7 +1677,7 @@ peg::parser! {
                 "could not process constrained bold text content"
             );
             state.outer_constrained_delimiter = saved_delimiter;
-            let (content, _) = result?;
+            let content = result?;
 
             Ok(formatted_span(state, attrs, Formatted::new(
                 FormatKind::Bold,
@@ -1738,7 +1738,7 @@ peg::parser! {
                 "could not process constrained italic text content"
             );
             state.outer_constrained_delimiter = saved_delimiter;
-            let (content, _) = result?;
+            let content = result?;
             Ok(formatted_span(state, attrs, Formatted::new(
                 FormatKind::Italic,
                 FormattingForm::Constrained,
@@ -1770,7 +1770,7 @@ peg::parser! {
                 ..BlockParsingMetadata::default()
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found unconstrained italic text inline");
-            let (content, _) = process_inlines_or_err!(
+            let content = process_inlines_or_err!(
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained italic text content"
             )?;
@@ -1794,7 +1794,7 @@ peg::parser! {
                 ..BlockParsingMetadata::default()
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found unconstrained monospace text inline");
-            let (content, _) = process_inlines_or_err!(
+            let content = process_inlines_or_err!(
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained monospace text content"
             )?;
@@ -1853,7 +1853,7 @@ peg::parser! {
                 "could not process constrained monospace text content"
             );
             state.outer_constrained_delimiter = saved_delimiter;
-            let (content, _) = result?;
+            let content = result?;
             Ok(formatted_span(state, attrs, Formatted::new(
                 FormatKind::Monospace,
                 FormattingForm::Constrained,
@@ -1885,7 +1885,7 @@ peg::parser! {
                 ..BlockParsingMetadata::default()
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found unconstrained highlight text inline");
-            let (content, _) = process_inlines_or_err!(
+            let content = process_inlines_or_err!(
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process unconstrained highlight text content"
             )?;
@@ -1939,7 +1939,7 @@ peg::parser! {
                 "could not process constrained highlight text content"
             );
             state.outer_constrained_delimiter = saved_delimiter;
-            let (content, _) = result?;
+            let content = result?;
             Ok(formatted_span(state, attrs, Formatted::new(
                 FormatKind::Highlight,
                 FormattingForm::Constrained,
@@ -1972,7 +1972,7 @@ peg::parser! {
                 ..BlockParsingMetadata::default()
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found superscript text inline");
-            let (content, _) = process_inlines_or_err!(
+            let content = process_inlines_or_err!(
                 process_inlines(state, &bm, content_start, end - 1, state.inline_ctx.offset, content),
                 "could not process superscript text content"
             )?;
@@ -1997,7 +1997,7 @@ peg::parser! {
                 ..BlockParsingMetadata::default()
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found subscript text inline");
-            let (content, _) = process_inlines_or_err!(
+            let content = process_inlines_or_err!(
                 process_inlines(state, &bm, content_start, end - 1, state.inline_ctx.offset, content),
                 "could not process subscript text content"
             )?;
@@ -2022,7 +2022,7 @@ peg::parser! {
                 ..BlockParsingMetadata::default()
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found curved quotation text inline");
-            let (content, _) = process_inlines_or_err!(
+            let content = process_inlines_or_err!(
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process curved quotation text content"
             )?;
@@ -2047,7 +2047,7 @@ peg::parser! {
                 ..BlockParsingMetadata::default()
             };
             tracing::debug!(start, content_start, end, offset = state.inline_ctx.offset, "Found curved apostrophe text inline");
-            let (content, _) = process_inlines_or_err!(
+            let content = process_inlines_or_err!(
                 process_inlines(state, &bm, content_start, end - 2, state.inline_ctx.offset, content),
                 "could not process curved apostrophe text content"
             )?;

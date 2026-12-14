@@ -45,3 +45,24 @@ fn ordinary_runs_leave_profiled_attribute_effects_to_the_grammar() {
         assert!(!plain_text_start(&state, "before ".len()));
     }
 }
+
+#[test]
+fn lookahead_crosses_run_boundaries_and_can_backtrack() {
+    for length in [1, 63, 64, 255, 256, 257, 512] {
+        let prefix = "a".repeat(length);
+        for (tail, expected) in [
+            ("indexterm2:[word]", length),
+            ("https://example.org", length),
+            (" +\n", length),
+            ("@example.org", length.saturating_sub(63)),
+        ] {
+            let input = format!("{prefix}{tail}");
+            let state = ParserState::new_for_test(&input);
+            assert_eq!(plain_text_end(&state, 0), expected, "{input}");
+        }
+    }
+    let input = "name@example.org and text";
+    let state = ParserState::new_for_test(input);
+    assert!(plain_text_start(&state, 5));
+    assert!(!plain_text_start(&state, 0));
+}

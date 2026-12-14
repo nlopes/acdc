@@ -95,15 +95,15 @@ impl LineMap {
         reason = "chunks cover every byte and the end position"
     )]
     pub(crate) fn for_compact(input: &str) -> Self {
-        if input.len() < 256
-            || input.len() >= u32::MAX as usize
-            || !input.is_ascii()
-            || input.bytes().filter(|&b| b == b'\n').count() <= input.len() / 16
-        {
+        if input.len() < 256 || input.len() >= u32::MAX as usize || !input.is_ascii() {
             return Self::new(input);
         }
+        let newlines = memchr::memchr_iter(b'\n', input.as_bytes()).count();
+        if newlines <= input.len() / 16 {
+            return Self::ascii(input, newlines + 1);
+        }
         let mut chunks = vec![Chunk::default(); input.len() / 64 + 1];
-        for (i, _) in input.match_indices('\n') {
+        for i in memchr::memchr_iter(b'\n', input.as_bytes()) {
             chunks[i / 64].mask |= 1 << (i % 64);
         }
         let mut start = 0;
@@ -124,19 +124,23 @@ impl LineMap {
         }
     }
 
-    /// Build line map by scanning input once during initialization.
-    /// This is called once before parsing starts.
-    pub(crate) fn new(input: &str) -> Self {
-        let mut line_starts = vec![0]; // Line 1 starts at byte offset 0
-        if input.is_ascii() {
-            line_starts.extend(input.match_indices('\n').map(|(i, _)| i + 1));
-            return Self {
-                line_starts,
-                dense: None,
-                line_is_ascii: Vec::new(),
-                last_line: Cell::new(None),
-            };
+    fn ascii(input: &str, capacity: usize) -> Self {
+        let mut line_starts = Vec::with_capacity(capacity);
+        line_starts.push(0);
+        line_starts.extend(memchr::memchr_iter(b'\n', input.as_bytes()).map(|i| i + 1));
+        Self {
+            line_starts,
+            dense: None,
+            line_is_ascii: Vec::new(),
+            last_line: Cell::new(None),
         }
+    }
+
+    pub(crate) fn new(input: &str) -> Self {
+        if input.is_ascii() {
+            return Self::ascii(input, 1);
+        }
+        let mut line_starts = vec![0];
         let mut line_is_ascii = Vec::new();
         let mut current_line_ascii = true;
 

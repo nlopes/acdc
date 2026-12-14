@@ -25,9 +25,27 @@ pub(super) fn paragraph_text_end(input: &str, start: usize) -> usize {
     let Some(tail) = input.as_bytes().get(start..) else {
         return start;
     };
-    tail.iter()
-        .position(|byte| matches!(byte, b'\n' | b'['))
-        .map_or(input.len(), |offset| start + offset)
+    memchr::memchr2(b'\n', b'[', tail).map_or(input.len(), |offset| start + offset)
+}
+
+/// An isolated line of words cannot be a heading, macro, list or metadata.
+/// Keep the alphabet narrow so punctuation with structural meaning (including
+/// a list marker's period or a description delimiter) always goes through PEG.
+pub(super) fn plain_line(input: &str) -> Option<&str> {
+    if !input.as_bytes().first()?.is_ascii_alphanumeric() {
+        return None;
+    }
+    let line = match input.split_once('\n') {
+        Some((line, "")) => line,
+        Some((line, rest)) if rest.starts_with('\n') => line,
+        Some(_) => return None,
+        None => input,
+    };
+    let words = line.strip_suffix('.').unwrap_or(line);
+    words
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b',' | b'!' | b'?'))
+        .then_some(line)
 }
 
 fn indented_style(mode: CompatibilityMode, style: Option<&str>) -> Option<&str> {
@@ -198,7 +216,7 @@ pub(super) fn build_paragraph<'a>(
     } else if is_styled_verbatim {
         process_verbatim_paragraph(state, block_metadata, content, content_start, end, offset)?
     } else {
-        process_inlines(state, block_metadata, content_start, end, offset, content)?.0
+        process_inlines(state, block_metadata, content_start, end, offset, content)?
     };
 
     let title = block_metadata.title.clone();
@@ -277,7 +295,6 @@ fn process_verbatim_paragraph<'a>(
             offset,
             content,
         )?
-        .0
     } else {
         resolve_verbatim_inlines(state, block_metadata, verbatim_content)?
     };

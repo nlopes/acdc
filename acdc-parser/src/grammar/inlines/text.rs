@@ -176,7 +176,6 @@ pub(super) fn parse_footnote_content<'a>(
             state.inline_ctx.offset,
             content.text,
         )
-        .map(|(nodes, _)| nodes)
         .map_err(|_| "could not process footnote content");
     }
     let (source, ranges) = registration_source(state, content);
@@ -188,7 +187,7 @@ pub(super) fn parse_footnote_content<'a>(
         substitutions: inline_ctx.substitutions,
         ..BlockParsingMetadata::default()
     };
-    let (mut nodes, _) = process_inlines(&mut child, &metadata, 0, source.len(), 0, source)
+    let mut nodes = process_inlines(&mut child, &metadata, 0, source.len(), 0, source)
         .map_err(|_| "could not process footnote content")?;
     for node in &mut nodes {
         map_registered_inline(node, state, content.start, &ranges);

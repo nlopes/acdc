@@ -193,6 +193,7 @@ impl<'a> Builder<'a> {
         let lines = &mut self.packed.lines;
         if lines.starts.is_empty() && lines.dense.is_none() {
             lines.starts = self.map.compact_starts();
+            lines.columns = super::Columns::new(self.packed.source);
         }
     }
 

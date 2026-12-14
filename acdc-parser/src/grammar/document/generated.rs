@@ -372,7 +372,7 @@ pub(crate) fn replace_source<'a>(
     };
     let nodes = if let crate::Block::Paragraph(paragraph) = block {
         paragraph.content =
-            (crate::grammar::process_inlines(&mut state, &parsing, 0, source.len(), 0, source)?.0)
+            (crate::grammar::process_inlines(&mut state, &parsing, 0, source.len(), 0, source)?)
                 .into();
         paragraph.source_text = Some(source);
         paragraph.content.inlines_mut()

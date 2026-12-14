@@ -179,20 +179,70 @@ fn index(value: usize) -> u32 {
     u32::try_from(value).expect("row counts and input length checked before packing")
 }
 
+const COLUMN_CHUNK: usize = 256;
+
+/// Character offsets at fixed byte intervals bound the work of resolving
+/// a column, even on a single long line. Counting leading UTF-8 bytes also
+/// works when a chunk splits a character. ASCII documents need no index.
+#[derive(Debug)]
+struct Columns<'a> {
+    source: &'a str,
+    starts: Vec<u32>,
+}
+
+impl<'a> Columns<'a> {
+    fn new(source: &'a str) -> Option<Box<Self>> {
+        if source.is_ascii() {
+            return None;
+        }
+        let mut starts = Vec::with_capacity(source.len() / COLUMN_CHUNK + 1);
+        starts.push(0);
+        let mut chars = 0;
+        for chunk in source.as_bytes().as_chunks::<COLUMN_CHUNK>().0 {
+            chars += Self::count(chunk);
+            starts.push(chars);
+        }
+        Some(Box::new(Self { source, starts }))
+    }
+
+    fn count(bytes: &[u8]) -> u32 {
+        index(bytes.iter().filter(|&&b| b & 0xc0 != 0x80).count())
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "a checkpoint exists for each chunk and EOF"
+    )]
+    fn before(&self, offset: usize) -> u32 {
+        let chunk = offset / COLUMN_CHUNK;
+        self.starts[chunk] + Self::count(&self.source.as_bytes()[chunk * COLUMN_CHUNK..offset])
+    }
+
+    fn column(&self, start: usize, offset: usize) -> u32 {
+        if offset - start <= COLUMN_CHUNK {
+            index(self.source[start..offset].chars().count()) + 1
+        } else {
+            self.before(offset) - self.before(start) + 1
+        }
+    }
+}
+
 #[derive(Debug, Default)]
-pub(crate) struct Lines {
+pub(crate) struct Lines<'a> {
+    columns: Option<Box<Columns<'a>>>,
     starts: Vec<u32>,
     dense: Option<std::sync::Arc<crate::grammar::DenseLines>>,
     origins: crate::grammar::Origins,
 }
 
-impl Lines {
-    fn new(source: &str) -> Self {
+impl<'a> Lines<'a> {
+    fn new(source: &'a str) -> Self {
         let mut starts = vec![0];
         starts.extend(source.match_indices('\n').map(|(i, _)| index(i + 1)));
         starts.shrink_to_fit();
         Self {
             starts,
+            columns: Columns::new(source),
             ..Self::default()
         }
     }
@@ -200,6 +250,7 @@ impl Lines {
     fn direct(map: &crate::grammar::LineMap, ranges: &[crate::model::SourceRange]) -> Self {
         Self {
             starts: Vec::new(),
+            columns: None,
             dense: map.dense.clone(),
             origins: crate::grammar::Origins::new(ranges, map),
         }
@@ -218,6 +269,13 @@ impl Lines {
         self.origins.position(offset as usize, line, column)
     }
 
+    fn column(&self, start: u32, offset: u32) -> u32 {
+        self.columns.as_ref().map_or_else(
+            || offset - start + 1,
+            |columns| columns.column(start as usize, offset as usize),
+        )
+    }
+
     fn matches(&self, pos: &Position, offset: u32) -> bool {
         if self.dense.is_some() {
             return pos.file.is_none() && (pos.line, pos.column) == self.position(offset);
@@ -227,9 +285,12 @@ impl Lines {
         };
         pos.file.is_none()
             && self.starts.get(line).is_some_and(|&start| {
-                offset
-                    .checked_sub(start)
-                    .is_some_and(|delta| delta + 1 == pos.column)
+                offset >= start
+                    && self
+                        .columns
+                        .as_ref()
+                        .is_none_or(|columns| columns.source.is_char_boundary(offset as usize))
+                    && self.column(start, offset) == pos.column
             })
             && self.starts.get(line + 1).is_none_or(|&next| offset < next)
     }
@@ -244,7 +305,7 @@ impl Lines {
             return (line + 1, offset - start + 1);
         }
         let line = self.starts.partition_point(|&start| start <= offset);
-        (index(line), offset - self.starts[line - 1] + 1)
+        (index(line), self.column(self.starts[line - 1], offset))
     }
 }
 
@@ -356,7 +417,7 @@ pub(crate) struct Item<'a> {
 pub(crate) struct Packed<'a> {
     source: &'a str,
     pub(crate) headings: HashMap<Cow<'a, str>, Heading<'a>>,
-    pub(crate) lines: Lines,
+    pub(crate) lines: Lines<'a>,
     pub(crate) root: Rows,
     blocks: Vec<BlockRow>,
     tokens: Vec<Token>,
@@ -459,11 +520,18 @@ impl<'a> Packed<'a> {
 
     fn text_span(&self, location: &Location, text: &str) -> Option<Span> {
         let span = self.span(location)?;
-        (self.source.get(span.start as usize..=span.end as usize) == Some(text)).then_some(span)
+        (self.text(span) == text).then_some(span)
     }
 
     pub(crate) fn text(&self, span: Span) -> &'a str {
-        &self.source[span.start as usize..=span.end as usize]
+        let start = span.start as usize;
+        let end = span.end as usize;
+        if let Some(text) = self.source.get(start..=end) {
+            return text;
+        }
+        // Locations end at the first byte of the final character.
+        let width = self.source[end..].chars().next().map_or(0, char::len_utf8);
+        &self.source[start..end + width]
     }
 
     #[expect(

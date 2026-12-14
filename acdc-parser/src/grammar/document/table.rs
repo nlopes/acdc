@@ -16,7 +16,7 @@ use crate::{
         document::delimited::{ContentParser, GrammarContent, check_delimiters},
         document_parser,
         helpers::BlockParsingMetadata,
-        inline_processing::{PreparedInlines, adjust_and_log_parse_error},
+        inline_processing::{PreparedInlines, adjust_and_log_parse_error, plain_text},
         state::BlockContext,
     },
     model::Delimited,
@@ -702,6 +702,23 @@ fn parse_normal_cell<'a>(
             .collect::<Vec<_>>()
             .into_iter()
             .collect();
+    }
+    // A single, untransformed line has identical block and text spans.
+    // Repeated cells, escaped separators and nested inputs need the source map.
+    if !reuse
+        && state.options.extensions.is_none()
+        && state.input_origin.is_none()
+        && plain_text(content)
+        && !content.trim().is_empty()
+        && state.input.get(offset..offset + content.len()) == Some(content)
+    {
+        let location = state.create_block_location(0, content.len(), offset);
+        let text = InlineNode::Plain(crate::Plain {
+            content: content.into(),
+            escaped: false,
+            location: location.clone(),
+        });
+        return Ok(vec![Block::Paragraph(Paragraph::new(vec![text], location))]);
     }
     let mut capture = reuse.then(Vec::new);
     let result = document_parser::blocks_for_table_cell(content, state, offset, &mut capture);
