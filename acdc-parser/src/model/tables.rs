@@ -294,16 +294,14 @@ fn are_all_columns_default(specs: &[ColumnFormat]) -> bool {
 }
 
 /// Rows, header, footer and column formats stored in a [`super::Table`].
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TableContent<'a> {
     pub(crate) header: Option<TableRow<'a>>,
     pub(crate) footer: Option<TableRow<'a>>,
     pub(crate) rows: Vec<TableRow<'a>>,
     /// Column format specification for each column (alignment, width, style)
     /// Skipped if all columns have default format
-    #[serde(default, skip_serializing_if = "are_all_columns_default")]
     pub(crate) columns: Vec<ColumnFormat>,
-    #[serde(skip)]
     presentation: ResolvedTablePresentation,
     pub(crate) location: Location,
 }
@@ -316,7 +314,31 @@ struct ResolvedTablePresentation {
     value: TablePresentation,
 }
 
+impl Serialize for TableContent<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.serialize_rows(serializer, &self.rows)
+    }
+}
+
 impl<'a> TableContent<'a> {
+    pub(crate) fn serialize_rows<S: Serializer>(
+        &self,
+        serializer: S,
+        rows: &impl Serialize,
+    ) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let columns = !are_all_columns_default(&self.columns);
+        let mut table = serializer.serialize_struct("TableContent", 4 + usize::from(columns))?;
+        table.serialize_field("header", &self.header)?;
+        table.serialize_field("footer", &self.footer)?;
+        table.serialize_field("rows", rows)?;
+        if columns {
+            table.serialize_field("columns", &self.columns)?;
+        }
+        table.serialize_field("location", &self.location)?;
+        table.end()
+    }
+
     pub(crate) fn new(
         rows: Vec<TableRow<'a>>,
         location: Location,

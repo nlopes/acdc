@@ -35,7 +35,7 @@ fn prepared_cells_reject_foreign_bindings_and_duplicate_global_numbers() -> Resu
     assert!(asg::export_document_with_profile((&document).into(), asg::Profile::Acdc).is_err());
     assert_eq!(serde_json::to_value(&document)?, before);
 
-    let cell = cell.cell.clone();
+    let cell = cell.model();
     document.blocks = vec![Block::DelimitedTable(Table::new(
         vec![TableRow::new(vec![cell.clone(), cell])],
         Location::default(),

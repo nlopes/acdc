@@ -19,6 +19,7 @@ struct Builder<'a> {
     short: Option<(super::Span, Rows)>,
     sections: usize,
     others: usize,
+    has_candidates: bool,
 }
 
 #[derive(Default)]
@@ -46,6 +47,7 @@ impl<'a> Direct<'a> {
             short: None,
             sections: 0,
             others: 0,
+            has_candidates: false,
         }))
     }
 
@@ -141,6 +143,10 @@ impl<'a> Direct<'a> {
         Ok(siblings.pending)
     }
 
+    pub(crate) fn set_headings(&self, headings: super::Headings<'a>) {
+        self.0.borrow_mut().packed.headings = headings;
+    }
+
     pub(crate) fn has_preamble(&self) -> bool {
         let builder = self.0.borrow();
         builder
@@ -161,14 +167,24 @@ impl<'a> Direct<'a> {
             mut packed,
             sections,
             others,
+            has_candidates,
             ..
         } = self.0.into_inner();
-        if packed.blocks.len() == others && packed.items.is_empty() {
+        if packed.blocks.len() == others && packed.items.is_empty() && !has_candidates {
             return document.into();
         }
         packed.sections.reserve_exact(sections);
         packed.other_blocks.reserve_exact(others);
         packed.resolve(packed.root, mem::take(&mut document.blocks));
+        if packed.blocks.len() == others
+            && packed.items.is_empty()
+            && packed.inlines.is_empty()
+            && packed.sections.is_empty()
+            && packed.nested.is_empty()
+        {
+            document.blocks = packed.other_blocks;
+            return document.into();
+        }
         packed.items.shrink_to_fit();
         // Avoid reallocating tiny row buffers solely to trim a few bytes.
         if packed.blocks.capacity() > 4 {
@@ -307,12 +323,42 @@ impl<'a> Builder<'a> {
             }
         } else {
             self.others += 1;
+            if matches!(
+                block,
+                Block::DelimitedTable(_) | Block::UnorderedList(_) | Block::OrderedList(_)
+            ) || matches!(block, crate::model::compound_block!(_))
+                || (self.others > 1 && matches!(block, crate::model::inline_body_block!(_)))
+            {
+                self.prepare_spans();
+                self.has_candidates = true;
+            }
+            // Verbatim text has no labels or links for the final passes to resolve.
+            // A lone listing does not pay for a separate line index.
+            if self.has_candidates
+                && let crate::model::inline_body_block!(node) = &mut block
+                && let Some(body) = self.packed.take_verbatim(&mut node.body)
+            {
+                self.current
+                    .rows
+                    .push(BlockRow::Delimited { block: 0, body });
+                self.current.pending.push(block);
+                return;
+            }
+            if let Block::DelimitedTable(table) = &mut block
+                && let Some((cells, width)) = self.packed.table_cells(&mut table.0.body.rows, false)
+            {
+                self.current.rows.push(BlockRow::Table {
+                    block: 0,
+                    cells,
+                    width,
+                });
+                self.current.pending.push(block);
+                return;
+            }
             let items = if let Block::OrderedList(list) = &mut block {
-                self.prepare_spans();
-                self.packed.simple_items(&mut list.items)
+                self.packed.pack_items(&mut list.items, false)
             } else if let Block::UnorderedList(list) = &mut block {
-                self.prepare_spans();
-                self.packed.simple_items(&mut list.items)
+                self.packed.pack_items(&mut list.items, false)
             } else {
                 None
             };
@@ -432,29 +478,242 @@ impl<'a> Packed<'a> {
         debug_assert!(pending.next().is_none());
     }
 
-    // Retain the list header for title, metadata and bibliography processing.
-    // Nested blocks, anchors and other semantic content need the complete list.
-    fn simple_items(&mut self, items: &mut Vec<crate::ListItem<'a>>) -> Option<Rows> {
+    // Rectangular rows of ordinary paragraphs need no per-cell formatting,
+    // scope or child vectors. Validate the entire grid before moving any cells.
+    // Header, footer, nested scopes and spans keep their original representation.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "one reserved row per validated cell"
+    )]
+    fn table_cells(
+        &mut self,
+        rows: &mut Vec<crate::TableRow<'a>>,
+        settled: bool,
+    ) -> Option<(Rows, u32)> {
+        use crate::model::CellContent;
+        let width = rows.first()?.columns.len();
+        let count = width.checked_mul(rows.len())?;
+        if count < 2 || !self.lines.origins.is_empty() {
+            return None;
+        }
+        self.check_grid(rows, width, count, settled)?;
+        // Each consumed row releases its column allocation. Grow inline
+        // storage as those allocations go away, avoiding two full grids at peak.
+        let cells = Rows::reserve(
+            &mut self.nested,
+            count,
+            (super::Span { start: 0, end: 0 }, Rows::default()),
+        );
+        for (i, cell) in cells
+            .range()
+            .zip(mem::take(rows).into_iter().flat_map(|row| row.columns))
+        {
+            let (span, body) = match cell.content {
+                CellContent::Inline(node) => {
+                    let span = super::Span::validated(node.location());
+                    let inline = match (node, span) {
+                        (InlineNode::Plain(p), span) if self.text(span) == p.content => {
+                            InlineRow::Plain {
+                                span,
+                                escaped: p.escaped,
+                            }
+                        }
+                        (InlineNode::Formatted(f), span)
+                            if f.id().is_none() && f.role().is_none() =>
+                        {
+                            self.push_format(span, f.kind, f.form, f.content)
+                        }
+                        (other, _) => self.keep_inline(other),
+                    };
+                    // A nested format can append its children before the parent.
+                    let body = Rows {
+                        start: index(self.inlines.len()),
+                        len: 1,
+                    };
+                    self.inlines.push(inline);
+                    (span, body)
+                }
+                CellContent::Paragraph { content, location } => (
+                    super::Span::validated(&location),
+                    self.push_inlines(content.into_inlines()),
+                ),
+                CellContent::Blocks(mut blocks) => {
+                    #[expect(
+                        clippy::unreachable,
+                        reason = "check_grid validates every cell before any rows are consumed"
+                    )]
+                    let Some(Block::Paragraph(p)) = blocks.pop() else {
+                        unreachable!("validated paragraph")
+                    };
+                    (
+                        super::Span::validated(&p.location),
+                        self.push_inlines(p.content.into_inlines()),
+                    )
+                }
+            };
+            self.nested[i] = (span, body);
+        }
+        Some((cells, index(width)))
+    }
+
+    fn check_grid(
+        &self,
+        rows: &[crate::TableRow<'a>],
+        width: usize,
+        count: usize,
+        settled: bool,
+    ) -> Option<()> {
+        use crate::model::CellContent;
         let mut end = index(self.inlines.len());
-        for item in &*items {
-            if !item.blocks.is_empty() || !self.can_detach(item.principal.inlines()) {
+        for row in rows {
+            if row.columns.len() != width {
                 return None;
             }
-            self.span(&item.location)?;
-            end = resolved_end(end, item.principal.inlines())?;
+            for cell in &row.columns {
+                if cell.scope.is_some()
+                    || cell.colspan != 1
+                    || cell.rowspan != 1
+                    || cell.halign.is_some()
+                    || cell.valign.is_some()
+                    || cell.style.is_some()
+                {
+                    return None;
+                }
+                let (location, inlines) = match &cell.content {
+                    CellContent::Inline(node) => (node.location(), std::slice::from_ref(node)),
+                    CellContent::Paragraph { content, location } => (location, content.inlines()),
+                    CellContent::Blocks(blocks) => {
+                        if !settled {
+                            return None;
+                        }
+                        let [Block::Paragraph(p)] = blocks.as_slice() else {
+                            return None;
+                        };
+                        if !p.metadata.is_default()
+                            || p.title.is_present()
+                            || p.source_text.is_some()
+                        {
+                            return None;
+                        }
+                        (&p.location, p.content.inlines())
+                    }
+                };
+                self.span(location)?;
+                end = if settled {
+                    let mut counts = Counts {
+                        inlines: end,
+                        ..Counts::default()
+                    };
+                    counts.inlines(inlines, self)?;
+                    counts.inlines
+                } else {
+                    resolved_end(end, inlines)?
+                };
+            }
         }
+        let additional = end as usize - self.inlines.len();
+        u32::try_from(
+            self.nested
+                .len()
+                .checked_add(count)?
+                .checked_add(additional)?,
+        )
+        .ok()?;
+        Some(())
+    }
+
+    fn take_verbatim(&mut self, body: &mut crate::Content<'a>) -> Option<Rows> {
+        let [InlineNode::Verbatim(text)] = body.inlines() else {
+            return None;
+        };
+        let span = self.text_span(&text.location, &text.content)?;
+        let start = u32::try_from(self.inlines.len()).ok()?;
+        start.checked_add(1)?;
+        *body = crate::Content::default();
+        self.inlines.push(InlineRow::Verbatim { span });
+        Some(Rows { start, len: 1 })
+    }
+
+    // Titles, attributes and source text stay with the header. Move only
+    // resolved bodies for which the shared rows replace an allocation.
+    fn delimited_body(&mut self, block: &mut Block<'a>) -> Option<Rows> {
+        if let crate::model::inline_body_block!(node) = block {
+            if let Some(body) = self.take_verbatim(&mut node.body) {
+                return Some(body);
+            }
+            let inlines = node.body.inlines();
+            if inlines.is_empty()
+                || !self.fits(inlines)
+                || !inlines
+                    .iter()
+                    .any(|inline| self.inline_span(inline).is_some())
+            {
+                return None;
+            }
+            Some(self.push_inlines(mem::take(&mut node.body).into_inlines()))
+        } else if let crate::model::compound_block!(node) = block {
+            let mut counts = Counts {
+                inlines: index(self.inlines.len()),
+                ..Counts::default()
+            };
+            counts.blocks(&node.body, self)?;
+            if counts.other_blocks == counts.blocks as usize {
+                return None;
+            }
+            u32::try_from(self.blocks.len().checked_add(counts.blocks as usize)?).ok()?;
+            u32::try_from(self.nested.len().checked_add(counts.nested)?).ok()?;
+            Some(self.push_blocks(mem::take(&mut node.body)))
+        } else {
+            None
+        }
+    }
+
+    // Retain the list header for title, metadata and bibliography processing.
+    // Detach simple principals early. For continuations and references, wait
+    // until the semantic walks have visited the entire item and its children.
+    fn pack_items(&mut self, items: &mut Vec<crate::ListItem<'a>>, settled: bool) -> Option<Rows> {
+        let mut counts = Counts {
+            inlines: index(self.inlines.len()),
+            ..Counts::default()
+        };
+        let mut blocks = self.other_blocks.len();
+        for item in &*items {
+            let span = self.span(&item.location)?;
+            u16::try_from(item.marker.len()).ok()?;
+            if !self.text(span).starts_with(item.marker.as_ref()) {
+                return None;
+            }
+            if settled {
+                counts.inlines(item.principal.inlines(), self)?;
+                blocks = blocks.checked_add(item.blocks.len())?;
+            } else {
+                if !item.blocks.is_empty() || !self.can_detach(item.principal.inlines()) {
+                    return None;
+                }
+                counts.inlines = resolved_end(counts.inlines, item.principal.inlines())?;
+            }
+        }
+        u32::try_from(blocks).ok()?;
+        u32::try_from(self.nested.len().checked_add(counts.nested)?).ok()?;
         let rows = Rows {
             start: index(self.items.len()),
             len: index(items.len()),
         };
         for item in mem::take(items) {
             let principal = self.push_inlines(item.principal.into_inlines());
+            let attached = Rows {
+                start: index(self.other_blocks.len()),
+                len: index(item.blocks.len()),
+            };
+            self.other_blocks.extend(item.blocks);
             self.items.push(Item {
-                span: super::Span {
-                    start: index(item.location.absolute_start),
-                    end: index(item.location.absolute_end),
-                },
-                marker: item.marker,
+                span: super::Span::validated(&item.location),
+                #[expect(
+                    clippy::expect_used,
+                    reason = "marker length was checked before moving any items"
+                )]
+                marker_len: u16::try_from(item.marker.len()).expect("validated marker length"),
+                attached,
                 level: item.level,
                 checked: item.checked,
                 principal,
@@ -488,7 +747,7 @@ impl<'a> Packed<'a> {
                 (BlockRow::Section { children, .. }, Block::Section(mut section)) => {
                     self.resolve(children, mem::take(&mut section.content));
                     let id = index(self.sections.len());
-                    self.sections.push(*section);
+                    self.sections.push(section.record);
                     BlockRow::Section {
                         section: id,
                         children,
@@ -507,10 +766,48 @@ impl<'a> Packed<'a> {
                     self.other_blocks.push(block);
                     BlockRow::List { block: id, items }
                 }
-                (_, block) => {
+                (BlockRow::Delimited { body, .. }, header) => {
+                    let block = index(self.other_blocks.len());
+                    self.other_blocks.push(header);
+                    BlockRow::Delimited { block, body }
+                }
+                (BlockRow::Table { cells, width, .. }, table) => {
+                    let block = index(self.other_blocks.len());
+                    self.other_blocks.push(table);
+                    BlockRow::Table {
+                        block,
+                        cells,
+                        width,
+                    }
+                }
+                (_, Block::DelimitedTable(mut table)) => {
+                    let block = index(self.other_blocks.len());
+                    let packed = self.table_cells(&mut table.0.body.rows, true);
+                    self.other_blocks.push(Block::DelimitedTable(table));
+                    packed.map_or(BlockRow::Other(block), |(cells, width)| BlockRow::Table {
+                        block,
+                        cells,
+                        width,
+                    })
+                }
+                (_, mut block) => {
+                    let items = if let Block::OrderedList(list) = &mut block {
+                        self.pack_items(&mut list.items, true)
+                    } else if let Block::UnorderedList(list) = &mut block {
+                        self.pack_items(&mut list.items, true)
+                    } else {
+                        None
+                    };
+                    let body = self.delimited_body(&mut block);
                     let id = index(self.other_blocks.len());
                     self.other_blocks.push(block);
-                    BlockRow::Other(id)
+                    if let Some(items) = items {
+                        BlockRow::List { block: id, items }
+                    } else if let Some(body) = body {
+                        BlockRow::Delimited { block: id, body }
+                    } else {
+                        BlockRow::Other(id)
+                    }
                 }
             };
         }

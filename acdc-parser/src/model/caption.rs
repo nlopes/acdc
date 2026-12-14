@@ -306,7 +306,7 @@ pub(crate) fn renumber_captions(blocks: &mut [Block<'_>]) {
 /// parsed one that gained its title afterwards — starts past this so it cannot collide.
 pub(crate) fn highest_caption_number(
     blocks: &[Block<'_>],
-    sections: &[crate::Section<'_>],
+    sections: &[crate::model::section::SectionRecord<'_>],
     kind: CaptionKind,
 ) -> u32 {
     let mut highest = 0;

@@ -1,6 +1,6 @@
 //! Finalization over the accepted document tree.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::{
     Block, Document, DocumentAttributes, Error, Header, Location, Position, Warning, WarningKind,
@@ -12,9 +12,9 @@ use super::{
     doctype::is_book_doctype,
     header::ParsedHeader,
     references::{
-        CrossReferenceUse, ReferenceCatalog, collect_header_references, collect_references,
-        finalize_inline_semantics, normalize_bibliography_lists, register_document_references,
-        resolve_source_target, resolve_xref_target,
+        CrossReferenceUse, ReferenceCatalog, ReferenceIds, collect_header_references,
+        collect_references, finalize_inline_semantics, normalize_bibliography_lists,
+        register_document_references, resolve_source_target, resolve_xref_target,
     },
 };
 
@@ -25,13 +25,14 @@ pub(super) fn finish<'a>(
     parsed_header: ParsedHeader<'a>,
     attributes: Option<DocumentAttributes<'a>>,
     mut blocks: Vec<Block<'a>>,
-    has_preamble: bool,
+    direct: Option<&crate::compact::Direct<'a>>,
 ) -> Result<Document<'a>, Error> {
     let attributes = attributes.unwrap_or_else(|| state.take_untitled_header_attributes());
     let ParsedHeader {
         mut header,
         untitled_location: untitled_header_location,
     } = parsed_header;
+    let has_preamble = direct.is_some_and(crate::compact::Direct::has_preamble);
     warn_section_levels(state, header.as_ref(), &blocks, has_preamble);
     normalize_bibliography_lists(state, &mut blocks);
     crate::grammar::reference_text::resolve_tree(state, &mut header, &mut blocks)?;
@@ -41,11 +42,6 @@ pub(super) fn finish<'a>(
     let header_has_anchor = header
         .as_ref()
         .is_some_and(|header| header.metadata.id.is_some() || !header.metadata.anchors.is_empty());
-    let mut references = ReferenceCatalog {
-        entries: HashMap::with_capacity(state.toc_entries.len() + usize::from(header_has_anchor)),
-        next_suffix: HashMap::new(),
-        natural_targets: NaturalTargets::default(),
-    };
     // Inline registration is complete. Move the definitions with their
     // resolved content into the document before finalizing references.
     let mut footnotes = std::mem::take(&mut state.footnote_tracker.borrow_mut().footnotes);
@@ -63,6 +59,8 @@ pub(super) fn finish<'a>(
         references: HashMap::new(),
     };
     crate::grammar::reference_normalization::normalize_document(state, &mut document)?;
+    let mut references =
+        ReferenceCatalog::new(&document.toc_entries, direct.is_some(), header_has_anchor);
     let mut xrefs = Vec::new();
     if let Some(header) = &document.header {
         collect_header_references(
@@ -74,38 +72,41 @@ pub(super) fn finish<'a>(
         );
     }
     collect_references(state, &mut document.blocks, &mut references, &mut xrefs);
+    let ReferenceCatalog {
+        mut entries,
+        mut headings,
+        mut natural_targets,
+        ..
+    } = references;
     section::number_parsed_sections(
         &mut document.blocks,
         &mut document.toc_entries,
-        &mut references.entries,
+        &mut entries,
+        &mut headings,
         is_book_doctype(&document.attributes),
     );
 
-    document.references = references.entries;
-    register_document_references(
-        state,
-        &mut document,
-        &xrefs,
-        &mut references.natural_targets,
-    )?;
-    let reference_ids = document
-        .references
-        .keys()
-        .map(|id| state.intern_text(id))
-        .collect::<HashSet<_>>();
+    document.references = entries;
+    register_document_references(state, &mut document, &xrefs, &mut natural_targets)?;
+    let reference_ids = ReferenceIds {
+        targets: document
+            .references
+            .keys()
+            .map(|id| state.intern_text(id))
+            .collect(),
+        headings: &headings,
+    };
     validate_references(
         state,
         &mut document,
         xrefs,
         &reference_ids,
-        &references.natural_targets,
+        &natural_targets,
     );
-    finalize_inline_semantics(
-        state,
-        &mut document,
-        &reference_ids,
-        &references.natural_targets,
-    )?;
+    finalize_inline_semantics(state, &mut document, &reference_ids, &natural_targets)?;
+    if let Some(direct) = direct {
+        direct.set_headings(headings);
+    }
     if state.options.unknown_block_macro_warnings {
         super::block_macros::warn_unknown_block_macros(state, &document.blocks);
     }
@@ -170,7 +171,7 @@ fn validate_references<'a>(
     state: &ParserState<'a>,
     document: &mut Document<'a>,
     xrefs: Vec<CrossReferenceUse<'a>>,
-    reference_ids: &HashSet<&'a str>,
+    reference_ids: &ReferenceIds<'_, 'a>,
     natural_targets: &NaturalTargets<'a>,
 ) {
     for xref in xrefs {

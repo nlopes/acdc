@@ -2,7 +2,6 @@ use std::{iter::FusedIterator, mem, slice};
 
 use crate::{
     CalloutListItem, DescriptionListDefinition, DescriptionListItem, DescriptionListTerm, Header,
-    TableCell, TableRow,
 };
 
 use super::{
@@ -80,26 +79,18 @@ impl<'doc> StructuralRef<'doc> {
                 BlockKind::Admonition(admonition) => {
                     Children::Blocks(Blocks::Stored(admonition.node.blocks.iter()))
                 }
-                BlockKind::DelimitedExample(block) => {
-                    Children::Blocks(Blocks::Stored(block.body.iter()))
-                }
-                BlockKind::DelimitedOpen(block) => {
-                    Children::Blocks(Blocks::Stored(block.body.iter()))
-                }
-                BlockKind::DelimitedSidebar(block) => {
-                    Children::Blocks(Blocks::Stored(block.body.iter()))
-                }
-                BlockKind::DelimitedQuote(block) => {
-                    Children::Blocks(Blocks::Stored(block.body.iter()))
-                }
+                BlockKind::DelimitedExample(block) => Children::Blocks(block.block_iter()),
+                BlockKind::DelimitedOpen(block) => Children::Blocks(block.block_iter()),
+                BlockKind::DelimitedSidebar(block) => Children::Blocks(block.block_iter()),
+                BlockKind::DelimitedQuote(block) => Children::Blocks(block.block_iter()),
                 BlockKind::UnorderedList(list) => Children::Items(list.item_iter()),
                 BlockKind::OrderedList(list) => Children::Items(list.item_iter()),
                 BlockKind::DescriptionList(list) => Children::Descriptions(list.node.items.iter()),
                 BlockKind::CalloutList(list) => Children::Callouts(list.node.items.iter()),
                 BlockKind::DelimitedTable(table) => Children::Rows {
-                    header: table.table.header.as_ref(),
-                    rows: table.table.rows.iter(),
-                    footer: table.table.footer.as_ref(),
+                    header: table.header(),
+                    rows: table.row_iter(),
+                    footer: table.footer(),
                 },
                 BlockKind::TableOfContents(_)
                 | BlockKind::DiscreteHeading(_)
@@ -130,8 +121,8 @@ impl<'doc> StructuralRef<'doc> {
             Self::CalloutListItem(item) => {
                 Children::Blocks(Blocks::Stored(item.node.blocks.iter()))
             }
-            Self::TableRow(row) => Children::Cells(row.row.columns.iter()),
-            Self::TableCell(cell) => Children::Blocks(Blocks::cell(cell.cell)),
+            Self::TableRow(row) => Children::Cells(row.cell_iter()),
+            Self::TableCell(cell) => Children::Blocks(cell.block_iter()),
             Self::DescriptionListTerm(_) | Self::Header(_) => Children::Empty,
         }
     }
@@ -195,11 +186,11 @@ pub(super) enum Children<'doc> {
     },
     Callouts(slice::Iter<'doc, CalloutListItem<'doc>>),
     Rows {
-        header: Option<&'doc TableRow<'doc>>,
-        rows: slice::Iter<'doc, TableRow<'doc>>,
-        footer: Option<&'doc TableRow<'doc>>,
+        header: Option<TableRowRef<'doc>>,
+        rows: super::tables::TableRows<'doc>,
+        footer: Option<TableRowRef<'doc>>,
     },
-    Cells(slice::Iter<'doc, TableCell<'doc>>),
+    Cells(super::tables::Cells<'doc>),
 }
 
 impl Children<'_> {
@@ -258,8 +249,8 @@ impl<'doc> Iterator for Children<'doc> {
                 .take()
                 .or_else(|| rows.next())
                 .or_else(|| footer.take())
-                .map(|row| TableRowRef::from(row).into()),
-            Self::Cells(cells) => cells.next().map(|cell| TableCellRef::from(cell).into()),
+                .map(Into::into),
+            Self::Cells(cells) => cells.next().map(Into::into),
         }
     }
 }

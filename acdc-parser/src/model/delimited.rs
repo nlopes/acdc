@@ -112,7 +112,7 @@ impl<'a, B: DelimitedBody> Delimited<'a, B> {
 
 impl<B> Delimited<'_, B> {
     /// Serialize the shared fields around a body written by `body`.
-    fn serialize_with<S: Serializer>(
+    pub(crate) fn serialize_with<S: Serializer>(
         &self,
         serializer: S,
         name: &str,
@@ -151,9 +151,13 @@ macro_rules! delimited_kind {
         $(
             impl Serialize for $kind<'_> {
                 fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-                    self.0.serialize_with(serializer, $name, |state| {
-                        state.serialize_entry($key, &self.0.body)
-                    })
+                    self.serialize_body(serializer, &self.0.body)
+                }
+            }
+
+            impl $kind<'_> {
+                pub(crate) fn serialize_body<S: Serializer>(&self, serializer:S, body: &impl Serialize) -> Result<S::Ok,S::Error> {
+                    self.0.serialize_with(serializer, $name, |state| state.serialize_entry($key, body))
                 }
             }
         )?

@@ -70,7 +70,7 @@ fn cell_table(cells: Vec<TableCell<'_>>) -> Block<'_> {
 fn owned_cells(document: DocumentRef<'_>) -> Vec<TableCell<'_>> {
     cells(document)
         .into_iter()
-        .map(|cell| cell.cell.clone())
+        .map(crate::ast::TableCellRef::model)
         .collect()
 }
 

@@ -18,13 +18,13 @@ pub struct ListItemRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum ItemSource<'doc> {
     Stored(&'doc ListItem<'doc>),
-    Packed(&'doc Packed<'doc>, &'doc Item<'doc>),
+    Packed(&'doc Packed<'doc>, &'doc Item),
 }
 
 #[derive(Clone, Debug)]
 pub(in crate::ast) enum Items<'doc> {
     Stored(std::slice::Iter<'doc, ListItem<'doc>>),
-    Packed(&'doc Packed<'doc>, std::slice::Iter<'doc, Item<'doc>>),
+    Packed(&'doc Packed<'doc>, std::slice::Iter<'doc, Item>),
 }
 
 impl<'doc> Iterator for Items<'doc> {
@@ -58,7 +58,7 @@ impl serde::Serialize for StoredItems<'_> {
     }
 }
 
-struct StoredItem<'doc>(&'doc Packed<'doc>, &'doc Item<'doc>);
+struct StoredItem<'doc>(&'doc Packed<'doc>, &'doc Item);
 
 impl serde::Serialize for StoredItem<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -66,7 +66,7 @@ impl serde::Serialize for StoredItem<'_> {
             node: ItemSource::Packed(self.0, self.1),
         };
         item.shell()
-            .serialize_principal(serializer, &item.principal())
+            .serialize_principal(serializer, &item.principal(), item.attached())
     }
 }
 
@@ -132,6 +132,7 @@ macro_rules! marked_list {
                         list.items = self.items().map(|item| {
                             let mut model = item.shell();
                             model.principal = item.principal().into();
+                            model.blocks = item.attached().to_vec();
                             model
                         }).collect();
                     }
@@ -219,7 +220,7 @@ impl<'doc> ListItemRef<'doc> {
     pub(in crate::ast) fn attached(self) -> &'doc [crate::Block<'doc>] {
         match self.node {
             ItemSource::Stored(node) => &node.blocks,
-            ItemSource::Packed(..) => &[],
+            ItemSource::Packed(store, item) => store.attachments(item.attached),
         }
     }
 
@@ -242,7 +243,7 @@ impl<'doc> ListItemRef<'doc> {
     pub fn marker(self) -> &'doc str {
         match self.node {
             ItemSource::Stored(node) => &node.marker,
-            ItemSource::Packed(_, node) => &node.marker,
+            ItemSource::Packed(store, node) => store.marker(node),
         }
     }
 

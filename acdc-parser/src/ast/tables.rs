@@ -1,6 +1,9 @@
+use serde::{Serialize, Serializer, ser::SerializeMap};
+
 use crate::{
     ColumnFormat, ColumnStyle, ColumnWidth, DocumentAttributeAssignment, HorizontalAlignment,
     TableCell, TablePresentation, TableRow, VerticalAlignment,
+    compact::{Packed, Rows, Span},
     model::{Delimited, TableContent},
 };
 
@@ -10,14 +13,42 @@ use super::{BlockRef, FootnoteDefinitionRef, LocationRef};
 #[derive(Clone, Copy, Debug)]
 pub struct TableRef<'doc> {
     pub(super) block: &'doc Delimited<'doc, TableContent<'doc>>,
-    pub(super) table: &'doc TableContent<'doc>,
+    cells: Option<(&'doc Packed<'doc>, Rows, usize)>,
 }
 
 impl<'doc> TableRef<'doc> {
     pub(super) fn new(block: &'doc Delimited<'doc, TableContent<'doc>>) -> Self {
+        Self { block, cells: None }
+    }
+
+    pub(super) fn packed(store: &'doc Packed<'doc>, block: u32, cells: Rows, width: u32) -> Self {
+        #[expect(
+            clippy::unreachable,
+            reason = "table cells are only stored with their own table header"
+        )]
+        let crate::Block::DelimitedTable(table) = store.block(block) else {
+            unreachable!("table rows retain their own table header")
+        };
         Self {
-            block,
-            table: &block.body,
+            block: &table.0,
+            cells: Some((store, cells, width as usize)),
+        }
+    }
+
+    pub(super) fn model(self) -> crate::Table<'doc> {
+        let mut table = self.block.clone();
+        if self.cells.is_some() {
+            table.body.rows = self.rows().map(TableRowRef::model).collect();
+        }
+        crate::Table(Box::new(table))
+    }
+
+    pub(super) fn row_iter(self) -> TableRows<'doc> {
+        match self.cells {
+            None => TableRows::Stored(self.block.body.rows.iter()),
+            Some((store, cells, width)) => {
+                TableRows::Packed(store, store.cells(cells).chunks_exact(width))
+            }
         }
     }
 
@@ -30,7 +61,7 @@ impl<'doc> TableRef<'doc> {
     /// The span from the opening table delimiter through its end, excluding metadata and title.
     #[must_use]
     pub fn delimited_location(self) -> LocationRef<'doc> {
-        LocationRef::from(&self.table.location)
+        LocationRef::from(&self.block.body.location)
     }
 
     /// The retained table delimiter, such as `|===` or `!===`.
@@ -60,25 +91,25 @@ impl<'doc> TableRef<'doc> {
     /// The header row, including a present empty row.
     #[must_use]
     pub fn header(self) -> Option<TableRowRef<'doc>> {
-        self.table.header.as_ref().map(TableRowRef::from)
+        self.block.body.header.as_ref().map(TableRowRef::from)
     }
 
     /// Body rows in source order, excluding the header and footer.
     pub fn rows(self) -> impl Iterator<Item = TableRowRef<'doc>> + Send + Sync + 'doc {
-        self.table.rows.iter().map(TableRowRef::from)
+        self.row_iter()
     }
 
     /// The footer row, including a present empty row.
     #[must_use]
     pub fn footer(self) -> Option<TableRowRef<'doc>> {
-        self.table.footer.as_ref().map(TableRowRef::from)
+        self.block.body.footer.as_ref().map(TableRowRef::from)
     }
 
     /// Column formats in table order.
     pub fn columns(
         self,
     ) -> impl Iterator<Item = ColumnFormatRef<'doc>> + Clone + Send + Sync + 'doc {
-        self.table.columns.iter().map(ColumnFormatRef::from)
+        self.block.body.columns.iter().map(ColumnFormatRef::from)
     }
 
     /// Decoration resolved with the document defaults at this table's source position.
@@ -86,40 +117,158 @@ impl<'doc> TableRef<'doc> {
     /// `"grid"` or `"stripes"`.
     #[must_use]
     pub fn presentation(self) -> TablePresentation {
-        self.table.presentation()
+        self.block.body.presentation()
     }
 }
+
+type GridCell = (Span, Rows);
+
+#[derive(Debug)]
+pub(super) enum TableRows<'doc> {
+    Stored(std::slice::Iter<'doc, TableRow<'doc>>),
+    Packed(&'doc Packed<'doc>, std::slice::ChunksExact<'doc, GridCell>),
+}
+
+impl<'doc> Iterator for TableRows<'doc> {
+    type Item = TableRowRef<'doc>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Stored(rows) => rows.next().map(TableRowRef::from),
+            Self::Packed(store, rows) => Some(TableRowRef {
+                row: Row::Packed(store, rows.next()?),
+            }),
+        }
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            Self::Stored(rows) => rows.size_hint(),
+            Self::Packed(_, rows) => rows.size_hint(),
+        }
+    }
+}
+
+impl ExactSizeIterator for TableRows<'_> {}
 
 /// A table row.
 #[derive(Clone, Copy, Debug)]
 pub struct TableRowRef<'doc> {
-    pub(super) row: &'doc TableRow<'doc>,
+    row: Row<'doc>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Row<'doc> {
+    Stored(&'doc TableRow<'doc>),
+    Packed(&'doc Packed<'doc>, &'doc [GridCell]),
 }
 
 impl<'doc> TableRowRef<'doc> {
     /// Cells in row order. Spanning cells occur once, without synthetic placeholders.
     pub fn cells(self) -> impl Iterator<Item = TableCellRef<'doc>> + Send + Sync + 'doc {
-        self.row.columns.iter().map(TableCellRef::from)
+        self.cell_iter()
+    }
+
+    pub(super) fn cell_iter(self) -> Cells<'doc> {
+        match self.row {
+            Row::Stored(row) => Cells::Stored(row.columns.iter()),
+            Row::Packed(store, cells) => Cells::Packed(store, cells.iter()),
+        }
+    }
+
+    fn model(self) -> TableRow<'doc> {
+        TableRow {
+            columns: self.cells().map(TableCellRef::model).collect(),
+        }
     }
 }
 
 impl<'doc> From<&'doc TableRow<'doc>> for TableRowRef<'doc> {
     fn from(row: &'doc TableRow<'doc>) -> Self {
-        Self { row }
+        Self {
+            row: Row::Stored(row),
+        }
     }
 }
+
+#[derive(Debug)]
+pub(super) enum Cells<'doc> {
+    Stored(std::slice::Iter<'doc, TableCell<'doc>>),
+    Packed(&'doc Packed<'doc>, std::slice::Iter<'doc, GridCell>),
+}
+
+impl<'doc> Iterator for Cells<'doc> {
+    type Item = TableCellRef<'doc>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Stored(cells) => cells.next().map(TableCellRef::from),
+            Self::Packed(store, cells) => Some(TableCellRef {
+                cell: Cell::Packed(store, cells.next()?),
+            }),
+        }
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            Self::Stored(cells) => cells.size_hint(),
+            Self::Packed(_, cells) => cells.size_hint(),
+        }
+    }
+}
+
+impl ExactSizeIterator for Cells<'_> {}
 
 /// A table cell and its parsed formatting.
 #[derive(Clone, Copy, Debug)]
 pub struct TableCellRef<'doc> {
-    pub(crate) cell: &'doc TableCell<'doc>,
+    cell: Cell<'doc>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Cell<'doc> {
+    Stored(&'doc TableCell<'doc>),
+    Packed(&'doc Packed<'doc>, &'doc GridCell),
 }
 
 impl<'doc> TableCellRef<'doc> {
+    fn stored(self) -> Option<&'doc TableCell<'doc>> {
+        match self.cell {
+            Cell::Stored(cell) => Some(cell),
+            Cell::Packed(..) => None,
+        }
+    }
+
+    pub(super) fn block_iter(self) -> super::blocks::Blocks<'doc> {
+        match self.cell {
+            Cell::Stored(cell) => super::blocks::Blocks::cell(cell),
+            Cell::Packed(store, &(span, body)) => {
+                super::blocks::Blocks::packed_cell(store, span, body)
+            }
+        }
+    }
+
+    pub(crate) fn model(self) -> TableCell<'doc> {
+        match self.cell {
+            Cell::Stored(cell) => cell.clone(),
+            Cell::Packed(store, &(span, body)) => {
+                let content = super::ContentRef::packed(store, body)
+                    .as_inlines()
+                    .into_owned();
+                let location = LocationRef::indexed(&store.lines, span).into();
+                let content = crate::model::CellContent::Paragraph {
+                    content: content.into(),
+                    location,
+                };
+                TableCell::with_format(content, 1, 1, None, None, None)
+            }
+        }
+    }
+
     /// Whether this cell owns a footnote catalog, including an empty catalog.
     #[must_use]
     pub fn owns_footnotes(self) -> bool {
-        self.cell.scope.is_some()
+        self.stored().is_some_and(|cell| cell.scope.is_some())
     }
 
     /// Definitions owned by this cell, in retained catalog order.
@@ -127,9 +276,9 @@ impl<'doc> TableCellRef<'doc> {
     pub fn footnotes(
         self,
     ) -> impl Iterator<Item = FootnoteDefinitionRef<'doc>> + Send + Sync + 'doc {
-        self.cell
-            .scope
-            .iter()
+        self.stored()
+            .and_then(|cell| cell.scope.as_deref())
+            .into_iter()
             .flat_map(|scope| &scope.footnotes)
             .map(FootnoteDefinitionRef::from)
     }
@@ -141,48 +290,52 @@ impl<'doc> TableCellRef<'doc> {
         self,
     ) -> impl Iterator<Item = (&'doc str, &'doc DocumentAttributeAssignment<'doc>)> + Send + Sync + 'doc
     {
-        self.cell.initial_attributes()
+        self.stored()
+            .into_iter()
+            .flat_map(TableCell::initial_attributes)
     }
 
     /// Direct blocks in cell order; their locations retain the original source coordinates.
     pub fn blocks(self) -> impl Iterator<Item = BlockRef<'doc>> + Send + Sync + 'doc {
-        super::blocks::Blocks::cell(self.cell)
+        self.block_iter()
     }
 
     /// The number of columns covered by this cell.
     #[must_use]
     pub fn colspan(self) -> usize {
-        self.cell.colspan
+        self.stored().map_or(1, |cell| cell.colspan)
     }
 
     /// The number of rows covered by this cell.
     #[must_use]
     pub fn rowspan(self) -> usize {
-        self.cell.rowspan
+        self.stored().map_or(1, |cell| cell.rowspan)
     }
 
     /// The retained cell-level horizontal alignment.
     #[must_use]
     pub fn halign(self) -> Option<HorizontalAlignment> {
-        self.cell.halign
+        self.stored().and_then(|cell| cell.halign)
     }
 
     /// The retained cell-level vertical alignment.
     #[must_use]
     pub fn valign(self) -> Option<VerticalAlignment> {
-        self.cell.valign
+        self.stored().and_then(|cell| cell.valign)
     }
 
     /// The cell's resolved content style, when present.
     #[must_use]
     pub fn style(self) -> Option<ColumnStyle> {
-        self.cell.style
+        self.stored().and_then(|cell| cell.style)
     }
 }
 
 impl<'doc> From<&'doc TableCell<'doc>> for TableCellRef<'doc> {
     fn from(cell: &'doc TableCell<'doc>) -> Self {
-        Self { cell }
+        Self {
+            cell: Cell::Stored(cell),
+        }
     }
 }
 
@@ -221,5 +374,35 @@ impl ColumnFormatRef<'_> {
 impl<'doc> From<&'doc ColumnFormat> for ColumnFormatRef<'doc> {
     fn from(format: &'doc ColumnFormat) -> Self {
         Self { format }
+    }
+}
+
+// Keep the native table shape while serializing at most one row at a time.
+pub(super) struct StoredTable<'doc>(pub(super) TableRef<'doc>);
+
+impl Serialize for StoredTable<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.block.serialize_with(serializer, "table", |map| {
+            map.serialize_entry("content", &StoredBody(self.0))
+        })
+    }
+}
+
+struct StoredBody<'doc>(TableRef<'doc>);
+
+impl Serialize for StoredBody<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0
+            .block
+            .body
+            .serialize_rows(serializer, &StoredRows(self.0))
+    }
+}
+
+struct StoredRows<'doc>(TableRef<'doc>);
+
+impl Serialize for StoredRows<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.0.row_iter().map(TableRowRef::model))
     }
 }

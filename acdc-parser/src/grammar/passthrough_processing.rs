@@ -1533,7 +1533,7 @@ fn for_each_inline_children<'a>(
         InlineNode::Formatted(value) => visit(value.content.inlines_mut()),
         InlineNode::Footnote(value) => {
             if let Some(content) = &mut value.content {
-                visit(content.inlines_mut());
+                visit(std::sync::Arc::make_mut(content).inlines_mut());
             }
         }
         InlineNode::UrlMacro(value) => visit(value.text.inlines_mut()),

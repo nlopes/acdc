@@ -732,6 +732,7 @@ fn map_inline_macro<'a>(
         InlineNode::Footnote(footnote) => {
             footnote.location = ctx.map_location(&footnote.location)?;
             if let Some(content) = &mut footnote.content {
+                let content = std::sync::Arc::make_mut(content);
                 *content = (map_inline_locations(
                     state,
                     processed,

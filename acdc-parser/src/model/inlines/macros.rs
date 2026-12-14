@@ -1,5 +1,4 @@
-use std::borrow::Cow;
-use std::{fmt, num::NonZeroUsize, sync::Arc};
+use std::{borrow::Cow, fmt, num::NonZeroUsize, sync::Arc};
 
 use serde::Serialize;
 
@@ -102,7 +101,7 @@ pub(crate) struct Footnote<'a> {
     /// Capture the body before later substitutions; consumed after source mapping.
     pub(crate) registration_substitutions: Option<crate::model::substitution::SubstitutionPlan>,
     pub(crate) id: Option<Cow<'a, str>>,
-    pub(crate) content: Option<Content<'a>>,
+    pub(crate) content: Option<Arc<Content<'a>>>,
     pub(crate) number: u32,
     pub(crate) location: Location,
 }
@@ -118,7 +117,7 @@ impl<'a> Footnote<'a> {
             definition_source: None,
             registration_substitutions: None,
             id: None,
-            content: Some(content),
+            content: Some(Arc::new(content)),
             number,
             location,
         }
@@ -156,7 +155,7 @@ impl<'a> Footnote<'a> {
     /// definitions. A reference without a definition returns `None`.
     pub(crate) fn content_mut(&mut self) -> Option<&mut Content<'a>> {
         self.clear_registration_source();
-        self.content.as_mut()
+        self.content.as_mut().map(Arc::make_mut)
     }
 
     /// Set the body, returning the previous one like [`Option::replace`]. A
@@ -166,13 +165,15 @@ impl<'a> Footnote<'a> {
         content: impl Into<Content<'a>>,
     ) -> Option<Content<'a>> {
         self.clear_registration_source();
-        self.content.replace(content.into())
+        self.content
+            .replace(Arc::new(content.into()))
+            .map(Arc::unwrap_or_clone)
     }
 
     /// Transfer the retained body, leaving a reference without a definition.
     pub(crate) fn take_content(&mut self) -> Option<Content<'a>> {
         self.clear_registration_source();
-        self.content.take()
+        self.content.take().map(Arc::unwrap_or_clone)
     }
 
     fn clear_registration_source(&mut self) {
@@ -187,7 +188,7 @@ impl<'a> Footnote<'a> {
 pub(crate) struct FootnoteDefinition<'a> {
     pub(crate) registration_substitutions: Option<crate::model::substitution::SubstitutionPlan>,
     pub(crate) id: Option<Cow<'a, str>>,
-    pub(crate) content: Content<'a>,
+    pub(crate) content: Arc<Content<'a>>,
     pub(crate) number: u32,
     pub(crate) location: Location,
 }
@@ -201,7 +202,7 @@ impl<'a> FootnoteDefinition<'a> {
         Self {
             registration_substitutions: None,
             id: None,
-            content,
+            content: Arc::new(content),
             number,
             location,
         }

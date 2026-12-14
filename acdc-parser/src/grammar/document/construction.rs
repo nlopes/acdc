@@ -16,6 +16,13 @@ use super::{
     quotes::{QuoteParams, build_quote_with_parser},
 };
 
+/// Move metadata into an accepted delimited block after the grammar has
+/// finished choosing between it and the alternatives that borrow the metadata.
+pub(super) enum AcceptedBlock<'a> {
+    Delimited(DelimitedParams<'a>),
+    Ready(Result<Block<'a>, Error>),
+}
+
 /// Attach metadata after the content alternative commits. Keeping the final
 /// step representation avoids copying ready blocks through another large enum.
 #[inline]
@@ -146,7 +153,7 @@ impl<'a> DelimitedConstruction<'a> {
         }
         let mut content = CaptureContent::default();
         let block =
-            build_delimited_block_with_parser(state, &self.metadata, &self.params, &mut content)?;
+            build_delimited_block_with_parser(state, self.metadata, &self.params, &mut content)?;
         Ok((block, content.request))
     }
 }

@@ -11,7 +11,7 @@ use std::{borrow::Cow, collections::HashMap, fmt, mem, ops::Range};
 
 use crate::{
     Block, Document, FormatKind, FormattingForm, InlineNode, Location, Paragraph, Position,
-    ReferenceTarget, Section, SymbolKind, TocEntry,
+    ReferenceTarget, SymbolKind, TocEntry,
     ast::RichInline,
     model::{DefinitionOrigin, SectionReference},
 };
@@ -64,23 +64,45 @@ impl<'a> Tree<'a> {
     }
 
     fn install(&mut self, mut packed: Packed<'a>) {
+        // Source mapping and inline substitutions can edit each copy independently.
+        // Share only the finished, identical body of a defining occurrence.
+        let definitions = &self.document.footnotes;
+        if !definitions.is_empty() {
+            for node in &mut packed.rich_inlines {
+                if let RichInline::Footnote(note) = node
+                    && let Some(body) = &mut note.content
+                    && let Ok(i) = definitions.binary_search_by_key(&note.number, |d| d.number)
+                    && let Some(definition) = definitions.get(i)
+                    && definition.id == note.id
+                    && definition.location == note.location
+                    && *body == definition.content
+                {
+                    body.clone_from(&definition.content);
+                }
+            }
+        }
         let toc = &mut self.document.toc_entries;
-        packed
-            .headings
-            .reserve(toc.len().min(self.document.references.len()));
-        for (index, entry) in toc.iter().enumerate() {
-            if let Some(target) = self.document.references.get(entry.id.as_ref())
-                && Heading::matches(entry, target)
-                && let Some((id, target)) = self.document.references.remove_entry(entry.id.as_ref())
-            {
-                packed.headings.insert(
-                    id,
-                    Heading {
-                        index,
-                        origin: target.origin,
-                        section: target.section,
-                    },
-                );
+        packed.headings.reserve(
+            toc.len()
+                .saturating_sub(packed.headings.len())
+                .min(self.document.references.len()),
+        );
+        if !self.document.references.is_empty() {
+            for (index, entry) in toc.iter().enumerate() {
+                if let Some(target) = self.document.references.get(entry.id.as_ref())
+                    && Heading::matches(entry, target)
+                    && let Some((id, target)) =
+                        self.document.references.remove_entry(entry.id.as_ref())
+                {
+                    packed.headings.insert(
+                        id,
+                        Heading {
+                            index,
+                            origin: target.origin,
+                            section: target.section,
+                        },
+                    );
+                }
             }
         }
         // Sections are stored in postorder. Preserve catalog order separately
@@ -356,6 +378,13 @@ pub(crate) struct Span {
 }
 
 impl Span {
+    fn validated(location: &Location) -> Self {
+        Self {
+            start: index(location.absolute_start),
+            end: index(location.absolute_end),
+        }
+    }
+
     fn delimiter_width(form: FormattingForm) -> u32 {
         1 + u32::from(form == FormattingForm::Unconstrained)
     }
@@ -393,11 +422,23 @@ pub(crate) enum BlockRow {
         block: u32,
         items: Rows,
     },
+    Delimited {
+        block: u32,
+        body: Rows,
+    },
+    Table {
+        block: u32,
+        cells: Rows,
+        width: u32,
+    },
     Other(u32),
 }
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum InlineRow {
+    Verbatim {
+        span: Span,
+    },
     Plain {
         span: Span,
         escaped: bool,
@@ -420,16 +461,23 @@ pub(crate) enum InlineRow {
     Other(u32),
 }
 
+pub(crate) type Headings<'a> = HashMap<Cow<'a, str>, Heading<'a>>;
+
 /// A registered heading can share its title, ID, occurrence and location
 /// with its TOC entry. The reference number can differ from the TOC number.
 #[derive(Debug)]
 pub(crate) struct Heading<'a> {
     pub(crate) index: usize,
-    origin: DefinitionOrigin<'a>,
+    pub(crate) origin: DefinitionOrigin<'a>,
     pub(crate) section: Option<SectionReference>,
 }
 
 impl<'a> Heading<'a> {
+    // Unresolved title nodes can still change in the semantic passes.
+    pub(crate) fn settled(entry: &TocEntry<'_>) -> bool {
+        direct::resolved_end(0, entry.title.as_inlines()).is_some()
+    }
+
     fn matches(entry: &TocEntry<'_>, target: &ReferenceTarget<'_>) -> bool {
         target.document_label.is_none()
             && !target.bibliography
@@ -440,7 +488,7 @@ impl<'a> Heading<'a> {
             && target.location == entry.location
             && target.occurrence == entry.occurrence
             && target.title.as_ref() == entry.title.as_content()
-            && direct::resolved_end(0, entry.title.as_inlines()).is_some()
+            && Self::settled(entry)
     }
 
     pub(crate) fn expand(&self, entry: &TocEntry<'a>) -> ReferenceTarget<'a> {
@@ -454,9 +502,10 @@ impl<'a> Heading<'a> {
 }
 
 #[derive(Debug)]
-pub(crate) struct Item<'a> {
+pub(crate) struct Item {
     pub(crate) span: Span,
-    pub(crate) marker: Cow<'a, str>,
+    pub(crate) marker_len: u16,
+    pub(crate) attached: Rows,
     pub(crate) level: u8,
     pub(crate) checked: Option<crate::ListItemCheckedStatus>,
     pub(crate) principal: Rows,
@@ -466,16 +515,16 @@ pub(crate) struct Item<'a> {
 pub(crate) struct Packed<'a> {
     source: &'a str,
     pub(crate) toc_order: Box<[u32]>,
-    pub(crate) headings: HashMap<Cow<'a, str>, Heading<'a>>,
+    pub(crate) headings: Headings<'a>,
     pub(crate) lines: Lines<'a>,
     pub(crate) root: Rows,
     blocks: Vec<BlockRow>,
     tokens: Vec<Token>,
     lengths: Vec<u8>,
-    items: Vec<Item<'a>>,
+    items: Vec<Item>,
     inlines: Vec<InlineRow>,
     nested: Vec<(Span, Rows)>,
-    pub(crate) sections: Vec<Section<'a>>,
+    pub(crate) sections: Vec<crate::model::section::SectionRecord<'a>>,
     pub(crate) other_blocks: Vec<Block<'a>>,
     rich_inlines: Vec<RichInline<'a>>,
     other_inlines: Vec<InlineNode<'a>>,
@@ -496,8 +545,21 @@ impl<'a> Packed<'a> {
         clippy::indexing_slicing,
         reason = "item ranges are assigned at insertion"
     )]
-    pub(crate) fn items(&self, rows: Rows) -> &[Item<'a>] {
+    pub(crate) fn items(&self, rows: Rows) -> &[Item] {
         &self.items[rows.range()]
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "each item records its own range at insertion"
+    )]
+    pub(crate) fn attachments(&self, rows: Rows) -> &[Block<'a>] {
+        &self.other_blocks[rows.range()]
+    }
+
+    pub(crate) fn marker(&self, item: &Item) -> &'a str {
+        let start = item.span.start as usize;
+        &self.source[start..start + usize::from(item.marker_len)]
     }
 
     #[expect(
@@ -520,7 +582,7 @@ impl<'a> Packed<'a> {
         clippy::indexing_slicing,
         reason = "section rows contain the index assigned at insertion"
     )]
-    pub(crate) fn section(&self, id: u32) -> &Section<'a> {
+    pub(crate) fn section(&self, id: u32) -> &crate::model::section::SectionRecord<'a> {
         &self.sections[id as usize]
     }
 
@@ -551,6 +613,16 @@ impl<'a> Packed<'a> {
     )]
     pub(crate) fn nested(&self, id: u32) -> (Span, Rows) {
         self.nested[id as usize]
+    }
+
+    // A compact table cell and a nested formatting span both describe
+    // a source range and its inline children.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "cell ranges are reserved as a unit"
+    )]
+    pub(crate) fn cells(&self, rows: Rows) -> &[(Span, Rows)] {
+        &self.nested[rows.range()]
     }
 
     // Most formatting wraps a single run of unescaped source text. Only
@@ -621,6 +693,8 @@ impl<'a> Packed<'a> {
     fn inline_span(&self, node: &InlineNode<'_>) -> Option<Span> {
         if let InlineNode::Plain(p) = node {
             self.text_span(&p.location, &p.content)
+        } else if let InlineNode::Verbatim(text) = node {
+            self.text_span(&text.location, &text.content)
         } else if matches!(node, InlineNode::Symbol(_))
             || matches!(node, InlineNode::Formatted(s) if s.id().is_none() && s.role().is_none())
         {
@@ -663,7 +737,7 @@ impl<'a> Packed<'a> {
                 (Block::Section(mut section), _) if section.metadata.caption.is_none() => {
                     let children = self.push_blocks(mem::take(&mut section.content));
                     let id = index(self.sections.len());
-                    self.sections.push(*section);
+                    self.sections.push(section.record);
                     BlockRow::Section {
                         section: id,
                         children,
@@ -691,19 +765,24 @@ impl<'a> Packed<'a> {
     fn push_inlines(&mut self, inlines: Vec<InlineNode<'a>>) -> Rows {
         let rows = Rows::reserve(&mut self.inlines, inlines.len(), InlineRow::Other(0));
         for (i, inline) in rows.range().zip(inlines) {
-            let span = self.inline_span(&inline);
-            self.inlines[i] = match (inline, span) {
-                (InlineNode::Plain(p), Some(span)) => InlineRow::Plain {
-                    span,
-                    escaped: p.escaped,
-                },
-                (InlineNode::Symbol(s), Some(span)) => InlineRow::Symbol { span, kind: s.kind },
-                (InlineNode::Formatted(s), Some(span)) => {
-                    self.push_format(span, s.kind, s.form, s.content)
-                }
-                (other, _) => self.keep_inline(other),
-            };
+            self.inlines[i] = self.pack_inline(inline);
         }
         rows
+    }
+
+    fn pack_inline(&mut self, inline: InlineNode<'a>) -> InlineRow {
+        let span = self.inline_span(&inline);
+        match (inline, span) {
+            (InlineNode::Plain(p), Some(span)) => InlineRow::Plain {
+                span,
+                escaped: p.escaped,
+            },
+            (InlineNode::Verbatim(_), Some(span)) => InlineRow::Verbatim { span },
+            (InlineNode::Symbol(s), Some(span)) => InlineRow::Symbol { span, kind: s.kind },
+            (InlineNode::Formatted(s), Some(span)) => {
+                self.push_format(span, s.kind, s.form, s.content)
+            }
+            (other, _) => self.keep_inline(other),
+        }
     }
 }

@@ -622,7 +622,7 @@ impl<'a, 'doc> Export<'a, 'doc> {
         path: &str,
     ) -> Result<(), Error> {
         let id = section
-            .and_then(Section::effective_id)
+            .and_then(|section| section.effective_id())
             .map(Cow::into_owned)
             .or_else(|| primary.map(|anchor| anchor.id.to_string()));
         if let Some(id) = id {

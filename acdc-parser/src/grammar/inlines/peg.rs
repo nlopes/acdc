@@ -619,7 +619,7 @@ peg::parser! {
                 }),
                 registration_substitutions,
                 id: id.map(Into::into),
-                content: Some(content.into()),
+                content: Some(std::sync::Arc::new(content.into())),
                 number: 0,
                 location: state.create_block_location(start, end, state.inline_ctx.offset),
             };

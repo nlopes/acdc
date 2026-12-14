@@ -1,7 +1,7 @@
 use std::{borrow::Cow, collections::HashMap, iter::FusedIterator};
 
 use crate::{
-    ReferenceTarget, Section, SectionKind, TocEntry,
+    ReferenceTarget, SectionKind, TocEntry,
     compact::{Heading, Packed},
     model::SectionOccurrence,
 };
@@ -29,7 +29,7 @@ pub struct TocEntryRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum Entry<'doc> {
     Stored(&'doc TocEntry<'doc>),
-    Section(&'doc Section<'doc>),
+    Section(&'doc crate::model::section::SectionRecord<'doc>),
 }
 
 #[derive(Clone, Copy, Debug)]

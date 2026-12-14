@@ -31,7 +31,7 @@ use std::{
 /// first.
 fn insert_reference<'a>(
     state: &mut ParserState<'a>,
-    refs: &mut ReferenceCatalog<'a>,
+    refs: &mut ReferenceCatalog<'_, 'a>,
     anchor: &Anchor<'a>,
     label: Option<&Content<'a>>,
     natural_label: Option<&'a str>,
@@ -59,13 +59,33 @@ fn insert_reference<'a>(
     );
 }
 
-pub(super) struct ReferenceCatalog<'a> {
+pub(super) struct ReferenceCatalog<'toc, 'a> {
+    pub(super) headings: crate::compact::Headings<'a>,
+    toc: &'toc [TocEntry<'a>],
+    next_heading: usize,
     pub(super) entries: HashMap<Cow<'a, str>, ReferenceTarget<'a>>,
     pub(super) next_suffix: HashMap<(&'a str, Option<char>), usize>,
     pub(super) natural_targets: NaturalTargets<'a>,
 }
 
-impl<'a> ReferenceCatalog<'a> {
+impl<'toc, 'a> ReferenceCatalog<'toc, 'a> {
+    pub(super) fn new(toc: &'toc [TocEntry<'a>], compact: bool, header: bool) -> Self {
+        Self {
+            entries: HashMap::with_capacity(
+                if compact { 0 } else { toc.len() } + usize::from(header),
+            ),
+            headings: HashMap::with_capacity(if compact { toc.len() } else { 0 }),
+            toc: if compact { toc } else { &[] },
+            next_heading: 0,
+            next_suffix: HashMap::new(),
+            natural_targets: NaturalTargets::default(),
+        }
+    }
+
+    fn contains(&self, id: &str) -> bool {
+        self.headings.contains_key(id) || self.entries.contains_key(id)
+    }
+
     fn duplicate(
         &self,
         state: &mut ParserState<'a>,
@@ -73,17 +93,20 @@ impl<'a> ReferenceCatalog<'a> {
         origin: crate::model::DefinitionOrigin<'_>,
         location: &Location,
     ) -> bool {
-        let Some(first) = self.entries.get(id) else {
+        let (first_origin, first_location) = if let Some(first) = self.entries.get(id) {
+            (first.origin, &first.location)
+        } else if let Some(heading) = self.headings.get(id)
+            && let Some(entry) = self.toc.get(heading.index)
+        {
+            (heading.origin, &entry.location)
+        } else {
             return false;
         };
         // Synthetic children can share their parent's source anchor.
-        if !first
-            .origin
-            .same_definition(&first.location, origin, location)
-        {
+        if !first_origin.same_definition(first_location, origin, location) {
             state.add_warning(Warning::duplicate_id(
                 id,
-                state.create_error_source_location(first.location.clone()),
+                state.create_error_source_location(first_location.clone()),
                 state.create_error_source_location(location.clone()),
             ));
         }
@@ -108,7 +131,7 @@ impl<'a> ReferenceCatalog<'a> {
             return None;
         }
         let base = settings.generate(state.arena, metadata, title);
-        if !self.entries.contains_key(base) {
+        if !self.contains(base) {
             return Some(base);
         }
         let separator = settings.separator;
@@ -120,7 +143,9 @@ impl<'a> ReferenceCatalog<'a> {
                 format!("{base}{next}")
             };
             *next += 1;
-            if !self.entries.contains_key(candidate.as_str()) {
+            if !self.headings.contains_key(candidate.as_str())
+                && !self.entries.contains_key(candidate.as_str())
+            {
                 return Some(state.intern_str(&candidate));
             }
         }
@@ -137,7 +162,7 @@ pub(super) struct CrossReferenceUse<'a> {
 
 fn insert_untitled_reference<'a>(
     state: &mut ParserState<'a>,
-    refs: &mut ReferenceCatalog<'a>,
+    refs: &mut ReferenceCatalog<'_, 'a>,
     element: &crate::ElementId<'a>,
     location: &Location,
 ) {
@@ -166,7 +191,7 @@ fn insert_untitled_reference<'a>(
 pub(super) fn finalize_inline_semantics<'a>(
     state: &ParserState<'a>,
     document: &mut Document<'a>,
-    reference_ids: &HashSet<&'a str>,
+    reference_ids: &ReferenceIds<'_, 'a>,
     natural_targets: &NaturalTargets<'a>,
 ) -> Result<(), crate::Error> {
     // Only a cross-reference with a captured snapshot reads these labels.
@@ -174,6 +199,11 @@ pub(super) fn finalize_inline_semantics<'a>(
     let mut caption_kinds = HashMap::new();
     let mut section_names = HashMap::new();
     if state.has_xref_snapshots() {
+        for (target, heading) in reference_ids.headings {
+            if let Some(section) = &heading.section {
+                section_names.insert(state.intern_text(target), section.name);
+            }
+        }
         for (target, reference) in &document.references {
             if reference.document_label.is_some() {
                 document_targets.insert(state.intern_text(target));
@@ -190,7 +220,7 @@ pub(super) fn finalize_inline_semantics<'a>(
     for footnote in &mut document.footnotes {
         finalize_footnote_text(
             &mut footnote.registration_substitutions,
-            footnote.content.inlines_mut(),
+            std::sync::Arc::make_mut(&mut footnote.content).inlines_mut(),
         );
     }
     try_walk_registered_inlines_mut(document, &mut |inline| {
@@ -441,13 +471,26 @@ pub(super) fn register_document_references<'a>(
 
 /// Finalize a cross-reference target after IDs and reference-text aliases are known.
 ///
+// The immutable heading index already owns these IDs. Only the remaining
+// reference keys need a snapshot while the semantic walk edits the document.
+pub(super) struct ReferenceIds<'h, 'a> {
+    pub(super) targets: HashSet<&'a str>,
+    pub(super) headings: &'h crate::compact::Headings<'a>,
+}
+
+impl ReferenceIds<'_, '_> {
+    pub(super) fn contains(&self, id: &str) -> bool {
+        self.headings.contains_key(id) || self.targets.contains(id)
+    }
+}
+
 /// Exact IDs are kept. Reference-text lookup applies only when enabled at the
 /// reference's source position. Missing aliases leave the target unchanged.
 pub(super) fn resolve_xref_target<'a>(
     state: &ParserState<'a>,
     target: &'a str,
     resolve_natural_target: NaturalLookup,
-    reference_ids: &HashSet<&'a str>,
+    reference_ids: &ReferenceIds<'_, 'a>,
     natural_targets: &NaturalTargets<'a>,
 ) -> &'a str {
     if resolve_natural_target == NaturalLookup::Disabled || reference_ids.contains(target) {
@@ -466,8 +509,14 @@ pub(super) fn resolve_xref_target<'a>(
 fn register_section_reference<'a>(
     state: &mut ParserState<'a>,
     section: &mut Section<'a>,
-    refs: &mut ReferenceCatalog<'a>,
+    record_toc: bool,
+    refs: &mut ReferenceCatalog<'_, 'a>,
 ) {
+    // Advance for every recorded heading, including unregistered and duplicate IDs.
+    let index = refs.next_heading;
+    if record_toc {
+        refs.next_heading += 1;
+    }
     let reference_text = section.reference_text.take();
     let Some(id) = refs.heading_id(
         state,
@@ -497,6 +546,32 @@ fn register_section_reference<'a>(
                 id,
             );
         }
+        // Register matching headings directly against the ordered catalog. Keep
+        // a full target for independent labels, locations and unresolved titles.
+        if record_toc
+            && !id.is_empty()
+            && xreflabel.is_none()
+            && let Some(entry) = refs.toc.get(index)
+            && entry.location == location
+            && entry.occurrence.is_none()
+            && section.occurrence.is_none()
+            && location.absolute_start == section.location.absolute_start
+            && location.start == section.location.start
+            && entry.kind == section.kind
+            && entry.level == section.level
+            && entry.title == section.title
+            && crate::compact::Heading::settled(entry)
+        {
+            refs.headings.insert(
+                Cow::Borrowed(id),
+                crate::compact::Heading {
+                    index,
+                    origin,
+                    section: None,
+                },
+            );
+            return;
+        }
         refs.entries.insert(
             Cow::Borrowed(id),
             ReferenceTarget {
@@ -522,7 +597,7 @@ fn register_section_reference<'a>(
 fn register_discrete_heading_reference<'a>(
     state: &mut ParserState<'a>,
     heading: &mut DiscreteHeading<'a>,
-    refs: &mut ReferenceCatalog<'a>,
+    refs: &mut ReferenceCatalog<'_, 'a>,
 ) {
     let reference_text = heading
         .reference_text
@@ -567,17 +642,17 @@ fn register_discrete_heading_reference<'a>(
     refs.entries.insert(Cow::Borrowed(id), reference);
 }
 
-struct ParsingReferences<'s, 'a> {
+struct ParsingReferences<'s, 'toc, 'a> {
     state: &'s mut ParserState<'a>,
-    references: &'s mut ReferenceCatalog<'a>,
+    references: &'s mut ReferenceCatalog<'toc, 'a>,
     uses: &'s mut Vec<CrossReferenceUse<'a>>,
 }
 
-impl<'a> ReferenceVisitor<'a> for ParsingReferences<'_, 'a> {
+impl<'a> ReferenceVisitor<'a> for ParsingReferences<'_, '_, 'a> {
     type Error = std::convert::Infallible;
 
-    fn section(&mut self, section: &mut Section<'a>, _record_toc: bool) -> Result<(), Self::Error> {
-        register_section_reference(self.state, section, self.references);
+    fn section(&mut self, section: &mut Section<'a>, record_toc: bool) -> Result<(), Self::Error> {
+        register_section_reference(self.state, section, record_toc, self.references);
         Ok(())
     }
 
@@ -638,7 +713,7 @@ pub(super) fn collect_header_references<'a>(
     state: &mut ParserState<'a>,
     header: &Header<'a>,
     attributes: &DocumentAttributes<'a>,
-    references: &mut ReferenceCatalog<'a>,
+    references: &mut ReferenceCatalog<'_, 'a>,
     uses: &mut Vec<CrossReferenceUse<'a>>,
 ) {
     if let Some(anchor) = header.metadata.heading_anchor() {
@@ -672,7 +747,7 @@ pub(super) fn collect_header_references<'a>(
 pub(super) fn collect_references<'a>(
     state: &mut ParserState<'a>,
     blocks: &mut [Block<'a>],
-    references: &mut ReferenceCatalog<'a>,
+    references: &mut ReferenceCatalog<'_, 'a>,
     uses: &mut Vec<CrossReferenceUse<'a>>,
 ) {
     reference_walk::blocks(
@@ -847,7 +922,7 @@ fn finalize_registered_inline<'a>(state: &ParserState<'a>, node: &mut InlineNode
     {
         finalize_footnote_text(
             &mut footnote.registration_substitutions,
-            content.inlines_mut(),
+            std::sync::Arc::make_mut(content).inlines_mut(),
         );
     }
 }
