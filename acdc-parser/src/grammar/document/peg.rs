@@ -944,12 +944,12 @@ peg::parser! {
         rule plain_block(builder: &Direct<'input>, offset: usize) -> Paragraph<'input>
         = #{|input, start| {
             if offset == 0 && state.options.extensions.is_none()
-                && let Some(line) = plain_line(&input[start..])
+                && let Some((line, tokens)) = plain_line(&input[start..], state)
             {
                 let end = start + line.len();
                 let mut paragraph = Paragraph::new(Vec::new(), state.create_block_location(start, end, 0));
                 paragraph.source_text = Some(line);
-                if builder.short(&paragraph, Vec::new()) {
+                if builder.short(&paragraph, tokens) {
                     return peg::RuleResult::Matched(end, paragraph);
                 }
             }

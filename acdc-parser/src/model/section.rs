@@ -287,9 +287,9 @@ pub(crate) struct SectionRecord<'a> {
 /// Shared by mutable sections and immutable rows, which encode locations separately.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SectionData<'a> {
-    pub(crate) occurrence: Option<SectionOccurrence>,
-    pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) title: TitleSlot<'a>,
+    pub(crate) metadata: BlockMetadata<'a>,
+    details: Option<Box<SectionDetails<'a>>>,
     pub(crate) level: SectionLevel,
     /// The section's structural category (special-section style, or `Normal`).
     pub(crate) kind: SectionKind,
@@ -297,7 +297,14 @@ pub(crate) struct SectionData<'a> {
     pub(crate) id: Option<Cow<'a, str>>,
     // Retain the origin of the assigned ID across semantic edits.
     pub(crate) id_generated: bool,
-    id_settings: Option<Box<SectionIdSettings<'a>>>,
+}
+
+// Parsed sections normally use the default ID policy. Occurrence
+// identities are assigned only when repairing an edited document.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct SectionDetails<'a> {
+    occurrence: Option<SectionOccurrence>,
+    settings: SectionIdSettings<'a>,
 }
 
 impl<'a> std::ops::Deref for SectionRecord<'a> {
@@ -342,15 +349,14 @@ impl<'a> Section<'a> {
             record: SectionRecord {
                 heading_location: location.clone(),
                 data: SectionData {
-                    occurrence: None,
-                    metadata,
                     title,
+                    metadata,
+                    details: None,
                     level,
                     kind,
                     numbering,
                     id: None,
                     id_generated: false,
-                    id_settings: None,
                 },
                 location,
             },
@@ -415,12 +421,25 @@ impl<'a> Section<'a> {
 }
 
 impl<'a> SectionData<'a> {
+    pub(crate) fn occurrence(&self) -> Option<&SectionOccurrence> {
+        self.details.as_ref()?.occurrence.as_ref()
+    }
+
+    pub(crate) fn set_occurrence(&mut self, occurrence: SectionOccurrence) {
+        self.details.get_or_insert_default().occurrence = Some(occurrence);
+    }
+
     pub(crate) fn id_settings(&self) -> SectionIdSettings<'a> {
-        self.id_settings.as_deref().copied().unwrap_or_default()
+        self.details
+            .as_ref()
+            .map(|details| details.settings)
+            .unwrap_or_default()
     }
 
     pub(crate) fn set_id_settings(&mut self, settings: SectionIdSettings<'a>) {
-        self.id_settings = (settings != SectionIdSettings::default()).then(|| Box::new(settings));
+        if settings != SectionIdSettings::default() || self.details.is_some() {
+            self.details.get_or_insert_default().settings = settings;
+        }
     }
 
     /// Return the explicit or parser-assigned section ID.
@@ -623,7 +642,7 @@ fn update_section_reference(
 ) {
     if let Some(id) = section.effective_id()
         && let Some(reference) = references.get_mut(id.as_ref())
-        && match (&section.occurrence, &reference.occurrence) {
+        && match (section.occurrence(), &reference.occurrence) {
             (Some(section), Some(reference)) => section == reference,
             (None, None) => {
                 reference.location.absolute_start == section.location.absolute_start

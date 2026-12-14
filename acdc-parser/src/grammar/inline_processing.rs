@@ -409,12 +409,43 @@ fn parse_processed_inlines<'a>(
     )
 }
 
+pub(super) fn line_tokens(
+    state: &ParserState<'_>,
+    text: &str,
+) -> Option<Vec<crate::compact::Token>> {
+    if plain_text(text) {
+        return Some(Vec::new());
+    }
+    let metadata = BlockParsingMetadata::new(state.options.compatibility_mode);
+    scan::allowed(state, &metadata).then(|| scan::tokens(text, false))?
+}
+
+#[expect(
+    clippy::indexing_slicing,
+    reason = "all byte values fit in the 256-entry classification table"
+)]
 pub(super) fn plain_text(text: &str) -> bool {
+    const SIMPLE: [bool; 256] = {
+        let mut bytes = [false; 256];
+        let mut byte = 0u8;
+        while byte < 128 {
+            bytes[byte as usize] =
+                byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b',' | b';' | b'!' | b'?');
+            byte += 1;
+        }
+        bytes
+    };
+    let bytes = text.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        if !SIMPLE[usize::from(b)] {
+            match b {
+                b'-' if bytes.get(i + 1) != Some(&b'-') => {}
+                b'.' if !bytes[i..].starts_with(b"...") => {}
+                _ => return false,
+            }
+        }
+    }
     !text.is_empty()
-        && text.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b',' | b';' | b'.' | b'!' | b'?')
-        })
-        && memchr::memmem::find(text.as_bytes(), b"...").is_none()
 }
 
 /// Use the same PEG nodes on text that cannot contain substitutions,

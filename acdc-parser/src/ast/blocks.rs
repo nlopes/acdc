@@ -997,6 +997,14 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
         let toc_entries: Vec<_> = document.toc_entries().map(crate::TocEntry::from).collect();
         let (blocks, references) = if let Some(store) = document.store() {
             let mut references = document.node.references.clone();
+            if store.indexed_headings() {
+                references.extend(toc_entries.iter().map(|entry| {
+                    (
+                        entry.id.clone(),
+                        crate::compact::Heading::section_target(entry),
+                    )
+                }));
+            }
             references.extend(store.headings.iter().map(|(key, heading)| {
                 #[expect(
                     clippy::indexing_slicing,

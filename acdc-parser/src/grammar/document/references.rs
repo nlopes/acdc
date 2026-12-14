@@ -554,7 +554,7 @@ fn register_section_reference<'a>(
             && let Some(entry) = refs.toc.get(index)
             && entry.location == location
             && entry.occurrence.is_none()
-            && section.occurrence.is_none()
+            && section.occurrence().is_none()
             && location.absolute_start == section.location.absolute_start
             && location.start == section.location.start
             && entry.kind == section.kind

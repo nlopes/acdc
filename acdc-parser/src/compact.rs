@@ -99,13 +99,17 @@ impl<'a> Tree<'a> {
             if let Some(id) = section.id.as_deref()
                 && let Some(heading) = packed.headings.get(id)
                 && let Some(entry) = toc.get(heading.index())
-                && let heading_location = Location::from(stored.locations.heading(&packed.lines))
-                && entry.records_heading(section.occurrence.as_ref(), &heading_location)
             {
+                let same_location = stored
+                    .locations
+                    .matches_heading(&entry.location, &packed.lines);
+                if !entry.records_heading(section.occurrence(), same_location) {
+                    continue;
+                }
                 section.title.share_content(&entry.title);
                 if let Some(slot) = order.get_mut(heading.index())
-                    && entry.occurrence == section.occurrence
-                    && entry.location == heading_location
+                    && entry.occurrence.as_ref() == section.occurrence()
+                    && same_location
                     && entry.level == section.level
                     && entry.kind == section.kind
                     && entry.number() == section.number()
@@ -117,9 +121,13 @@ impl<'a> Tree<'a> {
             }
         }
         if !order.is_empty() && !order.contains(&u32::MAX) {
-            packed.toc_order = order.into_boxed_slice();
+            packed.catalog = Some(Box::new(SectionOrder {
+                toc: order.into_boxed_slice(),
+                slots: Box::default(),
+            }));
             *toc = Vec::new();
             packed.pack_titles();
+            packed.index_headings();
         } else {
             toc.shrink_to_fit();
         }
@@ -560,10 +568,21 @@ impl<'a> Heading<'a> {
             && Self::settled(entry)
     }
 
-    pub(crate) fn expand(&self, entry: &TocEntry<'a>) -> ReferenceTarget<'a> {
+    pub(crate) fn section_target(entry: &TocEntry<'a>) -> ReferenceTarget<'a> {
+        let mut target = Self::target(entry);
+        target.section = Some(entry.section_reference());
+        target
+    }
+
+    fn target(entry: &TocEntry<'a>) -> ReferenceTarget<'a> {
         let mut target = ReferenceTarget::new(entry.id.clone(), entry.location.clone());
         target.title = entry.title.as_content().cloned();
         target.occurrence.clone_from(&entry.occurrence);
+        target
+    }
+
+    pub(crate) fn expand(&self, entry: &TocEntry<'a>) -> ReferenceTarget<'a> {
+        let mut target = Self::target(entry);
         target.origin = self.origin();
         target.section = match self {
             Self::Pending(_) => None,
@@ -603,6 +622,20 @@ pub(crate) enum SectionLocations {
 }
 
 impl SectionLocations {
+    // The catalog already knows the line numbers. Verify the offsets
+    // directly instead of searching the line index twice per heading.
+    fn matches_heading(&self, location: &Location, lines: &Lines<'_>) -> bool {
+        match self {
+            Self::Indexed { heading, .. } => {
+                location.absolute_start == heading.start as usize
+                    && location.absolute_end == heading.end as usize
+                    && lines.matches(&location.start, heading.start)
+                    && lines.matches(&location.end, heading.end)
+            }
+            Self::Original(pair) => pair.1 == *location,
+        }
+    }
+
     pub(crate) fn body<'a>(&'a self, lines: &'a Lines<'a>) -> LocationRef<'a> {
         match self {
             Self::Indexed { body, .. } => LocationRef::indexed(lines, *body),
@@ -659,10 +692,15 @@ impl Note<'_> {
     }
 }
 
+struct SectionOrder {
+    toc: Box<[u32]>,
+    slots: Box<[u32]>,
+}
+
 #[derive(Default)]
 pub(crate) struct Packed<'a> {
     source: &'a str,
-    pub(crate) toc_order: Box<[u32]>,
+    catalog: Option<Box<SectionOrder>>,
     pub(crate) headings: Headings<'a>,
     pub(crate) lines: Lines<'a>,
     pub(crate) root: Rows,
@@ -931,6 +969,75 @@ impl<'a> Packed<'a> {
                 InlineRow::Other(id)
             }
         }
+    }
+
+    pub(crate) fn toc_order(&self) -> &[u32] {
+        self.catalog.as_ref().map_or(&[], |catalog| &catalog.toc)
+    }
+
+    pub(crate) fn indexed_headings(&self) -> bool {
+        self.catalog
+            .as_ref()
+            .is_some_and(|catalog| !catalog.slots.is_empty())
+    }
+
+    // When each heading is its section, keep just TOC indices in the
+    // lookup table. Reuse the original randomized hasher and always check
+    // the actual ID. Other references need the full map.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "slots wrap modulo the nonempty table length"
+    )]
+    fn index_headings(&mut self) {
+        if !self
+            .headings
+            .values()
+            .all(|h| matches!(h, Heading::Section(_)))
+        {
+            return;
+        }
+        let count = self.toc_order().len();
+        // Keep at least a third of the buckets empty to bound the load.
+        let mut slots = vec![u32::MAX; count + count / 2 + 1];
+        for (id, heading) in &self.headings {
+            let mut slot = self.first_slot(id, slots.len());
+            while slots[slot] != u32::MAX {
+                slot = (slot + 1) % slots.len();
+            }
+            slots[slot] = index(heading.index());
+        }
+        if let Some(catalog) = &mut self.catalog {
+            catalog.slots = slots.into_boxed_slice();
+        }
+        self.headings.clear();
+    }
+
+    fn first_slot(&self, id: &str, len: usize) -> usize {
+        use std::hash::BuildHasher;
+        usize::try_from(self.headings.hasher().hash_one(id) % len as u64).unwrap_or_default()
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "only indices from the verified TOC are stored"
+    )]
+    pub(crate) fn heading_index(&self, id: &str) -> Option<usize> {
+        let catalog = self.catalog.as_ref()?;
+        if catalog.slots.is_empty() {
+            return None;
+        }
+        let start = self.first_slot(id, catalog.slots.len());
+        let (before, after) = catalog.slots.split_at(start);
+        for &slot in after.iter().chain(before) {
+            if slot == u32::MAX {
+                return None;
+            }
+            let section = self.section(catalog.toc[slot as usize]);
+            if section.record.id.as_deref() == Some(id) {
+                return Some(slot as usize);
+            }
+        }
+        None
     }
 
     // Only shared TOC entries reach here. Both the heading and its target

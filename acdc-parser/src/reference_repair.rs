@@ -137,7 +137,7 @@ struct Occurrences {
 
 impl Occurrences {
     fn key(&mut self, section: &Section<'_>) -> SectionOccurrence {
-        if let Some(existing) = &section.occurrence
+        if let Some(existing) = section.occurrence()
             && self.seen.insert(existing.clone())
         {
             return existing.clone();
@@ -157,7 +157,8 @@ impl<'a> ReferenceVisitor<'a> for AssignSections {
     type Error = std::convert::Infallible;
 
     fn section(&mut self, section: &mut Section<'a>, _record_toc: bool) -> Result<(), Self::Error> {
-        section.occurrence = Some(self.occurrences.key(section));
+        let key = self.occurrences.key(section);
+        section.set_occurrence(key);
         if let Some(id) = Section::explicit_id(&section.metadata) {
             section.id = Some(id.clone());
             section.id_generated = false;

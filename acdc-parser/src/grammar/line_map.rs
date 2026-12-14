@@ -249,7 +249,30 @@ impl LineMap {
 
         let (line_idx, range_start, range_end) = match &self.line_starts {
             Starts::Single => return (0, 0),
-            Starts::Shared(starts) => Self::lookup(starts, offset, |v| v as usize),
+            Starts::Shared(starts) => {
+                // In a forward walk we already know the next line's start.
+                // A blank line between paragraphs is common, so look one
+                // line further before searching the entire document.
+                if let Some(last) = self
+                    .last_line
+                    .get()
+                    .filter(|last| offset >= last.range_end && last.range_end != usize::MAX)
+                {
+                    let next = last.line_idx + 1;
+                    let end = starts.get(next + 1).map_or(usize::MAX, |&v| v as usize);
+                    if offset < end {
+                        (next, last.range_end, end)
+                    } else if let Some(&v) = starts.get(next + 2)
+                        && offset < v as usize
+                    {
+                        (next + 1, end, v as usize)
+                    } else {
+                        Self::lookup(starts, offset, |v| v as usize)
+                    }
+                } else {
+                    Self::lookup(starts, offset, |v| v as usize)
+                }
+            }
             Starts::Wide(starts) => Self::lookup(starts, offset, |v| v),
         };
 

@@ -35,7 +35,7 @@ fn inline_error_preserves_cause_and_reports_document_position() -> Result<(), &'
 proptest! {
     #[test]
     fn simple_text_matches_general_inline_parser(
-        value in "[A-Za-z0-9][A-Za-z0-9 ,;.!?]{0,119}",
+        value in "[A-Za-z0-9][A-Za-z0-9 ,;.!?-]{0,119}",
         draft in any::<bool>(),
         expanded in any::<bool>(),
         autolinks in any::<bool>(),
