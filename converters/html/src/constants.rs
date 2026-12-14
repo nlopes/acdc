@@ -11,6 +11,14 @@ pub(crate) enum Ampersands {
 
 /// Copy unchanged runs once, borrowing the whole input when nothing needs escaping.
 pub(crate) fn encode_html_entities(text: &str, ampersands: Ampersands) -> Cow<'_, str> {
+    // Ordinary ASCII text cannot contain any of the typographic entities.
+    if text.is_ascii()
+        && !text.contains('<')
+        && !text.contains('>')
+        && (matches!(ampersands, Ampersands::AlreadyHandled) || !text.contains('&'))
+    {
+        return Cow::Borrowed(text);
+    }
     let mut result = String::new();
     let mut start = 0;
     for (offset, ch) in text.char_indices() {
