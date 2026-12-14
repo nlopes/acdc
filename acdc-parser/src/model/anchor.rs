@@ -284,11 +284,11 @@ impl<'a> TocEntry<'a> {
     pub(crate) fn records_heading(
         &self,
         occurrence: Option<&SectionOccurrence>,
-        heading_location: &Location,
+        same_location: bool,
     ) -> bool {
         match (&self.occurrence, occurrence) {
             (Some(entry), Some(section)) => entry == section,
-            _ => self.location == *heading_location,
+            _ => same_location,
         }
     }
 

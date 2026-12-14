@@ -184,7 +184,7 @@ impl TargetIndex {
                 continue;
             };
             if let Some(reference) = document.references.get_mut(section.id().as_ref())
-                && reference.occurrence == section.occurrence
+                && reference.occurrence.as_ref() == section.occurrence()
             {
                 reference.section = self.section_reference(&entry.target).cloned();
             }

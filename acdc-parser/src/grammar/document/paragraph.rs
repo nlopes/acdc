@@ -30,7 +30,10 @@ pub(super) fn paragraph_text_end(input: &str, start: usize) -> usize {
 
 /// An isolated line of words cannot be a heading, macro, list or metadata.
 /// Leave ordered lists and description terms to the grammar.
-pub(super) fn plain_line(input: &str) -> Option<&str> {
+pub(super) fn plain_line<'a>(
+    input: &'a str,
+    state: &ParserState<'_>,
+) -> Option<(&'a str, Vec<crate::compact::Token>)> {
     if !input.as_bytes().first()?.is_ascii_alphanumeric() {
         return None;
     }
@@ -40,6 +43,9 @@ pub(super) fn plain_line(input: &str) -> Option<&str> {
         Some(_) => return None,
         None => input,
     };
+    if line.len() == 1 {
+        return Some((line, Vec::new()));
+    }
     // A numeric prefix followed by periods may introduce an ordered list.
     if line.as_bytes().first()?.is_ascii_digit()
         && line
@@ -48,7 +54,11 @@ pub(super) fn plain_line(input: &str) -> Option<&str> {
     {
         return None;
     }
-    (crate::grammar::inline_processing::plain_text(line) && !line.contains(';')).then_some(line)
+    if memchr::memchr3(b';', b':', b'[', line.as_bytes()).is_some() {
+        return None;
+    }
+    let tokens = crate::grammar::inline_processing::line_tokens(state, line)?;
+    Some((line, tokens))
 }
 
 fn indented_style(mode: CompatibilityMode, style: Option<&str>) -> Option<&str> {

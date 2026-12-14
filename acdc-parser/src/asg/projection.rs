@@ -738,8 +738,10 @@ impl<'a, 'doc> Export<'a, 'doc> {
                         return None;
                     }
                     let index = sections_without_id.iter().position(|section| {
-                        entry
-                            .records_heading(section.occurrence.as_ref(), &section.heading_location)
+                        entry.records_heading(
+                            section.occurrence(),
+                            entry.location == section.heading_location,
+                        )
                     })?;
                     sections_without_id.remove(index)
                 })

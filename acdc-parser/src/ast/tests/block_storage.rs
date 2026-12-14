@@ -186,7 +186,7 @@ fn shared_headings_keep_toc_order_and_independent_reference_numbers() -> Result<
     let parsed = crate::parse(source, &Options::default())?;
     let doc = parsed.document();
     let store = doc.store().ok_or("missing native document")?;
-    assert_eq!(store.toc_order.len(), 3);
+    assert_eq!(store.toc_order().len(), 3);
     assert!(
         store
             .sections
@@ -414,5 +414,38 @@ fn compact_autolinks_preserve_the_authored_target_and_file_name() -> Result<(), 
         );
     }
     assert!(links.next().is_none());
+    Ok(())
+}
+
+#[test]
+fn shared_heading_index_checks_ids_and_preserves_catalog_order() -> Result<(), Error> {
+    let source = "= Book\n\n== Zebra\n\n=== Child\n\n== Apple\n\n== Zebra\n";
+    let parsed = crate::parse(source, &Options::default())?;
+    let doc = parsed.document();
+    let ids = ["_zebra", "_child", "_apple", "_zebra_2"];
+    assert!(doc.store().ok_or("compact tree")?.indexed_headings());
+    assert!(doc.toc_entries().map(crate::ast::TocEntryRef::id).eq(ids));
+    let references = doc.references();
+    let expanded = crate::Document::from(doc);
+    assert_eq!(references.len(), expanded.references.len());
+    assert!(!references.contains("_zebra_3"));
+    for entry in doc.toc_entries() {
+        let target = references.get(entry.id()).ok_or("section missing")?;
+        assert!(target.matches_toc_entry(entry));
+        assert_eq!(target.section_category(), Some("section"));
+        assert_eq!(expanded.references.get(entry.id()), Some(&target.model()));
+    }
+    let mut iter = references.iter();
+    for remaining in (0..references.len()).rev() {
+        let (id, item) = iter.next().ok_or("short reference iterator")?;
+        assert_eq!(iter.len(), remaining);
+        assert_eq!(
+            references
+                .get(id)
+                .map(crate::ast::ReferenceTargetRef::model),
+            Some(item.model())
+        );
+    }
+    assert!(iter.next().is_none());
     Ok(())
 }

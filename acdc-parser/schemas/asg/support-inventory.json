@@ -4881,15 +4881,14 @@
       "shape": {
         "kind": "struct",
         "fields": [
-          "occurrence",
-          "metadata",
           "title",
+          "metadata",
+          "details",
           "level",
           "kind",
           "numbering",
           "id",
-          "id_generated",
-          "id_settings"
+          "id_generated"
         ],
         "variants": {}
       },
@@ -4898,16 +4897,16 @@
         "upstream": "#/$defs/section"
       },
       "properties": {
-        "occurrence": {
-          "policy": "derived-catalog"
+        "title": {
+          "policy": "export-the-selected-inline-title-and-its",
+          "upstream": "#/$defs/abstractBlock/properties/title"
         },
         "metadata": {
           "policy": "use-block-metadata-only-where-the-owning",
           "upstream": "#/$defs/blockMetadata"
         },
-        "title": {
-          "policy": "export-the-selected-inline-title-and-its",
-          "upstream": "#/$defs/abstractBlock/properties/title"
+        "details": {
+          "policy": "derived-catalog"
         },
         "level": {
           "policy": "direct-property",
@@ -4927,12 +4926,31 @@
         "id_generated": {
           "policy": "no-direct-field-mapping-is-established-for",
           "upstream": "#/$defs/section"
-        },
-        "id_settings": {
-          "policy": "derived-catalog"
         }
       },
       "strict_export_group": "core"
+    },
+    "src/model/section.rs::SectionDetails": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "occurrence",
+          "settings"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "derived-catalog"
+      },
+      "properties": {
+        "occurrence": {
+          "policy": "derived-catalog"
+        },
+        "settings": {
+          "policy": "derived-catalog"
+        }
+      },
+      "strict_export_group": "decorations"
     },
     "src/model/section.rs::SectionIdSettings": {
       "shape": {
