@@ -127,8 +127,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   can use less memory during parsing and while you keep the result. The read
   API and converters work as before. Use `with_compact_document(false)` to select
   the previous storage. You can still call `parsed.into_compact()` later.
-- Parsing prose, listings and literal blocks is faster. Tables with many
-  single-paragraph cells and paragraphs with inline passthroughs use less memory.
+- Parsing prose, short paragraphs and tables with simple cells is faster.
+  Documents with many table cells, links, footnotes, cross-references,
+  inline passthroughs or source listings use less memory.
 - Share `ParseResult` and `ParseInlineResult` across threads with `Arc`.
   Both implement `Send + Sync`. Finish extension sessions before sharing.
 - Use `with_timings(true)` and `result.timings()` to measure document or inline

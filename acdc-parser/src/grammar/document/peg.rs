@@ -840,8 +840,13 @@ peg::parser! {
           body:blocks(offset, None, None)
         {
             let mut blocks = prefix?.blocks;
-            blocks.extend(body?);
-            Ok(order_block_prefix_events(blocks))
+            let body = body?;
+            if blocks.is_empty() {
+                Ok(order_block_prefix_events(body))
+            } else {
+                blocks.extend(body);
+                Ok(order_block_prefix_events(blocks))
+            }
         }
 
         #[no_eof]
@@ -857,7 +862,7 @@ peg::parser! {
             header.map(|blocks| NestedPrefix { blocks, body_offset })
         }
 
-        rule normalize_nested_header(header: Vec<Result<Block<'input>, Error>>, initial_attributes: &mut Vec<(std::borrow::Cow<'input, str>, crate::DocumentAttributeAssignment<'input>)>) -> Result<Vec<Block<'input>>, Error>
+        rule normalize_nested_header(header: Vec<Result<Block<'input>, Error>>, initial_attributes: &mut InitialAttributes<'input>) -> Result<Vec<Block<'input>>, Error>
         = { crate::grammar::document::table::normalize_nested_header(state, header, initial_attributes) }
 
         /// Parse normal cell paragraphs; only blank lines separate them.

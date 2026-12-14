@@ -37,7 +37,11 @@ impl BlockPath {
             if let Some(cell) = children.cell(block)
                 && cell.style == Some(ColumnStyle::AsciiDoc)
             {
-                definitions = cell.footnotes.as_deref().unwrap_or_default();
+                definitions = cell
+                    .scope
+                    .as_ref()
+                    .map(|scope| scope.footnotes.as_slice())
+                    .unwrap_or_default();
             }
             let Some(child) = children.get(block).and_then(|blocks| blocks.get(index)) else {
                 break;
@@ -160,7 +164,13 @@ impl Children {
                     TablePart::Body => &table.rows,
                     TablePart::Foot => table.footer.as_slice(),
                 };
-                Some(&rows.get(row)?.columns.get(column)?.content)
+                Some(
+                    rows.get(row)?
+                        .columns
+                        .get(column)?
+                        .content
+                        .explicit_blocks(),
+                )
             }
             _ => None,
         }
@@ -181,7 +191,9 @@ impl Children {
                 Some(&mut block.items.get_mut(index)?.definition.as_mut()?.blocks)
             }
             (Self::Cell { part, row, column }, Block::DelimitedTable(crate::Table(block))) => {
-                Some(&mut table_cell_mut(&mut block.body, part, row, column)?.content)
+                table_cell_mut(&mut block.body, part, row, column)?
+                    .content
+                    .blocks_mut()
             }
             _ => None,
         }
@@ -194,9 +206,9 @@ pub(super) fn highest_footnote(document: &Document<'_>) -> u32 {
             visit_children(block, |children, blocks| {
                 if let Some(cell) = children.cell(block) {
                     *number = (*number).max(
-                        cell.footnotes
+                        cell.scope
                             .iter()
-                            .flatten()
+                            .flat_map(|scope| &scope.footnotes)
                             .map(|note| note.number)
                             .max()
                             .unwrap_or(0),
@@ -311,7 +323,10 @@ fn visit_table<'doc, 'a>(
         for (row, value) in rows.iter().enumerate() {
             for (column, cell) in value.columns.iter().enumerate() {
                 if cell.style == Some(ColumnStyle::AsciiDoc) {
-                    visit(Children::Cell { part, row, column }, &cell.content);
+                    visit(
+                        Children::Cell { part, row, column },
+                        cell.content.explicit_blocks(),
+                    );
                 }
             }
         }

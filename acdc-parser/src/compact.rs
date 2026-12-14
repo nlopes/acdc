@@ -12,6 +12,7 @@ use std::{borrow::Cow, collections::HashMap, fmt, mem, ops::Range};
 use crate::{
     Block, Document, FormatKind, FormattingForm, InlineNode, Location, Paragraph, Position,
     ReferenceTarget, Section, SymbolKind, TocEntry,
+    ast::RichInline,
     model::{DefinitionOrigin, SectionReference},
 };
 
@@ -55,6 +56,7 @@ impl<'a> Tree<'a> {
         packed.inlines.reserve_exact(counts.inlines as usize);
         packed.sections.reserve_exact(counts.sections);
         packed.other_blocks.reserve_exact(counts.other_blocks);
+        packed.rich_inlines.reserve_exact(counts.rich_inlines);
         packed.other_inlines.reserve_exact(counts.other_inlines);
         packed.root = packed.push_blocks(mem::take(&mut self.document.blocks));
         self.install(packed);
@@ -103,6 +105,7 @@ struct Counts {
     sections: usize,
     other_blocks: usize,
     other_inlines: usize,
+    rich_inlines: usize,
 }
 
 impl Counts {
@@ -114,7 +117,8 @@ impl Counts {
         let cost = size_of::<Packed<'_>>()
             + packed.lines.starts.len() * size_of::<u32>()
             + self.blocks as usize * size_of::<BlockRow>()
-            + self.inlines as usize * size_of::<InlineRow>();
+            + self.inlines as usize * size_of::<InlineRow>()
+            + self.rich_inlines * size_of::<RichInline<'_>>();
         saved > cost
     }
 
@@ -141,7 +145,11 @@ impl Counts {
         self.inlines = self.inlines.checked_add(u32::try_from(nodes.len()).ok()?)?;
         for node in nodes {
             if packed.inline_span(node).is_none() {
-                self.other_inlines += 1;
+                if RichInline::supports(node) {
+                    self.rich_inlines += 1;
+                } else {
+                    self.other_inlines += 1;
+                }
             } else if let InlineNode::Formatted(span) = node {
                 self.inlines(span.content.inlines(), packed)?;
             }
@@ -360,6 +368,7 @@ pub(crate) enum InlineRow {
         form: FormattingForm,
         body: Rows,
     },
+    Rich(u32),
     Other(u32),
 }
 
@@ -426,6 +435,7 @@ pub(crate) struct Packed<'a> {
     inlines: Vec<InlineRow>,
     pub(crate) sections: Vec<Section<'a>>,
     pub(crate) other_blocks: Vec<Block<'a>>,
+    rich_inlines: Vec<RichInline<'a>>,
     other_inlines: Vec<InlineNode<'a>>,
 }
 
@@ -486,6 +496,26 @@ impl<'a> Packed<'a> {
     )]
     pub(crate) fn inline(&self, id: u32) -> &InlineNode<'a> {
         &self.other_inlines[id as usize]
+    }
+
+    #[expect(clippy::indexing_slicing, reason = "row IDs are assigned at insertion")]
+    pub(crate) fn rich(&self, id: u32) -> &RichInline<'a> {
+        &self.rich_inlines[id as usize]
+    }
+
+    fn keep_inline(&mut self, node: InlineNode<'a>) -> InlineRow {
+        match RichInline::pack(node) {
+            Ok(rich) => {
+                let id = index(self.rich_inlines.len());
+                self.rich_inlines.push(rich);
+                InlineRow::Rich(id)
+            }
+            Err(other) => {
+                let id = index(self.other_inlines.len());
+                self.other_inlines.push(other);
+                InlineRow::Other(id)
+            }
+        }
     }
 
     fn span(&self, location: &Location) -> Option<Span> {
@@ -591,11 +621,7 @@ impl<'a> Packed<'a> {
                     form: s.form,
                     body: self.push_inlines(s.content.into_inlines()),
                 },
-                (other, _) => {
-                    let id = index(self.other_inlines.len());
-                    self.other_inlines.push(other);
-                    InlineRow::Other(id)
-                }
+                (other, _) => self.keep_inline(other),
             };
         }
         rows

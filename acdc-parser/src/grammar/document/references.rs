@@ -754,7 +754,7 @@ pub(super) fn normalize_bibliography_lists<'a>(state: &ParserState<'a>, blocks: 
                     .chain(table.footer.iter_mut())
                 {
                     for column in &mut row.columns {
-                        normalize_bibliography_lists(state, &mut column.content);
+                        normalize_bibliography_lists(state, column.content.explicit_blocks_mut());
                     }
                 }
             }

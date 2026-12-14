@@ -64,10 +64,16 @@ fn is_title_line(line: &str, setext: bool) -> bool {
 /// adjacent line comment would be absorbed into — the inverse of the boundary
 /// set (blank line / line comment / lone `+` continuation marker / title).
 fn is_attaching_content(line: &str, setext: bool) -> bool {
-    !line.trim().is_empty()
-        && !is_line_comment(line)
-        && line.trim() != "+"
-        && !is_title_line(line, setext)
+    // Every boundary starts with punctuation or whitespace, or is empty.
+    if line
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphanumeric)
+    {
+        return true;
+    }
+    let trimmed = line.trim();
+    !matches!(trimmed, "" | "+") && !is_line_comment(line) && !is_title_line(line, setext)
 }
 
 // Valid delimiters use one leading byte and a uniform remainder. Keeping their

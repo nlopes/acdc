@@ -53,13 +53,14 @@ pub(super) fn catalog_escape_allowed(state: &ParserState<'_>, start: usize) -> b
 /// Scan ordinary ASCII without entering the grammar at every character.
 /// Candidates still go through the grammar's substitution and boundary checks.
 pub(super) fn plain_text_end(state: &ParserState<'_>, start: usize) -> usize {
+    const LONGEST_PREFIX: usize = "indexterm2".len();
     let bytes = state.input.as_bytes();
     // Bound the lookahead even if the grammar repeatedly finds short runs.
     // Every macro needs a colon, and even the longest prefix (indexterm2)
     // is shorter than the email window. Most runs contain neither trigger.
     let mut checked_end = start;
-    let mut check_macro = false;
-    let mut check_email = false;
+    let mut first_macro = start;
+    let mut first_email = start;
     let mut scan = bytes.iter().enumerate().skip(start);
     while let Some((end, &byte)) = scan.next() {
         match byte {
@@ -68,12 +69,15 @@ pub(super) fn plain_text_end(state: &ParserState<'_>, start: usize) -> usize {
                     checked_end = (end + 256).min(bytes.len());
                     let limit = (checked_end + EMAIL_LOCAL_PART_MAX - 1).min(bytes.len());
                     let window = bytes.get(end..limit).unwrap_or_default();
-                    // A colon in prose should not force an email search at every byte.
-                    check_macro = window.contains(&b':');
-                    check_email = window.contains(&b'@');
+                    // No recognizer can match before its first possible prefix.
+                    first_macro = memchr::memchr(b':', window)
+                        .map_or(checked_end, |i| (end + i).saturating_sub(LONGEST_PREFIX));
+                    first_email = memchr::memchr(b'@', window).map_or(checked_end, |i| {
+                        (end + i).saturating_sub(EMAIL_LOCAL_PART_MAX - 1)
+                    });
                 }
-                if (check_macro && macro_prefix(&state.input[end..]))
-                    || (check_email && has_at_sign_ahead(state, end))
+                if (end >= first_macro && macro_prefix(&state.input[end..]))
+                    || (end >= first_email && has_at_sign_ahead(state, end))
                 {
                     return end;
                 }
@@ -135,6 +139,7 @@ fn plain_placeholder_end(state: &ParserState<'_>, start: usize) -> Option<usize>
     Some(start + MARKER.len() * 2 + digits)
 }
 
+#[inline]
 fn macro_prefix(text: &str) -> bool {
     match text.as_bytes().first() {
         Some(b'a') => text.starts_with("anchor:") || text.starts_with("asciimath:"),

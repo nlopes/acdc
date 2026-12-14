@@ -139,7 +139,7 @@ pub(crate) struct BlockMetadataFields<'a> {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<Cow<'a, str>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<Anchor<'a>>,
+    pub id: Option<Box<Anchor<'a>>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub anchors: Vec<Anchor<'a>>,
     /// Substitution settings for block content, available in every build.
@@ -237,7 +237,7 @@ impl<'a> BlockMetadata<'a> {
     /// The selected explicit ID, otherwise the last retained block anchor.
     pub(crate) fn id_anchor(&self) -> Option<&Anchor<'a>> {
         let fields = self.0.as_ref()?;
-        fields.id.as_ref().or_else(|| fields.anchors.last())
+        fields.id.as_deref().or_else(|| fields.anchors.last())
     }
 
     pub(crate) fn heading_anchor(&self) -> Option<&Anchor<'a>> {
@@ -344,7 +344,7 @@ impl<'a> BlockMetadata<'a> {
     #[cfg(test)]
     #[must_use]
     pub(crate) fn with_id(mut self, id: Option<Anchor<'a>>) -> Self {
-        self.id = id;
+        self.id = id.map(Box::new);
         self
     }
 
@@ -592,7 +592,7 @@ pub(crate) struct InlineMetadata<'a> {
     #[serde(skip_serializing_if = "TokenAssignment::is_absent")]
     pub roles: TokenAssignment<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<ElementId<'a>>,
+    pub id: Option<Box<ElementId<'a>>>,
 }
 
 impl InlineMetadata<'_> {
@@ -664,7 +664,7 @@ pub(super) struct InlineMetadataView<'node, 'a> {
     #[serde(skip_serializing_if = "TokenAssignment::is_absent")]
     pub(crate) options: &'node TokenAssignment<'a>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) id: &'node Option<ElementId<'a>>,
+    pub(crate) id: Option<&'node ElementId<'a>>,
 }
 
 /// Metadata edits that keep a block's derived state in step. Only unit tests

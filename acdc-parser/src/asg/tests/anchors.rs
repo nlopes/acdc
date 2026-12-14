@@ -26,7 +26,7 @@ fn prepared_declarations_keep_duplicate_ids_and_empty_labels_without_inventing_s
 -> Result<(), Error> {
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     let metadata = paragraph.metadata_mut();
-    metadata.id = Some(Anchor::new("id", Location::default()));
+    metadata.id = Some(Box::new(Anchor::new("id", Location::default())));
     metadata.anchors =
         vec![Anchor::new("id", Location::default()).with_reftext(Some(Content::default()))];
     metadata.reftext = Some(Content::new(vec![InlineNode::Plain(Plain::new(
@@ -84,7 +84,9 @@ fn anchor_children_and_bibliography_keep_explicit_boundaries() -> Result<(), Err
 fn unused_primary_anchor_label_does_not_replace_effective_reference_text() -> Result<(), Error> {
     let mut paragraph = Paragraph::new(Vec::new(), Location::default());
     let metadata = paragraph.metadata_mut();
-    metadata.id = Some(Anchor::new("id", Location::default()).with_reftext(Some(invalid_label()?)));
+    metadata.id = Some(Box::new(
+        Anchor::new("id", Location::default()).with_reftext(Some(invalid_label()?)),
+    ));
     metadata.reftext = Some(Content::new(vec![InlineNode::Plain(Plain::new(
         "Selected",
         Location::default(),

@@ -6,9 +6,9 @@ pub(crate) const MAX_TABLE_COLUMNS: usize = 100;
 const MAX_TABLE_ROWS: usize = 1_000;
 
 /// A cell part with its unescaped content and original start position.
-struct CellPart {
+struct CellPart<'a> {
     /// Unescaped content (e.g., `\|` becomes `|`)
-    content: String,
+    content: Cow<'a, str>,
     /// Start position in the original line
     start: usize,
 }
@@ -17,43 +17,44 @@ struct CellPart {
 ///
 /// For PSV (`|`) and DSV (`:`), a backslash before the separator escapes it.
 /// Returns parts with their original byte positions for accurate source mapping.
-fn split_escaped(line: &str, separator: char) -> Vec<CellPart> {
-    let mut parts = Vec::new();
-    let mut current_content = String::new();
-    let mut part_start = 0;
-    let mut chars = line.char_indices().peekable();
-
-    while let Some((byte_idx, ch)) = chars.next() {
-        if ch == '\\' {
-            // Check if next char is the separator
-            if let Some(&(_, next_ch)) = chars.peek()
-                && next_ch == separator
-            {
-                current_content.push(separator);
-                chars.next();
-                continue;
-            }
-            // Not an escape - add backslash literally
-            current_content.push(ch);
-        } else if ch == separator {
-            // Unescaped separator - end current part
-            parts.push(CellPart {
-                content: std::mem::take(&mut current_content),
-                start: part_start,
+fn split_escaped(line: &str, separator: char) -> impl Iterator<Item = CellPart<'_>> {
+    let mut separators = line.match_indices(separator);
+    let mut next = Some(0);
+    std::iter::from_fn(move || {
+        let start = next.take()?;
+        // With a backslash separator the escape consumes every doubled
+        // backslash, and a single backslash stays literal.
+        if separator == '\\' {
+            return Some(CellPart {
+                start,
+                content: Cow::Owned(line.replace("\\\\", "\\")),
             });
-            part_start = byte_idx + ch.len_utf8();
-        } else {
-            current_content.push(ch);
         }
-    }
-
-    // Add final part
-    parts.push(CellPart {
-        content: current_content,
-        start: part_start,
-    });
-
-    parts
+        let mut segment = start;
+        let mut decoded = String::new();
+        // Keep the original slice up to the first escaped separator. Offsets
+        // always advance in the source, even when decoding shortens a cell.
+        for (index, marker) in separators.by_ref() {
+            let prefix = line.get(segment..index)?;
+            if let Some(text) = prefix.strip_suffix('\\') {
+                decoded.push_str(text);
+                decoded.push(separator);
+                segment = index + marker.len();
+            } else {
+                next = Some(index + marker.len());
+                break;
+            }
+        }
+        let end = next.map_or(line.len(), |offset| offset - separator.len_utf8());
+        let tail = line.get(segment..end)?;
+        let content = if segment == start {
+            Cow::Borrowed(tail)
+        } else {
+            decoded.push_str(tail);
+            Cow::Owned(decoded)
+        };
+        Some(CellPart { content, start })
+    })
 }
 
 /// Decode escapes through the table lexer before interpreting raw cell syntax.
@@ -66,7 +67,7 @@ pub(crate) fn decode_cell_escapes(source: &str, separator: char) -> Cow<'_, str>
         return Cow::Borrowed(source);
     }
     let mut decoded = String::with_capacity(source.len());
-    for (index, part) in split_escaped(source, separator).into_iter().enumerate() {
+    for (index, part) in split_escaped(source, separator).enumerate() {
         if index > 0 {
             decoded.push(separator);
         }
@@ -78,30 +79,30 @@ pub(crate) fn decode_cell_escapes(source: &str, separator: char) -> Cow<'_, str>
 /// Split a single line into cell parts for line-per-row formats (DSV, TSV, or a
 /// custom multi-character separator). Single-character separators honor `\`
 /// escapes; multi-character separators are matched literally.
-fn split_row_line(line: &str, separator: &str) -> Vec<CellPart> {
+fn split_row_line<'a>(line: &'a str, separator: &str) -> Vec<CellPart<'a>> {
     match separator.chars().next() {
-        Some(sep_char) if separator.len() == 1 => split_escaped(line, sep_char),
+        Some(sep_char) if separator.len() == 1 => split_escaped(line, sep_char).collect(),
         Some(_) => split_multi_char(line, separator),
         None => vec![CellPart {
-            content: line.to_string(),
+            content: Cow::Borrowed(line),
             start: 0,
         }],
     }
 }
 
 /// Split by a multi-character separator (no escape handling).
-fn split_multi_char(line: &str, separator: &str) -> Vec<CellPart> {
+fn split_multi_char<'a>(line: &'a str, separator: &str) -> Vec<CellPart<'a>> {
     let mut parts = Vec::new();
     let mut last_end = 0;
     for (idx, _) in line.match_indices(separator) {
         parts.push(CellPart {
-            content: line.get(last_end..idx).unwrap_or("").to_string(),
+            content: line.get(last_end..idx).unwrap_or("").into(),
             start: last_end,
         });
         last_end = idx + separator.len();
     }
     parts.push(CellPart {
-        content: line.get(last_end..).unwrap_or("").to_string(),
+        content: line.get(last_end..).unwrap_or("").into(),
         start: last_end,
     });
     parts
@@ -113,7 +114,7 @@ fn split_multi_char(line: &str, separator: &str) -> Vec<CellPart> {
 ///
 /// This handles multi-line quoted values, escaped quotes, and all CSV edge cases.
 /// Returns rows with cells containing their content and accurate byte positions.
-fn parse_csv_table(text: &str, base_offset: usize, delimiter: u8) -> Vec<Vec<CellPart>> {
+fn parse_csv_table(text: &str, base_offset: usize, delimiter: u8) -> Vec<Vec<CellPart<'static>>> {
     let text_bytes = text.as_bytes();
     let mut reader = csv::ReaderBuilder::new()
         .has_headers(false)
@@ -142,7 +143,7 @@ fn parse_csv_table(text: &str, base_offset: usize, delimiter: u8) -> Vec<Vec<Cel
                 find_csv_field_position(text_bytes, scan_pos, field, delimiter);
 
             cells.push(CellPart {
-                content: field.to_string(),
+                content: Cow::Owned(field.to_string()),
                 start: base_offset + field_content_start,
             });
 
@@ -557,8 +558,8 @@ impl CellSpecifier {
 /// `AsciiDoc`-style `a|` cell) must use `content_start` so that diagnostics
 /// resolve to the line of the offending token, not the cell's style prefix.
 #[derive(Debug)]
-pub(crate) struct ParsedCell {
-    pub(crate) content: String,
+pub(crate) struct ParsedCell<'a> {
+    pub(crate) content: Cow<'a, str>,
     pub(crate) start: usize,
     pub(crate) content_start: usize,
     pub(crate) end: usize,
@@ -656,9 +657,9 @@ pub(crate) fn next_cell_boundary(
     separator: char,
     allow_at_start: bool,
 ) -> Option<(usize, usize, CellSpecifier)> {
-    let parts = split_escaped(text, separator);
-    let first = parts.first()?;
-    let next = parts.get(1)?;
+    let mut parts = split_escaped(text, separator);
+    let first = parts.next()?;
+    let next = parts.next()?;
     let (kept, spec) = extract_trailing_spec(&first.content, allow_at_start);
     let marker = next.start.checked_sub(separator.len_utf8())?;
     let end = marker.checked_sub(first.content.len() - kept.len())?;
@@ -682,53 +683,39 @@ pub(crate) fn implicit_header(lines: &[&str], separator: &str) -> bool {
 /// content runs until the next unescaped delimiter, spanning as many physical
 /// lines as needed. This mirrors asciidoctor's PSV/DSV model and is what makes
 /// multi-line cells and rows split across lines parse correctly.
-fn scan_cells(text: &str, separator: &str, base_offset: usize) -> Vec<ParsedCell> {
-    let Some(sep_char) = separator.chars().next() else {
-        return Vec::new();
-    };
-    let uses_spec = separator_uses_specifiers(separator);
-    let parts = split_escaped(text, sep_char);
-    let last_idx = parts.len().saturating_sub(1);
-
-    let mut cells = Vec::new();
-    let mut carried_spec: Option<CellSpecifier> = None;
-
-    for (i, part) in parts.iter().enumerate() {
-        // A trailing specifier only exists if another delimiter follows this part.
-        let (kept, trailing_spec) = if uses_spec && i < last_idx {
-            extract_trailing_spec(&part.content, i == 0)
+fn scan_cells(
+    text: &str,
+    separator: char,
+    base_offset: usize,
+) -> impl Iterator<Item = ParsedCell<'_>> {
+    let mut parts = split_escaped(text, separator).peekable();
+    // Only the specifier in front of the opening delimiter belongs to the table.
+    let mut carried_spec = parts
+        .next()
+        .and_then(|part| extract_trailing_spec(&part.content, true).1);
+    std::iter::from_fn(move || {
+        let part = parts.next()?;
+        let spec = carried_spec.take().unwrap_or_default();
+        let (kept, trailing) = if parts.peek().is_some() {
+            extract_trailing_spec(&part.content, false)
         } else {
-            (part.content.as_str(), None)
+            (part.content.as_ref(), None)
         };
-
-        // For PSV/`!`, the leading part (before the first delimiter) is not a
-        // cell — only its trailing line-leading specifier matters.
-        if uses_spec && i == 0 {
-            carried_spec = trailing_spec;
-            continue;
-        }
-
-        let leading_ws = kept.len() - kept.trim_start().len();
-        let content = kept.trim().to_string();
-        let cell_start = base_offset + part.start;
-        let content_start = cell_start + leading_ws;
-        let end = if content.is_empty() {
-            content_start
-        } else {
-            content_start + content.len().saturating_sub(1)
+        carried_spec = trailing;
+        let start = base_offset + part.start;
+        let content_start = start + (kept.len() - kept.trim_start().len());
+        let content = match &part.content {
+            Cow::Borrowed(text) => Cow::Borrowed(text.get(..kept.len())?.trim()),
+            Cow::Owned(_) => Cow::Owned(kept.trim().to_owned()),
         };
-
-        cells.push(ParsedCell {
-            spec: carried_spec.take().unwrap_or_default(),
-            content,
-            start: cell_start,
+        Some(ParsedCell {
+            spec,
+            start,
             content_start,
-            end,
-        });
-        carried_spec = trailing_spec;
-    }
-
-    cells
+            end: content_start + content.len().saturating_sub(1),
+            content,
+        })
+    })
 }
 
 /// Number of cells on the first non-empty physical line of the body.
@@ -744,12 +731,12 @@ fn first_line_column_count(text: &str, separator: &str) -> usize {
         .lines()
         .find(|line| !line.trim().is_empty())
         .unwrap_or("");
-    let parts = split_escaped(first_line, sep_char);
+    let parts = split_escaped(first_line, sep_char).count();
     if separator_uses_specifiers(separator) {
         // The leading part before the first delimiter is not a cell.
-        parts.len().saturating_sub(1)
+        parts.saturating_sub(1)
     } else {
-        parts.len()
+        parts
     }
 }
 
@@ -774,14 +761,7 @@ impl CellSpecifier {
     }
 }
 
-fn validate_cell_specifiers(cells: &[ParsedCell]) -> Result<(), TableLimitViolation> {
-    for cell in cells {
-        cell.spec.validate(cell.start, cell.end)?;
-    }
-    Ok(())
-}
-
-fn validate_row_widths(rows: &[Vec<ParsedCell>]) -> Result<(), TableLimitViolation> {
+fn validate_row_widths(rows: &[Vec<ParsedCell<'_>>]) -> Result<(), TableLimitViolation> {
     if rows.len() > MAX_TABLE_ROWS {
         let (start, end) = rows
             .get(MAX_TABLE_ROWS)
@@ -909,22 +889,22 @@ impl CellPlacement {
 /// cannot be completed is dropped, matching asciidoctor; its inclusive
 /// `(start, end)` document offsets are written to `dropped` so the caller can
 /// warn about it.
-fn group_cells_into_rows(
-    cells: Vec<ParsedCell>,
+fn group_cells_into_rows<'a>(
+    mut cells: impl Iterator<Item = ParsedCell<'a>>,
     ncols: usize,
     dropped: &mut Option<(usize, usize)>,
-) -> Result<Vec<Vec<ParsedCell>>, TableLimitViolation> {
+) -> Result<Vec<Vec<ParsedCell<'a>>>, TableLimitViolation> {
     let mut rows = Vec::new();
     let mut placement = CellPlacement::new(ncols);
-    let mut iter = cells.into_iter();
-    let mut next = iter.next();
+    let mut next = cells.next();
     while next.is_some() {
         let mut row = Vec::new();
         while !placement.at_row_end() {
             let Some(cell) = next.take() else {
                 break;
             };
-            next = iter.next();
+            cell.spec.validate(cell.start, cell.end)?;
+            next = cells.next();
             placement.place(cell.spec);
             row.push(cell);
         }
@@ -937,21 +917,27 @@ fn group_cells_into_rows(
             break;
         }
         let (start, end) = span.unwrap_or((0, 0));
-        placement.finish_row(start, end)?;
+        if let Err(limit) = placement.finish_row(start, end) {
+            // Invalid cell specifiers take precedence over a row limit.
+            for cell in next.into_iter().chain(cells) {
+                cell.spec.validate(cell.start, cell.end)?;
+            }
+            return Err(limit);
+        }
         rows.push(row);
     }
     Ok(rows)
 }
 
 impl TableContent<'_> {
-    pub(crate) fn parse_rows_with_positions(
-        text: &str,
+    pub(crate) fn parse_rows_with_positions<'a>(
+        text: &'a str,
         separator: &str,
         has_header: &mut bool,
         base_offset: usize,
         ncols: Option<usize>,
         dropped: &mut Option<(usize, usize)>,
-    ) -> Result<Vec<Vec<ParsedCell>>, TableLimitViolation> {
+    ) -> Result<Vec<Vec<ParsedCell<'a>>>, TableLimitViolation> {
         // CSV-style formats (CSV, TSV) need special handling for multi-line
         // quoted values.
         if let Some(delimiter) = csv_style_delimiter(separator) {
@@ -1002,8 +988,10 @@ impl TableContent<'_> {
 
         tracing::debug!(?has_header, ncols, "Starting table parsing");
 
-        let cells = scan_cells(text, separator, base_offset);
-        validate_cell_specifiers(&cells)?;
+        let Some(marker) = separator.chars().next() else {
+            return Ok(Vec::new());
+        };
+        let cells = scan_cells(text, marker, base_offset);
         group_cells_into_rows(cells, ncols, dropped)
     }
 
@@ -1011,20 +999,23 @@ impl TableContent<'_> {
     ///
     /// Each non-empty line is one row; the separator splits cells within the
     /// line. These formats do not use cell specifiers.
-    fn parse_delimited_rows(
-        lines: &[&str],
+    fn parse_delimited_rows<'a>(
+        lines: &[&'a str],
         separator: &str,
         base_offset: usize,
-    ) -> Vec<Vec<ParsedCell>> {
+    ) -> Vec<Vec<ParsedCell<'a>>> {
         let mut rows = Vec::new();
         let mut offset = base_offset;
         for line in lines {
             if !line.trim().is_empty() {
-                let cells: Vec<ParsedCell> = split_row_line(line, separator)
+                let cells: Vec<ParsedCell<'_>> = split_row_line(line, separator)
                     .into_iter()
                     .map(|part| {
                         let leading_ws = part.content.len() - part.content.trim_start().len();
-                        let content = part.content.trim().to_string();
+                        let content = match part.content {
+                            Cow::Borrowed(text) => Cow::Borrowed(text.trim()),
+                            Cow::Owned(text) => Cow::Owned(text.trim().to_owned()),
+                        };
                         let start = offset + part.start + leading_ws;
                         let end = if content.is_empty() {
                             start
@@ -1059,7 +1050,7 @@ impl TableContent<'_> {
         has_header: &mut bool,
         base_offset: usize,
         delimiter: u8,
-    ) -> Vec<Vec<ParsedCell>> {
+    ) -> Vec<Vec<ParsedCell<'static>>> {
         // Check for header indicator: first row followed by blank line
         // For CSV, we need to detect this before parsing since the csv crate
         // consumes the text as a stream.
@@ -1089,7 +1080,7 @@ impl TableContent<'_> {
                 };
 
                 cells.push(ParsedCell {
-                    content: content.to_string(),
+                    content: Cow::Owned(content.to_string()),
                     start,
                     content_start: start,
                     end,
@@ -1110,12 +1101,12 @@ impl TableContent<'_> {
 mod tests {
     use super::*;
 
-    fn parse_rows(
-        input: &str,
+    fn parse_rows<'a>(
+        input: &'a str,
         separator: &str,
         has_header: &mut bool,
         ncols: Option<usize>,
-    ) -> Vec<Vec<ParsedCell>> {
+    ) -> Vec<Vec<ParsedCell<'a>>> {
         match TableContent::parse_rows_with_positions(
             input, separator, has_header, 0, ncols, &mut None,
         ) {
@@ -1140,8 +1131,35 @@ mod tests {
     }
 
     #[test]
+    fn only_escaped_parts_need_owned_text() {
+        let mut parts = split_escaped(r"α|x\|y|β", '|');
+        assert!(matches!(
+            parts.next(),
+            Some(CellPart {
+                content: Cow::Borrowed("α"),
+                start: 0
+            })
+        ));
+        assert!(
+            matches!(parts.next(), Some(CellPart { content: Cow::Owned(text), start: 3 }) if text == "x|y")
+        );
+        assert!(matches!(
+            parts.next(),
+            Some(CellPart {
+                content: Cow::Borrowed("β"),
+                start: 8
+            })
+        ));
+        assert!(parts.next().is_none());
+        let decoded: Vec<_> = split_escaped(r"a\\b\c", '\\')
+            .map(|part| part.content)
+            .collect();
+        assert_eq!(decoded, [r"a\b\c"]);
+    }
+
+    #[test]
     fn split_escaped_psv_no_escapes() {
-        let parts = split_escaped("| cell1 | cell2 |", '|');
+        let parts: Vec<_> = split_escaped("| cell1 | cell2 |", '|').collect();
         let [p0, p1, p2, p3] = parts.as_slice() else {
             panic!("expected 4 parts, got {}", parts.len());
         };
@@ -1153,7 +1171,7 @@ mod tests {
 
     #[test]
     fn split_escaped_psv_with_escape() {
-        let parts = split_escaped(r"| cell with \| pipe | normal |", '|');
+        let parts: Vec<_> = split_escaped(r"| cell with \| pipe | normal |", '|').collect();
         let [p0, p1, p2, p3] = parts.as_slice() else {
             panic!("expected 4 parts, got {}", parts.len());
         };
@@ -1165,7 +1183,7 @@ mod tests {
 
     #[test]
     fn split_escaped_dsv_no_escapes() {
-        let parts = split_escaped("cell1:cell2:cell3", ':');
+        let parts: Vec<_> = split_escaped("cell1:cell2:cell3", ':').collect();
         let [p0, p1, p2] = parts.as_slice() else {
             panic!("expected 3 parts, got {}", parts.len());
         };
@@ -1176,7 +1194,7 @@ mod tests {
 
     #[test]
     fn split_escaped_dsv_with_escape() {
-        let parts = split_escaped(r"cell with \: colon:normal", ':');
+        let parts: Vec<_> = split_escaped(r"cell with \: colon:normal", ':').collect();
         let [p0, p1] = parts.as_slice() else {
             panic!("expected 2 parts, got {}", parts.len());
         };
@@ -1187,7 +1205,7 @@ mod tests {
     #[test]
     fn split_escaped_backslash_not_before_separator() {
         // Backslash before non-separator should be preserved
-        let parts = split_escaped(r"cell\n with backslash|next", '|');
+        let parts: Vec<_> = split_escaped(r"cell\n with backslash|next", '|').collect();
         let [p0, p1] = parts.as_slice() else {
             panic!("expected 2 parts, got {}", parts.len());
         };
@@ -1197,7 +1215,7 @@ mod tests {
 
     #[test]
     fn split_escaped_multiple_escapes() {
-        let parts = split_escaped(r"\|start\|middle\|end", '|');
+        let parts: Vec<_> = split_escaped(r"\|start\|middle\|end", '|').collect();
         let [p0] = parts.as_slice() else {
             panic!("expected 1 part, got {}", parts.len());
         };
@@ -1206,7 +1224,7 @@ mod tests {
 
     #[test]
     fn split_escaped_positions_tracked() {
-        let parts = split_escaped("ab|cd|ef", '|');
+        let parts: Vec<_> = split_escaped("ab|cd|ef", '|').collect();
         let [p0, p1, p2] = parts.as_slice() else {
             panic!("expected 3 parts, got {}", parts.len());
         };
@@ -1269,7 +1287,7 @@ mod tests {
         let rows = parse_rows(input, "|", &mut has_header, Some(2));
         let contents: Vec<Vec<&str>> = rows
             .iter()
-            .map(|r| r.iter().map(|c| c.content.as_str()).collect())
+            .map(|r| r.iter().map(|c| c.content.as_ref()).collect())
             .collect();
         assert_eq!(contents, vec![vec!["a", "b\nstill b"], vec!["c", "d"]]);
     }
@@ -1283,7 +1301,7 @@ mod tests {
         let rows = parse_rows(input, "|", &mut has_header, Some(2));
         let contents: Vec<Vec<&str>> = rows
             .iter()
-            .map(|r| r.iter().map(|c| c.content.as_str()).collect())
+            .map(|r| r.iter().map(|c| c.content.as_ref()).collect())
             .collect();
         assert_eq!(contents, vec![vec!["a", "b"], vec!["c", "d"]]);
     }
@@ -1297,7 +1315,7 @@ mod tests {
         let rows = parse_rows(input, "|", &mut has_header, Some(3));
         let contents: Vec<Vec<&str>> = rows
             .iter()
-            .map(|r| r.iter().map(|c| c.content.as_str()).collect())
+            .map(|r| r.iter().map(|c| c.content.as_ref()).collect())
             .collect();
         assert_eq!(
             contents,
@@ -1316,7 +1334,7 @@ mod tests {
         let rows = parse_rows(input, "\t", &mut has_header, None);
         let contents: Vec<Vec<&str>> = rows
             .iter()
-            .map(|r| r.iter().map(|c| c.content.as_str()).collect())
+            .map(|r| r.iter().map(|c| c.content.as_ref()).collect())
             .collect();
         assert_eq!(contents, vec![vec!["a", "line1\nline2"], vec!["b", "c"]]);
     }

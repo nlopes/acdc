@@ -189,6 +189,7 @@ fn nested_table_edits_keep_scopes_columns_and_cells_independent(
         .ok_or("missing cell")?;
     let nested = cell
         .content
+        .explicit_blocks()
         .iter()
         .find_map(|block| {
             if let Block::DelimitedTable(block) = block {

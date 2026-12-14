@@ -86,8 +86,8 @@ pub(super) fn has_footnotes(document: &mut Document<'_>) -> bool {
             }
         },
         |_, _| Ok(()),
-        |cell| match &cell.footnotes {
-            Some(notes) if !notes.is_empty() => Err(()),
+        |cell| match &cell.scope {
+            Some(scope) if !scope.footnotes.is_empty() => Err(()),
             _ => Ok(true),
         },
     );
@@ -204,7 +204,7 @@ pub(super) fn try_walk_footnote_roots_mut<'a, E>(
             Ok(())
         },
         |_, _| Ok(()),
-        |cell| Ok(cell.footnotes.is_none()),
+        |cell| Ok(cell.scope.is_none()),
     );
     walker.include_derived = false;
     walker.footnote_bodies = false;
@@ -286,7 +286,7 @@ pub(super) fn try_walk_scoped_footnote_roots_mut<'a, E>(
         },
         |_, _| Ok(()),
         |cell| {
-            if cell.footnotes.is_some() {
+            if cell.scope.is_some() {
                 visit_owner(cell)?;
                 Ok(false)
             } else {
@@ -312,7 +312,7 @@ pub(super) fn try_walk_scoped_inline_nodes_mut<'a, E>(
         |_| Ok(()),
         visit,
         |_, _| Ok(()),
-        |cell| Ok(cell.footnotes.is_none()),
+        |cell| Ok(cell.scope.is_none()),
     );
     if let Some(header) = header {
         walker.header(header)?;
@@ -880,11 +880,18 @@ where
         for row in rows {
             for col in &mut row.columns {
                 if (self.visit_cell)(col)? {
-                    self.blocks(&mut col.content)?;
+                    match &mut col.content {
+                        crate::model::CellContent::Inline(node) => self.inline(node)?,
+                        crate::model::CellContent::Paragraph { content, location } => {
+                            (self.visit_location)(location)?;
+                            self.inlines(content.inlines_mut())?;
+                        }
+                        crate::model::CellContent::Blocks(blocks) => self.blocks(blocks)?,
+                    }
                     if self.include_derived
-                        && let Some(footnotes) = &mut col.footnotes
+                        && let Some(scope) = &mut col.scope
                     {
-                        for definition in footnotes {
+                        for definition in &mut scope.footnotes {
                             (self.visit_location)(&mut definition.location)?;
                             self.inlines(definition.content.inlines_mut())?;
                         }

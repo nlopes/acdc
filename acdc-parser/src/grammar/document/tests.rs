@@ -805,8 +805,8 @@ fn test_document_attribute_with_id() -> Result<(), Error> {
     let mut state = ParserState::new_for_test(input);
     let metadata = document_parser::attributes(input, &mut state)?.metadata;
     assert_eq!(
-        metadata.id,
-        Some(Anchor {
+        metadata.id.as_deref(),
+        Some(&Anchor {
             id: "my-id".into(),
             location: Location {
                 absolute_start: 4,
@@ -831,8 +831,8 @@ fn test_document_attribute_with_id_mixed() -> Result<(), Error> {
     let mut state = ParserState::new_for_test(input);
     let metadata = document_parser::attributes(input, &mut state)?.metadata;
     assert_eq!(
-        metadata.id,
-        Some(Anchor {
+        metadata.id.as_deref(),
+        Some(&Anchor {
             id: "myid".into(),
             location: Location {
                 absolute_start: 8,
@@ -857,8 +857,8 @@ fn test_document_attribute_with_id_mixed_with_quotes() -> Result<(), Error> {
     let mut state = ParserState::new_for_test(input);
     let metadata = document_parser::attributes(input, &mut state)?.metadata;
     assert_eq!(
-        metadata.id,
-        Some(Anchor {
+        metadata.id.as_deref(),
+        Some(&Anchor {
             id: "myid".into(),
             location: Location {
                 absolute_start: 8,
@@ -883,8 +883,8 @@ fn test_shorthand_id_role_combined() -> Result<(), Error> {
     let mut state = ParserState::new_for_test(input);
     let metadata = document_parser::attributes(input, &mut state)?.metadata;
     assert_eq!(
-        metadata.id,
-        Some(Anchor {
+        metadata.id.as_deref(),
+        Some(&Anchor {
             id: "bracket-id".into(),
             location: Location {
                 absolute_start: 2,
@@ -907,8 +907,8 @@ fn test_shorthand_id_role_option_combined() -> Result<(), Error> {
     let mut state = ParserState::new_for_test(input);
     let metadata = document_parser::attributes(input, &mut state)?.metadata;
     assert_eq!(
-        metadata.id,
-        Some(Anchor {
+        metadata.id.as_deref(),
+        Some(&Anchor {
             id: "my-id".into(),
             location: Location {
                 absolute_start: 2,

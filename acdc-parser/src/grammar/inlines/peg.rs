@@ -139,7 +139,7 @@ peg::parser! {
                 roles.into_iter().flat_map(crate::model::split_tokens).collect()
             };
             Ok(InlineNode::raw(Raw {
-                metadata: Some(Box::new(crate::InlineMetadata { roles, id })),
+                metadata: Some(Box::new(crate::InlineMetadata { roles, id: id.map(Box::new) })),
                 content: pass.text.clone().unwrap_or_default(),
                 subs: pass.substitutions.clone(),
                 location: state.create_block_location(span_start, span_end, state.inline_ctx.offset),
@@ -1226,7 +1226,7 @@ peg::parser! {
                 tooltip: parsed.tooltip,
                 target: source,
                 metadata: crate::InlineMetadata {
-                    id: metadata.id.map(|anchor| crate::ElementId::new(anchor.id, anchor.location)),
+                    id: metadata.id.map(|anchor| Box::new(crate::ElementId::new(anchor.id, anchor.location))),
                     roles: metadata.roles,
                 },
                 macro_attributes: crate::model::MacroAttributes {
@@ -1279,7 +1279,7 @@ peg::parser! {
                 tooltip: parsed.tooltip,
                 source,
                 metadata: crate::InlineMetadata {
-                    id: metadata.id.map(|anchor| crate::ElementId::new(anchor.id, anchor.location)),
+                    id: metadata.id.map(|anchor| Box::new(crate::ElementId::new(anchor.id, anchor.location))),
                     roles: metadata.roles,
                 },
                 macro_attributes: crate::model::MacroAttributes {

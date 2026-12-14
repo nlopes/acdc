@@ -60,7 +60,7 @@ fn typed_heading_ids_preserve_assigned_collisions_and_owner_edits(
         let mut edited = section.as_ref().clone();
         edited.title = TitleSlot::default();
         assert_eq!(SectionRef::from(&edited).resolve_id(), section.id());
-        edited.metadata.id = Some(crate::Anchor::new("", Location::default()));
+        edited.metadata.id = Some(Box::new(crate::Anchor::new("", Location::default())));
         assert_eq!(SectionRef::from(&edited).resolve_id(), "");
     }
     let [first, second] = ids.as_slice() else {
@@ -98,7 +98,8 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
             (Some(""), true, ""),
         ] {
             let mut section = Section::new(title.clone(), 1, Vec::new(), Location::default());
-            section.metadata.id = primary.map(|id| crate::Anchor::new(id, Location::default()));
+            section.metadata.id =
+                primary.map(|id| Box::new(crate::Anchor::new(id, Location::default())));
             if anchors {
                 section.metadata.anchors = vec![
                     crate::Anchor::new("first", Location::default()),
@@ -166,7 +167,7 @@ fn native_paragraphs_keep_only_unresolved_inline_nodes_in_the_model() -> Result<
     let rows = store.inlines(*body);
     assert_eq!(
         rows.iter()
-            .filter(|r| matches!(r, InlineRow::Other(_)))
+            .filter(|r| matches!(r, InlineRow::Rich(_)))
             .count(),
         2
     );

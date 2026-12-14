@@ -857,7 +857,7 @@ fn renumber_table<'a, F>(
             if column.style == Some(ColumnStyle::AsciiDoc) {
                 let mut nested_state = NumberingState::nested_document();
                 renumber_blocks(
-                    &mut column.content,
+                    column.content.explicit_blocks_mut(),
                     &mut nested_state,
                     // AsciiDoc cells start as articles, even inside a book.
                     false,
@@ -867,7 +867,7 @@ fn renumber_table<'a, F>(
                 );
             } else {
                 renumber_blocks(
-                    &mut column.content,
+                    column.content.explicit_blocks_mut(),
                     state,
                     is_book,
                     suppressed,
@@ -1256,7 +1256,7 @@ mod tests {
 
         // metadata has a specific id in metadata.id
         let mut metadata = BlockMetadata::default();
-        metadata.id = Some(Anchor::new("custom_id", Location::default()));
+        metadata.id = Some(Box::new(Anchor::new("custom_id", Location::default())));
         assert_eq!(
             Section::generate_id(&arena, &metadata, inlines),
             SafeId::Explicit("custom_id")
@@ -1283,7 +1283,7 @@ mod tests {
 
         // metadata.id takes precedence over metadata.anchors
         let mut metadata = BlockMetadata::default();
-        metadata.id = Some(Anchor::new("from_id", Location::default()));
+        metadata.id = Some(Box::new(Anchor::new("from_id", Location::default())));
         metadata.anchors = vec![Anchor::new("from_anchors", Location::default())];
         assert_eq!(
             Section::generate_id(&arena, &metadata, inlines),

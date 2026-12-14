@@ -1,7 +1,6 @@
 //! Media types for `AsciiDoc` documents (images, audio, video).
 
-use std::borrow::Cow;
-use std::fmt::Display;
+use std::{borrow::Cow, fmt::Display, ops::Range};
 
 use serde::{
     Serialize,
@@ -49,8 +48,11 @@ pub(crate) enum Source<'a> {
 /// See [issue #335](https://github.com/nlopes/acdc/issues/335).
 #[derive(Clone, Debug)]
 pub(crate) struct SourceUrl<'a> {
-    url: url::Url,
     original: Cow<'a, str>,
+    // Most authored URLs are already canonical. Keep a second spelling
+    // only when URL parsing changed it. The range indexes the canonical form.
+    normalized: Option<Box<str>>,
+    file_name: Range<usize>,
 }
 
 impl<'a> SourceUrl<'a> {
@@ -67,7 +69,22 @@ impl<'a> SourceUrl<'a> {
                 error,
             ))
         })?;
-        Ok(Self { url, original })
+        let end = url[..url::Position::AfterPath].len();
+        let name = url
+            .path_segments()
+            .and_then(|mut segments| segments.next_back())
+            .unwrap_or_default();
+        let file_name = end - name.len()..end;
+        let normalized = (url.as_str() != original).then(|| String::from(url).into_boxed_str());
+        Ok(Self {
+            original,
+            normalized,
+            file_name,
+        })
+    }
+
+    fn canonical(&self) -> &str {
+        self.normalized.as_deref().unwrap_or(&self.original)
     }
 
     pub(crate) fn as_str(&self) -> &str {
@@ -77,7 +94,7 @@ impl<'a> SourceUrl<'a> {
 
 impl PartialEq for SourceUrl<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.url == other.url
+        self.canonical() == other.canonical()
     }
 }
 
@@ -97,10 +114,9 @@ impl Source<'_> {
         match self {
             Source::Path(path) => path.file_name().and_then(|os_str| os_str.to_str()),
             Source::Url(url) => url
-                .url
-                .path_segments()
-                .and_then(std::iter::Iterator::last)
-                .filter(|s| !s.is_empty()),
+                .canonical()
+                .get(url.file_name.clone())
+                .filter(|name| !name.is_empty()),
             Source::Name(name) => Some(name),
         }
     }
@@ -162,7 +178,7 @@ impl Serialize for Source<'_> {
             }
             Source::Url(url) => {
                 state.serialize_entry("type", "url")?;
-                state.serialize_entry("value", &url.to_string())?;
+                state.serialize_entry("value", url.as_str())?;
             }
             Source::Name(name) => {
                 state.serialize_entry("type", "name")?;
@@ -377,7 +393,7 @@ impl<'a> InlineImage<'a> {
             attributes: &self.macro_attributes.attributes,
             roles: &self.metadata.roles,
             options: &self.macro_attributes.options,
-            id: &self.metadata.id,
+            id: self.metadata.id.as_deref(),
         }
     }
 }

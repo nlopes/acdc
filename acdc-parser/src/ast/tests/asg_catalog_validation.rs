@@ -299,7 +299,7 @@ mod integration {
         );
         let mut paragraph = Paragraph::new(Vec::new(), Location::default());
         let metadata = paragraph.metadata_mut();
-        metadata.id = Some(Anchor::new("primary", Location::default()));
+        metadata.id = Some(Box::new(Anchor::new("primary", Location::default())));
         metadata.reftext = Some(Content::new(text("Selected")));
         metadata.anchors = vec![
             Anchor::new("extra", Location::default())

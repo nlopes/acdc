@@ -131,7 +131,7 @@ impl<'doc> StructuralRef<'doc> {
                 Children::Blocks(Blocks::Stored(item.node.blocks.iter()))
             }
             Self::TableRow(row) => Children::Cells(row.row.columns.iter()),
-            Self::TableCell(cell) => Children::Blocks(Blocks::Stored(cell.cell.content.iter())),
+            Self::TableCell(cell) => Children::Blocks(Blocks::cell(cell.cell)),
             Self::DescriptionListTerm(_) | Self::Header(_) => Children::Empty,
         }
     }

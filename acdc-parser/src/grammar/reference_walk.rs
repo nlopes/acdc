@@ -234,7 +234,7 @@ fn table<'a, V: ReferenceVisitor<'a>>(
         for column in &mut row.columns {
             blocks(
                 visitor,
-                &mut column.content,
+                column.content.explicit_blocks_mut(),
                 record_toc && column.style != Some(ColumnStyle::AsciiDoc),
             )?;
         }

@@ -180,6 +180,7 @@ impl<'a> Direct<'a> {
         packed.inlines.shrink_to_fit();
         packed.other_blocks.shrink_to_fit();
         packed.other_inlines.shrink_to_fit();
+        packed.rich_inlines.shrink_to_fit();
         let mut tree = Tree::from(document);
         tree.install(packed);
         tree
@@ -426,12 +427,11 @@ impl<'a> Packed<'a> {
     #[expect(clippy::indexing_slicing, reason = "body is a reserved sibling range")]
     fn resolve_inlines(&mut self, body: Rows, nodes: Vec<InlineNode<'a>>) {
         let mut pending = nodes.into_iter();
-        for row in &mut self.inlines[body.range()] {
-            if let InlineRow::Other(id) = row {
-                *id = index(self.other_inlines.len());
+        for i in body.range() {
+            if matches!(self.inlines[i], InlineRow::Other(_)) {
                 #[expect(clippy::expect_used, reason = "each open slot retained one node")]
-                self.other_inlines
-                    .push(pending.next().expect("unresolved inline"));
+                let node = pending.next().expect("unresolved inline");
+                self.inlines[i] = self.keep_inline(node);
             }
         }
         debug_assert!(pending.next().is_none());

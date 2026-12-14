@@ -203,7 +203,7 @@ fn apply_with_primary(
     super::identities::apply(
         node,
         primary,
-        value.id.iter().chain(value.anchors.iter()),
+        value.id.as_deref().into_iter().chain(value.anchors.iter()),
         profile,
         path,
     )?;

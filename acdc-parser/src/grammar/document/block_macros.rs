@@ -75,11 +75,11 @@ fn visit_block(state: &ParserState<'_>, block: &Block<'_>) {
             for cell in cells {
                 // The nested document starts with the cell text, on the
                 // line of the cell separator.
-                if let [Block::Paragraph(first), rest @ ..] = cell.content.as_slice() {
+                if let [Block::Paragraph(first), rest @ ..] = cell.content.explicit_blocks() {
                     check_paragraph(state, first, true);
                     warn_unknown_block_macros(state, rest);
                 } else {
-                    warn_unknown_block_macros(state, &cell.content);
+                    warn_unknown_block_macros(state, cell.content.explicit_blocks());
                 }
             }
         }

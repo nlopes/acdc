@@ -423,7 +423,7 @@ pub(super) fn push_metadata_anchor<'a>(
 /// Thematic breaks keep the selected ID and reference text on one anchor.
 pub(super) fn thematic_break_anchors<'a>(metadata: &BlockMetadata<'a>) -> Vec<Anchor<'a>> {
     let mut anchors = metadata.anchors.clone();
-    anchors.extend(metadata.id.iter().cloned());
+    anchors.extend(metadata.id.as_deref().cloned());
     if let Some(primary) = anchors.last_mut()
         && metadata.reftext.is_some()
     {
@@ -653,7 +653,7 @@ fn apply_block_style<'input>(
             ShorthandKind::Style => metadata.style = Some(text.into()),
             ShorthandKind::Id => {
                 let range = attribute.source_range(source_map, part.range)?;
-                metadata.id = Some(Anchor {
+                metadata.id = Some(Box::new(Anchor {
                     id: text.into(),
                     location: state.create_block_location(
                         content_start + range.start,
@@ -661,7 +661,7 @@ fn apply_block_style<'input>(
                         offset,
                     ),
                     ..Anchor::default()
-                });
+                }));
             }
             ShorthandKind::Role => metadata.roles.push(text),
             ShorthandKind::Option => metadata.options.push(text),
@@ -866,11 +866,11 @@ fn store_named_block_attribute<'input>(
     match name {
         "title" => {}
         RESERVED_NAMED_ATTRIBUTE_ID => {
-            metadata.id = Some(Anchor {
+            metadata.id = Some(Box::new(Anchor {
                 id: value.into(),
                 location: location.unwrap_or_default(),
                 ..Anchor::default()
-            });
+            }));
         }
         RESERVED_NAMED_ATTRIBUTE_ROLE | "roles" => {
             if state.options.compatibility_mode == CompatibilityMode::Asciidoctor {

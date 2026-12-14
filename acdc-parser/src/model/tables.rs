@@ -1,12 +1,13 @@
 //! Table types for `AsciiDoc` documents.
 
 use serde::{Serialize, Serializer};
-use std::borrow::Cow;
+use std::{borrow::Cow, sync::Arc};
 
 use crate::ast::AttributeValueRef;
 
 use super::{
-    Block, BlockMetadata, DocumentAttributeAssignment, FootnoteDefinition, location::Location,
+    Block, BlockMetadata, DocumentAttributeAssignment, FootnoteDefinition, InlineNode, Paragraph,
+    location::Location,
 };
 
 /// The outer border applied to a table.
@@ -376,6 +377,96 @@ impl<'a> TableRow<'a> {
     }
 }
 
+/// A simple paragraph can borrow its location from a single inline.
+/// Other simple paragraphs retain the span separately. Nested documents
+/// and paragraphs that still need semantic work keep their full blocks.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum CellContent<'a> {
+    Inline(InlineNode<'a>),
+    Paragraph {
+        content: super::Content<'a>,
+        location: Location,
+    },
+    Blocks(Vec<Block<'a>>),
+}
+
+impl<'a> CellContent<'a> {
+    pub(crate) fn paragraph(&self) -> Option<CellParagraph<'_>> {
+        match self {
+            Self::Inline(node) => Some(CellParagraph {
+                inlines: std::slice::from_ref(node),
+                location: node.location(),
+            }),
+            Self::Paragraph { content, location } => Some(CellParagraph {
+                inlines: content.inlines(),
+                location,
+            }),
+            Self::Blocks(_) => None,
+        }
+    }
+
+    /// Blocks for passes over nested structure, IDs and captions. Inline
+    /// visitors also visit the implicit paragraph through its own content.
+    pub(crate) fn explicit_blocks(&self) -> &[Block<'a>] {
+        match self {
+            Self::Inline(_) | Self::Paragraph { .. } => &[],
+            Self::Blocks(blocks) => blocks,
+        }
+    }
+
+    pub(crate) fn explicit_blocks_mut(&mut self) -> &mut [Block<'a>] {
+        self.blocks_mut().map_or(&mut [], Vec::as_mut_slice)
+    }
+
+    pub(crate) fn single(node: InlineNode<'a>, compact: bool) -> Self {
+        if compact {
+            Self::Inline(node)
+        } else {
+            let location = node.location().clone();
+            Self::Blocks(vec![Block::Paragraph(Paragraph::new(vec![node], location))])
+        }
+    }
+
+    pub(crate) fn blocks_mut(&mut self) -> Option<&mut Vec<Block<'a>>> {
+        match self {
+            Self::Inline(_) | Self::Paragraph { .. } => None,
+            Self::Blocks(blocks) => Some(blocks),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CellParagraph<'a> {
+    pub(crate) inlines: &'a [InlineNode<'a>],
+    pub(crate) location: &'a Location,
+}
+
+impl Serialize for CellParagraph<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        Paragraph::new(Vec::new(), self.location.clone())
+            .serialize_content(serializer, &self.inlines)
+    }
+}
+
+impl Serialize for CellContent<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let Some(paragraph) = self.paragraph() {
+            serializer.collect_seq([paragraph])
+        } else {
+            self.explicit_blocks().serialize(serializer)
+        }
+    }
+}
+
+pub(crate) type InitialAttributes<'a> = Arc<Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>>;
+
+/// Only a nested document needs a catalog and an attribute snapshot.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct CellScope<'a> {
+    pub(crate) footnotes: Vec<FootnoteDefinition<'a>>,
+    pub(crate) initial_attributes: InitialAttributes<'a>,
+}
+
 /// A cell within a table row.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[non_exhaustive]
@@ -386,10 +477,8 @@ pub(crate) struct TableCell<'a> {
         skip_serializing_if = "Option::is_none",
         serialize_with = "serialize_footnote_scope"
     )]
-    pub(crate) footnotes: Option<Vec<FootnoteDefinition<'a>>>,
-    #[serde(skip)]
-    pub(crate) initial_attributes: Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>,
-    pub(crate) content: Vec<Block<'a>>,
+    pub(crate) scope: Option<Box<CellScope<'a>>>,
+    pub(crate) content: CellContent<'a>,
     /// Number of columns this cell spans (default 1).
     /// Specified in `AsciiDoc` with `n+|` syntax (e.g., `2+|` for colspan=2).
     #[serde(skip_serializing_if = "is_default_span")]
@@ -417,7 +506,7 @@ pub(crate) struct TableCell<'a> {
     reason = "serde passes the original field by reference"
 )]
 fn serialize_footnote_scope<S: Serializer>(
-    scope: &Option<Vec<FootnoteDefinition<'_>>>,
+    scope: &Option<Box<CellScope<'_>>>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     serializer.serialize_bool(scope.is_some())
@@ -435,15 +524,16 @@ impl<'a> TableCell<'a> {
     pub(crate) fn initial_attributes(
         &self,
     ) -> impl Iterator<Item = (&str, &DocumentAttributeAssignment<'a>)> {
-        self.initial_attributes
+        self.scope
             .iter()
+            .flat_map(|scope| scope.initial_attributes.iter())
             .map(|(name, assignment)| (name.as_ref(), assignment))
     }
 
     /// Create a new table column with full cell specifier options.
     #[must_use]
     pub(crate) fn with_format(
-        content: Vec<Block<'a>>,
+        content: CellContent<'a>,
         colspan: usize,
         rowspan: usize,
         halign: Option<HorizontalAlignment>,
@@ -451,8 +541,7 @@ impl<'a> TableCell<'a> {
         style: Option<ColumnStyle>,
     ) -> Self {
         Self {
-            initial_attributes: Vec::new(),
-            footnotes: None,
+            scope: None,
             content,
             colspan,
             rowspan,
@@ -469,19 +558,39 @@ impl<'a> TableCell<'a> {
     /// `Some`, including an empty catalog, makes the cell an independent owner.
     /// `None` uses the containing owner. Style changes do not change this boundary.
     pub(crate) fn set_footnotes(&mut self, definitions: Option<Vec<FootnoteDefinition<'a>>>) {
-        self.footnotes = definitions;
+        if let Some(notes) = definitions {
+            self.scope.get_or_insert_with(Default::default).footnotes = notes;
+        } else {
+            self.scope = None;
+        }
     }
 
     /// Construct an unspanned cell from prepared blocks, without a nested scope snapshot.
     #[cfg(feature = "asg")]
     #[must_use]
     pub(crate) fn new(content: Vec<Block<'a>>) -> Self {
-        Self::with_format(content, 1, 1, None, None, None)
+        Self::with_format(CellContent::Blocks(content), 1, 1, None, None, None)
     }
 
-    /// Edit child blocks in place. The cell's initial assignments are not replayed.
+    /// Edits require a concrete paragraph even for a single inline.
+    #[expect(
+        clippy::expect_used,
+        reason = "an implicit paragraph was expanded above"
+    )]
     pub(crate) fn blocks_mut(&mut self) -> &mut Vec<Block<'a>> {
-        &mut self.content
+        let paragraph = match &self.content {
+            CellContent::Inline(node) => {
+                Some(Paragraph::new(vec![node.clone()], node.location().clone()))
+            }
+            CellContent::Paragraph { content, location } => {
+                Some(Paragraph::new(content.clone(), location.clone()))
+            }
+            CellContent::Blocks(_) => None,
+        };
+        if let Some(p) = paragraph {
+            self.content = CellContent::Blocks(vec![Block::Paragraph(p)]);
+        }
+        self.content.blocks_mut().expect("explicit cell blocks")
     }
 
     /// Replace the retained column span without rebuilding the table grid.

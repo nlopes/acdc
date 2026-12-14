@@ -475,16 +475,16 @@ impl<'doc> AttributesRef<'doc> {
             Owner::Raw(node) => node
                 .metadata
                 .as_ref()
-                .and_then(|metadata| metadata.id.as_ref())
+                .and_then(|metadata| metadata.id.as_deref())
                 .map(ElementIdRef::from),
             Owner::Formatted(node) => node.id().map(ElementIdRef::from),
-            Owner::InlineImage(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
-            Owner::Icon(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
-            Owner::CrossReference(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
-            Owner::IndexTerm(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
-            Owner::Link(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
-            Owner::UrlMacro(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
-            Owner::Mailto(node) => node.metadata.id.as_ref().map(ElementIdRef::from),
+            Owner::InlineImage(node) => node.metadata.id.as_deref().map(ElementIdRef::from),
+            Owner::Icon(node) => node.metadata.id.as_deref().map(ElementIdRef::from),
+            Owner::CrossReference(node) => node.metadata.id.as_deref().map(ElementIdRef::from),
+            Owner::IndexTerm(node) => node.metadata.id.as_deref().map(ElementIdRef::from),
+            Owner::Link(node) => node.metadata.id.as_deref().map(ElementIdRef::from),
+            Owner::UrlMacro(node) => node.metadata.id.as_deref().map(ElementIdRef::from),
+            Owner::Mailto(node) => node.metadata.id.as_deref().map(ElementIdRef::from),
         }
     }
 
@@ -504,7 +504,7 @@ impl<'doc> AttributesRef<'doc> {
         {
             (None, node.anchors.as_slice())
         } else if let Some(metadata) = self.metadata() {
-            (metadata.id.as_ref(), metadata.anchors.as_slice())
+            (metadata.id.as_deref(), metadata.anchors.as_slice())
         } else {
             (None, &[][..])
         };

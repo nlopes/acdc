@@ -142,7 +142,8 @@ impl ExtensionParseResult {
                 if let Block::ThematicBreak(block) = block {
                     block.anchors.push(anchor);
                 } else {
-                    block.metadata_mut().ok_or(EditError::NotReferenceable)?.id = Some(anchor);
+                    block.metadata_mut().ok_or(EditError::NotReferenceable)?.id =
+                        Some(Box::new(anchor));
                 }
                 if let Block::Section(section) = block {
                     section.id = Some(id.into());

@@ -92,7 +92,7 @@ fn replacing_metadata_preserves_content_and_macro_attributes() -> Result<(), Err
     let tooltip = image.tooltip.clone();
     let mut metadata = InlineMetadata::default();
     metadata.roles.push("new");
-    metadata.id = Some(ElementId::new("new-id", image.location.clone()));
+    metadata.id = Some(Box::new(ElementId::new("new-id", image.location.clone())));
     image.metadata = metadata;
     image.push_option("interactive");
 

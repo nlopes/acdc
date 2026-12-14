@@ -213,10 +213,9 @@ fn preprocess_inline_content<'a>(
     let location = state.create_location(content_start + offset, content_end_offset);
 
     // Avoid the preprocessing pass for ordinary text and literal formulas.
-    // Separate byte searches let the standard library skip chunks of ordinary prose.
-    let needs_preprocessing = content.contains('{')
-        || content.contains('+')
+    let needs_preprocessing = memchr::memchr2(b'{', b'+', content.as_bytes()).is_some()
         || (substitutions.enabled(Substitution::Macros)
+            && content.contains(':')
             && (content.contains("pass:")
                 || super::inline_preprocessor::has_stem_substitution_list(content)));
 

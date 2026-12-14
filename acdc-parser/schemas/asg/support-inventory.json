@@ -625,6 +625,48 @@
       },
       "strict_export_group": "block-metadata"
     },
+    "src/model/attributes.rs::ElementEntries": {
+      "shape": {
+        "kind": "enum",
+        "fields": [],
+        "variants": {
+          "Many": [
+            "0"
+          ],
+          "One": [
+            "0",
+            "1"
+          ]
+        }
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/blockMetadata/properties/attributes"
+      },
+      "properties": {
+        "variant:Many": {
+          "policy": "candidate",
+          "upstream": "#/$defs/blockMetadata/properties/attributes"
+        },
+        "Many.0": {
+          "policy": "use-effective-semantic-values-and-exact-textual",
+          "upstream": "#/$defs/blockMetadata/properties/attributes"
+        },
+        "variant:One": {
+          "policy": "candidate",
+          "upstream": "#/$defs/blockMetadata/properties/attributes"
+        },
+        "One.0": {
+          "policy": "use-effective-semantic-values-and-exact-textual",
+          "upstream": "#/$defs/blockMetadata/properties/attributes"
+        },
+        "One.1": {
+          "policy": "use-effective-semantic-values-and-exact-textual",
+          "upstream": "#/$defs/blockMetadata/properties/attributes"
+        }
+      },
+      "strict_export_group": "block-metadata"
+    },
     "src/model/attributes.rs::EntryFilter": {
       "shape": {
         "kind": "struct",
@@ -3256,8 +3298,9 @@
       "shape": {
         "kind": "struct",
         "fields": [
-          "url",
-          "original"
+          "original",
+          "normalized",
+          "file_name"
         ],
         "variants": {}
       },
@@ -3266,13 +3309,15 @@
         "upstream": "#/$defs/blockMacro/properties/target"
       },
       "properties": {
-        "url": {
-          "policy": "preserve-the-semantic-target-multiple-youtube-ids",
-          "upstream": "#/$defs/blockMacro/properties/target"
-        },
         "original": {
           "policy": "preserve-the-semantic-target-multiple-youtube-ids",
           "upstream": "#/$defs/blockMacro/properties/target"
+        },
+        "normalized": {
+          "policy": "derived-catalog"
+        },
+        "file_name": {
+          "policy": "derived-catalog"
         }
       },
       "strict_export_group": "references"
@@ -5416,12 +5461,112 @@
       },
       "strict_export_group": "tables"
     },
-    "src/model/tables.rs::TableCell": {
+    "src/model/tables.rs::CellContent": {
+      "shape": {
+        "kind": "enum",
+        "fields": [],
+        "variants": {
+          "Blocks": [
+            "0"
+          ],
+          "Inline": [
+            "0"
+          ],
+          "Paragraph": [
+            "content",
+            "location"
+          ]
+        }
+      },
+      "representation": {
+        "policy": "named-basic-table-structure"
+      },
+      "properties": {
+        "variant:Blocks": {
+          "policy": "named-basic-table-structure"
+        },
+        "Blocks.0": {
+          "policy": "named-basic-table-structure"
+        },
+        "variant:Inline": {
+          "policy": "named-basic-table-structure"
+        },
+        "Inline.0": {
+          "policy": "named-basic-table-structure"
+        },
+        "variant:Paragraph": {
+          "policy": "named-basic-table-structure"
+        },
+        "Paragraph.content": {
+          "policy": "named-basic-table-structure"
+        },
+        "Paragraph.location": {
+          "policy": "named-basic-table-structure"
+        }
+      },
+      "strict_export_group": "tables"
+    },
+    "src/model/tables.rs::CellParagraph": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "inlines",
+          "location"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "named-basic-table-structure"
+      },
+      "properties": {
+        "inlines": {
+          "policy": "named-basic-table-structure"
+        },
+        "location": {
+          "policy": "named-basic-table-structure"
+        }
+      },
+      "strict_export_group": "tables"
+    },
+    "src/model/tables.rs::CellScope": {
       "shape": {
         "kind": "struct",
         "fields": [
           "footnotes",
-          "initial_attributes",
+          "initial_attributes"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "named-basic-table-structure"
+      },
+      "properties": {
+        "footnotes": {
+          "policy": "named-footnote-graph"
+        },
+        "initial_attributes": {
+          "policy": "named-basic-table-structure"
+        }
+      },
+      "strict_export_group": "tables"
+    },
+    "src/model/tables.rs::InitialAttributes": {
+      "shape": {
+        "kind": "alias",
+        "fields": [],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "named-basic-table-structure"
+      },
+      "properties": {},
+      "strict_export_group": "tables"
+    },
+    "src/model/tables.rs::TableCell": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "scope",
           "content",
           "colspan",
           "rowspan",
@@ -5435,10 +5580,7 @@
         "policy": "named-basic-table-structure"
       },
       "properties": {
-        "footnotes": {
-          "policy": "named-footnote-graph"
-        },
-        "initial_attributes": {
+        "scope": {
           "policy": "named-basic-table-structure"
         },
         "content": {
@@ -6590,8 +6732,7 @@
               "halign",
               "valign",
               "style",
-              "initial_attributes",
-              "footnotes"
+              "scope"
             ],
             "ColumnFormat": [
               "halign",
@@ -6618,6 +6759,10 @@
               "columns",
               "presentation",
               "location"
+            ],
+            "CellScope": [
+              "initial_attributes",
+              "footnotes"
             ]
           },
           "schema_pointers": [

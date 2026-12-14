@@ -385,7 +385,7 @@ impl<'a> CrossReference<'a> {
             attributes: &self.macro_attributes.attributes,
             roles: &self.metadata.roles,
             options: &self.macro_attributes.options,
-            id: &self.metadata.id,
+            id: self.metadata.id.as_deref(),
         }
     }
 
@@ -799,7 +799,7 @@ impl<'a> IndexTerm<'a> {
             attributes: &self.macro_attributes.attributes,
             roles: &self.metadata.roles,
             options: &self.macro_attributes.options,
-            id: &self.metadata.id,
+            id: self.metadata.id.as_deref(),
         }
     }
 
