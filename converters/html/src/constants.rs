@@ -1,26 +1,46 @@
 //! HTML entity constants for Unicode character encoding.
 
-/// Unicode characters that should be encoded as HTML numeric entities.
-const HTML_ENTITY_MAPPINGS: &[(char, &str)] = &[
-    ('\u{00A0}', "&#160;"),  // non-breaking space
-    ('\u{200B}', "&#8203;"), // zero-width space
-    ('\u{2060}', "&#8288;"), // word joiner
-    ('\u{2018}', "&#8216;"), // left single quote
-    ('\u{2019}', "&#8217;"), // right single quote
-    ('\u{201C}', "&#8220;"), // left double quote
-    ('\u{201D}', "&#8221;"), // right double quote
-    ('\u{00B0}', "&#176;"),  // degree sign
-    ('\u{00A6}', "&#166;"),  // broken bar
-];
+use std::borrow::Cow;
 
-/// Encode Unicode characters to HTML numeric entities.
-#[must_use]
-pub(crate) fn encode_html_entities(text: &str) -> String {
-    let mut result = text.to_string();
-    for (char, entity) in HTML_ENTITY_MAPPINGS {
-        result = result.replace(*char, entity);
+/// Raw text and passthroughs handle ampersands in an earlier substitution.
+#[derive(Clone, Copy)]
+pub(crate) enum Ampersands {
+    Escape,
+    AlreadyHandled,
+}
+
+/// Copy unchanged runs once, borrowing the whole input when nothing needs escaping.
+pub(crate) fn encode_html_entities(text: &str, ampersands: Ampersands) -> Cow<'_, str> {
+    let mut result = String::new();
+    let mut start = 0;
+    for (offset, ch) in text.char_indices() {
+        let entity = match ch {
+            '&' if matches!(ampersands, Ampersands::Escape) => "&amp;",
+            '<' => "&lt;",
+            '>' => "&gt;",
+            '\u{00a0}' => "&#160;",
+            '\u{200b}' => "&#8203;",
+            '\u{2060}' => "&#8288;",
+            '\u{2018}' => "&#8216;",
+            '\u{2019}' => "&#8217;",
+            '\u{201c}' => "&#8220;",
+            '\u{201d}' => "&#8221;",
+            '\u{00b0}' => "&#176;",
+            '\u{00a6}' => "&#166;",
+            _ => continue,
+        };
+        if start == 0 {
+            result.reserve(text.len() + entity.len());
+        }
+        result.push_str(&text[start..offset]);
+        result.push_str(entity);
+        start = offset + ch.len_utf8();
     }
-    result
+    if start == 0 {
+        return Cow::Borrowed(text);
+    }
+    result.push_str(&text[start..]);
+    Cow::Owned(result)
 }
 
 /// Check if bytes starting at `start` (which should point to `&`) form a valid
@@ -98,32 +118,17 @@ mod tests {
 
     #[test]
     fn test_encode_html_entities() {
-        // Non-breaking space
+        let encode = |text| encode_html_entities(text, Ampersands::Escape);
+        assert!(matches!(encode("plain café"), Cow::Borrowed(_)));
         assert_eq!(
-            encode_html_entities("before\u{00A0}after"),
-            "before&#160;after"
+            encode("λ<>&\u{00a0}\u{200b}\u{2060}‘’“”°¦あ"),
+            "λ&lt;&gt;&amp;&#160;&#8203;&#8288;&#8216;&#8217;&#8220;&#8221;&#176;&#166;あ"
         );
-
-        // Zero-width space
-        assert_eq!(encode_html_entities("a\u{200B}b"), "a&#8203;b");
-
-        // Curly quotes
+        assert_eq!(encode("&gt;"), "&amp;gt;");
         assert_eq!(
-            encode_html_entities("\u{201C}Hello\u{201D}"),
-            "&#8220;Hello&#8221;"
+            encode_html_entities("&gt; <&>°", Ampersands::AlreadyHandled),
+            "&gt; &lt;&&gt;&#176;"
         );
-
-        // Degree sign
-        assert_eq!(encode_html_entities("100\u{00B0}F"), "100&#176;F");
-
-        // Multiple characters
-        assert_eq!(
-            encode_html_entities("Test \u{00A0}\u{2018}quote\u{2019}"),
-            "Test &#160;&#8216;quote&#8217;"
-        );
-
-        // No special characters
-        assert_eq!(encode_html_entities("plain text"), "plain text");
     }
 
     #[test]

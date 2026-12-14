@@ -167,10 +167,11 @@ impl TextBoundaries {
         before: impl Iterator<Item = InlineRef<'doc>>,
         after: impl Iterator<Item = InlineRef<'doc>>,
     ) -> Self {
+        let kind = node.map(InlineRef::kind);
         // Invisible nodes need no typography context. Skipping their scans
         // keeps consecutive hidden terms from causing quadratic work.
-        if matches!(node.map(InlineRef::kind), Some(InlineKind::Anchor(anchor)) if !anchor.is_bibliography())
-            || matches!(node.map(InlineRef::kind), Some(InlineKind::IndexTerm(term)) if !term.is_visible())
+        if matches!(kind, Some(InlineKind::Anchor(anchor)) if !anchor.is_bibliography())
+            || matches!(kind, Some(InlineKind::IndexTerm(term)) if !term.is_visible())
         {
             return Self::NONE.with_ordinary_replacements(self.ordinary_replacements);
         }
@@ -180,12 +181,12 @@ impl TextBoundaries {
             TextNeighbors::from_nodes(after, true, self.next, self.ordinary_replacements);
         // Raw fragments own a separate substitution profile. They may borrow
         // word context, but cannot consume another profile's source text.
-        if matches!(node.map(InlineRef::kind), Some(InlineKind::Raw(_))) {
+        if matches!(kind, Some(InlineKind::Raw(_))) {
             before.replaceable = 0;
             after.replaceable = 0;
         }
         let continuous = matches!(
-            node.map(InlineRef::kind),
+            kind,
             Some(
                 InlineKind::Plain(_)
                     | InlineKind::Verbatim(_)

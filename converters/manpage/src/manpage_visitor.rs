@@ -153,18 +153,25 @@ impl<'a, 'd, W: Write> ManpageVisitor<'a, 'd, W> {
         let result = (|| {
             let mut after_hard_break = false;
             for (i, node) in nodes.enumerate() {
+                let kind = node.kind();
+                if let InlineKind::Plain(text) = kind {
+                    self.strip_after_hard_break(after_hard_break);
+                    self.render_plain_text(text.text())?;
+                    after_hard_break = false;
+                    continue;
+                }
                 self.text_boundaries = outer.for_inline_refs(
                     Some(node),
                     context_nodes.clone().take(i).rev(),
                     context_nodes.clone().skip(i + 1),
                 );
-                if matches!(node.kind(), InlineKind::Plain(_) | InlineKind::Raw(_)) {
+                if matches!(kind, InlineKind::Raw(_)) {
                     self.strip_after_hard_break(after_hard_break);
                 }
-                let invisible = matches!(node.kind(), InlineKind::Anchor(_))
-                    || matches!(node.kind(), InlineKind::IndexTerm(term) if !term.is_visible());
-                after_hard_break = matches!(node.kind(), InlineKind::LineBreak(_))
-                    || (after_hard_break && invisible);
+                let invisible = matches!(kind, InlineKind::Anchor(_))
+                    || matches!(kind, InlineKind::IndexTerm(term) if !term.is_visible());
+                after_hard_break =
+                    matches!(kind, InlineKind::LineBreak(_)) || (after_hard_break && invisible);
 
                 self.write_inline(traversal, node)?;
             }

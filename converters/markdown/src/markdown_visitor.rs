@@ -488,7 +488,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         if let Some(content) = attribute_content(attributes, "caption") {
             self.write_content(traversal, content)?;
         } else if let Some(caption) = self.converter.caption_prefix(attributes, fallback) {
-            write!(self.writer, "{}", Self::escape_attribute_text(&caption))?;
+            write!(self.writer, "{}", Self::escape_literal(&caption))?;
         }
         if let Some(title) = title {
             self.write_content(traversal, title)?;
@@ -805,11 +805,8 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
     }
 
     fn write_escaped_text(&mut self, text: &str) -> Result<(), Error> {
-        write!(
-            self.writer,
-            "{}",
-            Self::escape_markdown(&text.replace('&', "&amp;"))
-        )?;
+        self.writer
+            .write_all(Self::escape_literal(text).as_bytes())?;
         Ok(())
     }
 
@@ -1120,21 +1117,21 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
         let has_date = date.is_some();
         if let Some(number) = number {
             if let Some(label) = label {
-                write!(self.writer, "{} ", Self::escape_attribute_text(&label))?;
+                write!(self.writer, "{} ", Self::escape_literal(&label))?;
             }
-            write!(self.writer, "{}", Self::escape_attribute_text(&number))?;
+            write!(self.writer, "{}", Self::escape_literal(&number))?;
             if has_date {
                 write!(self.writer, ", ")?;
             }
         }
         if let Some(date) = date {
-            write!(self.writer, "{}", Self::escape_attribute_text(&date))?;
+            write!(self.writer, "{}", Self::escape_literal(&date))?;
         }
         if has_number || has_date {
             writeln!(self.writer)?;
         }
         if let Some(remark) = remark {
-            writeln!(self.writer, "{}", Self::escape_attribute_text(&remark))?;
+            writeln!(self.writer, "{}", Self::escape_literal(&remark))?;
         }
         Ok(())
     }
@@ -1311,7 +1308,7 @@ impl<'a, 'd, W: Write> MarkdownVisitor<'a, 'd, W> {
             .title()
             .or_else(|| (traversal.get("toc-title").is_none()).then_some("Table of Contents"));
         if let Some(title) = title.filter(|title| !title.is_empty()) {
-            writeln!(self.writer, "## {}", Self::escape_attribute_text(title))?;
+            writeln!(self.writer, "## {}", Self::escape_literal(title))?;
             writeln!(self.writer)?;
         }
 
@@ -1974,7 +1971,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
             write!(
                 self.writer,
                 "![{}]({})",
-                Self::escape_markdown(&format!("Video poster: {title}").replace('&', "&amp;")),
+                Self::escape_literal(&format!("Video poster: {title}")),
                 escape_link_destination(&poster)
             )?;
             writeln!(self.writer)?;
@@ -2679,7 +2676,7 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         write!(
             self.writer,
             "![{}]({}",
-            Self::escape_markdown(&alt.replace('&', "&amp;")),
+            Self::escape_literal(alt),
             escape_link_destination(&target)
         )?;
         if let Some(title) = title {
@@ -3100,25 +3097,39 @@ impl<'a, W: Write> MarkdownVisitor<'a, '_, W> {
         Ok(())
     }
 
-    // Attribute presentation is literal text; entity syntax must not become
-    // a Markdown character reference at this output boundary.
-    fn escape_attribute_text(text: &str) -> String {
-        Self::escape_markdown(&text.replace('&', "&amp;"))
+    // Literal text, including attribute values, must not become a
+    // Markdown character reference. Passthroughs handle ampersands separately.
+    fn escape_literal(text: &str) -> Cow<'_, str> {
+        Self::escape_prose(text, true)
     }
 
-    /// Preserve literal text in Markdown prose.
     fn escape_markdown(text: &str) -> String {
-        let mut result = String::with_capacity(text.len());
-        for ch in text.chars() {
-            match ch {
-                '\\' | '`' | '*' | '_' | '[' | ']' | '|' | '<' | '>' => {
-                    result.push('\\');
-                    result.push(ch);
-                }
-                _ => result.push(ch),
+        Self::escape_prose(text, false).into_owned()
+    }
+
+    fn escape_prose(text: &str, escape_ampersands: bool) -> Cow<'_, str> {
+        let mut result = String::new();
+        let mut start = 0;
+        for (i, byte) in text.bytes().enumerate() {
+            let replacement = match byte {
+                b'&' if escape_ampersands => "&amp;",
+                b'\\' | b'`' | b'*' | b'_' | b'[' | b']' | b'|' | b'<' | b'>' => "\\",
+                _ => continue,
+            };
+            // Only ASCII delimiters reach here. Keep a quoted delimiter
+            // in the following slice, replacing only an ampersand in full.
+            if result.is_empty() {
+                result.reserve(text.len() + replacement.len());
             }
+            result.push_str(&text[start..i]);
+            result.push_str(replacement);
+            start = i + usize::from(byte == b'&');
         }
-        result
+        if result.is_empty() {
+            return Cow::Borrowed(text);
+        }
+        result.push_str(&text[start..]);
+        Cow::Owned(result)
     }
 }
 

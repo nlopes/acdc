@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Rendering paragraphs with a mix of plain and formatted text takes less time.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added

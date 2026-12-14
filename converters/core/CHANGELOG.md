@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Converters report warnings once per invocation, including when a later
   macro fails.
 
+### Changed
+
+- Extracting plain text from formatted content takes less time.
+
 ### Fixed
 
 - Readable timings omit redundant fractional zeros, so 53 milliseconds
