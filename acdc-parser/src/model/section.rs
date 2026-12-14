@@ -1125,7 +1125,7 @@ impl Section<'_> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Anchor, Options, Plain, parse};
+    use crate::{Anchor, Options, Plain, editable::parse};
 
     use super::*;
 

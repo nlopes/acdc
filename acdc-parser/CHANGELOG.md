@@ -122,13 +122,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Use `Options::builder().with_compact_document(true)` to reduce peak memory
-  while parsing documents with many short paragraphs, formatting spans or
-  simple list items. The option is off by default. You can use the same
-  read API and converters.
-- Use `parsed.into_compact()` to reduce the memory held by a finished document.
-  You can keep using `document()` and the same converters. Savings depend on
-  the content. The extra pass runs after parsing.
+- Document parsing uses compact storage by default. Documents with many
+  short paragraphs, formatting spans or simple list items can use less
+  memory during parsing and while you keep the result. The read API and
+  converters work as before. Use `with_compact_document(false)` to select
+  the previous storage. You can still call `parsed.into_compact()` later.
 - Share `ParseResult` and `ParseInlineResult` across threads with `Arc`.
   Both implement `Send + Sync`. Finish extension sessions before sharing.
 - Use `with_timings(true)` and `result.timings()` to measure document or inline

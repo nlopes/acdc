@@ -14,7 +14,9 @@ use super::{Content, InlineNode};
 /// The retained source does not participate in equality or serialization.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct TitleSlot<'a> {
-    content: Option<Content<'a>>,
+    // A heading and its catalog entry usually have identical content.
+    // Extension edits and location walks get independent copies on write.
+    content: Option<Arc<Content<'a>>>,
     source: Option<Arc<crate::extensions::TitleSource<'a>>>,
 }
 
@@ -53,25 +55,32 @@ impl<'a> TitleSlot<'a> {
     }
 
     pub(crate) fn as_content(&self) -> Option<&Content<'a>> {
-        self.content.as_ref()
+        self.content.as_deref()
     }
 
     pub(crate) fn as_content_mut(&mut self) -> Option<&mut Content<'a>> {
-        self.content.as_mut()
+        self.content.as_mut().map(Arc::make_mut)
+    }
+
+    pub(crate) fn share_content(&mut self, other: &Self) {
+        if self.content == other.content {
+            self.content.clone_from(&other.content);
+        }
     }
 
     /// The title's inline nodes, or an empty vector if absent.
     pub(crate) fn into_inlines(self) -> Vec<InlineNode<'a>> {
-        self.content.map_or_else(Vec::new, Content::into_inlines)
+        self.content.map_or_else(Vec::new, |content| {
+            Arc::unwrap_or_clone(content).into_inlines()
+        })
     }
 
     pub(crate) fn as_inlines(&self) -> &[InlineNode<'a>] {
-        self.content.as_ref().map_or(&[], Content::inlines)
+        self.content.as_deref().map_or(&[], Content::inlines)
     }
 
     pub(crate) fn inlines_mut(&mut self) -> &mut [InlineNode<'a>] {
-        self.content
-            .as_mut()
+        self.as_content_mut()
             .map_or(&mut [], |content| content.inlines_mut().as_mut_slice())
     }
 }
@@ -79,7 +88,7 @@ impl<'a> TitleSlot<'a> {
 impl<'a> From<Option<Content<'a>>> for TitleSlot<'a> {
     fn from(content: Option<Content<'a>>) -> Self {
         Self {
-            content,
+            content: content.map(Arc::new),
             source: None,
         }
     }

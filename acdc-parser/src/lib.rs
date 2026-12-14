@@ -289,11 +289,6 @@ fn parse_document(
         Some(registry) => registry
             .run_session(options, &mut timer, parse)
             .and_then(extensions::ExtensionParseResult::finish),
-        // Remapped input may have needed the full editable tree. Finishing
-        // an already compact result is a no-op.
-        None if options.compact_document() => {
-            parse(None, &mut timer).map(ParseResult::into_compact)
-        }
         None => parse(None, &mut timer),
     };
     timer.finish(result, |parsed, timings| parsed.timings = Some(timings))
@@ -548,19 +543,23 @@ fn parse_input(
             if state.document_attributes.contains_key("toc2") {
                 state.add_warning(Warning::new(WarningKind::DeprecatedToc2Attribute, None));
             }
-            // An extension session can still edit the document. Source remapping
-            // also needs original locations until the last pass has run.
+            // An extension session can still edit the document. Ordinary
+            // document parses retain source spans directly, including includes.
             let direct = (state.options.compact_document()
                 && state.options.extensions.is_none()
-                && state.source_ranges.is_empty()
+                // On tiny, sparse inputs the table header and line index can
+                // cost more than the nodes they would replace.
+                && (owner.source.len() >= 128 || owner.source.matches("\n\n").nth(1).is_some())
                 && u32::try_from(owner.source.len()).is_ok())
-            .then(|| compact::Direct::new(&owner.source, &state.line_map));
+            .then(|| compact::Direct::new(&owner.source, &state.line_map, &state.source_ranges));
             let result = match grammar::parse_document_with_storage(
                 &owner.source,
                 &mut state,
                 direct.as_ref(),
             ) {
-                Ok(Ok(doc)) => finish_parsed_document(doc, &mut state, &owner.source),
+                Ok(Ok(doc)) => {
+                    finish_parsed_document(doc, &mut state, &owner.source, direct.as_ref())
+                }
                 Ok(Err(e)) => Err(e),
                 Err(error) => {
                     tracing::error!("error parsing document content");
@@ -583,6 +582,7 @@ fn finish_parsed_document<'a>(
     mut doc: Document<'a>,
     state: &mut grammar::ParserState<'a>,
     source: &'a str,
+    storage: Option<&compact::Direct<'a>>,
 ) -> Result<Document<'a>, Error> {
     grammar::reference_text::finish_document(state, &mut doc)?;
     grammar::remap_document_to_source(
@@ -591,6 +591,7 @@ fn finish_parsed_document<'a>(
         source,
         &state.line_map,
         state.options.extensions.is_some(),
+        storage,
     );
     Ok(doc)
 }
@@ -641,7 +642,7 @@ fn parse_ordered_source(
             )
             .and_then(|document| {
                 *source_files = parsed::SourceFiles::new(file_path, &state.source_ranges);
-                finish_parsed_document(document, &mut state, owner.preprocessed_source())
+                finish_parsed_document(document, &mut state, owner.preprocessed_source(), None)
             });
             let reader_warnings = std::mem::take(&mut *reader_warnings.borrow_mut());
             state.warnings.borrow_mut().prepend(reader_warnings);
@@ -742,6 +743,30 @@ mod proptests;
 #[cfg(test)]
 mod source_tests;
 
+// Tests that inspect or mutate private model fields need the editable
+// representation. Public read API tests exercise both storage choices.
+#[cfg(test)]
+mod editable {
+    use super::{Error, Options, ParseResult, options::DocumentStorage};
+
+    fn options(options: &Options) -> Options {
+        let mut options = options.clone();
+        options.storage = DocumentStorage::Standard;
+        options
+    }
+
+    pub(crate) fn parse(input: &str, config: &Options) -> Result<ParseResult, Error> {
+        super::parse(input, &options(config))
+    }
+
+    pub(crate) fn parse_file(
+        path: impl AsRef<std::path::Path>,
+        config: &Options,
+    ) -> Result<ParseResult, Error> {
+        super::parse_file(path, &options(config))
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 #[allow(clippy::panic)]
@@ -751,7 +776,10 @@ mod tests {
 
     use pretty_assertions::assert_eq;
 
-    use super::*;
+    use super::{
+        editable::{parse, parse_file},
+        *,
+    };
 
     #[test]
     fn table_comments_leave_hidden_footnotes_and_targets_unregistered() -> Result<(), Error> {

@@ -10,9 +10,9 @@ use crate::{
     Anchor, AttributeValue, Block, CommentKind, CompatibilityMode, Content, Document,
     Error as ParserError, Image, InlineNode, Location, Options, Plain, Position, Section,
     TitleSlot, WarningKind, XrefCaptionLabel, XrefStyle,
+    editable::parse,
     grammar::ParserState,
     model::{Caption, CaptionKind, SectionKind},
-    parse,
 };
 
 #[test]

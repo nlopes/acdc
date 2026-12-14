@@ -1,4 +1,6 @@
-use crate::{Block, CompatibilityMode, Content, Document, Options, OptionsBuilder, asg, parse};
+use crate::{
+    Block, CompatibilityMode, Content, Document, Options, OptionsBuilder, asg, editable::parse,
+};
 use serde_json::json;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;

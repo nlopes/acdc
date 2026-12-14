@@ -428,8 +428,10 @@ pub(super) fn short_inlines<'a>(
     if plain_text(text) {
         return Some(Vec::new());
     }
-    if state.options.nesting_limits.inline <= state.inline_depth
-        || !text.contains(['*', '_', '`', '#'])
+    // A nonempty string in this alphabet that failed plain_text already
+    // has a formatting marker. Reject other bytes in a single forward scan.
+    if text.is_empty()
+        || state.options.nesting_limits.inline <= state.inline_depth
         || !text.bytes().all(|b| {
             b.is_ascii_alphanumeric()
                 || matches!(

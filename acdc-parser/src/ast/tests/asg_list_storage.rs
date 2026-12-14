@@ -1,4 +1,6 @@
-use crate::{Anchor, Block, CalloutMarker, Document, InlineNode, Location, Options, asg, parse};
+use crate::{
+    Anchor, Block, CalloutMarker, Document, InlineNode, Location, Options, asg, editable::parse,
+};
 use serde_json::json;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;

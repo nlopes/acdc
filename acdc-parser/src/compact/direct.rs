@@ -3,9 +3,9 @@
 //! A slot in each sibling sequence remembers where the remaining nodes go
 //! after IDs, references, footnotes, numbering and warnings have settled.
 
-use std::{cell::RefCell, mem};
+use std::{cell::RefCell, mem, rc::Rc};
 
-use super::{BlockRow, Counts, Item, Packed, Rows, Tree, index};
+use super::{BlockRow, Counts, InlineRow, Item, Packed, Rows, Tree, index};
 use crate::{Block, Document, Error, InlineNode, grammar::order_block_prefix_events};
 
 /// The borrow lasts for one grammar action. No borrow spans a nested parse.
@@ -13,6 +13,7 @@ pub(crate) struct Direct<'a>(RefCell<Builder<'a>>);
 
 struct Builder<'a> {
     packed: Packed<'a>,
+    map: Rc<crate::grammar::LineMap>,
     current: Siblings<'a>,
     prefix: Vec<Block<'a>>,
     short: Option<(super::Span, Rows)>,
@@ -28,19 +29,28 @@ pub(crate) struct Siblings<'a> {
 }
 
 impl<'a> Direct<'a> {
-    pub(crate) fn new(source: &'a str, map: &crate::grammar::LineMap) -> Self {
+    pub(crate) fn new(
+        source: &'a str,
+        map: &Rc<crate::grammar::LineMap>,
+        ranges: &[crate::model::SourceRange],
+    ) -> Self {
         Self(RefCell::new(Builder {
             packed: Packed {
                 source,
-                lines: super::Lines::direct(map),
+                lines: super::Lines::direct(map, ranges),
                 ..Packed::default()
             },
+            map: Rc::clone(map),
             current: Siblings::default(),
             prefix: Vec::new(),
             short: None,
             sections: 0,
             others: 0,
         }))
+    }
+
+    pub(crate) fn with_origins(&self, visit: impl FnOnce(&crate::grammar::Origins)) {
+        visit(&self.0.borrow().packed.lines.origins);
     }
 
     pub(crate) fn prefix(&self, blocks: Vec<Block<'a>>) {
@@ -60,7 +70,7 @@ impl<'a> Direct<'a> {
     // consumes the range before the grammar can start another paragraph.
     pub(crate) fn short(&self, p: &crate::Paragraph<'_>, tokens: Vec<super::Token>) -> bool {
         let mut builder = self.0.borrow_mut();
-        builder.packed.prepare_spans();
+        builder.prepare_spans();
         let Some(span) = builder.packed.paragraph_span(p) else {
             return false;
         };
@@ -91,11 +101,8 @@ impl<'a> Direct<'a> {
                     } else {
                         builder.current.rows.push(BlockRow::Short { span, tokens });
                     }
-                } else if builder.can_store(&p, warn_macros) {
-                    let row = builder.packed.paragraph(p);
-                    builder.current.rows.push(row);
                 } else {
-                    builder.keep(Block::Paragraph(p));
+                    builder.accept_paragraph(p, warn_macros);
                 }
             }
             Ok(block) => builder.keep(block),
@@ -163,7 +170,10 @@ impl<'a> Direct<'a> {
         packed.other_blocks.reserve_exact(others);
         packed.resolve(packed.root, mem::take(&mut document.blocks));
         packed.items.shrink_to_fit();
-        packed.blocks.shrink_to_fit();
+        // Avoid reallocating tiny row buffers solely to trim a few bytes.
+        if packed.blocks.capacity() > 4 {
+            packed.blocks.shrink_to_fit();
+        }
         packed.lengths.shrink_to_fit();
         packed.tokens.shrink_to_fit();
         packed.sections.shrink_to_fit();
@@ -177,11 +187,53 @@ impl<'a> Direct<'a> {
 }
 
 impl<'a> Builder<'a> {
-    fn can_store(&mut self, p: &crate::Paragraph<'_>, warn_macros: bool) -> bool {
-        self.packed.prepare_spans();
-        self.packed.paragraph_span(p).is_some()
-            && !(warn_macros && p.source_text.is_some_and(|s| s.contains("::")))
-            && resolved_end(index(self.packed.inlines.len()), p.content.inlines()).is_some()
+    // Wait until an eligible block needs locations. A listing may never
+    // need them, and dense documents already share their bitmap.
+    fn prepare_spans(&mut self) {
+        let lines = &mut self.packed.lines;
+        if lines.starts.is_empty() && lines.dense.is_none() {
+            lines.starts = self.map.compact_starts();
+        }
+    }
+
+    fn accept_paragraph(&mut self, mut p: crate::Paragraph<'a>, warn_macros: bool) {
+        self.prepare_spans();
+        let Some(span) = self.packed.paragraph_span(&p) else {
+            return self.keep(Block::Paragraph(p));
+        };
+        let nodes = p.content.inlines();
+        let start = index(self.packed.inlines.len());
+        let warn = warn_macros && p.source_text.is_some_and(|s| s.contains("::"));
+        let body = if let Some(end) = resolved_end(start, nodes)
+            && !warn
+            && self.packed.can_detach(nodes)
+        {
+            // Reserve children as well as siblings for a long formatted paragraph.
+            if start == 0 {
+                self.packed.inlines.reserve_exact(end as usize);
+            }
+            self.packed.push_inlines(p.content.into_inlines())
+        } else {
+            if !self.packed.fits(nodes) {
+                return self.keep(Block::Paragraph(p));
+            }
+            let body = self.packed.stage(p.content.inlines_mut());
+            if !p.content.is_empty() || warn {
+                self.current.pending.push(Block::Paragraph(p));
+                self.current.rows.push(BlockRow::Paragraph {
+                    span,
+                    body,
+                    pending: true,
+                });
+                return;
+            }
+            body
+        };
+        self.current.rows.push(BlockRow::Paragraph {
+            span,
+            body,
+            pending: false,
+        });
     }
 
     fn plain(&mut self, span: super::Span) {
@@ -193,10 +245,10 @@ impl<'a> Builder<'a> {
             return;
         };
         let start = index(self.packed.lengths.len());
-        self.packed.lengths.push(len);
         if let Some(BlockRow::PlainRun {
             span: prev,
             lengths,
+            width,
         }) = self.current.rows.last_mut()
             && prev.end.checked_add(3) == Some(span.start)
             && self
@@ -205,12 +257,26 @@ impl<'a> Builder<'a> {
                 .get(prev.end as usize + 1..span.start as usize)
                 == Some("\n\n")
         {
+            // Equal-width paragraphs need only a count. Materialize
+            // individual widths once, on the first change in the run.
+            if let Some(first) = *width
+                && len != first.get()
+            {
+                self.packed
+                    .lengths
+                    .resize(start as usize + lengths.len as usize, first.get());
+                *width = None;
+            }
+            if width.is_none() {
+                self.packed.lengths.push(len);
+            }
             prev.end = span.end;
             lengths.len += 1;
         } else {
             self.current.rows.push(BlockRow::PlainRun {
                 span,
                 lengths: Rows { start, len: 1 },
+                width: std::num::NonZeroU8::new(len),
             });
         }
     }
@@ -240,8 +306,10 @@ impl<'a> Builder<'a> {
         } else {
             self.others += 1;
             let items = if let Block::OrderedList(list) = &mut block {
+                self.prepare_spans();
                 self.packed.simple_items(&mut list.items)
             } else if let Block::UnorderedList(list) = &mut block {
+                self.prepare_spans();
                 self.packed.simple_items(&mut list.items)
             } else {
                 None
@@ -267,16 +335,38 @@ pub(super) fn resolved_end(start: u32, nodes: &[InlineNode<'_>]) -> Option<u32> 
                 return None;
             }
             end = resolved_end(end, span.content.inlines())?;
-        } else if !matches!(node, InlineNode::Plain(_) | InlineNode::Symbol(_)) {
+        } else if !matches!(node, InlineNode::Plain(_) | InlineNode::Symbol(_))
+            && !resolved_leaf(node)
+        {
             return None;
         }
     }
     Some(end)
 }
 
+// These leaves have neither an ID to register nor label content to
+// resolve. Source remapping still requires can_detach() to succeed.
+fn resolved_leaf(node: &InlineNode<'_>) -> bool {
+    matches!(
+        node,
+        InlineNode::Autolink(_)
+            | InlineNode::Passthrough(_)
+            | InlineNode::LineBreak(_)
+            | InlineNode::CharacterReference(_)
+            | InlineNode::StandaloneCurvedApostrophe(_)
+    ) || matches!(node, InlineNode::UrlMacro(url) if url.metadata.id.is_none() && url.text.is_empty() && url.tooltip.is_none())
+        || matches!(node, InlineNode::Mailto(mail) if mail.metadata.id.is_none() && mail.text.is_empty() && mail.tooltip.is_none())
+        || matches!(node, InlineNode::Raw(raw) if raw.metadata.is_none())
+}
+
 impl<'a> Packed<'a> {
-    fn prepare_spans(&mut self) {
-        self.lines.prepare(self.source);
+    // A fallback inline needs the ordinary location walk. Only detach
+    // an entire remapped subtree if every descendant can use the index.
+    fn can_detach(&self, nodes: &[InlineNode<'_>]) -> bool {
+        self.lines.origins.is_empty() || nodes.iter().all(|node| {
+            self.inline_span(node).is_some()
+                && !matches!(node,InlineNode::Formatted(f) if !self.can_detach(f.content.inlines()))
+        })
     }
 
     fn fits(&self, nodes: &[InlineNode<'_>]) -> bool {
@@ -288,13 +378,70 @@ impl<'a> Packed<'a> {
         .is_some()
     }
 
+    // Reserve the final sibling range now. Ordinary text and formatting
+    // enter it immediately, even next to an anchor, xref or footnote. The
+    // semantic passes see just the remaining nodes, in their original order.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "one reserved row for each original sibling"
+    )]
+    fn stage(&mut self, nodes: &mut Vec<InlineNode<'a>>) -> Rows {
+        let body = Rows::reserve(&mut self.inlines, nodes.len(), InlineRow::Other(0));
+        let mut i = body.start as usize;
+        nodes.retain_mut(|node| {
+            let at = i;
+            i += 1;
+            let Some(span) = self.inline_span(node) else {
+                return true;
+            };
+            self.inlines[at] = if let InlineNode::Plain(p) = node {
+                InlineRow::Plain {
+                    span,
+                    escaped: p.escaped,
+                }
+            } else if let InlineNode::Symbol(s) = node {
+                InlineRow::Symbol { span, kind: s.kind }
+            } else if let InlineNode::Formatted(f) = node
+                && resolved_end(0, f.content.inlines()).is_some()
+                && self.can_detach(f.content.inlines())
+            {
+                InlineRow::Formatted {
+                    span,
+                    kind: f.kind,
+                    form: f.form,
+                    body: self.push_inlines(mem::take(&mut f.content).into_inlines()),
+                }
+            } else {
+                return true;
+            };
+            false
+        });
+        nodes.shrink_to_fit();
+        body
+    }
+
+    // Only the top-level slots left open by stage() need patching. The
+    // finalization passes change node values but preserve sibling order.
+    #[expect(clippy::indexing_slicing, reason = "body is a reserved sibling range")]
+    fn resolve_inlines(&mut self, body: Rows, nodes: Vec<InlineNode<'a>>) {
+        let mut pending = nodes.into_iter();
+        for row in &mut self.inlines[body.range()] {
+            if let InlineRow::Other(id) = row {
+                *id = index(self.other_inlines.len());
+                #[expect(clippy::expect_used, reason = "each open slot retained one node")]
+                self.other_inlines
+                    .push(pending.next().expect("unresolved inline"));
+            }
+        }
+        debug_assert!(pending.next().is_none());
+    }
+
     // Retain the list header for title, metadata and bibliography processing.
     // Nested blocks, anchors and other semantic content need the complete list.
     fn simple_items(&mut self, items: &mut Vec<crate::ListItem<'a>>) -> Option<Rows> {
-        self.prepare_spans();
         let mut end = index(self.inlines.len());
         for item in &*items {
-            if !item.blocks.is_empty() {
+            if !item.blocks.is_empty() || !self.can_detach(item.principal.inlines()) {
                 return None;
             }
             self.span(&item.location)?;
@@ -330,7 +477,9 @@ impl<'a> Packed<'a> {
             let slot = self.blocks[i];
             if matches!(
                 slot,
-                BlockRow::Paragraph { .. } | BlockRow::Short { .. } | BlockRow::PlainRun { .. }
+                BlockRow::Paragraph { pending: false, .. }
+                    | BlockRow::Short { .. }
+                    | BlockRow::PlainRun { .. }
             ) {
                 continue;
             }
@@ -349,10 +498,13 @@ impl<'a> Packed<'a> {
                         children,
                     }
                 }
-                (_, Block::Paragraph(p))
-                    if self.paragraph_span(&p).is_some() && self.fits(p.content.inlines()) =>
-                {
-                    self.paragraph(p)
+                (BlockRow::Paragraph { span, body, .. }, Block::Paragraph(p)) => {
+                    self.resolve_inlines(body, p.content.into_inlines());
+                    BlockRow::Paragraph {
+                        span,
+                        body,
+                        pending: false,
+                    }
                 }
                 (BlockRow::List { items, .. }, block) => {
                     let id = index(self.other_blocks.len());
@@ -367,14 +519,5 @@ impl<'a> Packed<'a> {
             };
         }
         debug_assert!(nodes.next().is_none());
-    }
-    fn paragraph(&mut self, p: crate::Paragraph<'a>) -> BlockRow {
-        BlockRow::Paragraph {
-            span: super::Span {
-                start: index(p.location.absolute_start),
-                end: index(p.location.absolute_end),
-            },
-            body: self.push_inlines(p.content.into_inlines()),
-        }
     }
 }

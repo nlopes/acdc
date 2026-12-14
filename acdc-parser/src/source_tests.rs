@@ -230,6 +230,7 @@ fn source_driver_preserves_selected_include_origins_and_nested_base_directory() 
         "= Entry\n\ninclude::parts/outer.adoc[tag=selected,indent=0,leveloffset=+1]\n\nAfter.";
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let prepared = Options::builder()
+            .with_compact_document(false)
             .with_compatibility_mode(mode)
             .with_safe_mode(SafeMode::Safe)
             .with_include_loader(IncludeLoader::System)
@@ -275,7 +276,7 @@ fn nested_list_id_keeps_its_authored_position_in_a_compound_body() -> TestResult
     let input = "Before.\n\n====\n. Parent\n[id=child]\n.. Child\n====";
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder().with_compatibility_mode(mode).build()?;
-        let parsed = crate::parse(input, &options)?;
+        let parsed = crate::editable::parse(input, &options)?;
         let Some(Block::DelimitedExample(example)) = parsed.document_storage().blocks.get(1) else {
             return Err("missing example".into());
         };
@@ -298,7 +299,10 @@ fn nested_list_id_keeps_its_authored_position_in_a_compound_body() -> TestResult
 }
 
 pub(crate) fn assert_equivalent(input: &str, mode: CompatibilityMode) -> TestResult {
-    let options = Options::builder().with_compatibility_mode(mode).build()?;
+    let options = Options::builder()
+        .with_compact_document(false)
+        .with_compatibility_mode(mode)
+        .build()?;
     for input in [
         input.to_owned(),
         format!("ifdef::source-driver-disabled[]\nremoved\nendif::[]\n{input}"),

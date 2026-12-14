@@ -3,8 +3,8 @@ use crate::{
     CaptionKind::{self, Example, Figure, Listing, Table},
     CompatibilityMode, Options,
     ast::{BlockRef, CaptionRef},
+    editable::parse,
     model::Delimited,
-    parse,
 };
 
 type Error = Box<dyn std::error::Error>;

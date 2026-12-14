@@ -887,7 +887,7 @@ impl<'a> IndexTerm<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Document, Options, grammar::walk_document_inline_nodes_mut, parse};
+    use crate::{Document, Options, editable::parse, grammar::walk_document_inline_nodes_mut};
 
     use super::*;
 

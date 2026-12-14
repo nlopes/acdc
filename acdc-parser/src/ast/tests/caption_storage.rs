@@ -1,7 +1,8 @@
 use crate::{
     Caption, CaptionKind, CompatibilityMode, FormatKind, Options, SafeMode,
     ast::{CaptionRef, ContentRef, InlineKind, InlineRef},
-    parse, parse_file,
+    editable::parse,
+    parse_file,
 };
 use std::{num::NonZeroU32, ptr};
 type Error = Box<dyn std::error::Error>;

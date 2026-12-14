@@ -90,20 +90,19 @@ are both `Send + Sync`. Share either in an `Arc` for concurrent reads.
 Keep an `ExtensionParseResult` on its original thread until `finish()` returns
 the shareable `ParseResult`.
 
-To reduce memory use during parsing, set
-`Options::builder().with_compact_document(true).build()?`.
-The parser can store ordinary paragraphs and simple list items as it reads
-them. You get the same `ParseResult` and can use the same converters. The
-result owns its source. Reading text and positions again does not build up
-a cache. This option is off by default.
+The parser now builds compact documents by default. Keep using `parse()`,
+`parse_file()` or `parse_from_reader()` and the same converters. The result
+owns its source. Reading text and positions again does not build up a cache.
+To use the previous storage, pass
+`Options::builder().with_compact_document(false).build()?`.
 
-If you already have a result, use `let parsed = parsed.into_compact();`
-before sharing it. That extra pass can temporarily increase peak memory.
-The parser also uses this approach when it needs to remap source locations
-or finish an extension session. Savings depend on the document. Tables and
-nested lists can still take up most of the space. Checked ASG export and
-conversion that expands deferred labels or inline macros can still build a
-temporary copy.
+Savings depend on the input. Short paragraphs, formatting spans and simple
+list items benefit most. Small documents, tables and nested lists can keep
+their original storage. Extension sessions stay editable until `finish()`.
+Compacting a finished session or calling `parsed.into_compact()` on a result
+that uses the previous storage can temporarily increase peak memory.
+Checked ASG export and conversion that expands deferred labels or inline
+macros can still build a temporary copy.
 
 For blocks with metadata, the last authored block ID selects the primary anchor
 in both compatibility modes, matching Asciidoctor. This includes stacked

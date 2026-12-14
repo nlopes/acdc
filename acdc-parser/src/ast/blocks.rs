@@ -96,12 +96,13 @@ impl<'doc> Iterator for Blocks<'doc> {
                             rows: children,
                         }),
                     }),
-                    BlockRow::Paragraph { span, body } => BlockKind::Paragraph(ParagraphRef {
+                    BlockRow::Paragraph { span, body, .. } => BlockKind::Paragraph(ParagraphRef {
                         node: ParagraphSource::Packed(store, span, body),
                     }),
                     BlockRow::PlainRun {
                         span,
                         lengths: tokens,
+                        ..
                     }
                     | BlockRow::Short { span, tokens } => BlockKind::Paragraph(ParagraphRef {
                         node: ParagraphSource::Short(store, span, tokens),
@@ -717,6 +718,7 @@ impl serde::Serialize for StoredBlock<'_> {
             BlockRow::PlainRun {
                 span,
                 lengths: tokens,
+                ..
             }
             | BlockRow::Short { span, tokens } => {
                 let location = LocationRef::indexed(&store.lines, span);
@@ -746,7 +748,7 @@ impl serde::Serialize for StoredBlock<'_> {
                     .section(section)
                     .serialize_content(serializer, blocks.nonempty())
             }
-            BlockRow::Paragraph { span, body } => {
+            BlockRow::Paragraph { span, body, .. } => {
                 let location = LocationRef::indexed(&store.lines, span);
                 Paragraph::new(Vec::new(), location.into())
                     .serialize_content(serializer, &ContentRef::packed(store, body))

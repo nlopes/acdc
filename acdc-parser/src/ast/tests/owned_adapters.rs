@@ -4,7 +4,7 @@ use crate::{
         BlockKind, BlockRef, ContentRef, DocumentRef, InlineKind, InlineRef, LocationRef,
         ParagraphRef, PositionRef, SectionRef,
     },
-    parse,
+    editable::parse,
 };
 
 type Error = Box<dyn std::error::Error>;

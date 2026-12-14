@@ -84,7 +84,10 @@ fn compare(before: DocumentRef<'_>, after: DocumentRef<'_>) -> TestResult {
 #[test]
 fn compact_preserves_the_public_tree() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
-        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let options = Options::builder()
+            .with_compatibility_mode(mode)
+            .with_compact_document(false)
+            .build()?;
         for source in [
             "",
             "= Title\n:toc:\n\n== One\n\nPlain *bold _nested_* ... (C) and `code`.\n\n=== Two\n\nMore text.\n\n== Three\n\nLast.\n",
@@ -102,11 +105,7 @@ fn compact_preserves_the_public_tree() -> TestResult {
             compare(original.document(), packed.document())?;
             let direct = parse(
                 source,
-                &options
-                    .clone()
-                    .into_builder()
-                    .with_compact_document(true)
-                    .build()?,
+                &Options::builder().with_compatibility_mode(mode).build()?,
             )?;
             assert_eq!(original.warnings(), direct.warnings());
             assert_eq!(original.preprocessed_source(), direct.preprocessed_source());
@@ -126,6 +125,7 @@ fn compact_preserves_included_source_positions() -> TestResult {
     )?;
     std::fs::write(dir.path().join("part.adoc"), "Café *after*.\n")?;
     let options = Options::builder()
+        .with_compact_document(false)
         .with_safe_mode(SafeMode::Unsafe)
         .build()?;
     let regular = parse_file(&main, &options)?;
@@ -232,8 +232,9 @@ fn compact_exports_both_profiles() -> TestResult {
     use acdc_parser::asg::{self, Profile};
 
     let source = "== Section\n\nA *bold* word.\n\nAnother paragraph.\n\n. First\n. *Second*\n\n* More\n* Items\n";
-    let regular = parse(source, &Options::default())?;
-    let compact = parse(source, &Options::default())?.into_compact();
+    let editable = Options::builder().with_compact_document(false).build()?;
+    let regular = parse(source, &editable)?;
+    let compact = parse(source, &editable)?.into_compact();
     let direct = parse(
         source,
         &Options::builder().with_compact_document(true).build()?,
@@ -262,6 +263,7 @@ fn compact_preserves_interleaved_blocks_and_diagnostics() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
         let options = Options::builder()
             .with_compatibility_mode(mode)
+            .with_compact_document(false)
             .with_unknown_block_macro_warnings(true)
             .build()?;
         let direct = options
@@ -295,7 +297,10 @@ fn compact_preserves_interleaved_blocks_and_diagnostics() -> TestResult {
 #[test]
 fn compact_short_runs_keep_positions_and_double_ended_reads() -> TestResult {
     for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
-        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let options = Options::builder()
+            .with_compatibility_mode(mode)
+            .with_compact_document(false)
+            .build()?;
         let direct = options
             .clone()
             .into_builder()
@@ -352,6 +357,7 @@ fn compact_after_extension_session() -> TestResult {
         |_: RawBlockInput<'_>| Ok(Some(BlockBuilder::paragraph("Replaced."))),
     ))?;
     let normal = Options::builder()
+        .with_compact_document(false)
         .with_extension_registry(registry.build())
         .build()?;
     let direct = normal
@@ -377,6 +383,7 @@ fn compact_after_extension_session() -> TestResult {
 fn compact_respects_nesting_limits() -> TestResult {
     for limit in 1..=3 {
         let options = Options::builder()
+            .with_compact_document(false)
             .with_max_inline_depth(limit)
             .with_max_block_depth(limit)
             .build()?;
@@ -388,6 +395,8 @@ fn compact_respects_nesting_limits() -> TestResult {
         for source in [
             "Text *bold* and _italic_",
             "*nested _italic_*",
+            "A\n\nB\n\n*nested _italic_*",
+            "A\n\nB\n\nC\n\nLonger\n\nD\n\nE\n\nF\n\n== Next\n\nG\n\nH\n\nLonger",
             "== Parent\n\n=== Child\n\n==== More\n\nText",
         ] {
             match (parse(source, &options), parse(source, &direct)) {
@@ -399,6 +408,61 @@ fn compact_respects_nesting_limits() -> TestResult {
                 _ => return Err(format!("different results at depth {limit} for {source}").into()),
             }
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn compact_is_native_for_all_document_inputs() -> TestResult {
+    use acdc_parser::parse_from_reader;
+    let native = Options::default();
+    assert!(native.compact_document());
+    assert!(Options::builder().build()?.compact_document());
+    let editable = native
+        .clone()
+        .into_builder()
+        .with_compact_document(false)
+        .build()?;
+    assert!(!editable.compact_document());
+    let text = "= Book\n:sectnums:\n\nSee <<a>> and <<missing>> in *bold*.\n\n[#a]\n== *One*\n\nBefore footnote:[A *note*.] after <<a>>.\n\nA [[id]] target and <<id>>.\n";
+    let regular = parse(text, &editable)?;
+    let from_string = parse(text, &native)?;
+    let from_reader = parse_from_reader(text.as_bytes(), &native)?.into_compact();
+    for doc in [&from_string, &from_reader] {
+        assert_eq!(doc.warnings(), regular.warnings());
+        compare(regular.document(), doc.document())?;
+    }
+    Ok(())
+}
+
+#[test]
+fn compact_across_nested_and_indented_sources() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("main.adoc");
+    std::fs::write(&root, "= Doc\n\nOne\n\ninclude::a.adoc[]\n\nLast *one*\n")?;
+    std::fs::write(
+        dir.path().join("a.adoc"),
+        "== Child\n\nA *bold* word\n\ninclude::b.adoc[indent=0]\n\nText.\n\nSee <<_child>>.\n",
+    )?;
+    std::fs::write(
+        dir.path().join("b.adoc"),
+        "  Hello *world*\n\n  Another line\n\n  中文\n",
+    )?;
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder()
+            .with_compatibility_mode(mode)
+            .with_safe_mode(SafeMode::Unsafe)
+            .build()?;
+        let native = parse_file(&root, &options)?;
+        let regular = parse_file(
+            &root,
+            &options
+                .into_builder()
+                .with_compact_document(false)
+                .build()?,
+        )?;
+        compare(regular.document(), native.document())?;
+        assert_eq!(native.warnings(), regular.warnings());
     }
     Ok(())
 }

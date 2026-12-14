@@ -1,7 +1,7 @@
 use crate::{
     Anchor, BlockMetadata, DiscreteHeading, InlineNode, Location, Options, Plain,
     ast::{DiscreteHeadingRef, IdOrigin, SectionRef},
-    parse,
+    editable::parse,
 };
 
 type Error = Box<dyn std::error::Error>;

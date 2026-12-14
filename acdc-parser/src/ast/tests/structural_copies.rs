@@ -1,7 +1,7 @@
 use crate::{
     Block, Comment, CommentKind, CompatibilityMode, Document, Location, Options,
     ast::{BlockRef, DocumentRef},
-    parse,
+    editable::parse,
 };
 
 type Error = Box<dyn std::error::Error>;

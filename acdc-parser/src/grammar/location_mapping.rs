@@ -1166,7 +1166,7 @@ fn map_plain_text_inline_locations<'a>(
 
 #[cfg(test)]
 mod tests {
-    use crate::{Block, InlineNode, Options, parse};
+    use crate::{Block, InlineNode, Options, editable::parse};
 
     #[test]
     fn inline_attribute_passthroughs_restore_image_metadata()

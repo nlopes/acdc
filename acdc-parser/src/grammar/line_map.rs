@@ -30,7 +30,7 @@ pub(crate) struct LineMap {
     pub(crate) dense: Option<Arc<DenseLines>>,
     /// Per-line flag: `true` when every byte of the line is ASCII (< 0x80).
     /// For ASCII lines, column is just `offset - line_start_byte` (no scan).
-    /// Indexed by zero-based line number, same length as `line_starts`.
+    /// Empty for all-ASCII input. Otherwise indexed by zero-based line number.
     line_is_ascii: Vec<bool>,
     /// Monotonic-access cache: the last resolved line index and the byte
     /// range `[start, end)` of that line. PEG parsing advances mostly
@@ -128,6 +128,15 @@ impl LineMap {
     /// This is called once before parsing starts.
     pub(crate) fn new(input: &str) -> Self {
         let mut line_starts = vec![0]; // Line 1 starts at byte offset 0
+        if input.is_ascii() {
+            line_starts.extend(input.match_indices('\n').map(|(i, _)| i + 1));
+            return Self {
+                line_starts,
+                dense: None,
+                line_is_ascii: Vec::new(),
+                last_line: Cell::new(None),
+            };
+        }
         let mut line_is_ascii = Vec::new();
         let mut current_line_ascii = true;
 
@@ -154,6 +163,16 @@ impl LineMap {
             line_is_ascii,
             last_line: Cell::new(None),
         }
+    }
+
+    /// Copy the grammar's sparse starts directly into compact rows. Only
+    /// documents whose byte offsets fit in u32 reach the compact builder.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "input length checked before construction"
+    )]
+    pub(crate) fn compact_starts(&self) -> Vec<u32> {
+        self.line_starts.iter().map(|&start| start as u32).collect()
     }
 
     /// Resolve `offset` to a zero-based line index and its starting byte.
@@ -233,12 +252,13 @@ impl LineMap {
         // `chars().count()` fallback scan — together the dominant hot spot
         // in large-document parses, accounting for ~24% of parser self-time
         // before this optimization.
-        let chars_in_line =
-            if self.dense.is_some() || self.line_is_ascii.get(line_idx).copied().unwrap_or(false) {
-                adjusted_offset - line_start_byte
-            } else {
-                self.non_ascii_column(adjusted_offset, line_start_byte, input)
-            };
+        let chars_in_line = if self.line_is_ascii.is_empty()
+            || self.line_is_ascii.get(line_idx).copied().unwrap_or(false)
+        {
+            adjusted_offset - line_start_byte
+        } else {
+            self.non_ascii_column(adjusted_offset, line_start_byte, input)
+        };
 
         Position::new(
             u32::try_from(line).unwrap_or(u32::MAX),

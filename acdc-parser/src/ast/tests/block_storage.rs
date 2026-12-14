@@ -1,6 +1,6 @@
 use crate::{
     Block, CompatibilityMode, Location, Options, Section, SectionKind, TitleSlot, ast::SectionRef,
-    parse,
+    editable::parse,
 };
 
 type Error = Box<dyn std::error::Error>;
@@ -141,5 +141,40 @@ fn typed_heading_ids_keep_constructed_fallbacks_and_heading_precedence(
             }
         }
     }
+    Ok(())
+}
+
+#[test]
+fn native_paragraphs_keep_only_unresolved_inline_nodes_in_the_model() -> Result<(), Error> {
+    use crate::compact::{BlockRow, InlineRow};
+
+    let source = "First.\n\nText *before* <<heading>> and footnote:[Note] after.\n\n[#heading]\n== Heading\n\nLast.";
+    let result = crate::parse(source, &Options::default())?;
+    let store = result.document().store().ok_or("missing native document")?;
+    let [
+        _,
+        BlockRow::Paragraph {
+            body,
+            pending: false,
+            ..
+        },
+        BlockRow::Section { .. },
+    ] = store.blocks(store.root)
+    else {
+        return Err("expected a resolved paragraph before the section".into());
+    };
+    let rows = store.inlines(*body);
+    assert_eq!(
+        rows.iter()
+            .filter(|r| matches!(r, InlineRow::Other(_)))
+            .count(),
+        2
+    );
+    assert!(
+        rows.iter()
+            .any(|r| matches!(r, InlineRow::Formatted { .. }))
+    );
+    assert_eq!(store.other_blocks, []);
+    assert_eq!(result.document().blocks().count(), 3);
     Ok(())
 }

@@ -1,7 +1,7 @@
 use crate::{
     CompatibilityMode, Content, Document, FormatKind, Location, Options, TitleSlot, TocEntry,
     ast::{ContentRef, DocumentRef, InlineKind, TocEntryRef},
-    parse,
+    editable::parse,
 };
 type Error = Box<dyn std::error::Error>;
 
