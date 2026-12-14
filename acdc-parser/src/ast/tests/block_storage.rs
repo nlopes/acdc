@@ -167,7 +167,7 @@ fn native_paragraphs_keep_only_unresolved_inline_nodes_in_the_model() -> Result<
     let rows = store.inlines(*body);
     assert_eq!(
         rows.iter()
-            .filter(|r| matches!(r, InlineRow::Rich(_)))
+            .filter(|r| matches!(r, InlineRow::Rich(_) | InlineRow::Definition(_)))
             .count(),
         2
     );
@@ -187,6 +187,12 @@ fn shared_headings_keep_toc_order_and_independent_reference_numbers() -> Result<
     let doc = parsed.document();
     let store = doc.store().ok_or("missing native document")?;
     assert_eq!(store.toc_order.len(), 3);
+    assert!(
+        store
+            .sections
+            .iter()
+            .all(|section| section.plain_title.is_some())
+    );
     let mut entries = doc.toc_entries();
     assert_eq!(entries.next_back().ok_or("last")?.id(), "_last");
     assert_eq!(entries.next().ok_or("first")?.id(), "_first");
@@ -238,14 +244,15 @@ fn native_rows_retain_attached_blocks_and_share_defining_notes() -> Result<(), E
     let store = doc.store().ok_or("missing native document")?;
     let [
         _,
-        BlockRow::Table { cells, .. },
+        BlockRow::Table { grid, .. },
         BlockRow::Delimited { body, .. },
         BlockRow::List { items, .. },
     ] = store.blocks(store.root)
     else {
         return Err("missing compact table, listing or list".into());
     };
-    assert_eq!(store.cells(*cells).len(), 4);
+    assert_eq!(grid.cells.range().len(), 4);
+    assert!(grid.single);
     assert!(matches!(store.inlines(*body), [InlineRow::Verbatim { .. }]));
     assert_eq!(
         store
@@ -268,21 +275,56 @@ fn native_rows_retain_attached_blocks_and_share_defining_notes() -> Result<(), E
         }
     });
     let defining = notes.next().ok_or("definition")?;
-    let definition = result
-        .document_storage()
+    let definition = doc.footnotes().next().ok_or("catalog")?;
+    assert_eq!(store.notes.len(), 1);
+    let BlockRow::Paragraph { body, .. } = store.blocks(store.root).first().ok_or("paragraph")?
+    else {
+        return Err("unpacked paragraph".into());
+    };
+    assert!(
+        store
+            .inlines(*body)
+            .iter()
+            .any(|row| matches!(row, InlineRow::Definition(0)))
+    );
+    assert_eq!(defining.content(), Some(definition.content()));
+    let mut expanded = crate::Document::from(doc);
+    let edited = expanded
         .footnotes
-        .first()
-        .ok_or("catalog")?;
-    assert!(std::sync::Arc::ptr_eq(
-        defining.node.content.as_ref().ok_or("body")?,
-        &definition.content
-    ));
-    let mut edited = definition.clone();
+        .first_mut()
+        .ok_or("expanded definition")?;
     std::sync::Arc::make_mut(&mut edited.content)
         .inlines_mut()
         .clear();
     assert!(edited.content.is_empty());
     assert!(!defining.content().ok_or("shared body")?.is_empty());
     assert!(notes.next().ok_or("reference")?.content().is_none());
+    Ok(())
+}
+
+#[test]
+fn compact_list_prefix_survives_a_late_continuation() -> Result<(), Error> {
+    use crate::compact::BlockRow;
+
+    let source =
+        "* one *bold*\n* two\n* last\n+\ncontinuation\n\nAnother paragraph.\n\n. first\n. second\n";
+    let result = crate::parse(source, &Options::default())?;
+    let doc = result.document();
+    let store = doc.store().ok_or("missing native document")?;
+    let [
+        BlockRow::List { items, .. },
+        _,
+        BlockRow::List { items: other, .. },
+    ] = store.blocks(store.root)
+    else {
+        return Err("missing compact lists".into());
+    };
+    let [first, second, last] = store.items(*items) else {
+        return Err("missing list items".into());
+    };
+    assert!(first.text_start.is_some());
+    assert!(second.text_start.is_some());
+    assert_eq!(last.attached.range().len(), 1);
+    assert_eq!(store.items(*other).len(), 2);
     Ok(())
 }

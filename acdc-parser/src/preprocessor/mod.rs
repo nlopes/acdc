@@ -835,10 +835,11 @@ impl Preprocessor {
             .unwrap_or(input);
         // Any `\r` (including inside `\r\n` pairs) or trailing whitespace on a
         // line forces a rebuild.
-        let needs_rebuild = trimmed.as_bytes().contains(&b'\r')
-            || trimmed
-                .split('\n')
-                .any(|line| matches!(line.as_bytes().last(), Some(b' ' | b'\t')));
+        let bytes = trimmed.as_bytes();
+        let needs_rebuild = matches!(bytes.last(), Some(b' ' | b'\t'))
+            || memchr::memchr(b'\r', bytes).is_some()
+            || memchr::memmem::find(bytes, b" \n").is_some()
+            || memchr::memmem::find(bytes, b"\t\n").is_some();
         if !needs_rebuild {
             return Cow::Borrowed(trimmed);
         }
@@ -1378,7 +1379,7 @@ impl Preprocessor {
         // the caller's input so that downstream parsing can be zero-copy.
         if front_matter.is_none()
             && !self.nested_attributes_must_propagate(&normalized)
-            && let Some(scanner) = self.try_pass_through(&normalized, setext, options)
+            && let Some(comment_context) = self.pass_through_context(&normalized, setext, options)
         {
             return Ok(PreprocessorResult {
                 leveloffset_ranges: Self::initial_leveloffset_ranges(normalized.len(), options),
@@ -1388,7 +1389,7 @@ impl Preprocessor {
                 included_files: HashSet::new(),
                 conditionals: Vec::new(),
                 front_matter: None,
-                comment_context: scanner.block_context(),
+                comment_context,
             });
         }
 
@@ -1399,6 +1400,29 @@ impl Preprocessor {
             Vec::new(),
             front_matter,
         )
+    }
+
+    fn pass_through_context(
+        &self,
+        text: &str,
+        setext: bool,
+        options: &Options,
+    ) -> Option<comment::BlockContext> {
+        // Only the root can discard the final block context. A nested source
+        // must tell its caller which fences and comment blocks are still open.
+        // Every rewrite requires a directive, comment, level offset or
+        // continued attribute entry, even when escaped or inside a listing.
+        let bytes = text.as_bytes();
+        if self.include_context.depth == 0
+            && memchr::memmem::find(bytes, b"::").is_none()
+            && memchr::memmem::find(bytes, b"//").is_none()
+            && !text.starts_with(':')
+            && memchr::memmem::find(bytes, b"\n:").is_none()
+        {
+            return Some(comment::BlockContext::default());
+        }
+        self.try_pass_through(text, setext, options)
+            .map(|scanner| scanner.block_context())
     }
 
     /// Rebuild a document that contains at least one preprocessor trigger.

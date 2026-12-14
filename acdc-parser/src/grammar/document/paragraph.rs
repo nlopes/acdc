@@ -29,8 +29,7 @@ pub(super) fn paragraph_text_end(input: &str, start: usize) -> usize {
 }
 
 /// An isolated line of words cannot be a heading, macro, list or metadata.
-/// Keep the alphabet narrow so punctuation with structural meaning (including
-/// a list marker's period or a description delimiter) always goes through PEG.
+/// Leave ordered lists and description terms to the grammar.
 pub(super) fn plain_line(input: &str) -> Option<&str> {
     if !input.as_bytes().first()?.is_ascii_alphanumeric() {
         return None;
@@ -41,11 +40,15 @@ pub(super) fn plain_line(input: &str) -> Option<&str> {
         Some(_) => return None,
         None => input,
     };
-    let words = line.strip_suffix('.').unwrap_or(line);
-    words
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b' ' | b',' | b'!' | b'?'))
-        .then_some(line)
+    // A numeric prefix followed by periods may introduce an ordered list.
+    if line.as_bytes().first()?.is_ascii_digit()
+        && line
+            .trim_start_matches(|c: char| c.is_ascii_digit())
+            .starts_with('.')
+    {
+        return None;
+    }
+    (crate::grammar::inline_processing::plain_text(line) && !line.contains(';')).then_some(line)
 }
 
 fn indented_style(mode: CompatibilityMode, style: Option<&str>) -> Option<&str> {

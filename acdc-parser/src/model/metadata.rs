@@ -140,6 +140,15 @@ pub(crate) struct BlockMetadataFields<'a> {
     pub style: Option<Cow<'a, str>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<Box<Anchor<'a>>>,
+    #[serde(flatten)]
+    pub(crate) extra: Option<Box<AdditionalMetadata<'a>>>,
+    #[serde(skip)]
+    pub location: Option<Location>,
+}
+
+/// Most attribute lists only supply a style, positional slots, or roles.
+#[derive(Clone, Debug, Default, Serialize)]
+pub(crate) struct AdditionalMetadata<'a> {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub anchors: Vec<Anchor<'a>>,
     /// Substitution settings for block content, available in every build.
@@ -156,8 +165,25 @@ pub(crate) struct BlockMetadataFields<'a> {
     pub attribution: Option<Content<'a>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub citetitle: Option<Content<'a>>,
-    #[serde(skip)]
-    pub location: Option<Location>,
+}
+
+impl<'a> Deref for BlockMetadataFields<'a> {
+    type Target = AdditionalMetadata<'a>;
+
+    fn deref(&self) -> &Self::Target {
+        static EMPTY: LazyLock<AdditionalMetadata<'static>> =
+            LazyLock::new(AdditionalMetadata::default);
+        match &self.extra {
+            Some(extra) => extra,
+            None => &EMPTY,
+        }
+    }
+}
+
+impl DerefMut for BlockMetadataFields<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.extra.get_or_insert_with(Default::default)
+    }
 }
 
 impl PartialEq for BlockMetadata<'_> {
@@ -178,12 +204,15 @@ impl PartialEq for BlockMetadata<'_> {
             options,
             style,
             id,
+            extra: _,
+            location,
+        } = &**self;
+        let AdditionalMetadata {
             anchors,
             substitutions,
             attribution,
             citetitle,
-            location,
-        } = &**self;
+        } = &***self;
         prefix_events == &other.prefix_events
             && caption == &other.caption
             && attributes == &other.attributes

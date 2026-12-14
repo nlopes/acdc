@@ -68,6 +68,10 @@ impl PartialEq for DefinitionOrigin<'_> {
 }
 
 impl<'a> DefinitionOrigin<'a> {
+    pub(crate) fn is_recorded(self) -> bool {
+        self.0.is_some()
+    }
+
     pub(crate) fn remember(&mut self, source: &'a [u8], offset: usize) {
         if self.0.is_none() {
             self.0 = source.get(offset);
@@ -257,6 +261,13 @@ impl<'a> TocEntry<'a> {
             kind,
             number: None,
             location,
+        }
+    }
+
+    pub(crate) fn section_reference(&self) -> SectionReference {
+        SectionReference {
+            name: "section",
+            number: self.number.clone(),
         }
     }
 

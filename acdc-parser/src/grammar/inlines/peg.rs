@@ -6,9 +6,7 @@ use crate::{
         ParserState,
         attributes::AttributeQuote,
         brackets::escaped_bracket_end,
-        helpers::{
-            BlockParsingMetadata, PositionWithOffset, is_valid_bibliography_id, restore_url_path,
-        },
+        helpers::{BlockParsingMetadata, PositionWithOffset, is_valid_bibliography_id},
         inline_boundaries::{check_constrained_closing_at_end, check_constrained_opening_boundary},
         inline_preprocessing,
         inline_preprocessor::InlinePreprocessorParserState,
@@ -22,7 +20,9 @@ use crate::{
                 IndexTermForm, IndexTermSegment, expand_escaped_index_terms, parse_index_term,
                 trimmed_index_term_segment,
             },
-            links::{LinkContent, ProcessedLinkContent, process_link_content, xref_macro_text},
+            links::{
+                self, LinkContent, ProcessedLinkContent, process_link_content, xref_macro_text,
+            },
             recognition::{
                 autolink_start, byte_came_from_attribute, catalog_escape_allowed,
                 catalog_macro_allowed, check_code_opening_boundary, code_followed_by_attribute,
@@ -40,7 +40,7 @@ use crate::{
                 menu_entity_separator_enabled, parse_keyboard_keys, parse_menu_items,
             },
         },
-        state::{InlineRules, InlineUrlBoundary, ParserScope},
+        state::{InlineRules, InlineUrlBoundary},
     },
 };
 use std::ops::Range;
@@ -64,7 +64,9 @@ peg::parser! {
         // kind of each accepted node without collecting a Vec<InlineNode>.
         // Never publish a partial buffer on failure.
         pub(in crate::grammar) rule short_inlines(out: &mut Vec<crate::compact::Token>)
-        = (start:position!() node:normal_inline() end:position!() {?
+        // The caller has excluded macro, escape and attribute syntax. Use
+        // the same quote and text rules without probing unrelated macros.
+        = (start:position!() node:(ordinary_text_start() text:plain_text() { text } / quotes_non_plain_text() / plain_text()) end:position!() {?
             let text = state.input.get(start..end).ok_or("inline range")?;
             out.push(crate::compact::Token::encode(&node, text, start).ok_or("short inline")?);
             Ok(())
@@ -2333,12 +2335,12 @@ peg::parser! {
 
         /// URL rule matches both web URLs (proto://) and mailto: URLs
         rule url() -> Cow<'input, str> =
-        proto:$("https" / "http" / "ftp" / "irc") "://" path:url_path() { Cow::Owned(format!("{proto}://{path}")) }
-        / "mailto:" email:email_address() { Cow::Owned(format!("mailto:{email}")) }
+        proto:$("https" / "http" / "ftp" / "irc") "://" path:url_path() { links::url_target(&state.input[span_start..span_end], proto, &path) }
+        / address:$("mailto:" email_address()) { Cow::Borrowed(address) }
 
         rule media_url() -> Cow<'input, str> =
-        proto:$("https" / "http" / "ftp" / "irc") "://" path:media_url_path() { Cow::Owned(format!("{proto}://{path}")) }
-        / "mailto:" email:email_address() { Cow::Owned(format!("mailto:{email}")) }
+        proto:$("https" / "http" / "ftp" / "irc") "://" path:media_url_path() { links::url_target(&state.input[span_start..span_end], proto, &path) }
+        / address:$("mailto:" email_address()) { Cow::Borrowed(address) }
 
         /// Email address pattern (RFC 822 simplified)
         ///
@@ -2365,7 +2367,7 @@ peg::parser! {
         }
 
         rule email_address() -> Cow<'input, str>
-        = local:$(
+        = $(
             // Quoted local part: "Jane Doe"@example.com
             // Quotes allow spaces and special chars in the local part (RFC 5321).
             "\"" [^'"']+ "\""
@@ -2387,7 +2389,7 @@ peg::parser! {
                 return Err("email domain must have TLD (contain a dot)");
             }
 
-            Ok(Cow::Owned(format!("{local}@{domain}")))
+            Ok(Cow::Borrowed(&state.input[span_start..span_end]))
         }
 
         /// URL target content following `://`.
@@ -2395,45 +2397,14 @@ peg::parser! {
         /// brackets that delimit the macro attributes.
         rule url_path() -> Cow<'input, str> = path:$(url_path_char()+)
         {?
-            // Inline text was already processed; attribute values must not introduce passthroughs.
-            let inline_state = InlinePreprocessorParserState::new(
-                path,
-                state.source_view(),
-                state.arena,
-                matches!(state.scope, ParserScope::Document),
-                true,
-            );
-            let processed = inline_preprocessing::run(path, &state.document_attributes, &inline_state)
-            .map_err(|_| {
-                tracing::error!("could not preprocess url path");
-                "could not preprocess url path"
-            })?;
-            for warning in inline_state.drain_warnings() {
-                state.add_inline_preprocessor_warning(warning);
-            }
-            Ok(Cow::Owned(restore_url_path(processed)))
+            links::url_path(state, path, "could not preprocess url path")
         }
 
         /// URL target content for an inline media macro.
         /// Spaces must be internal to the target.
         rule media_url_path() -> Cow<'input, str> = path:$(url_path_char() (url_path_char() / internal_url_path_spaces())*)
         {?
-            let inline_state = InlinePreprocessorParserState::new(
-                path,
-                state.source_view(),
-                state.arena,
-                matches!(state.scope, ParserScope::Document),
-                true,
-            );
-            let processed = inline_preprocessing::run(path, &state.document_attributes, &inline_state)
-            .map_err(|_| {
-                tracing::error!("could not preprocess media URL path");
-                "could not preprocess media URL path"
-            })?;
-            for warning in inline_state.drain_warnings() {
-                state.add_inline_preprocessor_warning(warning);
-            }
-            Ok(Cow::Owned(restore_url_path(processed)))
+            links::url_path(state, path, "could not preprocess media URL path")
         }
 
         rule url_path_char() = passthrough_placeholder() / ['A'..='Z' | 'a'..='z' | '0'..='9' | '-' | '.' | '_' | '~' | ':' | '/' | '?' | '#' | '@' | '!' | '$' | '&' | '\'' | '(' | ')' | '*' | '+' | ',' | ';' | '=' | '%' | '\\' ]
@@ -2443,7 +2414,7 @@ peg::parser! {
         /// (., ;, !, etc.) by only consuming punctuation when more URL chars follow.
         rule bare_url(escaped: bool) -> Cow<'input, str> =
         check_url_opening(true, escaped) proto:$("https" / "http" / "ftp" / "irc") "://" path:bare_url_path()
-        { Cow::Owned(format!("{proto}://{path}")) }
+        { links::url_target(&state.input[span_start..span_end], proto, &path) }
 
         /// URL path for bare autolinks. Like url_path() but trailing punctuation
         /// (. , ; ! ? : ' *) stays only before more of the path, and `)` only when it
@@ -2453,22 +2424,7 @@ peg::parser! {
             #{|input, start| peg::RuleResult::Matched(bare_url_path_end(input, start), ())}
         )
         {?
-            let inline_state = InlinePreprocessorParserState::new(
-                path,
-                state.source_view(),
-                state.arena,
-                matches!(state.scope, ParserScope::Document),
-                true,
-            );
-            let processed = inline_preprocessing::run(path, &state.document_attributes, &inline_state)
-                .map_err(|_| {
-                    tracing::error!("could not preprocess bare url path");
-                    "could not preprocess bare url path"
-                })?;
-            for warning in inline_state.drain_warnings() {
-                state.add_inline_preprocessor_warning(warning);
-            }
-            Ok(Cow::Owned(restore_url_path(processed)))
+            links::url_path(state, path, "could not preprocess bare url path")
         }
 
         /// The first character of a bare URL path. `bare_url_path_end` scans the rest.
@@ -2484,9 +2440,9 @@ peg::parser! {
 
         /// Fragment identifier for a `link:` macro.
         rule path_fragment() -> Cow<'input, str>
-            = "#" fragment:$(['a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '-']+)
+            = fragment:$("#" ['a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '-']+)
         {
-            Cow::Owned(format!("#{fragment}"))
+            Cow::Borrowed(fragment)
         }
 
         /// Filesystem path accepted by inline macros.

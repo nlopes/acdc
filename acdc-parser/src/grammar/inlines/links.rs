@@ -5,8 +5,8 @@ use crate::{
     grammar::{
         ParserState,
         attributes::{AttributeQuote, ScannedAttribute},
-        helpers::BlockParsingMetadata,
-        inline_preprocessor::{ProcessedKind, SourceMap},
+        helpers::{BlockParsingMetadata, restore_url_path},
+        inline_preprocessor::{self, InlinePreprocessorParserState, ProcessedKind, SourceMap},
         inlines::{
             attributes::insert_named_metadata,
             index_terms::IndexTermSegment,
@@ -14,10 +14,51 @@ use crate::{
                 RestoredRange, parse_bracket_label, registration_source, restored_label_offset,
             },
         },
+        state::ParserScope,
     },
     model::MacroAttributes,
 };
 use std::{borrow::Cow, ops::Range};
+
+/// Retain the original path when preprocessing has no possible work.
+/// Escapes, placeholders and substitutions still go through URL restoration.
+pub(super) fn url_path<'a>(
+    state: &mut ParserState<'a>,
+    path: &'a str,
+    error: &'static str,
+) -> Result<Cow<'a, str>, &'static str> {
+    if inline_preprocessor::unchanged(path) {
+        return Ok(Cow::Borrowed(path));
+    }
+    let inline_state = InlinePreprocessorParserState::new(
+        path,
+        state.source_view(),
+        state.arena,
+        matches!(state.scope, ParserScope::Document),
+        true,
+    );
+    let processed = inline_preprocessor::inline_preprocessing::run(
+        path,
+        &state.document_attributes,
+        &inline_state,
+    )
+    .map_err(|_| {
+        tracing::error!("{error}");
+        error
+    })?;
+    for warning in inline_state.drain_warnings() {
+        state.add_inline_preprocessor_warning(warning);
+    }
+    Ok(Cow::Owned(restore_url_path(processed)))
+}
+
+pub(super) fn url_target<'a>(original: &'a str, scheme: &str, path: &str) -> Cow<'a, str> {
+    if original.get(scheme.len() + 3..) == Some(path) {
+        Cow::Borrowed(original)
+    } else {
+        Cow::Owned(format!("{scheme}://{path}"))
+    }
+}
 
 /// The label and controls in `xref:target[...]`.
 pub(super) struct XrefMacroText<'s> {

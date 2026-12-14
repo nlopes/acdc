@@ -458,7 +458,18 @@ fn merge_attribute_metadata<'input>(
         target.named.extend(positions.named);
     }
     let attribute_metadata = attribute_metadata.into_fields();
-    metadata.anchors.extend(attribute_metadata.anchors);
+    if let Some(extra) = attribute_metadata.extra {
+        metadata.anchors.extend(extra.anchors);
+        if extra.substitutions.is_some() {
+            metadata.substitutions = extra.substitutions;
+        }
+        if extra.attribution.is_some() {
+            metadata.attribution = extra.attribution;
+        }
+        if extra.citetitle.is_some() {
+            metadata.citetitle = extra.citetitle;
+        }
+    }
     if attribute_metadata.reftext_source.is_some() {
         metadata.reftext_source = attribute_metadata.reftext_source;
         metadata.reftext = attribute_metadata.reftext;
@@ -486,15 +497,6 @@ fn merge_attribute_metadata<'input>(
     }
     if attribute_metadata.caption.is_some() {
         metadata.caption = attribute_metadata.caption;
-    }
-    if attribute_metadata.substitutions.is_some() {
-        metadata.substitutions = attribute_metadata.substitutions;
-    }
-    if attribute_metadata.attribution.is_some() {
-        metadata.attribution = attribute_metadata.attribution;
-    }
-    if attribute_metadata.citetitle.is_some() {
-        metadata.citetitle = attribute_metadata.citetitle;
     }
 }
 

@@ -306,7 +306,7 @@ pub(crate) fn renumber_captions(blocks: &mut [Block<'_>]) {
 /// parsed one that gained its title afterwards — starts past this so it cannot collide.
 pub(crate) fn highest_caption_number(
     blocks: &[Block<'_>],
-    sections: &[crate::model::section::SectionRecord<'_>],
+    sections: &[crate::compact::SectionRow<'_>],
     kind: CaptionKind,
 ) -> u32 {
     let mut highest = 0;
@@ -324,7 +324,7 @@ pub(crate) fn highest_caption_number(
     visit_captions(blocks, &mut visit);
     // Compact sections live outside the ordinary block slice.
     for section in sections {
-        if let Some(caption) = &section.metadata.caption {
+        if let Some(caption) = &section.record.metadata.caption {
             visit(caption);
         }
     }

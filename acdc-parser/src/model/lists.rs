@@ -459,7 +459,11 @@ impl Serialize for ListItem<'_> {
     where
         S: Serializer,
     {
-        self.serialize_principal(serializer, &self.principal, &self.blocks)
+        self.serialize_principal(
+            serializer,
+            &self.principal,
+            (!self.blocks.is_empty()).then_some(&self.blocks),
+        )
     }
 }
 
@@ -468,7 +472,7 @@ impl ListItem<'_> {
         &self,
         serializer: S,
         principal: &impl Serialize,
-        blocks: &[Block<'_>],
+        blocks: Option<&impl Serialize>,
     ) -> Result<S::Ok, S::Error> {
         let mut state = serializer.serialize_map(None)?;
         state.serialize_entry("name", "listItem")?;
@@ -484,7 +488,7 @@ impl ListItem<'_> {
         //
         // state.serialize_entry("level", &self.level)?;
         state.serialize_entry("principal", principal)?;
-        if !blocks.is_empty() {
+        if let Some(blocks) = blocks {
             state.serialize_entry("blocks", blocks)?;
         }
         state.serialize_entry("location", &self.location)?;

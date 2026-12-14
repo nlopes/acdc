@@ -292,7 +292,7 @@ pub(crate) struct SectionRecord<'a> {
     pub(crate) id: Option<Cow<'a, str>>,
     // Retain the origin of the assigned ID across semantic edits.
     pub(crate) id_generated: bool,
-    pub(crate) id_settings: SectionIdSettings<'a>,
+    id_settings: Option<Box<SectionIdSettings<'a>>>,
     pub(crate) location: Location,
 }
 
@@ -331,7 +331,7 @@ impl<'a> Section<'a> {
                 numbering,
                 id: None,
                 id_generated: false,
-                id_settings: SectionIdSettings::default(),
+                id_settings: None,
                 location,
             },
             content,
@@ -395,6 +395,14 @@ impl<'a> Section<'a> {
 }
 
 impl<'a> SectionRecord<'a> {
+    pub(crate) fn id_settings(&self) -> SectionIdSettings<'a> {
+        self.id_settings.as_deref().copied().unwrap_or_default()
+    }
+
+    pub(crate) fn set_id_settings(&mut self, settings: SectionIdSettings<'a>) {
+        self.id_settings = (settings != SectionIdSettings::default()).then(|| Box::new(settings));
+    }
+
     /// Return the explicit or parser-assigned section ID.
     ///
     /// Parsed sections avoid collisions with preceding targets when generating IDs.
@@ -408,7 +416,7 @@ impl<'a> SectionRecord<'a> {
             .map_or_else(
                 || {
                     Cow::Owned(
-                        self.id_settings
+                        self.id_settings()
                             .derive(&self.metadata, self.title.as_inlines()),
                     )
                 },
@@ -423,7 +431,7 @@ impl<'a> SectionRecord<'a> {
     pub(crate) fn effective_id(&self) -> Option<Cow<'a, str>> {
         (Section::explicit_id(&self.metadata).is_some()
             || self.id.is_some()
-            || self.id_settings.sectids)
+            || self.id_settings().sectids)
             .then(|| self.id())
     }
 
@@ -656,15 +664,19 @@ pub(crate) fn number_parsed_sections<'a>(
             };
             toc_index += relative_index;
             if let Some(entry) = toc_entries.get_mut(toc_index) {
+                entry.set_number(numbers.shown);
                 if let Some(id) = &section.id {
                     entry.id.clone_from(id);
-                    if let Some(heading) = headings.get_mut(id)
-                        && heading.index == toc_index
+                    if let Some(heading) = headings.get_mut(id.as_ref())
+                        && heading.index() == toc_index
                     {
-                        heading.section = Some(SectionReference {
-                            name,
-                            number: numbers.reference,
-                        });
+                        heading.set_section(
+                            SectionReference {
+                                name,
+                                number: numbers.reference,
+                            },
+                            entry,
+                        );
                     }
                 }
                 entry.xreflabel = section
@@ -679,7 +691,6 @@ pub(crate) fn number_parsed_sections<'a>(
                             .and_then(|anchor| anchor.xreflabel.as_ref())
                     })
                     .cloned();
-                entry.set_number(numbers.shown);
                 toc_index += 1;
             }
         };
@@ -947,7 +958,7 @@ fn to_upper_roman(mut number: usize) -> String {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 enum SafeId<'a> {
-    Generated(&'a str),
+    Generated(String),
     Explicit(&'a str),
 }
 
@@ -956,7 +967,7 @@ impl Display for SafeId<'_> {
         match self {
             // An empty generated slug (a title with no id-able characters)
             // yields an empty id rather than a bare `_`, matching asciidoctor.
-            SafeId::Generated("") => Ok(()),
+            SafeId::Generated(id) if id.is_empty() => Ok(()),
             SafeId::Generated(id) => write!(f, "_{id}"),
             SafeId::Explicit(id) => write!(f, "{id}"),
         }
@@ -971,9 +982,9 @@ impl<'a> SafeId<'a> {
     #[must_use]
     fn as_arena_str(&self, arena: &'a Bump) -> &'a str {
         match self {
-            SafeId::Generated("") => "",
+            SafeId::Generated(id) if id.is_empty() => "",
             SafeId::Generated(id) => {
-                let mut s = bumpalo::collections::String::new_in(arena);
+                let mut s = bumpalo::collections::String::with_capacity_in(id.len() + 1, arena);
                 s.push('_');
                 s.push_str(id);
                 s.into_bump_str()
@@ -1083,7 +1094,7 @@ impl<'a> Section<'a> {
     ///
     /// Checks in order: explicit `metadata.id` (e.g. `[id=foo]`), then the last entry in
     /// `metadata.anchors` (e.g. `[[foo]]`), otherwise auto-generates one from the title
-    /// and interns it into the supplied arena.
+    /// and keeps the slug temporary until its final prefix is known.
     #[must_use]
     fn generate_id(
         arena: &'a Bump,
@@ -1093,7 +1104,7 @@ impl<'a> Section<'a> {
         match Self::explicit_id(metadata) {
             Some(Cow::Borrowed(id)) => SafeId::Explicit(id),
             Some(Cow::Owned(id)) => SafeId::Explicit(arena.alloc_str(id)),
-            None => SafeId::Generated(arena.alloc_str(&Self::id_from_title(title))),
+            None => SafeId::Generated(Self::id_from_title(title)),
         }
     }
 
@@ -1126,6 +1137,7 @@ impl Serialize for Section<'_> {
     {
         self.serialize_content(
             serializer,
+            &self.title,
             (!self.content.is_empty()).then_some(&self.content),
         )
     }
@@ -1135,12 +1147,13 @@ impl SectionRecord<'_> {
     pub(crate) fn serialize_content<S: Serializer>(
         &self,
         serializer: S,
+        title: &impl Serialize,
         content: Option<&impl Serialize>,
     ) -> Result<S::Ok, S::Error> {
         let mut state = serializer.serialize_map(None)?;
         state.serialize_entry("name", "section")?;
         state.serialize_entry("type", "block")?;
-        state.serialize_entry("title", &self.title)?;
+        state.serialize_entry("title", title)?;
         state.serialize_entry("level", &self.level)?;
         if !self.metadata.is_empty_for_serialization() {
             state.serialize_entry("metadata", &self.metadata)?;
@@ -1239,7 +1252,7 @@ mod tests {
             String::new()
         );
         let safe_id = Section::generate_id(&arena, &metadata, inlines);
-        assert_eq!(safe_id, SafeId::Generated(""));
+        assert_eq!(safe_id, SafeId::Generated(String::new()));
         assert_eq!(safe_id.to_string(), String::new());
         assert_eq!(safe_id.as_arena_str(&arena), "");
     }
@@ -1281,7 +1294,7 @@ mod tests {
         let metadata = BlockMetadata::default();
         assert_eq!(
             Section::generate_id(&arena, &metadata, inlines),
-            SafeId::Generated("this_is_a_b_i_g_title")
+            SafeId::Generated("this_is_a_b_i_g_title".into())
         );
 
         // metadata has a specific id in metadata.id

@@ -529,7 +529,11 @@ pub(super) fn resolve_metadata<'a>(
             .last()
             .and_then(|anchor| anchor.reftext_source)
     });
-    for anchor in &mut metadata.anchors {
+    for anchor in metadata
+        .extra
+        .iter_mut()
+        .flat_map(|extra| &mut extra.anchors)
+    {
         if anchor.reftext_source != selected {
             anchor.reftext_source = None;
             anchor.xreflabel = None;

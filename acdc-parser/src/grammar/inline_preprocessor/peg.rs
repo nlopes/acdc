@@ -1,6 +1,6 @@
 //! Inline preprocessing rules.
 
-use std::{borrow::Cow, mem::take};
+use std::{borrow::Cow, cell::RefCell, mem::take};
 
 use crate::{
     DocumentAttributes, InlinePassthrough, PassthroughKind, Position, Substitution, Warning,
@@ -20,7 +20,7 @@ peg::parser! {
     pub(crate) grammar inline_preprocessing(document_attributes: &DocumentAttributes<'input>, state: &InlinePreprocessorParserState<'input>) for str {
 
         pub(in crate::grammar) rule run() -> ProcessedContent<'input>
-            = content:content() {
+            = content:processed_text() {
                 let mut source_map = take(&mut *state.source_map.borrow_mut());
                 // Mapping is not read during preprocessing, so sort once after all
                 // actions finish.
@@ -28,7 +28,7 @@ peg::parser! {
                     .replacements
                     .sort_by_key(|replacement| replacement.absolute_start);
                 ProcessedContent {
-                    text: Cow::Owned(content),
+                    text: content,
                     passthroughs: take(&mut *state.passthroughs.borrow_mut()),
                     source_map,
                     attribute_substitutions: crate::model::substitution::SubstitutionPlan::default(),
@@ -36,7 +36,25 @@ peg::parser! {
             }
 
         pub(in crate::grammar::inline_preprocessor) rule content() -> String
-            = parts:inlines()+ { parts.join("") }
+            = text:processed_text() { text.into_owned() }
+
+        // Most references produce just one piece. Keep it as-is, and append
+        // subsequent pieces in place instead of collecting strings to join.
+        rule processed_text() -> Cow<'input, str>
+            = output:(first:inlines() { RefCell::new(first) })
+            (part:inlines() {
+                let mut text = output.borrow_mut();
+                if let Cow::Borrowed(first) = *text {
+                    let mut joined = String::with_capacity(state.input.borrow().len());
+                    joined.push_str(first);
+                    *text = Cow::Owned(joined);
+                }
+                text.to_mut().push_str(&part);
+            })* {
+                let text = output.into_inner();
+                let input = *state.input.borrow();
+                if text == input { Cow::Borrowed(input) } else { text }
+            }
 
         pub(in crate::grammar::inline_preprocessor) rule stem_content() -> String
             = parts:(

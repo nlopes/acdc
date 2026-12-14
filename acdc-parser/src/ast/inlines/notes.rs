@@ -1,24 +1,48 @@
 use crate::ast::ContentRef;
 
-use super::FootnoteRef;
+use super::{FootnoteRef, LocationRef, Occurrence};
 
 impl<'doc> FootnoteRef<'doc> {
+    pub(super) fn new(node: &'doc crate::Footnote<'doc>) -> Self {
+        Self {
+            node: Occurrence::Stored(node),
+        }
+    }
+
+    /// The source span of this node.
+    #[must_use]
+    pub fn location(self) -> LocationRef<'doc> {
+        LocationRef::new(match self.node {
+            Occurrence::Stored(note) => &note.location,
+            Occurrence::Definition(_, note) => &note.location,
+        })
+    }
+
     /// The named footnote key; `None` for an anonymous note.
     #[must_use]
     pub fn id(self) -> Option<&'doc str> {
-        self.node.id.as_deref()
+        match self.node {
+            Occurrence::Stored(note) => note.id.as_deref(),
+            Occurrence::Definition(_, note) => note.id.as_deref(),
+        }
     }
 
     /// The assigned footnote number, shared by references to the same definition.
     #[must_use]
     pub fn number(self) -> u32 {
-        self.node.number
+        match self.node {
+            Occurrence::Stored(note) => note.number,
+            Occurrence::Definition(_, note) => note.number,
+        }
     }
 
     /// The retained definition body, including an explicitly empty body.
     /// References, including repeated source definitions, return `None`.
     #[must_use]
     pub fn content(self) -> Option<ContentRef<'doc>> {
-        self.node.content.as_deref().map(ContentRef::from)
+        match self.node {
+            Occurrence::Stored(note) => note.content.as_deref().map(ContentRef::from),
+            Occurrence::Definition(store, note) => Some(ContentRef::packed(store, note.body)),
+        }
     }
 }

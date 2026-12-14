@@ -801,6 +801,26 @@ fn process_inline_content<'a>(
     target: InlineTarget,
 ) -> Result<(Vec<InlineNode<'a>>, &'a str), Error> {
     let verbatim = target == InlineTarget::Verbatim;
+    // The existing plain-text alphabet excludes every preprocessing trigger.
+    // For an exact source slice the parent already has the final location.
+    // Expanded, synthetic and extension content still takes the mapped path.
+    if !verbatim
+        && state.options.extensions.is_none()
+        && end.checked_sub(content_start) == Some(content.len())
+        && state
+            .input
+            .get(content_start + offset..end + offset)
+            .is_some_and(|text| std::ptr::eq(text, content))
+        && plain_text(content)
+        && (state.scope != ParserScope::Document || !content.trim().is_empty())
+    {
+        let node = InlineNode::Plain(Plain {
+            content: content.into(),
+            escaped: false,
+            location: state.create_block_location(content_start, end, offset),
+        });
+        return Ok((vec![node], content));
+    }
     let (location, mut processed) = preprocess_inline_content(
         state,
         content_start,

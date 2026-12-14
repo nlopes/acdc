@@ -13,7 +13,7 @@ use crate::{
     model::ListLevel,
 };
 use bumpalo::collections::String as BumpString;
-use std::{borrow::Cow, collections::VecDeque};
+use std::{borrow::Cow, cell::RefCell, collections::VecDeque};
 
 use super::metadata::order_block_prefix_events;
 
@@ -85,6 +85,60 @@ pub(super) struct OrdinaryListLayout {
     pub(super) offset: usize,
     pub(super) ordered: bool,
     pub(super) has_own_metadata: bool,
+}
+
+// PEG repeats borrow their captures. Collect each committed item directly,
+// retaining the first error just as the ordered result collection does.
+#[derive(Default)]
+pub(super) struct ListItems<'a> {
+    items: Vec<ListItem<'a>>,
+    end: usize,
+    error: Option<Error>,
+}
+
+impl<'a> ListItems<'a> {
+    pub(super) fn first(
+        first: Result<(ListItem<'a>, usize), Error>,
+        direct: Option<&crate::compact::Direct<'a>>,
+    ) -> RefCell<Self> {
+        let mut batch = Self::default();
+        batch.push(first, direct);
+        RefCell::new(batch)
+    }
+
+    pub(super) fn push(
+        &mut self,
+        result: Result<(ListItem<'a>, usize), Error>,
+        direct: Option<&crate::compact::Direct<'a>>,
+    ) {
+        if self.error.is_some() {
+            return;
+        }
+        match result {
+            Err(error) => self.error = Some(error),
+            Ok((item, end)) => {
+                self.end = end;
+                if self.items.is_empty()
+                    && let Some(builder) = direct
+                    && builder.list_item(&item)
+                {
+                    return;
+                }
+                // Nested lists commonly contain just one or two large items.
+                if self.items.is_empty() {
+                    self.items = Vec::with_capacity(2);
+                }
+                self.items.push(item);
+            }
+        }
+    }
+
+    pub(super) fn finish(self) -> Result<(Vec<ListItem<'a>>, usize), Error> {
+        if let Some(error) = self.error {
+            return Err(error);
+        }
+        Ok((self.items, self.end))
+    }
 }
 
 pub(super) fn build_ordinary_list<'a>(
@@ -376,6 +430,19 @@ pub(super) struct ListItemHead<'a> {
 }
 
 impl<'a> ListItemHead<'a> {
+    pub(super) fn finish_attached(
+        self,
+        state: &ParserState<'a>,
+        nested: Option<Result<Block<'a>, Error>>,
+        continuations: Vec<Result<Block<'a>, Error>>,
+        parsed_end: usize,
+        offset: usize,
+    ) -> Result<(ListItem<'a>, usize), Error> {
+        let mut blocks = Vec::with_capacity(usize::from(nested.is_some()) + continuations.len());
+        blocks.extend(nested.into_iter().chain(continuations).flatten());
+        self.finish(state, blocks, parsed_end, offset)
+    }
+
     pub(super) fn finish(
         self,
         state: &ParserState<'a>,

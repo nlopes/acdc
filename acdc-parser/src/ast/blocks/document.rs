@@ -10,11 +10,20 @@ use crate::ast::{ElementIdRef, TokensRef};
 
 node_ref!(HeaderRef<'doc>, crate::Header<'doc>, "A document header.");
 
-node_ref!(
-    FootnoteDefinitionRef<'doc>,
-    FootnoteDefinition<'doc>,
-    "A registered footnote definition from a document or cell catalog."
-);
+/// A registered footnote definition from a document or cell catalog.
+#[derive(Clone, Copy, Debug)]
+pub struct FootnoteDefinitionRef<'doc> {
+    source: DefinitionSource<'doc>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum DefinitionSource<'doc> {
+    Stored(&'doc FootnoteDefinition<'doc>),
+    Packed(
+        &'doc crate::compact::Packed<'doc>,
+        &'doc crate::compact::Note<'doc>,
+    ),
+}
 
 /// An author's retained name parts and optional email address.
 #[derive(Clone, Copy, Debug)]
@@ -85,7 +94,16 @@ impl<'doc> DocumentRef<'doc> {
     pub fn footnotes(
         self,
     ) -> impl Iterator<Item = FootnoteDefinitionRef<'doc>> + Send + Sync + 'doc {
-        self.node.footnotes.iter().map(FootnoteDefinitionRef::new)
+        self.node
+            .footnotes
+            .iter()
+            .map(FootnoteDefinitionRef::from)
+            .chain(self.store().into_iter().flat_map(|store| {
+                store
+                    .notes
+                    .iter()
+                    .map(move |note| FootnoteDefinitionRef::packed(store, note))
+            }))
     }
 }
 
@@ -298,22 +316,59 @@ impl<'doc> DocumentAttributeRef<'doc> {
 }
 
 impl<'doc> FootnoteDefinitionRef<'doc> {
+    pub(in crate::ast) fn packed(
+        store: &'doc crate::compact::Packed<'doc>,
+        note: &'doc crate::compact::Note<'doc>,
+    ) -> Self {
+        Self {
+            source: DefinitionSource::Packed(store, note),
+        }
+    }
+
+    pub(super) fn model(self) -> FootnoteDefinition<'doc> {
+        FootnoteDefinition {
+            id: self.id().map(Cow::Borrowed),
+            number: self.number(),
+            location: self.location().into(),
+            content: std::sync::Arc::new(self.content().into()),
+            registration_substitutions: None,
+        }
+    }
+
+    /// The source span of this node.
+    #[must_use]
+    pub fn location(self) -> LocationRef<'doc> {
+        LocationRef::new(match self.source {
+            DefinitionSource::Stored(node) => &node.location,
+            DefinitionSource::Packed(_, note) => &note.location,
+        })
+    }
+
     /// The named footnote key; `None` for an anonymous note.
     #[must_use]
     pub fn id(self) -> Option<&'doc str> {
-        self.node.id.as_deref()
+        match self.source {
+            DefinitionSource::Stored(node) => node.id.as_deref(),
+            DefinitionSource::Packed(_, note) => note.id.as_deref(),
+        }
     }
 
     /// The assigned number referenced by footnote occurrences.
     #[must_use]
     pub fn number(self) -> u32 {
-        self.node.number
+        match self.source {
+            DefinitionSource::Stored(node) => node.number,
+            DefinitionSource::Packed(_, note) => note.number,
+        }
     }
 
     /// The registered body, with the defining occurrence's source locations.
     #[must_use]
     pub fn content(self) -> ContentRef<'doc> {
-        ContentRef::new(self.node.content.inlines())
+        match self.source {
+            DefinitionSource::Stored(node) => ContentRef::from(node.content.as_ref()),
+            DefinitionSource::Packed(store, note) => ContentRef::packed(store, note.body),
+        }
     }
 }
 
@@ -327,6 +382,8 @@ impl<'doc> From<DocumentAttributesRef<'doc>> for DocumentAttributes<'doc> {
 
 impl<'doc> From<&'doc FootnoteDefinition<'doc>> for FootnoteDefinitionRef<'doc> {
     fn from(owner: &'doc FootnoteDefinition<'doc>) -> Self {
-        Self::new(owner)
+        Self {
+            source: DefinitionSource::Stored(owner),
+        }
     }
 }

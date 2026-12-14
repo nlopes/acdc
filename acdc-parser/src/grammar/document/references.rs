@@ -96,9 +96,9 @@ impl<'toc, 'a> ReferenceCatalog<'toc, 'a> {
         let (first_origin, first_location) = if let Some(first) = self.entries.get(id) {
             (first.origin, &first.location)
         } else if let Some(heading) = self.headings.get(id)
-            && let Some(entry) = self.toc.get(heading.index)
+            && let Some(entry) = self.toc.get(heading.index())
         {
-            (heading.origin, &entry.location)
+            (heading.origin(), &entry.location)
         } else {
             return false;
         };
@@ -200,8 +200,8 @@ pub(super) fn finalize_inline_semantics<'a>(
     let mut section_names = HashMap::new();
     if state.has_xref_snapshots() {
         for (target, heading) in reference_ids.headings {
-            if let Some(section) = &heading.section {
-                section_names.insert(state.intern_text(target), section.name);
+            if let Some(name) = heading.category() {
+                section_names.insert(*target, name);
             }
         }
         for (target, reference) in &document.references {
@@ -522,7 +522,7 @@ fn register_section_reference<'a>(
         state,
         &section.metadata,
         section.title.as_inlines(),
-        section.id_settings,
+        section.id_settings(),
     ) else {
         return;
     };
@@ -562,14 +562,8 @@ fn register_section_reference<'a>(
             && entry.title == section.title
             && crate::compact::Heading::settled(entry)
         {
-            refs.headings.insert(
-                Cow::Borrowed(id),
-                crate::compact::Heading {
-                    index,
-                    origin,
-                    section: None,
-                },
-            );
+            refs.headings
+                .insert(id, crate::compact::Heading::new(index, origin));
             return;
         }
         refs.entries.insert(

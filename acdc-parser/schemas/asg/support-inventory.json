@@ -3421,6 +3421,37 @@
       },
       "strict_export_group": "block-metadata"
     },
+    "src/model/metadata.rs::AdditionalMetadata": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "anchors",
+          "substitutions",
+          "attribution",
+          "citetitle"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/blockMetadata"
+      },
+      "properties": {
+        "anchors": {
+          "policy": "named-anchor-declarations"
+        },
+        "substitutions": {
+          "policy": "export-already-resolved-meaning-a-remaining-language"
+        },
+        "attribution": {
+          "policy": "parsed-caption-attribution-citation-content-has-no"
+        },
+        "citetitle": {
+          "policy": "parsed-caption-attribution-citation-content-has-no"
+        }
+      },
+      "strict_export_group": "block-metadata"
+    },
     "src/model/metadata.rs::BlockMetadataFields": {
       "shape": {
         "kind": "struct",
@@ -3440,10 +3471,7 @@
           "options",
           "style",
           "id",
-          "anchors",
-          "substitutions",
-          "attribution",
-          "citetitle",
+          "extra",
           "location"
         ],
         "variants": {}
@@ -3505,17 +3533,9 @@
         "id": {
           "policy": "named-anchor-declarations"
         },
-        "anchors": {
-          "policy": "named-anchor-declarations"
-        },
-        "substitutions": {
-          "policy": "export-already-resolved-meaning-a-remaining-language"
-        },
-        "attribution": {
-          "policy": "parsed-caption-attribution-citation-content-has-no"
-        },
-        "citetitle": {
-          "policy": "parsed-caption-attribution-citation-content-has-no"
+        "extra": {
+          "policy": "candidate",
+          "upstream": "#/$defs/blockMetadata"
         },
         "location": {
           "policy": "use-authored-endpoint-coordinates-omit-an-unavailable",
@@ -6528,7 +6548,9 @@
         "content": {
           "owners": {
             "BlockMetadataFields": [
-              "caption",
+              "caption"
+            ],
+            "AdditionalMetadata": [
               "attribution",
               "citetitle"
             ]
@@ -6892,8 +6914,10 @@
             ],
             "BlockMetadataFields": [
               "id",
-              "anchors",
               "reftext"
+            ],
+            "AdditionalMetadata": [
+              "anchors"
             ]
           },
           "schema_pointers": [

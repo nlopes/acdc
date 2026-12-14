@@ -229,6 +229,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Parsing long lists and tables uses less peak memory. Documents with many
+  short paragraphs, source listings, or links also parse faster.
 - Keeping a parsed document in memory takes less space, especially when it
   has many sections, short paragraphs, list items, formatted spans, table
   cells, footnotes, or source blocks.
