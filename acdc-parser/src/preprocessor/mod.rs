@@ -471,12 +471,7 @@ impl<'input> PreprocessorState<'input> {
         line_origins: Vec<SourceLineOrigin>,
     ) -> Self {
         let mut src_line_starts = vec![0];
-        src_line_starts.extend(
-            input
-                .bytes()
-                .enumerate()
-                .filter_map(|(idx, byte)| (byte == b'\n').then_some(idx + 1)),
-        );
+        src_line_starts.extend(memchr::memchr_iter(b'\n', input.as_bytes()).map(|idx| idx + 1));
         Self {
             input,
             output: Vec::new(),
@@ -1259,10 +1254,6 @@ impl Preprocessor {
         out: &mut PreprocessorState<'_>,
         scanner: &mut CommentScanner,
     ) -> Result<bool, Error> {
-        if line.starts_with('[') || !line.contains("::") {
-            return Ok(false);
-        }
-
         // The `::` is required: a similarly prefixed block macro such as
         // `ifdefs::x[]` is ordinary content, not a malformed directive.
         if line.starts_with("ifdef::")

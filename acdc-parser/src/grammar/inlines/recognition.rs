@@ -53,13 +53,12 @@ pub(super) fn catalog_escape_allowed(state: &ParserState<'_>, start: usize) -> b
 /// Scan ordinary ASCII without entering the grammar at every character.
 /// Candidates still go through the grammar's substitution and boundary checks.
 pub(super) fn plain_text_end(state: &ParserState<'_>, start: usize) -> usize {
-    const LONGEST_PREFIX: usize = "indexterm2".len();
     let bytes = state.input.as_bytes();
     // Bound the lookahead even if the grammar repeatedly finds short runs.
     // Every macro needs a colon, and even the longest prefix (indexterm2)
     // is shorter than the email window. Most runs contain neither trigger.
     let mut checked_end = start;
-    let mut first_macro = start;
+    let mut next_macro = start;
     let mut first_email = start;
     let mut scan = bytes.iter().enumerate().skip(start);
     while let Some((end, &byte)) = scan.next() {
@@ -70,15 +69,12 @@ pub(super) fn plain_text_end(state: &ParserState<'_>, start: usize) -> usize {
                     let limit = (checked_end + EMAIL_LOCAL_PART_MAX - 1).min(bytes.len());
                     let window = bytes.get(end..limit).unwrap_or_default();
                     // No recognizer can match before its first possible prefix.
-                    first_macro = memchr::memchr(b':', window)
-                        .map_or(checked_end, |i| (end + i).saturating_sub(LONGEST_PREFIX));
+                    next_macro = first_macro(window).map_or(checked_end, |i| end + i);
                     first_email = memchr::memchr(b'@', window).map_or(checked_end, |i| {
                         (end + i).saturating_sub(EMAIL_LOCAL_PART_MAX - 1)
                     });
                 }
-                if (end >= first_macro && macro_prefix(&state.input[end..]))
-                    || (end >= first_email && has_at_sign_ahead(state, end))
-                {
+                if end == next_macro || (end >= first_email && has_at_sign_ahead(state, end)) {
                     return end;
                 }
             }
@@ -139,28 +135,39 @@ fn plain_placeholder_end(state: &ParserState<'_>, start: usize) -> Option<usize>
     Some(start + MARKER.len() * 2 + digits)
 }
 
-#[inline]
+// A plain run can contain many words that look like macro names. Check
+// the suffix at each colon once instead of testing every letter of each word.
+// None of the recognized names is a suffix of another name.
+fn first_macro(window: &[u8]) -> Option<usize> {
+    memchr::memchr_iter(b':', window).find_map(|colon| {
+        let (word, rest) = window.split_at(colon);
+        let names: &[&str] = match *word.last()? {
+            b'r' => &["anchor"],
+            b'h' => &["asciimath", "latexmath"],
+            b'n' => &["btn", "icon"],
+            b'e' => &["footnote", "image"],
+            b'm' => &["indexterm", "stem"],
+            b'2' => &["indexterm2"],
+            b'd' => &["kbd"],
+            b'k' => &["link"],
+            b'u' => &["menu"],
+            b'o' => &["mailto"],
+            b'f' => &["xref"],
+            b's' if word.ends_with(b"pass") => return Some(colon - "pass".len()),
+            b's' if rest.starts_with(b"://") => &["https"],
+            b'p' if rest.starts_with(b"://") => &["ftp", "http"],
+            b'c' if rest.starts_with(b"://") => &["irc"],
+            _ => return None,
+        };
+        names
+            .iter()
+            .find_map(|name| word.strip_suffix(name.as_bytes()).map(<[u8]>::len))
+    })
+}
+
 fn macro_prefix(text: &str) -> bool {
-    match text.as_bytes().first() {
-        Some(b'a') => text.starts_with("anchor:") || text.starts_with("asciimath:"),
-        Some(b'b') => text.starts_with("btn:"),
-        Some(b'f') => text.starts_with("footnote:") || text.starts_with("ftp://"),
-        Some(b'h') => text.starts_with("http://") || text.starts_with("https://"),
-        Some(b'i') => {
-            text.starts_with("image:")
-                || text.starts_with("icon:")
-                || text.starts_with("indexterm:")
-                || text.starts_with("indexterm2:")
-                || text.starts_with("irc://")
-        }
-        Some(b'k') => text.starts_with("kbd:"),
-        Some(b'l') => text.starts_with("link:") || text.starts_with("latexmath:"),
-        Some(b'm') => text.starts_with("menu:") || text.starts_with("mailto:"),
-        Some(b'p') => text.starts_with("pass:"),
-        Some(b's') => text.starts_with("stem:"),
-        Some(b'x') => text.starts_with("xref:"),
-        _ => false,
-    }
+    let bytes = text.as_bytes();
+    first_macro(bytes.get(.."indexterm2:".len()).unwrap_or(bytes)) == Some(0)
 }
 
 pub(super) fn autolink_start(state: &ParserState<'_>, start: usize) -> bool {
