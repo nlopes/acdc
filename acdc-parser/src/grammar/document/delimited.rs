@@ -20,6 +20,26 @@ use crate::{
 
 use super::{RecognitionError, table::InitialAttributes};
 
+/// Stop before the newline preceding the first exact delimiter line.
+/// Search only for the opening byte, then verify both boundaries. This also
+/// handles an empty block, a closing line at EOF, and unterminated blocks.
+pub(super) fn block_content<'a>(input: &'a str, delimiter: &str) -> &'a str {
+    let Some(&first) = delimiter.as_bytes().first() else {
+        return input;
+    };
+    for pos in memchr::memchr_iter(first, input.as_bytes()) {
+        if (pos == 0 || input.as_bytes().get(pos - 1) == Some(&b'\n'))
+            && let Some(rest) = input
+                .get(pos..)
+                .and_then(|line| line.strip_prefix(delimiter))
+            && (rest.is_empty() || rest.starts_with('\n'))
+        {
+            return &input[..pos.saturating_sub(1)];
+        }
+    }
+    input
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum ContentKind<'a> {
     Compound,
@@ -575,7 +595,7 @@ fn build_delimited_quote<'input>(
     shell.metadata.move_positional_attributes_to_attributes();
 
     if shell.metadata.style.as_deref() == Some("verse") {
-        let (inlines, _) = process_inlines(
+        let inlines = process_inlines(
             state,
             block_metadata,
             p.content_start,

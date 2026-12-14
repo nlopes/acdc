@@ -709,7 +709,7 @@ pub fn parse_inline(input: &str, options: &Options) -> Result<ParseInlineResult,
                 0,
                 &owner.source,
             )
-            .and_then(|(mut inlines, _)| {
+            .and_then(|mut inlines| {
                 grammar::reference_text::resolve_inline_tree(&mut state, &mut inlines)?;
                 grammar::reference_normalization::normalize_fragment(&state, &mut inlines)?;
                 grammar::remap_inlines_to_source(

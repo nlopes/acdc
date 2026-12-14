@@ -203,11 +203,6 @@ pub(crate) struct ParserState<'a> {
     /// argument-free and thus cacheable by the PEG packrat memoizer.
     pub(crate) inline_ctx: InlineContext,
     pub(super) inline_depth: usize,
-    /// Memoized `@`-lookahead covering `[.., scanned_up_to)` with the first
-    /// `@` in that range, if any. Without the `scanned_up_to` field, a cached
-    /// "no `@`" result at offset X is indistinguishable from "`@` is at X"
-    /// and can trigger the expensive email rule the cache was meant to avoid.
-    pub(super) next_at_sign_cache: Cell<Option<AtLookahead>>,
     /// Target positions that share an absent or incomplete link label.
     pub(super) failed_link_target_range: Cell<Option<(usize, usize)>>,
 }
@@ -217,12 +212,6 @@ pub(super) enum InlineUrlBoundary {
     Formatted(usize),
     Protected(usize),
     Text(usize, Option<char>),
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(super) struct AtLookahead {
-    pub(super) scanned_up_to: usize,
-    pub(super) first_at: Option<usize>,
 }
 
 /// Inline parsing context — constant within a single `inlines()` call.
@@ -952,7 +941,6 @@ impl<'a> ParserState<'a> {
                 substitutions,
                 ..InlineContext::default()
             },
-            next_at_sign_cache: Cell::new(None),
             failed_link_target_range: Cell::new(None),
         };
         state.initialize_hardbreaks();
@@ -1028,7 +1016,6 @@ impl<'a> ParserState<'a> {
                 substitutions: SubstitutionPlan::only(crate::Substitution::Quotes),
                 ..InlineContext::default()
             },
-            next_at_sign_cache: Cell::new(None),
             failed_link_target_range: Cell::new(None),
         }
     }
@@ -1128,7 +1115,6 @@ impl<'a> ParserState<'a> {
             scope: ParserScope::Inline,
             inline_ctx,
             inline_depth: parent.inline_depth,
-            next_at_sign_cache: Cell::new(None),
             failed_link_target_range: Cell::new(None),
         }
     }

@@ -13,7 +13,7 @@ use crate::{
 
 use super::{
     InlinePreprocessorParserState, ProcessedContent, ProcessedKind,
-    recognition::{constrained_passthrough_end, constrained_passthrough_start},
+    recognition::{constrained_passthrough_end, constrained_passthrough_start, unprocessed_end},
 };
 
 peg::parser! {
@@ -326,8 +326,11 @@ peg::parser! {
 
         rule unprocessed_text() -> &'input str
             = text:$((
-                stem_literal_pattern()
-                / [^'{' | '+' | '`' | 'k' | 'p' | 's' | 'a' | 'l' | '\\']+
+                #{|input, start| {
+                    let end = unprocessed_end(input, start);
+                    if end > start { peg::RuleResult::Matched(end, ()) } else { peg::RuleResult::Failed }
+                }}
+                / stem_literal_pattern()
                 /
                 !(unsupported_stem_macro_pattern() / stem_macro_pattern() / escaped_passthrough_pattern() / escaped_attribute_reference_pattern() / passthrough_pattern(false) / counter_reference_pattern() / attribute_reference_pattern() / kbd_macro_pattern() / monospace_pattern()) [_]
             )+) {

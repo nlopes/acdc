@@ -1,4 +1,4 @@
-//! Find the boundaries of single-plus passthroughs.
+//! Find inline preprocessing triggers and single-plus passthrough boundaries.
 
 use regex_syntax::is_word_character;
 
@@ -46,4 +46,43 @@ pub(in crate::grammar) fn has_stem_substitution_list(source: &str) -> bool {
                     })
                 })
             })
+}
+
+/// Skip text up to an exact macro prefix or a possible substitution.
+/// Only ASCII bytes can trigger a rule, so every stop is a UTF-8 boundary.
+pub(super) fn unprocessed_end(input: &str, start: usize) -> usize {
+    for (pos, &byte) in input.as_bytes().iter().enumerate().skip(start) {
+        let candidate = match byte {
+            b'{' | b'+' | b'`' | b'\\' => true,
+            b'k' => input[pos..].starts_with("kbd:["),
+            b'p' => input[pos..].starts_with("pass:"),
+            b'l' => input[pos..].starts_with("latexmath:"),
+            b'a' => input[pos..].starts_with("asciimath:"),
+            b's' => input[pos..].starts_with("stem:"),
+            _ => false,
+        };
+        if candidate {
+            return pos;
+        }
+    }
+    input.len()
+}
+
+#[test]
+fn preprocessing_stops_only_at_possible_syntax() {
+    let prefix = "passes plus keyboard shortcuts and λ ";
+    for tail in [
+        "asciimath:[",
+        "latexmath:[",
+        "stem:[",
+        "kbd:[",
+        "pass:",
+        "{",
+        "+",
+        "`",
+        "\\",
+    ] {
+        let input = format!("{prefix}{tail}");
+        assert_eq!(unprocessed_end(&input, 0), prefix.len());
+    }
 }

@@ -283,6 +283,7 @@ dependencies = [
  "encoding_rs",
  "jsonschema",
  "libtest-mimic",
+ "memchr",
  "peg",
  "pretty_assertions",
  "proptest",

@@ -6,7 +6,7 @@ use crate::{
     Anchor, BlockMetadata, DocumentAttributes, Error, Location, TitleSlot, Warning, WarningKind,
     document_attribute::is_name_word_char,
     grammar::{
-        ParserState, helpers::BlockParsingMetadata, inline_processing::process_inlines,
+        ParserState, helpers::BlockParsingMetadata, inline_processing::heading_inlines,
         reference_text,
     },
     model::{LeveloffsetRange, SectionKind, SectionLevel},
@@ -182,7 +182,7 @@ pub(super) fn parse_heading_title<'a>(
         || state.create_block_location(start, end, offset),
         block_metadata.substitutions,
     );
-    let (content, natural) = process_inlines(state, block_metadata, start, end, offset, text)?;
+    let (content, natural) = heading_inlines(state, block_metadata, start, end, offset, text)?;
     Ok(HeadingTitle {
         title: TitleSlot::new(content).with_source(retained),
         natural,

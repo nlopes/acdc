@@ -24,7 +24,7 @@ use crate::{
                 ConstructionMode, DelimitedConstruction, QuoteConstruction, commit_content,
             },
             coordinator::{BlockParent, BlockStep, BlockStepKind, DocumentPrefix, NestedPrefix},
-            delimited::{DelimitedKind, DelimitedParams, build_delimited_block},
+            delimited::{DelimitedKind, DelimitedParams, block_content, build_delimited_block},
             doctype::{is_book_doctype, is_manpage_doctype},
             header::{ParsedHeader, header_span, merge_header_metadata},
             lists::{
@@ -48,7 +48,9 @@ use crate::{
                 resolve_title, route_block_positions, route_media_attributes, select_heading_style,
                 thematic_break_anchors,
             },
-            paragraph::{ParagraphParams, build_paragraph, paragraph_text_end, short_paragraph},
+            paragraph::{
+                ParagraphParams, build_paragraph, paragraph_text_end, plain_line, short_paragraph,
+            },
             quotes::{QuoteAttribution, QuoteParams, QuoteSource, build_quote},
             references::{ParsedSectionHeader, heading_reference_text, register_section_header},
             revision::{IgnoredRevisionFields, RevisionInfo, process_revision_info},
@@ -529,14 +531,14 @@ peg::parser! {
                 let subtitle_text = subtitle_raw.trim();
                 if subtitle_text.is_empty() {
                     // Empty subtitle after colon, treat whole text as title
-                    let (inlines, _) = process_inlines(state, &block_metadata, start, end, 0, title)
+                    let inlines = process_inlines(state, &block_metadata, start, end, 0, title)
                         .map_err(|_| "could not process document title")?;
                     (inlines, None)
                 } else {
                     let title_raw = &title[..colon_pos];
                     let title_text = title_raw.trim_end();
                     let title_end = start + title_text.len();
-                    let (inlines, _) = process_inlines(state, &block_metadata, start, title_end, 0, title_text)
+                    let inlines = process_inlines(state, &block_metadata, start, title_end, 0, title_text)
                         .map_err(|_| "could not process document title")?;
 
                     let sub_leading = subtitle_raw.len() - subtitle_raw.trim_start().len();
@@ -546,13 +548,13 @@ peg::parser! {
                         position: state.source_position(sub_start_offset),
                     };
                     let sub_end = sub_start_offset + subtitle_text.len();
-                    let (subtitle_inlines, _) = process_inlines(state, &block_metadata, subtitle_start.offset, sub_end, 0, subtitle_text)
+                    let subtitle_inlines = process_inlines(state, &block_metadata, subtitle_start.offset, sub_end, 0, subtitle_text)
                         .map_err(|_| "could not process document subtitle")?;
 
                     (inlines, Some(Content::new(subtitle_inlines)))
                 }
             } else {
-                let (inlines, _) = process_inlines(state, &block_metadata, start, end, 0, title)
+                let inlines = process_inlines(state, &block_metadata, start, end, 0, title)
                     .map_err(|_| "could not process document title")?;
                 (inlines, None)
             };
@@ -561,7 +563,15 @@ peg::parser! {
         }
 
         rule setext_title_text() -> &'input str
-        = !block_metadata_line_match() title:$([^'\n']+) {?
+        = !block_metadata_line_match() title:#{|input, start| {
+            let tail = &input[start..];
+            let len = tail.find('\n').unwrap_or(tail.len());
+            if len == 0 {
+                peg::RuleResult::Failed
+            } else {
+                peg::RuleResult::Matched(start + len, &tail[..len])
+            }
+        }} {?
             setext::is_title(title).then_some(title).ok_or("not a Setext title")
         }
 
@@ -597,14 +607,14 @@ peg::parser! {
                 let subtitle_raw = &title[colon_pos + 1..];
                 let subtitle_text = subtitle_raw.trim();
                 if subtitle_text.is_empty() {
-                    let (inlines, _) = process_inlines(state, &block_metadata, span_start, end, 0, title)
+                    let inlines = process_inlines(state, &block_metadata, span_start, end, 0, title)
                         .map_err(|_| "could not process setext document title")?;
                     (inlines, None)
                 } else {
                     let title_raw = &title[..colon_pos];
                     let title_text = title_raw.trim_end();
                     let title_end = span_start + title_text.len();
-                    let (inlines, _) = process_inlines(state, &block_metadata, span_start, title_end, 0, title_text)
+                    let inlines = process_inlines(state, &block_metadata, span_start, title_end, 0, title_text)
                         .map_err(|_| "could not process setext document title")?;
 
                     let sub_leading = subtitle_raw.len() - subtitle_raw.trim_start().len();
@@ -614,13 +624,13 @@ peg::parser! {
                         position: state.source_position(sub_start_offset),
                     };
                     let sub_end = sub_start_offset + subtitle_text.len();
-                    let (subtitle_inlines, _) = process_inlines(state, &block_metadata, subtitle_start.offset, sub_end, 0, subtitle_text)
+                    let subtitle_inlines = process_inlines(state, &block_metadata, subtitle_start.offset, sub_end, 0, subtitle_text)
                         .map_err(|_| "could not process setext document subtitle")?;
 
                     (inlines, Some(Content::new(subtitle_inlines)))
                 }
             } else {
-                let (inlines, _) = process_inlines(state, &block_metadata, span_start, end, 0, title)
+                let inlines = process_inlines(state, &block_metadata, span_start, end, 0, title)
                     .map_err(|_| "could not process setext document title")?;
                 (inlines, None)
             };
@@ -853,8 +863,20 @@ peg::parser! {
         /// Parse normal cell paragraphs; only blank lines separate them.
         pub(in crate::grammar::document) rule blocks_for_table_cell(offset: usize, prepared: &mut Option<Vec<PreparedTableCellParagraph<'input>>>) -> Result<Vec<Block<'input>>, Error>
         = eol()*
-        blocks:(
-            start:position!()
+        first:cell_paragraph(offset, prepared)?
+        rest:cell_paragraph(offset, prepared)*
+        {
+            // Most cells contain one paragraph. Avoid the spare block slots
+            // of a growing Vec in each cell, including the first row.
+            let mut blocks = Vec::with_capacity(usize::from(first.is_some()) + rest.len());
+            for block in first.into_iter().chain(rest) {
+                blocks.push(block?);
+            }
+            Ok(blocks)
+        }
+
+        rule cell_paragraph(offset: usize, prepared: &mut Option<Vec<PreparedTableCellParagraph<'input>>>) -> Result<Block<'input>, Error>
+        = start:position!()
             content:$(([^'\n']+ / !(eol()*<2,> / eol()* ![_]) [_])+)
             end:position!()
             eol()*
@@ -870,7 +892,7 @@ peg::parser! {
                     prepared.push(paragraph);
                     parsed
                 } else {
-                    let (content, _) = process_inlines(
+                    let content = process_inlines(
                         state,
                         &BlockParsingMetadata::new(state.options.compatibility_mode),
                         start,
@@ -884,10 +906,6 @@ peg::parser! {
                     )))
                 }
             }
-        )*
-        {
-            blocks.into_iter().collect()
-        }
 
         rule enter_block(offset: usize) -> crate::grammar::state::BlockDepth<'input>
         = &[_] pos:position!() {?
@@ -906,13 +924,31 @@ peg::parser! {
         rule block(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, direct: Option<&Direct<'input>>) -> Result<Block<'input>, Error>
         = eol()* !same_or_higher_level_section(offset, parent_section_level)
           depth:enter_block(offset) block:(
-            comment_line_block(offset)
+            builder:direct_storage(direct) paragraph:plain_block(builder, offset) { Ok(Block::Paragraph(paragraph)) }
+            / comment_line_block(offset)
             / document_attribute_block(offset)
             / &"[" block:discrete_header(offset) { block }
             / section(offset, parent_section_level, direct_parent_section_kind, ConstructionMode::Recursive, direct)
             / section_setext(offset, parent_section_level, direct_parent_section_kind, ConstructionMode::Recursive, direct)
             / block_generic(offset, parent_section_level, direct)
           ) { drop(depth); block }
+
+        // The enclosing block has checked section boundaries and nesting.
+        // Fall back before committing if the source cannot be indexed.
+        rule plain_block(builder: &Direct<'input>, offset: usize) -> Paragraph<'input>
+        = #{|input, start| {
+            if offset == 0 && state.options.extensions.is_none()
+                && let Some(line) = plain_line(&input[start..])
+            {
+                let end = start + line.len();
+                let mut paragraph = Paragraph::new(Vec::new(), state.create_block_location(start, end, 0));
+                paragraph.source_text = Some(line);
+                if builder.short(&paragraph, Vec::new()) {
+                    return peg::RuleResult::Matched(end, paragraph);
+                }
+            }
+            peg::RuleResult::Failed
+        }}
 
         rule recognized_block(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, mode: ConstructionMode) -> Result<BlockStepKind<'input>, Error>
         = eol()*
@@ -1734,13 +1770,11 @@ peg::parser! {
             / d:quote_delimiter()    { (DelimitedKind::Quote, d, None) }
             / d:markdown_code_delimiter() lang:markdown_language()? { (DelimitedKind::Listing, d, lang) }
 
-        // Content up to (but not including) a closing delimiter line exactly equal
-        // to `expected`, or end of input. Generic over delimiter type; the exact
-        // comparison in `block_close_delim` keeps a different-length or
-        // different-character run from closing the block.
         rule until_block_close(expected: &str) -> &'input str
-            = &block_close_delim(expected) { "" }
-            / content:$((!(eol() block_close_delim(expected)) (eol() / [^'\n']+))*) { content }
+            = #{|input, start| {
+                let content = block_content(&input[start..], expected);
+                peg::RuleResult::Matched(start + content.len(), content)
+            }}
 
         // Match a complete delimiter line equal to `expected`.
         // Separate alternatives prevent mixed delimiter characters from matching.
@@ -3090,7 +3124,7 @@ peg::parser! {
             if text.trim().is_empty() {
                 Ok(Vec::new())
             } else {
-                process_inlines(state, metadata, start, end, offset, text).map(|(nodes, _)| nodes)
+                process_inlines(state, metadata, start, end, offset, text)
             }
         }
 
@@ -3233,7 +3267,7 @@ peg::parser! {
             let leading_whitespace = term.len() - term.trim_start().len();
             let term_start = term_start + leading_whitespace;
             let term_end = term_end - (term.len() - term.trim_end().len());
-            let (term, _) = process_inlines(
+            let term = process_inlines(
                 state,
                 block_metadata,
                 term_start,
@@ -3248,15 +3282,14 @@ peg::parser! {
             } else {
                 let content_start = principal_start + principal_content.len()
                     - principal_content.trim_start().len();
-                let (principal, _) = process_inlines(
+                process_inlines(
                     state,
                     block_metadata,
                     content_start,
                     content_start + trimmed_principal.len(),
                     offset,
                     trimmed_principal,
-                )?;
-                principal
+                )?
             };
 
             Ok((term, principal_text))

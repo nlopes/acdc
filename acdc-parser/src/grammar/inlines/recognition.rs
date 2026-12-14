@@ -54,12 +54,27 @@ pub(super) fn catalog_escape_allowed(state: &ParserState<'_>, start: usize) -> b
 /// Candidates still go through the grammar's substitution and boundary checks.
 pub(super) fn plain_text_end(state: &ParserState<'_>, start: usize) -> usize {
     let bytes = state.input.as_bytes();
-    // Every iteration consumes a byte, so the loop is bounded by the input.
+    // Bound the lookahead even if the grammar repeatedly finds short runs.
+    // Every macro needs a colon, and even the longest prefix (indexterm2)
+    // is shorter than the email window. Most runs contain neither trigger.
+    let mut checked_end = start;
+    let mut check_macro = false;
+    let mut check_email = false;
     let mut scan = bytes.iter().enumerate().skip(start);
     while let Some((end, &byte)) = scan.next() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' => {
-                if has_at_sign_ahead(state, end) || macro_prefix(&state.input[end..]) {
+                if end >= checked_end {
+                    checked_end = (end + 256).min(bytes.len());
+                    let limit = (checked_end + EMAIL_LOCAL_PART_MAX - 1).min(bytes.len());
+                    let window = bytes.get(end..limit).unwrap_or_default();
+                    // A colon in prose should not force an email search at every byte.
+                    check_macro = window.contains(&b':');
+                    check_email = window.contains(&b'@');
+                }
+                if (check_macro && macro_prefix(&state.input[end..]))
+                    || (check_email && has_at_sign_ahead(state, end))
+                {
                     return end;
                 }
             }
@@ -204,31 +219,11 @@ pub(super) fn link_label_opening_ahead(state: &ParserState<'_>, position: usize)
 
 /// Check whether `@` appears within [`EMAIL_LOCAL_PART_MAX`] bytes from `pos`.
 pub(super) fn has_at_sign_ahead(state: &ParserState, pos: usize) -> bool {
-    use crate::grammar::state::AtLookahead;
-
-    if let Some(cache) = state.next_at_sign_cache.get() {
-        match cache.first_at {
-            Some(at) if at >= pos => return at < pos + EMAIL_LOCAL_PART_MAX,
-            None if pos + EMAIL_LOCAL_PART_MAX <= cache.scanned_up_to => return false,
-            // Cached `@` is behind us, or the cached range doesn't cover the
-            // full lookahead window; fall through and rescan.
-            Some(_) | None => {}
-        }
-    }
-
-    let input = state.input.as_bytes();
-    let start = pos.min(input.len());
-    let scan_end = (pos + 1024).min(input.len());
-    let window = input.get(start..scan_end).unwrap_or(&[]);
-    let first_at = window
-        .iter()
-        .position(|&b| b == b'@')
-        .map(|off| start + off);
-    state.next_at_sign_cache.set(Some(AtLookahead {
-        scanned_up_to: scan_end,
-        first_at,
-    }));
-    first_at.is_some_and(|at| at < pos + EMAIL_LOCAL_PART_MAX)
+    let bytes = state.input.as_bytes();
+    let end = (pos + EMAIL_LOCAL_PART_MAX).min(bytes.len());
+    bytes
+        .get(pos..end)
+        .is_some_and(|window| memchr::memchr(b'@', window).is_some())
 }
 
 pub(super) fn byte_came_from_attribute(state: &ParserState<'_>, position: usize) -> bool {

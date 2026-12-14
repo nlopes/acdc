@@ -116,6 +116,30 @@ fn compact_preserves_the_public_tree() -> TestResult {
 }
 
 #[test]
+fn compact_preserves_character_columns_and_plain_line_boundaries() -> TestResult {
+    // Split a multibyte character across a 256-byte checkpoint. Exercise
+    // both short and long lines, including a non-ASCII final character.
+    let mut source = format!("{}🌍 *café* {}終\n\n", "a".repeat(255), "β".repeat(300));
+    source.push_str(&"日本語 *Été* café\n\n".repeat(32));
+    source.push_str("One word.\n\nNext\n\n1. Item\n\na. Item\n\nTerm;; Definition\n\n");
+    source.push_str("Title\n-----\n\nFirst line\nSecond line\n\nTrailing spaces  \n\nEnd.");
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let options = Options::builder().with_compatibility_mode(mode).build()?;
+        let native = parse(&source, &options)?;
+        let regular = options
+            .into_builder()
+            .with_compact_document(false)
+            .build()?;
+        let original = parse(&source, &regular)?;
+        assert_eq!(original.warnings(), native.warnings());
+        compare(original.document(), native.document())?;
+        let packed = parse(&source, &regular)?.into_compact();
+        compare(original.document(), packed.document())?;
+    }
+    Ok(())
+}
+
+#[test]
 fn compact_preserves_included_source_positions() -> TestResult {
     let dir = tempfile::tempdir()?;
     let main = dir.path().join("main.adoc");

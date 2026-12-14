@@ -562,11 +562,16 @@ pub(super) const fn calculate_item_end(
 /// This scan avoids a PEG rule call at each byte.
 #[inline]
 pub(super) fn find_dlist_marker(bytes: &[u8], pos: usize) -> bool {
-    for (i, &b) in bytes.iter().enumerate().skip(pos) {
+    let Some(tail) = bytes.get(pos..) else {
+        return false;
+    };
+    for offset in memchr::memchr3_iter(b'\n', b':', b';', tail) {
+        let i = pos + offset;
+        let Some(&b) = bytes.get(i) else { return false };
         if b == b'\n' {
             return false;
         }
-        if i > pos && (b == b':' || b == b';') {
+        if i > pos {
             let marker_len = if b == b':' {
                 let colons = bytes
                     .iter()
