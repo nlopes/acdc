@@ -10,23 +10,13 @@ use crate::{FormatKind, FormattingForm, InlineNode};
 pub(crate) struct Token(u8);
 
 impl Token {
-    pub(crate) fn encode(node: &InlineNode<'_>, source: &str, start: usize) -> Option<Self> {
-        let loc = node.location();
-        if loc.absolute_start != start || loc.absolute_end.checked_add(1)? != start + source.len() {
-            return None;
-        }
-        let plain = |node: &InlineNode<'_>, text: &str| matches!(node, InlineNode::Plain(p) if !p.escaped && p.content == text);
-        if plain(node, source) {
-            let code = u8::try_from(source.len().checked_sub(1)?).ok()?;
-            return (code < 128).then_some(Self(code));
-        }
-        let InlineNode::Formatted(f) = node else {
-            return None;
-        };
-        if f.id().is_some() || f.role().is_some() {
-            return None;
-        }
-        let kind = match f.kind {
+    pub(crate) fn plain(width: usize) -> Option<Self> {
+        let code = u8::try_from(width.checked_sub(1)?).ok()?;
+        (code < 128).then_some(Self(code))
+    }
+
+    pub(crate) fn formatted(kind: FormatKind, double: bool, body_len: usize) -> Option<Self> {
+        let kind = match kind {
             FormatKind::Bold => 0,
             FormatKind::Italic => 1,
             FormatKind::Monospace => 2,
@@ -36,6 +26,25 @@ impl Token {
             | FormatKind::SingleQuoted
             | FormatKind::DoubleQuoted => return None,
         };
+        let code = u8::try_from(body_len.checked_sub(1)?).ok()?;
+        (code < 16).then_some(Self(128 | kind << 5 | u8::from(double) << 4 | code))
+    }
+
+    pub(crate) fn encode(node: &InlineNode<'_>, source: &str, start: usize) -> Option<Self> {
+        let loc = node.location();
+        if loc.absolute_start != start || loc.absolute_end.checked_add(1)? != start + source.len() {
+            return None;
+        }
+        let plain = |node: &InlineNode<'_>, text: &str| matches!(node, InlineNode::Plain(p) if !p.escaped && p.content == text);
+        if plain(node, source) {
+            return Self::plain(source.len());
+        }
+        let InlineNode::Formatted(f) = node else {
+            return None;
+        };
+        if f.id().is_some() || f.role().is_some() {
+            return None;
+        }
         let double = f.form == FormattingForm::Unconstrained;
         let width = 1 + usize::from(double);
         let body = source.get(width..source.len().checked_sub(width)?)?;
@@ -49,9 +58,7 @@ impl Token {
         {
             return None;
         }
-        Some(Self(
-            128 | kind << 5 | u8::from(double) << 4 | u8::try_from(body.len() - 1).ok()?,
-        ))
+        Self::formatted(f.kind, double, body.len())
     }
 
     fn width(self) -> u32 {

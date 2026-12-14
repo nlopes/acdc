@@ -48,20 +48,43 @@ pub(in crate::grammar) fn has_stem_substitution_list(source: &str) -> bool {
 
 /// Skip text up to an exact macro prefix or a possible substitution.
 /// Only ASCII bytes can trigger a rule, so every stop is a UTF-8 boundary.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "both scan windows are bounded by the input and markers lie within the first window"
+)]
 pub(super) fn unprocessed_end(input: &str, start: usize) -> usize {
-    for (pos, &byte) in input.as_bytes().iter().enumerate().skip(start) {
-        let candidate = match byte {
-            b'{' | b'+' | b'`' | b'\\' => true,
-            b'k' => input[pos..].starts_with("kbd:["),
-            b'p' => input[pos..].starts_with("pass:"),
-            b'l' => input[pos..].starts_with("latexmath:"),
-            b'a' => input[pos..].starts_with("asciimath:"),
-            b's' => input[pos..].starts_with("stem:"),
-            _ => false,
-        };
-        if candidate {
-            return pos;
+    let bytes = input.as_bytes();
+    let mut pos = start;
+    // Search a bounded window, including enough lookahead for a macro
+    // straddling its end. Never rescan an arbitrarily long suffix after a
+    // failed production. The nearest single-byte trigger bounds the search.
+    while pos < bytes.len() {
+        let end = (pos + 256).min(bytes.len());
+        let window = &bytes[pos..end];
+        let first = memchr::memchr3(b'{', b'+', b'\\', window).unwrap_or(window.len());
+        let marker = memchr::memchr(b'`', &window[..first]).unwrap_or(first);
+        let limit = (pos + marker + "latexmath:".len()).min(bytes.len());
+        let lookahead = &bytes[pos..limit];
+        for colon in memchr::memchr_iter(b':', lookahead) {
+            let (prefix, rest) = lookahead.split_at(colon);
+            let name = match prefix.last() {
+                Some(b'd') if rest.starts_with(b":[") => "kbd",
+                Some(b's') => "pass",
+                Some(b'h') if prefix.ends_with(b"latexmath") => "latexmath",
+                Some(b'h') => "asciimath",
+                Some(b'm') => "stem",
+                _ => continue,
+            };
+            if let Some(before) = prefix.strip_suffix(name.as_bytes())
+                && before.len() < marker
+            {
+                return pos + before.len();
+            }
         }
+        if marker < window.len() {
+            return pos + marker;
+        }
+        pos = end;
     }
     input.len()
 }
@@ -82,5 +105,20 @@ fn preprocessing_stops_only_at_possible_syntax() {
     ] {
         let input = format!("{prefix}{tail}");
         assert_eq!(unprocessed_end(&input, 0), prefix.len());
+    }
+}
+
+#[test]
+fn preprocessing_recognizes_macros_across_windows_and_stops_before_markers() {
+    for width in 245..=260 {
+        let prefix = "x".repeat(width);
+        for tail in ["asciimath:[", "latexmath:[", "kbd:[", "stem:[", "pass:"] {
+            let input = format!("{prefix}{tail}x+");
+            assert_eq!(unprocessed_end(&input, 0), width);
+            let earlier = format!("{prefix}{{var}}{tail}");
+            assert_eq!(unprocessed_end(&earlier, 0), width);
+        }
+        let plain = format!("{prefix}λkbd:no passable: and other: text");
+        assert_eq!(unprocessed_end(&plain, 0), plain.len());
     }
 }

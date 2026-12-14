@@ -103,3 +103,21 @@ fn lookahead_crosses_run_boundaries_and_can_backtrack() {
     assert!(plain_text_start(&state, 5));
     assert!(!plain_text_start(&state, 0));
 }
+
+#[test]
+fn ordinary_text_stops_at_the_local_part_or_an_earlier_trigger() {
+    for width in [0, 245, 255, 256, 511] {
+        let prefix = format!("{} ordinary text ", "x".repeat(width));
+        for tail in [
+            "user.name+tag@example.org",
+            "\"a b\"@example.org",
+            " +\nmail@example.org",
+            "link:x[] a@b.net",
+            "*bold* a@b.net",
+        ] {
+            let input = format!("{prefix}{tail}");
+            let state = ParserState::new_for_test(&input);
+            assert_eq!(plain_text_end(&state, 0), prefix.len(), "{input}");
+        }
+    }
+}

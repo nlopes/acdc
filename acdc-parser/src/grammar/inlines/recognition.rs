@@ -50,50 +50,103 @@ pub(super) fn catalog_escape_allowed(state: &ParserState<'_>, start: usize) -> b
     }
 }
 
+#[expect(
+    clippy::indexing_slicing,
+    reason = "ASCII byte values index the 256-element table"
+)]
+const ORDINARY: [bool; 256] = {
+    let mut bytes = [false; 256];
+    let mut b = 0u8;
+    while b < 128 {
+        bytes[b as usize] = b.is_ascii_alphanumeric()
+            || matches!(
+                b,
+                b' ' | b'\t'
+                    | b','
+                    | b';'
+                    | b'.'
+                    | b'?'
+                    | b'!'
+                    | b':'
+                    | b'/'
+                    | b'>'
+                    | b')'
+                    | b']'
+                    | b'}'
+                    | b'|'
+                    | b'@'
+                    | b'&'
+                    | b'='
+                    | b'{'
+                    | b'-'
+            );
+        b += 1;
+    }
+    bytes
+};
+
 /// Scan ordinary ASCII without entering the grammar at every character.
 /// Candidates still go through the grammar's substitution and boundary checks.
+#[expect(
+    clippy::indexing_slicing,
+    reason = "the window is bounded by the input and position returns an index in that window"
+)]
 pub(super) fn plain_text_end(state: &ParserState<'_>, start: usize) -> usize {
     let bytes = state.input.as_bytes();
     // Bound the lookahead even if the grammar repeatedly finds short runs.
     // Every macro needs a colon, and even the longest prefix (indexterm2)
     // is shorter than the email window. Most runs contain neither trigger.
-    let mut checked_end = start;
-    let mut next_macro = start;
-    let mut first_email = start;
-    let mut scan = bytes.iter().enumerate().skip(start);
-    while let Some((end, &byte)) = scan.next() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' => {
-                if end >= checked_end {
-                    checked_end = (end + 256).min(bytes.len());
-                    let limit = (checked_end + EMAIL_LOCAL_PART_MAX - 1).min(bytes.len());
-                    let window = bytes.get(end..limit).unwrap_or_default();
-                    // No recognizer can match before its first possible prefix.
-                    next_macro = first_macro(window).map_or(checked_end, |i| end + i);
-                    first_email = memchr::memchr(b'@', window).map_or(checked_end, |i| {
-                        (end + i).saturating_sub(EMAIL_LOCAL_PART_MAX - 1)
-                    });
-                }
-                if end == next_macro || (end >= first_email && has_at_sign_ahead(state, end)) {
-                    return end;
-                }
+    let mut end = start;
+    while end < bytes.len() {
+        let checked = (end + 256).min(bytes.len());
+        let limit = (checked + EMAIL_LOCAL_PART_MAX - 1).min(bytes.len());
+        let window = &bytes[end..limit];
+        let stop = first_macro(window).map_or(checked, |i| (end + i).min(checked));
+        // Only a contiguous local part can reach an unquoted @. A quoted
+        // address starts at a quote, which already terminates the run.
+        let stop = memchr::memchr(b'@', window).map_or(stop, |at| {
+            let local = &window[at.saturating_sub(EMAIL_LOCAL_PART_MAX - 1)..at];
+            let length = local
+                .iter()
+                .rev()
+                .take_while(|&&b| {
+                    b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'%' | b'+' | b'-')
+                })
+                .count();
+            if length == 0 {
+                stop.min(end + at + 1)
+            } else {
+                stop.min(end + at - length)
             }
-            b' ' if bytes.get(end + 1) == Some(&b'+') => return end,
-            b' ' | b'\t' | b',' | b';' | b'.' | b'?' | b'!' | b':' | b'/' | b'>' | b')' | b']'
-            | b'}' | b'|' | b'@' | b'&' | b'=' | b'{' | b'-' => {}
-            0xef => {
-                let Some(next) = plain_placeholder_end(state, end) else {
-                    return end;
-                };
-                // Skip the rest of the accepted placeholder, ending before `next`.
-                if let Some(rest) = next.checked_sub(end + 2) {
-                    scan.nth(rest);
+        });
+        let run = &bytes[end..stop];
+        if let Some(i) = run.iter().position(|&b| !ORDINARY[usize::from(b)]) {
+            end += i;
+            match bytes[end] {
+                b'+' if i != 0 && bytes[end - 1] == b' ' => return end - 1,
+                0xef => {
+                    let Some(next) = plain_placeholder_end(state, end) else {
+                        return end;
+                    };
+                    end = next;
                 }
+                _ => return end,
             }
-            _ => return end,
+        } else {
+            if run.last() == Some(&b' ') && bytes.get(stop) == Some(&b'+') {
+                return stop - 1;
+            }
+            if stop < checked {
+                if run.last() == Some(&b'@') {
+                    end = stop;
+                    continue;
+                }
+                return stop;
+            }
+            end = checked;
         }
     }
-    bytes.len().max(start)
+    end
 }
 
 /// Avoid trying every node recognizer when the first character is ordinary text.
