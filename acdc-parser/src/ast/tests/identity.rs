@@ -28,7 +28,7 @@ fn retained_id_origin_survives_direct_metadata_edits() -> Result<(), Error> {
         return Err("section".into());
     };
     let mut generated = generated.as_ref().clone();
-    generated.metadata.id = Some(Anchor::new("override", Location::default()));
+    generated.metadata.id = Some(Box::new(Anchor::new("override", Location::default())));
     assert_eq!(
         SectionRef::from(&generated)
             .metadata()

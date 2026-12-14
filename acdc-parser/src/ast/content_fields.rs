@@ -349,7 +349,7 @@ impl<'doc> Fields<'doc> {
                 ),
             ]
             .into_iter(),
-            tail: metadata.map_or(Tail::Empty, |m| Tail::anchors(m.id.as_ref(), &m.anchors)),
+            tail: metadata.map_or(Tail::Empty, |m| Tail::anchors(m.id.as_deref(), &m.anchors)),
         }
     }
 }

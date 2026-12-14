@@ -277,15 +277,15 @@ fn repair_owner<'a>(
         blocks,
         &mut |note| rebuilder.visit(note),
         &mut |cell| {
-            let mut definitions = cell.footnotes.take().unwrap_or_default();
-            repair_owner(
-                &mut None,
-                &mut cell.content,
-                &mut definitions,
-                last_number,
-                bindings,
-            )?;
-            cell.footnotes = Some(definitions);
+            if let Some(scope) = &mut cell.scope {
+                repair_owner(
+                    &mut None,
+                    cell.content.explicit_blocks_mut(),
+                    &mut scope.footnotes,
+                    last_number,
+                    bindings,
+                )?;
+            }
             Ok(())
         },
     )?;

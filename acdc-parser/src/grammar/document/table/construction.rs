@@ -3,8 +3,8 @@
 use std::mem;
 
 use super::{
-    CellParser, CellSpecifier, ContentParser, PreparedTableCellParagraph, RowDestination,
-    TableParseParams, parse_table_cell, parse_table_cell_with_parser, parse_table_with_cells,
+    CellCache, CellParser, CellSpecifier, ContentParser, RowDestination, TableParseParams,
+    parse_table_cell, parse_table_cell_with_parser, parse_table_with_cells,
 };
 use crate::{
     Block, Error, TableCell, Warning,
@@ -52,7 +52,7 @@ impl<'a> CellParser<'a> for TableContent<'a> {
         _state: &mut ParserState<'a>,
         offset: usize,
         spec: &CellSpecifier,
-        _prepared: &mut Option<Vec<PreparedTableCellParagraph<'a>>>,
+        _cache: &mut CellCache<'a>,
     ) -> Result<TableCell<'a>, Error> {
         self.cells.push(CellRequest {
             source: content,
@@ -61,7 +61,7 @@ impl<'a> CellParser<'a> for TableContent<'a> {
             group: self.group,
         });
         Ok(TableCell::with_format(
-            Vec::new(),
+            crate::model::CellContent::Blocks(Vec::new()),
             spec.colspan,
             spec.rowspan,
             spec.halign,
@@ -103,12 +103,12 @@ impl<'a> TableContent<'a> {
         };
         let table = &mut block.body;
         let mut group = None;
-        let mut prepared = None;
+        let mut cache = CellCache::default();
         for row in self.rows {
             for (column, request) in row.cells.into_iter().enumerate() {
                 if group != Some(request.group) {
                     group = Some(request.group);
-                    prepared = None;
+                    cache.prepared = None;
                 }
                 let Some(destination) = row.destination else {
                     // Native numbering and diagnostics from a discarded row
@@ -119,7 +119,7 @@ impl<'a> TableContent<'a> {
                         state,
                         request.offset,
                         &request.spec,
-                        &mut prepared,
+                        &mut cache,
                     )?;
                     continue;
                 };
@@ -128,7 +128,7 @@ impl<'a> TableContent<'a> {
                     state,
                     request.offset,
                     &request.spec,
-                    &mut prepared,
+                    &mut cache,
                     parser,
                 )?;
                 let slot = crate::extensions::table_cell_mut(

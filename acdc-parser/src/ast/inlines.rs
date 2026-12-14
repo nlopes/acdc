@@ -195,6 +195,65 @@ pub enum InlineKind<'doc> {
     IndexTerm(IndexTermRef<'doc>),
 }
 
+// These variants already own their payload in a Box. Keep the box and its
+// discriminant without reserving space for the largest inline at every slot.
+// The typed view and native serializer both borrow the original payload.
+macro_rules! rich_inlines {
+    ($($kind:ident($model:ident) => $view:ident),+ $(,)?) => {
+        #[derive(PartialEq, serde::Serialize)]
+        #[serde(untagged)]
+        pub(crate) enum RichInline<'a> {
+            $($kind(Box<crate::$model<'a>>)),+
+        }
+
+        impl<'a> RichInline<'a> {
+            pub(crate) fn supports(node: &InlineNode<'_>) -> bool {
+                matches!(node, $(InlineNode::$kind(_))|+)
+            }
+
+            pub(crate) fn pack(node: InlineNode<'a>) -> Result<Self, InlineNode<'a>> {
+                match node {
+                    $(InlineNode::$kind(value) => Ok(Self::$kind(value)),)+
+                    other => Err(other),
+                }
+            }
+
+            fn kind(&self) -> InlineKind<'_> {
+                match self {
+                    $(Self::$kind(value) => InlineKind::$kind($view::new(value)),)+
+                }
+            }
+
+            fn location(&self) -> &crate::Location {
+                match self {
+                    $(Self::$kind(value) => &value.location,)+
+                }
+            }
+
+            fn model(&self) -> InlineNode<'a> {
+                match self {
+                    $(Self::$kind(value) => InlineNode::$kind(value.clone()),)+
+                }
+            }
+        }
+    };
+}
+
+rich_inlines! {
+    Autolink(Autolink) => AutolinkRef,
+    CrossReference(CrossReference) => CrossReferenceRef,
+    Footnote(Footnote) => FootnoteRef,
+    Icon(Icon) => IconRef,
+    Image(InlineImage) => InlineImageRef,
+    IndexTerm(IndexTerm) => IndexTermRef,
+    Link(Link) => LinkRef,
+    Mailto(Mailto) => MailtoRef,
+    MenuPath(MenuPath) => MenuPathRef,
+    Passthrough(InlinePassthrough) => InlinePassthroughRef,
+    Raw(Raw) => RawRef,
+    UrlMacro(UrlMacro) => UrlMacroRef,
+}
+
 impl<'doc> InlineRef<'doc> {
     pub(super) fn packed(store: &'doc Packed<'doc>, row: &'doc InlineRow) -> Self {
         Self {
@@ -227,6 +286,11 @@ impl<'doc> InlineRef<'doc> {
                 && a.attributes().is_empty()
                 && b.attributes().is_empty()
                 && a.content == b.content;
+        }
+        if let (Read::Packed(a, InlineRow::Rich(x)), Read::Packed(b, InlineRow::Rich(y))) =
+            (self.node, other.node)
+        {
+            return a.rich(*x) == b.rich(*y);
         }
         self.model() == other.model()
     }
@@ -272,6 +336,7 @@ impl<'doc> InlineRef<'doc> {
                 ContentRef::packed(store, body).as_inlines().into_owned(),
                 location,
             )),
+            InlineRow::Rich(id) => store.rich(id).model(),
             InlineRow::Other(id) => return Cow::Borrowed(store.inline(id)),
         })
     }
@@ -318,6 +383,7 @@ impl<'doc> InlineRef<'doc> {
                     content: ContentRef::packed(store, body),
                     attributes: None,
                 }),
+                InlineRow::Rich(id) => store.rich(id).kind(),
                 InlineRow::Other(id) => InlineKind::from(store.inline(id)),
             },
         }
@@ -334,6 +400,7 @@ impl<'doc> InlineRef<'doc> {
                 InlineRow::Plain { span, .. }
                 | InlineRow::Symbol { span, .. }
                 | InlineRow::Formatted { span, .. } => LocationRef::indexed(&store.lines, span),
+                InlineRow::Rich(id) => LocationRef::new(store.rich(id).location()),
                 InlineRow::Other(id) => LocationRef::new(store.inline(id).location()),
             },
         }
@@ -346,6 +413,9 @@ impl serde::Serialize for StoredInline<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
 
+        if let Read::Packed(store, InlineRow::Rich(id)) = self.0.node {
+            return store.rich(*id).serialize(serializer);
+        }
         if !matches!(self.0.node, Read::Stored(_))
             && let InlineKind::Formatted(f) = self.0.kind()
             && f.attributes.is_none()

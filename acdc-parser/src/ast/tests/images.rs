@@ -156,7 +156,7 @@ fn images_preserve_independent_content_and_identity(
     assert!(InlineImageRef::new(&inline).alt().is_none());
     assert!(InlineImageRef::new(&inline).tooltip().is_none());
     inline.tooltip = Some(Content::default());
-    inline.metadata.id = Some(ElementId::new("constructed", Location::default()));
+    inline.metadata.id = Some(Box::new(ElementId::new("constructed", Location::default())));
     assert!(
         InlineImageRef::new(&inline)
             .tooltip()

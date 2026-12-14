@@ -298,10 +298,16 @@ fn remap<'a>(
     input: &'a str,
 ) {
     let metadata = &mut *prepared.metadata;
-    for anchor in metadata.id.iter_mut().chain(&mut metadata.anchors) {
+    for anchor in metadata
+        .id
+        .as_deref_mut()
+        .into_iter()
+        .chain(&mut metadata.anchors)
+    {
         if !previous
             .id
-            .iter()
+            .as_deref()
+            .into_iter()
             .chain(&previous.anchors)
             .any(|old| old == anchor)
         {

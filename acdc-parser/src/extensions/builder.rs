@@ -290,7 +290,7 @@ impl BlockBuilder {
             let id = arena.alloc_str(&id);
             let mut anchor = Anchor::new(&*id, location.clone());
             anchor.origin.remember(id.as_bytes(), 0);
-            metadata.id = Some(anchor);
+            metadata.id = Some(Box::new(anchor));
         }
         let plain = |text: &str| {
             vec![InlineNode::Plain(Plain {

@@ -100,6 +100,33 @@ fn cell_initial_assignments_are_ordered_and_stay_in_the_cell_scope(
 }
 
 #[rstest::rstest]
+fn nested_cell_toc_normalization_is_local(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let parsed = parse(
+        "= T\n:toc: left\n\n[cols=a]\n|===\n|first\n|\n:toc: right\n\nsecond\n|third\n|===\n",
+        &Options::builder().with_compatibility_mode(mode).build()?,
+    )?;
+    let BlockKind::DelimitedTable(table) = parsed.document().blocks().next().ok_or("table")?.kind()
+    else {
+        return Err("table".into());
+    };
+    let mut positions = Vec::new();
+    for row in table.rows() {
+        let cell = row.cells().next().ok_or("cell")?;
+        let mut position = None;
+        for (name, assignment) in cell.initial_attributes() {
+            if name == "toc-position" {
+                position = assignment.value().and_then(DocumentAttributeValue::text);
+            }
+        }
+        positions.push(position);
+    }
+    assert_eq!(positions, [None, Some("right"), None]);
+    Ok(())
+}
+
+#[rstest::rstest]
 fn document_attribute_snapshots_preserve_values_provenance_and_input_policy(
     #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
 ) -> Result<(), Error> {

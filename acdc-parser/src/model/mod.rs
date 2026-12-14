@@ -64,7 +64,10 @@ pub(crate) use metadata::{
 };
 pub use section::*;
 pub use substitution::*;
-pub(crate) use tables::{ColumnFormat, TableCell, TableContent, TableRow};
+pub(crate) use tables::{
+    CellContent, CellParagraph, CellScope, ColumnFormat, InitialAttributes, TableCell,
+    TableContent, TableRow,
+};
 pub use tables::{
     ColumnStyle, ColumnWidth, HorizontalAlignment, TableFrame, TableGrid, TablePresentation,
     TableStripes, VerticalAlignment,

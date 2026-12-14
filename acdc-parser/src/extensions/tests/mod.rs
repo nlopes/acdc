@@ -851,8 +851,9 @@ fn extensions_streamed_cell_arguments_use_table_escape_rules() -> TestResult {
             panic!("table")
         };
         let table = &table.body;
-        let output: serde_json::Value =
-            serde_json::from_str(&paragraph_text(&table.rows[0].columns[0].content[0]))?;
+        let output: serde_json::Value = serde_json::from_str(&paragraph_text(
+            &table.rows[0].columns[0].content.explicit_blocks()[0],
+        ))?;
         assert_eq!(output["attributes"]["first"], "a|b", "{mode:?}");
     }
     Ok(())

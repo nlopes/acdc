@@ -380,7 +380,7 @@ fn visit_captions(blocks: &[Block<'_>], visit: &mut impl FnMut(&Caption<'_>)) {
                     .chain(table.footer.iter())
                 {
                     for column in &row.columns {
-                        visit_captions(&column.content, visit);
+                        visit_captions(column.content.explicit_blocks(), visit);
                     }
                 }
             }
@@ -490,7 +490,7 @@ fn renumber_table(table: &mut TableContent<'_>, counters: &mut CaptionCounters) 
         .chain(table.footer.iter_mut())
     {
         for column in &mut row.columns {
-            renumber_blocks(&mut column.content, counters);
+            renumber_blocks(column.content.explicit_blocks_mut(), counters);
         }
     }
 }

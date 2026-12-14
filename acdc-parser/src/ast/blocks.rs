@@ -60,6 +60,7 @@ struct PackedBlocks<'doc> {
 
 #[derive(Debug)]
 pub(super) enum Blocks<'doc> {
+    Cell(Option<crate::model::CellParagraph<'doc>>),
     Stored(std::slice::Iter<'doc, Block<'doc>>),
     Packed(&'doc Packed<'doc>, BlockRows<'doc>),
 }
@@ -72,8 +73,17 @@ impl<'doc> Blocks<'doc> {
         }
     }
 
+    pub(super) fn cell(cell: &'doc crate::TableCell<'doc>) -> Self {
+        if let Some(p) = cell.content.paragraph() {
+            Self::Cell(Some(p))
+        } else {
+            Self::Stored(cell.content.explicit_blocks().iter())
+        }
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         match self {
+            Self::Cell(node) => node.is_none(),
             Self::Stored(iter) => iter.len() == 0,
             Self::Packed(_, iter) => iter.is_empty(),
         }
@@ -86,6 +96,11 @@ impl<'doc> Iterator for Blocks<'doc> {
     #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
+            Self::Cell(node) => Some(BlockRef {
+                kind: BlockKind::Paragraph(ParagraphRef {
+                    node: ParagraphSource::Cell(node.take()?),
+                }),
+            }),
             Self::Stored(iter) => iter.next().map(BlockRef::from),
             Self::Packed(store, iter) => {
                 let kind = match iter.next(store)? {
@@ -130,6 +145,7 @@ impl<'doc> Iterator for Blocks<'doc> {
 
     fn size_hint(&self) -> (usize, Option<usize>) {
         match self {
+            Self::Cell(node) => node.iter().size_hint(),
             Self::Stored(iter) => iter.size_hint(),
             Self::Packed(_, iter) => (iter.lower_bound(), None),
         }
@@ -192,6 +208,7 @@ pub struct ParagraphRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum ParagraphSource<'doc> {
     Stored(&'doc Paragraph<'doc>),
+    Cell(crate::model::CellParagraph<'doc>),
     Packed(&'doc Packed<'doc>, Span, Rows),
     Short(&'doc Packed<'doc>, Span, Rows),
 }
@@ -605,6 +622,7 @@ impl<'doc> ParagraphRef<'doc> {
     pub fn location(self) -> LocationRef<'doc> {
         match self.node {
             ParagraphSource::Stored(p) => LocationRef::new(&p.location),
+            ParagraphSource::Cell(p) => LocationRef::new(p.location),
             ParagraphSource::Short(store, span, _) | ParagraphSource::Packed(store, span, _) => {
                 LocationRef::indexed(&store.lines, span)
             }
@@ -616,14 +634,16 @@ impl<'doc> ParagraphRef<'doc> {
     pub fn metadata(self) -> BlockMetadataRef<'doc> {
         BlockMetadataRef::new(match self.node {
             ParagraphSource::Stored(p) => AttributesRef::block(&p.metadata, &p.title),
-            ParagraphSource::Short(..) | ParagraphSource::Packed(..) => AttributesRef::empty(),
+            ParagraphSource::Cell(_) | ParagraphSource::Short(..) | ParagraphSource::Packed(..) => {
+                AttributesRef::empty()
+            }
         })
     }
 
     fn model(self) -> Paragraph<'doc> {
         match self.node {
             ParagraphSource::Stored(p) => p.clone(),
-            ParagraphSource::Short(..) | ParagraphSource::Packed(..) => {
+            ParagraphSource::Cell(_) | ParagraphSource::Short(..) | ParagraphSource::Packed(..) => {
                 let mut p = Paragraph::new(
                     self.content().as_inlines().into_owned(),
                     self.location().into(),
@@ -647,6 +667,7 @@ impl<'doc> ParagraphRef<'doc> {
     pub fn content(self) -> ContentRef<'doc> {
         match self.node {
             ParagraphSource::Stored(p) => ContentRef::from(&p.content),
+            ParagraphSource::Cell(p) => ContentRef::new(p.inlines),
             ParagraphSource::Short(store, span, tokens) => {
                 ContentRef::short(Tokens::new(store, span, tokens))
             }
@@ -661,6 +682,7 @@ impl<'doc> ParagraphRef<'doc> {
     pub fn source_text(self) -> Option<&'doc str> {
         match self.node {
             ParagraphSource::Stored(p) => p.source_text(),
+            ParagraphSource::Cell(_) => None,
             ParagraphSource::Short(store, span, _) | ParagraphSource::Packed(store, span, _) => {
                 Some(store.text(span))
             }

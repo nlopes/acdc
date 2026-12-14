@@ -53,14 +53,14 @@ fn media_metadata<'input>(
         let value = attribute.value.as_str();
         match attribute.canonical_name() {
             Some("id") => {
-                metadata.id = Some(Anchor {
+                metadata.id = Some(Box::new(Anchor {
                     id: state.intern_str(value).into(),
                     location: state.create_location(
                         start + attribute.value_start,
                         start + attribute.value_end,
                     ),
                     ..Anchor::default()
-                });
+                }));
             }
             Some("role") => {
                 metadata.roles = crate::model::split_tokens(value)
@@ -212,10 +212,10 @@ pub(super) fn insert_named_metadata<'a>(
 ) {
     match name.as_ref() {
         "id" => {
-            metadata.id = Some(ElementId::new(
+            metadata.id = Some(Box::new(ElementId::new(
                 state.intern_str(&value),
                 state.create_location(range.start, range.end.saturating_sub(1).max(range.start)),
-            ));
+            )));
         }
         "role" => {
             metadata.roles = crate::model::split_tokens(&value)

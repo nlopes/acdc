@@ -96,6 +96,8 @@ fn compact_preserves_the_public_tree() -> TestResult {
             "Text [.hot]*bold* and link:https://example.org[link] footnote:[a *note*].\n\n.Title\n[#named]\nAnother.\n\n* One\n* Two\n",
             "= Title\n:sectnums:\n\n== A\n\nFirst.\n\n.Image\nimage::bird.svg[]\n\n=== B\n\nBack to <<_a>>.\n",
             "Start.\n\n----\ncode\n----\n\n|===\n|A |B\n|===\n\nEnd.\n",
+            "Title.\n\n[cols=\"1,1,1\",options=\"header,footer\"]\n|===\n|A |B |C\n|é |*β* |x\\|y\n|plain l|_literal_ a|Nested footnote:[note]\n|1 |2 |3\n|===\n\nEnd.\n",
+            "Start.\n\nVisit https://example.org/a or link:path[here]. See <<_next>> footnote:[one].\n\n== Next\n\nimage:bird.svg[Bird] pass:[<b>] indexterm:[term]\n",
             "Text.\n\nifdef::missing[]\nRemoved.\nendif::[]\n\nAfter *remapping*.\n",
         ] {
             let original = parse(source, &options)?;
@@ -278,6 +280,29 @@ fn compact_exports_both_profiles() -> TestResult {
                 asg::export_inlines_with_profile(b.content(), profile)?
             );
         }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "asg")]
+#[test]
+fn compact_cells_preserve_asg_blocks() -> TestResult {
+    use acdc_parser::asg::{self, Profile};
+
+    let source = "[cols=\"1,1,1\"]\n|===\n|plain |*bold* l|*literal*\n|two *words* |x _y_ |a *b* c\n|é |x\\|y a|Nested\n|===\n";
+    for mode in [CompatibilityMode::Asciidoctor, CompatibilityMode::Draft] {
+        let export = |compact| -> Result<_, Box<dyn std::error::Error>> {
+            let options = Options::builder()
+                .with_compatibility_mode(mode)
+                .with_compact_document(compact)
+                .build()?;
+            let parsed = parse(source, &options)?;
+            Ok(asg::export_document_with_profile(
+                parsed.document(),
+                Profile::Acdc,
+            )?)
+        };
+        assert_eq!(export(false)?, export(true)?);
     }
     Ok(())
 }

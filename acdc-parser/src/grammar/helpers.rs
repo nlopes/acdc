@@ -109,6 +109,10 @@ pub(super) fn parse_comma_separated_values<'a>(
 /// optionally followed by content. This check prevents these from being matched
 /// as setext section titles.
 pub(crate) fn title_looks_like_description_list(title: &str) -> bool {
+    // Setext detection calls this for ordinary prose as well as list terms.
+    if title.len() < 3 || memchr::memchr2(b':', b';', title.as_bytes()).is_none() {
+        return false;
+    }
     // Check for :: ;; ::: :::: markers that indicate description list items
     // The marker must appear after some term text, optionally followed by content
     let trimmed = title.trim();

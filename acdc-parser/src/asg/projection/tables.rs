@@ -87,7 +87,8 @@ impl<'a, 'doc> Export<'a, 'doc> {
         path: &str,
     ) -> Result<Value, Error> {
         let mut result = Node::new();
-        if let Some(notes) = &cell.footnotes {
+        if let Some(scope) = &cell.scope {
+            let notes = &scope.footnotes;
             let at = pointer(path, "footnotes");
             super::super::footnotes::validate_scope(
                 crate::ast::StructuralRef::TableCell(crate::ast::TableCellRef::from(cell)),
@@ -121,24 +122,40 @@ impl<'a, 'doc> Export<'a, 'doc> {
             cell.style.or_else(|| format.map(|format| format.style)) == Some(ColumnStyle::Literal);
         let ascii_doc =
             cell.style.or_else(|| format.map(|format| format.style)) == Some(ColumnStyle::AsciiDoc);
-        if !cell.initial_attributes.is_empty() {
+        if let Some(scope) = &cell.scope
+            && !scope.initial_attributes.is_empty()
+        {
             if !ascii_doc {
                 return Err(unsupported(
                     &pointer(path, "initial_attributes"),
                     "cell initial attributes require AsciiDoc style",
                 ));
             }
-            let initial = cell.initial_attributes.iter().enumerate().map(|(index, (name, value))| {
+            let initial = scope.initial_attributes.iter().enumerate().map(|(index, (name, value))| {
                 let at = pointer(&pointer(path, "initial_attributes"), &index.to_string());
                 Ok(json!({"attribute":name.as_ref(), "assignment":attributes::assignment(value, &pointer(&at, "assignment"))?}))
             }).collect::<Result<Vec<_>, Error>>()?;
             result.insert("initial_attributes".into(), Value::Array(initial));
         }
-        let blocks = if ascii_doc {
-            self.blocks(&cell.content, &pointer(path, "blocks"))?
+        let blocks = if let Some(paragraph) = cell.content.paragraph() {
+            let at = pointer(&pointer(path, "blocks"), "0");
+            let mut value = node("paragraph", "block");
+            let content = super::body_inlines(
+                paragraph.inlines,
+                &crate::BlockMetadata::default(),
+                &at,
+                literal,
+                self.profile,
+            )?;
+            value.insert("inlines".into(), content);
+            metadata::location(&mut value, paragraph.location, &at)?;
+            Value::Array(vec![Value::Object(value)])
+        } else if ascii_doc {
+            self.blocks(cell.content.explicit_blocks(), &pointer(path, "blocks"))?
         } else {
             let blocks = cell
                 .content
+                .explicit_blocks()
                 .iter()
                 .enumerate()
                 .map(|(index, child)| {

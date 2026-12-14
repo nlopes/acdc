@@ -20,9 +20,9 @@ use super::super::{
     source::{DelimitedLine, SourceInput},
 };
 use super::{
-    CellParser, InitialAttributes, PreparedTableCellParagraph, TableClosing, TableParseParams,
-    TableSettings, construction::TableConstruction, parse_table_cell_with_parser,
-    parse_table_with_cells, table_settings,
+    CellCache, CellParser, InitialAttributes, TableClosing, TableParseParams, TableSettings,
+    construction::TableConstruction, parse_table_cell_with_parser, parse_table_with_cells,
+    table_settings,
 };
 
 struct CellReader<'i, 'h, 'callback, 'a, F> {
@@ -112,7 +112,7 @@ impl<'a, P: ContentParser<'a>> CellParser<'a> for CompletedCells<'a, P> {
         state: &mut ParserState<'a>,
         offset: usize,
         spec: &CellSpecifier,
-        prepared: &mut Option<Vec<PreparedTableCellParagraph<'a>>>,
+        cache: &mut CellCache<'a>,
     ) -> Result<TableCell<'a>, Error> {
         if spec.style == Some(ColumnStyle::AsciiDoc)
             && let Some(committed) = self.cells.get_mut(&offset)
@@ -129,11 +129,12 @@ impl<'a, P: ContentParser<'a>> CellParser<'a> for CompletedCells<'a, P> {
             cell.valign = spec.valign;
             return Ok(cell);
         }
-        parse_table_cell_with_parser(source, state, offset, spec, prepared, &mut self.parser)
+        parse_table_cell_with_parser(source, state, offset, spec, cache, &mut self.parser)
     }
 }
 
 struct TableReader<'a> {
+    cache: CellCache<'a>,
     delimiter: &'a str,
     separator: char,
     settings: TableSettings,
@@ -185,7 +186,7 @@ impl<'a> TableReader<'a> {
                 separator: self.separator,
             };
             let result =
-                parse_table_cell_with_parser("", state, start, &spec, &mut None, &mut reader)
+                parse_table_cell_with_parser("", state, start, &spec, &mut self.cache, &mut reader)
                     .map(|cell| (reader.end, Some(cell)));
             warnings = state.warnings.borrow_mut().split_off(0);
             state.warnings = outer_warnings;
@@ -331,6 +332,7 @@ impl BlockCursor {
                 || implicit_header(&lines, &settings.separator));
         let separator = settings.separator.chars().next().unwrap_or('|');
         let mut reader = TableReader {
+            cache: CellCache::default(),
             delimiter: params.open_delim,
             separator,
             settings,

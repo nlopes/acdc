@@ -1,4 +1,4 @@
-use std::{borrow::Cow, fmt, ops::Range, sync::Arc};
+use std::{borrow::Cow, collections::hash_map, fmt, ops::Range, sync::Arc};
 
 use rustc_hash::{FxBuildHasher, FxHashMap};
 use serde::{
@@ -1777,55 +1777,130 @@ mod document_attribute_tests {
 /// These attributes are specific to individual elements and start empty.
 ///
 /// Use `ElementAttributes::default()` to get an empty attribute map.
-#[derive(Debug, Default, PartialEq, Clone)]
-pub struct ElementAttributes<'a>(FxHashMap<Cow<'a, str>, AttributeValue<'a>>);
+#[derive(Default, PartialEq, Clone)]
+pub struct ElementAttributes<'a>(Option<Box<ElementEntries<'a>>>);
+
+// Most elements have no extra attributes. A single named value (such as
+// the language of a listing) needs just one pair, without a hash table.
+#[derive(PartialEq, Clone)]
+enum ElementEntries<'a> {
+    One(Cow<'a, str>, AttributeValue<'a>),
+    Many(FxHashMap<Cow<'a, str>, AttributeValue<'a>>),
+}
+
+impl fmt::Debug for ElementAttributes<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ElementAttributes(")?;
+        formatter.debug_map().entries(self.iter()).finish()?;
+        formatter.write_str(")")
+    }
+}
 
 impl<'a> ElementAttributes<'a> {
     /// Iterate over all attributes.
     pub fn iter(&self) -> impl Iterator<Item = (&Cow<'a, str>, &AttributeValue<'a>)> {
-        self.0.iter()
+        let (one, many) = match self.0.as_deref() {
+            None => (None, hash_map::Iter::default()),
+            Some(ElementEntries::One(k, v)) => (Some((k, v)), hash_map::Iter::default()),
+            Some(ElementEntries::Many(map)) => (None, map.iter()),
+        };
+        one.into_iter().chain(many)
     }
 
     pub(crate) fn values_mut(&mut self) -> impl Iterator<Item = &mut AttributeValue<'a>> {
-        self.0.values_mut()
+        let (one, many) = match self.0.as_deref_mut() {
+            None => (None, hash_map::ValuesMut::default()),
+            Some(ElementEntries::One(_, v)) => (Some(v), hash_map::ValuesMut::default()),
+            Some(ElementEntries::Many(map)) => (None, map.values_mut()),
+        };
+        one.into_iter().chain(many)
     }
 
     /// Check if the attribute map is empty.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.0.is_none()
     }
 
     /// Insert an attribute without replacing an existing value.
     pub fn insert_if_absent(&mut self, name: Cow<'a, str>, value: AttributeValue<'a>) {
-        self.0.entry(name).or_insert(value);
+        if !self.contains_key(&name) {
+            self.set(name, value);
+        }
     }
 
     /// Set an attribute, overwriting any existing value.
     pub fn set(&mut self, name: Cow<'a, str>, value: AttributeValue<'a>) {
-        self.0.insert(name, value);
+        let Some(mut slot) = self.0.take() else {
+            self.0 = Some(Box::new(ElementEntries::One(name, value)));
+            return;
+        };
+        *slot = match *slot {
+            ElementEntries::One(key, _) if key == name => ElementEntries::One(key, value),
+            ElementEntries::One(key, old) => {
+                let mut map = FxHashMap::default();
+                map.insert(key, old);
+                map.insert(name, value);
+                ElementEntries::Many(map)
+            }
+            ElementEntries::Many(mut map) => {
+                map.insert(name, value);
+                ElementEntries::Many(map)
+            }
+        };
+        self.0 = Some(slot);
     }
 
     /// Get an attribute value by name.
     #[must_use]
     pub fn get(&self, name: &str) -> Option<&AttributeValue<'a>> {
-        self.0.get(name)
+        match self.0.as_deref()? {
+            ElementEntries::One(key, value) => (key == name).then_some(value),
+            ElementEntries::Many(map) => map.get(name),
+        }
     }
 
     /// Check if an attribute exists.
     #[must_use]
     pub fn contains_key(&self, name: &str) -> bool {
-        self.0.contains_key(name)
+        self.get(name).is_some()
     }
 
     /// Remove an attribute by name.
     pub fn remove(&mut self, name: &str) -> Option<AttributeValue<'a>> {
-        self.0.remove(name)
+        let mut entries = self.0.take()?;
+        match *entries {
+            ElementEntries::One(ref key, _) if key != name => {
+                self.0 = Some(entries);
+                None
+            }
+            ElementEntries::One(_, value) => Some(value),
+            ElementEntries::Many(mut map) => {
+                let value = map.remove(name);
+                *entries = if map.len() == 1 {
+                    let (key, last) = map.into_iter().next()?;
+                    ElementEntries::One(key, last)
+                } else {
+                    ElementEntries::Many(map)
+                };
+                self.0 = Some(entries);
+                value
+            }
+        }
+    }
+
+    fn into_entries(self) -> impl Iterator<Item = (Cow<'a, str>, AttributeValue<'a>)> {
+        let (one, many) = match self.0.map(|entries| *entries) {
+            None => (None, hash_map::IntoIter::default()),
+            Some(ElementEntries::One(k, v)) => (Some((k, v)), hash_map::IntoIter::default()),
+            Some(ElementEntries::Many(map)) => (None, map.into_iter()),
+        };
+        one.into_iter().chain(many)
     }
 
     /// Merge attributes without replacing existing values.
     pub fn merge_defaults(&mut self, other: Self) {
-        for (key, value) in other.0 {
+        for (key, value) in other.into_entries() {
             self.insert_if_absent(key, value);
         }
     }
@@ -1833,15 +1908,11 @@ impl<'a> ElementAttributes<'a> {
     /// Convert all borrowed content to owned, producing `'static` lifetime attributes.
     #[must_use]
     pub fn into_static(self) -> ElementAttributes<'static> {
-        ElementAttributes(
-            self.0
-                .into_iter()
-                .map(|(k, v)| {
-                    let key: Cow<'static, str> = Cow::Owned(k.into_owned());
-                    (key, v.into_static())
-                })
-                .collect(),
-        )
+        let mut attributes = ElementAttributes::default();
+        for (key, value) in self.into_entries() {
+            attributes.set(Cow::Owned(key.into_owned()), value.into_static());
+        }
+        attributes
     }
 
     /// Get a text attribute, borrowing its content when possible.
@@ -1861,7 +1932,7 @@ impl Serialize for ElementAttributes<'_> {
     where
         S: Serializer,
     {
-        let mut entries: Vec<_> = self.0.iter().collect();
+        let mut entries: Vec<_> = self.iter().collect();
         entries.sort_by_key(|(key, _)| *key);
 
         let mut state = serializer.serialize_map(Some(entries.len()))?;
@@ -1925,6 +1996,11 @@ mod element_attribute_tests {
         assert_eq!(snapshot, attributes);
         assert_eq!(attributes.remove("role"), Some("replacement".into()));
         assert!(!attributes.contains_key("role"));
+        let mut single = ElementAttributes::default();
+        single.set("width".into(), "50%".into());
+        assert_eq!(attributes, single);
+        assert!(attributes.remove("missing").is_none());
+        assert_eq!(attributes, single);
         assert_eq!(attributes.remove("width"), Some("50%".into()));
         assert_eq!(attributes.remove("missing"), None);
         assert!(attributes.is_empty());

@@ -119,7 +119,7 @@ impl<'doc> TableCellRef<'doc> {
     /// Whether this cell owns a footnote catalog, including an empty catalog.
     #[must_use]
     pub fn owns_footnotes(self) -> bool {
-        self.cell.footnotes.is_some()
+        self.cell.scope.is_some()
     }
 
     /// Definitions owned by this cell, in retained catalog order.
@@ -128,9 +128,9 @@ impl<'doc> TableCellRef<'doc> {
         self,
     ) -> impl Iterator<Item = FootnoteDefinitionRef<'doc>> + Send + Sync + 'doc {
         self.cell
-            .footnotes
+            .scope
             .iter()
-            .flatten()
+            .flat_map(|scope| &scope.footnotes)
             .map(FootnoteDefinitionRef::from)
     }
 
@@ -146,7 +146,7 @@ impl<'doc> TableCellRef<'doc> {
 
     /// Direct blocks in cell order; their locations retain the original source coordinates.
     pub fn blocks(self) -> impl Iterator<Item = BlockRef<'doc>> + Send + Sync + 'doc {
-        self.cell.content.iter().map(BlockRef::from)
+        super::blocks::Blocks::cell(self.cell)
     }
 
     /// The number of columns covered by this cell.

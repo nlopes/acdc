@@ -234,3 +234,27 @@ fn delimited_quote_content_suppresses_stale_scalar_attribution() -> Result<(), E
     }
     Ok(())
 }
+
+#[test]
+fn url_targets_keep_authored_text_and_canonical_path_segments() -> Result<(), Error> {
+    use crate::model::SourceUrl;
+    for (text, name) in [
+        (
+            "https://EXAMPLE.org:443/a/../song.mp3?path=/x#part",
+            Some("song.mp3"),
+        ),
+        ("https://example.org/café", Some("caf%C3%A9")),
+        ("https://example.org/media/", None),
+        ("https://example.org", None),
+        ("mailto:person@example.org", None),
+    ] {
+        let url = SourceUrl::new(text)?;
+        assert_eq!(url.as_str(), text);
+        assert_eq!(Source::Url(url).file_name(), name);
+    }
+    assert_eq!(
+        SourceUrl::new("https://EXAMPLE.org:443")?,
+        SourceUrl::new("https://example.org/")?
+    );
+    Ok(())
+}

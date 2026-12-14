@@ -7,9 +7,8 @@ mod tests;
 
 use crate::{
     AttributeValue, Block, ColumnFormat, ColumnStyle, ColumnWidth, DocumentAttribute,
-    DocumentAttributeAssignment, Error, FormatKind, HorizontalAlignment, InlineNode, Location,
-    Paragraph, TableCell, TablePresentation, TableRow, Verbatim, VerticalAlignment, Warning,
-    WarningKind,
+    DocumentAttributes, Error, FormatKind, HorizontalAlignment, InlineNode, Location, Paragraph,
+    TableCell, TablePresentation, TableRow, Verbatim, VerticalAlignment, Warning, WarningKind,
     blocks::table::{CellSpecifier, MAX_TABLE_COLUMNS},
     grammar::{
         ParserState,
@@ -19,12 +18,48 @@ use crate::{
         inline_processing::{PreparedInlines, adjust_and_log_parse_error, plain_text},
         state::BlockContext,
     },
-    model::Delimited,
-    model::TableContent,
+    model::{CellContent, CellScope, Delimited, TableContent},
 };
-use std::{borrow::Cow, cell::RefCell, rc::Rc};
+use std::{borrow::Cow, cell::RefCell, rc::Rc, sync::Arc};
 
-pub(super) type InitialAttributes<'a> = Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>;
+pub(super) use crate::model::InitialAttributes;
+
+// Duplicates can share inline parsing within one source cell. Nested
+// documents can share their starting attributes across the whole table.
+#[derive(Default)]
+struct CellCache<'a> {
+    prepared: Option<Vec<PreparedTableCellParagraph<'a>>>,
+    nested: Option<NestedDefaults<'a>>,
+}
+
+struct NestedDefaults<'a> {
+    parent: Rc<DocumentAttributes<'a>>,
+    attributes: Rc<DocumentAttributes<'a>>,
+    initial: InitialAttributes<'a>,
+}
+
+impl<'a> CellCache<'a> {
+    fn enter_nested(
+        &mut self,
+        attributes: &mut Rc<DocumentAttributes<'a>>,
+    ) -> InitialAttributes<'a> {
+        // Keeping the parent alive forces any edits through Rc::make_mut.
+        // A different parent (e.g. after an extension edit) needs fresh defaults.
+        self.nested
+            .take_if(|cached| !Rc::ptr_eq(attributes, &cached.parent));
+        let defaults = self.nested.get_or_insert_with(|| {
+            let mut nested = (**attributes).clone();
+            let initial = crate::document_attribute::initialize_nested_attributes(&mut nested);
+            NestedDefaults {
+                parent: Rc::clone(attributes),
+                attributes: Rc::new(nested),
+                initial: Arc::new(initial),
+            }
+        });
+        *attributes = Rc::clone(&defaults.attributes);
+        Arc::clone(&defaults.initial)
+    }
+}
 
 /// The matched closing delimiter, or an unterminated table.
 /// An unterminated table ends at end of input and produces a warning.
@@ -264,7 +299,7 @@ trait CellParser<'a> {
         state: &mut ParserState<'a>,
         offset: usize,
         spec: &CellSpecifier,
-        prepared: &mut Option<Vec<PreparedTableCellParagraph<'a>>>,
+        cache: &mut CellCache<'a>,
     ) -> Result<TableCell<'a>, Error>;
     fn finish_row(&mut self, _state: &mut ParserState<'a>, _destination: Option<RowDestination>) {}
 }
@@ -284,9 +319,9 @@ impl<'a> CellParser<'a> for NativeCells {
         state: &mut ParserState<'a>,
         offset: usize,
         spec: &CellSpecifier,
-        prepared: &mut Option<Vec<PreparedTableCellParagraph<'a>>>,
+        cache: &mut CellCache<'a>,
     ) -> Result<TableCell<'a>, Error> {
-        parse_table_cell(content, state, offset, spec, prepared)
+        parse_table_cell(content, state, offset, spec, cache)
     }
 }
 
@@ -392,20 +427,22 @@ fn parse_table_with_cells<'input>(
     let mut header = None;
     let mut footer = None;
 
-    let mut rows = Vec::with_capacity(raw_rows.len());
+    let row_count = raw_rows.len();
+    let mut rows = Vec::with_capacity(row_count);
 
     // Track rowspan state: maps column positions to remaining rowspan count.
     // When a cell has rowspan > 1, we track how many more rows it occupies.
     // Each entry: (column_position, remaining_rows, colspan_width)
     let mut active_rowspans: Vec<(usize, usize, usize)> = Vec::new();
 
-    for (i, row) in raw_rows.iter().enumerate() {
+    let mut cache = CellCache::default();
+    for (i, row) in raw_rows.into_iter().enumerate() {
         cells.begin_row(state);
         let is_header_row = has_header;
         // Each raw cell produces at least one `columns` entry; duplication
         // produces more but is bounded by the table's column limit.
         let mut columns = Vec::with_capacity(row.len());
-        for cell in row {
+        for cell in &row {
             let cell_count = if cell.spec.is_duplication {
                 cell.spec.duplication_count
             } else {
@@ -414,9 +451,14 @@ fn parse_table_with_cells<'input>(
             if cell_count == 0 {
                 continue;
             }
-            let cell_content = state.intern_str(&cell.content);
+            // Escaped separators and continuations can change the text.
+            let cell_content = state
+                .input
+                .get(cell.content_start..cell.content_start + cell.content.len())
+                .filter(|text| *text == cell.content)
+                .unwrap_or_else(|| state.intern_str(&cell.content));
             cells.begin_cell();
-            let mut prepared = None;
+            cache.prepared = None;
             // Duplicates share source text, but each parse must apply its own
             // footnote and document-attribute effects.
             for _ in 0..cell_count {
@@ -433,13 +475,8 @@ fn parse_table_with_cells<'input>(
                 {
                     spec.style = Some(col_format.style);
                 }
-                let parsed = cells.parse(
-                    cell_content,
-                    state,
-                    cell.content_start,
-                    &spec,
-                    &mut prepared,
-                )?;
+                let parsed =
+                    cells.parse(cell_content, state, cell.content_start, &spec, &mut cache)?;
                 columns.push(parsed);
             }
         }
@@ -543,7 +580,7 @@ fn parse_table_with_cells<'input>(
             continue;
         }
 
-        if has_footer && i == raw_rows.len() - 1 {
+        if has_footer && i == row_count - 1 {
             cells.finish_row(
                 state,
                 Some(RowDestination {
@@ -586,8 +623,8 @@ fn parse_table_with_cells<'input>(
 
 pub(super) fn finalize_footnotes(blocks: &mut [Block<'_>]) {
     crate::grammar::location_walk::try_walk_table_cells_mut(blocks, &mut |cell| {
-        if let Some(definitions) = &mut cell.footnotes {
-            for definition in definitions {
+        if let Some(scope) = &mut cell.scope {
+            for definition in &mut scope.footnotes {
                 super::references::finalize_footnote_text(
                     &mut definition.registration_substitutions,
                     definition.content.inlines_mut(),
@@ -693,7 +730,8 @@ fn parse_normal_cell<'a>(
     offset: usize,
     reuse: bool,
     prepared: &mut Option<Vec<PreparedTableCellParagraph<'a>>>,
-) -> Result<Vec<Block<'a>>, Error> {
+) -> Result<CellContent<'a>, Error> {
+    let compact = state.options.compact_document() && state.options.extensions.is_none();
     if let Some(paragraphs) = prepared {
         // Run every paragraph action before collecting errors, as the grammar does.
         return paragraphs
@@ -701,7 +739,8 @@ fn parse_normal_cell<'a>(
             .map(|paragraph| paragraph.parse(state))
             .collect::<Vec<_>>()
             .into_iter()
-            .collect();
+            .collect::<Result<Vec<_>, _>>()
+            .map(|blocks| normal_cell_content(blocks, compact));
     }
     // A single, untransformed line has identical block and text spans.
     // Repeated cells, escaped separators and nested inputs need the source map.
@@ -716,24 +755,50 @@ fn parse_normal_cell<'a>(
         let text = InlineNode::Plain(crate::Plain {
             content: content.into(),
             escaped: false,
-            location: location.clone(),
+            location,
         });
-        return Ok(vec![Block::Paragraph(Paragraph::new(vec![text], location))]);
+        return Ok(CellContent::single(text, compact));
     }
     let mut capture = reuse.then(Vec::new);
     let result = document_parser::blocks_for_table_cell(content, state, offset, &mut capture);
     if result.as_ref().is_ok_and(Result::is_ok) {
         *prepared = capture;
     }
-    result.unwrap_or_else(|error| {
-        adjust_and_log_parse_error(
-            &error,
-            offset,
-            state,
-            "Failed parsing table cell content as blocks",
-        );
-        Ok(Vec::new())
-    })
+    result
+        .unwrap_or_else(|error| {
+            adjust_and_log_parse_error(
+                &error,
+                offset,
+                state,
+                "Failed parsing table cell content as blocks",
+            );
+            Ok(Vec::new())
+        })
+        .map(|blocks| normal_cell_content(blocks, compact))
+}
+
+// A plain or simply formatted cell has no anchors, references, footnotes
+// or other context that needs a block during document finalization.
+fn normal_cell_content(mut blocks: Vec<Block<'_>>, compact: bool) -> CellContent<'_> {
+    if compact
+        && let [Block::Paragraph(p)] = blocks.as_mut_slice()
+        && p.metadata.is_default()
+        && !p.title.is_present()
+        && p.source_text.is_none()
+        && simple_cell_nodes(p.content.inlines())
+    {
+        if let [node] = p.content.inlines()
+            && node.location() == &p.location
+            && let Some(node) = p.content.inlines_mut().pop()
+        {
+            return CellContent::Inline(node);
+        }
+        return CellContent::Paragraph {
+            content: std::mem::take(&mut p.content),
+            location: p.location.clone(),
+        };
+    }
+    CellContent::Blocks(blocks)
 }
 
 fn parse_table_cell<'a>(
@@ -741,16 +806,23 @@ fn parse_table_cell<'a>(
     state: &mut ParserState<'a>,
     cell_start_offset: usize,
     spec: &CellSpecifier,
-    prepared: &mut Option<Vec<PreparedTableCellParagraph<'a>>>,
+    cache: &mut CellCache<'a>,
 ) -> Result<TableCell<'a>, Error> {
     parse_table_cell_with_parser(
         content,
         state,
         cell_start_offset,
         spec,
-        prepared,
+        cache,
         &mut GrammarContent,
     )
+}
+
+fn nested_cell_content(mut blocks: Vec<Block<'_>>) -> CellContent<'_> {
+    // A nested document often has just one block. Release the spare capacity
+    // of the grammar's working list before retaining the row.
+    blocks.shrink_to_fit();
+    CellContent::Blocks(blocks)
 }
 
 fn parse_table_cell_with_parser<'a>(
@@ -758,9 +830,19 @@ fn parse_table_cell_with_parser<'a>(
     state: &mut ParserState<'a>,
     cell_start_offset: usize,
     spec: &CellSpecifier,
-    prepared: &mut Option<Vec<PreparedTableCellParagraph<'a>>>,
+    cache: &mut CellCache<'a>,
     parser: &mut impl ContentParser<'a>,
 ) -> Result<TableCell<'a>, Error> {
+    let make_cell = |blocks| {
+        TableCell::with_format(
+            blocks,
+            spec.colspan,
+            spec.rowspan,
+            spec.halign,
+            spec.valign,
+            spec.style,
+        )
+    };
     // Literal cells keep their source text intact. Unlike listing blocks, they
     // do not run attribute, macro, quote, or callout substitutions.
     if spec.style == Some(ColumnStyle::Literal) {
@@ -769,30 +851,23 @@ fn parse_table_cell_with_parser<'a>(
         } else {
             state.create_block_location(0, content.len(), cell_start_offset)
         };
-        let blocks = vec![Block::Paragraph(Paragraph::new(
-            vec![InlineNode::Verbatim(Verbatim {
-                content: content.into(),
-                location: location.clone(),
-            })],
+        let text = InlineNode::Verbatim(Verbatim {
+            content: content.into(),
             location,
-        ))];
-        return Ok(TableCell::with_format(
-            blocks,
-            spec.colspan,
-            spec.rowspan,
-            spec.halign,
-            spec.valign,
-            spec.style,
-        ));
+        });
+        let blocks = CellContent::single(
+            text,
+            state.options.compact_document() && state.options.extensions.is_none(),
+        );
+        return Ok(make_cell(blocks));
     }
 
     // Markdown blockquotes are only parsed when cell has AsciiDoc style ('a' prefix).
     // This matches asciidoctor behavior where `> text` is only a blockquote in 'a' style cells.
-    let mut initial_attributes = Vec::new();
-    let mut footnotes = None;
+    let mut scope = None;
     let blocks = if spec.style == Some(ColumnStyle::AsciiDoc) {
         // Nested documents have their own attributes and parsing context.
-        *prepared = None;
+        cache.prepared = None;
         // An AsciiDoc-style cell is a nested document. It inherits the outer
         // attributes, but its local attributes, section catalog, hard-break
         // state, and pending callout references do not escape into sibling cells or the
@@ -814,9 +889,7 @@ fn parse_table_cell_with_parser<'a>(
         }
         let outer_pending_callouts = std::mem::take(&mut state.pending_callouts);
 
-        initial_attributes = crate::document_attribute::initialize_nested_attributes(Rc::make_mut(
-            &mut state.document_attributes,
-        ));
+        let mut initial_attributes = cache.enter_nested(&mut state.document_attributes);
 
         let outer_separator =
             std::mem::replace(&mut state.raw_cell_separator, parser.raw_cell_separator());
@@ -828,9 +901,10 @@ fn parse_table_cell_with_parser<'a>(
             state.footnote_tracker.borrow_mut().discard_definitions();
             outer_tracker.borrow_mut().set_next_number(next_number);
         }
-        footnotes = Some(std::mem::take(
-            &mut state.footnote_tracker.borrow_mut().footnotes,
-        ));
+        scope = Some(Box::new(CellScope {
+            footnotes: std::mem::take(&mut state.footnote_tracker.borrow_mut().footnotes),
+            initial_attributes,
+        }));
         state.footnote_tracker = outer_tracker;
         state.document_attributes = outer_attributes;
         state.nested_parent_attributes = outer_parent_attributes;
@@ -840,14 +914,14 @@ fn parse_table_cell_with_parser<'a>(
         state.toc_entries.truncate(outer_toc_len);
         state.source_scope_offset = outer_scope;
         state.pending_callouts = outer_pending_callouts;
-        result
+        result.map(|blocks| blocks.map(nested_cell_content))
     } else {
         Ok(parse_normal_cell(
             content,
             state,
             cell_start_offset,
             spec.is_duplication && spec.duplication_count > 1,
-            prepared,
+            &mut cache.prepared,
         ))
     }
     .unwrap_or_else(|error| {
@@ -857,27 +931,25 @@ fn parse_table_cell_with_parser<'a>(
             state,
             "Failed parsing table cell content as blocks",
         );
-        Ok(Vec::new())
+        Ok(CellContent::Blocks(Vec::new()))
     })?;
-    let mut column = TableCell::with_format(
-        blocks,
-        spec.colspan,
-        spec.rowspan,
-        spec.halign,
-        spec.valign,
-        spec.style,
-    );
-    column.initial_attributes = initial_attributes;
-    column.footnotes = footnotes;
+    let mut column = make_cell(blocks);
+    column.scope = scope;
     Ok(column)
 }
 
 pub(super) fn normalize_nested_header<'a>(
     state: &mut ParserState<'a>,
     header: Vec<Result<Block<'a>, Error>>,
-    initial_attributes: &mut Vec<(Cow<'a, str>, DocumentAttributeAssignment<'a>)>,
+    initial_attributes: &mut InitialAttributes<'a>,
 ) -> Result<Vec<Block<'a>>, Error> {
     let mut header = header.into_iter().collect::<Result<Vec<_>, _>>()?;
+    // Avoid copying the shared snapshot when there is no TOC to normalize.
+    if !state.document_attributes.contains_key("toc")
+        && !state.document_attributes.contains_key("toc2")
+    {
+        return Ok(header);
+    }
     let normalized = crate::document_attribute::normalize_toc_attributes(Rc::make_mut(
         &mut state.document_attributes,
     ));
@@ -894,6 +966,8 @@ pub(super) fn normalize_nested_header<'a>(
             );
         }
     }
-    initial_attributes.extend(normalized);
+    if !normalized.is_empty() {
+        Arc::make_mut(initial_attributes).extend(normalized);
+    }
     Ok(header)
 }

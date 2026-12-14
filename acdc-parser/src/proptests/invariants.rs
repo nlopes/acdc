@@ -374,7 +374,13 @@ fn walk_table_locations(table: &TableContent, visitor: &mut impl FnMut(&Location
         .chain(table.footer.iter());
     for row in all_rows {
         for col in &row.columns {
-            for block in &col.content {
+            if let Some(p) = col.content.paragraph() {
+                visitor(p.location, "paragraph");
+                for node in p.inlines {
+                    walk_inline_locations(node, visitor);
+                }
+            }
+            for block in col.content.explicit_blocks() {
                 walk_block_locations(block, visitor);
             }
         }
@@ -496,7 +502,10 @@ fn verify_block_monotonic(block: &Block) {
                 .chain(table.footer.iter());
             for row in all_rows {
                 for col in &row.columns {
-                    verify_monotonic_positions("Table cell", &col.content);
+                    if let Some(p) = col.content.paragraph() {
+                        verify_inline_monotonic("Table cell", p.inlines);
+                    }
+                    verify_monotonic_positions("Table cell", col.content.explicit_blocks());
                 }
             }
         }

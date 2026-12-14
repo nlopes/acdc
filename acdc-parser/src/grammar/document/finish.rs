@@ -46,6 +46,10 @@ pub(super) fn finish<'a>(
         next_suffix: HashMap::new(),
         natural_targets: NaturalTargets::default(),
     };
+    // Inline registration is complete. Move the definitions with their
+    // resolved content into the document before finalizing references.
+    let mut footnotes = std::mem::take(&mut state.footnote_tracker.borrow_mut().footnotes);
+    footnotes.shrink_to_fit();
     let mut document = Document {
         has_inline_macros: state.retained_inline.as_ref().is_some_and(|v| v.get()),
         generated_displays: crate::extensions::DisplayState::default(),
@@ -54,7 +58,7 @@ pub(super) fn finish<'a>(
         location: document_location(state, start, end),
         attributes,
         blocks,
-        footnotes: state.footnote_tracker.borrow().footnotes.clone(),
+        footnotes,
         toc_entries: std::mem::take(&mut state.toc_entries),
         references: HashMap::new(),
     };
