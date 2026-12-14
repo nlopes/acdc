@@ -94,45 +94,44 @@ enum BlockShape<'doc> {
     Image(&'doc Image<'doc>),
 }
 
-#[derive(Clone, Copy)]
-enum Field {
-    Title,
-    Id,
-    Roles,
-    Options,
-    Style,
-    Alt,
-    XrefStyle,
-    Terms,
-    See,
-    SeeAlso,
-    Attribution,
-    CiteTitle,
-    Caption,
-    Reftext,
-    Substitutions,
+// Keep lookup and iteration in agreement. Resolve the name once, then
+// check the owner's small inventory without comparing strings again.
+macro_rules! attribute_fields {
+    ($($field:ident => $name:literal),+ $(,)?) => {
+        #[derive(Clone, Copy, Eq, PartialEq)]
+        enum Field { $($field),+ }
+
+        impl Field {
+            fn name(self) -> &'static str {
+                match self { $(Self::$field => $name),+ }
+            }
+
+            fn from_name(name: &str) -> Option<Self> {
+                match name {
+                    $($name => Some(Self::$field),)+
+                    _ => None,
+                }
+            }
+        }
+    };
 }
 
-impl Field {
-    fn name(self) -> &'static str {
-        match self {
-            Self::Title => "title",
-            Self::Id => "id",
-            Self::Roles => "role",
-            Self::Options => "opts",
-            Self::Style => "style",
-            Self::Alt => "alt",
-            Self::XrefStyle => "xrefstyle",
-            Self::Terms => "terms",
-            Self::See => "see",
-            Self::SeeAlso => "see-also",
-            Self::Attribution => "attribution",
-            Self::CiteTitle => "citetitle",
-            Self::Caption => "caption",
-            Self::Reftext => "reftext",
-            Self::Substitutions => "subs",
-        }
-    }
+attribute_fields! {
+    Title => "title",
+    Id => "id",
+    Roles => "role",
+    Options => "opts",
+    Style => "style",
+    Alt => "alt",
+    XrefStyle => "xrefstyle",
+    Terms => "terms",
+    See => "see",
+    SeeAlso => "see-also",
+    Attribution => "attribution",
+    CiteTitle => "citetitle",
+    Caption => "caption",
+    Reftext => "reftext",
+    Substitutions => "subs",
 }
 
 impl<'doc> AttributesRef<'doc> {
@@ -321,10 +320,8 @@ impl<'doc> AttributesRef<'doc> {
     }
 
     fn field(self, name: &str) -> Option<Field> {
-        self.fields()
-            .iter()
-            .copied()
-            .find(|field| field.name() == name)
+        let field = Field::from_name(name)?;
+        self.fields().contains(&field).then_some(field)
     }
 
     fn field_value(self, field: Field) -> Option<AttributeValueRef<'doc>> {
