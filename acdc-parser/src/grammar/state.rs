@@ -870,7 +870,12 @@ impl<'a> ParserState<'a> {
     }
 
     pub(crate) fn new(input: &'a str, arena: &'a Bump, options: Rc<Options>) -> Self {
-        Self::with_input(input, Rc::new(LineMap::new(input)), None, arena, options)
+        let lines = if options.compact_document() {
+            LineMap::for_compact(input)
+        } else {
+            LineMap::new(input)
+        };
+        Self::with_input(input, Rc::new(lines), None, arena, options)
     }
 
     #[cfg(test)]

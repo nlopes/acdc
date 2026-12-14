@@ -4,6 +4,7 @@ mod document;
 mod lists;
 
 pub use document::{AuthorRef, DocumentAttributesRef, FootnoteDefinitionRef, HeaderRef};
+pub(super) use lists::Items;
 pub use lists::{
     CalloutListItemRef, DescriptionListDefinitionRef, DescriptionListItemRef,
     DescriptionListTermRef, ListItemRef,
@@ -16,8 +17,8 @@ use std::{
 };
 
 use crate::{
-    Block, Document, Paragraph, Section,
-    compact::{BlockRow, Packed, Rows, Span, Tree},
+    Block, Document, OrderedList, Paragraph, Section, UnorderedList,
+    compact::{BlockRow, BlockRows, Packed, Rows, Span, Tokens, Tree},
     model::Delimited,
 };
 
@@ -60,21 +61,21 @@ struct PackedBlocks<'doc> {
 #[derive(Debug)]
 pub(super) enum Blocks<'doc> {
     Stored(std::slice::Iter<'doc, Block<'doc>>),
-    Packed(&'doc Packed<'doc>, std::slice::Iter<'doc, BlockRow>),
+    Packed(&'doc Packed<'doc>, BlockRows<'doc>),
 }
 
 impl<'doc> Blocks<'doc> {
     fn new(nodes: &'doc [Block<'doc>], packed: Option<PackedBlocks<'doc>>) -> Self {
         match packed {
             None => Self::Stored(nodes.iter()),
-            Some(PackedBlocks { store, rows }) => Self::Packed(store, store.blocks(rows).iter()),
+            Some(PackedBlocks { store, rows }) => Self::Packed(store, BlockRows::new(store, rows)),
         }
     }
 
     pub(super) fn is_empty(&self) -> bool {
         match self {
             Self::Stored(iter) => iter.len() == 0,
-            Self::Packed(_, iter) => iter.len() == 0,
+            Self::Packed(_, iter) => iter.is_empty(),
         }
     }
 }
@@ -82,11 +83,12 @@ impl<'doc> Blocks<'doc> {
 impl<'doc> Iterator for Blocks<'doc> {
     type Item = BlockRef<'doc>;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Stored(iter) => iter.next().map(BlockRef::from),
             Self::Packed(store, iter) => {
-                let kind = match *iter.next()? {
+                let kind = match iter.next(store)? {
                     BlockRow::Section { section, children } => BlockKind::Section(SectionRef {
                         node: store.section(section),
                         packed: Some(PackedBlocks {
@@ -97,6 +99,25 @@ impl<'doc> Iterator for Blocks<'doc> {
                     BlockRow::Paragraph { span, body } => BlockKind::Paragraph(ParagraphRef {
                         node: ParagraphSource::Packed(store, span, body),
                     }),
+                    BlockRow::PlainRun {
+                        span,
+                        lengths: tokens,
+                    }
+                    | BlockRow::Short { span, tokens } => BlockKind::Paragraph(ParagraphRef {
+                        node: ParagraphSource::Short(store, span, tokens),
+                    }),
+
+                    BlockRow::List { block, items } => {
+                        let packed = Some(PackedBlocks { store, rows: items });
+                        let list = store.block(block);
+                        if let Block::OrderedList(node) = list {
+                            BlockKind::OrderedList(OrderedListRef { node, packed })
+                        } else if let Block::UnorderedList(node) = list {
+                            BlockKind::UnorderedList(UnorderedListRef { node, packed })
+                        } else {
+                            return Some(BlockRef::from(list));
+                        }
+                    }
                     BlockRow::Other(id) => {
                         return Some(BlockRef::from(store.block(id)));
                     }
@@ -109,13 +130,13 @@ impl<'doc> Iterator for Blocks<'doc> {
     fn size_hint(&self) -> (usize, Option<usize>) {
         match self {
             Self::Stored(iter) => iter.size_hint(),
-            Self::Packed(_, iter) => iter.size_hint(),
+            Self::Packed(_, iter) => (iter.lower_bound(), None),
         }
     }
 }
 
 macro_rules! container_ref {
-    ($name:ident, $owner:ident, $children:ident, $doc:literal) => {
+    ($name:ident, $owner:ident, $($children:ident,)? $doc:literal) => {
         #[doc = $doc]
         #[derive(Clone, Copy, Debug)]
         pub struct $name<'doc> {
@@ -134,9 +155,9 @@ macro_rules! container_ref {
                 LocationRef::new(&self.node.location)
             }
 
-            pub(super) fn block_iter(self) -> Blocks<'doc> {
+            $(pub(super) fn block_iter(self) -> Blocks<'doc> {
                 Blocks::new(&self.node.$children, self.packed)
-            }
+            })?
         }
     };
 }
@@ -171,6 +192,7 @@ pub struct ParagraphRef<'doc> {
 enum ParagraphSource<'doc> {
     Stored(&'doc Paragraph<'doc>),
     Packed(&'doc Packed<'doc>, Span, Rows),
+    Short(&'doc Packed<'doc>, Span, Rows),
 }
 
 node_ref!(
@@ -199,16 +221,8 @@ node_ref!(
     "A thematic break."
 );
 node_ref!(PageBreakRef<'doc>, crate::PageBreak<'doc>, "A page break.");
-node_ref!(
-    UnorderedListRef<'doc>,
-    crate::UnorderedList<'doc>,
-    "An unordered list."
-);
-node_ref!(
-    OrderedListRef<'doc>,
-    crate::OrderedList<'doc>,
-    "An ordered list."
-);
+container_ref!(UnorderedListRef, UnorderedList, "An unordered list.");
+container_ref!(OrderedListRef, OrderedList, "An ordered list.");
 node_ref!(
     CalloutListRef<'doc>,
     crate::CalloutList<'doc>,
@@ -292,6 +306,7 @@ pub enum BlockKind<'doc> {
 impl<'doc> BlockRef<'doc> {
     /// Match the semantic kind while retaining a concrete typed handle.
     #[must_use]
+    #[inline]
     pub fn kind(self) -> BlockKind<'doc> {
         self.kind
     }
@@ -448,7 +463,13 @@ impl<'doc> DocumentRef<'doc> {
     pub fn highest_caption_number(self, kind: crate::CaptionKind) -> u32 {
         self.store().map_or_else(
             || self.node.highest_caption_number(kind),
-            |store| crate::model::caption::highest_caption_number(&store.other_blocks, kind),
+            |store| {
+                crate::model::caption::highest_caption_number(
+                    &store.other_blocks,
+                    &store.sections,
+                    kind,
+                )
+            },
         )
     }
 
@@ -583,7 +604,9 @@ impl<'doc> ParagraphRef<'doc> {
     pub fn location(self) -> LocationRef<'doc> {
         match self.node {
             ParagraphSource::Stored(p) => LocationRef::new(&p.location),
-            ParagraphSource::Packed(store, span, _) => LocationRef::indexed(&store.lines, span),
+            ParagraphSource::Short(store, span, _) | ParagraphSource::Packed(store, span, _) => {
+                LocationRef::indexed(&store.lines, span)
+            }
         }
     }
 
@@ -592,14 +615,14 @@ impl<'doc> ParagraphRef<'doc> {
     pub fn metadata(self) -> BlockMetadataRef<'doc> {
         BlockMetadataRef::new(match self.node {
             ParagraphSource::Stored(p) => AttributesRef::block(&p.metadata, &p.title),
-            ParagraphSource::Packed(..) => AttributesRef::empty(),
+            ParagraphSource::Short(..) | ParagraphSource::Packed(..) => AttributesRef::empty(),
         })
     }
 
     fn model(self) -> Paragraph<'doc> {
         match self.node {
             ParagraphSource::Stored(p) => p.clone(),
-            ParagraphSource::Packed(..) => {
+            ParagraphSource::Short(..) | ParagraphSource::Packed(..) => {
                 let mut p = Paragraph::new(
                     self.content().as_inlines().into_owned(),
                     self.location().into(),
@@ -619,9 +642,13 @@ impl<'doc> ParagraphRef<'doc> {
 
     /// Read the paragraph body in inline order.
     #[must_use]
+    #[inline]
     pub fn content(self) -> ContentRef<'doc> {
         match self.node {
             ParagraphSource::Stored(p) => ContentRef::from(&p.content),
+            ParagraphSource::Short(store, span, tokens) => {
+                ContentRef::short(Tokens::new(store, span, tokens))
+            }
             ParagraphSource::Packed(store, _, body) => ContentRef::packed(store, body),
         }
     }
@@ -633,7 +660,9 @@ impl<'doc> ParagraphRef<'doc> {
     pub fn source_text(self) -> Option<&'doc str> {
         match self.node {
             ParagraphSource::Stored(p) => p.source_text(),
-            ParagraphSource::Packed(store, span, _) => Some(store.text(span)),
+            ParagraphSource::Short(store, span, _) | ParagraphSource::Packed(store, span, _) => {
+                Some(store.text(span))
+            }
         }
     }
 }
@@ -670,23 +699,43 @@ impl PackedBlocks<'_> {
 
 impl serde::Serialize for PackedBlocks<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut rows = BlockRows::new(self.store, self.rows);
         serializer.collect_seq(
-            self.store
-                .blocks(self.rows)
-                .iter()
-                .map(|row| StoredBlock(self.store, row)),
+            std::iter::from_fn(|| rows.next(self.store)).map(|row| StoredBlock(self.store, row)),
         )
     }
 }
 
 // Use the model's native projection with borrowed children. Serializing a
 // large document must not materialize a second block tree.
-struct StoredBlock<'doc>(&'doc Packed<'doc>, &'doc BlockRow);
+struct StoredBlock<'doc>(&'doc Packed<'doc>, BlockRow);
 
 impl serde::Serialize for StoredBlock<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let store = self.0;
-        match *self.1 {
+        match self.1 {
+            BlockRow::PlainRun {
+                span,
+                lengths: tokens,
+            }
+            | BlockRow::Short { span, tokens } => {
+                let location = LocationRef::indexed(&store.lines, span);
+                Paragraph::new(Vec::new(), location.into()).serialize_content(
+                    serializer,
+                    &ContentRef::short(Tokens::new(store, span, tokens)),
+                )
+            }
+            BlockRow::List { block, items } => {
+                let items = lists::StoredItems(store, items);
+                let list = store.block(block);
+                if let Block::OrderedList(node) = list {
+                    node.serialize_items(serializer, &items)
+                } else if let Block::UnorderedList(node) = list {
+                    node.serialize_items(serializer, &items)
+                } else {
+                    list.serialize(serializer)
+                }
+            }
             BlockRow::Other(id) => store.block(id).serialize(serializer),
             BlockRow::Section { section, children } => {
                 let blocks = PackedBlocks {
@@ -839,8 +888,8 @@ impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
             BlockKind::DocumentAttribute(node) => Self::DocumentAttribute(node.node.clone()),
             BlockKind::ThematicBreak(node) => Self::ThematicBreak(node.node.clone()),
             BlockKind::PageBreak(node) => Self::PageBreak(node.node.clone()),
-            BlockKind::UnorderedList(node) => Self::UnorderedList(node.node.clone()),
-            BlockKind::OrderedList(node) => Self::OrderedList(node.node.clone()),
+            BlockKind::UnorderedList(node) => Self::UnorderedList(node.model()),
+            BlockKind::OrderedList(node) => Self::OrderedList(node.model()),
             BlockKind::CalloutList(node) => Self::CalloutList(node.node.clone()),
             BlockKind::DescriptionList(node) => Self::DescriptionList(node.node.clone()),
             BlockKind::Extension(node) => Self::Extension(Box::new(node.node.clone())),

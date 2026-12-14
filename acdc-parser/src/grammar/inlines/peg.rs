@@ -60,6 +60,16 @@ peg::parser! {
         = check_attribute_profiles() chunks:(profiled_attribute() / nodes:normal_inline()+ { nodes })+ {? expand_escaped_index_terms(chunks.into_iter().flatten().collect(), state) }
         / nodes:normal_inline()+ {? expand_escaped_index_terms(nodes, state) }
 
+        // Untransformed, single-line paragraphs can store the width and
+        // kind of each accepted node without collecting a Vec<InlineNode>.
+        // Never publish a partial buffer on failure.
+        pub(in crate::grammar) rule short_inlines(out: &mut Vec<crate::compact::Token>)
+        = (start:position!() node:normal_inline() end:position!() {?
+            let text = state.input.get(start..end).ok_or("inline range")?;
+            out.push(crate::compact::Token::encode(&node, text, start).ok_or("short inline")?);
+            Ok(())
+        })+
+
         rule normal_inline() -> InlineNode<'input>
         = node:(ordinary_text_start() text:plain_text() { text } / non_plain_text() / plain_text()) {
             record_url_boundary(state, &node, span_end, Substitution::Quotes);

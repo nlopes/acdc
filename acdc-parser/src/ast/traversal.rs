@@ -2,13 +2,13 @@ use std::{iter::FusedIterator, mem, slice};
 
 use crate::{
     CalloutListItem, DescriptionListDefinition, DescriptionListItem, DescriptionListTerm, Header,
-    ListItem, TableCell, TableRow,
+    TableCell, TableRow,
 };
 
 use super::{
     BlockKind, BlockRef, CalloutListItemRef, DescriptionListDefinitionRef, DescriptionListItemRef,
     DescriptionListTermRef, DocumentRef, HeaderRef, ListItemRef, TableCellRef, TableRowRef,
-    blocks::Blocks,
+    blocks::{Blocks, Items},
 };
 
 /// A document, header, block, list item, table row, or table cell.
@@ -92,8 +92,8 @@ impl<'doc> StructuralRef<'doc> {
                 BlockKind::DelimitedQuote(block) => {
                     Children::Blocks(Blocks::Stored(block.body.iter()))
                 }
-                BlockKind::UnorderedList(list) => Children::Items(list.node.items.iter()),
-                BlockKind::OrderedList(list) => Children::Items(list.node.items.iter()),
+                BlockKind::UnorderedList(list) => Children::Items(list.item_iter()),
+                BlockKind::OrderedList(list) => Children::Items(list.item_iter()),
                 BlockKind::DescriptionList(list) => Children::Descriptions(list.node.items.iter()),
                 BlockKind::CalloutList(list) => Children::Callouts(list.node.items.iter()),
                 BlockKind::DelimitedTable(table) => Children::Rows {
@@ -119,7 +119,7 @@ impl<'doc> StructuralRef<'doc> {
                 | BlockKind::Extension(_)
                 | BlockKind::DelimitedStem(_) => Children::Empty,
             },
-            Self::ListItem(item) => Children::Blocks(Blocks::Stored(item.node.blocks.iter())),
+            Self::ListItem(item) => Children::Blocks(Blocks::Stored(item.attached().iter())),
             Self::DescriptionListItem(item) => Children::DescriptionFields {
                 terms: item.node.terms.iter(),
                 definition: item.node.definition.as_ref(),
@@ -187,7 +187,7 @@ pub(super) enum Children<'doc> {
         blocks: Blocks<'doc>,
     },
     Blocks(Blocks<'doc>),
-    Items(slice::Iter<'doc, ListItem<'doc>>),
+    Items(Items<'doc>),
     Descriptions(slice::Iter<'doc, DescriptionListItem<'doc>>),
     DescriptionFields {
         terms: slice::Iter<'doc, DescriptionListTerm<'doc>>,
@@ -235,7 +235,7 @@ impl<'doc> Iterator for Children<'doc> {
                 .map(|header| HeaderRef::from(header).into())
                 .or_else(|| blocks.next().map(Into::into)),
             Self::Blocks(blocks) => blocks.next().map(Into::into),
-            Self::Items(items) => items.next().map(|item| ListItemRef::from(item).into()),
+            Self::Items(items) => items.next().map(Into::into),
             Self::Descriptions(items) => items
                 .next()
                 .map(|item| DescriptionListItemRef::from(item).into()),

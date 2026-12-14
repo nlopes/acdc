@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use crate::{
     InlineNode,
-    compact::{InlineRow, Packed},
+    compact::{InlineRow, Packed, Span, Token, Tokens},
 };
 
 use super::{ContentRef, InlineImageRef, LocationRef};
@@ -162,6 +162,7 @@ pub struct InlineRef<'doc> {
 enum Read<'doc> {
     Stored(&'doc InlineNode<'doc>),
     Packed(&'doc Packed<'doc>, &'doc InlineRow),
+    Short(&'doc Packed<'doc>, Span, Token),
 }
 
 /// The semantic kind of an inline, including macros.
@@ -201,10 +202,20 @@ impl<'doc> InlineRef<'doc> {
         }
     }
 
+    pub(super) fn short(store: &'doc Packed<'doc>, span: Span, token: Token) -> Self {
+        Self {
+            node: Read::Short(store, span, token),
+        }
+    }
+
     // A compact span has no ID or roles. Compare children through their
     // views so even a deeply formatted title needs no temporary tree.
     pub(super) fn same_value(self, other: Self) -> bool {
-        let span = |read: Self| matches!(read.node, Read::Packed(_, InlineRow::Formatted { .. }));
+        let span = |read: Self| match read.node {
+            Read::Short(_, s, t) => t.format(s).is_some(),
+            Read::Packed(_, InlineRow::Formatted { .. }) => true,
+            Read::Stored(_) | Read::Packed(..) => false,
+        };
         if span(self) || span(other) {
             let (InlineKind::Formatted(a), InlineKind::Formatted(b)) = (self.kind(), other.kind())
             else {
@@ -224,6 +235,25 @@ impl<'doc> InlineRef<'doc> {
     pub(super) fn model(self) -> Cow<'doc, InlineNode<'doc>> {
         let (store, row) = match self.node {
             Read::Stored(node) => return Cow::Borrowed(node),
+            Read::Short(store, span, token) => {
+                let location = self.location().into();
+                return Cow::Owned(if let Some((kind, form, child)) = token.format(span) {
+                    InlineNode::Formatted(crate::Formatted::new(
+                        kind,
+                        form,
+                        ContentRef::short(Tokens::plain(store, child))
+                            .as_inlines()
+                            .into_owned(),
+                        location,
+                    ))
+                } else {
+                    InlineNode::Plain(crate::Plain {
+                        content: Cow::Borrowed(store.text(span)),
+                        escaped: false,
+                        location,
+                    })
+                });
+            }
             Read::Packed(store, row) => (store, row),
         };
         let location = self.location().into();
@@ -248,9 +278,27 @@ impl<'doc> InlineRef<'doc> {
 
     /// Match the semantic kind while retaining a concrete typed handle.
     #[must_use]
+    #[inline]
     pub fn kind(self) -> InlineKind<'doc> {
         match self.node {
             Read::Stored(node) => InlineKind::from(node),
+            Read::Short(store, span, token) => {
+                if let Some((kind, form, child)) = token.format(span) {
+                    InlineKind::Formatted(FormattedRef {
+                        kind,
+                        form,
+                        location: self.location(),
+                        content: ContentRef::short(Tokens::plain(store, child)),
+                        attributes: None,
+                    })
+                } else {
+                    InlineKind::Plain(PlainRef {
+                        text: store.text(span),
+                        escaped: false,
+                        location: self.location(),
+                    })
+                }
+            }
             Read::Packed(store, row) => match *row {
                 InlineRow::Plain { span, escaped } => InlineKind::Plain(PlainRef {
                     text: store.text(span),
@@ -277,9 +325,11 @@ impl<'doc> InlineRef<'doc> {
 
     /// The source span of this inline node.
     #[must_use]
+    #[inline]
     pub fn location(self) -> LocationRef<'doc> {
         match self.node {
             Read::Stored(node) => LocationRef::from(node.location()),
+            Read::Short(store, span, _) => LocationRef::indexed(&store.lines, span),
             Read::Packed(store, row) => match *row {
                 InlineRow::Plain { span, .. }
                 | InlineRow::Symbol { span, .. }
@@ -296,16 +346,13 @@ impl serde::Serialize for StoredInline<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeMap;
 
-        if let Read::Packed(
-            store,
-            InlineRow::Formatted {
-                kind, form, body, ..
-            },
-        ) = self.0.node
+        if !matches!(self.0.node, Read::Stored(_))
+            && let InlineKind::Formatted(f) = self.0.kind()
+            && f.attributes.is_none()
         {
-            let span = crate::Formatted::new(*kind, *form, Vec::new(), self.0.location().into());
+            let span = crate::Formatted::new(f.kind, f.form, Vec::new(), self.0.location().into());
             let mut map = serializer.serialize_map(None)?;
-            span.serialize_content(&mut map, &ContentRef::packed(store, *body))?;
+            span.serialize_content(&mut map, &f.content)?;
             map.end()
         } else {
             self.0.model().serialize(serializer)

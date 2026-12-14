@@ -108,8 +108,51 @@ fn compact_document_reads(mode: CompatibilityMode) -> Result<(), Error> {
     Ok(())
 }
 
+fn direct_compact_document(mode: CompatibilityMode) -> Result<(), Error> {
+    let options = Options::builder()
+        .with_compatibility_mode(mode)
+        .with_compact_document(true)
+        .build()?;
+    for (source, blocks, formatted) in [
+        ("a\n\n".repeat(1786), 1786, 0),
+        ("*x* ".repeat(1339), 1, 1339),
+    ] {
+        let result = parse(&source, &options)?;
+        let region = Region::new(ALLOCATOR);
+        let mut spans = 0;
+        for _ in 0..3 {
+            assert_eq!(result.document().blocks().count(), blocks);
+            for block in result.document().blocks() {
+                let BlockKind::Paragraph(p) = block.kind() else {
+                    return Err("paragraph".into());
+                };
+                black_box(p.location().end().line());
+                for inline in p.content().inlines().rev() {
+                    black_box(inline.location().start().column());
+                    if let InlineKind::Formatted(span) = inline.kind() {
+                        black_box(span.content().inlines().next_back());
+                        spans += 1;
+                    }
+                }
+            }
+        }
+        let change = region.change();
+        assert_eq!(spans, formatted * 3);
+        assert_eq!((change.allocations, change.reallocations), (0, 0));
+        let region = Region::new(ALLOCATOR);
+        drop(result);
+        let released = region.change().bytes_deallocated;
+        assert!(
+            released <= source.len() * 2,
+            "document held {released} bytes for {} bytes of input",
+            source.len()
+        );
+    }
+    Ok(())
+}
+
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     trials! {
-        modes: [plain_text_retains_one_source_buffer, listing_with_callout, short_paragraphs, formatted_text, compact_document_reads],
+        modes: [plain_text_retains_one_source_buffer, listing_with_callout, short_paragraphs, formatted_text, compact_document_reads, direct_compact_document],
     }
 }

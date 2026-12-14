@@ -289,6 +289,11 @@ fn parse_document(
         Some(registry) => registry
             .run_session(options, &mut timer, parse)
             .and_then(extensions::ExtensionParseResult::finish),
+        // Remapped input may have needed the full editable tree. Finishing
+        // an already compact result is a no-op.
+        None if options.compact_document() => {
+            parse(None, &mut timer).map(ParseResult::into_compact)
+        }
         None => parse(None, &mut timer),
     };
     timer.finish(result, |parsed, timings| parsed.timings = Some(timings))
@@ -543,7 +548,18 @@ fn parse_input(
             if state.document_attributes.contains_key("toc2") {
                 state.add_warning(Warning::new(WarningKind::DeprecatedToc2Attribute, None));
             }
-            let result = match grammar::parse_document(&owner.source, &mut state) {
+            // An extension session can still edit the document. Source remapping
+            // also needs original locations until the last pass has run.
+            let direct = (state.options.compact_document()
+                && state.options.extensions.is_none()
+                && state.source_ranges.is_empty()
+                && u32::try_from(owner.source.len()).is_ok())
+            .then(|| compact::Direct::new(&owner.source, &state.line_map));
+            let result = match grammar::parse_document_with_storage(
+                &owner.source,
+                &mut state,
+                direct.as_ref(),
+            ) {
                 Ok(Ok(doc)) => finish_parsed_document(doc, &mut state, &owner.source),
                 Ok(Err(e)) => Err(e),
                 Err(error) => {
@@ -553,7 +569,11 @@ fn parse_input(
                 }
             };
             state.emit_warnings();
-            result
+            drop(state);
+            result.map(|doc| match direct {
+                Some(builder) => builder.finish(doc),
+                None => compact::Tree::from(doc),
+            })
         },
     )
 }

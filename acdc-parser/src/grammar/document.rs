@@ -25,11 +25,14 @@ mod source;
 mod table;
 mod verbatim;
 
+#[cfg(test)]
 pub(crate) use coordinator::document;
+pub(crate) use coordinator::document_with_storage;
 pub(crate) use generated::{
     Context as GeneratedContext, prepare as prepare_generated,
     replace_source as replace_generated_source,
 };
+pub(crate) use metadata::order_block_prefix_events;
 pub(crate) use peg::document_parser;
 pub(crate) use source::{Assignments as SourceAssignments, SourceHandler, document_from_source};
 

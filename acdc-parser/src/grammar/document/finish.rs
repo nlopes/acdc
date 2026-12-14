@@ -25,13 +25,14 @@ pub(super) fn finish<'a>(
     parsed_header: ParsedHeader<'a>,
     attributes: Option<DocumentAttributes<'a>>,
     mut blocks: Vec<Block<'a>>,
+    has_preamble: bool,
 ) -> Result<Document<'a>, Error> {
     let attributes = attributes.unwrap_or_else(|| state.take_untitled_header_attributes());
     let ParsedHeader {
         mut header,
         untitled_location: untitled_header_location,
     } = parsed_header;
-    warn_section_levels(state, header.as_ref(), &blocks);
+    warn_section_levels(state, header.as_ref(), &blocks, has_preamble);
     normalize_bibliography_lists(state, &mut blocks);
     crate::grammar::reference_text::resolve_tree(state, &mut header, &mut blocks)?;
     super::table::finalize_footnotes(&mut blocks);
@@ -54,7 +55,7 @@ pub(super) fn finish<'a>(
         attributes,
         blocks,
         footnotes: state.footnote_tracker.borrow().footnotes.clone(),
-        toc_entries: state.toc_entries.clone(),
+        toc_entries: std::mem::take(&mut state.toc_entries),
         references: HashMap::new(),
     };
     crate::grammar::reference_normalization::normalize_document(state, &mut document)?;
@@ -128,11 +129,16 @@ fn document_location(state: &ParserState<'_>, start: PositionWithOffset, end: us
     }
 }
 
-fn warn_section_levels(state: &ParserState<'_>, header: Option<&Header<'_>>, blocks: &[Block<'_>]) {
+fn warn_section_levels(
+    state: &ParserState<'_>,
+    header: Option<&Header<'_>>,
+    blocks: &[Block<'_>],
+    has_preamble: bool,
+) {
     if state.toc_entries.is_empty() {
         return;
     }
-    let mut anchored = header.is_some_and(|header| !header.title.is_empty());
+    let mut anchored = has_preamble || header.is_some_and(|header| !header.title.is_empty());
     let mut seen_section = false;
     for block in blocks {
         if let Block::Section(section) = block {

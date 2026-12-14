@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::{cell::Cell, sync::Arc};
 
 use crate::{Position, model::SourceRange};
 
@@ -27,6 +27,7 @@ use crate::{Position, model::SourceRange};
 pub(crate) struct LineMap {
     /// Byte offsets where each line starts in the input
     line_starts: Vec<usize>,
+    pub(crate) dense: Option<Arc<DenseLines>>,
     /// Per-line flag: `true` when every byte of the line is ASCII (< 0x80).
     /// For ASCII lines, column is just `offset - line_start_byte` (no scan).
     /// Indexed by zero-based line number, same length as `line_starts`.
@@ -50,7 +51,79 @@ struct CachedLine {
     characters_before: usize,
 }
 
+/// Index dense ASCII by 64-byte chunks. A bit marks a newline. The
+/// preceding line count and most recent line start allow random access
+/// without walking earlier chunks, even for offsets after the last byte.
+#[derive(Debug)]
+pub(crate) struct DenseLines(Vec<Chunk>);
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Chunk {
+    mask: u64,
+    line: u32,
+    start: u32,
+}
+
+impl DenseLines {
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "there is always a chunk for the end of input"
+    )]
+    pub(crate) fn at(&self, offset: usize) -> (u32, u32) {
+        let index = (offset / 64).min(self.0.len() - 1);
+        let chunk = self.0[index];
+        let before = if offset / 64 == index {
+            chunk.mask & ((1u64 << (offset % 64)) - 1)
+        } else {
+            chunk.mask
+        };
+        let start = if before == 0 {
+            chunk.start
+        } else {
+            u32::try_from(index * 64).unwrap_or_default() + (64 - before.leading_zeros())
+        };
+        (chunk.line + before.count_ones(), start)
+    }
+}
+
 impl LineMap {
+    /// At more than one newline per 16 bytes the bitmap costs less than
+    /// storing each start as a u32. Only this representation is shared
+    /// between the temporary grammar state and the immutable result.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "chunks cover every byte and the end position"
+    )]
+    pub(crate) fn for_compact(input: &str) -> Self {
+        if input.len() < 256
+            || input.len() >= u32::MAX as usize
+            || !input.is_ascii()
+            || input.bytes().filter(|&b| b == b'\n').count() <= input.len() / 16
+        {
+            return Self::new(input);
+        }
+        let mut chunks = vec![Chunk::default(); input.len() / 64 + 1];
+        for (i, _) in input.match_indices('\n') {
+            chunks[i / 64].mask |= 1 << (i % 64);
+        }
+        let mut start = 0;
+        let mut line = 0;
+        for (i, c) in chunks.iter_mut().enumerate() {
+            c.line = line;
+            c.start = start;
+            line += c.mask.count_ones();
+            if c.mask != 0 {
+                start = u32::try_from(i * 64).unwrap_or_default() + (64 - c.mask.leading_zeros());
+            }
+        }
+        Self {
+            line_starts: Vec::new(),
+            line_is_ascii: Vec::new(),
+            last_line: Cell::new(None),
+            dense: Some(Arc::new(DenseLines(chunks))),
+        }
+    }
+
     /// Build line map by scanning input once during initialization.
     /// This is called once before parsing starts.
     pub(crate) fn new(input: &str) -> Self {
@@ -77,6 +150,7 @@ impl LineMap {
 
         Self {
             line_starts,
+            dense: None,
             line_is_ascii,
             last_line: Cell::new(None),
         }
@@ -89,6 +163,10 @@ impl LineMap {
     /// `binary_search` and refreshes the cache so the next call on the same
     /// (or adjacent) line is O(1).
     fn line_for_offset(&self, offset: usize) -> (usize, usize) {
+        if let Some(index) = &self.dense {
+            let (line, start) = index.at(offset);
+            return (line as usize, start as usize);
+        }
         if let Some(cached) = self.last_line.get()
             && offset >= cached.range_start
             && offset < cached.range_end
@@ -155,11 +233,12 @@ impl LineMap {
         // `chars().count()` fallback scan — together the dominant hot spot
         // in large-document parses, accounting for ~24% of parser self-time
         // before this optimization.
-        let chars_in_line = if self.line_is_ascii.get(line_idx).copied().unwrap_or(false) {
-            adjusted_offset - line_start_byte
-        } else {
-            self.non_ascii_column(adjusted_offset, line_start_byte, input)
-        };
+        let chars_in_line =
+            if self.dense.is_some() || self.line_is_ascii.get(line_idx).copied().unwrap_or(false) {
+                adjusted_offset - line_start_byte
+            } else {
+                self.non_ascii_column(adjusted_offset, line_start_byte, input)
+            };
 
         Position::new(
             u32::try_from(line).unwrap_or(u32::MAX),

@@ -8,6 +8,7 @@ use crate::{
     DocumentAttributes, Error, Header, Image, InlineNode, ListItem, ListItemCheckedStatus,
     Location, PageBreak, Paragraph, Plain, Section, Source, TableOfContents, ThematicBreak,
     TitleSlot, Video, Warning, WarningKind,
+    compact::Direct,
     document_attribute::{
         AttributeDeclaration, RawAttributeValue, join_wrapped_value, starts_like_entry_name,
     },
@@ -47,7 +48,7 @@ use crate::{
                 resolve_title, route_block_positions, route_media_attributes, select_heading_style,
                 thematic_break_anchors,
             },
-            paragraph::{ParagraphParams, build_paragraph, paragraph_text_end},
+            paragraph::{ParagraphParams, build_paragraph, paragraph_text_end, short_paragraph},
             quotes::{QuoteAttribution, QuoteParams, QuoteSource, build_quote},
             references::{ParsedSectionHeader, heading_reference_text, register_section_header},
             revision::{IgnoredRevisionFields, RevisionInfo, process_revision_info},
@@ -116,6 +117,19 @@ peg::parser! {
         = resume_at(offset) blocks:blocks(0, None, None) end:position!() eol()*
         { blocks.map(|blocks| (blocks, end)) }
 
+        pub(in crate::grammar::document) rule compact_body(offset: usize, builder: &Direct<'input>) -> Result<(Vec<Block<'input>>, usize), Error>
+        = resume_at(offset) blocks:compact_blocks(builder, 0, None, None) end:position!() eol()*
+        { blocks.map(|blocks| (blocks, end)) }
+
+        // Only a complete block commits. Embedded grammars use blocks() with
+        // their own source coordinates, and never write to this builder.
+        rule compact_blocks(builder: &Direct<'input>, offset: usize, level: Option<SectionLevel>, kind: Option<SectionKind>) -> Result<Vec<Block<'input>>, Error>
+        = parent:({ builder.enter() })
+          (!trailing_block_metadata_match() b:block(offset, level, kind, Some(builder))
+              { builder.accept(b, state.options.unknown_block_macro_warnings); })*
+          trailing:trailing_block_metadata(offset)?
+        { builder.leave(parent, trailing.transpose()) }
+
         // Write the result only in the terminal action of an accepted branch.
         // This public no_eof rule has no later match that can fail. Handlers run
         // in the coordinator after success, outside all PEG actions.
@@ -125,7 +139,7 @@ peg::parser! {
             !trailing_block_metadata_match()
               block:(
                 ordered_construction(mode) block:recognized_block(base_offset, parent.level, parent.kind, mode) { block }
-                / recursive_construction(mode) block:block(base_offset, parent.level, parent.kind) { block.map(BlockStepKind::Block) }
+                / recursive_construction(mode) block:block(base_offset, parent.level, parent.kind, None) { block.map(BlockStepKind::Block) }
               )
               end:position!()
             { block.map(|kind| { *output = BlockStep { kind, end }; }) }
@@ -783,7 +797,7 @@ peg::parser! {
         }
 
         pub(in crate::grammar::document) rule blocks(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>) -> Result<Vec<Block<'input>>, Error>
-        = blocks:(!trailing_block_metadata_match() block:block(offset, parent_section_level, direct_parent_section_kind) { block })*
+        = blocks:(!trailing_block_metadata_match() block:block(offset, parent_section_level, direct_parent_section_kind, None) { block })*
           trailing:trailing_block_metadata(offset)?
         {
             let mut blocks = blocks.into_iter().collect::<Result<Vec<_>, Error>>()?;
@@ -889,15 +903,15 @@ peg::parser! {
         // Ordinary children return blocks directly instead of copying them
         // through the ordered driver's deferred-construction representation.
         // Both dispatchers use the same syntax recognizers and node builders.
-        rule block(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>) -> Result<Block<'input>, Error>
+        rule block(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, direct: Option<&Direct<'input>>) -> Result<Block<'input>, Error>
         = eol()* !same_or_higher_level_section(offset, parent_section_level)
           depth:enter_block(offset) block:(
             comment_line_block(offset)
             / document_attribute_block(offset)
             / &"[" block:discrete_header(offset) { block }
-            / section(offset, parent_section_level, direct_parent_section_kind, ConstructionMode::Recursive)
-            / section_setext(offset, parent_section_level, direct_parent_section_kind, ConstructionMode::Recursive)
-            / block_generic(offset, parent_section_level)
+            / section(offset, parent_section_level, direct_parent_section_kind, ConstructionMode::Recursive, direct)
+            / section_setext(offset, parent_section_level, direct_parent_section_kind, ConstructionMode::Recursive, direct)
+            / block_generic(offset, parent_section_level, direct)
           ) { drop(depth); block }
 
         rule recognized_block(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, mode: ConstructionMode) -> Result<BlockStepKind<'input>, Error>
@@ -913,9 +927,9 @@ peg::parser! {
             // attempt it when the block starts with `[`. The rule itself backtracks
             // to `section`/`block_generic` when the metadata isn't a discrete marker.
             &"[" dh:discrete_header(offset) { dh.map(BlockStepKind::Block) } /
-            section:section(offset, parent_section_level, direct_parent_section_kind, mode) { section.map(BlockStepKind::Block) } /
+            section:section(offset, parent_section_level, direct_parent_section_kind, mode, None) { section.map(BlockStepKind::Block) } /
             // Legacy underlined sections are recognized in Asciidoctor mode.
-            section_setext:section_setext(offset, parent_section_level, direct_parent_section_kind, mode) { section_setext.map(BlockStepKind::Block) } /
+            section_setext:section_setext(offset, parent_section_level, direct_parent_section_kind, mode, None) { section_setext.map(BlockStepKind::Block) } /
             (
                 start:position!()
                 block_metadata:(bm:block_metadata(offset, parent_section_level) {?
@@ -1140,7 +1154,7 @@ peg::parser! {
             Ok(Block::DocumentAttribute(event))
         }
 
-        rule section(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, mode: ConstructionMode) -> Result<Block<'input>, Error>
+        rule section(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, mode: ConstructionMode, direct: Option<&Direct<'input>>) -> Result<Block<'input>, Error>
         = check_section_blocks() &atx_heading_match()
         block_metadata:(bm:heading_metadata(offset, parent_section_level) {?
             bm.map_err(|_| {
@@ -1164,7 +1178,7 @@ peg::parser! {
                 direct_parent_section_kind,
             ))
         })
-        content:section_content(mode, offset, Some(expected_child_level(
+        content:section_content(mode, direct, offset, Some(expected_child_level(
             section_level.1,
             SectionKind::from_style(block_metadata.metadata.style.as_deref()),
             is_book_doctype(&state.document_attributes),
@@ -1284,7 +1298,7 @@ peg::parser! {
         /// Parse a setext-style section (title followed by underline).
         /// Excludes description list items (e.g., `term:: content`) which would otherwise
         /// match as setext titles.
-        rule section_setext(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, mode: ConstructionMode) -> Result<Block<'input>, Error>
+        rule section_setext(offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>, mode: ConstructionMode, direct: Option<&Direct<'input>>) -> Result<Block<'input>, Error>
         = check_section_blocks() !check_line_is_description_list(offset)
         &setext_section_match(parent_section_level)
         block_metadata:(bm:heading_metadata(offset, parent_section_level) {?
@@ -1307,7 +1321,7 @@ peg::parser! {
                 direct_parent_section_kind,
             ))
         })
-        content:section_content(mode, offset, Some(expected_child_level(
+        content:section_content(mode, direct, offset, Some(expected_child_level(
             setext_level,
             SectionKind::from_style(block_metadata.metadata.style.as_deref()),
             is_book_doctype(&state.document_attributes),
@@ -1559,11 +1573,18 @@ peg::parser! {
             parse_heading_title(state, block_metadata, title, span_start, offset)
         }
 
-        rule section_content(mode: ConstructionMode, offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>) -> Result<Vec<Block<'input>>, Error>
-        = recursive_construction(mode) blocks:blocks(offset, parent_section_level, direct_parent_section_kind) { blocks }
+        rule direct_storage<'a>(direct: Option<&'a Direct<'input>>) -> &'a Direct<'input>
+        = #{|_, pos| match direct {
+            Some(builder) => peg::RuleResult::Matched(pos, builder),
+            None => peg::RuleResult::Failed,
+        }}
+
+        rule section_content(mode: ConstructionMode, direct: Option<&Direct<'input>>, offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>) -> Result<Vec<Block<'input>>, Error>
+        = builder:direct_storage(direct) blocks:compact_blocks(builder, offset, parent_section_level, direct_parent_section_kind) { blocks }
+        / recursive_construction(mode) blocks:blocks(offset, parent_section_level, direct_parent_section_kind) { blocks }
         / { Ok(vec![]) }
 
-        rule block_generic(offset: usize, parent_section_level: Option<SectionLevel>) -> Result<Block<'input>, Error>
+        rule block_generic(offset: usize, parent_section_level: Option<SectionLevel>, direct: Option<&Direct<'input>>) -> Result<Block<'input>, Error>
         = start:position!()
           block_metadata:(metadata:block_metadata(offset, parent_section_level) {?
             metadata.map_err(|_| {
@@ -1585,7 +1606,7 @@ peg::parser! {
             / list(start, offset, &block_metadata)
             / quoted_paragraph(start, offset, &block_metadata)
             / markdown_blockquote(start, offset, &block_metadata)
-            / paragraph(start, offset, &block_metadata)
+            / paragraph_with_list_boundary(start, offset, &block_metadata, None, direct)
           ) {
             let mut block = block?;
             assign_block_caption(state, &mut block);
@@ -1654,7 +1675,7 @@ peg::parser! {
             / ordered_construction(mode) params:markdown_blockquote_params(start, offset) { Ok(BlockStepKind::Quote(QuoteConstruction { metadata: BlockParsingMetadata::default(), params })) }
             / recursive_construction(mode) markdown_blockquote:markdown_blockquote(start, offset, &block_metadata) { markdown_blockquote.map(BlockStepKind::Block) }
             / !(eol()+ attached_list_marker())
-              paragraph:paragraph_with_list_boundary(start, offset, &block_metadata, parent_marker) { paragraph.map(BlockStepKind::Block) }
+              paragraph:paragraph_with_list_boundary(start, offset, &block_metadata, parent_marker, None) { paragraph.map(BlockStepKind::Block) }
         ) {
             block.map(|content| commit_content(state, block_metadata, content))
         }
@@ -3438,7 +3459,7 @@ peg::parser! {
         ) [_])+) { content }
 
         rule paragraph(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>) -> Result<Block<'input>, Error>
-        = block:paragraph_with_list_boundary(start, offset, block_metadata, None) { block }
+        = block:paragraph_with_list_boundary(start, offset, block_metadata, None, None) { block }
 
         // Only Asciidoctor lets a sibling/ancestor interrupt an attached paragraph.
         // Draft uses the same paragraph boundaries inside and outside a list.
@@ -3492,7 +3513,7 @@ peg::parser! {
         / attached_list_boundary(offset, parent_marker)
         / &("+" whitespace()* (eol() / ![_]))  // Only a standalone plus continues a list.
 
-        rule paragraph_with_list_boundary(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_marker: Option<ListMarker<'input>>) -> Result<Block<'input>, Error>
+        rule paragraph_with_list_boundary(start: usize, offset: usize, block_metadata: &BlockParsingMetadata<'input>, parent_marker: Option<ListMarker<'input>>, direct:Option<&Direct<'input>>) -> Result<Block<'input>, Error>
         = admonition:(structural_block_boundaries(block_metadata) value:admonition() { value })?
         content_start:position!()
         content:(
@@ -3509,9 +3530,16 @@ peg::parser! {
             ) [_]
         )+))
         {
-            build_paragraph(state, block_metadata, ParagraphParams {
+            let params = ParagraphParams {
                 start, content_start, end: span_end, offset, content, admonition,
-            })
+            };
+            if let Some(builder) = direct
+                && let Some(paragraph) = short_paragraph(state, block_metadata, builder, &params)
+            {
+                Ok(Block::Paragraph(paragraph))
+            } else {
+                build_paragraph(state, block_metadata, params)
+            }
         }
 
         rule admonition() -> (String, usize, usize)

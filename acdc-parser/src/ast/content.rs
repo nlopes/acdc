@@ -2,7 +2,7 @@ use std::{borrow::Cow, slice};
 
 use crate::{
     Content, InlineNode,
-    compact::{InlineRow, Packed, Rows},
+    compact::{InlineRow, Packed, Rows, Tokens},
 };
 
 use super::{InlineRef, inlines::StoredInline};
@@ -11,6 +11,7 @@ use super::{InlineRef, inlines::StoredInline};
 enum Nodes<'doc> {
     Stored(&'doc [InlineNode<'doc>]),
     Packed(&'doc Packed<'doc>, Rows),
+    Short(Tokens<'doc>),
 }
 
 /// Inline content, which may be empty.
@@ -67,16 +68,24 @@ impl<'doc> ContentRef<'doc> {
         }
     }
 
+    pub(super) fn short(tokens: Tokens<'doc>) -> Self {
+        Self {
+            nodes: Nodes::Short(tokens),
+        }
+    }
+
     fn len(self) -> usize {
         match self.nodes {
             Nodes::Stored(nodes) => nodes.len(),
             Nodes::Packed(_, rows) => rows.range().len(),
+            Nodes::Short(tokens) => tokens.len(),
         }
     }
 
     pub(super) fn iter(self) -> Inlines<'doc> {
         match self.nodes {
             Nodes::Stored(nodes) => Inlines::Stored(nodes.iter()),
+            Nodes::Short(tokens) => Inlines::Short(tokens),
             Nodes::Packed(store, rows) => Inlines::Packed(store, store.inlines(rows).iter()),
         }
     }
@@ -84,13 +93,14 @@ impl<'doc> ContentRef<'doc> {
     pub(crate) fn as_inlines(self) -> Cow<'doc, [InlineNode<'doc>]> {
         match self.nodes {
             Nodes::Stored(nodes) => Cow::Borrowed(nodes),
-            Nodes::Packed(_, _) => {
+            Nodes::Packed(_, _) | Nodes::Short(_) => {
                 Cow::Owned(self.inlines().map(|n| n.model().into_owned()).collect())
             }
         }
     }
 
     /// Read direct inline children in content order.
+    #[inline]
     pub fn inlines(
         self,
     ) -> impl DoubleEndedIterator<Item = InlineRef<'doc>> + ExactSizeIterator + Clone + Send + Sync + 'doc
@@ -109,30 +119,41 @@ impl<'doc> ContentRef<'doc> {
 pub(super) enum Inlines<'doc> {
     Stored(slice::Iter<'doc, InlineNode<'doc>>),
     Packed(&'doc Packed<'doc>, slice::Iter<'doc, InlineRow>),
+    Short(Tokens<'doc>),
 }
 
 impl<'doc> Iterator for Inlines<'doc> {
     type Item = InlineRef<'doc>;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Stored(iter) => iter.next().map(InlineRef::from),
+            Self::Short(t) => t
+                .pop(false)
+                .map(|(span, token)| InlineRef::short(t.store, span, token)),
             Self::Packed(store, iter) => iter.next().map(|row| InlineRef::packed(store, row)),
         }
     }
 
+    #[inline]
     fn size_hint(&self) -> (usize, Option<usize>) {
         match self {
             Self::Stored(iter) => iter.size_hint(),
             Self::Packed(_, iter) => iter.size_hint(),
+            Self::Short(t) => (t.len(), Some(t.len())),
         }
     }
 }
 
 impl DoubleEndedIterator for Inlines<'_> {
+    #[inline]
     fn next_back(&mut self) -> Option<Self::Item> {
         match self {
             Self::Stored(iter) => iter.next_back().map(InlineRef::from),
+            Self::Short(t) => t
+                .pop(true)
+                .map(|(span, token)| InlineRef::short(t.store, span, token)),
             Self::Packed(store, iter) => iter.next_back().map(|row| InlineRef::packed(store, row)),
         }
     }
@@ -147,7 +168,6 @@ impl<'doc> From<&'doc Content<'doc>> for ContentRef<'doc> {
 }
 
 /// Copy selected inline content without reparsing or registering it.
-#[cfg(test)]
 impl<'doc> From<ContentRef<'doc>> for Content<'doc> {
     fn from(content: ContentRef<'doc>) -> Self {
         Self::new(content.as_inlines().into_owned())
@@ -242,7 +262,9 @@ impl serde::Serialize for ContentRef<'_> {
     {
         match self.nodes {
             Nodes::Stored(nodes) => serde::Serialize::serialize(nodes, serializer),
-            Nodes::Packed(_, _) => serializer.collect_seq(self.inlines().map(StoredInline)),
+            Nodes::Packed(_, _) | Nodes::Short(_) => {
+                serializer.collect_seq(self.inlines().map(StoredInline))
+            }
         }
     }
 }

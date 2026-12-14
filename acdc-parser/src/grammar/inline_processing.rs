@@ -380,11 +380,7 @@ fn parse_processed_inlines<'a>(
     // remain relative here; the caller still applies the original source map.
     if !verbatim
         && processed.passthroughs.is_empty()
-        && !text.is_empty()
-        && text.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b',' | b';' | b'.' | b'!' | b'?')
-        })
-        && !text.contains("...")
+        && plain_text(text)
         && !state
             .options
             .extensions
@@ -411,6 +407,48 @@ fn parse_processed_inlines<'a>(
         autolinks,
         verbatim,
     )
+}
+
+fn plain_text(text: &str) -> bool {
+    !text.is_empty()
+        && text.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b',' | b';' | b'.' | b'!' | b'?')
+        })
+        && !text.contains("...")
+}
+
+/// Use the same PEG nodes on text that cannot contain substitutions,
+/// escapes, macros, index terms, typographic replacements or line breaks.
+/// Anything else goes through normal preprocessing and finalization.
+pub(super) fn short_inlines<'a>(
+    state: &ParserState<'a>,
+    metadata: &BlockParsingMetadata<'_>,
+    text: &'a str,
+) -> Option<Vec<crate::compact::Token>> {
+    if plain_text(text) {
+        return Some(Vec::new());
+    }
+    if state.options.nesting_limits.inline <= state.inline_depth
+        || !text.contains(['*', '_', '`', '#'])
+        || !text.bytes().all(|b| {
+            b.is_ascii_alphanumeric()
+                || matches!(
+                    b,
+                    b' ' | b',' | b';' | b'!' | b'?' | b'*' | b'_' | b'`' | b'#'
+                )
+        })
+    {
+        return None;
+    }
+    let ctx = inline_context(state, metadata, true);
+    let mut child = ParserState::for_inline_parsing(text, state, ctx);
+    child.inline_depth += 1;
+    let mut tokens = Vec::new();
+    let result = inline_parser::short_inlines(text, &mut child, &mut tokens);
+    // Speculation is local. Recovery, unsupported shapes and diagnostics
+    // must all go through the ordinary path exactly once.
+    let warnings = child.take_inline_warnings();
+    (result.is_ok() && warnings.is_empty()).then_some(tokens)
 }
 
 fn parse_inline_syntax<'a>(

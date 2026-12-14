@@ -173,3 +173,28 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn compact_newline_index_matches_every_offset() {
+    for size in [255, 256, 257, 1024, 1025] {
+        let input: String = (0..size)
+            .map(|i| {
+                if i % 3 == 0 || i % 64 == 63 {
+                    '\n'
+                } else {
+                    'x'
+                }
+            })
+            .collect();
+        let normal = LineMap::new(&input);
+        let compact = LineMap::for_compact(&input);
+        assert_eq!(compact.dense.is_some(), size >= 256);
+        for i in (0..=size + 2).rev() {
+            assert_eq!(
+                compact.offset_to_position(i, &input),
+                normal.offset_to_position(i, &input)
+            );
+            assert_eq!(compact.offset_to_line(i), normal.offset_to_line(i));
+        }
+    }
+}

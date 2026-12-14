@@ -122,6 +122,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Use `Options::builder().with_compact_document(true)` to reduce peak memory
+  while parsing documents with many short paragraphs, formatting spans or
+  simple list items. The option is off by default. You can use the same
+  read API and converters.
 - Use `parsed.into_compact()` to reduce the memory held by a finished document.
   You can keep using `document()` and the same converters. Savings depend on
   the content. The extra pass runs after parsing.
