@@ -212,7 +212,7 @@ impl<'doc> SectionRef<'doc> {
         }
     }
 
-    pub(super) fn record(self) -> &'doc crate::model::section::SectionRecord<'doc> {
+    pub(super) fn record(self) -> &'doc crate::model::section::SectionData<'doc> {
         match self.body {
             SectionBody::Stored(section) => &section.record,
             SectionBody::Packed(_, row) => &row.record,
@@ -222,7 +222,17 @@ impl<'doc> SectionRef<'doc> {
     /// The source span of this node.
     #[must_use]
     pub fn location(self) -> LocationRef<'doc> {
-        LocationRef::new(&self.record().location)
+        match self.body {
+            SectionBody::Stored(section) => (&section.location).into(),
+            SectionBody::Packed(blocks, row) => row.locations.body(&blocks.store.lines),
+        }
+    }
+
+    pub(super) fn heading_location(self) -> LocationRef<'doc> {
+        match self.body {
+            SectionBody::Stored(section) => (&section.heading_location).into(),
+            SectionBody::Packed(blocks, row) => row.locations.heading(&blocks.store.lines),
+        }
     }
 
     pub(super) fn block_iter(self) -> Blocks<'doc> {
@@ -859,15 +869,21 @@ impl serde::Serialize for StoredBlock<'_> {
                     rows: children,
                 };
                 let row = store.section(section);
+                let location = row.locations.body(&store.lines).into();
                 if let Some(span) = row.plain_title {
                     row.record.serialize_content(
                         serializer,
+                        &location,
                         &ContentRef::short(Tokens::plain(store, span)),
                         blocks.nonempty(),
                     )
                 } else {
-                    row.record
-                        .serialize_content(serializer, &row.record.title, blocks.nonempty())
+                    row.record.serialize_content(
+                        serializer,
+                        &location,
+                        &row.record.title,
+                        blocks.nonempty(),
+                    )
                 }
             }
             BlockRow::Paragraph { span, body, .. } => {
@@ -1070,7 +1086,11 @@ impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
                         if row.plain_title.is_some() {
                             record.title = crate::TitleSlot::from(node.title().map(Into::into));
                         }
-                        record
+                        crate::model::section::SectionRecord {
+                            data: record,
+                            location: node.location().into(),
+                            heading_location: node.heading_location().into(),
+                        }
                     },
                     content: node.blocks().map(Block::from).collect(),
                     reference_text: None,

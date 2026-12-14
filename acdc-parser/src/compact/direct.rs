@@ -1163,7 +1163,7 @@ impl<'a> Packed<'a> {
                 (BlockRow::Section { children, .. }, Block::Section(mut section)) => {
                     self.resolve(children, mem::take(&mut section.content));
                     let id = index(self.sections.len());
-                    self.sections.push(section.record.into());
+                    self.push_section(section.record);
                     BlockRow::Section {
                         section: id,
                         children,

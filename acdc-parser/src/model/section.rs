@@ -277,11 +277,16 @@ pub(crate) struct Section<'a> {
     pub(crate) reference_text: Option<&'a str>,
 }
 
-/// Fields shared by the mutable section and the immutable section table.
-/// The latter stores children as a row range and has no pending reference text.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct SectionRecord<'a> {
     pub(crate) heading_location: Location,
+    pub(crate) location: Location,
+    pub(crate) data: SectionData<'a>,
+}
+
+/// Shared by mutable sections and immutable rows, which encode locations separately.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct SectionData<'a> {
     pub(crate) occurrence: Option<SectionOccurrence>,
     pub(crate) metadata: BlockMetadata<'a>,
     pub(crate) title: TitleSlot<'a>,
@@ -293,7 +298,20 @@ pub(crate) struct SectionRecord<'a> {
     // Retain the origin of the assigned ID across semantic edits.
     pub(crate) id_generated: bool,
     id_settings: Option<Box<SectionIdSettings<'a>>>,
-    pub(crate) location: Location,
+}
+
+impl<'a> std::ops::Deref for SectionRecord<'a> {
+    type Target = SectionData<'a>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.data
+    }
+}
+
+impl std::ops::DerefMut for SectionRecord<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.data
+    }
 }
 
 impl<'a> std::ops::Deref for Section<'a> {
@@ -323,15 +341,17 @@ impl<'a> Section<'a> {
         Self {
             record: SectionRecord {
                 heading_location: location.clone(),
-                occurrence: None,
-                metadata,
-                title,
-                level,
-                kind,
-                numbering,
-                id: None,
-                id_generated: false,
-                id_settings: None,
+                data: SectionData {
+                    occurrence: None,
+                    metadata,
+                    title,
+                    level,
+                    kind,
+                    numbering,
+                    id: None,
+                    id_generated: false,
+                    id_settings: None,
+                },
                 location,
             },
             content,
@@ -375,13 +395,13 @@ impl<'a> Section<'a> {
     /// ID is kept. Document catalogs are not repaired.
     #[cfg(test)]
     pub(crate) fn metadata_mut(&mut self) -> MetadataMut<'_, 'a> {
-        let previous_id = Self::explicit_id(&self.record.metadata).cloned();
+        let previous_id = Self::explicit_id(&self.record.data.metadata).cloned();
         MetadataMut::new(
-            &mut self.record.metadata,
+            &mut self.record.data.metadata,
             DerivedFromMetadata::Section(SectionMetadataSync {
-                kind: &mut self.record.kind,
-                id: &mut self.record.id,
-                id_generated: &mut self.record.id_generated,
+                kind: &mut self.record.data.kind,
+                id: &mut self.record.data.id,
+                id_generated: &mut self.record.data.id_generated,
                 previous_id,
             }),
         )
@@ -394,7 +414,7 @@ impl<'a> Section<'a> {
     }
 }
 
-impl<'a> SectionRecord<'a> {
+impl<'a> SectionData<'a> {
     pub(crate) fn id_settings(&self) -> SectionIdSettings<'a> {
         self.id_settings.as_deref().copied().unwrap_or_default()
     }
@@ -434,7 +454,8 @@ impl<'a> SectionRecord<'a> {
             || self.id_settings().sectids)
             .then(|| self.id())
     }
-
+}
+impl SectionRecord<'_> {
     /// Span from the section's metadata through the end of the heading.
     pub(crate) fn definition_location(&self) -> Location {
         Location {
@@ -474,7 +495,7 @@ impl Section<'_> {
         !self.numbering.enabled && self.numbering.number.is_none()
     }
 }
-impl SectionRecord<'_> {
+impl SectionData<'_> {
     pub(crate) fn preserve_toc_number(&self, entry: &mut TocEntry<'_>) {
         entry.set_number(self.numbering.number.clone());
     }
@@ -1112,7 +1133,7 @@ impl<'a> Section<'a> {
     /// directly.
     ///
     /// Returns the `Display`-formatted form (prefixed with `_` for generated IDs)
-    /// without checking for collisions. Use [`SectionRecord::id`] for parsed sections.
+    /// without checking for collisions. Use [`SectionData::id`] for parsed sections.
     #[must_use]
     pub(crate) fn generate_id_string(
         metadata: &BlockMetadata<'a>,
@@ -1137,16 +1158,18 @@ impl Serialize for Section<'_> {
     {
         self.serialize_content(
             serializer,
+            &self.location,
             &self.title,
             (!self.content.is_empty()).then_some(&self.content),
         )
     }
 }
 
-impl SectionRecord<'_> {
+impl SectionData<'_> {
     pub(crate) fn serialize_content<S: Serializer>(
         &self,
         serializer: S,
+        location: &Location,
         title: &impl Serialize,
         content: Option<&impl Serialize>,
     ) -> Result<S::Ok, S::Error> {
@@ -1161,7 +1184,7 @@ impl SectionRecord<'_> {
         if let Some(blocks) = content {
             state.serialize_entry("blocks", blocks)?;
         }
-        state.serialize_entry("location", &self.location)?;
+        state.serialize_entry("location", location)?;
         state.end()
     }
 }

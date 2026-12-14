@@ -185,20 +185,20 @@ impl<'doc> AutolinkRef<'doc> {
     /// The detected destination, including `mailto:` for email addresses.
     #[must_use]
     pub fn target(self) -> SourceRef<'doc> {
-        SourceRef::from(&self.node.url)
+        self.target
     }
 
     /// Whether the source used angle brackets.
     #[must_use]
     pub fn is_bracketed(self) -> bool {
-        self.node.bracketed
+        self.bracketed
     }
 
     /// Whether `hide-uri-scheme` was active at this occurrence.
     /// Email display always omits `mailto:`, independently of this setting.
     #[must_use]
     pub fn hides_uri_scheme(self) -> bool {
-        self.node.hides_uri_scheme()
+        self.hide_uri_scheme
     }
 }
 

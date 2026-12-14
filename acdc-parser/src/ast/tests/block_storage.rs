@@ -328,3 +328,91 @@ fn compact_list_prefix_survives_a_late_continuation() -> Result<(), Error> {
     assert_eq!(store.items(*other).len(), 2);
     Ok(())
 }
+
+#[rstest::rstest]
+fn direct_inlines_match_the_full_grammar(
+    #[values(CompatibilityMode::Asciidoctor, CompatibilityMode::Draft)] mode: CompatibilityMode,
+) -> Result<(), Error> {
+    let builder = || Options::builder().with_compatibility_mode(mode);
+    let native = builder().build()?;
+    // Even an empty extension registry selects the extensible grammar.
+    let grammar = builder()
+        .with_extension_registry(crate::extensions::Registry::builder().build())
+        .build()?;
+    for text in [
+        "Normal *strong* text _and_ #marked# text. `Code`!",
+        "Double **strong** and __italic__ with ##highlight##.",
+        "日本語 *Café* and `x` naïve.\nNext line with a hyphenated-word.",
+        "First\nnext line\nmore words",
+        ":hardbreaks:\n\nFirst\nnext line",
+        "word--pair ... (C) (TM) don't (R) -> <= &lt;-",
+        "Mixed *bold* with _unfinished and footnote:[*more*].",
+        "See https://example.org/a/b or <<missing>> and ((index)).",
+        "Mixed *a _b_ c*, `+pass+`, {empty} and \\*escaped*.",
+        "== Title with *one*\n\n. A *strong* item\n. And _another_",
+        "== Section\n\n=== Child\n\nA paragraph.\n\n== 第二章\n\nFinal.",
+    ] {
+        let direct = crate::parse(text, &native)?;
+        let full = crate::parse(text, &grammar)?;
+        assert_eq!(
+            serde_json::to_value(direct.document())?,
+            serde_json::to_value(full.document())?,
+            "{text}"
+        );
+        assert_eq!(direct.warnings(), full.warnings(), "{text}");
+    }
+    Ok(())
+}
+
+#[test]
+fn compact_autolinks_preserve_the_authored_target_and_file_name() -> Result<(), Error> {
+    use crate::{
+        ast::{BlockKind, InlineKind, SourceKind},
+        compact::{BlockRow, InlineRow},
+    };
+    let text = ":hide-uri-scheme:\n\nSee https://example.org/docs/start and https://example.org/path/ and https://example.org/doc?q=1 or https://EXAMPLE.org/Case.";
+    let result = crate::parse(text, &Options::default())?;
+    let doc = result.document();
+    let store = doc.store().ok_or("missing native document")?;
+    let BlockRow::Paragraph { body, .. } = store.blocks(store.root).last().ok_or("body")? else {
+        return Err("paragraph".into());
+    };
+    assert_eq!(
+        store
+            .inlines(*body)
+            .iter()
+            .filter(|n| matches!(n, InlineRow::Autolink { .. }))
+            .count(),
+        2
+    );
+    let BlockKind::Paragraph(p) = doc.blocks().last().ok_or("paragraph")?.kind() else {
+        return Err("paragraph".into());
+    };
+    let mut links = p.content().inlines().filter_map(|node| {
+        if let InlineKind::Autolink(link) = node.kind() {
+            Some(link)
+        } else {
+            None
+        }
+    });
+    for (url, name) in [
+        ("https://example.org/docs/start", Some("start")),
+        ("https://example.org/path/", None),
+        ("https://example.org/doc?q=1", Some("doc")),
+        ("https://EXAMPLE.org/Case", Some("Case")),
+    ] {
+        let link = links.next().ok_or("autolink")?;
+        assert!(link.hides_uri_scheme());
+        assert!(!link.is_bracketed());
+        assert_eq!(link.target().kind(), SourceKind::Url(url));
+        assert_eq!(link.target().file_name(), name);
+        assert_eq!(link.target().to_string(), url);
+        let location = link.location();
+        assert_eq!(
+            text.get(location.absolute_start()..=location.absolute_end()),
+            Some(url)
+        );
+    }
+    assert!(links.next().is_none());
+    Ok(())
+}

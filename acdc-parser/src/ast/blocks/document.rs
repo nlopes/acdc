@@ -338,10 +338,10 @@ impl<'doc> FootnoteDefinitionRef<'doc> {
     /// The source span of this node.
     #[must_use]
     pub fn location(self) -> LocationRef<'doc> {
-        LocationRef::new(match self.source {
-            DefinitionSource::Stored(node) => &node.location,
-            DefinitionSource::Packed(_, note) => &note.location,
-        })
+        match self.source {
+            DefinitionSource::Stored(node) => (&node.location).into(),
+            DefinitionSource::Packed(store, note) => note.location(store),
+        }
     }
 
     /// The named footnote key; `None` for an anonymous note.

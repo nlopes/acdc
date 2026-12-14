@@ -4853,16 +4853,8 @@
         "kind": "struct",
         "fields": [
           "heading_location",
-          "occurrence",
-          "metadata",
-          "title",
-          "level",
-          "kind",
-          "numbering",
-          "id",
-          "id_generated",
-          "id_settings",
-          "location"
+          "location",
+          "data"
         ],
         "variants": {}
       },
@@ -4874,6 +4866,38 @@
         "heading_location": {
           "policy": "derived-catalog"
         },
+        "location": {
+          "policy": "use-authored-endpoint-coordinates-omit-an-unavailable",
+          "upstream": "#/$defs/location"
+        },
+        "data": {
+          "policy": "candidate",
+          "upstream": "#/$defs/section"
+        }
+      },
+      "strict_export_group": "core"
+    },
+    "src/model/section.rs::SectionData": {
+      "shape": {
+        "kind": "struct",
+        "fields": [
+          "occurrence",
+          "metadata",
+          "title",
+          "level",
+          "kind",
+          "numbering",
+          "id",
+          "id_generated",
+          "id_settings"
+        ],
+        "variants": {}
+      },
+      "representation": {
+        "policy": "candidate",
+        "upstream": "#/$defs/section"
+      },
+      "properties": {
         "occurrence": {
           "policy": "derived-catalog"
         },
@@ -4906,10 +4930,6 @@
         },
         "id_settings": {
           "policy": "derived-catalog"
-        },
-        "location": {
-          "policy": "use-authored-endpoint-coordinates-omit-an-unavailable",
-          "upstream": "#/$defs/location"
         }
       },
       "strict_export_group": "core"

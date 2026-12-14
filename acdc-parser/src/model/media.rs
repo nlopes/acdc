@@ -83,6 +83,23 @@ impl<'a> SourceUrl<'a> {
         })
     }
 
+    // A compact autolink borrows the exact canonical spelling and keeps
+    // the length of the last path segment. A query, fragment, or different
+    // normalized spelling requires the full URL.
+    pub(crate) fn file_suffix_len(&self) -> Option<u16> {
+        (self.normalized.is_none() && self.file_name.end == self.original.len())
+            .then(|| u16::try_from(self.file_name.len()).ok())
+            .flatten()
+    }
+
+    pub(crate) fn from_canonical(original: &'a str, suffix: u16) -> Self {
+        Self {
+            original: Cow::Borrowed(original),
+            normalized: None,
+            file_name: original.len() - usize::from(suffix)..original.len(),
+        }
+    }
+
     fn canonical(&self) -> &str {
         self.normalized.as_deref().unwrap_or(&self.original)
     }

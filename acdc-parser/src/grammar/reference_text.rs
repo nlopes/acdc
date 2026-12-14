@@ -478,6 +478,9 @@ pub(super) fn resolve_tree<'a>(
     header: &mut Option<crate::Header<'a>>,
     blocks: &mut [crate::Block<'a>],
 ) -> Result<(), Error> {
+    if state.reference_text_sources.borrow().is_empty() {
+        return Ok(());
+    }
     super::location_walk::walk_reference_texts_mut(header, blocks, &mut |content, source| {
         if content.is_none()
             && let Some(id) = *source
@@ -506,6 +509,9 @@ pub(crate) fn finish_document<'a>(
     state: &mut ParserState<'a>,
     document: &mut crate::Document<'a>,
 ) -> Result<(), Error> {
+    if state.reference_text_sources.borrow().is_empty() {
+        return Ok(());
+    }
     super::location_walk::walk_document_reference_texts_mut(document, &mut |content, source| {
         if let Some(id) = source.take()
             && content.is_none()

@@ -26,7 +26,7 @@ use crate::{Position, model::SourceRange};
 #[derive(Debug, Clone)]
 pub(crate) struct LineMap {
     /// Byte offsets where each line starts in the input
-    line_starts: Vec<usize>,
+    line_starts: Starts,
     pub(crate) dense: Option<Arc<DenseLines>>,
     /// Per-line flag: `true` when every byte of the line is ASCII (< 0x80).
     /// For ASCII lines, column is just `offset - line_start_byte` (no scan).
@@ -38,6 +38,15 @@ pub(crate) struct LineMap {
     /// the next one — letting us skip the `O(log n)` binary search.
     /// Set to `None` before the first lookup.
     last_line: Cell<Option<CachedLine>>,
+}
+
+/// Inline parsing usually has just one line. Document-sized indexes can
+/// be shared with the finished tree. Larger inputs still use full offsets.
+#[derive(Debug, Clone)]
+enum Starts {
+    Single,
+    Shared(Arc<[u32]>),
+    Wide(Vec<usize>),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -88,19 +97,40 @@ impl DenseLines {
 
 impl LineMap {
     /// At more than one newline per 16 bytes the bitmap costs less than
-    /// storing each start as a u32. Only this representation is shared
-    /// between the temporary grammar state and the immutable result.
+    /// storing each start as a u32. Share either index with the result.
     #[expect(
         clippy::indexing_slicing,
         reason = "chunks cover every byte and the end position"
     )]
     pub(crate) fn for_compact(input: &str) -> Self {
-        if input.len() < 256 || input.len() >= u32::MAX as usize || !input.is_ascii() {
+        if input.len() < 256 || input.len() >= u32::MAX as usize {
             return Self::new(input);
         }
+        let ascii = input.is_ascii();
         let newlines = memchr::memchr_iter(b'\n', input.as_bytes()).count();
-        if newlines <= input.len() / 16 {
-            return Self::ascii(input, newlines + 1);
+        if !ascii || newlines <= input.len() / 16 {
+            let mut starts = Vec::with_capacity(newlines + 1);
+            let mut flags = Vec::new();
+            starts.push(0);
+            let breaks = memchr::memchr_iter(b'\n', input.as_bytes());
+            if ascii {
+                starts.extend(breaks.map(|i| u32::try_from(i + 1).unwrap_or_default()));
+            } else {
+                flags.reserve_exact(newlines + 1);
+                let mut start = 0;
+                for i in breaks {
+                    flags.push(input.as_bytes()[start..i].is_ascii());
+                    start = i + 1;
+                    starts.push(u32::try_from(start).unwrap_or_default());
+                }
+                flags.push(input.as_bytes()[start..].is_ascii());
+            }
+            return Self {
+                line_starts: Starts::Shared(starts.into()),
+                line_is_ascii: flags,
+                last_line: Cell::new(None),
+                dense: None,
+            };
         }
         let mut chunks = vec![Chunk::default(); input.len() / 64 + 1];
         for i in memchr::memchr_iter(b'\n', input.as_bytes()) {
@@ -117,28 +147,29 @@ impl LineMap {
             }
         }
         Self {
-            line_starts: Vec::new(),
+            line_starts: Starts::Single,
             line_is_ascii: Vec::new(),
             last_line: Cell::new(None),
             dense: Some(Arc::new(DenseLines(chunks))),
         }
     }
 
-    fn ascii(input: &str, capacity: usize) -> Self {
-        let mut line_starts = Vec::with_capacity(capacity);
-        line_starts.push(0);
-        line_starts.extend(memchr::memchr_iter(b'\n', input.as_bytes()).map(|i| i + 1));
-        Self {
-            line_starts,
-            dense: None,
-            line_is_ascii: Vec::new(),
-            last_line: Cell::new(None),
-        }
-    }
-
     pub(crate) fn new(input: &str) -> Self {
         if input.is_ascii() {
-            return Self::ascii(input, 1);
+            let mut lines = memchr::memchr_iter(b'\n', input.as_bytes());
+            let line_starts = if let Some(first) = lines.next() {
+                let mut starts = vec![0, first + 1];
+                starts.extend(lines.map(|i| i + 1));
+                Starts::Wide(starts)
+            } else {
+                Starts::Single
+            };
+            return Self {
+                line_starts,
+                dense: None,
+                line_is_ascii: Vec::new(),
+                last_line: Cell::new(None),
+            };
         }
         let mut line_starts = vec![0];
         let mut line_is_ascii = Vec::new();
@@ -162,21 +193,40 @@ impl LineMap {
         line_is_ascii.push(current_line_ascii);
 
         Self {
-            line_starts,
+            line_starts: Starts::Wide(line_starts),
             dense: None,
             line_is_ascii,
             last_line: Cell::new(None),
         }
     }
 
-    /// Copy the grammar's sparse starts directly into compact rows. Only
+    /// Share the document's line starts with compact rows. Only
     /// documents whose byte offsets fit in u32 reach the compact builder.
     #[expect(
         clippy::cast_possible_truncation,
         reason = "input length checked before construction"
     )]
-    pub(crate) fn compact_starts(&self) -> Vec<u32> {
-        self.line_starts.iter().map(|&start| start as u32).collect()
+    pub(crate) fn compact_starts(&self) -> Arc<[u32]> {
+        match &self.line_starts {
+            Starts::Single => Arc::from([0]),
+            Starts::Shared(starts) => Arc::clone(starts),
+            Starts::Wide(starts) => starts.iter().map(|&start| start as u32).collect(),
+        }
+    }
+
+    fn lookup<T: Copy>(
+        starts: &[T],
+        offset: usize,
+        expand: impl Fn(T) -> usize,
+    ) -> (usize, usize, usize) {
+        let line = starts
+            .partition_point(|&v| expand(v) <= offset)
+            .saturating_sub(1);
+        (
+            line,
+            starts.get(line).copied().map_or(0, &expand),
+            starts.get(line + 1).copied().map_or(usize::MAX, expand),
+        )
     }
 
     /// Resolve `offset` to a zero-based line index and its starting byte.
@@ -197,18 +247,11 @@ impl LineMap {
             return (cached.line_idx, cached.range_start);
         }
 
-        let line = match self.line_starts.binary_search(&offset) {
-            Ok(line_idx) => line_idx + 1, // Exact match: start of this line
-            Err(line_idx) => line_idx,    // Insert position: this line number
+        let (line_idx, range_start, range_end) = match &self.line_starts {
+            Starts::Single => return (0, 0),
+            Starts::Shared(starts) => Self::lookup(starts, offset, |v| v as usize),
+            Starts::Wide(starts) => Self::lookup(starts, offset, |v| v),
         };
-
-        let line_idx = line.saturating_sub(1);
-        let range_start = self.line_starts.get(line_idx).copied().unwrap_or(0);
-        let range_end = self
-            .line_starts
-            .get(line_idx + 1)
-            .copied()
-            .unwrap_or(usize::MAX);
 
         self.last_line.set(Some(CachedLine {
             line_idx,
