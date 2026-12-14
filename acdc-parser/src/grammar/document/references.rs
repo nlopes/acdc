@@ -7,7 +7,7 @@ use crate::{
         ParserState,
         document::sections::{HeadingTitle, warn_for_nested_special_section},
         helpers::{BlockParsingMetadata, is_valid_bibliography_id},
-        location_walk::try_walk_document_inline_nodes_mut,
+        location_walk::try_walk_registered_inlines_mut,
         reference_text::NaturalTargets,
         reference_walk::{
             self, ReferenceVisitor, header_title as header_reference_title, metadata_xreflabel,
@@ -169,29 +169,23 @@ pub(super) fn finalize_inline_semantics<'a>(
     reference_ids: &HashSet<&'a str>,
     natural_targets: &NaturalTargets<'a>,
 ) -> Result<(), crate::Error> {
-    let document_targets = document
-        .references
-        .iter()
-        .filter(|&(_target, reference)| reference.document_label.is_some())
-        .map(|(target, _reference)| state.intern_text(target))
-        .collect::<HashSet<_>>();
-    let caption_kinds = document
-        .references
-        .iter()
-        .filter_map(|(target, reference)| {
-            let Caption::Numbered { kind, .. } = reference.caption.as_ref()? else {
-                return None;
-            };
-            Some((state.intern_text(target), *kind))
-        })
-        .collect::<HashMap<_, _>>();
-    let section_names = document
-        .references
-        .iter()
-        .filter_map(|(target, reference)| {
-            Some((state.intern_text(target), reference.section.as_ref()?.name))
-        })
-        .collect::<HashMap<_, _>>();
+    // Only a cross-reference with a captured snapshot reads these labels.
+    let mut document_targets = HashSet::new();
+    let mut caption_kinds = HashMap::new();
+    let mut section_names = HashMap::new();
+    if state.has_xref_snapshots() {
+        for (target, reference) in &document.references {
+            if reference.document_label.is_some() {
+                document_targets.insert(state.intern_text(target));
+            }
+            if let Some(Caption::Numbered { kind, .. }) = &reference.caption {
+                caption_kinds.insert(state.intern_text(target), *kind);
+            }
+            if let Some(section) = &reference.section {
+                section_names.insert(state.intern_text(target), section.name);
+            }
+        }
+    }
 
     for footnote in &mut document.footnotes {
         finalize_footnote_text(
@@ -199,7 +193,7 @@ pub(super) fn finalize_inline_semantics<'a>(
             footnote.content.inlines_mut(),
         );
     }
-    try_walk_document_inline_nodes_mut(document, &mut |inline| {
+    try_walk_registered_inlines_mut(document, &mut |inline| {
         finalize_registered_inline(state, inline);
         let InlineNode::CrossReference(xref) = inline else {
             return Ok(());

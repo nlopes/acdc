@@ -179,3 +179,49 @@ fn native_paragraphs_keep_only_unresolved_inline_nodes_in_the_model() -> Result<
     assert_eq!(result.document().blocks().count(), 3);
     Ok(())
 }
+
+#[test]
+fn shared_headings_keep_toc_order_and_independent_reference_numbers() -> Result<(), Error> {
+    let source = "= Book\n:sectnums:\n:sectnumlevels: 1\n\n== First\n\nText.\n\n=== Child\n\nMore.\n\n== Last\n\nEnd.";
+    let parsed = crate::parse(source, &Options::default())?;
+    let doc = parsed.document();
+    let store = doc.store().ok_or("missing native document")?;
+    assert_eq!(store.toc_order.len(), 3);
+    let mut entries = doc.toc_entries();
+    assert_eq!(entries.next_back().ok_or("last")?.id(), "_last");
+    assert_eq!(entries.next().ok_or("first")?.id(), "_first");
+    let child = entries.next().ok_or("child")?;
+    assert_eq!(child.id(), "_child");
+    assert_eq!(child.number(), None);
+    let reference = doc
+        .references()
+        .get(child.id())
+        .ok_or("missing reference")?;
+    assert_eq!(reference.section_number(), Some("1.1"));
+    assert!(reference.matches_toc_entry(child));
+    let owned = crate::Document::from(doc);
+    assert_eq!(owned.toc_entries.len(), 3);
+    assert_eq!(owned.toc_entries.get(1), Some(&child.into()));
+    assert_eq!(owned.references.get("_child"), Some(&reference.model()));
+    Ok(())
+}
+
+#[test]
+fn authored_reference_labels_keep_their_own_catalog() -> Result<(), Error> {
+    let source = "= Book\n\n[[one,Custom label]]\n== First\n\nText.\n\n== Second\n\nLast.";
+    let parsed = crate::parse(source, &Options::default())?;
+    let doc = parsed.document();
+    assert!(doc.store().is_some());
+    assert_eq!(doc.node.toc_entries.len(), 2);
+    let first = doc.toc_entries().next().ok_or("missing first entry")?;
+    assert_eq!(first.id(), "one");
+    assert!(first.xreflabel().is_some());
+    assert_eq!(
+        first.xreflabel(),
+        doc.references()
+            .get("one")
+            .ok_or("missing label")?
+            .xreflabel()
+    );
+    Ok(())
+}

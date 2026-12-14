@@ -536,6 +536,14 @@ impl<'a> ParserState<'a> {
         s.into_bump_str()
     }
 
+    pub(super) fn has_xref_snapshots(&self) -> bool {
+        !self
+            .xref_caption_label_snapshots
+            .borrow()
+            .entries
+            .is_empty()
+    }
+
     pub(super) fn capture_xref_caption_labels(&self) -> NonZeroUsize {
         let mut snapshots = self.xref_caption_label_snapshots.borrow_mut();
         if let Some((attributes, snapshot)) = &snapshots.last

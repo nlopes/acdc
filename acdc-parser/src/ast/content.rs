@@ -136,6 +136,22 @@ impl<'doc> Iterator for Inlines<'doc> {
         }
     }
 
+    // Typography readers take a short window on either side of each
+    // sibling. Jump directly to that window in fixed-width storage.
+    #[inline]
+    fn nth(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Stored(iter) => iter.nth(n).map(InlineRef::from),
+            Self::Packed(store, iter) => iter.nth(n).map(|row| InlineRef::packed(store, row)),
+            Self::Short(t) => {
+                for _ in 0..n {
+                    t.pop(false)?;
+                }
+                self.next()
+            }
+        }
+    }
+
     #[inline]
     fn size_hint(&self) -> (usize, Option<usize>) {
         match self {
@@ -147,6 +163,20 @@ impl<'doc> Iterator for Inlines<'doc> {
 }
 
 impl DoubleEndedIterator for Inlines<'_> {
+    #[inline]
+    fn nth_back(&mut self, n: usize) -> Option<Self::Item> {
+        match self {
+            Self::Stored(iter) => iter.nth_back(n).map(InlineRef::from),
+            Self::Packed(store, iter) => iter.nth_back(n).map(|row| InlineRef::packed(store, row)),
+            Self::Short(t) => {
+                for _ in 0..n {
+                    t.pop(true)?;
+                }
+                self.next_back()
+            }
+        }
+    }
+
     #[inline]
     fn next_back(&mut self) -> Option<Self::Item> {
         match self {

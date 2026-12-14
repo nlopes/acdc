@@ -58,13 +58,17 @@ impl<'a> Tree<'a> {
         packed.other_blocks.reserve_exact(counts.other_blocks);
         packed.rich_inlines.reserve_exact(counts.rich_inlines);
         packed.other_inlines.reserve_exact(counts.other_inlines);
+        packed.nested.reserve_exact(counts.nested);
         packed.root = packed.push_blocks(mem::take(&mut self.document.blocks));
         self.install(packed);
     }
 
     fn install(&mut self, mut packed: Packed<'a>) {
-        self.document.toc_entries.shrink_to_fit();
-        for (index, entry) in self.document.toc_entries.iter().enumerate() {
+        let toc = &mut self.document.toc_entries;
+        packed
+            .headings
+            .reserve(toc.len().min(self.document.references.len()));
+        for (index, entry) in toc.iter().enumerate() {
             if let Some(target) = self.document.references.get(entry.id.as_ref())
                 && Heading::matches(entry, target)
                 && let Some((id, target)) = self.document.references.remove_entry(entry.id.as_ref())
@@ -79,18 +83,40 @@ impl<'a> Tree<'a> {
                 );
             }
         }
-        // Mutable finalization may have split the original heading and TOC
-        // title. Share identical content again, preserving each authored source.
-        for section in &mut packed.sections {
+        // Sections are stored in postorder. Preserve catalog order separately
+        // only if every entry can be read from its original section.
+        let mut order = if packed.headings.len() == toc.len() {
+            vec![u32::MAX; toc.len()]
+        } else {
+            Vec::new()
+        };
+        for (row, section) in packed.sections.iter_mut().enumerate() {
             if let Some(id) = section.id.as_deref()
                 && let Some(heading) = packed.headings.get(id)
+                && let Some(entry) = toc.get(heading.index)
+                && entry.records_heading(section.occurrence.as_ref(), &section.heading_location)
             {
-                let entry = heading.entry(&self.document.toc_entries);
-                if entry.records_heading(section.occurrence.as_ref(), &section.heading_location) {
-                    section.title.share_content(&entry.title);
+                section.title.share_content(&entry.title);
+                if let Some(slot) = order.get_mut(heading.index)
+                    && entry.occurrence == section.occurrence
+                    && entry.location == section.heading_location
+                    && entry.level == section.level
+                    && entry.kind == section.kind
+                    && entry.number() == section.number()
+                    && entry.xreflabel.is_none()
+                    && entry.title.shares_storage(&section.title)
+                {
+                    *slot = index(row);
                 }
             }
         }
+        if !order.is_empty() && !order.contains(&u32::MAX) {
+            packed.toc_order = order.into_boxed_slice();
+            *toc = Vec::new();
+        } else {
+            toc.shrink_to_fit();
+        }
+        packed.headings.shrink_to_fit();
         self.document.references.shrink_to_fit();
         self.packed = Some(Box::new(packed));
     }
@@ -105,6 +131,7 @@ struct Counts {
     sections: usize,
     other_blocks: usize,
     other_inlines: usize,
+    nested: usize,
     rich_inlines: usize,
 }
 
@@ -118,6 +145,7 @@ impl Counts {
             + packed.lines.starts.len() * size_of::<u32>()
             + self.blocks as usize * size_of::<BlockRow>()
             + self.inlines as usize * size_of::<InlineRow>()
+            + self.nested * size_of::<(Span, Rows)>()
             + self.rich_inlines * size_of::<RichInline<'_>>();
         saved > cost
     }
@@ -144,14 +172,16 @@ impl Counts {
     fn inlines(&mut self, nodes: &[InlineNode<'_>], packed: &Packed<'_>) -> Option<()> {
         self.inlines = self.inlines.checked_add(u32::try_from(nodes.len()).ok()?)?;
         for node in nodes {
-            if packed.inline_span(node).is_none() {
-                if RichInline::supports(node) {
-                    self.rich_inlines += 1;
-                } else {
-                    self.other_inlines += 1;
+            match (packed.inline_span(node), node) {
+                (None, _) if RichInline::supports(node) => self.rich_inlines += 1,
+                (None, _) => self.other_inlines += 1,
+                (Some(span), InlineNode::Formatted(f))
+                    if !packed.simple_format(span, f.form, &f.content) =>
+                {
+                    self.nested += 1;
+                    self.inlines(f.content.inlines(), packed)?;
                 }
-            } else if let InlineNode::Formatted(span) = node {
-                self.inlines(span.content.inlines(), packed)?;
+                (Some(_), _) => {}
             }
         }
         Some(())
@@ -319,10 +349,24 @@ impl<'a> Lines<'a> {
 
 /// Inclusive byte endpoints. Store these only when the line index reproduces
 /// both original positions exactly, including their Unicode column numbers.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Span {
     pub(crate) start: u32,
     pub(crate) end: u32,
+}
+
+impl Span {
+    fn delimiter_width(form: FormattingForm) -> u32 {
+        1 + u32::from(form == FormattingForm::Unconstrained)
+    }
+
+    pub(crate) fn inner(self, form: FormattingForm) -> Self {
+        let width = Self::delimiter_width(form);
+        Self {
+            start: self.start + width,
+            end: self.end - width,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -366,7 +410,11 @@ pub(crate) enum InlineRow {
         span: Span,
         kind: FormatKind,
         form: FormattingForm,
-        body: Rows,
+    },
+    Nested {
+        id: u32,
+        kind: FormatKind,
+        form: FormattingForm,
     },
     Rich(u32),
     Other(u32),
@@ -376,7 +424,7 @@ pub(crate) enum InlineRow {
 /// with its TOC entry. The reference number can differ from the TOC number.
 #[derive(Debug)]
 pub(crate) struct Heading<'a> {
-    index: usize,
+    pub(crate) index: usize,
     origin: DefinitionOrigin<'a>,
     pub(crate) section: Option<SectionReference>,
 }
@@ -393,14 +441,6 @@ impl<'a> Heading<'a> {
             && target.occurrence == entry.occurrence
             && target.title.as_ref() == entry.title.as_content()
             && direct::resolved_end(0, entry.title.as_inlines()).is_some()
-    }
-
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "the TOC is immutable after catalog compaction"
-    )]
-    pub(crate) fn entry<'doc>(&self, toc: &'doc [TocEntry<'a>]) -> &'doc TocEntry<'a> {
-        &toc[self.index]
     }
 
     pub(crate) fn expand(&self, entry: &TocEntry<'a>) -> ReferenceTarget<'a> {
@@ -425,6 +465,7 @@ pub(crate) struct Item<'a> {
 #[derive(Default)]
 pub(crate) struct Packed<'a> {
     source: &'a str,
+    pub(crate) toc_order: Box<[u32]>,
     pub(crate) headings: HashMap<Cow<'a, str>, Heading<'a>>,
     pub(crate) lines: Lines<'a>,
     pub(crate) root: Rows,
@@ -433,6 +474,7 @@ pub(crate) struct Packed<'a> {
     lengths: Vec<u8>,
     items: Vec<Item<'a>>,
     inlines: Vec<InlineRow>,
+    nested: Vec<(Span, Rows)>,
     pub(crate) sections: Vec<Section<'a>>,
     pub(crate) other_blocks: Vec<Block<'a>>,
     rich_inlines: Vec<RichInline<'a>>,
@@ -503,6 +545,46 @@ impl<'a> Packed<'a> {
         &self.rich_inlines[id as usize]
     }
 
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "nested formats receive their index at insertion"
+    )]
+    pub(crate) fn nested(&self, id: u32) -> (Span, Rows) {
+        self.nested[id as usize]
+    }
+
+    // Most formatting wraps a single run of unescaped source text. Only
+    // elide that child if its complete span and text can be reproduced.
+    fn simple_format(
+        &self,
+        span: Span,
+        form: FormattingForm,
+        content: &crate::Content<'_>,
+    ) -> bool {
+        let [InlineNode::Plain(plain)] = content.inlines() else {
+            return false;
+        };
+        !plain.escaped
+            && span.end - span.start >= 2 * Span::delimiter_width(form)
+            && self.text_span(&plain.location, &plain.content) == Some(span.inner(form))
+    }
+
+    fn push_format(
+        &mut self,
+        span: Span,
+        kind: FormatKind,
+        form: FormattingForm,
+        content: crate::Content<'a>,
+    ) -> InlineRow {
+        if self.simple_format(span, form, &content) {
+            return InlineRow::Formatted { span, kind, form };
+        }
+        let body = self.push_inlines(content.into_inlines());
+        let id = index(self.nested.len());
+        self.nested.push((span, body));
+        InlineRow::Nested { id, kind, form }
+    }
+
     fn keep_inline(&mut self, node: InlineNode<'a>) -> InlineRow {
         match RichInline::pack(node) {
             Ok(rich) => {
@@ -553,6 +635,7 @@ impl<'a> Packed<'a> {
         (self.text(span) == text).then_some(span)
     }
 
+    #[inline]
     pub(crate) fn text(&self, span: Span) -> &'a str {
         let start = span.start as usize;
         let end = span.end as usize;
@@ -615,12 +698,9 @@ impl<'a> Packed<'a> {
                     escaped: p.escaped,
                 },
                 (InlineNode::Symbol(s), Some(span)) => InlineRow::Symbol { span, kind: s.kind },
-                (InlineNode::Formatted(s), Some(span)) => InlineRow::Formatted {
-                    span,
-                    kind: s.kind,
-                    form: s.form,
-                    body: self.push_inlines(s.content.into_inlines()),
-                },
+                (InlineNode::Formatted(s), Some(span)) => {
+                    self.push_format(span, s.kind, s.form, s.content)
+                }
                 (other, _) => self.keep_inline(other),
             };
         }

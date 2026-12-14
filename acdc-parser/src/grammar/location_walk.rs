@@ -240,7 +240,7 @@ pub(super) fn try_walk_document_reftext_inlines_mut<'a, E>(
     visit: &mut impl FnMut(&mut InlineNode<'a>) -> Result<(), E>,
 ) -> Result<(), E> {
     let mut walker = AstWalker::new(|_| Ok(()), visit, |_, _| Ok(()), |_| Ok(true));
-    walker.visit_inline_enabled = false;
+    walker.inline_visit = InlineVisit::DocumentLabels;
     walker.document(document)
 }
 
@@ -259,6 +259,17 @@ pub(crate) fn try_walk_document_inline_nodes_mut<'a, E>(
     visit: &mut impl FnMut(&mut InlineNode<'a>) -> Result<(), E>,
 ) -> Result<(), E> {
     AstWalker::new(|_| Ok(()), visit, |_, _| Ok(()), |_| Ok(true)).document(document)
+}
+
+/// Finalize references, index terms and footnotes. Plain titles cannot
+/// contain any of those, so keep the title shared with its TOC entry.
+pub(super) fn try_walk_registered_inlines_mut<'a, E>(
+    document: &mut Document<'a>,
+    visit: &mut impl FnMut(&mut InlineNode<'a>) -> Result<(), E>,
+) -> Result<(), E> {
+    let mut walker = AstWalker::new(|_| Ok(()), visit, |_, _| Ok(()), |_| Ok(true));
+    walker.inline_visit = InlineVisit::Registered;
+    walker.document(document)
 }
 
 pub(super) fn try_walk_table_cells_mut<'a, E>(
@@ -341,12 +352,18 @@ pub(crate) fn expand_document_inlines<'a, E>(
     walker.document(document)
 }
 
+enum InlineVisit {
+    All,
+    Registered,
+    DocumentLabels,
+}
+
 struct AstWalker<'walk, 'a, FL, FI, FR, FC, E> {
     expand: Option<&'walk mut ExpandInline<'walk, 'a, E>>,
     id_source: Option<&'a [u8]>,
     include_derived: bool,
     footnote_bodies: bool,
-    visit_inline_enabled: bool,
+    inline_visit: InlineVisit,
     visit_location: FL,
     visit_inline: FI,
     visit_reference_text: FR,
@@ -367,7 +384,7 @@ where
             id_source: None,
             include_derived: true,
             footnote_bodies: true,
-            visit_inline_enabled: true,
+            inline_visit: InlineVisit::All,
             visit_location,
             visit_inline,
             visit_reference_text,
@@ -601,6 +618,11 @@ where
     }
 
     fn title(&mut self, title: &mut crate::TitleSlot<'a>) -> Result<(), E> {
+        if matches!(self.inline_visit, InlineVisit::Registered)
+            && matches!(title.as_inlines(), [InlineNode::Plain(_)])
+        {
+            return Ok(());
+        }
         if let Some(content) = title.as_content_mut() {
             self.inlines(content.inlines_mut())?;
         }
@@ -650,7 +672,7 @@ where
                 .remember(input, anchor.location.absolute_start);
         }
         (self.visit_location)(node.location_mut())?;
-        if self.visit_inline_enabled {
+        if !matches!(self.inline_visit, InlineVisit::DocumentLabels) {
             (self.visit_inline)(node)?;
         }
         node.try_for_each_content_attribute_mut(|nodes| self.inlines(nodes))?;
@@ -744,9 +766,9 @@ where
             } else {
                 // Keep one mapped copy per declaration across all occurrences.
                 let mut mapped = Arc::clone(content);
-                let enabled = std::mem::replace(&mut self.visit_inline_enabled, true);
+                let visit = std::mem::replace(&mut self.inline_visit, InlineVisit::All);
                 let result = self.inlines(Arc::make_mut(&mut mapped).inlines_mut());
-                self.visit_inline_enabled = enabled;
+                self.inline_visit = visit;
                 result?;
                 self.document_labels.insert(key, Arc::clone(&mapped));
                 *content = mapped;
