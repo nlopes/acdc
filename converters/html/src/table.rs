@@ -125,18 +125,18 @@ fn render_cell_content<'a, W: Write>(
     }
     // Bare cell text is sufficient for one paragraph. Multiple blocks need
     // paragraph boundaries even when the variant omits table paragraph classes.
-    let has_multiple_blocks = cell
-        .blocks()
-        .filter(|block| {
-            !matches!(
-                block.kind(),
-                BlockKind::Comment(_) | BlockKind::DocumentAttribute(_)
-            )
-        })
-        .take(2)
-        .count()
-        == 2;
-    let needs_paragraphs = wrap_paragraph || (has_multiple_blocks && !header);
+    let needs_paragraphs = wrap_paragraph
+        || (!header
+            && cell
+                .blocks()
+                .filter(|block| {
+                    !matches!(
+                        block.kind(),
+                        BlockKind::Comment(_) | BlockKind::DocumentAttribute(_)
+                    )
+                })
+                .nth(1)
+                .is_some());
     for (index, block) in cell.blocks().enumerate() {
         if let BlockKind::Paragraph(para) = block.kind() {
             // Header cells use one text flow, but source paragraph breaks

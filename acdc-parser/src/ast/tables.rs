@@ -43,6 +43,7 @@ impl<'doc> TableRef<'doc> {
         crate::Table(Box::new(table))
     }
 
+    #[inline]
     pub(super) fn row_iter(self) -> TableRows<'doc> {
         match self.cells {
             None => TableRows::Stored(self.block.body.rows.iter()),
@@ -98,6 +99,7 @@ impl<'doc> TableRef<'doc> {
     }
 
     /// Body rows in source order, excluding the header and footer.
+    #[inline]
     pub fn rows(self) -> impl Iterator<Item = TableRowRef<'doc>> + Send + Sync + 'doc {
         self.row_iter()
     }
@@ -140,6 +142,7 @@ pub(super) enum TableRows<'doc> {
 impl<'doc> Iterator for TableRows<'doc> {
     type Item = TableRowRef<'doc>;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Stored(rows) => rows.next().map(TableRowRef::from),
@@ -188,6 +191,7 @@ enum Row<'doc> {
 
 impl<'doc> TableRowRef<'doc> {
     /// Cells in row order. Spanning cells occur once, without synthetic placeholders.
+    #[inline]
     pub fn cells(self) -> impl Iterator<Item = TableCellRef<'doc>> + Send + Sync + 'doc {
         self.cell_iter()
     }
@@ -223,6 +227,7 @@ pub(super) enum Cells<'doc> {
 impl<'doc> Iterator for Cells<'doc> {
     type Item = TableCellRef<'doc>;
 
+    #[inline]
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Stored(cells) => cells.next().map(TableCellRef::from),
@@ -262,6 +267,7 @@ impl<'doc> TableCellRef<'doc> {
         }
     }
 
+    #[inline]
     pub(super) fn block_iter(self) -> super::blocks::Blocks<'doc> {
         match self.cell {
             Cell::Stored(cell) => super::blocks::Blocks::cell(cell),
@@ -319,6 +325,7 @@ impl<'doc> TableCellRef<'doc> {
     }
 
     /// Direct blocks in cell order; their locations retain the original source coordinates.
+    #[inline]
     pub fn blocks(self) -> impl Iterator<Item = BlockRef<'doc>> + Send + Sync + 'doc {
         self.block_iter()
     }

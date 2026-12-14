@@ -709,6 +709,7 @@ impl<'a> Packed<'a> {
         clippy::indexing_slicing,
         reason = "nested formats receive their index at insertion"
     )]
+    #[inline]
     pub(crate) fn nested(&self, id: u32) -> (Span, Rows) {
         self.nested[id as usize]
     }
@@ -718,6 +719,7 @@ impl<'a> Packed<'a> {
         clippy::unreachable,
         reason = "a grid reserves all cells together and checks single-inline spans at insertion"
     )]
+    #[inline]
     pub(crate) fn cell(&self, single: bool, at: u32) -> (Span, Rows) {
         if single {
             let (InlineRow::Plain { span, .. } | InlineRow::Formatted { span, .. }) =
