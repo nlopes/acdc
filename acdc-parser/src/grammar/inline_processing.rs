@@ -20,6 +20,7 @@ use super::{
 };
 
 mod prepared;
+mod scan;
 pub(super) use prepared::PreparedInlines;
 
 #[cfg(test)]
@@ -427,6 +428,16 @@ pub(super) fn short_inlines<'a>(
     if plain_text(text) {
         return Some(Vec::new());
     }
+    if scan::allowed(state, metadata)
+        && let Some(tokens) = scan::tokens(
+            text,
+            !metadata.hardbreaks
+                && !state.hardbreaks
+                && !state.inline_ctx.rules.contains(InlineRules::HARD_BREAKS),
+        )
+    {
+        return Some(tokens);
+    }
     // A nonempty string in this alphabet that failed plain_text already
     // has a formatting marker. Reject other bytes in a single forward scan.
     if text.is_empty()
@@ -519,8 +530,12 @@ fn parse_inline_syntax<'a>(
         inline_peg_state.late_attribute_sources =
             late_attribute_sources(processed, state, location);
     }
+    let simple = !verbatim
+        && scan::allowed(state, block_metadata)
+        && processed.passthroughs.is_empty()
+        && scan::replacement_text(text);
     let inlines = parse_nested_inlines(text, &mut inline_peg_state, |text, state| {
-        parse_inline_nodes(state, text, verbatim, autolinks)
+        parse_inline_nodes(state, text, verbatim, autolinks, simple)
     });
 
     let warnings = inline_peg_state.take_inline_warnings();
@@ -566,7 +581,15 @@ fn parse_inline_nodes<'a>(
     text: &'a str,
     verbatim: bool,
     autolinks: bool,
+    simple: bool,
 ) -> Result<Vec<InlineNode<'a>>, peg::error::ParseError<peg::str::LineCol>> {
+    if simple {
+        return Ok(vec![InlineNode::Plain(Plain {
+            content: text.into(),
+            escaped: false,
+            location: inline_peg_state.create_block_location(0, text.len(), 0),
+        })]);
+    }
     if inline_peg_state.retained_inline.is_some() {
         inline_peg_state.inline_candidates =
             super::inlines::extensions::candidates(inline_peg_state);
@@ -811,15 +834,28 @@ fn process_inline_content<'a>(
             .input
             .get(content_start + offset..end + offset)
             .is_some_and(|text| std::ptr::eq(text, content))
-        && plain_text(content)
         && (state.scope != ParserScope::Document || !content.trim().is_empty())
     {
-        let node = InlineNode::Plain(Plain {
-            content: content.into(),
-            escaped: false,
-            location: state.create_block_location(content_start, end, offset),
-        });
-        return Ok((vec![node], content));
+        if plain_text(content) {
+            let node = InlineNode::Plain(Plain {
+                content: content.into(),
+                escaped: false,
+                location: state.create_block_location(content_start, end, offset),
+            });
+            return Ok((vec![node], content));
+        }
+        if scan::allowed(state, block_metadata)
+            && let Some(nodes) = scan::nodes(
+                state,
+                content,
+                content_start + offset,
+                !block_metadata.hardbreaks
+                    && !state.hardbreaks
+                    && !state.inline_ctx.rules.contains(InlineRules::HARD_BREAKS),
+            )
+        {
+            return Ok((nodes, content));
+        }
     }
     let (location, mut processed) = preprocess_inline_content(
         state,
