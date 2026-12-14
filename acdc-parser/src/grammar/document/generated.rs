@@ -298,12 +298,12 @@ fn remap<'a>(
     input: &'a str,
 ) {
     let metadata = &mut *prepared.metadata;
-    for anchor in metadata
-        .id
-        .as_deref_mut()
-        .into_iter()
-        .chain(&mut metadata.anchors)
-    {
+    for anchor in metadata.id.as_deref_mut().into_iter().chain(
+        metadata
+            .extra
+            .iter_mut()
+            .flat_map(|extra| &mut extra.anchors),
+    ) {
         if !previous
             .id
             .as_deref()
@@ -324,11 +324,12 @@ fn remap<'a>(
             origin,
         );
     }
+    let extra = metadata.extra.get_or_insert_with(Default::default);
     for (current, old) in [
         (&mut prepared.alt, &None),
         (&mut metadata.reftext, &previous.reftext),
-        (&mut metadata.attribution, &previous.attribution),
-        (&mut metadata.citetitle, &previous.citetitle),
+        (&mut extra.attribution, &previous.attribution),
+        (&mut extra.citetitle, &previous.citetitle),
     ] {
         if current != old
             && let Some(content) = current

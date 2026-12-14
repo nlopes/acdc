@@ -20,6 +20,13 @@ fn compare(before: DocumentRef<'_>, after: DocumentRef<'_>) -> TestResult {
             after.highest_caption_number(kind)
         );
     }
+    assert_eq!(before.footnotes().count(), after.footnotes().count());
+    for (a, b) in before.footnotes().zip(after.footnotes()) {
+        assert_eq!(a.id(), b.id());
+        assert_eq!(a.number(), b.number());
+        assert_eq!(a.location(), b.location());
+        assert_eq!(a.content(), b.content());
+    }
     assert_eq!(before.toc_entries().len(), after.toc_entries().len());
     for (a, b) in before.toc_entries().rev().zip(after.toc_entries().rev()) {
         assert_eq!(a.id(), b.id());
@@ -118,6 +125,15 @@ fn compact_preserves_the_public_tree() -> TestResult {
             "* [x] First <<target>>\n+\n.Attached\n----\ncode\n----\n\n* Second\n** Nested\n\n[[target]]\n== Last\n",
             ".Example\n====\nFirst child.\n\nAnother *paragraph*.\n====\n\n[source,rust]\n----\nlet n = 1;\n----\n\n....\n A literal.\n....\n\n++++\n<x>\n++++\n\n////\nComment.\n////\n",
             "Start.\n\n----\ncode\n----\n\n|===\n|A |B\n|===\n\nEnd.\n",
+            "|===\n|one |*α*\n|é |_β_\n|one *more* |footnote:[*Body*]\n|===\n\n|===\n|あ |z\n|===\n",
+            "|===\n|first |last\n2+|span\n|===\n\nTail.\n",
+            "* one\n** two\n*** deep\n+\ncontinuation\n** three\n* four\n+\n----\ncode\n----\n\n. One\n.. Nested *bold*\n. Two\n",
+            "* one *bold*\n* two\n* last\n+\ncontinuation\n\n. first\n. second <<target>>\n.. nested\n. end\n\n[[target]]\n== Last\n",
+            "1. first\n2. second\n3. final footnote:key[Body]\n+\n----\nlisting\n----\n\nSee footnote:key[].\n",
+            ":enable:\n\nifdef::enable[]\nEnabled.\nendif::[]\nifndef::enable[]\nAbsent.\nendif::[]\n\nTerm;; a definition\n",
+            ":url: https://example.org\n\nlink:{url}/a[text] mailto:name@example.org[hi] \\https://example.org link:++a b++[c]\n",
+            "[.hot.other%hardbreaks]\nText [.special]#markup# and link:https://example.org[role,role=more].\n",
+            ":idprefix: custom-\n:idseparator: -\n\n== First title\n\nText.\n\n:sectids!:\n\n== Another title\n\nText.\n",
             "Title.\n\n[cols=\"1,1,1\",options=\"header,footer\"]\n|===\n|A |B |C\n|é |*β* |x\\|y\n|plain l|_literal_ a|Nested footnote:[note]\n|1 |2 |3\n|===\n\nEnd.\n",
             "Start.\n\nVisit https://example.org/a or link:path[here]. See <<_next>> footnote:[one].\n\n== Next\n\nimage:bird.svg[Bird] pass:[<b>] indexterm:[term]\n",
             "Text.\n\nifdef::missing[]\nRemoved.\nendif::[]\n\nAfter *remapping*.\n",

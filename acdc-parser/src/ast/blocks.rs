@@ -107,11 +107,13 @@ impl<'doc> Iterator for Blocks<'doc> {
             Self::Packed(store, iter) => {
                 let kind = match iter.next(store)? {
                     BlockRow::Section { section, children } => BlockKind::Section(SectionRef {
-                        node: store.section(section),
-                        body: SectionBody::Packed(PackedBlocks {
-                            store,
-                            rows: children,
-                        }),
+                        body: SectionBody::Packed(
+                            PackedBlocks {
+                                store,
+                                rows: children,
+                            },
+                            store.section(section),
+                        ),
                     }),
                     BlockRow::Paragraph { span, body, .. } => BlockKind::Paragraph(ParagraphRef {
                         node: ParagraphSource::Packed(store, span, body),
@@ -142,11 +144,9 @@ impl<'doc> Iterator for Blocks<'doc> {
                             Some(PackedBlocks { store, rows: body }),
                         ));
                     }
-                    BlockRow::Table {
-                        block,
-                        cells,
-                        width,
-                    } => BlockKind::DelimitedTable(TableRef::packed(store, block, cells, width)),
+                    BlockRow::Table { block, grid } => {
+                        BlockKind::DelimitedTable(TableRef::packed(store, block, grid))
+                    }
                     BlockRow::Other(id) => {
                         return Some(BlockRef::from(store.block(id)));
                     }
@@ -196,34 +196,39 @@ container_ref!(DocumentRef, Document, blocks, "A document.");
 /// A section. Equality and hashing identify the same node in the live document.
 #[derive(Clone, Copy, Debug)]
 pub struct SectionRef<'doc> {
-    pub(super) node: &'doc crate::model::section::SectionRecord<'doc>,
     body: SectionBody<'doc>,
 }
 
 #[derive(Clone, Copy, Debug)]
 enum SectionBody<'doc> {
     Stored(&'doc Section<'doc>),
-    Packed(PackedBlocks<'doc>),
+    Packed(PackedBlocks<'doc>, &'doc crate::compact::SectionRow<'doc>),
 }
 
 impl<'doc> SectionRef<'doc> {
     fn new(section: &'doc Section<'doc>) -> Self {
         Self {
-            node: &section.record,
             body: SectionBody::Stored(section),
+        }
+    }
+
+    pub(super) fn record(self) -> &'doc crate::model::section::SectionRecord<'doc> {
+        match self.body {
+            SectionBody::Stored(section) => &section.record,
+            SectionBody::Packed(_, row) => &row.record,
         }
     }
 
     /// The source span of this node.
     #[must_use]
     pub fn location(self) -> LocationRef<'doc> {
-        LocationRef::new(&self.node.location)
+        LocationRef::new(&self.record().location)
     }
 
     pub(super) fn block_iter(self) -> Blocks<'doc> {
         match self.body {
             SectionBody::Stored(section) => Blocks::Stored(section.content.iter()),
-            SectionBody::Packed(blocks) => Blocks::new(&[], Some(blocks)),
+            SectionBody::Packed(blocks, _) => Blocks::new(&[], Some(blocks)),
         }
     }
 }
@@ -468,7 +473,6 @@ metadata_reads!(
     TableOfContentsRef => table_of_contents,
     DiscreteHeadingRef => discrete_heading,
     ThematicBreakRef => thematic_break,
-    SectionRef => section,
     ImageRef => image,
     ExtensionRef,
     AdmonitionRef,
@@ -566,7 +570,7 @@ impl<'doc> DocumentRef<'doc> {
 
 impl PartialEq for SectionRef<'_> {
     fn eq(&self, other: &Self) -> bool {
-        ptr::eq(self.node, other.node)
+        ptr::eq(self.record(), other.record())
     }
 }
 
@@ -574,7 +578,7 @@ impl Eq for SectionRef<'_> {}
 
 impl Hash for SectionRef<'_> {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        ptr::hash(self.node, state);
+        ptr::hash(self.record(), state);
     }
 }
 
@@ -587,7 +591,7 @@ impl<'doc> SectionRef<'doc> {
     /// Use [`Self::effective_id`] to tell whether the section has an ID.
     #[must_use]
     pub fn resolve_id(self) -> Cow<'doc, str> {
-        self.node.id()
+        self.record().id()
     }
 
     /// Return the section ID, or `None` when the section has none.
@@ -616,7 +620,7 @@ impl<'doc> SectionRef<'doc> {
     /// ```
     #[must_use]
     pub fn effective_id(self) -> Option<Cow<'doc, str>> {
-        self.node.effective_id()
+        self.record().effective_id()
     }
 
     /// Read direct blocks and subsections in document order.
@@ -624,31 +628,47 @@ impl<'doc> SectionRef<'doc> {
         self.block_iter()
     }
 
+    fn plain_title(self) -> Option<(&'doc Packed<'doc>, Span)> {
+        if let SectionBody::Packed(blocks, row) = self.body {
+            return Some((blocks.store, row.plain_title?));
+        }
+        None
+    }
+
+    /// Common block metadata, including the heading and its assigned ID.
+    #[must_use]
+    pub fn metadata(self) -> BlockMetadataRef<'doc> {
+        BlockMetadataRef::new(AttributesRef::section(self))
+    }
+
     /// Read the section heading; a supplied empty heading remains present.
     ///
     /// The same content as `metadata().title()`.
     #[must_use]
     pub fn title(self) -> Option<ContentRef<'doc>> {
-        self.node.title.content()
+        self.plain_title().map_or_else(
+            || self.record().title.content(),
+            |(store, span)| Some(ContentRef::short(Tokens::plain(store, span))),
+        )
     }
 
     /// The section's nesting level.
     #[must_use]
     pub fn level(self) -> u8 {
-        self.node.level
+        self.record().level
     }
 
     /// The section's category, including special-section styles.
     #[must_use]
     pub fn kind(self) -> crate::SectionKind {
-        self.node.kind
+        self.record().kind
     }
 
     /// The assigned number without a signifier or presentation punctuation.
     /// This read does not renumber sections after an edit.
     #[must_use]
     pub fn number(self) -> Option<&'doc str> {
-        self.node.number()
+        self.record().number()
     }
 }
 
@@ -828,21 +848,27 @@ impl serde::Serialize for StoredBlock<'_> {
                     _ => header.serialize(serializer),
                 }
             }
-            BlockRow::Table {
-                block,
-                cells,
-                width,
-            } => super::tables::StoredTable(TableRef::packed(store, block, cells, width))
-                .serialize(serializer),
+            BlockRow::Table { block, grid } => {
+                super::tables::StoredTable(TableRef::packed(store, block, grid))
+                    .serialize(serializer)
+            }
             BlockRow::Other(id) => store.block(id).serialize(serializer),
             BlockRow::Section { section, children } => {
                 let blocks = PackedBlocks {
                     store,
                     rows: children,
                 };
-                store
-                    .section(section)
-                    .serialize_content(serializer, blocks.nonempty())
+                let row = store.section(section);
+                if let Some(span) = row.plain_title {
+                    row.record.serialize_content(
+                        serializer,
+                        &ContentRef::short(Tokens::plain(store, span)),
+                        blocks.nonempty(),
+                    )
+                } else {
+                    row.record
+                        .serialize_content(serializer, &row.record.title, blocks.nonempty())
+                }
             }
             BlockRow::Paragraph { span, body, .. } => {
                 let location = LocationRef::indexed(&store.lines, span);
@@ -960,7 +986,10 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
                     clippy::indexing_slicing,
                     reason = "heading indices refer to immutable TOC order"
                 )]
-                (key.clone(), heading.expand(&toc_entries[heading.index]))
+                (
+                    std::borrow::Cow::Borrowed(*key),
+                    heading.expand(&toc_entries[heading.index()]),
+                )
             }));
             (document.blocks().map(Block::from).collect(), references)
         } else {
@@ -968,6 +997,17 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
                 document.node.blocks.clone(),
                 document.node.references.clone(),
             )
+        };
+        let footnotes = if document
+            .store()
+            .is_some_and(|store| !store.notes.is_empty())
+        {
+            document
+                .footnotes()
+                .map(FootnoteDefinitionRef::model)
+                .collect()
+        } else {
+            document.node.footnotes.clone()
         };
         let document = document.node;
         Self {
@@ -993,7 +1033,7 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
             generated_displays: document.generated_displays.clone(),
             attributes: document.attributes.clone(),
             blocks,
-            footnotes: document.footnotes.clone(),
+            footnotes,
             toc_entries,
             references,
             location: document.location.clone(),
@@ -1024,8 +1064,14 @@ impl<'doc> From<BlockRef<'doc>> for Block<'doc> {
             BlockKind::Extension(node) => Self::Extension(Box::new(node.node.clone())),
             BlockKind::Section(node) => Self::Section(Box::new(match node.body {
                 SectionBody::Stored(section) => section.clone(),
-                SectionBody::Packed(_) => Section {
-                    record: node.node.clone(),
+                SectionBody::Packed(_, row) => Section {
+                    record: {
+                        let mut record = row.record.clone();
+                        if row.plain_title.is_some() {
+                            record.title = crate::TitleSlot::from(node.title().map(Into::into));
+                        }
+                        record
+                    },
                     content: node.blocks().map(Block::from).collect(),
                     reference_text: None,
                 },

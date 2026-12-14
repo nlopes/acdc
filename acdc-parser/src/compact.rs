@@ -64,23 +64,7 @@ impl<'a> Tree<'a> {
     }
 
     fn install(&mut self, mut packed: Packed<'a>) {
-        // Source mapping and inline substitutions can edit each copy independently.
-        // Share only the finished, identical body of a defining occurrence.
-        let definitions = &self.document.footnotes;
-        if !definitions.is_empty() {
-            for node in &mut packed.rich_inlines {
-                if let RichInline::Footnote(note) = node
-                    && let Some(body) = &mut note.content
-                    && let Ok(i) = definitions.binary_search_by_key(&note.number, |d| d.number)
-                    && let Some(definition) = definitions.get(i)
-                    && definition.id == note.id
-                    && definition.location == note.location
-                    && *body == definition.content
-                {
-                    body.clone_from(&definition.content);
-                }
-            }
-        }
+        packed.pack_notes(&mut self.document.footnotes);
         let toc = &mut self.document.toc_entries;
         packed.headings.reserve(
             toc.len()
@@ -89,19 +73,17 @@ impl<'a> Tree<'a> {
         );
         if !self.document.references.is_empty() {
             for (index, entry) in toc.iter().enumerate() {
-                if let Some(target) = self.document.references.get(entry.id.as_ref())
+                if let Some((Cow::Borrowed(id), target)) =
+                    self.document.references.get_key_value(entry.id.as_ref())
                     && Heading::matches(entry, target)
-                    && let Some((id, target)) =
-                        self.document.references.remove_entry(entry.id.as_ref())
+                    && let id = *id
+                    && let Some(target) = self.document.references.remove(id)
                 {
-                    packed.headings.insert(
-                        id,
-                        Heading {
-                            index,
-                            origin: target.origin,
-                            section: target.section,
-                        },
-                    );
+                    let mut heading = Heading::new(index, target.origin);
+                    if let Some(section) = target.section {
+                        heading.set_section(section, entry);
+                    }
+                    packed.headings.insert(id, heading);
                 }
             }
         }
@@ -112,14 +94,15 @@ impl<'a> Tree<'a> {
         } else {
             Vec::new()
         };
-        for (row, section) in packed.sections.iter_mut().enumerate() {
+        for (row, stored) in packed.sections.iter_mut().enumerate() {
+            let section = &mut stored.record;
             if let Some(id) = section.id.as_deref()
                 && let Some(heading) = packed.headings.get(id)
-                && let Some(entry) = toc.get(heading.index)
+                && let Some(entry) = toc.get(heading.index())
                 && entry.records_heading(section.occurrence.as_ref(), &section.heading_location)
             {
                 section.title.share_content(&entry.title);
-                if let Some(slot) = order.get_mut(heading.index)
+                if let Some(slot) = order.get_mut(heading.index())
                     && entry.occurrence == section.occurrence
                     && entry.location == section.heading_location
                     && entry.level == section.level
@@ -135,6 +118,7 @@ impl<'a> Tree<'a> {
         if !order.is_empty() && !order.contains(&u32::MAX) {
             packed.toc_order = order.into_boxed_slice();
             *toc = Vec::new();
+            packed.pack_titles();
         } else {
             toc.shrink_to_fit();
         }
@@ -219,6 +203,10 @@ pub(crate) struct Rows {
 impl Rows {
     pub(crate) fn range(self) -> Range<usize> {
         self.start as usize..(self.start + self.len) as usize
+    }
+
+    pub(crate) fn indices(self) -> Range<u32> {
+        self.start..self.start + self.len
     }
 
     fn reserve<T: Copy>(rows: &mut Vec<T>, len: usize, placeholder: T) -> Self {
@@ -428,10 +416,18 @@ pub(crate) enum BlockRow {
     },
     Table {
         block: u32,
-        cells: Rows,
-        width: u32,
+        grid: Grid,
     },
     Other(u32),
+}
+
+/// Single-inline cells can use the inline's own location. Other grids
+/// retain a paragraph span and a range of children for each cell.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Grid {
+    pub(crate) cells: Rows,
+    pub(crate) width: u16,
+    pub(crate) single: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -457,22 +453,90 @@ pub(crate) enum InlineRow {
         kind: FormatKind,
         form: FormattingForm,
     },
+    Definition(u32),
     Rich(u32),
     Other(u32),
 }
 
-pub(crate) type Headings<'a> = HashMap<Cow<'a, str>, Heading<'a>>;
+pub(crate) type Headings<'a> = HashMap<&'a str, Heading<'a>>;
 
 /// A registered heading can share its title, ID, occurrence and location
 /// with its TOC entry. The reference number can differ from the TOC number.
 #[derive(Debug)]
-pub(crate) struct Heading<'a> {
-    pub(crate) index: usize,
-    pub(crate) origin: DefinitionOrigin<'a>,
-    pub(crate) section: Option<SectionReference>,
+pub(crate) enum Heading<'a> {
+    Pending(usize),
+    Section(usize),
+    Separate(Box<HeadingDetails<'a>>),
+}
+
+#[derive(Debug)]
+pub(crate) struct HeadingDetails<'a> {
+    index: usize,
+    origin: DefinitionOrigin<'a>,
+    reference: Option<SectionReference>,
 }
 
 impl<'a> Heading<'a> {
+    pub(crate) fn new(index: usize, origin: DefinitionOrigin<'a>) -> Self {
+        if origin.is_recorded() {
+            Self::Separate(Box::new(HeadingDetails {
+                index,
+                origin,
+                reference: None,
+            }))
+        } else {
+            Self::Pending(index)
+        }
+    }
+
+    pub(crate) fn index(&self) -> usize {
+        match self {
+            Self::Pending(index) | Self::Section(index) => *index,
+            Self::Separate(details) => details.index,
+        }
+    }
+
+    pub(crate) fn origin(&self) -> DefinitionOrigin<'a> {
+        if let Self::Separate(details) = self {
+            details.origin
+        } else {
+            DefinitionOrigin::default()
+        }
+    }
+
+    pub(crate) fn set_section(&mut self, reference: SectionReference, entry: &TocEntry<'_>) {
+        if let Self::Separate(details) = self {
+            details.reference = Some(reference);
+        } else if reference.name == "section" && reference.number() == entry.number() {
+            *self = Self::Section(self.index());
+        } else {
+            *self = Self::Separate(Box::new(HeadingDetails {
+                index: self.index(),
+                origin: DefinitionOrigin::default(),
+                reference: Some(reference),
+            }));
+        }
+    }
+
+    pub(crate) fn category(&self) -> Option<&'static str> {
+        match self {
+            Self::Pending(_) => None,
+            Self::Section(_) => Some("section"),
+            Self::Separate(details) => Some(details.reference.as_ref()?.name),
+        }
+    }
+
+    pub(crate) fn number<'doc>(
+        &'doc self,
+        entry: crate::ast::TocEntryRef<'doc>,
+    ) -> Option<&'doc str> {
+        match self {
+            Self::Pending(_) => None,
+            Self::Section(_) => entry.number(),
+            Self::Separate(details) => details.reference.as_ref()?.number(),
+        }
+    }
+
     // Unresolved title nodes can still change in the semantic passes.
     pub(crate) fn settled(entry: &TocEntry<'_>) -> bool {
         direct::resolved_end(0, entry.title.as_inlines()).is_some()
@@ -495,8 +559,12 @@ impl<'a> Heading<'a> {
         let mut target = ReferenceTarget::new(entry.id.clone(), entry.location.clone());
         target.title = entry.title.as_content().cloned();
         target.occurrence.clone_from(&entry.occurrence);
-        target.origin = self.origin;
-        target.section.clone_from(&self.section);
+        target.origin = self.origin();
+        target.section = match self {
+            Self::Pending(_) => None,
+            Self::Section(_) => Some(entry.section_reference()),
+            Self::Separate(details) => details.reference.clone(),
+        };
         target
     }
 }
@@ -508,7 +576,33 @@ pub(crate) struct Item {
     pub(crate) attached: Rows,
     pub(crate) level: u8,
     pub(crate) checked: Option<crate::ListItemCheckedStatus>,
+    // When the principal is a contiguous suffix, the item supplies the end.
+    // The marker consumes at least one byte before the first token.
+    pub(crate) text_start: Option<std::num::NonZeroU32>,
     pub(crate) principal: Rows,
+}
+
+#[derive(Debug)]
+pub(crate) struct SectionRow<'a> {
+    pub(crate) record: crate::model::section::SectionRecord<'a>,
+    pub(crate) plain_title: Option<Span>,
+}
+
+impl<'a> From<crate::model::section::SectionRecord<'a>> for SectionRow<'a> {
+    fn from(record: crate::model::section::SectionRecord<'a>) -> Self {
+        Self {
+            record,
+            plain_title: None,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Note<'a> {
+    pub(crate) location: Location,
+    pub(crate) id: Option<Cow<'a, str>>,
+    pub(crate) number: u32,
+    pub(crate) body: Rows,
 }
 
 #[derive(Default)]
@@ -524,8 +618,9 @@ pub(crate) struct Packed<'a> {
     items: Vec<Item>,
     inlines: Vec<InlineRow>,
     nested: Vec<(Span, Rows)>,
-    pub(crate) sections: Vec<crate::model::section::SectionRecord<'a>>,
+    pub(crate) sections: Vec<SectionRow<'a>>,
     pub(crate) other_blocks: Vec<Block<'a>>,
+    pub(crate) notes: Box<[Note<'a>]>,
     rich_inlines: Vec<RichInline<'a>>,
     other_inlines: Vec<InlineNode<'a>>,
 }
@@ -549,12 +644,15 @@ impl<'a> Packed<'a> {
         &self.items[rows.range()]
     }
 
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "each item records its own range at insertion"
-    )]
-    pub(crate) fn attachments(&self, rows: Rows) -> &[Block<'a>] {
-        &self.other_blocks[rows.range()]
+    pub(crate) fn item_tokens(&self, item: &Item) -> Option<Tokens<'_>> {
+        Some(Tokens::new(
+            self,
+            Span {
+                start: item.text_start?.get(),
+                end: item.span.end,
+            },
+            item.principal,
+        ))
     }
 
     pub(crate) fn marker(&self, item: &Item) -> &'a str {
@@ -582,7 +680,7 @@ impl<'a> Packed<'a> {
         clippy::indexing_slicing,
         reason = "section rows contain the index assigned at insertion"
     )]
-    pub(crate) fn section(&self, id: u32) -> &crate::model::section::SectionRecord<'a> {
+    pub(crate) fn section(&self, id: u32) -> &SectionRow<'a> {
         &self.sections[id as usize]
     }
 
@@ -615,14 +713,22 @@ impl<'a> Packed<'a> {
         self.nested[id as usize]
     }
 
-    // A compact table cell and a nested formatting span both describe
-    // a source range and its inline children.
     #[expect(
         clippy::indexing_slicing,
-        reason = "cell ranges are reserved as a unit"
+        clippy::unreachable,
+        reason = "a grid reserves all cells together and checks single-inline spans at insertion"
     )]
-    pub(crate) fn cells(&self, rows: Rows) -> &[(Span, Rows)] {
-        &self.nested[rows.range()]
+    pub(crate) fn cell(&self, single: bool, at: u32) -> (Span, Rows) {
+        if single {
+            let (InlineRow::Plain { span, .. } | InlineRow::Formatted { span, .. }) =
+                self.inlines[at as usize]
+            else {
+                unreachable!("invalid grid cell")
+            };
+            (span, Rows { start: at, len: 1 })
+        } else {
+            self.nested(at)
+        }
     }
 
     // Most formatting wraps a single run of unescaped source text. Only
@@ -657,6 +763,87 @@ impl<'a> Packed<'a> {
         InlineRow::Nested { id, kind, form }
     }
 
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "definition indices are assigned by pack_notes"
+    )]
+    pub(crate) fn note(&self, id: u32) -> &Note<'a> {
+        &self.notes[id as usize]
+    }
+
+    // Only the final semantic pass knows whether a defining occurrence and
+    // its catalog entry agree. Keep other occurrences independent, including
+    // references to the same named note and notes in cell-local catalogs.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "rich rows refer to the original payload order"
+    )]
+    fn pack_notes(&mut self, definitions: &mut Vec<crate::FootnoteDefinition<'a>>) {
+        if definitions.is_empty() || u32::try_from(definitions.len()).is_err() {
+            return;
+        }
+        let mut counts = Counts {
+            inlines: index(self.inlines.len()),
+            ..Counts::default()
+        };
+        for definition in &*definitions {
+            if definition.registration_substitutions.is_some()
+                || counts.inlines(definition.content.inlines(), self).is_none()
+            {
+                return;
+            }
+        }
+        if self
+            .nested
+            .len()
+            .checked_add(counts.nested)
+            .is_none_or(|n| u32::try_from(n).is_err())
+        {
+            return;
+        }
+        let mut replacements = Vec::with_capacity(self.rich_inlines.len());
+        let mut kept = 0;
+        self.rich_inlines.retain(|node| {
+            if let RichInline::Footnote(note) = node
+                && let Some(body) = &note.content
+                && note.definition_source.is_none()
+                && note.registration_substitutions.is_none()
+                && let Ok(i) = definitions.binary_search_by_key(&note.number, |d| d.number)
+                && let Some(definition) = definitions.get(i)
+                && definition.id == note.id
+                && definition.location == note.location
+                && *body == definition.content
+            {
+                replacements.push(InlineRow::Definition(index(i)));
+                return false;
+            }
+            replacements.push(InlineRow::Rich(kept));
+            kept += 1;
+            true
+        });
+        if self.rich_inlines.len() != replacements.len() {
+            for row in &mut self.inlines {
+                if let InlineRow::Rich(id) = *row {
+                    *row = replacements[id as usize];
+                }
+            }
+        }
+        drop(replacements);
+        self.inlines
+            .reserve_exact(counts.inlines as usize - self.inlines.len());
+        self.notes = mem::take(definitions)
+            .into_iter()
+            .map(|note| Note {
+                location: note.location,
+                id: note.id,
+                number: note.number,
+                body: self
+                    .push_inlines(std::sync::Arc::unwrap_or_clone(note.content).into_inlines()),
+            })
+            .collect();
+        self.rich_inlines.shrink_to_fit();
+    }
+
     fn keep_inline(&mut self, node: InlineNode<'a>) -> InlineRow {
         match RichInline::pack(node) {
             Ok(rich) => {
@@ -670,6 +857,32 @@ impl<'a> Packed<'a> {
                 InlineRow::Other(id)
             }
         }
+    }
+
+    // Only shared TOC entries reach here. Both the heading and its target
+    // can now read the same text without keeping a one-element inline vector.
+    fn pack_titles(&mut self) {
+        if !self.lines.origins.is_empty() {
+            return;
+        }
+        let mut sections = mem::take(&mut self.sections);
+        for row in &mut sections {
+            let section = &mut row.record;
+            if section.id.is_some()
+                && section.title.source().is_none()
+                && let [InlineNode::Plain(plain)] = section.title.as_inlines()
+                && !plain.escaped
+                && let Some(span) = self.text_span(&plain.location, &plain.content)
+                && self
+                    .source
+                    .get(span.start as usize..=span.end as usize)
+                    .is_some()
+            {
+                row.plain_title = Some(span);
+                section.title = crate::TitleSlot::default();
+            }
+        }
+        self.sections = sections;
     }
 
     fn span(&self, location: &Location) -> Option<Span> {
@@ -737,7 +950,7 @@ impl<'a> Packed<'a> {
                 (Block::Section(mut section), _) if section.metadata.caption.is_none() => {
                     let children = self.push_blocks(mem::take(&mut section.content));
                     let id = index(self.sections.len());
-                    self.sections.push(section.record);
+                    self.sections.push(section.record.into());
                     BlockRow::Section {
                         section: id,
                         children,
@@ -748,11 +961,7 @@ impl<'a> Packed<'a> {
                     span,
                     body: self.push_inlines(p.content.into_inlines()),
                 },
-                (other, _) => {
-                    let id = index(self.other_blocks.len());
-                    self.other_blocks.push(other);
-                    BlockRow::Other(id)
-                }
+                (other, _) => self.resolved_block(other),
             };
         }
         rows

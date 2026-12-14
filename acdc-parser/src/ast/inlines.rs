@@ -111,11 +111,17 @@ node_ref!(
     crate::CalloutMarker,
     "A callout marker."
 );
-node_ref!(
-    FootnoteRef<'doc>,
-    crate::Footnote<'doc>,
-    "A footnote definition or reference."
-);
+/// A footnote definition or reference.
+#[derive(Clone, Copy, Debug)]
+pub struct FootnoteRef<'doc> {
+    node: Occurrence<'doc>,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Occurrence<'doc> {
+    Stored(&'doc crate::Footnote<'doc>),
+    Definition(&'doc Packed<'doc>, &'doc crate::compact::Note<'doc>),
+}
 node_ref!(IconRef<'doc>, crate::Icon<'doc>, "An icon macro.");
 node_ref!(
     KeyboardShortcutRef<'doc>,
@@ -350,6 +356,19 @@ impl<'doc> InlineRef<'doc> {
                     .into_owned(),
                 location,
             )),
+            InlineRow::Definition(id) => {
+                let note = store.note(id);
+                InlineNode::Footnote(Box::new(crate::Footnote {
+                    location,
+                    id: note.id.clone(),
+                    number: note.number,
+                    content: Some(std::sync::Arc::new(
+                        ContentRef::packed(store, note.body).into(),
+                    )),
+                    definition_source: None,
+                    registration_substitutions: None,
+                }))
+            }
             InlineRow::Rich(id) => store.rich(id).model(),
             InlineRow::Other(id) => return Cow::Borrowed(store.inline(id)),
         })
@@ -406,6 +425,9 @@ impl<'doc> InlineRef<'doc> {
                     content: ContentRef::packed(store, store.nested(id).1),
                     attributes: None,
                 }),
+                InlineRow::Definition(id) => InlineKind::Footnote(FootnoteRef {
+                    node: Occurrence::Definition(store, store.note(id)),
+                }),
                 InlineRow::Rich(id) => store.rich(id).kind(),
                 InlineRow::Other(id) => InlineKind::from(store.inline(id)),
             },
@@ -427,6 +449,7 @@ impl<'doc> InlineRef<'doc> {
                 InlineRow::Nested { id, .. } => {
                     LocationRef::indexed(&store.lines, store.nested(id).0)
                 }
+                InlineRow::Definition(id) => LocationRef::new(&store.note(id).location),
                 InlineRow::Rich(id) => LocationRef::new(store.rich(id).location()),
                 InlineRow::Other(id) => LocationRef::new(store.inline(id).location()),
             },

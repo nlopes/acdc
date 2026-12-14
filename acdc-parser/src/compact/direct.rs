@@ -5,7 +5,7 @@
 
 use std::{cell::RefCell, mem, rc::Rc};
 
-use super::{BlockRow, Counts, InlineRow, Item, Packed, Rows, Tree, index};
+use super::{BlockRow, Counts, Grid, InlineRow, Item, Packed, Rows, Tree, index};
 use crate::{Block, Document, Error, InlineNode, grammar::order_block_prefix_events};
 
 /// The borrow lasts for one grammar action. No borrow spans a nested parse.
@@ -17,6 +17,8 @@ struct Builder<'a> {
     current: Siblings<'a>,
     prefix: Vec<Block<'a>>,
     short: Option<(super::Span, Rows)>,
+    grid: Option<Grid>,
+    list: Option<Rows>,
     sections: usize,
     others: usize,
     has_candidates: bool,
@@ -45,6 +47,8 @@ impl<'a> Direct<'a> {
             current: Siblings::default(),
             prefix: Vec::new(),
             short: None,
+            grid: None,
+            list: None,
             sections: 0,
             others: 0,
             has_candidates: false,
@@ -86,6 +90,77 @@ impl<'a> Direct<'a> {
             }
         }
         builder.short = Some((span, Rows { start, len }));
+        true
+    }
+
+    // A row of source-backed cells can release its allocations immediately.
+    // If a later row needs the full table, restore the prefix before any
+    // semantic walks. Cells with document-level effects never enter this path.
+    pub(crate) fn table_row(
+        &self,
+        rows: &mut Vec<crate::TableRow<'a>>,
+        columns: &[crate::TableCell<'a>],
+    ) -> bool {
+        let builder = &mut *self.0.borrow_mut();
+        builder.prepare_spans();
+        let packed = &mut builder.packed;
+        let start = packed.inlines.len();
+        if let Ok(width) = u16::try_from(columns.len())
+            && width > 1
+            && builder.grid.is_none_or(|grid| grid.width == width)
+            && packed.lines.origins.is_empty()
+            && start
+                .checked_add(columns.len())
+                .is_some_and(|end| u32::try_from(end).is_ok())
+            && columns.iter().all(|cell| {
+                if let Some(inline) = packed.single_cell(cell) {
+                    packed.inlines.push(inline);
+                    true
+                } else {
+                    false
+                }
+            })
+        {
+            let grid = builder.grid.get_or_insert(Grid {
+                cells: Rows {
+                    start: index(start),
+                    len: 0,
+                },
+                width,
+                single: true,
+            });
+            grid.cells.len += u32::from(width);
+            return true;
+        }
+        packed.inlines.truncate(start);
+        if let Some(grid) = builder.grid.take() {
+            for row in packed
+                .inlines(grid.cells)
+                .chunks_exact(usize::from(grid.width))
+            {
+                let columns = row
+                    .iter()
+                    .map(|inline| packed.restore_cell(*inline))
+                    .collect();
+                rows.push(crate::TableRow { columns });
+            }
+            packed.inlines.truncate(grid.cells.start as usize);
+        }
+        false
+    }
+
+    // Keep a compact prefix even if a later item needs semantic work.
+    pub(crate) fn list_item(&self, item: &crate::ListItem<'a>) -> bool {
+        let builder = &mut *self.0.borrow_mut();
+        builder.prepare_spans();
+        if !builder.packed.append_item(item) {
+            return false;
+        }
+        let rows = builder.list.get_or_insert(Rows {
+            start: index(builder.packed.items.len() - 1),
+            len: 0,
+        });
+        rows.len += 1;
         true
     }
 
@@ -314,6 +389,29 @@ impl<'a> Builder<'a> {
         }
     }
 
+    fn list_items(
+        &mut self,
+        marker: &mut std::borrow::Cow<'a, str>,
+        items: &mut Vec<crate::ListItem<'a>>,
+    ) -> Option<Rows> {
+        let Some(mut rows) = self.list.take() else {
+            return self.packed.pack_items(items, false);
+        };
+        *marker = self.packed.marker(self.packed.items(rows).first()?).into();
+        if !items.is_empty() {
+            // Reserve the remaining sibling slots before the next list starts.
+            // Their principals and child blocks stay mutable until resolution.
+            if let Some(tail) = self.packed.reserve_items(items) {
+                rows.len += tail.len;
+            } else {
+                self.packed.prepend_items(rows, items);
+                self.packed.items.truncate(rows.start as usize);
+                return None;
+            }
+        }
+        Some(rows)
+    }
+
     fn slot(&mut self, mut block: Block<'a>) {
         let row = if matches!(block, Block::Section(_)) {
             self.sections += 1;
@@ -345,20 +443,19 @@ impl<'a> Builder<'a> {
                 return;
             }
             if let Block::DelimitedTable(table) = &mut block
-                && let Some((cells, width)) = self.packed.table_cells(&mut table.0.body.rows, false)
+                && let Some(grid) = self
+                    .grid
+                    .take()
+                    .or_else(|| self.packed.table_cells(&mut table.0.body.rows, false))
             {
-                self.current.rows.push(BlockRow::Table {
-                    block: 0,
-                    cells,
-                    width,
-                });
+                self.current.rows.push(BlockRow::Table { block: 0, grid });
                 self.current.pending.push(block);
                 return;
             }
             let items = if let Block::OrderedList(list) = &mut block {
-                self.packed.pack_items(&mut list.items, false)
+                self.list_items(&mut list.marker, &mut list.items)
             } else if let Block::UnorderedList(list) = &mut block {
-                self.packed.pack_items(&mut list.items, false)
+                self.list_items(&mut list.marker, &mut list.items)
             } else {
                 None
             };
@@ -405,6 +502,15 @@ fn resolved_leaf(node: &InlineNode<'_>) -> bool {
     ) || matches!(node, InlineNode::UrlMacro(url) if url.metadata.id.is_none() && url.text.is_empty() && url.tooltip.is_none())
         || matches!(node, InlineNode::Mailto(mail) if mail.metadata.id.is_none() && mail.text.is_empty() && mail.tooltip.is_none())
         || matches!(node, InlineNode::Raw(raw) if raw.metadata.is_none())
+}
+
+fn ordinary_cell(cell: &crate::TableCell<'_>) -> bool {
+    cell.scope.is_none()
+        && cell.colspan == 1
+        && cell.rowspan == 1
+        && cell.halign.is_none()
+        && cell.valign.is_none()
+        && cell.style.is_none()
 }
 
 impl<'a> Packed<'a> {
@@ -478,6 +584,189 @@ impl<'a> Packed<'a> {
         debug_assert!(pending.next().is_none());
     }
 
+    fn single_cell(&self, cell: &crate::TableCell<'a>) -> Option<InlineRow> {
+        if !ordinary_cell(cell) {
+            return None;
+        }
+        let crate::model::CellContent::Inline(node) = &cell.content else {
+            return None;
+        };
+        self.source_inline(node)
+    }
+
+    fn append_item(&mut self, item: &crate::ListItem<'a>) -> bool {
+        let start = self.inlines.len();
+        if item.blocks.is_empty()
+            && self.lines.origins.is_empty()
+            && let Some(span) = self.span(&item.location)
+            && let Ok(marker_len) = u16::try_from(item.marker.len())
+            && self.text(span).starts_with(item.marker.as_ref())
+            && start
+                .checked_add(item.principal.len())
+                .is_some_and(|end| u32::try_from(end).is_ok())
+            && self.items.len() < u32::MAX as usize
+        {
+            let tokens = self.tokens.len();
+            let nodes = item.principal.inlines();
+            let (text_start, principal) = if let Some(first) = self.item_suffix(span, nodes) {
+                (
+                    Some(first),
+                    Rows {
+                        start: index(tokens),
+                        len: index(self.tokens.len() - tokens),
+                    },
+                )
+            } else {
+                self.tokens.truncate(tokens);
+                for node in nodes {
+                    let Some(row) = self.source_inline(node) else {
+                        self.inlines.truncate(start);
+                        return false;
+                    };
+                    self.inlines.push(row);
+                }
+                (
+                    None,
+                    Rows {
+                        start: index(start),
+                        len: index(nodes.len()),
+                    },
+                )
+            };
+            self.items.push(Item {
+                span,
+                marker_len,
+                attached: Rows::default(),
+                level: item.level,
+                checked: item.checked,
+                text_start,
+                principal,
+            });
+            return true;
+        }
+        false
+    }
+
+    fn item_suffix(
+        &mut self,
+        span: super::Span,
+        nodes: &[InlineNode<'a>],
+    ) -> Option<std::num::NonZeroU32> {
+        let start = nodes.first()?.location().absolute_start;
+        let first = std::num::NonZeroU32::new(u32::try_from(start).ok()?)?;
+        if nodes.last()?.location().absolute_end != span.end as usize
+            || start <= span.start as usize
+            || u32::try_from(self.tokens.len().checked_add(nodes.len())?).is_err()
+        {
+            return None;
+        }
+        let mut at = start;
+        for node in nodes {
+            let source = self.source.get(at..=node.location().absolute_end)?;
+            let token = super::Token::encode(node, source, at)?;
+            let accepted = self.span(node.location())?;
+            if let InlineNode::Formatted(f) = node {
+                let [child] = f.content.inlines() else {
+                    return None;
+                };
+                if self.span(child.location())? != accepted.inner(f.form) {
+                    return None;
+                }
+            }
+            at += source.len();
+            if nodes.len() != 1 || !matches!(node, InlineNode::Plain(_)) {
+                self.tokens.push(token);
+            }
+        }
+        Some(first)
+    }
+
+    fn restore_principal(&self, item: &Item) -> crate::Content<'a> {
+        let Some(mut tokens) = self.item_tokens(item) else {
+            return self
+                .inlines(item.principal)
+                .iter()
+                .map(|inline| self.restore_inline(*inline))
+                .collect();
+        };
+        std::iter::from_fn(|| tokens.pop(false))
+            .map(|(span, token)| {
+                self.restore_inline(if let Some((kind, form, _)) = token.format(span) {
+                    InlineRow::Formatted { span, kind, form }
+                } else {
+                    InlineRow::Plain {
+                        span,
+                        escaped: false,
+                    }
+                })
+            })
+            .collect()
+    }
+
+    fn source_inline(&self, node: &InlineNode<'a>) -> Option<InlineRow> {
+        let span = self.inline_span(node)?;
+        #[expect(
+            clippy::wildcard_enum_match_arm,
+            reason = "only plain and simple formatted nodes can be restored directly"
+        )]
+        match node {
+            InlineNode::Plain(p) => Some(InlineRow::Plain {
+                span,
+                escaped: p.escaped,
+            }),
+            InlineNode::Formatted(f) if self.simple_format(span, f.form, &f.content) => {
+                Some(InlineRow::Formatted {
+                    span,
+                    kind: f.kind,
+                    form: f.form,
+                })
+            }
+            _ => None,
+        }
+    }
+
+    fn restore_inline(&self, inline: InlineRow) -> InlineNode<'a> {
+        let location = |span| crate::ast::LocationRef::indexed(&self.lines, span).into();
+        let plain = |span, escaped| {
+            InlineNode::Plain(crate::Plain {
+                content: self.text(span).into(),
+                location: location(span),
+                escaped,
+            })
+        };
+        #[expect(
+            clippy::wildcard_enum_match_arm,
+            reason = "only source-backed spans can reach this fallback"
+        )]
+        match inline {
+            InlineRow::Plain { span, escaped } => plain(span, escaped),
+            InlineRow::Formatted { span, kind, form } => {
+                InlineNode::Formatted(crate::Formatted::new(
+                    kind,
+                    form,
+                    vec![plain(span.inner(form), false)],
+                    location(span),
+                ))
+            }
+            #[expect(
+                clippy::unreachable,
+                reason = "source_inline accepts only plain and simple formatted nodes"
+            )]
+            _ => unreachable!("invalid source inline"),
+        }
+    }
+
+    fn restore_cell(&self, inline: InlineRow) -> crate::TableCell<'a> {
+        crate::TableCell::with_format(
+            crate::model::CellContent::Inline(self.restore_inline(inline)),
+            1,
+            1,
+            None,
+            None,
+            None,
+        )
+    }
+
     // Rectangular rows of ordinary paragraphs need no per-cell formatting,
     // scope or child vectors. Validate the entire grid before moving any cells.
     // Header, footer, nested scopes and spans keep their original representation.
@@ -485,13 +774,10 @@ impl<'a> Packed<'a> {
         clippy::indexing_slicing,
         reason = "one reserved row per validated cell"
     )]
-    fn table_cells(
-        &mut self,
-        rows: &mut Vec<crate::TableRow<'a>>,
-        settled: bool,
-    ) -> Option<(Rows, u32)> {
+    fn table_cells(&mut self, rows: &mut Vec<crate::TableRow<'a>>, settled: bool) -> Option<Grid> {
         use crate::model::CellContent;
         let width = rows.first()?.columns.len();
+        let columns = u16::try_from(width).ok()?;
         let count = width.checked_mul(rows.len())?;
         if count < 2 || !self.lines.origins.is_empty() {
             return None;
@@ -553,7 +839,11 @@ impl<'a> Packed<'a> {
             };
             self.nested[i] = (span, body);
         }
-        Some((cells, index(width)))
+        Some(Grid {
+            cells,
+            width: columns,
+            single: false,
+        })
     }
 
     fn check_grid(
@@ -570,13 +860,7 @@ impl<'a> Packed<'a> {
                 return None;
             }
             for cell in &row.columns {
-                if cell.scope.is_some()
-                    || cell.colspan != 1
-                    || cell.rowspan != 1
-                    || cell.halign.is_some()
-                    || cell.valign.is_some()
-                    || cell.style.is_some()
-                {
+                if !ordinary_cell(cell) {
                     return None;
                 }
                 let (location, inlines) = match &cell.content {
@@ -672,40 +956,33 @@ impl<'a> Packed<'a> {
     // Detach simple principals early. For continuations and references, wait
     // until the semantic walks have visited the entire item and its children.
     fn pack_items(&mut self, items: &mut Vec<crate::ListItem<'a>>, settled: bool) -> Option<Rows> {
-        let mut counts = Counts {
-            inlines: index(self.inlines.len()),
-            ..Counts::default()
-        };
-        let mut blocks = self.other_blocks.len();
-        for item in &*items {
+        if !settled && items.iter().any(|item| !item.blocks.is_empty()) {
+            return None;
+        }
+        let rows = self.reserve_items(items)?;
+        if self.fill_items(rows, items, settled) {
+            Some(rows)
+        } else {
+            self.items.truncate(rows.start as usize);
+            None
+        }
+    }
+
+    fn reserve_items(&mut self, items: &[crate::ListItem<'a>]) -> Option<Rows> {
+        u32::try_from(self.items.len().checked_add(items.len())?).ok()?;
+        for item in items {
             let span = self.span(&item.location)?;
             u16::try_from(item.marker.len()).ok()?;
             if !self.text(span).starts_with(item.marker.as_ref()) {
                 return None;
             }
-            if settled {
-                counts.inlines(item.principal.inlines(), self)?;
-                blocks = blocks.checked_add(item.blocks.len())?;
-            } else {
-                if !item.blocks.is_empty() || !self.can_detach(item.principal.inlines()) {
-                    return None;
-                }
-                counts.inlines = resolved_end(counts.inlines, item.principal.inlines())?;
-            }
         }
-        u32::try_from(blocks).ok()?;
-        u32::try_from(self.nested.len().checked_add(counts.nested)?).ok()?;
         let rows = Rows {
             start: index(self.items.len()),
             len: index(items.len()),
         };
-        for item in mem::take(items) {
-            let principal = self.push_inlines(item.principal.into_inlines());
-            let attached = Rows {
-                start: index(self.other_blocks.len()),
-                len: index(item.blocks.len()),
-            };
-            self.other_blocks.extend(item.blocks);
+        self.items.reserve(items.len());
+        for item in items {
             self.items.push(Item {
                 span: super::Span::validated(&item.location),
                 #[expect(
@@ -713,13 +990,152 @@ impl<'a> Packed<'a> {
                     reason = "marker length was checked before moving any items"
                 )]
                 marker_len: u16::try_from(item.marker.len()).expect("validated marker length"),
-                attached,
+                attached: Rows::default(),
                 level: item.level,
                 checked: item.checked,
-                principal,
+                text_start: None,
+                principal: Rows::default(),
             });
         }
         Some(rows)
+    }
+
+    fn item_capacity(&self, items: &[crate::ListItem<'a>], settled: bool) -> Option<usize> {
+        let mut counts = Counts {
+            inlines: index(self.inlines.len()),
+            ..Counts::default()
+        };
+        let mut blocks = self.blocks.len();
+        for item in items {
+            if settled {
+                counts.inlines(item.principal.inlines(), self)?;
+                blocks = blocks.checked_add(item.blocks.len())?;
+            } else {
+                if !self.can_detach(item.principal.inlines()) {
+                    return None;
+                }
+                counts.inlines = resolved_end(counts.inlines, item.principal.inlines())?;
+            }
+        }
+        u32::try_from(blocks).ok()?;
+        u32::try_from(self.nested.len().checked_add(counts.nested)?).ok()?;
+        Some(blocks)
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "sibling item slots are appended before their children"
+    )]
+    fn fill_items(
+        &mut self,
+        rows: Rows,
+        items: &mut Vec<crate::ListItem<'a>>,
+        settled: bool,
+    ) -> bool {
+        let Some(blocks) = self.item_capacity(items, settled) else {
+            return false;
+        };
+        let mut siblings = mem::take(items);
+        for (i, item) in rows.range().zip(&mut siblings) {
+            self.items[i].principal =
+                self.push_inlines(mem::take(&mut item.principal).into_inlines());
+        }
+        if blocks != self.blocks.len() {
+            for (i, item) in rows.range().zip(siblings) {
+                if !item.blocks.is_empty() {
+                    let attached =
+                        Rows::reserve(&mut self.blocks, item.blocks.len(), BlockRow::Other(0));
+                    self.items[i].attached = attached;
+                    for (slot, block) in attached.range().zip(item.blocks) {
+                        self.blocks[slot] = self.resolved_block(block);
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    fn prepend_items(&self, rows: Rows, items: &mut Vec<crate::ListItem<'a>>) {
+        let prefix = self.items(rows).iter().map(|row| crate::ListItem {
+            level: row.level,
+            checked: row.checked,
+            marker: self.marker(row).into(),
+            location: crate::ast::LocationRef::indexed(&self.lines, row.span).into(),
+            principal: self.restore_principal(row),
+            blocks: Vec::new(),
+        });
+        items.splice(..0, prefix);
+    }
+
+    fn resolve_list(&mut self, rows: Rows, block: &mut Block<'a>) -> bool {
+        let items = if let Block::OrderedList(list) = block {
+            &mut list.items
+        } else if let Block::UnorderedList(list) = block {
+            &mut list.items
+        } else {
+            return false;
+        };
+        if items.is_empty() {
+            return true;
+        }
+        let len = index(items.len());
+        let prefix_len = rows.len - len;
+        let remaining = Rows {
+            start: rows.start + prefix_len,
+            len,
+        };
+        if self.fill_items(remaining, items, true) {
+            return true;
+        }
+        // Expanded substitutions can overflow an index even on short input.
+        self.prepend_items(
+            Rows {
+                len: prefix_len,
+                ..rows
+            },
+            items,
+        );
+        false
+    }
+
+    pub(super) fn resolved_block(&mut self, mut block: Block<'a>) -> BlockRow {
+        if let Block::Paragraph(p) = &block
+            && let Some(span) = self.paragraph_span(p)
+            && self.fits(p.content.inlines())
+            && let Block::Paragraph(p) = block
+        {
+            return BlockRow::Paragraph {
+                span,
+                body: self.push_inlines(p.content.into_inlines()),
+                pending: false,
+            };
+        }
+        #[expect(
+            clippy::wildcard_enum_match_arm,
+            reason = "only marked lists have packable principals"
+        )]
+        let items = match &mut block {
+            Block::OrderedList(list) => self.pack_items(&mut list.items, true),
+            Block::UnorderedList(list) => self.pack_items(&mut list.items, true),
+            _ => None,
+        };
+        let table = if let Block::DelimitedTable(table) = &mut block {
+            self.table_cells(&mut table.0.body.rows, true)
+        } else {
+            None
+        };
+        let body = self.delimited_body(&mut block);
+        let id = index(self.other_blocks.len());
+        self.other_blocks.push(block);
+        if let Some(items) = items {
+            BlockRow::List { block: id, items }
+        } else if let Some(grid) = table {
+            BlockRow::Table { block: id, grid }
+        } else if let Some(body) = body {
+            BlockRow::Delimited { block: id, body }
+        } else {
+            BlockRow::Other(id)
+        }
     }
 
     #[expect(
@@ -747,7 +1163,7 @@ impl<'a> Packed<'a> {
                 (BlockRow::Section { children, .. }, Block::Section(mut section)) => {
                     self.resolve(children, mem::take(&mut section.content));
                     let id = index(self.sections.len());
-                    self.sections.push(section.record);
+                    self.sections.push(section.record.into());
                     BlockRow::Section {
                         section: id,
                         children,
@@ -761,54 +1177,27 @@ impl<'a> Packed<'a> {
                         pending: false,
                     }
                 }
-                (BlockRow::List { items, .. }, block) => {
+                (BlockRow::List { items, .. }, mut block) => {
+                    let packed = self.resolve_list(items, &mut block);
                     let id = index(self.other_blocks.len());
                     self.other_blocks.push(block);
-                    BlockRow::List { block: id, items }
+                    if packed {
+                        BlockRow::List { block: id, items }
+                    } else {
+                        BlockRow::Other(id)
+                    }
                 }
                 (BlockRow::Delimited { body, .. }, header) => {
                     let block = index(self.other_blocks.len());
                     self.other_blocks.push(header);
                     BlockRow::Delimited { block, body }
                 }
-                (BlockRow::Table { cells, width, .. }, table) => {
+                (BlockRow::Table { grid, .. }, table) => {
                     let block = index(self.other_blocks.len());
                     self.other_blocks.push(table);
-                    BlockRow::Table {
-                        block,
-                        cells,
-                        width,
-                    }
+                    BlockRow::Table { block, grid }
                 }
-                (_, Block::DelimitedTable(mut table)) => {
-                    let block = index(self.other_blocks.len());
-                    let packed = self.table_cells(&mut table.0.body.rows, true);
-                    self.other_blocks.push(Block::DelimitedTable(table));
-                    packed.map_or(BlockRow::Other(block), |(cells, width)| BlockRow::Table {
-                        block,
-                        cells,
-                        width,
-                    })
-                }
-                (_, mut block) => {
-                    let items = if let Block::OrderedList(list) = &mut block {
-                        self.pack_items(&mut list.items, true)
-                    } else if let Block::UnorderedList(list) = &mut block {
-                        self.pack_items(&mut list.items, true)
-                    } else {
-                        None
-                    };
-                    let body = self.delimited_body(&mut block);
-                    let id = index(self.other_blocks.len());
-                    self.other_blocks.push(block);
-                    if let Some(items) = items {
-                        BlockRow::List { block: id, items }
-                    } else if let Some(body) = body {
-                        BlockRow::Delimited { block: id, body }
-                    } else {
-                        BlockRow::Other(id)
-                    }
-                }
+                (_, block) => self.resolved_block(block),
             };
         }
         debug_assert!(nodes.next().is_none());

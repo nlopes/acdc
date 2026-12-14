@@ -3,7 +3,7 @@ use serde::{Serialize, Serializer, ser::SerializeMap};
 use crate::{
     ColumnFormat, ColumnStyle, ColumnWidth, DocumentAttributeAssignment, HorizontalAlignment,
     TableCell, TablePresentation, TableRow, VerticalAlignment,
-    compact::{Packed, Rows, Span},
+    compact::{Grid, Packed, Rows, Span},
     model::{Delimited, TableContent},
 };
 
@@ -13,7 +13,7 @@ use super::{BlockRef, FootnoteDefinitionRef, LocationRef};
 #[derive(Clone, Copy, Debug)]
 pub struct TableRef<'doc> {
     pub(super) block: &'doc Delimited<'doc, TableContent<'doc>>,
-    cells: Option<(&'doc Packed<'doc>, Rows, usize)>,
+    cells: Option<(&'doc Packed<'doc>, Grid)>,
 }
 
 impl<'doc> TableRef<'doc> {
@@ -21,7 +21,7 @@ impl<'doc> TableRef<'doc> {
         Self { block, cells: None }
     }
 
-    pub(super) fn packed(store: &'doc Packed<'doc>, block: u32, cells: Rows, width: u32) -> Self {
+    pub(super) fn packed(store: &'doc Packed<'doc>, block: u32, grid: Grid) -> Self {
         #[expect(
             clippy::unreachable,
             reason = "table cells are only stored with their own table header"
@@ -31,7 +31,7 @@ impl<'doc> TableRef<'doc> {
         };
         Self {
             block: &table.0,
-            cells: Some((store, cells, width as usize)),
+            cells: Some((store, grid)),
         }
     }
 
@@ -46,9 +46,12 @@ impl<'doc> TableRef<'doc> {
     pub(super) fn row_iter(self) -> TableRows<'doc> {
         match self.cells {
             None => TableRows::Stored(self.block.body.rows.iter()),
-            Some((store, cells, width)) => {
-                TableRows::Packed(store, store.cells(cells).chunks_exact(width))
-            }
+            Some((store, grid)) => TableRows::Packed {
+                store,
+                single: grid.single,
+                width: u32::from(grid.width),
+                cells: grid.cells.indices(),
+            },
         }
     }
 
@@ -126,7 +129,12 @@ type GridCell = (Span, Rows);
 #[derive(Debug)]
 pub(super) enum TableRows<'doc> {
     Stored(std::slice::Iter<'doc, TableRow<'doc>>),
-    Packed(&'doc Packed<'doc>, std::slice::ChunksExact<'doc, GridCell>),
+    Packed {
+        store: &'doc Packed<'doc>,
+        single: bool,
+        width: u32,
+        cells: std::ops::Range<u32>,
+    },
 }
 
 impl<'doc> Iterator for TableRows<'doc> {
@@ -135,16 +143,31 @@ impl<'doc> Iterator for TableRows<'doc> {
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Stored(rows) => rows.next().map(TableRowRef::from),
-            Self::Packed(store, rows) => Some(TableRowRef {
-                row: Row::Packed(store, rows.next()?),
-            }),
+            Self::Packed {
+                store,
+                single,
+                width,
+                cells,
+            } => {
+                if cells.start == cells.end {
+                    return None;
+                }
+                let start = cells.start;
+                cells.start += *width;
+                Some(TableRowRef {
+                    row: Row::Packed(store, *single, start, cells.start),
+                })
+            }
         }
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
         match self {
             Self::Stored(rows) => rows.size_hint(),
-            Self::Packed(_, rows) => rows.size_hint(),
+            Self::Packed { width, cells, .. } => {
+                let len = cells.len() / *width as usize;
+                (len, Some(len))
+            }
         }
     }
 }
@@ -160,7 +183,7 @@ pub struct TableRowRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum Row<'doc> {
     Stored(&'doc TableRow<'doc>),
-    Packed(&'doc Packed<'doc>, &'doc [GridCell]),
+    Packed(&'doc Packed<'doc>, bool, u32, u32),
 }
 
 impl<'doc> TableRowRef<'doc> {
@@ -172,7 +195,7 @@ impl<'doc> TableRowRef<'doc> {
     pub(super) fn cell_iter(self) -> Cells<'doc> {
         match self.row {
             Row::Stored(row) => Cells::Stored(row.columns.iter()),
-            Row::Packed(store, cells) => Cells::Packed(store, cells.iter()),
+            Row::Packed(store, single, start, end) => Cells::Packed(store, single, start..end),
         }
     }
 
@@ -194,7 +217,7 @@ impl<'doc> From<&'doc TableRow<'doc>> for TableRowRef<'doc> {
 #[derive(Debug)]
 pub(super) enum Cells<'doc> {
     Stored(std::slice::Iter<'doc, TableCell<'doc>>),
-    Packed(&'doc Packed<'doc>, std::slice::Iter<'doc, GridCell>),
+    Packed(&'doc Packed<'doc>, bool, std::ops::Range<u32>),
 }
 
 impl<'doc> Iterator for Cells<'doc> {
@@ -203,8 +226,8 @@ impl<'doc> Iterator for Cells<'doc> {
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Stored(cells) => cells.next().map(TableCellRef::from),
-            Self::Packed(store, cells) => Some(TableCellRef {
-                cell: Cell::Packed(store, cells.next()?),
+            Self::Packed(store, single, cells) => Some(TableCellRef {
+                cell: Cell::Packed(store, store.cell(*single, cells.next()?)),
             }),
         }
     }
@@ -212,7 +235,7 @@ impl<'doc> Iterator for Cells<'doc> {
     fn size_hint(&self) -> (usize, Option<usize>) {
         match self {
             Self::Stored(cells) => cells.size_hint(),
-            Self::Packed(_, cells) => cells.size_hint(),
+            Self::Packed(_, _, cells) => cells.size_hint(),
         }
     }
 }
@@ -228,7 +251,7 @@ pub struct TableCellRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum Cell<'doc> {
     Stored(&'doc TableCell<'doc>),
-    Packed(&'doc Packed<'doc>, &'doc GridCell),
+    Packed(&'doc Packed<'doc>, GridCell),
 }
 
 impl<'doc> TableCellRef<'doc> {
@@ -242,7 +265,7 @@ impl<'doc> TableCellRef<'doc> {
     pub(super) fn block_iter(self) -> super::blocks::Blocks<'doc> {
         match self.cell {
             Cell::Stored(cell) => super::blocks::Blocks::cell(cell),
-            Cell::Packed(store, &(span, body)) => {
+            Cell::Packed(store, (span, body)) => {
                 super::blocks::Blocks::packed_cell(store, span, body)
             }
         }
@@ -251,7 +274,7 @@ impl<'doc> TableCellRef<'doc> {
     pub(crate) fn model(self) -> TableCell<'doc> {
         match self.cell {
             Cell::Stored(cell) => cell.clone(),
-            Cell::Packed(store, &(span, body)) => {
+            Cell::Packed(store, (span, body)) => {
                 let content = super::ContentRef::packed(store, body)
                     .as_inlines()
                     .into_owned();

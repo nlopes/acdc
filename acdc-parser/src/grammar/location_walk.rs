@@ -835,9 +835,6 @@ where
         if let Some(anchor) = &mut metadata.id {
             self.anchor(anchor)?;
         }
-        for anchor in &mut metadata.anchors {
-            self.anchor(anchor)?;
-        }
         for attribute in &mut metadata.positional_attributes {
             self.optional_location(&mut attribute.location)?;
         }
@@ -845,6 +842,12 @@ where
             for attribute in attributes {
                 self.optional_location(&mut attribute.location)?;
             }
+        }
+        let Some(metadata) = &mut metadata.extra else {
+            return Ok(());
+        };
+        for anchor in &mut metadata.anchors {
+            self.anchor(anchor)?;
         }
         // Quote/verse attribution and citetitle are inline-bearing and ASG-serialized,
         // so their locations need remapping like any other inline content.

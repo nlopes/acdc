@@ -5,8 +5,8 @@ use crate::{
 };
 
 use super::{
-    BlockRef, CalloutListRef, ContentRef, DescriptionListRef, LocationRef, OrderedListRef,
-    UnorderedListRef,
+    BlockRef, Blocks, CalloutListRef, ContentRef, DescriptionListRef, LocationRef, OrderedListRef,
+    PackedBlocks, UnorderedListRef,
 };
 
 /// An ordered or unordered list item.
@@ -65,8 +65,15 @@ impl serde::Serialize for StoredItem<'_> {
         let item = ListItemRef {
             node: ItemSource::Packed(self.0, self.1),
         };
-        item.shell()
-            .serialize_principal(serializer, &item.principal(), item.attached())
+        item.shell().serialize_principal(
+            serializer,
+            &item.principal(),
+            PackedBlocks {
+                store: self.0,
+                rows: self.1.attached,
+            }
+            .nonempty(),
+        )
     }
 }
 
@@ -132,7 +139,7 @@ macro_rules! marked_list {
                         list.items = self.items().map(|item| {
                             let mut model = item.shell();
                             model.principal = item.principal().into();
-                            model.blocks = item.attached().to_vec();
+                            model.blocks = item.blocks().map(crate::Block::from).collect();
                             model
                         }).collect();
                     }
@@ -213,20 +220,29 @@ impl<'doc> ListItemRef<'doc> {
     pub fn principal(self) -> ContentRef<'doc> {
         match self.node {
             ItemSource::Stored(node) => ContentRef::new(node.principal.inlines()),
-            ItemSource::Packed(store, node) => ContentRef::packed(store, node.principal),
+            ItemSource::Packed(store, node) => store.item_tokens(node).map_or_else(
+                || ContentRef::packed(store, node.principal),
+                ContentRef::short,
+            ),
         }
     }
 
-    pub(in crate::ast) fn attached(self) -> &'doc [crate::Block<'doc>] {
+    pub(in crate::ast) fn attached(self) -> Blocks<'doc> {
         match self.node {
-            ItemSource::Stored(node) => &node.blocks,
-            ItemSource::Packed(store, item) => store.attachments(item.attached),
+            ItemSource::Stored(node) => Blocks::Stored(node.blocks.iter()),
+            ItemSource::Packed(store, item) => Blocks::new(
+                &[],
+                Some(PackedBlocks {
+                    store,
+                    rows: item.attached,
+                }),
+            ),
         }
     }
 
     /// Blocks attached by nesting or continuation, in content order.
     pub fn blocks(self) -> impl Iterator<Item = BlockRef<'doc>> + Send + Sync + 'doc {
-        self.attached().iter().map(BlockRef::from)
+        self.attached()
     }
 
     /// The item's retained nesting level.

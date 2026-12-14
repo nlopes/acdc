@@ -57,6 +57,7 @@ pub struct AttributesRef<'doc> {
 enum Owner<'doc> {
     /// A block or the document header.
     Block(BlockOwner<'doc>),
+    Section(super::SectionRef<'doc>),
     Raw(&'doc Raw<'doc>),
     Formatted(&'doc Formatted<'doc>),
     InlineImage(&'doc InlineImage<'doc>),
@@ -85,8 +86,6 @@ enum BlockShape<'doc> {
     Common,
     /// The ID is the heading anchor.
     Header,
-    /// The ID is the heading anchor, else the assigned ID.
-    Section(&'doc crate::model::section::SectionRecord<'doc>),
     /// The ID is the metadata's primary anchor, else the generated ID.
     DiscreteHeading(&'doc DiscreteHeading<'doc>),
     /// Anchors and a title, without block metadata.
@@ -177,12 +176,10 @@ impl<'doc> AttributesRef<'doc> {
         )
     }
 
-    pub(super) fn section(owner: &'doc crate::model::section::SectionRecord<'doc>) -> Self {
-        Self::from_block(
-            Some(&owner.metadata),
-            Some(&owner.title),
-            BlockShape::Section(owner),
-        )
+    pub(super) fn section(section: super::SectionRef<'doc>) -> Self {
+        Self {
+            owner: Owner::Section(section),
+        }
     }
 
     pub(super) fn discrete_heading(owner: &'doc DiscreteHeading<'doc>) -> Self {
@@ -314,6 +311,7 @@ impl<'doc> AttributesRef<'doc> {
         use Field::{Alt, Id, Options, Roles, Title};
         match self.owner {
             Owner::Block(block) => block.fields(),
+            Owner::Section(section) => BlockOwner::section(section).fields(),
             Owner::Raw(_) | Owner::Formatted(_) => &[Id, Roles],
             Owner::InlineImage(_) | Owner::Icon(_) => &[Title, Id, Roles, Options, Alt],
             Owner::Link(_) | Owner::UrlMacro(_) | Owner::Mailto(_) => &[Title, Id, Roles, Options],
@@ -406,6 +404,7 @@ impl<'doc> AttributesRef<'doc> {
     pub(super) fn metadata(self) -> Option<&'doc BlockMetadata<'doc>> {
         match self.owner {
             Owner::Block(block) => block.metadata,
+            Owner::Section(section) => Some(&section.record().metadata),
             Owner::Raw(_)
             | Owner::Formatted(_)
             | Owner::InlineImage(_)
@@ -440,6 +439,7 @@ impl<'doc> AttributesRef<'doc> {
 
     pub(super) fn title(self) -> Option<ContentRef<'doc>> {
         match self.owner {
+            Owner::Section(section) => section.title(),
             Owner::Block(block) => block.title.and_then(TitleSlot::content),
             Owner::Raw(_)
             | Owner::Formatted(_)
@@ -472,6 +472,24 @@ impl<'doc> AttributesRef<'doc> {
     pub(super) fn id(self) -> Option<ElementIdRef<'doc>> {
         match self.owner {
             Owner::Block(block) => block.id(),
+            Owner::Section(section) => {
+                let node = section.record();
+                node.metadata
+                    .heading_anchor()
+                    .map(ElementIdRef::from)
+                    .or_else(|| {
+                        node.id.as_deref().map(|id| {
+                            ElementIdRef::without_location(
+                                id,
+                                if node.id_generated {
+                                    IdOrigin::Generated
+                                } else {
+                                    IdOrigin::Explicit
+                                },
+                            )
+                        })
+                    })
+            }
             Owner::Raw(node) => node
                 .metadata
                 .as_ref()
@@ -491,6 +509,8 @@ impl<'doc> AttributesRef<'doc> {
     pub(super) fn primary_anchor(self) -> Option<AnchorRef<'doc>> {
         if let Owner::Block(block) = self.owner {
             block.primary_anchor()
+        } else if let Owner::Section(section) = self.owner {
+            BlockOwner::section(section).primary_anchor()
         } else {
             None
         }
@@ -513,6 +533,7 @@ impl<'doc> AttributesRef<'doc> {
 
     pub(super) fn roles(self) -> TokensRef<'doc> {
         match self.owner {
+            Owner::Section(section) => TokensRef::new(Some(&section.record().metadata.roles)),
             Owner::Block(block) => TokensRef::new(block.metadata.map(|metadata| &metadata.roles)),
             Owner::Raw(node) => {
                 TokensRef::new(node.metadata.as_ref().map(|metadata| &metadata.roles))
@@ -556,6 +577,16 @@ impl<'doc> AttributesRef<'doc> {
 }
 
 impl<'doc> BlockOwner<'doc> {
+    // Headers and sections expose the same fields and primary anchor.
+    fn section(section: super::SectionRef<'doc>) -> Self {
+        let record = section.record();
+        Self {
+            metadata: Some(&record.metadata),
+            title: Some(&record.title),
+            shape: BlockShape::Header,
+        }
+    }
+
     fn fields(self) -> &'static [Field] {
         use Field::{
             Alt, Attribution, Caption, CiteTitle, Id, Options, Reftext, Roles, Style,
@@ -576,35 +607,34 @@ impl<'doc> BlockOwner<'doc> {
                 Reftext,
                 Substitutions,
             ],
-            BlockShape::Common
-            | BlockShape::Header
-            | BlockShape::Section(_)
-            | BlockShape::DiscreteHeading(_) => match self.title {
-                Some(_) => &[
-                    Title,
-                    Id,
-                    Roles,
-                    Options,
-                    Style,
-                    Attribution,
-                    CiteTitle,
-                    Caption,
-                    Reftext,
-                    Substitutions,
-                ],
-                // Without a title slot, `title` stays an ordinary map entry.
-                None => &[
-                    Id,
-                    Roles,
-                    Options,
-                    Style,
-                    Attribution,
-                    CiteTitle,
-                    Caption,
-                    Reftext,
-                    Substitutions,
-                ],
-            },
+            BlockShape::Common | BlockShape::Header | BlockShape::DiscreteHeading(_) => {
+                match self.title {
+                    Some(_) => &[
+                        Title,
+                        Id,
+                        Roles,
+                        Options,
+                        Style,
+                        Attribution,
+                        CiteTitle,
+                        Caption,
+                        Reftext,
+                        Substitutions,
+                    ],
+                    // Without a title slot, `title` stays an ordinary map entry.
+                    None => &[
+                        Id,
+                        Roles,
+                        Options,
+                        Style,
+                        Attribution,
+                        CiteTitle,
+                        Caption,
+                        Reftext,
+                        Substitutions,
+                    ],
+                }
+            }
         }
     }
 
@@ -614,22 +644,6 @@ impl<'doc> BlockOwner<'doc> {
                 self.metadata?.id_anchor().map(ElementIdRef::from)
             }
             BlockShape::Header => self.metadata?.heading_anchor().map(ElementIdRef::from),
-            BlockShape::Section(node) => node
-                .metadata
-                .heading_anchor()
-                .map(ElementIdRef::from)
-                .or_else(|| {
-                    node.id.as_deref().map(|id| {
-                        ElementIdRef::without_location(
-                            id,
-                            if node.id_generated {
-                                IdOrigin::Generated
-                            } else {
-                                IdOrigin::Explicit
-                            },
-                        )
-                    })
-                }),
             BlockShape::DiscreteHeading(node) => node
                 .metadata
                 .id_anchor()
@@ -647,9 +661,7 @@ impl<'doc> BlockOwner<'doc> {
     fn primary_anchor(self) -> Option<AnchorRef<'doc>> {
         match self.shape {
             BlockShape::ThematicBreak(node) => node.primary_anchor().map(AnchorRef::from),
-            BlockShape::Header | BlockShape::Section(_) => {
-                self.metadata?.heading_anchor().map(AnchorRef::from)
-            }
+            BlockShape::Header => self.metadata?.heading_anchor().map(AnchorRef::from),
             BlockShape::Common | BlockShape::Image(_) | BlockShape::DiscreteHeading(_) => {
                 self.metadata?.id_anchor().map(AnchorRef::from)
             }

@@ -110,7 +110,7 @@ impl<'doc> StructuralRef<'doc> {
                 | BlockKind::Extension(_)
                 | BlockKind::DelimitedStem(_) => Children::Empty,
             },
-            Self::ListItem(item) => Children::Blocks(Blocks::Stored(item.attached().iter())),
+            Self::ListItem(item) => Children::Blocks(item.attached()),
             Self::DescriptionListItem(item) => Children::DescriptionFields {
                 terms: item.node.terms.iter(),
                 definition: item.node.definition.as_ref(),

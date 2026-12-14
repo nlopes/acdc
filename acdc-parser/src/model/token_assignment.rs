@@ -35,13 +35,17 @@ pub(crate) fn split_tokens(text: &str) -> impl Iterator<Item = &str> {
 /// split or interpret text. Read an owner's tokens through its typed AST view.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 #[serde(transparent)]
-pub(crate) struct TokenAssignment<'a>(Option<Vec<Cow<'a, str>>>);
+#[expect(
+    clippy::box_collection,
+    reason = "Most nodes carry two absent assignments. Keep their combined cost to two pointers."
+)]
+pub(crate) struct TokenAssignment<'a>(Option<Box<Vec<Cow<'a, str>>>>);
 
 impl<'a> TokenAssignment<'a> {
     /// Create a present assignment, including an explicitly empty one.
     #[must_use]
     pub(crate) fn new(tokens: Vec<Cow<'a, str>>) -> Self {
-        Self(Some(tokens))
+        Self(Some(Box::new(tokens)))
     }
 
     /// Whether no assignment is present.
@@ -59,16 +63,18 @@ impl<'a> TokenAssignment<'a> {
 
     /// Append one prepared token, making the assignment present.
     pub(crate) fn push(&mut self, token: impl Into<Cow<'a, str>>) {
-        self.0.get_or_insert_with(Vec::new).push(token.into());
+        self.0
+            .get_or_insert_with(Default::default)
+            .push(token.into());
     }
 
     /// Clear the tokens while retaining an explicit empty assignment.
     pub(crate) fn clear(&mut self) {
-        self.0.get_or_insert_with(Vec::new).clear();
+        self.0.get_or_insert_with(Default::default).clear();
     }
 
     pub(crate) fn as_slice(&self) -> &[Cow<'a, str>] {
-        self.0.as_deref().unwrap_or_default()
+        self.0.as_deref().map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn iter(&self) -> std::slice::Iter<'_, Cow<'a, str>> {
@@ -87,7 +93,11 @@ impl<'a> TokenAssignment<'a> {
 
     pub(crate) fn append(&mut self, other: Self) {
         if let Some(tokens) = other.0 {
-            self.0.get_or_insert_with(Vec::new).extend(tokens);
+            if let Some(current) = &mut self.0 {
+                current.extend(*tokens);
+            } else {
+                self.0 = Some(tokens);
+            }
         }
     }
 }
@@ -107,7 +117,7 @@ impl<'a, S: Into<Cow<'a, str>>> FromIterator<S> for TokenAssignment<'a> {
 impl<'a, S: Into<Cow<'a, str>>> Extend<S> for TokenAssignment<'a> {
     fn extend<T: IntoIterator<Item = S>>(&mut self, tokens: T) {
         self.0
-            .get_or_insert_with(Vec::new)
+            .get_or_insert_with(Default::default)
             .extend(tokens.into_iter().map(Into::into));
     }
 }
@@ -117,7 +127,7 @@ impl<'a> IntoIterator for TokenAssignment<'a> {
     type IntoIter = std::vec::IntoIter<Self::Item>;
 
     fn into_iter(self) -> Self::IntoIter {
-        self.0.unwrap_or_default().into_iter()
+        self.0.map(|tokens| *tokens).unwrap_or_default().into_iter()
     }
 }
 

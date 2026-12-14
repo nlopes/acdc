@@ -13,7 +13,7 @@ peg::parser! {
             = ":" entry:(
                 entry:(
                     "!" name:$([^':' | '\n']+) { (name, false) }
-                    / name:$([^('!' | ':' | '\n')]+) "!" { (name, false) }
+                    / name:$([^('!' | ':' | '\n')]+) unset:"!"? { (name, unset.is_none()) }
                     / name:$([^':' | '\n']+) { (name, true) }
                 ) {?
                     if mode == CompatibilityMode::Asciidoctor && !starts_like_entry_name(entry.0) {

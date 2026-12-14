@@ -39,7 +39,7 @@ impl<'doc> LocationRef<'doc> {
         }
     }
 
-    pub(super) fn indexed(lines: &'doc Lines<'doc>, span: Span) -> Self {
+    pub(crate) fn indexed(lines: &'doc Lines<'doc>, span: Span) -> Self {
         Self {
             source: Source::Indexed(lines, span),
         }

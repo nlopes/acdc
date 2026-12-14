@@ -286,11 +286,15 @@ pub(super) fn parse_table_block_impl<'input>(
     params: &TableParseParams<'_>,
     state: &mut ParserState<'input>,
     block_metadata: &BlockParsingMetadata<'input>,
+    direct: Option<&crate::compact::Direct<'input>>,
 ) -> Result<Block<'input>, Error> {
-    parse_table_with_cells(params, state, block_metadata, &mut NativeCells)
+    parse_table_with_cells(params, state, block_metadata, &mut NativeCells(direct))
 }
 
 trait CellParser<'a> {
+    fn store_direct(&self, _rows: &mut Vec<TableRow<'a>>, _columns: &[TableCell<'a>]) -> bool {
+        false
+    }
     fn begin_row(&mut self, _state: &ParserState<'a>) {}
     fn begin_cell(&mut self) {}
     fn parse(
@@ -310,9 +314,13 @@ struct RowDestination {
     row: usize,
 }
 
-struct NativeCells;
+struct NativeCells<'b, 'a>(Option<&'b crate::compact::Direct<'a>>);
 
-impl<'a> CellParser<'a> for NativeCells {
+impl<'a> CellParser<'a> for NativeCells<'_, 'a> {
+    fn store_direct(&self, rows: &mut Vec<TableRow<'a>>, columns: &[TableCell<'a>]) -> bool {
+        self.0.is_some_and(|direct| direct.table_row(rows, columns))
+    }
+
     fn parse(
         &mut self,
         content: &'a str,
@@ -428,7 +436,8 @@ fn parse_table_with_cells<'input>(
     let mut footer = None;
 
     let row_count = raw_rows.len();
-    let mut rows = Vec::with_capacity(row_count);
+    let mut rows = Vec::new();
+    let mut scratch = Vec::new();
 
     // Track rowspan state: maps column positions to remaining rowspan count.
     // When a cell has rowspan > 1, we track how many more rows it occupies.
@@ -441,7 +450,8 @@ fn parse_table_with_cells<'input>(
         let is_header_row = has_header;
         // Each raw cell produces at least one `columns` entry; duplication
         // produces more but is bounded by the table's column limit.
-        let mut columns = Vec::with_capacity(row.len());
+        let mut columns = std::mem::take(&mut scratch);
+        columns.reserve_exact(row.len());
         for cell in &row {
             let cell_count = if cell.spec.is_duplication {
                 cell.spec.duplication_count
@@ -599,7 +609,15 @@ fn parse_table_with_cells<'input>(
                 row: rows.len(),
             }),
         );
-        rows.push(TableRow { columns });
+        if rows.is_empty() && cells.store_direct(&mut rows, &columns) {
+            columns.clear();
+            scratch = columns;
+        } else {
+            if rows.is_empty() {
+                rows.reserve_exact(row_count);
+            }
+            rows.push(TableRow { columns });
+        }
     }
 
     let mut table = TableContent::new(rows, table_location, &metadata, presentation_defaults);

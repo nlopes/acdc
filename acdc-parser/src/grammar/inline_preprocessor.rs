@@ -8,6 +8,10 @@ use recognition::{constrained_passthrough_end, constrained_passthrough_start};
 pub(crate) use peg::inline_preprocessing;
 pub(super) use recognition::has_stem_substitution_list;
 
+pub(super) fn unchanged(text: &str) -> bool {
+    recognition::unprocessed_end(text, 0) == text.len()
+}
+
 use bumpalo::Bump;
 use std::{
     borrow::Cow,

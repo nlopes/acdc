@@ -40,7 +40,7 @@ impl<'a> ReferenceVisitor<'a> for RebuiltReferences<'a> {
             .or(section.id.as_ref())
             .cloned();
         // A section parsed while `sectids` was unset has no ID and no target.
-        let id = if id.is_none() && !section.id_settings.sectids {
+        let id = if id.is_none() && !section.id_settings().sectids {
             None
         } else {
             Some(id.ok_or_else(|| RebuildError::UnassignedSectionId {
