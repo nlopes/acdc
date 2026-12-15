@@ -1775,6 +1775,10 @@ fn collect_index_term_preparation(
 }
 
 fn encode_label(value: &str) -> String {
+    fn hex_digit(n: u8) -> char {
+        char::from(if n < 10 { b'0' + n } else { b'a' + (n - 10) })
+    }
+
     let mut out = String::with_capacity(value.len().saturating_mul(2).saturating_add(3));
     out.push_str("id");
     if value.is_empty() {
@@ -1782,7 +1786,8 @@ fn encode_label(value: &str) -> String {
     }
     out.push('-');
     for byte in value.bytes() {
-        let _ = write!(out, "{byte:02x}");
+        out.push(hex_digit(byte >> 4));
+        out.push(hex_digit(byte & 0x0f));
     }
     out
 }
@@ -3654,6 +3659,11 @@ mod tests {
         );
         assert!(warnings.is_empty(), "{warnings:?}");
         Ok(())
+    }
+
+    #[test]
+    fn pdf_labels_encode_each_utf8_byte_as_two_lowercase_digits() {
+        assert_eq!(encode_label("\0\n \u{7f}é🦀"), "id-000a207fc3a9f09fa680");
     }
 
     #[test]

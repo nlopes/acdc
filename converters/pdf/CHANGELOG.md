@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   uses direct links for ordinary cross-references.
 
 - PDFs without images or a logo no longer need a writable temporary
-  directory. Generating Typst source for long documents takes less time.
+  directory. Generating Typst source takes less time on long documents
+  and documents with many cross-reference targets.
 
 - Long articles use less CPU and peak memory during PDF conversion,
   including articles without a table of contents.
