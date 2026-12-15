@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `render_generated_pdf` accepts the first physical page to label with
+  Arabic numbers. Preceding pages use lowercase Roman numerals.
+
 - `PreviewSession` speeds up successive previews of one document.
   `render_generated` can reuse the last PDF and its warnings when acdc
   markup, named destinations and freshly resolved images match. Custom

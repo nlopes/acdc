@@ -1,11 +1,14 @@
 use std::{
     collections::{BTreeSet, HashMap},
+    mem::take,
+    num::NonZeroUsize,
     sync::{Mutex, PoisonError},
 };
 
 use acdc_pdf_images::ImageMap;
 use typst::{
-    comemo::Track, introspection::Introspector, layout::FrameItem, syntax::Source, text::Font,
+    comemo::Track, introspection::Introspector, layout::FrameItem, model::Numbering,
+    syntax::Source, text::Font,
 };
 use typst_as_lib::TypstEngine;
 use typst_layout::PagedDocument;
@@ -32,6 +35,7 @@ pub(crate) fn render(
     fonts: Vec<Font>,
     assets: &ImageMap,
     named_destinations: &[NamedDestination],
+    arabic_start: Option<NonZeroUsize>,
     cache_age: usize,
 ) -> Result<(Vec<u8>, Vec<String>), Error> {
     let engine = TypstEngine::builder()
@@ -57,6 +61,10 @@ pub(crate) fn render(
     // Evict before export and before propagating a compilation error.
     evict(cache_age);
     let document = result.output?;
+    let document = match arabic_start {
+        Some(start) => label_pages(document, start)?,
+        None => document,
+    };
     let pdf_options = PdfOptions {
         tagged: true,
         ..PdfOptions::default()
@@ -92,6 +100,41 @@ pub(crate) fn render(
     }
     .map_err(|diagnostics| Error::Pdf(format_diagnostics(&diagnostics)))?;
     Ok((pdf, warnings))
+}
+
+/// Typst draws function-based page numbers but only exports PDF labels
+/// for fixed patterns. Supply the two patterns once the page order is final.
+/// Cloning a page shares the frame and leaves its drawn contents intact.
+fn label_pages(mut document: PagedDocument, start: NonZeroUsize) -> Result<PagedDocument, Error> {
+    let pattern = |s: &str| {
+        s.parse()
+            .map(Numbering::Pattern)
+            .map_err(|why: &str| Error::Pdf(why.to_owned()))
+    };
+    let roman = pattern("i")?;
+    let arabic = pattern("1")?;
+    let transition = start.get() - 1;
+    let pages = document
+        .pages()
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(index, mut page)| {
+            page.numbering = Some(if index < transition {
+                roman.clone()
+            } else {
+                arabic.clone()
+            });
+            // typst-pdf uses a nonzero number for an explicit PDF /St offset.
+            // Omit it throughout each range. The reader starts at 1 on each
+            // style change and counts the remaining pages automatically.
+            page.number = 0;
+            page
+        })
+        .collect();
+    let info = take(document.info_mut());
+    drop(document);
+    Ok(PagedDocument::new(pages, info))
 }
 
 /// Typst shares one cache across all documents. Concurrent evictions walk

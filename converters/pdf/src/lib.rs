@@ -40,12 +40,11 @@ use acdc_pdf_images::{
     Error as ImageError, ImageMap, ResolveConfig, ResolveFailure, SourcePolicy, ValidatedImages,
     resolve,
 };
-use acdc_pdf_render::{NamedDestination, RenderConfig, render_pdf_owned};
+use acdc_pdf_render::{NamedDestination, RenderConfig, render_generated_pdf};
 use acdc_pdf_theme::{PageNumberingStart, PageOrientation as ThemePageOrientation, Theme};
 use acdc_pdf_typst::{
     DocumentLocale, DocumentMetadata, EmitOptions, Error as TypstError, Writer, preamble,
 };
-use lopdf::{Document as PdfDocument, Object, dictionary};
 mod anchors;
 mod block_image;
 mod converter;
@@ -483,16 +482,14 @@ impl Converter {
             font_dirs,
             named_destinations,
         };
-        let mut rendered = match session {
-            Some(session) => session.render_generated(typst, &assets, &config),
-            None => render_pdf_owned(typst, &assets, &config),
-        }
+        let rendered = render_generated_pdf(
+            typst,
+            &assets,
+            &config,
+            page_numbering.conditional_arabic_start(),
+            session,
+        )
         .map_err(|error| error::with_source_labels(error, document.references(), source_file))?;
-        if let Some(start) = page_numbering.conditional_arabic_start() {
-            // Typst exports PDF labels only for fixed numbering patterns. A body-relative
-            // transition uses a numbering function, so add its equivalent label ranges here.
-            apply_pdf_page_labels(&mut rendered.pdf, start)?;
-        }
         let render_duration = render_start.elapsed();
         for warning in rendered.warnings {
             diagnostics.warn(format!(
@@ -1029,38 +1026,6 @@ fn parse_measurement_points(value: &str) -> Option<f64> {
         .ok()
         .map(|points| points * factor)
         .filter(|points| points.is_finite())
-}
-
-fn apply_pdf_page_labels(pdf: &mut Vec<u8>, arabic_start: NonZeroUsize) -> Result<(), Error> {
-    fn update(pdf: &[u8], arabic_start: NonZeroUsize) -> lopdf::Result<Vec<u8>> {
-        let mut document = PdfDocument::load_mem(pdf)?;
-        let page_count = document.get_pages().len();
-        let arabic_index = arabic_start.get() - 1;
-        let roman = dictionary! {
-            "Type" => Object::Name(b"PageLabel".to_vec()),
-            "S" => Object::Name(b"r".to_vec()),
-            "St" => 1,
-        };
-        let mut nums = vec![0.into(), roman.into()];
-        if arabic_index < page_count {
-            let arabic = dictionary! {
-                "Type" => Object::Name(b"PageLabel".to_vec()),
-                "S" => Object::Name(b"D".to_vec()),
-                "St" => 1,
-            };
-            nums.push(i64::try_from(arabic_index)?.into());
-            nums.push(arabic.into());
-        }
-        document
-            .catalog_mut()?
-            .set("PageLabels", dictionary! { "Nums" => nums });
-        let mut output = Vec::new();
-        document.save_to(&mut output)?;
-        Ok(output)
-    }
-
-    *pdf = update(pdf, arabic_start).map_err(Error::PageLabels)?;
-    Ok(())
 }
 
 #[allow(
@@ -1835,6 +1800,7 @@ mod tests {
     use acdc_converters_core::{Converter as _, Warning, WarningSource};
     use acdc_parser::parse;
     use acdc_pdf_render::render_pdf;
+    use lopdf::{Document as PdfDocument, Object};
     use std::{error::Error as StdError, io::Error as IoError};
     use tempfile::{NamedTempFile, tempdir};
 
@@ -2075,6 +2041,35 @@ mod tests {
             [(0, "r".to_owned(), 1), (3, "D".to_owned(), 1)]
         );
         assert!(warnings.is_empty(), "{warnings:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn preview_page_labels_follow_the_requested_transition() -> Result<(), Box<dyn StdError>> {
+        let mut session = PreviewSession::default();
+        let mut render = |start| {
+            render_generated_pdf(
+                "First.\n#pagebreak()\nSecond.\n#pagebreak()\nThird.".to_owned(),
+                &ImageMap::new(),
+                &RenderConfig::default(),
+                NonZeroUsize::new(start),
+                Some(&mut session),
+            )
+        };
+        let first = render(2)?;
+        assert_eq!(
+            page_label_ranges(&PdfDocument::load_mem(&first.pdf)?)?,
+            [(0, "r".to_owned(), 1), (1, "D".to_owned(), 1)]
+        );
+        assert_eq!(render(2)?.pdf, first.pdf);
+        // The markup stays identical. A start past the last page leaves
+        // every label Roman, including the final page.
+        let later = render(4)?;
+        assert_eq!(
+            page_label_ranges(&PdfDocument::load_mem(&later.pdf)?)?,
+            [(0, "r".to_owned(), 1)]
+        );
+        assert_eq!(render(2)?.pdf, first.pdf);
         Ok(())
     }
 
