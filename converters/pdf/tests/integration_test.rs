@@ -3947,7 +3947,7 @@ fn toc_marks_only_the_dots_as_decoration_in_a_short_entry() -> Result<(), Error>
 
 #[test]
 fn multipage_toc_links_follow_final_pagination() -> Result<(), Error> {
-    const SECTIONS: u32 = 32;
+    const SECTIONS: u32 = 64;
     let wrapped = "A long heading with *formatted words* that wrap across several lines ".repeat(3);
     for title in ["Short", wrapped.as_str()] {
         let mut source = String::from("= Guide\n:toc:\n:toclevels: 1\n\n");
@@ -3972,6 +3972,11 @@ fn multipage_toc_links_follow_final_pagination() -> Result<(), Error> {
             assert!(!targets.is_empty(), "empty contents page {page}");
             links.extend(targets);
             assert!(!pdf.extract_text(&[page])?.contains("Omitted"));
+        }
+        if title == "Short" {
+            // A single-line row needs just one clickable rectangle, even
+            // when the contents run onto another page.
+            assert_eq!(u32::try_from(links.len())?, SECTIONS);
         }
         links.dedup();
         assert_eq!(links, (first..=last).collect::<Vec<_>>());

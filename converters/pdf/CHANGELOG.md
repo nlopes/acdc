@@ -14,9 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- PDFs with many short table of contents entries are smaller and take
-  less time to generate. The dots between titles and page numbers remain
-  decorative in tagged PDFs.
+- PDFs with many short table of contents entries are smaller and use
+  less CPU and memory to generate. The dots between titles and page
+  numbers remain decorative in tagged PDFs. Entries at page breaks
+  no longer create extra links with an empty click area.
 
 - PDF conversion uses less CPU and memory on documents with many table
   cells. The source saved by `--emit-typst` is smaller.

@@ -634,25 +634,6 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         false
     }
 
-    fn reserve_toc_space(&mut self, first_label: &str, entries: usize) {
-        // With the default article theme the 24th row starts a second page.
-        // Below that point reserving space only adds work to the first pass.
-        const MULTIPAGE_TOC: usize = 24;
-        if entries < MULTIPAGE_TOC {
-            return;
-        }
-
-        // Typst cannot lay out links until their targets exist. Leaving the
-        // TOC empty on the first pass shifts the following pages when the
-        // links appear, forcing another layout of the entire document.
-        // Estimate one line per entry until the first target resolves. Typst
-        // still measures every real row and can repaginate for wrapped titles.
-        let _ = writeln!(
-            self.writer,
-            "#context if query(<{first_label}>).len() == 0 {{ for _ in range({entries}) {{ block[0] }} }}"
-        );
-    }
-
     pub(crate) fn render_toc(
         &mut self,
         traversal: &mut TraversalContext<'a>,
@@ -691,6 +672,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         }
 
         self.writer.write_raw_markup(include_str!("toc.typ"));
+        self.writer.write_raw_markup("#_acdc_toc(width => [\n");
 
         let document = self.document;
         let numbers = number_prefixes(
@@ -700,7 +682,6 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         let has_parts = has_parts(document.toc_entries());
         let mut root = TocRoot::None;
         let mut hidden_article_abstract_level = None;
-        let mut first_label = None;
         let mut visible_entries = 0;
         // The TOC is written once. Consume its parallel catalogs so we do not
         // copy every label and section ID while rendering the titles.
@@ -743,12 +724,9 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
                 level => level,
             };
             self.write_toc_entry(traversal, &label, depth, number.as_deref(), entry.title())?;
-            first_label.get_or_insert(label);
             visible_entries += 1;
         }
-        if let Some(label) = first_label {
-            self.reserve_toc_space(&label, visible_entries);
-        }
+        let _ = writeln!(self.writer, "], {visible_entries})");
         self.writer.write_raw_markup("#pagebreak()\n\n");
         if page_opened {
             self.writer.write_raw_markup("]\n\n");
@@ -767,7 +745,7 @@ impl<'a, 'd, 'm> PdfVisitor<'a, 'd, 'm> {
         number: Option<&str>,
         title: Option<ContentRef<'_>>,
     ) -> Result<(), Error> {
-        let _ = write!(self.writer, "#_acdc_toc_entry(<{label}>, {depth}, [");
+        let _ = write!(self.writer, "#_acdc_toc_entry(width, <{label}>, {depth}, [");
         if let Some(number) = number {
             self.write_text_expr(number);
         }
