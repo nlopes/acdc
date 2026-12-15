@@ -122,15 +122,15 @@
 
 #heading(level: 1)[#"Later section"] <acdc-section-0>
 
-#"See "#context link(query(<id-736861726564>).first().location())[#"First target"]#"."
+#"See "#link(<id-736861726564>)[#"First target"]#"."
 
-#"First "#metadata(none)<id-696e6c696e65>#"anchor and second "#"anchor. See "#context link(query(<id-696e6c696e65>).first().location())[#"[inline]"]#"."
+#"First "#metadata(none)<id-696e6c696e65>#"anchor and second "#"anchor. See "#link(<id-696e6c696e65>)[#"[inline]"]#"."
 
-#"A "#metadata(none)<id-666f726d6174746564>#strong[#"first span"]#" and "#strong[#"second span"]#". See "#context link(query(<id-666f726d6174746564>).first().location())[#"[formatted]"]#"."
+#"A "#metadata(none)<id-666f726d6174746564>#strong[#"first span"]#" and "#strong[#"second span"]#". See "#link(<id-666f726d6174746564>)[#"[formatted]"]#"."
 
 #metadata(none) <id-6e6f7465>
 #callout("note")[
-#"A synthetic paragraph shares this anchor. See "#context link(query(<id-6e6f7465>).first().location())[#"[note]"]#"."
+#"A synthetic paragraph shares this anchor. See "#link(<id-6e6f7465>)[#"[note]"]#"."
 
 ]
 
@@ -142,4 +142,4 @@
   - #block(width: 100%)[#link(<bibref-id-626962>)[#"[bib]"]#" Second entry."]
 ]
 
-#"See "#metadata(none) <bibref-id-626962>#context link(query(<id-626962>).first().location())[#"[bib]"]#"."
+#"See "#metadata(none) <bibref-id-626962>#link(<id-626962>)[#"[bib]"]#"."

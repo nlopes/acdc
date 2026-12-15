@@ -41,6 +41,8 @@ pub(crate) struct Anchors<'a> {
     pub(crate) toc_sections: Vec<SectionKey<'a>>,
     next_private: usize,
     pub(crate) suspended: bool,
+    /// Typst can place the same label on multiple pages in a repeated header.
+    pub(crate) may_repeat: bool,
 }
 
 impl<'a> Anchors<'a> {
@@ -61,6 +63,7 @@ impl<'a> Anchors<'a> {
             toc_sections: Vec::with_capacity(entries.len()),
             next_private: 0,
             suspended: false,
+            may_repeat: false,
         };
         let mut sections_without_id: VecDeque<_> = sections_without_id.into_iter().collect();
         let mut seen = HashSet::new();

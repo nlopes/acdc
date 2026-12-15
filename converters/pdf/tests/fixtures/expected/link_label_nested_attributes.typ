@@ -32,7 +32,7 @@
 
 #text(fill: rgb("#006000"))[#link("https://example.org")[#"Label "#metadata(none)<__indexterm-1>#" tail"]]
 
-#text(fill: rgb("#006000"))[#link("https://example.org")[#"Label "#context link(query(<id-746172676574>).first().location())[#"Display"]#" tail"]]
+#text(fill: rgb("#006000"))[#link("https://example.org")[#"Label "#link(<id-746172676574>)[#"Display"]#" tail"]]
 
 #text(fill: rgb("#006000"))[#link("https://example.org")[#box(image("/images/de454d7e4e1cfda7.svg", alt: "Label", width: 15pt))]]
 

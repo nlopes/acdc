@@ -25,7 +25,7 @@
 ]
 #v(1em)
 
-#"See "#context link(query(<id-7374617274>).first().location())[#"Start"]#", "#context link(query(<id-6d6964646c65>).first().location())[#"Middle"]#", "#context link(query(<id-656e64>).first().location())[#"End"]#", "#context link(query(<id-6f6e6c79>).first().location())[#"Only"]#", "#context link(query(<id-73686f7274>).first().location())[#"Short"]#", "#context link(query(<id-6c617374>).first().location())[#"Last"]#", "#context link(query(<id-666f726d6174746564>).first().location())[#"Formatted"]#"."
+#"See "#link(<id-7374617274>)[#"Start"]#", "#link(<id-6d6964646c65>)[#"Middle"]#", "#link(<id-656e64>)[#"End"]#", "#link(<id-6f6e6c79>)[#"Only"]#", "#link(<id-73686f7274>)[#"Short"]#", "#link(<id-6c617374>)[#"Last"]#", "#link(<id-666f726d6174746564>)[#"Formatted"]#"."
 
 #pagebreak(weak: true)
 

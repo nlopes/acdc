@@ -81,7 +81,7 @@
 #blocktitle[#"Attribute title "#counter(footnote).update(3)#footnote[#"Metadata attribute note."]<id-666f6f746e6f74653a617474726962757465>]
 #"Attribute paragraph."
 
-#"See "#context link(query(<id-6e616d65642d746172676574>).first().location())[#"Named title "#super[1]#" "#"Named title term"]#", "#context link(query(<id-616e6f6e796d6f75732d746172676574>).first().location())[#"Anonymous title "#super[2]#" "#"Anonymous title term"]#", and "#context link(query(<id-7469746c652d616e63686f72>).first().location())[#"Title anchor"]#"."
+#"See "#link(<id-6e616d65642d746172676574>)[#"Named title "#super[1]#" "#"Named title term"]#", "#link(<id-616e6f6e796d6f75732d746172676574>)[#"Anonymous title "#super[2]#" "#"Anonymous title term"]#", and "#link(<id-7469746c652d616e63686f72>)[#"Title anchor"]#"."
 
 #heading(level: 1)[#"Index"] <id-5f696e646578>
 

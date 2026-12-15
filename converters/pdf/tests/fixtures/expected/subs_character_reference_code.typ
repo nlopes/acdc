@@ -62,7 +62,7 @@
     }
   }
   let links = (
-    ((4, 22, body => context link(query(<id-64657374696e6174696f6e>).first().location(), body)), ),
+    ((4, 22, body => link(<id-64657374696e6174696f6e>, body)), ),
     ((4, 23, body => link("https://example.org", body)), ),
     ((4, 6, body => [#strong[#body]]), ),
   )

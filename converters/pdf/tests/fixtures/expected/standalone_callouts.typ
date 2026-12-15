@@ -117,7 +117,7 @@
 [#"(2)"], [#"Beta."],
 )
 
-#"See "#context link(query(<id-746172676574>).first().location())[#"Target"]#"."
+#"See "#link(<id-746172676574>)[#"Target"]#"."
 
 #heading(level: 2)[#"Open block"] <id-5f6f70656e5f626c6f636b>
 
@@ -148,7 +148,7 @@
 
   ]
 
-#"See "#context link(query(<id-6e65737465642d746172676574>).first().location())[#"[nested-target]"]#"."
+#"See "#link(<id-6e65737465642d746172676574>)[#"[nested-target]"]#"."
 
 #heading(level: 2)[#"Nested macro order"] <id-5f6e65737465645f6d6163726f5f6f72646572>
 

@@ -38,7 +38,7 @@
 
 #heading(level: 1)[#"Description"] <id-5f6465736372697074696f6e>
 
-#"See "#context link(query(<id-666f726d6174746564>).first().location())[#"Formatted"]#", "#context link(query(<id-656d707479>).first().location())[#"Empty"]#", and "#context link(query(<id-6c617374>).first().location())[#"Last"]#"."
+#"See "#link(<id-666f726d6174746564>)[#"Formatted"]#", "#link(<id-656d707479>)[#"Empty"]#", and "#link(<id-6c617374>)[#"Last"]#"."
 
 #pagebreak(weak: true)
 

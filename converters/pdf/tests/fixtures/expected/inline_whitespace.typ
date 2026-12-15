@@ -125,7 +125,7 @@
 
 #"W22 "#link("https://example.org/only")[#raw(" ")]#"."
 
-#"W23 "#metadata(none)<id-676170>#raw(" ")#" and "#context link(query(<id-676170>).first().location())[#"Gap"]#"."
+#"W23 "#metadata(none)<id-676170>#raw(" ")#" and "#link(<id-676170>)[#"Gap"]#"."
 
 #"W24 "#counter(footnote).update(0)#footnote[#"A"#raw(" ")#"B."]#"."
 

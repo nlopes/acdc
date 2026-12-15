@@ -83,4 +83,4 @@
 
 ])
 
-#"I07 Outside value=outer; "#context link(query(<id-706c61696e2d63656c6c2d746172676574>).first().location())[#"Target"]#"."
+#"I07 Outside value=outer; "#link(<id-706c61696e2d63656c6c2d746172676574>)[#"Target"]#"."

@@ -53,7 +53,7 @@
 ]
 #v(1em)
 
-#text(size: 1.25em)[#"The first citation is "#metadata(none) <bibref-id-7265662d61>#context link(query(<id-7265662d61>).first().location())[#"[ref-a]"]#", the labelled citation is "#metadata(none) <bibref-id-7265662d62>#context link(query(<id-7265662d62>).first().location())[#"["#"Short label"#"]"]#", and the first citation repeats as "#context link(query(<id-7265662d61>).first().location())[#"[ref-a]"]#". An explicit citation label is "#context link(query(<id-7265662d63>).first().location())[#"custom citation"]#". The numeric citation is "#metadata(none) <bibref-id-7265662d6e756d6265726564>#context link(query(<id-7265662d6e756d6265726564>).first().location())[#"["#"1"#"]"]#". The regular anchor is referenced as "#context link(query(<id-726567756c61722d616e63686f72>).first().location())[#"[regular-anchor]"]#"."]
+#text(size: 1.25em)[#"The first citation is "#metadata(none) <bibref-id-7265662d61>#link(<id-7265662d61>)[#"[ref-a]"]#", the labelled citation is "#metadata(none) <bibref-id-7265662d62>#link(<id-7265662d62>)[#"["#"Short label"#"]"]#", and the first citation repeats as "#link(<id-7265662d61>)[#"[ref-a]"]#". An explicit citation label is "#link(<id-7265662d63>)[#"custom citation"]#". The numeric citation is "#metadata(none) <bibref-id-7265662d6e756d6265726564>#link(<id-7265662d6e756d6265726564>)[#"["#"1"#"]"]#". The regular anchor is referenced as "#link(<id-726567756c61722d616e63686f72>)[#"[regular-anchor]"]#"."]
 
 #heading(level: 1)[#"References"] <id-5f7265666572656e636573>
 
@@ -81,4 +81,4 @@
   - #block(width: 100%)[#metadata(none)<id-7265662d6578706c69636974>#link(<bibref-id-7265662d6578706c69636974>)[#"[ref-explicit]"]#" An explicitly styled bibliography entry."]
 ]
 
-#"See "#metadata(none) <bibref-id-7265662d6578706c69636974>#context link(query(<id-7265662d6578706c69636974>).first().location())[#"[ref-explicit]"]#"."
+#"See "#metadata(none) <bibref-id-7265662d6578706c69636974>#link(<id-7265662d6578706c69636974>)[#"[ref-explicit]"]#"."

@@ -28,7 +28,7 @@
 
 #"A "#metadata(none)<id-626f6c642d6964>#strong[#"bold"]#", "#metadata(none)<id-6974616c69632d6964>#emph[#"italic"]#", "#metadata(none)<id-6d6f6e6f2d6964>#raw("mono")#", "#metadata(none)<id-6d61726b2d6964>#"mark"#", "#metadata(none)<id-7375622d6964>#sub[#"sub"]#", "#metadata(none)<id-73757065722d6964>#super[#"super"]#", "#metadata(none)<id-646f75626c652d6964>#"“"#"double"#"”"#", and "#metadata(none)<id-73696e676c652d6964>#"‘"#"single"#"’"#"."
 
-#"See "#context link(query(<id-626f6c642d6964>).first().location())[#"[bold-id]"]#", "#context link(query(<id-6974616c69632d6964>).first().location())[#"italic link"]#", "#context link(query(<id-6d6f6e6f2d6964>).first().location())[#"mono link"]#", "#context link(query(<id-6d61726b2d6964>).first().location())[#"mark link"]#", "#context link(query(<id-7375622d6964>).first().location())[#"sub link"]#", "#context link(query(<id-73757065722d6964>).first().location())[#"super link"]#", "#context link(query(<id-646f75626c652d6964>).first().location())[#"double link"]#", and "#context link(query(<id-73696e676c652d6964>).first().location())[#"single link"]#"."
+#"See "#link(<id-626f6c642d6964>)[#"[bold-id]"]#", "#link(<id-6974616c69632d6964>)[#"italic link"]#", "#link(<id-6d6f6e6f2d6964>)[#"mono link"]#", "#link(<id-6d61726b2d6964>)[#"mark link"]#", "#link(<id-7375622d6964>)[#"sub link"]#", "#link(<id-73757065722d6964>)[#"super link"]#", "#link(<id-646f75626c652d6964>)[#"double link"]#", and "#link(<id-73696e676c652d6964>)[#"single link"]#"."
 
 #highlight[#"plain highlight"]
 

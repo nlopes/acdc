@@ -91,6 +91,6 @@
 
 #"Q26 Before "#strong[#"**"]#" after."
 
-#"Q27 See "#context link(query(<id-656d7074792d6964>).first().location())[#"Empty target"]#"."
+#"Q27 See "#link(<id-656d7074792d6964>)[#"Empty target"]#"."
 
 #"Q28 Before "#super[#strong[]]#" and "#sub[#emph[]]#" after."

@@ -86,7 +86,7 @@
 ], 3)
 #pagebreak()
 
-#text(size: 1.25em)[#"See "#context link(query(<id-736861726564>).first().location())[#"Included heading"]#" and "#context link(query(<id-7461696c>).first().location())[#"Final heading"]#"."]
+#text(size: 1.25em)[#"See "#link(<id-736861726564>)[#"Included heading"]#" and "#link(<id-7461696c>)[#"Final heading"]#"."]
 
 #pagebreak(weak: true)
 

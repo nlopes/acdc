@@ -50,9 +50,9 @@
 
 #"L06 "#emph[#"Before "#link("mailto:user@example.org")[#emph[#"Mail"]#" after"]#" end"]#"."
 
-#"L07 "#emph[#"Before "#context link(query(<id-746172676574>).first().location())[#emph[#"Reference"]#" after"]#" end"]#"."
+#"L07 "#emph[#"Before "#link(<id-746172676574>)[#emph[#"Reference"]#" after"]#" end"]#"."
 
-#"L08 "#strong[#"Before "#context link(query(<id-746172676574>).first().location())[#strong[#"Reference"]#" after"]#" end"]#"."
+#"L08 "#strong[#"Before "#link(<id-746172676574>)[#strong[#"Reference"]#" after"]#" end"]#"."
 
 #"L09 "#strong[#"Before "#link("https://outer.example")[#"Before "#strong[#"bold "#link("mailto:inner@example.org")[#"Inner"]#" tail"]#" after"]#" end"]#"."
 

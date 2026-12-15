@@ -28,7 +28,7 @@
 ]
 #v(1em)
 
-#text(size: 1.25em)[#"External: "#link("../includes/xref_include_target.pdf#included-target")[#"../includes/xref_include_target.pdf"]#" and "#link("../includes/xref_include_target.pdf#included-target")[#"../includes/xref_include_target.pdf"]#". Local: "#context link(query(<id-696e636c756465642d746172676574>).first().location())[#"Included target"]#"."]
+#text(size: 1.25em)[#"External: "#link("../includes/xref_include_target.pdf#included-target")[#"../includes/xref_include_target.pdf"]#" and "#link("../includes/xref_include_target.pdf#included-target")[#"../includes/xref_include_target.pdf"]#". Local: "#link(<id-696e636c756465642d746172676574>)[#"Included target"]#"."]
 
 #heading(level: 1)[#"Included target"] <id-696e636c756465642d746172676574>
 

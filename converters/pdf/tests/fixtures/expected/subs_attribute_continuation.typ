@@ -45,7 +45,7 @@
 
 #"S01 "#"indexterm2:[Early]"#" and "#"xref:target[Early]"#"."
 
-#"S02 \\"#metadata(none)<__indexterm-1>#"Late"#" and \\"#context link(query(<id-746172676574>).first().location())[#"Late"]#"."
+#"S02 \\"#metadata(none)<__indexterm-1>#"Late"#" and \\"#link(<id-746172676574>)[#"Late"]#"."
 
 #"S03 {slash}indexterm2:[Disabled] and {blank} text."
 
@@ -77,7 +77,7 @@
     }
   }
   let links = (
-    ((20, 29, body => context link(query(<id-746172676574>).first().location(), body)), ),
+    ((20, 29, body => link(<id-746172676574>, body)), ),
   )
   let code-links(line) = {
     let start = 0
@@ -92,7 +92,7 @@
   show raw.line: line => index-anchors.at(line.number - 1, default: []) + code-links(line)
   raw(block: true, "S05 \\Late code and \\Late code.")
 }
-#"S06 "#metadata(none)<__indexterm-3>#"First"#context link(query(<id-746172676574>).first().location())[#"Second"]#" and []."
+#"S06 "#metadata(none)<__indexterm-3>#"First"#link(<id-746172676574>)[#"Second"]#" and []."
 
 #"S07 Before "#strong[]#" after."
 

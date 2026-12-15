@@ -51,39 +51,39 @@
 
 #heading(level: 1)[#"Preface"] <id-5f70726566616365>
 
-#"Default: "#context link(query(<id-63686170746572>).first().location())[#"Chapter "#strong[#"bold"]]#"; "#context link(query(<id-706c61696e>).first().location())[#"Unnumbered chapter"]#"; "#context link(query(<id-617070656e646978>).first().location())[#"Appendix"]#"."
+#"Default: "#link(<id-63686170746572>)[#"Chapter "#strong[#"bold"]]#"; "#link(<id-706c61696e>)[#"Unnumbered chapter"]#"; "#link(<id-617070656e646978>)[#"Appendix"]#"."
 
-#"Basic: "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-617070656e646978>).first().location())[#emph[#"Appendix"]]#"."
+#"Basic: "#link(<id-63686170746572>)[#emph[#"Chapter "#strong[#"bold"]]]#"; "#link(<id-706c61696e>)[#emph[#"Unnumbered chapter"]]#"; "#link(<id-617070656e646978>)[#emph[#"Appendix"]]#"."
 
-#"Short: "#context link(query(<id-63686170746572>).first().location())[#"Chapter 1"]#"; "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-617070656e646978>).first().location())[#"Appendix A"]#"."
+#"Short: "#link(<id-63686170746572>)[#"Chapter 1"]#"; "#link(<id-706c61696e>)[#emph[#"Unnumbered chapter"]]#"; "#link(<id-617070656e646978>)[#"Appendix A"]#"."
 
-#"Full: "#context link(query(<id-63686170746572>).first().location())[#"Chapter 1"#", "#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-617070656e646978>).first().location())[#"Appendix A"#", "#emph[#"Appendix"]]#"."
+#"Full: "#link(<id-63686170746572>)[#"Chapter 1"#", "#emph[#"Chapter "#strong[#"bold"]]]#"; "#link(<id-706c61696e>)[#emph[#"Unnumbered chapter"]]#"; "#link(<id-617070656e646978>)[#"Appendix A"#", "#emph[#"Appendix"]]#"."
 
-#"Fallback: "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"."
+#"Fallback: "#link(<id-63686170746572>)[#emph[#"Chapter "#strong[#"bold"]]]#"; "#link(<id-63686170746572>)[#emph[#"Chapter "#strong[#"bold"]]]#"."
 
-#"Explicit: "#context link(query(<id-63686170746572>).first().location())[#"Custom "#strong[#"label"]]#"; "#context link(query(<id-6c6162656c6c6564>).first().location())[#"Reference "#strong[#"label"]]#"."
+#"Explicit: "#link(<id-63686170746572>)[#"Custom "#strong[#"label"]]#"; "#link(<id-6c6162656c6c6564>)[#"Reference "#strong[#"label"]]#"."
 
-#"Document basic: "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-617070656e646978>).first().location())[#emph[#"Appendix"]]#"; "#context link(query(<id-73656374696f6e>).first().location())[#"Ordinary section"]#"; "#context link(query(<id-6c6162656c6c6564>).first().location())[#"Reference "#strong[#"label"]]#"."
+#"Document basic: "#link(<id-63686170746572>)[#emph[#"Chapter "#strong[#"bold"]]]#"; "#link(<id-706c61696e>)[#emph[#"Unnumbered chapter"]]#"; "#link(<id-617070656e646978>)[#emph[#"Appendix"]]#"; "#link(<id-73656374696f6e>)[#"Ordinary section"]#"; "#link(<id-6c6162656c6c6564>)[#"Reference "#strong[#"label"]]#"."
 
-#"Document note."#counter(footnote).update(0)#footnote[#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"."]
+#"Document note."#counter(footnote).update(0)#footnote[#link(<id-63686170746572>)[#emph[#"Chapter "#strong[#"bold"]]]#"."]
 
-#"Script: "#super[#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]]#"."
+#"Script: "#super[#link(<id-63686170746572>)[#emph[#"Chapter "#strong[#"bold"]]]]#"."
 
 #table(columns: (1fr, 1fr), align: (left + top, left + top), stroke: none, table.cell(x: 0, y: 0, stroke: _acdc_border)[#"Table"
 
-], table.cell(x: 1, y: 0, stroke: _acdc_border)[#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]
+], table.cell(x: 1, y: 0, stroke: _acdc_border)[#link(<id-63686170746572>)[#emph[#"Chapter "#strong[#"bold"]]]
 
 ])
 
-#"Document short: "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"."
+#"Document short: "#link(<id-706c61696e>)[#emph[#"Unnumbered chapter"]]#"; "#link(<id-63686170746572>)[#emph[#"Chapter "#strong[#"bold"]]]#"."
 
-#"Document full: "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-63686170746572>).first().location())[#"Chapter 1"#", "#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-617070656e646978>).first().location())[#emph[#"Appendix"]]#"."
+#"Document full: "#link(<id-706c61696e>)[#emph[#"Unnumbered chapter"]]#"; "#link(<id-63686170746572>)[#"Chapter 1"#", "#emph[#"Chapter "#strong[#"bold"]]]#"; "#link(<id-617070656e646978>)[#emph[#"Appendix"]]#"."
 
-#"Unset: "#context link(query(<id-63686170746572>).first().location())[#"Chapter "#strong[#"bold"]]#"; "#context link(query(<id-706c61696e>).first().location())[#"Unnumbered chapter"]#"; "#context link(query(<id-617070656e646978>).first().location())[#"Appendix"]#"."
+#"Unset: "#link(<id-63686170746572>)[#"Chapter "#strong[#"bold"]]#"; "#link(<id-706c61696e>)[#"Unnumbered chapter"]#"; "#link(<id-617070656e646978>)[#"Appendix"]#"."
 
-#"Empty: "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-617070656e646978>).first().location())[#emph[#"Appendix"]]#"."
+#"Empty: "#link(<id-63686170746572>)[#emph[#"Chapter "#strong[#"bold"]]]#"; "#link(<id-706c61696e>)[#emph[#"Unnumbered chapter"]]#"; "#link(<id-617070656e646978>)[#emph[#"Appendix"]]#"."
 
-#"Unknown: "#context link(query(<id-63686170746572>).first().location())[#emph[#"Chapter "#strong[#"bold"]]]#"; "#context link(query(<id-706c61696e>).first().location())[#emph[#"Unnumbered chapter"]]#"; "#context link(query(<id-617070656e646978>).first().location())[#emph[#"Appendix"]]#"."
+#"Unknown: "#link(<id-63686170746572>)[#emph[#"Chapter "#strong[#"bold"]]]#"; "#link(<id-706c61696e>)[#emph[#"Unnumbered chapter"]]#"; "#link(<id-617070656e646978>)[#emph[#"Appendix"]]#"."
 
 #pagebreak(weak: true)
 

@@ -77,7 +77,7 @@
 [#"(2)"], [#"Second bullet parent."],
 )
 
-#"See "#context link(query(<id-62756c6c65742d6368696c64>).first().location())[#"Child list"]#" and "#context link(query(<id-62756c6c65742d63616c6c6f757473>).first().location())[#"Annotations"]#"."
+#"See "#link(<id-62756c6c65742d6368696c64>)[#"Child list"]#" and "#link(<id-62756c6c65742d63616c6c6f757473>)[#"Annotations"]#"."
 
 #heading(level: 1)[#"Ordered children after a blank line"] <id-5f6f7264657265645f6368696c6472656e5f61667465725f615f626c616e6b5f6c696e65>
 
@@ -119,7 +119,7 @@
 [#"(2)"], [#"Second description parent."],
 )
 
-#"See "#context link(query(<id-6465736372697074696f6e2d6368696c64>).first().location())[#"Description list"]#"."
+#"See "#link(<id-6465736372697074696f6e2d6368696c64>)[#"Description list"]#"."
 
 #heading(level: 1)[#"Explicit children"] <id-5f6578706c696369745f6368696c6472656e>
 
@@ -139,7 +139,7 @@
 ],
 )
 
-#"See "#context link(query(<id-6578706c696369742d6368696c64>).first().location())[#"Explicit list"]#"."
+#"See "#link(<id-6578706c696369742d6368696c64>)[#"Explicit list"]#"."
 
 #heading(level: 1)[#"Explicit paragraph returns to parent"] <id-5f6578706c696369745f7061726167726170685f72657475726e735f746f5f706172656e74>
 
@@ -188,7 +188,7 @@
 #metadata(none) <id-73657061726174652d6368696c64>
   - #"Separate list."
 
-#"See "#context link(query(<id-73657061726174652d6368696c64>).first().location())[#"Separate list"]#"."
+#"See "#link(<id-73657061726174652d6368696c64>)[#"Separate list"]#"."
 
 #heading(level: 1)[#"Blank metadata separates the child"] <id-5f626c616e6b5f6d657461646174615f7365706172617465735f7468655f6368696c64>
 
@@ -201,7 +201,7 @@
 #metadata(none) <id-626c616e6b2d6368696c64>
   - #"Separate child after blank metadata."
 
-#"See "#context link(query(<id-626c616e6b2d6368696c64>).first().location())[#"Separate child"]#"."
+#"See "#link(<id-626c616e6b2d6368696c64>)[#"Separate child"]#"."
 
 #heading(level: 1)[#"Literal controls"] <id-5f6c69746572616c5f636f6e74726f6c73>
 

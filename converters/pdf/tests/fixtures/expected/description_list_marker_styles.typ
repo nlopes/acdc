@@ -43,7 +43,7 @@
   + #block(width: 100%)[#strong[#"Third term"#":"] #"The answer has "#strong[#"strong"]#" and "#raw("code")#" text."]
 ]
 
-#"See "#context link(query(<id-6f7264657265642d7465726d73>).first().location())[#"Ordered terms"]#"."
+#"See "#link(<id-6f7264657265642d7465726d73>)[#"Ordered terms"]#"."
 
 #heading(level: 1)[#"Unordered style"] <id-5f756e6f7264657265645f7374796c65>
 

@@ -58,24 +58,24 @@
 #"A reference whose target"#"’"#"s reference text holds a reference of its own resolves one level, then falls back to "#raw("[id]")#"."
 
 #metadata(none) <id-73656c662d7265666572656e6365>
-#blocktitle[#"Example 1. "#"See "#context link(query(<id-73656c662d7265666572656e6365>).first().location())[#"See "#"[self-reference]"#" again"]#" again"]
+#blocktitle[#"Example 1. "#"See "#link(<id-73656c662d7265666572656e6365>)[#"See "#"[self-reference]"#" again"]#" again"]
 #examplebox[
 #"body"
 
 ]
 
 #metadata(none) <id-6d757475616c2d6669727374>
-#blocktitle[#"Example 2. "#"First title with "#context link(query(<id-6d757475616c2d7365636f6e64>).first().location())[#"Second title with "#"[mutual-first]"]]
+#blocktitle[#"Example 2. "#"First title with "#link(<id-6d757475616c2d7365636f6e64>)[#"Second title with "#"[mutual-first]"]]
 #examplebox[
 #"body"
 
 ]
 
 #metadata(none) <id-6d757475616c2d7365636f6e64>
-#blocktitle[#"Example 3. "#"Second title with "#context link(query(<id-6d757475616c2d6669727374>).first().location())[#"First title with "#"[mutual-second]"]]
+#blocktitle[#"Example 3. "#"Second title with "#link(<id-6d757475616c2d6669727374>)[#"First title with "#"[mutual-second]"]]
 #examplebox[
 #"body"
 
 ]
 
-#"See "#context link(query(<id-73656c662d7265666572656e6365>).first().location())[#"See "#"[self-reference]"#" again"]#", "#context link(query(<id-6d757475616c2d6669727374>).first().location())[#"First title with "#"[mutual-second]"]#", and "#context link(query(<id-6d757475616c2d7365636f6e64>).first().location())[#"Second title with "#"[mutual-first]"]#"."
+#"See "#link(<id-73656c662d7265666572656e6365>)[#"See "#"[self-reference]"#" again"]#", "#link(<id-6d757475616c2d6669727374>)[#"First title with "#"[mutual-second]"]#", and "#link(<id-6d757475616c2d7365636f6e64>)[#"Second title with "#"[mutual-first]"]#"."

@@ -83,7 +83,7 @@
     (),
     ((7, 7, body => [#metadata(none)<id-636f64652d746172676574>] + []), (7, 14, body => link("https://example.org/type", body)), ),
     ((16, 42, body => link("https://example.org/escape", body)), ),
-    ((7, 16, body => context link(query(<id-636f64652d746172676574>).first().location(), body)), ),
+    ((7, 16, body => link(<id-636f64652d746172676574>, body)), ),
     (),
   )
   let code-links(line) = {
@@ -311,4 +311,4 @@
   show raw.line: line => code-links(line)
   raw(block: true, "C22 -- © ... ®\nC23 ©After")
 }
-#"See "#context link(query(<id-636f64652d746172676574>).first().location())[#"code"]#" and "#context link(query(<id-61667465722d726177>).first().location())[#"raw"]#"."
+#"See "#link(<id-636f64652d746172676574>)[#"code"]#" and "#link(<id-61667465722d726177>)[#"raw"]#"."

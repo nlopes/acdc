@@ -26,7 +26,7 @@
 
 #metadata(none)<id-746172676574>#"Destination."
 
-#"See "#context link(query(<id-746172676574>).first().location())[#"Destination"]#" and "#context link(query(<id-746172676574>).first().location())[#"Reference"]#"."
+#"See "#link(<id-746172676574>)[#"Destination"]#" and "#link(<id-746172676574>)[#"Reference"]#"."
 
 #"Note "#counter(footnote).update(0)#footnote[#"Note body."]<id-666f6f746e6f74653a6e6f7465>#"."
 

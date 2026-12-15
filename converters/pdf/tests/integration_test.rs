@@ -4261,6 +4261,20 @@ fn anchors_in_repeated_table_headers_resolve_to_the_first_page() -> Result<(), E
     Ok(())
 }
 
+#[test]
+fn code_links_to_repeated_table_headers_resolve_to_the_first_page() -> Result<(), Error> {
+    let source = format!(
+        "= Repeated header\n:pdf-page-size: A5\n\n[options=header]\n|===\n|[[header]]Repeated heading\n{}|===\n\n<<<\n\n[source,text,subs=+macros]\n----\nxref:header[Heading]\n----\n",
+        "|Body row\n".repeat(100)
+    );
+    let pdf = render_input(&source)?;
+    let pages = pdf.get_pages();
+    assert!(pages.len() > 2);
+    let last = *pages.last_key_value().ok_or("missing last page")?.0;
+    assert_eq!(internal_link_pages(&pdf, last)?, [1]);
+    Ok(())
+}
+
 fn assert_repeated_table_header_index(pdf: &[u8]) -> Result<(), Error> {
     let rendered = PdfDocument::load_mem(pdf)?;
     let pages = rendered.get_pages().keys().copied().collect::<Vec<_>>();

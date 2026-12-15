@@ -33,7 +33,7 @@
 ]
 #v(1em)
 
-#text(size: 1.25em)[#"See "#context link(query(<id-61667465722d6465736372697074696f6e>).first().location())[#"Following paragraph"]#", "#context link(query(<id-6e6578742d6465736372697074696f6e>).first().location())[#"Next description list"]#", "#context link(query(<id-6e65737465642d756e6f726465726564>).first().location())[#"Nested bullets"]#", "#context link(query(<id-6e65737465642d6f726465726564>).first().location())[#"Nested steps"]#", "#context link(query(<id-61667465722d6174746163686564>).first().location())[#"After attached paragraph"]#", "#context link(query(<id-6174746163686564>).first().location())[#"Attached paragraph"]#", and "#context link(query(<id-706172616772617068>).first().location())[#"Second paragraph"]#"."]
+#text(size: 1.25em)[#"See "#link(<id-61667465722d6465736372697074696f6e>)[#"Following paragraph"]#", "#link(<id-6e6578742d6465736372697074696f6e>)[#"Next description list"]#", "#link(<id-6e65737465642d756e6f726465726564>)[#"Nested bullets"]#", "#link(<id-6e65737465642d6f726465726564>)[#"Nested steps"]#", "#link(<id-61667465722d6174746163686564>)[#"After attached paragraph"]#", "#link(<id-6174746163686564>)[#"Attached paragraph"]#", and "#link(<id-706172616772617068>)[#"Second paragraph"]#"."]
 
 #heading(level: 1)[#"Description paragraph boundary"] <id-5f6465736372697074696f6e5f7061726167726170685f626f756e64617279>
 
@@ -119,13 +119,13 @@
 
   - #"Principal text. "#metadata(none)<id-707265736572766564>#" Continued principal text."
 
-#"See "#context link(query(<id-707265736572766564>).first().location())[#"Preserved target"]#"."
+#"See "#link(<id-707265736572766564>)[#"Preserved target"]#"."
 
 #heading(level: 1)[#"Inline and escaped controls"] <id-5f696e6c696e655f616e645f657363617065645f636f6e74726f6c73>
 
   - #metadata(none)<id-696e6c696e65>#"Principal text. "#metadata(none)<id-696e6c696e652d776974682d74657874>#"More principal text. "#"[[escaped]]"
 
-#"See "#context link(query(<id-696e6c696e65>).first().location())[#"Inline target"]#" and "#context link(query(<id-696e6c696e652d776974682d74657874>).first().location())[#"[inline-with-text]"]#"."
+#"See "#link(<id-696e6c696e65>)[#"Inline target"]#" and "#link(<id-696e6c696e652d776974682d74657874>)[#"[inline-with-text]"]#"."
 
 #heading(level: 1)[#"Verbatim control"] <id-5f766572626174696d5f636f6e74726f6c>
 

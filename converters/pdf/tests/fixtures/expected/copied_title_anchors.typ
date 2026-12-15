@@ -85,8 +85,8 @@
 #pagebreak()
 
 #show: body => block(width: 100%, body + parbreak())
-#text(size: 1.25em)[#"See "#context link(query(<id-73656374696f6e>).first().location())[#"A "#"title"]#" before its definition, and "#context link(query(<id-696e73696465>).first().location())[#"[inside]"]#"."]
+#text(size: 1.25em)[#"See "#link(<id-73656374696f6e>)[#"A "#"title"]#" before its definition, and "#link(<id-696e73696465>)[#"[inside]"]#"."]
 
 #heading(level: 1)[#"A "#metadata(none)<id-696e73696465>#"title"] <id-73656374696f6e>
 
-#"See "#context link(query(<id-73656374696f6e>).first().location())[#"A "#"title"]#" again and "#context link(query(<id-696e73696465>).first().location())[#"[inside]"]#"."
+#"See "#link(<id-73656374696f6e>)[#"A "#"title"]#" again and "#link(<id-696e73696465>)[#"[inside]"]#"."

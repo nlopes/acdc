@@ -68,7 +68,7 @@
 ]
 #v(1em)
 
-#"Forward: "#context link(query(<id-637573746f6d>).first().location())[#strong[#"First"]]#" / "#context link(query(<id-637573746f6d>).first().location())[#strong[#"First"]#", “"#"An "#emph[#"example"]#"”"]#" / "#context link(query(<id-637573746f6d>).first().location())[#"An "#emph[#"example"]]#"."
+#"Forward: "#link(<id-637573746f6d>)[#strong[#"First"]]#" / "#link(<id-637573746f6d>)[#strong[#"First"]#", “"#"An "#emph[#"example"]#"”"]#" / "#link(<id-637573746f6d>)[#"An "#emph[#"example"]]#"."
 
 #metadata(none) <id-637573746f6d>
 #blocktitle[#strong[#"First"]#". "#"An "#emph[#"example"]]
@@ -77,7 +77,7 @@
 
 ]
 
-#"Backward: "#context link(query(<id-637573746f6d>).first().location())[#strong[#"First"]]#" / "#context link(query(<id-637573746f6d>).first().location())[#strong[#"First"]#", “"#"An "#emph[#"example"]#"”"]#"."
+#"Backward: "#link(<id-637573746f6d>)[#strong[#"First"]]#" / "#link(<id-637573746f6d>)[#strong[#"First"]#", “"#"An "#emph[#"example"]#"”"]#"."
 
 #block(sticky: true, above: 0pt, below: 0pt)[
 #metadata(none) <id-7461626c65>
@@ -89,13 +89,13 @@
 
 ])
 
-#"Table: "#context link(query(<id-7461626c65>).first().location())[#strong[#"Table prefix"]]#" / "#context link(query(<id-7461626c65>).first().location())[#strong[#"Table prefix"]#", “"#"A table"#"”"]#"."
+#"Table: "#link(<id-7461626c65>)[#strong[#"Table prefix"]]#" / "#link(<id-7461626c65>)[#strong[#"Table prefix"]#", “"#"A table"#"”"]#"."
 
 #metadata(none) <id-6c697374696e67>
 #blocktitle[#strong[#"Code prefix"]#". "#"A listing"]
 #raw(block: true, "code")
 
-#"Listing: "#context link(query(<id-6c697374696e67>).first().location())[#strong[#"Code prefix"]]#" / "#context link(query(<id-6c697374696e67>).first().location())[#strong[#"Code prefix"]#", “"#"A listing"#"”"]#"."
+#"Listing: "#link(<id-6c697374696e67>)[#strong[#"Code prefix"]]#" / "#link(<id-6c697374696e67>)[#strong[#"Code prefix"]#", “"#"A listing"#"”"]#"."
 
 #metadata(none) <id-70756e6374756174696f6e>
 #blocktitle[#strong[#"Keep."]#" "#"Styled period"]
@@ -104,7 +104,7 @@
 
 ]
 
-#"Punctuation: "#context link(query(<id-70756e6374756174696f6e>).first().location())[#strong[#"Keep."]#" "]#" / "#context link(query(<id-70756e6374756174696f6e>).first().location())[#strong[#"Keep."]#" "#", “"#"Styled period"#"”"]#"."
+#"Punctuation: "#link(<id-70756e6374756174696f6e>)[#strong[#"Keep."]#" "]#" / "#link(<id-70756e6374756174696f6e>)[#strong[#"Keep."]#" "#", “"#"Styled period"#"”"]#"."
 
 #metadata(none) <id-726177>
 #blocktitle[#strong[#"Raw"]#" "#"."#" "#"Separate suffix"]
@@ -113,7 +113,7 @@
 
 ]
 
-#"Raw suffix: "#context link(query(<id-726177>).first().location())[#strong[#"Raw"]#" "]#" / "#context link(query(<id-726177>).first().location())[#strong[#"Raw"]#" "#", “"#"Separate suffix"#"”"]#"."
+#"Raw suffix: "#link(<id-726177>)[#strong[#"Raw"]#" "]#" / "#link(<id-726177>)[#strong[#"Raw"]#" "#", “"#"Separate suffix"#"”"]#"."
 
 #metadata(none) <id-7261772d726f6c65>
 #blocktitle[#underline[#"Keep. "]#"Attributed raw suffix"]
@@ -122,7 +122,7 @@
 
 ]
 
-#"Raw role: "#context link(query(<id-7261772d726f6c65>).first().location())[#underline[#"Keep. "]]#" / "#context link(query(<id-7261772d726f6c65>).first().location())[#underline[#"Keep. "]#", “"#"Attributed raw suffix"#"”"]#"."
+#"Raw role: "#link(<id-7261772d726f6c65>)[#underline[#"Keep. "]]#" / "#link(<id-7261772d726f6c65>)[#underline[#"Keep. "]#", “"#"Attributed raw suffix"#"”"]#"."
 
 #metadata(none) <id-6c6162656c6c6564>
 #blocktitle[#strong[#"Unused"]#". "#"A title"]
@@ -131,16 +131,16 @@
 
 ]
 
-#"Label: "#context link(query(<id-6c6162656c6c6564>).first().location())[#"Chosen "#emph[#"label"]]#" / "#context link(query(<id-6c6162656c6c6564>).first().location())[#"Chosen "#emph[#"label"]]#"."
+#"Label: "#link(<id-6c6162656c6c6564>)[#"Chosen "#emph[#"label"]]#" / "#link(<id-6c6162656c6c6564>)[#"Chosen "#emph[#"label"]]#"."
 
 #metadata(none) <id-6e6573746564>
-#blocktitle[#strong[#"See"]#" "#context link(query(<id-637573746f6d>).first().location())[#"An "#emph[#"example"]]#". "#"Nested reference"]
+#blocktitle[#strong[#"See"]#" "#link(<id-637573746f6d>)[#"An "#emph[#"example"]]#". "#"Nested reference"]
 #examplebox[
 #"Body."
 
 ]
 
-#"Nested: "#context link(query(<id-6e6573746564>).first().location())[#strong[#"See"]#" "#"[custom]"]#" / "#context link(query(<id-6e6573746564>).first().location())[#strong[#"See"]#" "#"[custom]"#", “"#"Nested reference"#"”"]#"."
+#"Nested: "#link(<id-6e6573746564>)[#strong[#"See"]#" "#"[custom]"]#" / "#link(<id-6e6573746564>)[#strong[#"See"]#" "#"[custom]"#", “"#"Nested reference"#"”"]#"."
 
 #metadata(none) <id-6c696e6b6564>
 #blocktitle[#strong[#"Visit"]#" "#link("https://example.org")[#"site"]#". "#"External link"]
@@ -149,7 +149,7 @@
 
 ]
 
-#"Linked: "#context link(query(<id-6c696e6b6564>).first().location())[#strong[#"Visit"]#" "#link("https://example.org")[#"site"]]#" / "#context link(query(<id-6c696e6b6564>).first().location())[#strong[#"Visit"]#" "#link("https://example.org")[#"site"]#", “"#"External link"#"”"]#"."
+#"Linked: "#link(<id-6c696e6b6564>)[#strong[#"Visit"]#" "#link("https://example.org")[#"site"]]#" / "#link(<id-6c696e6b6564>)[#strong[#"Visit"]#" "#link("https://example.org")[#"site"]#", “"#"External link"#"”"]#"."
 
 #metadata(none) <id-72656769737465726564>
 #blocktitle[#metadata(none)<id-63617074696f6e2d6d61726b>#strong[#"Mark"]#" "#counter(footnote).update(0)#footnote[#"One note"]<id-666f6f746e6f74653a63617074696f6e2d6e6f7465>#". "#"Registered content"]
@@ -158,9 +158,9 @@
 
 ]
 
-#"Registered: "#context link(query(<id-72656769737465726564>).first().location())[#strong[#"Mark"]#" "#super[1]]#" / "#context link(query(<id-72656769737465726564>).first().location())[#strong[#"Mark"]#" "#super[1]#", “"#"Registered content"#"”"]#"."
+#"Registered: "#link(<id-72656769737465726564>)[#strong[#"Mark"]#" "#super[1]]#" / "#link(<id-72656769737465726564>)[#strong[#"Mark"]#" "#super[1]#", “"#"Registered content"#"”"]#"."
 
-#"Buffered: "#super[#context link(query(<id-637573746f6d>).first().location())[#strong[#"First"]]]#"."
+#"Buffered: "#super[#link(<id-637573746f6d>)[#strong[#"First"]]]#"."
 
 #{
   // Slice highlighted text without discarding its syntax styles.
@@ -185,8 +185,8 @@
     }
   }
   let links = (
-    ((0, 5, body => context link(query(<id-637573746f6d>).first().location(), body)), (8, 31, body => context link(query(<id-637573746f6d>).first().location(), body)), ),
-    ((0, 6, body => context link(query(<id-70756e6374756174696f6e>).first().location(), body)), (9, 36, body => context link(query(<id-70756e6374756174696f6e>).first().location(), body)), ),
+    ((0, 5, body => link(<id-637573746f6d>, body)), (8, 31, body => link(<id-637573746f6d>, body)), ),
+    ((0, 6, body => link(<id-70756e6374756174696f6e>, body)), (9, 36, body => link(<id-70756e6374756174696f6e>, body)), ),
   )
   let code-links(line) = {
     let start = 0

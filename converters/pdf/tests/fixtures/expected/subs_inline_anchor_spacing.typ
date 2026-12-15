@@ -198,4 +198,4 @@
 
 #pagebreak(weak: true)
 
-#"See "#context link(query(<id-636f64652d6a6f696e6564>).first().location())[#"Joined"]#", "#context link(query(<id-636f64652d737061636564>).first().location())[#"Spaced"]#", "#context link(query(<id-636f64652d706572696f64>).first().location())[#"Period"]#", "#context link(query(<id-636f64652d6f6e6c79>).first().location())[#"Only"]#", "#context link(query(<id-636f64652d666f726d6174746564>).first().location())[#"Formatted"]#", "#context link(query(<id-6c69746572616c>).first().location())[#"Literal"]#", and "#context link(query(<id-6e756d6265726564>).first().location())[#"Numbered"]#"."
+#"See "#link(<id-636f64652d6a6f696e6564>)[#"Joined"]#", "#link(<id-636f64652d737061636564>)[#"Spaced"]#", "#link(<id-636f64652d706572696f64>)[#"Period"]#", "#link(<id-636f64652d6f6e6c79>)[#"Only"]#", "#link(<id-636f64652d666f726d6174746564>)[#"Formatted"]#", "#link(<id-6c69746572616c>)[#"Literal"]#", and "#link(<id-6e756d6265726564>)[#"Numbered"]#"."

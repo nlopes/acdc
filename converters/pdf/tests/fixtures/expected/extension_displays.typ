@@ -84,22 +84,22 @@
 #blocktitle[#"Disabled "#strong[#"caption"]]
 #raw(block: true, "disabled")
 
-  - #context link(query(<id-72656e616d6564>).first().location())[#strong[#"Updated"]#" <&>"]
-  - #context link(query(<id-72656e616d6564>).first().location())[#"Dot "#strong[#"Early"]#" <&>"]
-  - #context link(query(<id-72656e616d6564>).first().location())[#strong[#"Updated"]#" <&>"]#" "#"Dot "#strong[#"Early"]#" <&>"
+  - #link(<id-72656e616d6564>)[#strong[#"Updated"]#" <&>"]
+  - #link(<id-72656e616d6564>)[#"Dot "#strong[#"Early"]#" <&>"]
+  - #link(<id-72656e616d6564>)[#strong[#"Updated"]#" <&>"]#" "#"Dot "#strong[#"Early"]#" <&>"
 
-  - #context link(query(<id-617474726962757465>).first().location())[#"Code 2."]
-  - #context link(query(<id-617474726962757465>).first().location())[#"Attribute "#emph[#"Early"]#" <&>"]
-  - #context link(query(<id-617474726962757465>).first().location())[#"Code 2."]#" "#"Attribute "#emph[#"Early"]#" <&>"
+  - #link(<id-617474726962757465>)[#"Code 2."]
+  - #link(<id-617474726962757465>)[#"Attribute "#emph[#"Early"]#" <&>"]
+  - #link(<id-617474726962757465>)[#"Code 2."]#" "#"Attribute "#emph[#"Early"]#" <&>"
 
-  - #context link(query(<id-6c69746572616c>).first().location())[#"*Literal* <&>"]
-  - #context link(query(<id-6c69746572616c>).first().location())[#"Literal caption"]
-  - #context link(query(<id-6c69746572616c>).first().location())[#"*Literal* <&>"]#" "#"Literal caption"
+  - #link(<id-6c69746572616c>)[#"*Literal* <&>"]
+  - #link(<id-6c69746572616c>)[#"Literal caption"]
+  - #link(<id-6c69746572616c>)[#"*Literal* <&>"]#" "#"Literal caption"
 
-  - #context link(query(<id-656d707479>).first().location())[#""]
-  - #context link(query(<id-656d707479>).first().location())[#"Empty caption"]
-  - #context link(query(<id-656d707479>).first().location())[#""]#" "#"Empty caption"
+  - #link(<id-656d707479>)[#""]
+  - #link(<id-656d707479>)[#"Empty caption"]
+  - #link(<id-656d707479>)[#""]#" "#"Empty caption"
 
-  - #context link(query(<id-64697361626c6564>).first().location())[#"[disabled]"]
-  - #context link(query(<id-64697361626c6564>).first().location())[#"Disabled "#strong[#"caption"]]
-  - #context link(query(<id-64697361626c6564>).first().location())[#"[disabled]"]#" "#"Disabled "#strong[#"caption"]
+  - #link(<id-64697361626c6564>)[#"[disabled]"]
+  - #link(<id-64697361626c6564>)[#"Disabled "#strong[#"caption"]]
+  - #link(<id-64697361626c6564>)[#"[disabled]"]#" "#"Disabled "#strong[#"caption"]

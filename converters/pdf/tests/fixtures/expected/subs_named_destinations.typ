@@ -149,4 +149,4 @@
 
 #heading(level: 1)[#"References"] <id-5f7265666572656e636573>
 
-#"P06 See "#context link(query(<id-68656164696e672d746172676574>).first().location())[#"Heading"]#" and "#context link(query(<id-636f64652d746172676574>).first().location())[#"Code"]#"."
+#"P06 See "#link(<id-68656164696e672d746172676574>)[#"Heading"]#" and "#link(<id-636f64652d746172676574>)[#"Code"]#"."

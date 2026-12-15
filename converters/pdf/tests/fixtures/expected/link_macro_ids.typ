@@ -21,7 +21,7 @@
 ]
 #v(1em)
 
-#"Before: "#context link(query(<id-6c696e6b2d6964>).first().location())[#"[link-id]"]#", "#context link(query(<id-75726c2d6964>).first().location())[#"[url-id]"]#", "#context link(query(<id-6d61696c746f2d6964>).first().location())[#"[mailto-id]"]#", "#context link(query(<id-626172652d6c696e6b2d6964>).first().location())[#"[bare-link-id]"]#", "#context link(query(<id-626172652d6d61696c746f2d6964>).first().location())[#"[bare-mailto-id]"]#", and "#context link(query(<id-6475706c69636174652d6964>).first().location())[#"[duplicate-id]"]#"."
+#"Before: "#link(<id-6c696e6b2d6964>)[#"[link-id]"]#", "#link(<id-75726c2d6964>)[#"[url-id]"]#", "#link(<id-6d61696c746f2d6964>)[#"[mailto-id]"]#", "#link(<id-626172652d6c696e6b2d6964>)[#"[bare-link-id]"]#", "#link(<id-626172652d6d61696c746f2d6964>)[#"[bare-mailto-id]"]#", and "#link(<id-6475706c69636174652d6964>)[#"[duplicate-id]"]#"."
 
 #"Explicit link: "#metadata(none)<id-6c696e6b2d6964>#link("https://example.com")[#"Link text"]
 
@@ -41,4 +41,4 @@
 
 #"Positional text: "#link("https://example.com/positional")[#"Text,positional-id"]
 
-#"After: "#context link(query(<id-6c696e6b2d6964>).first().location())[#"[link-id]"]#", "#context link(query(<id-75726c2d6964>).first().location())[#"[url-id]"]#", "#context link(query(<id-6d61696c746f2d6964>).first().location())[#"[mailto-id]"]#", "#context link(query(<id-626172652d6c696e6b2d6964>).first().location())[#"[bare-link-id]"]#", "#context link(query(<id-626172652d6d61696c746f2d6964>).first().location())[#"[bare-mailto-id]"]#", and "#context link(query(<id-6475706c69636174652d6964>).first().location())[#"[duplicate-id]"]#"."
+#"After: "#link(<id-6c696e6b2d6964>)[#"[link-id]"]#", "#link(<id-75726c2d6964>)[#"[url-id]"]#", "#link(<id-6d61696c746f2d6964>)[#"[mailto-id]"]#", "#link(<id-626172652d6c696e6b2d6964>)[#"[bare-link-id]"]#", "#link(<id-626172652d6d61696c746f2d6964>)[#"[bare-mailto-id]"]#", and "#link(<id-6475706c69636174652d6964>)[#"[duplicate-id]"]#"."

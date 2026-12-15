@@ -116,7 +116,7 @@
 
 #heading(level: 2)[#"Floating heading "#counter(footnote).update(9)#footnote[#"Floating heading note."]] <id-64697363726574652d746172676574>
 
-#"Outside "#counter(footnote).update(10)#footnote[#"Final body note."]#", "#context link(query(<id-63656c6c2d746172676574>).first().location())[#"Cell title "#super[7]]#", and "#footnote(<id-666f6f746e6f74653a736f75726365>)#"."
+#"Outside "#counter(footnote).update(10)#footnote[#"Final body note."]#", "#link(<id-63656c6c2d746172676574>)[#"Cell title "#super[7]]#", and "#footnote(<id-666f6f746e6f74653a736f75726365>)#"."
 
 #heading(level: 1)[#"Index"] <id-5f696e646578>
 

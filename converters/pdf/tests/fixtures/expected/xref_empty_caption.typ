@@ -74,17 +74,17 @@
 ]
 #v(1em)
 
-#"Full: "#context link(query(<id-666967757265>).first().location())[#"Figure "#emph[#"title"]]#"; "#context link(query(<id-7461626c65>).first().location())[#"Table "#strong[#"title"]]#"; "#context link(query(<id-6578616d706c65>).first().location())[#"Example title"]#"; "#context link(query(<id-6c697374696e67>).first().location())[#"Listing title"]#"."
+#"Full: "#link(<id-666967757265>)[#"Figure "#emph[#"title"]]#"; "#link(<id-7461626c65>)[#"Table "#strong[#"title"]]#"; "#link(<id-6578616d706c65>)[#"Example title"]#"; "#link(<id-6c697374696e67>)[#"Listing title"]#"."
 
-#"Short: "#context link(query(<id-666967757265>).first().location())[#"Figure "#emph[#"title"]]#"; "#context link(query(<id-7461626c65>).first().location())[#"Table "#strong[#"title"]]#"; "#context link(query(<id-6578616d706c65>).first().location())[#"Example title"]#"; "#context link(query(<id-6c697374696e67>).first().location())[#"Listing title"]#"."
+#"Short: "#link(<id-666967757265>)[#"Figure "#emph[#"title"]]#"; "#link(<id-7461626c65>)[#"Table "#strong[#"title"]]#"; "#link(<id-6578616d706c65>)[#"Example title"]#"; "#link(<id-6c697374696e67>)[#"Listing title"]#"."
 
-#"Basic: "#context link(query(<id-666967757265>).first().location())[#"Figure "#emph[#"title"]]#"; "#context link(query(<id-7461626c65>).first().location())[#"Table "#strong[#"title"]]#"."
+#"Basic: "#link(<id-666967757265>)[#"Figure "#emph[#"title"]]#"; "#link(<id-7461626c65>)[#"Table "#strong[#"title"]]#"."
 
-#"Overrides: "#context link(query(<id-7461626c65>).first().location())[#"Explicit "#strong[#"label"]]#"; "#context link(query(<id-6c6162656c6c6564>).first().location())[#"Chosen "#strong[#"label"]]#"; "#context link(query(<id-6c6162656c6c6564>).first().location())[#"Chosen "#strong[#"label"]]#"."
+#"Overrides: "#link(<id-7461626c65>)[#"Explicit "#strong[#"label"]]#"; "#link(<id-6c6162656c6c6564>)[#"Chosen "#strong[#"label"]]#"; "#link(<id-6c6162656c6c6564>)[#"Chosen "#strong[#"label"]]#"."
 
-#"Untitled: "#context link(query(<id-756e7469746c6564>).first().location())[#"[untitled]"]#"; "#context link(query(<id-756e7469746c6564>).first().location())[#"[untitled]"]#"."
+#"Untitled: "#link(<id-756e7469746c6564>)[#"[untitled]"]#"; "#link(<id-756e7469746c6564>)[#"[untitled]"]#"."
 
-#"Controls: "#context link(query(<id-737061636564>).first().location())[#" "]#"; "#context link(query(<id-737061636564>).first().location())[#" "#", “"#"Space caption"#"”"]#"; "#context link(query(<id-637573746f6d>).first().location())[#"Exhibit"]#"; "#context link(query(<id-637573746f6d>).first().location())[#"Exhibit"#", “"#"Custom caption"#"”"]#"; "#context link(query(<id-6e756d6265726564>).first().location())[#"Table 1"]#"; "#context link(query(<id-6e756d6265726564>).first().location())[#"Table 1"#", “"#"Numbered table"#"”"]#"."
+#"Controls: "#link(<id-737061636564>)[#" "]#"; "#link(<id-737061636564>)[#" "#", “"#"Space caption"#"”"]#"; "#link(<id-637573746f6d>)[#"Exhibit"]#"; "#link(<id-637573746f6d>)[#"Exhibit"#", “"#"Custom caption"#"”"]#"; "#link(<id-6e756d6265726564>)[#"Table 1"]#"; "#link(<id-6e756d6265726564>)[#"Table 1"#", “"#"Numbered table"#"”"]#"."
 
 #metadata(none) <id-666967757265>
 #block(width: 100%, breakable: false)[
@@ -167,8 +167,8 @@
 ]
 ]
 
-#"Full automatic empty captions: "#context link(query(<id-67656e65726963>).first().location())[#"Document caption"]#"; "#context link(query(<id-636f6c6c6170736564>).first().location())[#"Collapsible example"]#"."
+#"Full automatic empty captions: "#link(<id-67656e65726963>)[#"Document caption"]#"; "#link(<id-636f6c6c6170736564>)[#"Collapsible example"]#"."
 
-#"Short automatic empty captions: "#context link(query(<id-67656e65726963>).first().location())[#"Document caption"]#"; "#context link(query(<id-636f6c6c6170736564>).first().location())[#"Collapsible example"]#"; "#context link(query(<id-7461626c65>).first().location())[#"Table "#strong[#"title"]]#"."
+#"Short automatic empty captions: "#link(<id-67656e65726963>)[#"Document caption"]#"; "#link(<id-636f6c6c6170736564>)[#"Collapsible example"]#"; "#link(<id-7461626c65>)[#"Table "#strong[#"title"]]#"."
 
-#"Default: "#context link(query(<id-7461626c65>).first().location())[#"Table "#strong[#"title"]]#"."
+#"Default: "#link(<id-7461626c65>)[#"Table "#strong[#"title"]]#"."

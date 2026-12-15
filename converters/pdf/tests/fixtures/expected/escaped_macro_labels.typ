@@ -106,9 +106,9 @@
 ]
 
 #metadata(none) <id-746172676574>
-#"E23 "#context link(query(<id-746172676574>).first().location())[#"Cross "#"]"#" label"]#" and "#context link(query(<id-746172676574>).first().location())[#"Repeated "#"\\]"#" label"]#"."
+#"E23 "#link(<id-746172676574>)[#"Cross "#"]"#" label"]#" and "#link(<id-746172676574>)[#"Repeated "#"\\]"#" label"]#"."
 
-#"E24 "#counter(footnote).update(2)#footnote[#"Opening \\[ note"]#" and "#context link(query(<id-746172676574>).first().location())[#"Opening \\[ label"]#"."
+#"E24 "#counter(footnote).update(2)#footnote[#"Opening \\[ note"]#" and "#link(<id-746172676574>)[#"Opening \\[ label"]#"."
 
 #heading(level: 1)[#"Index"] <id-5f696e646578>
 

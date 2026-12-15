@@ -77,7 +77,7 @@
 
 #"E20 "#"indexterm2:["#strong[#"Bold"]#"]"#" and \\"#"indexterm2:["#strong[#"Bold"]#"]"#"."
 
-#"E21 "#metadata(none)<__indexterm-1>#"Active"#" and "#context link(query(<id-746172676574>).first().location())[#"Active"]#" and "#counter(footnote).update(0)#footnote[#"Active note."]#"."
+#"E21 "#metadata(none)<__indexterm-1>#"Active"#" and "#link(<id-746172676574>)[#"Active"]#" and "#counter(footnote).update(0)#footnote[#"Active note."]#"."
 
 #"E22 "#"footnote:[]"#"."
 

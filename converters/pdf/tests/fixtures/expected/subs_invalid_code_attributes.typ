@@ -158,7 +158,7 @@
 
 #"B38 "#counter(footnote).update(0)#footnote[#"A`café`B"]#"."
 
-#"B39 "#metadata(none)<id-746172676574>#"See "#context link(query(<id-746172676574>).first().location())[#"A`café`B"]#"."
+#"B39 "#metadata(none)<id-746172676574>#"See "#link(<id-746172676574>)[#"A`café`B"]#"."
 
 #blocktitle[#"A`café`B"]
 #"Example with a title."

@@ -120,4 +120,4 @@
 
 #"P09 "#raw("Repeated")#"."
 
-#"See "#context link(query(<id-626f6c642d746172676574>).first().location())[#"Bold"]#", "#context link(query(<id-726f6c652d746172676574>).first().location())[#"Role"]#", "#context link(query(<id-706173732d746172676574>).first().location())[#"Pass"]#", "#context link(query(<id-71756f7465732d6f6666>).first().location())[#"Quotes off"]#", "#context link(query(<id-707265777261702d746172676574>).first().location())[#"Pre-wrap"]#", "#context link(query(<id-68656164696e672d746172676574>).first().location())[#"Heading"]#", and "#context link(query(<id-6475706c6963617465>).first().location())[#"Original"]#"."
+#"See "#link(<id-626f6c642d746172676574>)[#"Bold"]#", "#link(<id-726f6c652d746172676574>)[#"Role"]#", "#link(<id-706173732d746172676574>)[#"Pass"]#", "#link(<id-71756f7465732d6f6666>)[#"Quotes off"]#", "#link(<id-707265777261702d746172676574>)[#"Pre-wrap"]#", "#link(<id-68656164696e672d746172676574>)[#"Heading"]#", and "#link(<id-6475706c6963617465>)[#"Original"]#"."
