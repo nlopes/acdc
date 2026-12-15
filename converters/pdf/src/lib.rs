@@ -2847,7 +2847,7 @@ mod tests {
         let label = encode_label("hidden-section");
 
         assert!(
-            typst.contains(&format!("#_acdc_toc_entry(<{label}>, 0,")),
+            typst.contains(&format!("#_acdc_toc_entry(width, <{label}>, 0,")),
             "{typst}"
         );
         assert!(

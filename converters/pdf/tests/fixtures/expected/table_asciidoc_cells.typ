@@ -85,36 +85,35 @@
 #v(1em)
 
 #heading(outlined: false, bookmarked: false)[#"Table of Contents"]
-#let _acdc_toc_leader = box(width: 1fr, pdf.artifact(layout(space => {
+#let _acdc_toc_leader(width) = box(width: width, pdf.artifact({
   // Shape one run of dots and distribute the spare width between them.
   // Leave very short runs and the 1000-copy limit to Typst's repeat.
   let dot = measure([.]).width
-  let count = if dot > 0pt { calc.floor(space.width / dot) } else { 0 }
+  let count = if dot > 0pt { calc.floor(width / dot) } else { 0 }
   if count >= 2 and count <= 1000 {
-    let gap = (space.width - count * dot) / (count - 1)
+    let gap = (width - count * dot) / (count - 1)
     text(kerning: false, ligatures: false, tracking: gap, "." * count)
   } else {
     repeat[.]
   }
-})))
-#let _acdc_toc_entry(target, depth, body, simple: true) = context link(target, layout(region => {
+}))
+#let _acdc_toc_entry(width, target, depth, body, simple: true) = link(target, {
   let indent = depth * 1.25em
   let number = counter(page).display(at: target)
-  // Allow for two half-em gutters and at least one em of dots. Use the
-  // grid when a title could wrap or its font changes the row height.
-  let fits = simple and {
+  // Reserve two half-em gutters. Keep the grid for rich, tall or wrapping titles.
+  let space = if simple {
     let title = measure(body)
     let page = measure(number)
-    title.height == page.height and (
-      title.width + (indent + 2em).to-absolute() + page.width < region.width
-    )
+    if title.height == page.height {
+      width - title.width - (indent + 1em).to-absolute() - page.width
+    }
   }
-  if fits {
+  if space != none and space > (1em).to-absolute() {
     block(width: 100%, inset: (left: indent), breakable: false, {
       // Isolate bidirectional titles so the page number stays at the edge.
       box(body)
       h(0.5em)
-      _acdc_toc_leader
+      _acdc_toc_leader(space)
       h(0.5em)
       number
     })
@@ -125,12 +124,25 @@
       body, repeat[.], number,
     ))
   }
-}))
-#_acdc_toc_entry(<id-5f6e65737465645f626c6f636b5f636f6e74656e74>, 0, [#"1. "#"Nested block content"])
-#_acdc_toc_entry(<id-5f63656c6c5f616e645f636f6c756d6e5f6f7665727269646573>, 0, [#"2. "#"Cell and column overrides"])
-#_acdc_toc_entry(<id-5f7461626c655f73656374696f6e735f616e645f7370616e73>, 0, [#"3. "#"Table sections and spans"])
-#_acdc_toc_entry(<id-5f6e65737465645f68656164696e67735f616e645f7265666572656e636573>, 0, [#"4. "#"Nested headings and references"])
-#_acdc_toc_entry(<id-5f61667465725f7468655f7461626c65>, 0, [#"5. "#"After the table"])
+})
+#let _acdc_toc(rows, count) = layout(region => {
+  // On the first pass there are no destinations for page numbers yet.
+  // Reserve one line per entry for long lists so the following pages
+  // start close to their final positions. With the default article theme
+  // the 24th row starts a second page.
+  if query(here()).len() > 0 {
+    rows(region.width)
+  } else if count >= 24 {
+    block[0] * count
+  }
+})
+#_acdc_toc(width => [
+#_acdc_toc_entry(width, <id-5f6e65737465645f626c6f636b5f636f6e74656e74>, 0, [#"1. "#"Nested block content"])
+#_acdc_toc_entry(width, <id-5f63656c6c5f616e645f636f6c756d6e5f6f7665727269646573>, 0, [#"2. "#"Cell and column overrides"])
+#_acdc_toc_entry(width, <id-5f7461626c655f73656374696f6e735f616e645f7370616e73>, 0, [#"3. "#"Table sections and spans"])
+#_acdc_toc_entry(width, <id-5f6e65737465645f68656164696e67735f616e645f7265666572656e636573>, 0, [#"4. "#"Nested headings and references"])
+#_acdc_toc_entry(width, <id-5f61667465725f7468655f7461626c65>, 0, [#"5. "#"After the table"])
+], 5)
 #pagebreak()
 
 #heading(level: 1)[#"1. "#"Nested block content"] <id-5f6e65737465645f626c6f636b5f636f6e74656e74>
