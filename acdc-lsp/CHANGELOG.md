@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- PDF previews open faster after small edits. Closing the document or
-  previewing a different one releases the saved compilation state. Existing
+- PDF previews open faster after small edits. An unchanged document
+  without images or custom fonts can reuse the previous PDF. Closing the
+  document or previewing a different one releases the saved state. Existing
   preview files stay available until the server shuts down.
 
 - Syntax error diagnostics give the position once. Extension errors put the

@@ -482,7 +482,7 @@ impl Converter {
             named_destinations,
         };
         let mut rendered = match session {
-            Some(session) => session.render(typst, &assets, &config),
+            Some(session) => session.render_generated(typst, &assets, &config),
             None => render_pdf_owned(typst, &assets, &config),
         }
         .map_err(|error| error::with_source_labels(error, document.references(), source_file))?;
