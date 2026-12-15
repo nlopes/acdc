@@ -1,7 +1,7 @@
 use crate::{
     AttributeValue, Block, Caption, CharacterReference, CharacterReferenceKind, Content, Document,
     FormatKind, Header, InlineImage, InlineNode, Location, Options, Paragraph, Source, TitleSlot,
-    asg, parse,
+    asg, editable::parse,
 };
 use serde_json::{Value, json};
 

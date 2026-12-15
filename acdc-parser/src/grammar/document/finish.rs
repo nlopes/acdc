@@ -25,14 +25,14 @@ pub(super) fn finish<'a>(
     parsed_header: ParsedHeader<'a>,
     attributes: Option<DocumentAttributes<'a>>,
     mut blocks: Vec<Block<'a>>,
-    direct: Option<&crate::compact::Direct<'a>>,
+    direct: Option<&crate::storage::Direct<'a>>,
 ) -> Result<Document<'a>, Error> {
     let attributes = attributes.unwrap_or_else(|| state.take_untitled_header_attributes());
     let ParsedHeader {
         mut header,
         untitled_location: untitled_header_location,
     } = parsed_header;
-    let has_preamble = direct.is_some_and(crate::compact::Direct::has_preamble);
+    let has_preamble = direct.is_some_and(crate::storage::Direct::has_preamble);
     warn_section_levels(state, header.as_ref(), &blocks, has_preamble);
     normalize_bibliography_lists(state, &mut blocks);
     crate::grammar::reference_text::resolve_tree(state, &mut header, &mut blocks)?;

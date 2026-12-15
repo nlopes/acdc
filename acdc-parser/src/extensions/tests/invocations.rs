@@ -39,7 +39,8 @@ fn extensions_invocations_preserve_source_before_target_expansion() -> TestResul
             .start_session(&format!("= Document\n:which: expanded\n\n{CALL}"), &options)?
             .finish()?;
         assert_eq!(result.warnings(), []);
-        let block = result.document_storage().blocks.first().ok_or("output")?;
+        let document = crate::Document::from(result.document());
+        let block = document.blocks.first().ok_or("output")?;
         assert_eq!(paragraph_text(block), CALL);
     }
     Ok(())
@@ -122,7 +123,10 @@ fn local_macro_target_uses_include_provider_origin_and_shared_budget() -> TestRe
     let result = registry
         .start_session("include::nested/part.adoc[]\n\nread::next.txt[]", &options)?
         .finish()?;
-    assert_eq!(paragraph_text(&result.document_storage().blocks[0]), "data");
+    assert_eq!(
+        paragraph_text(&crate::Document::from(result.document()).blocks[0]),
+        "data"
+    );
     let [warning] = result.warnings() else {
         panic!("{:?}", result.warnings());
     };

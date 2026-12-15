@@ -63,12 +63,12 @@ peg::parser! {
         // Untransformed, single-line paragraphs can store the width and
         // kind of each accepted node without collecting a Vec<InlineNode>.
         // Never publish a partial buffer on failure.
-        pub(in crate::grammar) rule short_inlines(out: &mut Vec<crate::compact::Token>)
+        pub(in crate::grammar) rule short_inlines(out: &mut Vec<crate::storage::Token>)
         // The caller has excluded macro, escape and attribute syntax. Use
         // the same quote and text rules without probing unrelated macros.
         = (start:position!() node:(ordinary_text_start() text:plain_text() { text } / quotes_non_plain_text() / plain_text()) end:position!() {?
             let text = state.input.get(start..end).ok_or("inline range")?;
-            out.push(crate::compact::Token::encode(&node, text, start).ok_or("short inline")?);
+            out.push(crate::storage::Token::encode(&node, text, start).ok_or("short inline")?);
             Ok(())
         })+
 

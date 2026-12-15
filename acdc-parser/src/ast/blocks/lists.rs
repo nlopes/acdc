@@ -1,7 +1,7 @@
 use crate::{
     ListItem, ListItemCheckedStatus,
     ast::{AnchorRef, CalloutMarkerRef},
-    compact::{Item, Packed, Rows},
+    storage::{Item, Packed, Rows},
 };
 
 use super::{

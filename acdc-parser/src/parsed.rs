@@ -24,8 +24,8 @@ use self_cell::MutBorrow;
 use thread_local::ThreadLocal;
 
 use crate::{
-    Document, InlineNode, Location, SourceLocation, Warning, WarningKind, compact::Tree,
-    model::SourceRange, warning::WarningCollection,
+    Document, InlineNode, Location, SourceLocation, Warning, WarningKind, model::SourceRange,
+    storage::Tree, warning::WarningCollection,
 };
 
 #[derive(Debug, Default)]
@@ -330,32 +330,10 @@ impl ParseResult {
         }
     }
 
-    /// Compact a finished document for repeated reads or long-term storage.
-    ///
-    /// Sections and ordinary paragraphs can share flat tables. Text and source
-    /// positions are read on demand without caching expanded nodes. Content
-    /// that cannot be represented exactly keeps its original storage.
-    ///
-    /// Document parsing already requests compact storage by default.
-    /// Calling this on an already compact result has no effect. For a result
-    /// built with [`crate::OptionsBuilder::with_compact_document`] disabled,
-    /// the extra pass can temporarily increase peak memory. Savings depend
-    /// on the input.
-    /// Checked ASG export and conversion that expands deferred displays
-    /// or inline macros can still make a temporary copy of the tree.
-    ///
-    /// ```
-    /// use acdc_parser::{Options, parse};
-    ///
-    /// let options = Options::builder().with_compact_document(false).build()?;
-    /// let parsed = parse("A *small* paragraph.", &options)?.into_compact();
-    /// assert_eq!(parsed.document().blocks().count(), 1);
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    pub fn into_compact(mut self) -> Self {
-        self.cell
-            .with_dependent_mut(|owner, tree| tree.compact(owner.preprocessed_source()));
-        self
+    pub(crate) fn finish_edits(&mut self) {
+        self.cell.with_dependent_mut(|owner, tree| {
+            tree.finish_edits(owner.preprocessed_source());
+        });
     }
 
     /// Read the document through typed handles and iterators.

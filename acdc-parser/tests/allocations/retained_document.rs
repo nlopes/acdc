@@ -77,18 +77,11 @@ fn formatted_text(mode: CompatibilityMode) -> Result<(), Error> {
     check_retained(&source, mode, 1, 8192 + count * 352)
 }
 
-fn compact_document_reads(mode: CompatibilityMode) -> Result<(), Error> {
+fn allocation_free_reads(mode: CompatibilityMode) -> Result<(), Error> {
     let count = 513;
     let source = "A *small* paragraph.\n\n".repeat(count);
     let options = Options::builder().with_compatibility_mode(mode).build()?;
-    let parsed = parse(
-        &source,
-        &options
-            .into_builder()
-            .with_compact_document(false)
-            .build()?,
-    )?
-    .into_compact();
+    let parsed = parse(&source, &options)?;
     let region = Region::new(ALLOCATOR);
     let mut spans = 0;
     for _ in 0..3 {
@@ -123,12 +116,12 @@ fn compact_document_reads(mode: CompatibilityMode) -> Result<(), Error> {
     let budget = 8192 + source.len() + count * 128;
     assert!(
         released <= budget,
-        "compact document held {released} bytes, budget {budget}"
+        "document held {released} bytes, budget {budget}"
     );
     Ok(())
 }
 
-fn direct_compact_document(mode: CompatibilityMode) -> Result<(), Error> {
+fn short_runs(mode: CompatibilityMode) -> Result<(), Error> {
     let options = Options::builder().with_compatibility_mode(mode).build()?;
     for (source, blocks, formatted) in [
         ("a\n\n".repeat(1786), 1786, 0),
@@ -170,6 +163,6 @@ fn direct_compact_document(mode: CompatibilityMode) -> Result<(), Error> {
 
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     trials! {
-        modes: [plain_text_retains_one_source_buffer, listing_with_callout, short_paragraphs, unicode_columns, table_cells, formatted_text, compact_document_reads, direct_compact_document],
+        modes: [plain_text_retains_one_source_buffer, listing_with_callout, short_paragraphs, unicode_columns, table_cells, formatted_text, allocation_free_reads, short_runs],
     }
 }

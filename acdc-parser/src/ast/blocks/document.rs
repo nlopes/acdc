@@ -20,8 +20,8 @@ pub struct FootnoteDefinitionRef<'doc> {
 enum DefinitionSource<'doc> {
     Stored(&'doc FootnoteDefinition<'doc>),
     Packed(
-        &'doc crate::compact::Packed<'doc>,
-        &'doc crate::compact::Note<'doc>,
+        &'doc crate::storage::Packed<'doc>,
+        &'doc crate::storage::Note<'doc>,
     ),
 }
 
@@ -317,8 +317,8 @@ impl<'doc> DocumentAttributeRef<'doc> {
 
 impl<'doc> FootnoteDefinitionRef<'doc> {
     pub(in crate::ast) fn packed(
-        store: &'doc crate::compact::Packed<'doc>,
-        note: &'doc crate::compact::Note<'doc>,
+        store: &'doc crate::storage::Packed<'doc>,
+        note: &'doc crate::storage::Note<'doc>,
     ) -> Self {
         Self {
             source: DefinitionSource::Packed(store, note),

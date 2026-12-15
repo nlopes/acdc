@@ -8,7 +8,6 @@ use crate::{
     DocumentAttributes, Error, Header, Image, InlineNode, ListItem, ListItemCheckedStatus,
     Location, PageBreak, Paragraph, Plain, Section, Source, TableOfContents, ThematicBreak,
     TitleSlot, Video, Warning, WarningKind,
-    compact::Direct,
     document_attribute::{
         AttributeDeclaration, RawAttributeValue, join_wrapped_value, starts_like_entry_name,
     },
@@ -76,6 +75,7 @@ use crate::{
         state::{BlockContext, UntitledHeaderEntries},
     },
     model::{ListLevel, SectionKind, SectionLevel, Substitution, section},
+    storage::Direct,
 };
 use std::{borrow::Cow, ops::Range, rc::Rc};
 
@@ -120,13 +120,13 @@ peg::parser! {
         = resume_at(offset) blocks:blocks(0, None, None) end:position!() eol()*
         { blocks.map(|blocks| (blocks, end)) }
 
-        pub(in crate::grammar::document) rule compact_body(offset: usize, builder: &Direct<'input>) -> Result<(Vec<Block<'input>>, usize), Error>
-        = resume_at(offset) blocks:compact_blocks(builder, 0, None, None) end:position!() eol()*
+        pub(in crate::grammar::document) rule document_body(offset: usize, builder: &Direct<'input>) -> Result<(Vec<Block<'input>>, usize), Error>
+        = resume_at(offset) blocks:document_blocks(builder, 0, None, None) end:position!() eol()*
         { blocks.map(|blocks| (blocks, end)) }
 
         // Only a complete block commits. Embedded grammars use blocks() with
         // their own source coordinates, and never write to this builder.
-        rule compact_blocks(builder: &Direct<'input>, offset: usize, level: Option<SectionLevel>, kind: Option<SectionKind>) -> Result<Vec<Block<'input>>, Error>
+        rule document_blocks(builder: &Direct<'input>, offset: usize, level: Option<SectionLevel>, kind: Option<SectionKind>) -> Result<Vec<Block<'input>>, Error>
         = parent:({ builder.enter() })
           (!trailing_block_metadata_match() b:block(offset, level, kind, Some(builder))
               { builder.accept(b, state.options.unknown_block_macro_warnings); })*
@@ -1622,7 +1622,7 @@ peg::parser! {
         }}
 
         rule section_content(mode: ConstructionMode, direct: Option<&Direct<'input>>, offset: usize, parent_section_level: Option<SectionLevel>, direct_parent_section_kind: Option<SectionKind>) -> Result<Vec<Block<'input>>, Error>
-        = builder:direct_storage(direct) blocks:compact_blocks(builder, offset, parent_section_level, direct_parent_section_kind) { blocks }
+        = builder:direct_storage(direct) blocks:document_blocks(builder, offset, parent_section_level, direct_parent_section_kind) { blocks }
         / recursive_construction(mode) blocks:blocks(offset, parent_section_level, direct_parent_section_kind) { blocks }
         / { Ok(vec![]) }
 

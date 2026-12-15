@@ -165,7 +165,6 @@ pub mod asg;
 pub mod ast;
 mod author_attributes;
 mod blocks;
-mod compact;
 mod constants;
 mod document_attribute;
 mod error;
@@ -178,6 +177,7 @@ mod preprocessor;
 mod reference_repair;
 mod safe_mode;
 mod source_provider;
+mod storage;
 mod timing;
 mod warning;
 use warning::WarningCollection;
@@ -545,13 +545,9 @@ fn parse_input(
             }
             // An extension session can still edit the document. Ordinary
             // document parses retain source spans directly, including includes.
-            let direct = (state.options.compact_document()
-                && state.options.extensions.is_none()
-                // On tiny, sparse inputs the table header and line index can
-                // cost more than the nodes they would replace.
-                && (owner.source.len() >= 128 || owner.source.matches("\n\n").nth(1).is_some())
+            let direct = (state.options.extensions.is_none()
                 && u32::try_from(owner.source.len()).is_ok())
-            .then(|| compact::Direct::new(&owner.source, &state.line_map, &state.source_ranges));
+            .then(|| storage::Direct::new(&owner.source, &state.line_map, &state.source_ranges));
             let result = match grammar::parse_document_with_storage(
                 &owner.source,
                 &mut state,
@@ -571,7 +567,7 @@ fn parse_input(
             drop(state);
             result.map(|doc| match direct {
                 Some(builder) => builder.finish(doc),
-                None => compact::Tree::from(doc),
+                None => storage::Tree::from(doc),
             })
         },
     )
@@ -582,7 +578,7 @@ fn finish_parsed_document<'a>(
     mut doc: Document<'a>,
     state: &mut grammar::ParserState<'a>,
     source: &'a str,
-    storage: Option<&compact::Direct<'a>>,
+    storage: Option<&storage::Direct<'a>>,
 ) -> Result<Document<'a>, Error> {
     grammar::reference_text::finish_document(state, &mut doc)?;
     grammar::remap_document_to_source(
@@ -743,27 +739,28 @@ mod proptests;
 #[cfg(test)]
 mod source_tests;
 
-// Tests that inspect or mutate private model fields need the editable
-// representation. Public read API tests exercise both storage choices.
+// Tests inspecting private fields need an unfinished extension session.
 #[cfg(test)]
 mod editable {
-    use super::{Error, Options, ParseResult, options::DocumentStorage};
+    use super::{Error, Options, ParseResult, extensions::Registry};
 
-    fn options(options: &Options) -> Options {
-        let mut options = options.clone();
-        options.storage = DocumentStorage::Standard;
-        options
+    fn registry(options: &Options) -> Registry {
+        options.extension_registry().cloned().unwrap_or_default()
     }
 
     pub(crate) fn parse(input: &str, config: &Options) -> Result<ParseResult, Error> {
-        super::parse(input, &options(config))
+        Ok(registry(config)
+            .start_session(input, config)?
+            .into_unfinished())
     }
 
     pub(crate) fn parse_file(
         path: impl AsRef<std::path::Path>,
         config: &Options,
     ) -> Result<ParseResult, Error> {
-        super::parse_file(path, &options(config))
+        Ok(registry(config)
+            .start_file_session(path, config)?
+            .into_unfinished())
     }
 }
 

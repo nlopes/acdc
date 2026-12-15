@@ -1,6 +1,6 @@
 //! Parser integration tests for read api.
 
-mod compact;
+mod document_storage;
 mod native_json_projection;
 mod native_json_values;
 mod read_ast;

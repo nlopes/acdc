@@ -38,7 +38,7 @@
 //!
 //! # How
 //!
-//! Compact rows use the same segment cover on demand. Only spans fully
+//! Document rows use the same segment cover on demand. Only spans fully
 //! contained in a single authored segment are eligible for this treatment.
 //! For every remaining node, this pass rewrites its `absolute_start`/`absolute_end` byte offsets
 //! and `start`/`end` line numbers to the original source, and stamps the originating
@@ -77,7 +77,7 @@ pub(crate) fn remap_document_to_source<'a>(
     input: &'a str,
     line_map: &LineMap,
     retain_id_origins: bool,
-    storage: Option<&crate::compact::Direct<'_>>,
+    storage: Option<&crate::storage::Direct<'_>>,
 ) {
     if ranges.is_empty() {
         return;
@@ -146,13 +146,9 @@ impl Origins {
             return Self::default();
         }
         let mut chains: HashMap<&[String], Arc<Vec<String>>> = HashMap::new();
-        for range in ranges {
-            if !range.file_chain.is_empty() {
-                chains
-                    .entry(range.file_chain.as_slice())
-                    .or_insert_with(|| Arc::new(range.file_chain.clone()));
-            }
-        }
+        // A single include and its line selections all share one chain.
+        // Allocate the interning map only when another file appears.
+        let mut first_chain: Option<Arc<Vec<String>>> = None;
         // "Which range contains offset X?" is a hot per-node lookup, and ranges can
         // nest/overlap: a nested include records a sub-range inside its parent, and
         // *after* it, so by "last-recorded (highest index) wins" the inner range is the
@@ -185,7 +181,20 @@ impl Origins {
                 merged_line: line_map.offset_to_line(range.start_offset),
                 line: u32::try_from(range.start_line).unwrap_or(u32::MAX),
                 shift: range.column_shift,
-                chain: chains.get(range.file_chain.as_slice()).cloned(),
+                chain: if range.file_chain.is_empty() {
+                    None
+                } else {
+                    let first =
+                        first_chain.get_or_insert_with(|| Arc::new(range.file_chain.clone()));
+                    let chain = if first.as_slice() == range.file_chain.as_slice() {
+                        first
+                    } else {
+                        chains
+                            .entry(range.file_chain.as_slice())
+                            .or_insert_with(|| Arc::new(range.file_chain.clone()))
+                    };
+                    Some(Arc::clone(chain))
+                },
             })
             .collect();
 

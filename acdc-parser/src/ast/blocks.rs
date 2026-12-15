@@ -18,8 +18,8 @@ use std::{
 
 use crate::{
     Block, Document, OrderedList, Paragraph, Section, UnorderedList,
-    compact::{BlockRow, BlockRows, Packed, Rows, Span, Tokens, Tree},
     model::Delimited,
+    storage::{BlockRow, BlockRows, Packed, Rows, Span, Tokens, Tree},
 };
 
 use super::{AttributesRef, BlockMetadataRef, ContentRef, ImageRef, LocationRef, TableRef};
@@ -202,7 +202,7 @@ pub struct SectionRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum SectionBody<'doc> {
     Stored(&'doc Section<'doc>),
-    Packed(PackedBlocks<'doc>, &'doc crate::compact::SectionRow<'doc>),
+    Packed(PackedBlocks<'doc>, &'doc crate::storage::SectionRow<'doc>),
 }
 
 impl<'doc> SectionRef<'doc> {
@@ -706,10 +706,14 @@ impl<'doc> ParagraphRef<'doc> {
     pub fn metadata(self) -> BlockMetadataRef<'doc> {
         BlockMetadataRef::new(match self.node {
             ParagraphSource::Stored(p) => AttributesRef::block(&p.metadata, &p.title),
+            // Bare paragraphs still accept a fallback caption. A missing
+            // metadata owner would make them behave like line comments.
             ParagraphSource::Cell(_)
             | ParagraphSource::PackedCell(..)
             | ParagraphSource::Short(..)
-            | ParagraphSource::Packed(..) => AttributesRef::empty(),
+            | ParagraphSource::Packed(..) => {
+                AttributesRef::block_metadata(crate::BlockMetadata::EMPTY)
+            }
         })
     }
 
@@ -1001,7 +1005,7 @@ impl<'doc> From<DocumentRef<'doc>> for Document<'doc> {
                 references.extend(toc_entries.iter().map(|entry| {
                     (
                         entry.id.clone(),
-                        crate::compact::Heading::section_target(entry),
+                        crate::storage::Heading::section_target(entry),
                     )
                 }));
             }

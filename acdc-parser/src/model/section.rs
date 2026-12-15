@@ -681,7 +681,7 @@ pub(crate) fn number_parsed_sections<'a>(
     blocks: &mut [Block<'a>],
     toc_entries: &mut [TocEntry<'a>],
     references: &mut HashMap<Cow<'a, str>, ReferenceTarget<'a>>,
-    headings: &mut crate::compact::Headings<'a>,
+    headings: &mut crate::storage::Headings<'a>,
     is_book: bool,
 ) {
     let mut state = NumberingState::default();

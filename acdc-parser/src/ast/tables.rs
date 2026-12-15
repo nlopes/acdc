@@ -3,8 +3,8 @@ use serde::{Serialize, Serializer, ser::SerializeMap};
 use crate::{
     ColumnFormat, ColumnStyle, ColumnWidth, DocumentAttributeAssignment, HorizontalAlignment,
     TableCell, TablePresentation, TableRow, VerticalAlignment,
-    compact::{Grid, Packed, Rows, Span},
     model::{Delimited, TableContent},
+    storage::{Grid, Packed, Rows, Span},
 };
 
 use super::{BlockRef, FootnoteDefinitionRef, LocationRef};

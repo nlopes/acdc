@@ -32,15 +32,11 @@ impl<'a> From<Document<'a>> for Tree<'a> {
 }
 
 impl<'a> Tree<'a> {
-    pub(crate) fn compact(&mut self, source: &'a str) {
-        if self.packed.is_some()
-            || u32::try_from(source.len()).is_err()
-            || !self
-                .document
-                .blocks
-                .iter()
-                .any(|b| matches!(b, Block::Paragraph(_) | Block::Section(_)))
-        {
+    // An extension can replace any block until its last processor finishes.
+    // Once edits settle, use the same row writer as nested block bodies.
+    pub(crate) fn finish_edits(&mut self, source: &'a str) {
+        debug_assert!(self.packed.is_none());
+        if self.document.blocks.is_empty() || u32::try_from(source.len()).is_err() {
             return;
         }
         let mut packed = Packed {
@@ -49,7 +45,7 @@ impl<'a> Tree<'a> {
             ..Packed::default()
         };
         let mut counts = Counts::default();
-        if counts.blocks(&self.document.blocks, &packed).is_none() || !counts.saves_space(&packed) {
+        if counts.blocks(&self.document.blocks, &packed).is_none() {
             return;
         }
         packed.blocks.reserve_exact(counts.blocks as usize);
@@ -151,20 +147,6 @@ struct Counts {
 }
 
 impl Counts {
-    // Ignore spare capacity and possible catalog savings. Tables can cost
-    // more than they save on a small document or one dominated by rich blocks.
-    fn saves_space(&self, packed: &Packed<'_>) -> bool {
-        let saved = (self.blocks as usize - self.other_blocks) * size_of::<Block<'_>>()
-            + (self.inlines as usize - self.other_inlines) * size_of::<InlineNode<'_>>();
-        let cost = size_of::<Packed<'_>>()
-            + packed.lines.starts.len() * size_of::<u32>()
-            + self.blocks as usize * size_of::<BlockRow>()
-            + self.inlines as usize * size_of::<InlineRow>()
-            + self.nested * size_of::<(Span, Rows)>()
-            + self.rich_inlines * size_of::<RichInline<'_>>();
-        saved > cost
-    }
-
     fn blocks(&mut self, blocks: &[Block<'_>], packed: &Packed<'_>) -> Option<()> {
         self.blocks = self.blocks.checked_add(u32::try_from(blocks.len()).ok()?)?;
         for block in blocks {
@@ -960,11 +942,17 @@ impl<'a> Packed<'a> {
         match RichInline::pack(node) {
             Ok(rich) => {
                 let id = index(self.rich_inlines.len());
+                if self.rich_inlines.is_empty() {
+                    self.rich_inlines.reserve_exact(1);
+                }
                 self.rich_inlines.push(rich);
                 InlineRow::Rich(id)
             }
             Err(other) => {
                 let id = index(self.other_inlines.len());
+                if self.other_inlines.is_empty() {
+                    self.other_inlines.reserve_exact(1);
+                }
                 self.other_inlines.push(other);
                 InlineRow::Other(id)
             }

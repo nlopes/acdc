@@ -2,7 +2,7 @@ use std::{borrow::Cow, slice};
 
 use crate::{
     Content, InlineNode,
-    compact::{InlineRow, Packed, Rows, Tokens},
+    storage::{InlineRow, Packed, Rows, Tokens},
 };
 
 use super::{InlineRef, inlines::StoredInline};

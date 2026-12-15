@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use crate::{
     InlineNode,
-    compact::{InlineRow, Packed, Span, Token, Tokens},
+    storage::{InlineRow, Packed, Span, Token, Tokens},
 };
 
 use super::{ContentRef, InlineImageRef, LocationRef};
@@ -120,7 +120,7 @@ pub struct FootnoteRef<'doc> {
 #[derive(Clone, Copy, Debug)]
 enum Occurrence<'doc> {
     Stored(&'doc crate::Footnote<'doc>),
-    Definition(&'doc Packed<'doc>, &'doc crate::compact::Note<'doc>),
+    Definition(&'doc Packed<'doc>, &'doc crate::storage::Note<'doc>),
 }
 node_ref!(IconRef<'doc>, crate::Icon<'doc>, "An icon macro.");
 node_ref!(
@@ -294,7 +294,7 @@ impl<'doc> InlineRef<'doc> {
         }
     }
 
-    // A compact span has no ID or roles. Compare children through their
+    // A span stored in a row has no ID or roles. Compare children through their
     // views so even a deeply formatted title needs no temporary tree.
     pub(super) fn same_value(self, other: Self) -> bool {
         let span = |read: Self| match read.node {

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use crate::{
     Location, Position,
-    compact::{Lines, Span},
+    storage::{Lines, Span},
 };
 
 #[derive(Clone, Copy, Debug)]

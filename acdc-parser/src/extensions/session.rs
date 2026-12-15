@@ -39,7 +39,6 @@ pub struct ExtensionParseResult {
     pub(super) mode: crate::CompatibilityMode,
     pub(super) nesting_limits: crate::NestingLimits,
     pub(super) parsed: ParseResult,
-    compact: bool,
     pub(super) session: Session,
     // Keep unqueried extension results small.
     pub(super) targets: OnceCell<Box<TargetIndex>>,
@@ -49,7 +48,6 @@ impl ExtensionParseResult {
     pub(super) fn new(parsed: ParseResult, session: Session, options: &crate::Options) -> Self {
         Self {
             mode: options.compatibility_mode,
-            compact: options.compact_document(),
             nesting_limits: options.nesting_limits,
             parsed,
             session,
@@ -82,11 +80,13 @@ impl ExtensionParseResult {
                 None => error,
             });
         }
-        Ok(if self.compact {
-            self.parsed.into_compact()
-        } else {
-            self.parsed
-        })
+        self.parsed.finish_edits();
+        Ok(self.parsed)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn into_unfinished(self) -> ParseResult {
+        self.parsed
     }
 
     #[cfg(test)]

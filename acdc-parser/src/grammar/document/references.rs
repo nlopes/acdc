@@ -60,7 +60,7 @@ fn insert_reference<'a>(
 }
 
 pub(super) struct ReferenceCatalog<'toc, 'a> {
-    pub(super) headings: crate::compact::Headings<'a>,
+    pub(super) headings: crate::storage::Headings<'a>,
     toc: &'toc [TocEntry<'a>],
     next_heading: usize,
     pub(super) entries: HashMap<Cow<'a, str>, ReferenceTarget<'a>>,
@@ -69,13 +69,13 @@ pub(super) struct ReferenceCatalog<'toc, 'a> {
 }
 
 impl<'toc, 'a> ReferenceCatalog<'toc, 'a> {
-    pub(super) fn new(toc: &'toc [TocEntry<'a>], compact: bool, header: bool) -> Self {
+    pub(super) fn new(toc: &'toc [TocEntry<'a>], share_headings: bool, header: bool) -> Self {
         Self {
             entries: HashMap::with_capacity(
-                if compact { 0 } else { toc.len() } + usize::from(header),
+                if share_headings { 0 } else { toc.len() } + usize::from(header),
             ),
-            headings: HashMap::with_capacity(if compact { toc.len() } else { 0 }),
-            toc: if compact { toc } else { &[] },
+            headings: HashMap::with_capacity(if share_headings { toc.len() } else { 0 }),
+            toc: if share_headings { toc } else { &[] },
             next_heading: 0,
             next_suffix: HashMap::new(),
             natural_targets: NaturalTargets::default(),
@@ -475,7 +475,7 @@ pub(super) fn register_document_references<'a>(
 // reference keys need a snapshot while the semantic walk edits the document.
 pub(super) struct ReferenceIds<'h, 'a> {
     pub(super) targets: HashSet<&'a str>,
-    pub(super) headings: &'h crate::compact::Headings<'a>,
+    pub(super) headings: &'h crate::storage::Headings<'a>,
 }
 
 impl ReferenceIds<'_, '_> {
@@ -560,10 +560,10 @@ fn register_section_reference<'a>(
             && entry.kind == section.kind
             && entry.level == section.level
             && entry.title == section.title
-            && crate::compact::Heading::settled(entry)
+            && crate::storage::Heading::settled(entry)
         {
             refs.headings
-                .insert(id, crate::compact::Heading::new(index, origin));
+                .insert(id, crate::storage::Heading::new(index, origin));
             return;
         }
         refs.entries.insert(

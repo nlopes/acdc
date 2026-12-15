@@ -33,7 +33,7 @@ pub(super) fn paragraph_text_end(input: &str, start: usize) -> usize {
 pub(super) fn plain_line<'a>(
     input: &'a str,
     state: &ParserState<'_>,
-) -> Option<(&'a str, Vec<crate::compact::Token>)> {
+) -> Option<(&'a str, Vec<crate::storage::Token>)> {
     if !input.as_bytes().first()?.is_ascii_alphanumeric() {
         return None;
     }
@@ -140,7 +140,7 @@ fn style_admonition(metadata: &BlockMetadata<'_>, start: usize) -> Option<(Strin
 pub(super) fn short_paragraph<'a>(
     state: &ParserState<'a>,
     block_metadata: &BlockParsingMetadata<'a>,
-    builder: &crate::compact::Direct<'a>,
+    builder: &crate::storage::Direct<'a>,
     params: &ParagraphParams<'a>,
 ) -> Option<Paragraph<'a>> {
     if params.start != params.content_start
