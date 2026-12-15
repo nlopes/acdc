@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::{borrow::Cow, io::Write};
 
 use acdc_converters_core::{
     InlineTextTransform, TraversalContext,
@@ -17,7 +17,7 @@ use crossterm::{
 };
 
 use crate::{
-    Converter, Error, TerminalVisitor, extract_heading_content,
+    Error, TerminalVisitor, extract_heading_content,
     wrap::{pad_to_width, wrap_ansi_text},
 };
 
@@ -204,10 +204,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         // Detect language for syntax highlighting
         let language = source_language(attributes);
 
-        if matches!(
-            attributes.get("style"),
-            Some(acdc_parser::ast::AttributeValueRef::Text("source"))
-        ) && language == Some("php")
+        if language == Some("php")
             && super::terminal_visitor::has_token(attributes, "opts", "mixed")
             && self.converter.mark_fallback("php-mixed-highlighting")
         {
@@ -230,31 +227,61 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         let tw = converter.terminal_width();
         let color = converter.appearance.colors.label_listing;
 
-        // Top separator with optional language label
-        let top_sep = if let Some(lang) = language {
-            let label = format!("[ {lang} ]");
-            let half = tw.saturating_sub(label.len()) / 2;
-            format!(
-                "{}{label}{}",
-                "─".repeat(half),
-                "─".repeat(tw.saturating_sub(half + label.len()))
-            )
-        } else {
-            "─".repeat(tw)
-        };
+        // Reuse the bottom rule for both halves of a centered label.
+        let rule = "─".repeat(tw);
         let w = self.writer_mut();
-        writeln!(w, "{}", top_sep.clone().with(color))?;
+        if let Some(lang) = language {
+            let remaining = tw.saturating_sub(lang.len() + 4);
+            let half = remaining / 2;
+            let left = rule.get(..half * "─".len()).unwrap_or_default();
+            let right = rule
+                .get(..(remaining - half) * "─".len())
+                .unwrap_or_default();
+            writeln!(w, "{}", format!("{left}[ {lang} ]{right}").with(color))?;
+        } else {
+            writeln!(w, "{}", rule.as_str().with(color))?;
+        }
 
-        acdc_converters_core::index::visit_index_inlines(inlines.inlines(), &mut |term, _| {
-            self.register_index_term(traversal, term)
-        })?;
-        // Render code content directly (no left border)
-        let content = render_preformatted_content(
-            inlines,
-            attributes,
-            converter,
-            Some(&mut self.diagnostics),
-        )?;
+        let mut nodes = inlines.inlines();
+        let content = if nodes.len() == 1
+            && let Some(node) = nodes.next()
+            && let InlineKind::Verbatim(text) = node.kind()
+        {
+            // No callouts, formatting or index terms. Use the original
+            // source unless highlighting or line decorations need a buffer.
+            let source = text.text();
+            let options = SourceLineOptions::from_attributes(attributes, source);
+            let text = if cfg!(feature = "highlighting")
+                && let Some(language) = language
+            {
+                let mut output = Vec::with_capacity(source.len());
+                crate::syntax::highlight_text(
+                    &mut output,
+                    source,
+                    language,
+                    &[],
+                    &converter.appearance,
+                    crate::syntax::document_highlight_style(converter),
+                    Some(&mut self.diagnostics),
+                )?;
+                Cow::Owned(String::from_utf8(output)?)
+            } else {
+                Cow::Borrowed(source)
+            };
+            apply_source_line_options(text, &options)
+        } else {
+            acdc_converters_core::index::visit_index_inlines(inlines.inlines(), &mut |term, _| {
+                self.register_index_term(traversal, term)
+            })?;
+            Cow::Owned(render_preformatted_inlines(
+                inlines.inlines(),
+                language,
+                &converter.appearance,
+                crate::syntax::document_highlight_style(converter),
+                |source| SourceLineOptions::from_attributes(attributes, source),
+                Some(&mut self.diagnostics),
+            )?)
+        };
         let w = self.writer_mut();
         write!(w, "{content}")?;
         if !content.ends_with('\n') {
@@ -262,7 +289,7 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
         }
 
         // Bottom separator
-        writeln!(w, "{}", "─".repeat(tw).with(color))?;
+        writeln!(w, "{}", rule.with(color))?;
 
         Ok(())
     }
@@ -477,22 +504,6 @@ impl<'a, W: Write> TerminalVisitor<'a, '_, W> {
     }
 }
 
-fn render_preformatted_content(
-    inlines: ContentRef<'_>,
-    attributes: AttributesRef<'_>,
-    converter: &Converter<'_>,
-    diagnostics: Option<&mut acdc_converters_core::Diagnostics<'_>>,
-) -> Result<String, Error> {
-    render_preformatted_inlines(
-        inlines.inlines(),
-        source_language(attributes),
-        &converter.appearance,
-        crate::syntax::document_highlight_style(converter),
-        |source| SourceLineOptions::from_attributes(attributes, source),
-        diagnostics,
-    )
-}
-
 pub(crate) fn render_preformatted_inlines<'inline>(
     inlines: impl Iterator<Item = InlineRef<'inline>>,
     language: Option<&str>,
@@ -531,7 +542,7 @@ pub(crate) fn render_preformatted_inlines<'inline>(
         output = output.replace(callout_placeholder(index), &marker);
     }
     let options = line_options(&source);
-    Ok(apply_source_line_options(&output, &options))
+    Ok(apply_source_line_options(Cow::Owned(output), &options).into_owned())
 }
 
 pub(crate) fn code_text_transform() -> InlineTextTransform<'static, 'static> {
@@ -692,9 +703,12 @@ fn strip_callout_guard(text: &str, language_prefix: Option<&str>) -> String {
     text.to_string()
 }
 
-fn apply_source_line_options(content: &str, options: &SourceLineOptions) -> String {
+fn apply_source_line_options<'a>(
+    content: Cow<'a, str>,
+    options: &SourceLineOptions,
+) -> Cow<'a, str> {
     if options.is_empty() {
-        return content.to_string();
+        return content;
     }
     let line_count = content.trim_end_matches('\n').split('\n').count();
     let number_width = options.line_number_start.map_or(0, |start| {
@@ -735,7 +749,7 @@ fn apply_source_line_options(content: &str, options: &SourceLineOptions) -> Stri
         }
         output.push('\n');
     }
-    output
+    Cow::Owned(output)
 }
 
 #[cfg(test)]
