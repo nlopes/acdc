@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `render_pdf_owned` accepts the generated Typst source by value so callers
+  can hand it to the renderer without keeping a second copy.
+
 - PDF export spends less time resolving links in documents with many named
   destinations. Repeated labels still point to the first occurrence.
 
