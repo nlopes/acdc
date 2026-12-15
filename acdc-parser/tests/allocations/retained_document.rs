@@ -42,11 +42,21 @@ fn plain_text_retains_one_source_buffer(mode: CompatibilityMode) -> Result<(), E
     check_retained(&source, mode, 1, source.len() + 8192)
 }
 
+fn list_and_listing_rows(mode: CompatibilityMode) -> Result<(), Error> {
+    let count = 1024;
+    let list = "* A *small* item\n".repeat(count);
+    let listings = "----\ncode\n----\n\n".repeat(count);
+    // Include the line index and body tokens. A range of child blocks for
+    // every item or a full block slot per listing would exceed these limits.
+    check_retained(&list, mode, 1, list.len() + count * 32 + 4096)?;
+    check_retained(&listings, mode, count, listings.len() + count * 640)
+}
+
 fn listing_with_callout(mode: CompatibilityMode) -> Result<(), Error> {
     let code = "while i < limit { i += 1; }\n".repeat(2048);
     let source = format!("----\n{code}done <1>\n----\n\n<1> Finish.\n");
     // Splitting at the marker should still borrow the original listing.
-    check_retained(&source, mode, 2, source.len() + 16 * 1024)
+    check_retained(&source, mode, 2, source.len() + 8192)
 }
 
 fn short_paragraphs(mode: CompatibilityMode) -> Result<(), Error> {
@@ -163,6 +173,6 @@ fn short_runs(mode: CompatibilityMode) -> Result<(), Error> {
 
 pub(super) fn trials() -> Vec<libtest_mimic::Trial> {
     trials! {
-        modes: [plain_text_retains_one_source_buffer, listing_with_callout, short_paragraphs, unicode_columns, table_cells, formatted_text, allocation_free_reads, short_runs],
+        modes: [plain_text_retains_one_source_buffer, list_and_listing_rows, listing_with_callout, short_paragraphs, unicode_columns, table_cells, formatted_text, allocation_free_reads, short_runs],
     }
 }

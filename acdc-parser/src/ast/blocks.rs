@@ -19,7 +19,7 @@ use std::{
 use crate::{
     Block, Document, OrderedList, Paragraph, Section, UnorderedList,
     model::Delimited,
-    storage::{BlockRow, BlockRows, Packed, Rows, Span, Tokens, Tree},
+    storage::{BlockRow, BlockRows, Packed, Rows, Span, TextBlock, Tokens, Tree},
 };
 
 use super::{AttributesRef, BlockMetadataRef, ContentRef, ImageRef, LocationRef, TableRef};
@@ -136,6 +136,35 @@ impl<'doc> Iterator for Blocks<'doc> {
                             BlockKind::UnorderedList(UnorderedListRef { node, packed })
                         } else {
                             return Some(BlockRef::from(list));
+                        }
+                    }
+                    BlockRow::Text { header, body } => {
+                        let packed = Some(PackedBlocks { store, rows: body });
+                        match store.text_block(header) {
+                            TextBlock::Listing(node) => BlockKind::DelimitedListing(ListingRef {
+                                node: &node.0,
+                                packed,
+                            }),
+                            TextBlock::Literal(node) => BlockKind::DelimitedLiteral(LiteralRef {
+                                node: &node.0,
+                                packed,
+                            }),
+                            TextBlock::Verse(node) => BlockKind::DelimitedVerse(VerseRef {
+                                node: &node.0,
+                                packed,
+                            }),
+                            TextBlock::Passthrough(node) => {
+                                BlockKind::DelimitedPassthrough(PassthroughRef {
+                                    node: &node.0,
+                                    packed,
+                                })
+                            }
+                            TextBlock::Comment(node) => {
+                                BlockKind::DelimitedComment(DelimitedCommentRef {
+                                    node: &node.0,
+                                    packed,
+                                })
+                            }
                         }
                     }
                     BlockRow::Delimited { block, body } => {
@@ -540,7 +569,7 @@ impl<'doc> DocumentRef<'doc> {
             |store| {
                 crate::model::caption::highest_caption_number(
                     &store.other_blocks,
-                    &store.sections,
+                    Some(store),
                     kind,
                 )
             },
@@ -841,10 +870,19 @@ impl serde::Serialize for StoredBlock<'_> {
                     list.serialize(serializer)
                 }
             }
+            BlockRow::Text { header, body } => {
+                let content = ContentRef::packed(store, body);
+                match store.text_block(header) {
+                    TextBlock::Listing(node) => node.serialize_body(serializer, &content),
+                    TextBlock::Literal(node) => node.serialize_body(serializer, &content),
+                    TextBlock::Verse(node) => node.serialize_body(serializer, &content),
+                    TextBlock::Passthrough(node) => node.serialize_body(serializer, &content),
+                    TextBlock::Comment(node) => node.serialize_body(serializer, &content),
+                }
+            }
             BlockRow::Delimited { block, body } => {
                 let header = store.block(block);
                 let children = PackedBlocks { store, rows: body };
-                let content = ContentRef::packed(store, body);
                 #[expect(
                     clippy::wildcard_enum_match_arm,
                     reason = "only delimited bodies use these rows, other blocks serialize directly"
@@ -854,11 +892,6 @@ impl serde::Serialize for StoredBlock<'_> {
                     Block::DelimitedOpen(node) => node.serialize_body(serializer, &children),
                     Block::DelimitedSidebar(node) => node.serialize_body(serializer, &children),
                     Block::DelimitedQuote(node) => node.serialize_body(serializer, &children),
-                    Block::DelimitedListing(node) => node.serialize_body(serializer, &content),
-                    Block::DelimitedLiteral(node) => node.serialize_body(serializer, &content),
-                    Block::DelimitedVerse(node) => node.serialize_body(serializer, &content),
-                    Block::DelimitedPassthrough(node) => node.serialize_body(serializer, &content),
-                    Block::DelimitedComment(node) => node.serialize_body(serializer, &content),
                     _ => header.serialize(serializer),
                 }
             }

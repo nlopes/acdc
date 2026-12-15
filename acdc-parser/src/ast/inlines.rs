@@ -418,7 +418,7 @@ impl<'doc> InlineRef<'doc> {
                     InlineKind::Formatted(FormattedRef {
                         kind,
                         form,
-                        location: self.location(),
+                        location: LocationRef::indexed(&store.lines, span),
                         content: ContentRef::short(Tokens::plain(store, child)),
                         attributes: None,
                     })
@@ -426,7 +426,7 @@ impl<'doc> InlineRef<'doc> {
                     InlineKind::Plain(PlainRef {
                         text: store.text(span),
                         escaped: false,
-                        location: self.location(),
+                        location: LocationRef::indexed(&store.lines, span),
                     })
                 }
             }
@@ -437,37 +437,40 @@ impl<'doc> InlineRef<'doc> {
                     hide_uri_scheme,
                 } => InlineKind::Autolink(AutolinkRef {
                     target: super::SourceRef::canonical(store.text(span), suffix),
-                    location: self.location(),
+                    location: LocationRef::indexed(&store.lines, span),
                     bracketed: false,
                     hide_uri_scheme,
                 }),
                 InlineRow::Plain { span, escaped } => InlineKind::Plain(PlainRef {
                     text: store.text(span),
                     escaped,
-                    location: self.location(),
+                    location: LocationRef::indexed(&store.lines, span),
                 }),
                 InlineRow::Verbatim { span } => InlineKind::Verbatim(VerbatimRef {
                     text: store.text(span),
-                    location: self.location(),
+                    location: LocationRef::indexed(&store.lines, span),
                 }),
-                InlineRow::Symbol { kind, .. } => InlineKind::Symbol(SymbolRef {
+                InlineRow::Symbol { kind, span } => InlineKind::Symbol(SymbolRef {
                     kind,
-                    location: self.location(),
+                    location: LocationRef::indexed(&store.lines, span),
                 }),
                 InlineRow::Formatted { span, kind, form } => InlineKind::Formatted(FormattedRef {
                     kind,
                     form,
-                    location: self.location(),
+                    location: LocationRef::indexed(&store.lines, span),
                     content: ContentRef::short(Tokens::plain(store, span.inner(form))),
                     attributes: None,
                 }),
-                InlineRow::Nested { kind, form, id } => InlineKind::Formatted(FormattedRef {
-                    kind,
-                    form,
-                    location: self.location(),
-                    content: ContentRef::packed(store, store.nested(id).1),
-                    attributes: None,
-                }),
+                InlineRow::Nested { kind, form, id } => {
+                    let (span, children) = store.nested(id);
+                    InlineKind::Formatted(FormattedRef {
+                        kind,
+                        form,
+                        location: LocationRef::indexed(&store.lines, span),
+                        content: ContentRef::packed(store, children),
+                        attributes: None,
+                    })
+                }
                 InlineRow::Definition(id) => InlineKind::Footnote(FootnoteRef {
                     node: Occurrence::Definition(store, store.note(id)),
                 }),

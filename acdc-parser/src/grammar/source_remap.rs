@@ -125,9 +125,22 @@ struct Remapper<'a> {
 /// cover. Only the former needs the parser's source ranges and lookup cache.
 #[derive(Debug, Default)]
 pub(crate) struct Origins {
-    boundaries: Vec<usize>,
-    segment_cover: Vec<Option<usize>>,
-    ranges: Vec<Origin>,
+    segments: Box<[Segment]>,
+    ranges: Box<[Origin]>,
+}
+
+// The last entry is the end boundary and has no owner. Each lookup reads
+// the offset and its owner together, including gaps between source files.
+#[derive(Debug)]
+struct Segment {
+    start: usize,
+    owner: Option<std::num::NonZeroUsize>,
+}
+
+impl Segment {
+    fn range(&self) -> Option<usize> {
+        self.owner.map(|id| id.get() - 1)
+    }
 }
 
 #[derive(Debug)]
@@ -164,15 +177,7 @@ impl Origins {
         //
         // Lookup: binary-search the offset to its segment, read that segment's range —
         // e.g. offset 12 -> segment [10,15) -> r3 (the nested include); offset 8 -> r1.
-        let mut boundaries = Vec::with_capacity(ranges.len() * 2);
-        for range in ranges {
-            boundaries.push(range.start_offset);
-            boundaries.push(range.end_offset);
-        }
-        boundaries.sort_unstable();
-        boundaries.dedup();
-        let segment_cover = Self::build_segment_cover(ranges, &boundaries);
-
+        let segments = Self::build_segment_cover(ranges);
         let ranges = ranges
             .iter()
             .map(|range| Origin {
@@ -198,11 +203,7 @@ impl Origins {
             })
             .collect();
 
-        Self {
-            boundaries,
-            segment_cover,
-            ranges,
-        }
+        Self { segments, ranges }
     }
 
     fn remapper<'a>(
@@ -220,31 +221,27 @@ impl Origins {
         }
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
-        self.ranges.is_empty()
-    }
-
     fn segment(&self, offset: usize) -> Option<usize> {
-        let index = self
-            .boundaries
-            .partition_point(|&b| b <= offset)
-            .checked_sub(1)?;
-        self.segment_cover.get(index)?.map(|_| index)
+        self.segments
+            .partition_point(|s| s.start <= offset)
+            .checked_sub(1)
     }
 
     // Spans crossing include boundaries or synthetic scope controls need
     // both endpoints rewritten together, so leave those in the location walk.
     pub(crate) fn covers(&self, start: usize, end: usize) -> bool {
-        self.is_empty()
-            || self
-                .segment(start)
-                .and_then(|i| self.boundaries.get(i + 1))
-                .is_some_and(|&limit| end < limit)
+        self.segment(start).is_some_and(|i| {
+            self.segments.get(i).is_some_and(|s| s.owner.is_some())
+                && self
+                    .segments
+                    .get(i + 1)
+                    .is_some_and(|next| end < next.start)
+        })
     }
 
     fn origin(&self, offset: usize) -> Option<&Origin> {
         self.ranges
-            .get((*self.segment_cover.get(self.segment(offset)?)?)?)
+            .get(self.segments.get(self.segment(offset)?)?.range()?)
     }
 
     pub(crate) fn absolute(&self, offset: usize) -> usize {
@@ -268,29 +265,26 @@ impl Origins {
         })
     }
 
-    /// For each segment `[boundaries[i], boundaries[i + 1])`, the index of the innermost
-    /// range covering it, or `None` if uncovered.
-    ///
-    /// Each range covers a contiguous run of segments (its start and end are themselves
-    /// boundaries). Stamping the ranges in recorded order lets a later (inner) range
-    /// overwrite an earlier (outer) one, so "innermost = last-recorded" falls out for
-    /// free — no priority tracking needed. For the example in [`Origins::new`] the cover
-    /// ends up as `[r0, r1, r3, r1, r2]`. One-time cost is the total covered length
-    /// (near-linear for the shallow nesting real includes produce).
-    fn build_segment_cover(ranges: &[SourceRange], boundaries: &[usize]) -> Vec<Option<usize>> {
-        let mut cover = vec![None; boundaries.len().saturating_sub(1)];
+    // Stamp in source order so an inner range replaces its parent. The
+    // exclusive end ensures the last boundary never covers any offset.
+    fn build_segment_cover(ranges: &[SourceRange]) -> Box<[Segment]> {
+        let mut segments: Vec<_> = ranges
+            .iter()
+            .flat_map(|r| [r.start_offset, r.end_offset])
+            .map(|start| Segment { start, owner: None })
+            .collect();
+        segments.sort_unstable_by_key(|s| s.start);
+        segments.dedup_by_key(|s| s.start);
         for (index, range) in ranges.iter().enumerate() {
-            // The covered segments are those from the range's start boundary up to (but
-            // not including) its end boundary.
-            let first = boundaries.partition_point(|&b| b < range.start_offset);
-            let end = boundaries.partition_point(|&b| b < range.end_offset);
-            if let Some(slots) = cover.get_mut(first..end) {
+            let first = segments.partition_point(|s| s.start < range.start_offset);
+            let end = segments.partition_point(|s| s.start < range.end_offset);
+            if let Some(slots) = segments.get_mut(first..end) {
                 for slot in slots {
-                    *slot = Some(index);
+                    slot.owner = std::num::NonZeroUsize::new(index + 1);
                 }
             }
         }
-        cover
+        segments.into_boxed_slice()
     }
 }
 
@@ -300,12 +294,7 @@ impl Remapper<'_> {
     /// precomputed segment cover (O(log R)). The source line goes through the shared
     /// [`LineMap::source_line`] so it can't drift from the diagnostic paths.
     fn map_offset(&self, abs: usize) -> Option<(usize, u32, usize)> {
-        let range_index = covering_range_index(
-            &self.origins.boundaries,
-            &self.origins.segment_cover,
-            abs,
-            &self.last_segment,
-        )?;
+        let range_index = covering_range_index(&self.origins.segments, abs, &self.last_segment)?;
         let range = self.ranges.get(range_index)?;
         let origin = self.origins.ranges.get(range_index)?;
         let source_line = self
@@ -317,21 +306,14 @@ impl Remapper<'_> {
     fn source_start(&self, loc: &mut Location) -> Option<usize> {
         // A document can begin with generated include scope controls. Anchor
         // its start to the first authored range within the enclosing span.
-        let first = self
-            .origins
-            .boundaries
-            .partition_point(|&offset| offset < loc.absolute_start);
-        let next = self
-            .origins
-            .segment_cover
+        let segments = &self.origins.segments;
+        let first = segments.partition_point(|s| s.start < loc.absolute_start);
+        let start = segments
             .get(first..)?
             .iter()
-            .position(Option::is_some)?;
-        let start = *self
-            .origins
-            .boundaries
-            .get(first + next)
-            .filter(|&&start| start <= loc.absolute_end)?;
+            .find(|s| s.owner.is_some())
+            .filter(|s| s.start <= loc.absolute_end)?
+            .start;
         loc.absolute_start = start;
         loc.start = self.line_map.offset_to_position(start, self.input);
         Some(start)
@@ -340,18 +322,15 @@ impl Remapper<'_> {
     fn source_end(&self, loc: &mut Location, probe: usize) -> usize {
         // Generated scope controls have no source. Keep enclosing spans anchored
         // to the last authored character before those controls.
-        let before = self
-            .origins
-            .boundaries
-            .partition_point(|&offset| offset <= probe)
+        let segments = &self.origins.segments;
+        let before = segments
+            .partition_point(|s| s.start <= probe)
             .saturating_sub(1);
-        let end = self
-            .origins
-            .segment_cover
+        let end = segments
             .get(..before)
-            .and_then(|cover| cover.iter().rposition(Option::is_some))
-            .and_then(|index| self.origins.boundaries.get(index + 1))
-            .and_then(|&end| self.input.get(..end))
+            .and_then(|cover| cover.iter().rposition(|s| s.owner.is_some()))
+            .and_then(|index| segments.get(index + 1))
+            .and_then(|next| self.input.get(..next.start))
             .map(str::trim_end)
             .and_then(|prefix| prefix.char_indices().next_back())
             .map_or(probe, |(offset, _)| offset.max(loc.absolute_start));
@@ -433,30 +412,25 @@ pub(super) fn remap_endpoints(
     }
 }
 
-/// Index of the innermost range covering `abs` via the segment cover, or `None` when
-/// `abs` lies outside every range. Segment `i` spans `[boundaries[i], boundaries[i+1])`.
+/// Reuse the current segment when both endpoints belong to the same range.
 fn covering_range_index(
-    boundaries: &[usize],
-    segment_cover: &[Option<usize>],
+    segments: &[Segment],
     abs: usize,
     last_segment: &Cell<usize>,
 ) -> Option<usize> {
     let cached = last_segment.get();
-    if let Some(&start) = boundaries.get(cached)
-        && let Some(&end) = boundaries.get(cached + 1)
-        && abs >= start
-        && abs < end
+    if let Some(start) = segments.get(cached)
+        && let Some(end) = segments.get(cached + 1)
+        && abs >= start.start
+        && abs < end.start
     {
-        return *segment_cover.get(cached)?;
+        return start.range();
     }
-    let &first = boundaries.first()?;
-    let &last = boundaries.last()?;
-    if abs < first || abs >= last {
-        return None;
-    }
-    let segment = boundaries.partition_point(|&c| c <= abs).checked_sub(1)?;
+    let segment = segments
+        .partition_point(|s| s.start <= abs)
+        .checked_sub(1)?;
     last_segment.set(segment);
-    *segment_cover.get(segment)?
+    segments.get(segment)?.range()
 }
 
 /// Subtract a re-indent's `column_shift` from a preprocessed `column` to recover the
@@ -527,13 +501,6 @@ mod tests {
             range(200, 210), // 5: disjoint
             range(40, 40),   // 6: zero-width (never contains)
         ];
-        let mut boundaries: Vec<usize> = raw
-            .iter()
-            .flat_map(|r| [r.start_offset, r.end_offset])
-            .collect();
-        boundaries.sort_unstable();
-        boundaries.dedup();
-        let segment_cover = Origins::build_segment_cover(&raw, &boundaries);
         let input = "x".repeat(220);
         let line_map = LineMap::new(&input);
         let origins = Origins::new(&raw, &line_map);
@@ -545,7 +512,7 @@ mod tests {
             .chain((0..220).map(|offset| offset * 73 % 220))
             .flat_map(|offset| [offset, offset])
         {
-            let got = covering_range_index(&boundaries, &segment_cover, abs, &last_segment);
+            let got = covering_range_index(&origins.segments, abs, &last_segment);
             let expected = raw
                 .iter()
                 .enumerate()

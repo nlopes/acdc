@@ -59,28 +59,29 @@ fn effective_style(cell: TableCellRef<'_>, column: Option<ColumnFormatRef<'_>>) 
         .unwrap_or_else(|| column.map_or(ColumnStyle::Default, ColumnFormatRef::style))
 }
 
-fn format_entry(
+fn push_format_entry(
+    output: &mut String,
     kind: &CellKind,
     cell: Option<TableCellRef<'_>>,
     column: Option<ColumnFormatRef<'_>>,
     width: &str,
     is_header: bool,
-) -> String {
+) {
     match kind {
         CellKind::Content { .. } => {
             let Some(cell) = cell else {
-                return "l".to_string();
+                output.push('l');
+                return;
             };
-            let align = alignment_prefix(effective_halign(cell, column));
-            let valign = vertical_alignment_modifier(effective_valign(cell, column));
+            output.push_str(alignment_prefix(effective_halign(cell, column)));
+            output.push_str(vertical_alignment_modifier(effective_valign(cell, column)));
             if is_header {
-                format!("{align}{valign}B{width}")
-            } else {
-                format!("{align}{valign}{width}")
+                output.push('B');
             }
+            output.push_str(width);
         }
-        CellKind::HSpan => "s".to_string(),
-        CellKind::VSpan => "^".to_string(),
+        CellKind::HSpan => output.push('s'),
+        CellKind::VSpan => output.push('^'),
     }
 }
 
@@ -105,21 +106,20 @@ fn has_hspan_origin(
 }
 
 fn format_row(
+    output: &mut String,
     grid: &[GridRow<TableRowRef<'_>>],
     row_index: usize,
     table: TableRef<'_>,
     width_modifiers: &[String],
     presentation: TablePresentation,
     allbox: bool,
-) -> String {
+) {
     let Some(row) = grid.get(row_index) else {
-        return String::new();
+        return;
     };
     let side_frame = !allbox && matches!(presentation.frame(), TableFrame::Sides);
     let column_rules =
         !allbox && matches!(presentation.grid(), TableGrid::All | TableGrid::Columns);
-    let mut output = String::new();
-
     if side_frame {
         output.push_str("| ");
     }
@@ -142,13 +142,14 @@ fn format_row(
         } else {
             None
         };
-        output.push_str(&format_entry(
+        push_format_entry(
+            output,
             kind,
             cell,
             column,
             width_modifiers.get(column_index).map_or("", String::as_str),
             row.is_header,
-        ));
+        );
         if column_index + 1 < row.cells.len() {
             output.push(' ');
         }
@@ -156,7 +157,6 @@ fn format_row(
     if side_frame {
         output.push_str(" |");
     }
-    output
 }
 
 fn warn_once(diagnostics: &mut Diagnostics<'_>, message: &'static str, advice: &'static str) {
@@ -303,47 +303,39 @@ fn has_rowspans(table: TableRef<'_>) -> bool {
         .any(|cell| cell.rowspan() > 1)
 }
 
-/// Render a data row from the grid, producing a colon-separated string.
+/// Write cells as they are rendered. A horizontal span extends the preceding
+/// cell in the format line and takes no place in the colon-separated data.
 fn render_grid_row<'a, W: Write>(
     grid_row: &GridRow<TableRowRef<'a>>,
     table: TableRef<'_>,
     visitor: &mut ManpageVisitor<'a, '_, W>,
     traversal: &mut TraversalContext<'a>,
-) -> Result<String, Error> {
-    let mut data_cells = Vec::with_capacity(grid_row.cells.len());
-
+) -> Result<(), Error> {
     let mut cells = grid_row.ast_row.cells().enumerate();
     let mut columns = table.columns();
+    let mut first = true;
     for kind in &grid_row.cells {
         let column = columns.next();
-        match kind {
+        let text = match kind {
             CellKind::Content { cell_index } => {
-                if let Some(cell) = cells
-                    .find(|(index, _)| index == cell_index)
-                    .map(|(_, cell)| cell)
-                {
-                    data_cells.push(format_cell_with_inlines(
-                        cell,
-                        column,
-                        grid_row.is_header,
-                        visitor,
-                        traversal,
-                    )?);
+                if let Some((_, cell)) = cells.find(|(index, _)| index == cell_index) {
+                    format_cell_with_inlines(cell, column, grid_row.is_header, visitor, traversal)?
                 } else {
-                    data_cells.push(String::new());
+                    String::new()
                 }
             }
-            CellKind::HSpan => {
-                // No data entry — tbl's `s` format automatically extends the
-                // left cell's data into this column position.
-            }
-            CellKind::VSpan => {
-                data_cells.push("\\^".to_string());
-            }
+            CellKind::HSpan => continue,
+            CellKind::VSpan => "\\^".to_owned(),
+        };
+        let w = visitor.writer_mut();
+        if !first {
+            w.write_all(b":")?;
         }
+        first = false;
+        w.write_all(text.as_bytes())?;
     }
-
-    Ok(data_cells.join(":"))
+    writeln!(visitor.writer_mut())?;
+    Ok(())
 }
 
 pub(crate) fn visit_table<'a, W: Write>(
@@ -378,26 +370,6 @@ pub(crate) fn visit_table<'a, W: Write>(
         &mut visitor.diagnostics,
     );
 
-    let format_lines: Vec<String> = grid
-        .iter()
-        .enumerate()
-        .map(|(row_index, _)| {
-            format_row(
-                &grid,
-                row_index,
-                table,
-                &width_plan.modifiers,
-                presentation,
-                allbox,
-            )
-        })
-        .collect();
-
-    let data_rows: Vec<String> = grid
-        .iter()
-        .map(|row| render_grid_row(row, table, visitor, traversal))
-        .collect::<Result<Vec<_>, _>>()?;
-
     let w = visitor.writer_mut();
     writeln!(w, ".TS")?;
     let mut options = Vec::with_capacity(4);
@@ -415,28 +387,40 @@ pub(crate) fn visit_table<'a, W: Write>(
     options.push("tab(:)");
     writeln!(w, "{};", options.join(" "))?;
 
-    if let Some((last, rest)) = format_lines.split_last() {
-        for fmt in rest {
-            writeln!(w, "{fmt}")?;
+    // tbl needs every format line before its first data row. Only the span
+    // grid has to survive both passes.
+    let mut format = String::new();
+    for row_index in 0..grid.len() {
+        format.clear();
+        format_row(
+            &mut format,
+            &grid,
+            row_index,
+            table,
+            &width_plan.modifiers,
+            presentation,
+            allbox,
+        );
+        if row_index + 1 == grid.len() {
+            format.push('.');
         }
-        writeln!(w, "{last}.")?;
+        writeln!(w, "{format}")?;
     }
 
     let ends_frame = !allbox && presentation.frame() == TableFrame::Ends;
     if ends_frame {
         writeln!(w, "_")?;
     }
-    for (row_index, data_row) in data_rows.iter().enumerate() {
-        writeln!(w, "{data_row}")?;
-        if row_rules && row_index + 1 < data_rows.len() {
-            writeln!(w, "_")?;
+    for (row_index, row) in grid.iter().enumerate() {
+        render_grid_row(row, table, visitor, traversal)?;
+        if row_rules && row_index + 1 < grid.len() {
+            writeln!(visitor.writer_mut(), "_")?;
         }
     }
     if ends_frame {
-        writeln!(w, "_")?;
+        writeln!(visitor.writer_mut(), "_")?;
     }
-
-    writeln!(w, ".TE")?;
+    writeln!(visitor.writer_mut(), ".TE")?;
 
     Ok(())
 }

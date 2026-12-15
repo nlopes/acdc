@@ -245,7 +245,7 @@ fn native_rows_retain_attached_blocks_and_share_defining_notes() -> Result<(), E
     let [
         _,
         BlockRow::Table { grid, .. },
-        BlockRow::Delimited { body, .. },
+        BlockRow::Text { body, .. },
         BlockRow::List { items, .. },
     ] = store.blocks(store.root)
     else {
@@ -259,7 +259,7 @@ fn native_rows_retain_attached_blocks_and_share_defining_notes() -> Result<(), E
             .items(*items)
             .first()
             .ok_or("first item")?
-            .attached
+            .attached(store)
             .range()
             .len(),
         1
@@ -322,9 +322,9 @@ fn list_prefix_survives_a_late_continuation() -> Result<(), Error> {
     let [first, second, last] = store.items(*items) else {
         return Err("missing list items".into());
     };
-    assert!(first.text_start.is_some());
-    assert!(second.text_start.is_some());
-    assert_eq!(last.attached.range().len(), 1);
+    assert!(store.item_tokens(first).is_some());
+    assert!(store.item_tokens(second).is_some());
+    assert_eq!(last.attached(store).range().len(), 1);
     assert_eq!(store.items(*other).len(), 2);
     Ok(())
 }
@@ -466,6 +466,62 @@ fn short_documents_use_rows_with_or_without_extensions() -> Result<(), Error> {
         assert_eq!(
             serde_json::to_value(direct.document())?,
             serde_json::to_value(finished.document())?
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn listing_headers_retain_captions_and_share_their_body_rows() -> Result<(), Error> {
+    use crate::{CaptionKind, storage::BlockRow};
+    let source = "= Guide\n:listing-caption: Listing\n\n.First\n----\none\n----\n\n.Second\n----\ntwo\n----\n";
+    let parsed = crate::parse(source, &Options::default())?;
+    let doc = parsed.document();
+    let store = doc.store().ok_or("missing listing rows")?;
+    assert!(matches!(
+        store.blocks(store.root),
+        [BlockRow::Text { .. }, BlockRow::Text { .. }]
+    ));
+    assert_eq!(store.other_blocks, []);
+    assert_eq!(doc.highest_caption_number(CaptionKind::Listing), 2);
+    Ok(())
+}
+
+#[test]
+fn wide_list_marker_spacing_preserves_the_principal() -> Result<(), Error> {
+    let input = format!("*{}first *item*\n* last\n", " ".repeat(260));
+    let regular = parse(&input, &Options::default())?;
+    let direct = crate::parse(&input, &Options::default())?;
+    assert_eq!(
+        serde_json::to_value(direct.document())?,
+        serde_json::to_value(regular.document())?
+    );
+    Ok(())
+}
+
+#[test]
+fn list_and_text_headers_stay_small() {
+    use crate::storage::{Item, TextBlock};
+    assert!(size_of::<Item>() <= 20);
+    assert!(size_of::<TextBlock<'_>>() <= 2 * size_of::<usize>());
+}
+
+#[test]
+fn sparse_listing_indexes_only_what_readers_need() -> Result<(), Error> {
+    use crate::storage::BlockRow;
+    let listing = format!("----\n{}----\n", "café 世界\n".repeat(1024));
+    for input in [&listing, &format!("{listing}\nA following paragraph.\n")] {
+        let direct = crate::parse(input, &Options::default())?;
+        let original = parse(input, &Options::default())?;
+        let doc = direct.document();
+        let store = doc.store().ok_or("missing listing")?;
+        assert!(matches!(
+            store.blocks(store.root).first(),
+            Some(BlockRow::Text { .. })
+        ));
+        assert_eq!(
+            serde_json::to_value(doc)?,
+            serde_json::to_value(original.document())?
         );
     }
     Ok(())

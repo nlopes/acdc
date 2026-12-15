@@ -370,10 +370,12 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         let content = apply_text_case(Cow::Borrowed(content), self.text_case);
         let escaped = manify(&content, self.text_escape_mode);
         let w = self.writer_mut();
-        if let Some(restored) = restore_em_dash_line_prefixes(&content, &escaped) {
-            write!(w, "{restored}")?;
+        if matches!(escaped, Cow::Owned(_))
+            && let Some(restored) = restore_em_dash_line_prefixes(&content, &escaped)
+        {
+            w.write_all(restored.as_bytes())?;
         } else {
-            write!(w, "{escaped}")?;
+            w.write_all(escaped.as_bytes())?;
         }
         Ok(())
     }
@@ -416,7 +418,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
         let content = apply_text_case(Cow::Borrowed(content), self.text_case);
         let escaped = manify(&content, self.text_escape_mode);
         let w = self.writer_mut();
-        write!(w, "{escaped}")?;
+        w.write_all(escaped.as_bytes())?;
         Ok(())
     }
 
@@ -490,7 +492,7 @@ impl<'a, W: Write> ManpageVisitor<'a, '_, W> {
                 let content = apply_text_case(Cow::Borrowed(text.text()), self.text_case);
                 let escaped = manify(&content, EscapeMode::Preserve);
                 let w = self.writer_mut();
-                write!(w, "{escaped}")?;
+                w.write_all(escaped.as_bytes())?;
             }
 
             InlineKind::StandaloneCurvedApostrophe(_) => {

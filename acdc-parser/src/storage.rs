@@ -56,6 +56,8 @@ impl<'a> Tree<'a> {
         packed.other_inlines.reserve_exact(counts.other_inlines);
         packed.nested.reserve_exact(counts.nested);
         packed.root = packed.push_blocks(mem::take(&mut self.document.blocks));
+        packed.other_blocks.shrink_to_fit();
+        packed.text_blocks.shrink_to_fit();
         self.install(packed);
     }
 
@@ -271,7 +273,8 @@ pub(crate) struct Lines<'a> {
     columns: Option<Box<Columns<'a>>>,
     starts: Arc<[u32]>,
     dense: Option<std::sync::Arc<crate::grammar::DenseLines>>,
-    origins: crate::grammar::Origins,
+    // Only remapped sources need an index of original positions.
+    origins: Option<Box<crate::grammar::Origins>>,
 }
 
 impl<'a> Lines<'a> {
@@ -290,13 +293,16 @@ impl<'a> Lines<'a> {
             starts: Arc::default(),
             columns: None,
             dense: map.dense.clone(),
-            origins: crate::grammar::Origins::new(ranges, map),
+            origins: (!ranges.is_empty())
+                .then(|| Box::new(crate::grammar::Origins::new(ranges, map))),
         }
     }
 
     pub(crate) fn absolute(&self, offset: u32) -> usize {
         let offset = offset as usize;
-        self.origins.absolute(offset)
+        self.origins
+            .as_ref()
+            .map_or(offset, |map| map.absolute(offset))
     }
 
     pub(crate) fn original_position(
@@ -304,7 +310,9 @@ impl<'a> Lines<'a> {
         offset: u32,
     ) -> (u32, u32, Option<&std::sync::Arc<Vec<String>>>) {
         let (line, column) = self.position(offset);
-        self.origins.position(offset as usize, line, column)
+        self.origins.as_ref().map_or((line, column, None), |map| {
+            map.position(offset as usize, line, column)
+        })
     }
 
     fn column(&self, start: u32, offset: u32) -> u32 {
@@ -400,6 +408,10 @@ pub(crate) enum BlockRow {
         block: u32,
         items: Rows,
     },
+    Text {
+        header: u32,
+        body: Rows,
+    },
     Delimited {
         block: u32,
         body: Rows,
@@ -409,6 +421,29 @@ pub(crate) enum BlockRow {
         grid: Grid,
     },
     Other(u32),
+}
+
+// All these kinds already own a boxed header. Keep the pointers together
+// instead of reserving a full Block slot for each listing or literal.
+#[derive(Debug)]
+pub(crate) enum TextBlock<'a> {
+    Listing(crate::model::Listing<'a>),
+    Literal(crate::model::Literal<'a>),
+    Verse(crate::model::Verse<'a>),
+    Passthrough(crate::model::Passthrough<'a>),
+    Comment(crate::model::DelimitedComment<'a>),
+}
+
+impl<'a> TextBlock<'a> {
+    pub(crate) fn metadata(&self) -> &crate::BlockMetadata<'a> {
+        match self {
+            Self::Listing(node) => &node.0.metadata,
+            Self::Literal(node) => &node.0.metadata,
+            Self::Verse(node) => &node.0.metadata,
+            Self::Passthrough(node) => &node.0.metadata,
+            Self::Comment(node) => &node.0.metadata,
+        }
+    }
 }
 
 /// Single-inline cells can use the inline's own location. Other grids
@@ -575,17 +610,48 @@ impl<'a> Heading<'a> {
     }
 }
 
+// The common item has an eight-byte body. Only items with child blocks or
+// unusually long inline sequences need a second pair of full-width ranges.
 #[derive(Debug)]
 pub(crate) struct Item {
     pub(crate) span: Span,
     pub(crate) marker_len: u16,
-    pub(crate) attached: Rows,
     pub(crate) level: u8,
     pub(crate) checked: Option<crate::ListItemCheckedStatus>,
-    // When the principal is a contiguous suffix, the item supplies the end.
-    // The marker consumes at least one byte before the first token.
-    pub(crate) text_start: Option<std::num::NonZeroU32>,
-    pub(crate) principal: Rows,
+    body: ItemBody,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum ItemBody {
+    // The text runs to the end of the item. Zero tokens means plain text.
+    Tokens { skip: u8, len: u16, start: u32 },
+    Inlines { len: u16, start: u32 },
+    Extended(u32),
+}
+
+#[derive(Debug)]
+struct ItemDetails {
+    principal: Rows,
+    attached: Rows,
+}
+
+impl Item {
+    pub(crate) fn attached(&self, store: &Packed<'_>) -> Rows {
+        match self.body {
+            ItemBody::Extended(id) => store.details(id).attached,
+            ItemBody::Tokens { .. } | ItemBody::Inlines { .. } => Rows::default(),
+        }
+    }
+
+    pub(crate) fn principal(&self, store: &Packed<'_>) -> Rows {
+        match self.body {
+            ItemBody::Extended(id) => store.details(id).principal,
+            ItemBody::Tokens { start, len, .. } | ItemBody::Inlines { start, len } => Rows {
+                start,
+                len: u32::from(len),
+            },
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -635,7 +701,7 @@ impl SectionLocations {
 
 impl<'a> Packed<'a> {
     fn push_section(&mut self, record: crate::model::section::SectionRecord<'a>) {
-        let locations = if self.lines.origins.is_empty()
+        let locations = if self.lines.origins.is_none()
             && let Some(body) = self.span(&record.location)
             && let Some(heading) = self.span(&record.heading_location)
         {
@@ -690,9 +756,11 @@ pub(crate) struct Packed<'a> {
     tokens: Vec<Token>,
     lengths: Vec<u8>,
     items: Vec<Item>,
+    item_details: Vec<ItemDetails>,
     inlines: Vec<InlineRow>,
     nested: Vec<(Span, Rows)>,
     pub(crate) sections: Vec<SectionRow<'a>>,
+    pub(crate) text_blocks: Vec<TextBlock<'a>>,
     pub(crate) other_blocks: Vec<Block<'a>>,
     pub(crate) notes: Box<[Note<'a>]>,
     rich_inlines: Vec<RichInline<'a>>,
@@ -718,14 +786,28 @@ impl<'a> Packed<'a> {
         &self.items[rows.range()]
     }
 
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "only extended items have a details index"
+    )]
+    fn details(&self, id: u32) -> &ItemDetails {
+        &self.item_details[id as usize]
+    }
+
     pub(crate) fn item_tokens(&self, item: &Item) -> Option<Tokens<'_>> {
+        let ItemBody::Tokens { skip, start, len } = item.body else {
+            return None;
+        };
         Some(Tokens::new(
             self,
             Span {
-                start: item.text_start?.get(),
+                start: item.span.start + u32::from(skip),
                 end: item.span.end,
             },
-            item.principal,
+            Rows {
+                start,
+                len: u32::from(len),
+            },
         ))
     }
 
@@ -756,6 +838,14 @@ impl<'a> Packed<'a> {
     )]
     pub(crate) fn section(&self, id: u32) -> &SectionRow<'a> {
         &self.sections[id as usize]
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "text headers are indexed at insertion"
+    )]
+    pub(crate) fn text_block(&self, id: u32) -> &TextBlock<'a> {
+        &self.text_blocks[id as usize]
     }
 
     #[expect(
@@ -910,7 +1000,7 @@ impl<'a> Packed<'a> {
         self.notes = mem::take(definitions)
             .into_iter()
             .map(|note| Note {
-                location: if self.lines.origins.is_empty()
+                location: if self.lines.origins.is_none()
                     && let Some(span) = self.span(&note.location)
                 {
                     NoteLocation::Indexed(span)
@@ -1031,7 +1121,7 @@ impl<'a> Packed<'a> {
     // Only shared TOC entries reach here. Both the heading and its target
     // can now read the same text without keeping a one-element inline vector.
     fn pack_titles(&mut self) {
-        if !self.lines.origins.is_empty() {
+        if self.lines.origins.is_some() {
             return;
         }
         let mut sections = mem::take(&mut self.sections);
@@ -1059,7 +1149,11 @@ impl<'a> Packed<'a> {
         let end = u32::try_from(location.absolute_end).ok()?;
         (start <= end
             && (end as usize) < self.source.len()
-            && self.lines.origins.covers(start as usize, end as usize)
+            && self
+                .lines
+                .origins
+                .as_ref()
+                .is_none_or(|map| map.covers(start as usize, end as usize))
             && self.lines.matches(&location.start, start)
             && self.lines.matches(&location.end, end))
         .then_some(Span { start, end })

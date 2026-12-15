@@ -5,7 +5,10 @@
 
 use std::{cell::RefCell, mem, rc::Rc};
 
-use super::{BlockRow, Counts, Grid, InlineRow, Item, Packed, Rows, Tree, index};
+use super::{
+    BlockRow, Counts, Grid, InlineRow, Item, ItemBody, ItemDetails, Packed, Rows, TextBlock, Tree,
+    index,
+};
 use crate::{Block, Document, Error, InlineNode, grammar::order_block_prefix_events};
 
 /// The borrow lasts for one grammar action. No borrow spans a nested parse.
@@ -21,6 +24,7 @@ struct Builder<'a> {
     list: Option<Rows>,
     sections: usize,
     others: usize,
+    text_blocks: usize,
     has_candidates: bool,
 }
 
@@ -51,12 +55,15 @@ impl<'a> Direct<'a> {
             list: None,
             sections: 0,
             others: 0,
+            text_blocks: 0,
             has_candidates: false,
         }))
     }
 
     pub(crate) fn with_origins(&self, visit: impl FnOnce(&crate::grammar::Origins)) {
-        visit(&self.0.borrow().packed.lines.origins);
+        if let Some(origins) = &self.0.borrow().packed.lines.origins {
+            visit(origins);
+        }
     }
 
     pub(crate) fn prefix(&self, blocks: Vec<Block<'a>>) {
@@ -108,7 +115,7 @@ impl<'a> Direct<'a> {
         if let Ok(width) = u16::try_from(columns.len())
             && width > 1
             && builder.grid.is_none_or(|grid| grid.width == width)
-            && packed.lines.origins.is_empty()
+            && packed.lines.origins.is_none()
             && start
                 .checked_add(columns.len())
                 .is_some_and(|end| u32::try_from(end).is_ok())
@@ -242,6 +249,7 @@ impl<'a> Direct<'a> {
             mut packed,
             sections,
             others,
+            text_blocks,
             has_candidates,
             ..
         } = self.0.into_inner();
@@ -249,10 +257,12 @@ impl<'a> Direct<'a> {
             return document.into();
         }
         packed.sections.reserve_exact(sections);
-        packed.other_blocks.reserve_exact(others);
+        packed.other_blocks.reserve_exact(others - text_blocks);
+        packed.text_blocks.reserve_exact(text_blocks);
         packed.resolve(packed.root, mem::take(&mut document.blocks));
         if packed.blocks.len() == others
             && packed.items.is_empty()
+            && packed.text_blocks.is_empty()
             && packed.inlines.is_empty()
             && packed.sections.is_empty()
             && packed.nested.is_empty()
@@ -261,6 +271,7 @@ impl<'a> Direct<'a> {
             return document.into();
         }
         packed.items.shrink_to_fit();
+        packed.item_details.shrink_to_fit();
         // Avoid reallocating tiny row buffers solely to trim a few bytes.
         if packed.blocks.capacity() > 4 {
             packed.blocks.shrink_to_fit();
@@ -272,6 +283,7 @@ impl<'a> Direct<'a> {
             packed.inlines.shrink_to_fit();
         }
         packed.nested.shrink_to_fit();
+        packed.text_blocks.shrink_to_fit();
         packed.other_blocks.shrink_to_fit();
         packed.other_inlines.shrink_to_fit();
         packed.rich_inlines.shrink_to_fit();
@@ -282,8 +294,8 @@ impl<'a> Direct<'a> {
 }
 
 impl<'a> Builder<'a> {
-    // Wait until an eligible block needs locations. A listing may never
-    // need them, and dense documents already share their bitmap.
+    // Initialize locations on the first eligible block. Dense documents
+    // already share their bitmap.
     fn prepare_spans(&mut self) {
         let lines = &mut self.packed.lines;
         if lines.starts.is_empty() && lines.dense.is_none() {
@@ -423,24 +435,39 @@ impl<'a> Builder<'a> {
             }
         } else {
             self.others += 1;
-            if matches!(
+            if let crate::model::inline_body_block!(node) = &mut block {
+                self.has_candidates = true;
+                // A long listing may have only one inline. Keep its exact
+                // position in the row instead of indexing thousands of lines
+                // for it alone. A later block can still request the shared
+                // line index before this slot is resolved.
+                let lines = node
+                    .location
+                    .end
+                    .line
+                    .saturating_sub(node.location.start.line);
+                let offsets_per_node = size_of::<InlineNode<'_>>() / size_of::<u32>();
+                if self.packed.lines.origins.is_some()
+                    || lines as usize <= node.body.len().saturating_mul(offsets_per_node)
+                {
+                    self.prepare_spans();
+                }
+                // Verbatim text has no labels or links for the final passes to resolve.
+                if let Some(body) = self.packed.take_verbatim(&mut node.body) {
+                    self.text_blocks += 1;
+                    self.current
+                        .rows
+                        .push(BlockRow::Delimited { block: 0, body });
+                    self.current.pending.push(block);
+                    return;
+                }
+            } else if matches!(
                 block,
                 Block::DelimitedTable(_) | Block::UnorderedList(_) | Block::OrderedList(_)
             ) || matches!(block, crate::model::compound_block!(_))
-                || matches!(block, crate::model::inline_body_block!(_))
             {
                 self.prepare_spans();
                 self.has_candidates = true;
-            }
-            // Verbatim text has no labels or links for the final passes to resolve.
-            if let crate::model::inline_body_block!(node) = &mut block
-                && let Some(body) = self.packed.take_verbatim(&mut node.body)
-            {
-                self.current
-                    .rows
-                    .push(BlockRow::Delimited { block: 0, body });
-                self.current.pending.push(block);
-                return;
             }
             if let Block::DelimitedTable(table) = &mut block
                 && let Some(grid) = self
@@ -517,7 +544,7 @@ impl<'a> Packed<'a> {
     // A fallback inline needs the ordinary location walk. Only detach
     // an entire remapped subtree if every descendant can use the index.
     fn can_detach(&self, nodes: &[InlineNode<'_>]) -> bool {
-        self.lines.origins.is_empty() || nodes.iter().all(|node| {
+        self.lines.origins.is_none() || nodes.iter().all(|node| {
             self.inline_span(node).is_some()
                 && !matches!(node,InlineNode::Formatted(f) if !self.can_detach(f.content.inlines()))
         })
@@ -600,7 +627,7 @@ impl<'a> Packed<'a> {
     fn append_item(&mut self, item: &crate::ListItem<'a>) -> bool {
         let start = self.inlines.len();
         if item.blocks.is_empty()
-            && self.lines.origins.is_empty()
+            && self.lines.origins.is_none()
             && let Some(span) = self.span(&item.location)
             && let Ok(marker_len) = u16::try_from(item.marker.len())
             && self.text(span).starts_with(item.marker.as_ref())
@@ -611,14 +638,8 @@ impl<'a> Packed<'a> {
         {
             let tokens = self.tokens.len();
             let nodes = item.principal.inlines();
-            let (text_start, principal) = if let Some(first) = self.item_suffix(span, nodes) {
-                (
-                    Some(first),
-                    Rows {
-                        start: index(tokens),
-                        len: index(self.tokens.len() - tokens),
-                    },
-                )
+            let body = if let Some(body) = self.item_suffix(span, nodes) {
+                body
             } else {
                 self.tokens.truncate(tokens);
                 for node in nodes {
@@ -628,37 +649,51 @@ impl<'a> Packed<'a> {
                     };
                     self.inlines.push(row);
                 }
-                (
-                    None,
+                self.item_body(
                     Rows {
                         start: index(start),
                         len: index(nodes.len()),
                     },
+                    Rows::default(),
                 )
             };
             self.items.push(Item {
                 span,
                 marker_len,
-                attached: Rows::default(),
                 level: item.level,
                 checked: item.checked,
-                text_start,
-                principal,
+                body,
             });
             return true;
         }
         false
     }
 
-    fn item_suffix(
-        &mut self,
-        span: super::Span,
-        nodes: &[InlineNode<'a>],
-    ) -> Option<std::num::NonZeroU32> {
+    fn item_body(&mut self, principal: Rows, attached: Rows) -> ItemBody {
+        if attached.len == 0
+            && let Ok(len) = u16::try_from(principal.len)
+        {
+            return ItemBody::Inlines {
+                start: principal.start,
+                len,
+            };
+        }
+        // There is at most one details record per reserved item.
+        let id = index(self.item_details.len());
+        self.item_details.push(ItemDetails {
+            principal,
+            attached,
+        });
+        ItemBody::Extended(id)
+    }
+
+    fn item_suffix(&mut self, span: super::Span, nodes: &[InlineNode<'a>]) -> Option<ItemBody> {
         let start = nodes.first()?.location().absolute_start;
-        let first = std::num::NonZeroU32::new(u32::try_from(start).ok()?)?;
+        let skip = u8::try_from(start.checked_sub(span.start as usize)?).ok()?;
+        let first = self.tokens.len();
+        let count = u16::try_from(nodes.len()).ok()?;
         if nodes.last()?.location().absolute_end != span.end as usize
-            || start <= span.start as usize
+            || skip == 0
             || u32::try_from(self.tokens.len().checked_add(nodes.len())?).is_err()
         {
             return None;
@@ -681,13 +716,17 @@ impl<'a> Packed<'a> {
                 self.tokens.push(token);
             }
         }
-        Some(first)
+        Some(ItemBody::Tokens {
+            skip,
+            start: index(first),
+            len: if first == self.tokens.len() { 0 } else { count },
+        })
     }
 
     fn restore_principal(&self, item: &Item) -> crate::Content<'a> {
         let Some(mut tokens) = self.item_tokens(item) else {
             return self
-                .inlines(item.principal)
+                .inlines(item.principal(self))
                 .iter()
                 .map(|inline| self.restore_inline(*inline))
                 .collect();
@@ -782,7 +821,7 @@ impl<'a> Packed<'a> {
         let width = rows.first()?.columns.len();
         let columns = u16::try_from(width).ok()?;
         let count = width.checked_mul(rows.len())?;
-        if count < 2 || !self.lines.origins.is_empty() {
+        if count < 2 || self.lines.origins.is_some() {
             return None;
         }
         self.check_grid(rows, width, count, settled)?;
@@ -921,20 +960,15 @@ impl<'a> Packed<'a> {
         Some(Rows { start, len: 1 })
     }
 
-    // Titles, attributes and source text stay with the header. Move only
-    // resolved bodies for which the shared rows replace an allocation.
+    // Titles, attributes and source text stay with the header. When the
+    // line index is absent, push_inlines keeps each node's exact location.
     fn delimited_body(&mut self, block: &mut Block<'a>) -> Option<Rows> {
         if let crate::model::inline_body_block!(node) = block {
             if let Some(body) = self.take_verbatim(&mut node.body) {
                 return Some(body);
             }
             let inlines = node.body.inlines();
-            if inlines.is_empty()
-                || !self.fits(inlines)
-                || !inlines
-                    .iter()
-                    .any(|inline| self.inline_span(inline).is_some())
-            {
+            if inlines.is_empty() || !self.fits(inlines) {
                 return None;
             }
             Some(self.push_inlines(mem::take(&mut node.body).into_inlines()))
@@ -993,26 +1027,32 @@ impl<'a> Packed<'a> {
                     reason = "marker length was checked before moving any items"
                 )]
                 marker_len: u16::try_from(item.marker.len()).expect("validated marker length"),
-                attached: Rows::default(),
                 level: item.level,
                 checked: item.checked,
-                text_start: None,
-                principal: Rows::default(),
+                body: ItemBody::Inlines { len: 0, start: 0 },
             });
         }
         Some(rows)
     }
 
-    fn item_capacity(&self, items: &[crate::ListItem<'a>], settled: bool) -> Option<usize> {
+    // Size both ranges before moving any siblings. Nested lists can append
+    // further rows while resolving the reserved child slots.
+    fn reserve_item_bodies(
+        &mut self,
+        items: &[crate::ListItem<'a>],
+        settled: bool,
+    ) -> Option<bool> {
         let mut counts = Counts {
             inlines: index(self.inlines.len()),
             ..Counts::default()
         };
-        let mut blocks = self.blocks.len();
+        let mut blocks = 0usize;
+        let mut attachments = 0;
         for item in items {
             if settled {
                 counts.inlines(item.principal.inlines(), self)?;
                 blocks = blocks.checked_add(item.blocks.len())?;
+                attachments += usize::from(!item.blocks.is_empty());
             } else {
                 if !self.can_detach(item.principal.inlines()) {
                     return None;
@@ -1020,9 +1060,13 @@ impl<'a> Packed<'a> {
                 counts.inlines = resolved_end(counts.inlines, item.principal.inlines())?;
             }
         }
-        u32::try_from(blocks).ok()?;
+        u32::try_from(self.blocks.len().checked_add(blocks)?).ok()?;
         u32::try_from(self.nested.len().checked_add(counts.nested)?).ok()?;
-        Some(blocks)
+        if blocks > 0 {
+            self.blocks.reserve(blocks);
+            self.item_details.reserve(attachments);
+        }
+        Some(blocks > 0)
     }
 
     #[expect(
@@ -1035,20 +1079,23 @@ impl<'a> Packed<'a> {
         items: &mut Vec<crate::ListItem<'a>>,
         settled: bool,
     ) -> bool {
-        let Some(blocks) = self.item_capacity(items, settled) else {
+        let Some(has_attachments) = self.reserve_item_bodies(items, settled) else {
             return false;
         };
         let mut siblings = mem::take(items);
         for (i, item) in rows.range().zip(&mut siblings) {
-            self.items[i].principal =
-                self.push_inlines(mem::take(&mut item.principal).into_inlines());
+            let principal = self.push_inlines(mem::take(&mut item.principal).into_inlines());
+            let attached = if item.blocks.is_empty() {
+                Rows::default()
+            } else {
+                Rows::reserve(&mut self.blocks, item.blocks.len(), BlockRow::Other(0))
+            };
+            self.items[i].body = self.item_body(principal, attached);
         }
-        if blocks != self.blocks.len() {
+        if has_attachments {
             for (i, item) in rows.range().zip(siblings) {
                 if !item.blocks.is_empty() {
-                    let attached =
-                        Rows::reserve(&mut self.blocks, item.blocks.len(), BlockRow::Other(0));
-                    self.items[i].attached = attached;
+                    let attached = self.items[i].attached(self);
                     for (slot, block) in attached.range().zip(item.blocks) {
                         self.blocks[slot] = self.resolved_block(block);
                     }
@@ -1101,6 +1148,28 @@ impl<'a> Packed<'a> {
         false
     }
 
+    fn push_delimited(&mut self, header: Block<'a>, body: Rows) -> BlockRow {
+        #[expect(
+            clippy::wildcard_enum_match_arm,
+            reason = "compound headers retain their block children"
+        )]
+        let text = match header {
+            Block::DelimitedListing(node) => TextBlock::Listing(node),
+            Block::DelimitedLiteral(node) => TextBlock::Literal(node),
+            Block::DelimitedVerse(node) => TextBlock::Verse(node),
+            Block::DelimitedPassthrough(node) => TextBlock::Passthrough(node),
+            Block::DelimitedComment(node) => TextBlock::Comment(node),
+            other => {
+                let block = index(self.other_blocks.len());
+                self.other_blocks.push(other);
+                return BlockRow::Delimited { block, body };
+            }
+        };
+        let header = index(self.text_blocks.len());
+        self.text_blocks.push(text);
+        BlockRow::Text { header, body }
+    }
+
     pub(super) fn resolved_block(&mut self, mut block: Block<'a>) -> BlockRow {
         if let Block::Paragraph(p) = &block
             && let Some(span) = self.paragraph_span(p)
@@ -1127,15 +1196,15 @@ impl<'a> Packed<'a> {
         } else {
             None
         };
-        let body = self.delimited_body(&mut block);
+        if let Some(body) = self.delimited_body(&mut block) {
+            return self.push_delimited(block, body);
+        }
         let id = index(self.other_blocks.len());
         self.other_blocks.push(block);
         if let Some(items) = items {
             BlockRow::List { block: id, items }
         } else if let Some(grid) = table {
             BlockRow::Table { block: id, grid }
-        } else if let Some(body) = body {
-            BlockRow::Delimited { block: id, body }
         } else {
             BlockRow::Other(id)
         }
@@ -1190,11 +1259,7 @@ impl<'a> Packed<'a> {
                         BlockRow::Other(id)
                     }
                 }
-                (BlockRow::Delimited { body, .. }, header) => {
-                    let block = index(self.other_blocks.len());
-                    self.other_blocks.push(header);
-                    BlockRow::Delimited { block, body }
-                }
+                (BlockRow::Delimited { body, .. }, header) => self.push_delimited(header, body),
                 (BlockRow::Table { grid, .. }, table) => {
                     let block = index(self.other_blocks.len());
                     self.other_blocks.push(table);
@@ -1204,5 +1269,37 @@ impl<'a> Packed<'a> {
             };
         }
         debug_assert!(nodes.next().is_none());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_bodies_keep_full_ranges_when_a_short_count_would_overflow() {
+        let mut store = Packed::default();
+        let mut principal = Rows {
+            start: 17,
+            len: u32::from(u16::MAX),
+        };
+        let empty = Rows::default();
+        assert!(matches!(
+            store.item_body(principal, empty),
+            ItemBody::Inlines {
+                len: u16::MAX,
+                start: 17
+            }
+        ));
+        principal.len += 1;
+        let item = Item {
+            span: super::super::Span { start: 0, end: 99 },
+            marker_len: 1,
+            level: 1,
+            checked: None,
+            body: store.item_body(principal, empty),
+        };
+        assert_eq!(item.principal(&store).range(), principal.range());
+        assert_eq!(item.attached(&store).range(), 0..0);
     }
 }

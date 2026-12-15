@@ -42,195 +42,141 @@ pub(crate) enum EscapeMode {
 /// The escaped text safe for roff output.
 #[must_use]
 pub(crate) fn manify(text: &str, mode: EscapeMode) -> Cow<'_, str> {
-    // Fast path: check if any escaping is needed
-    if !needs_escaping(text, mode) {
+    let prefix = plain_prefix(text, mode);
+    if prefix == text.len() {
         return Cow::Borrowed(text);
     }
+    let mut result = String::new();
+    let mut start = 0;
+    let mut line_start = if text[..prefix].ends_with('\n') {
+        prefix
+    } else {
+        0
+    };
+    for (offset, ch) in text[prefix..].char_indices() {
+        let i = offset + prefix;
+        let replacement = match ch {
+            '\\' => "\\e",
+            '\'' => "\\(aq",
+            '-' => "\\-",
+            '.' if i == line_start => "\\&.",
+            // A replacement that begins with a period can also start a request.
+            '…' if i == line_start => "\\&.\\|.\\|.",
+            '\t' if mode == EscapeMode::Preserve => "        ",
+            '\n' if mode == EscapeMode::Preserve => {
+                line_start = i + 1;
+                continue;
+            }
+            '\n' if mode == EscapeMode::Normalize => {
+                line_start = i + 1;
+                "\n"
+            }
+            ' ' | '\t' if mode == EscapeMode::Normalize && i == line_start && i > 0 => {
+                // Skip wrapped indentation, keeping the next glyph at the line start.
+                line_start += 1;
+                start = line_start;
+                continue;
+            }
+            c if mode == EscapeMode::Collapse && c.is_ascii_whitespace() => {
+                if i > 0
+                    && text
+                        .as_bytes()
+                        .get(i - 1)
+                        .is_some_and(u8::is_ascii_whitespace)
+                {
+                    ""
+                } else if c == ' ' {
+                    continue;
+                } else {
+                    " "
+                }
+            }
+            _ if ch.is_ascii() => continue,
+            _ => {
+                let Some(glyph) = roff_glyph(ch) else {
+                    continue;
+                };
+                glyph
+            }
+        };
 
-    let mut result = String::with_capacity(text.len() + text.len() / 4);
+        // Copy unchanged spans only when we encounter the first replacement.
+        // Trim the source span, never a space emitted by a previous roff escape.
+        if start == 0 {
+            result.reserve(text.len() + text.len() / 4);
+        }
+        let span = &text[start..i];
+        if ch == '\n' && mode == EscapeMode::Normalize {
+            result.push_str(span.trim_end_matches([' ', '\t']));
+        } else {
+            result.push_str(span);
+        }
+        result.push_str(replacement);
+        start = i + ch.len_utf8();
+    }
 
-    // Handle whitespace based on mode
-    let processed = match mode {
-        EscapeMode::Preserve => {
-            // Expand tabs to 8 spaces
-            text.replace('\t', "        ")
-        }
-        EscapeMode::Normalize => normalize_wrapped_lines(text),
-        EscapeMode::Collapse => {
-            // Collapse all whitespace including newlines
-            collapse_all_whitespace(text)
-        }
+    if start == 0 {
+        Cow::Borrowed(text)
+    } else {
+        result.push_str(&text[start..]);
+        Cow::Owned(result)
+    }
+}
+
+/// Stop at the first byte that might affect the output. In preserved text a
+/// newline is cheap, but a period after it could start a roff request. In
+/// normalized text the newline itself always takes us to the full scanner.
+fn plain_prefix(text: &str, mode: EscapeMode) -> usize {
+    if mode == EscapeMode::Collapse || text.starts_with('.') {
+        return 0;
+    }
+    let boundary = if mode == EscapeMode::Preserve {
+        b'.'
+    } else {
+        b'\n'
+    };
+    #[expect(
+        clippy::needless_bitwise_bool,
+        reason = "short-circuiting prevents vectorization of the byte comparisons"
+    )]
+    let special = |b: u8| {
+        !b.is_ascii() | (b == boundary) | (b == b'\\') | (b == b'\'') | (b == b'-') | (b == b'\t')
     };
 
-    let mut at_line_start = true;
-
-    for ch in processed.chars() {
-        match ch {
-            // Escape backslash
-            '\\' => {
-                result.push_str("\\e");
-                at_line_start = false;
-            }
-
-            // Escape leading period (would be interpreted as macro)
-            '.' if at_line_start => {
-                result.push_str("\\&.");
-                at_line_start = false;
-            }
-
-            // The Unicode replacement below expands an ellipsis to periods,
-            // which also need protection at the start of a roff input line.
-            '\u{2026}' if at_line_start => {
-                result.push_str("\\&…");
-                at_line_start = false;
-            }
-
-            // Groff renders a literal apostrophe as a closing quote. The
-            // explicit glyph also protects it from acting as a line request.
-            '\'' => {
-                result.push_str("\\(aq");
-                at_line_start = false;
-            }
-
-            // Hyphen/minus - escape to prevent line breaking
-            '-' => {
-                result.push_str("\\-");
-                at_line_start = false;
-            }
-
-            // Newline
-            '\n' => {
-                result.push('\n');
-                at_line_start = true;
-            }
-
-            // Regular characters
-            _ => {
-                result.push(ch);
-                at_line_start = ch == '\n';
-            }
+    // Evaluate the whole group so LLVM can compare bytes in parallel.
+    let mut prefix = 0;
+    for chunk in text.as_bytes().as_chunks::<32>().0 {
+        if chunk.iter().fold(false, |any, &b| any | special(b)) {
+            break;
         }
+        prefix += 32;
     }
-
-    // Apply special character replacements
-    let result = replace_special_chars(&result);
-
-    Cow::Owned(result)
+    prefix + text[prefix..].bytes().take_while(|&b| !special(b)).count()
 }
 
-/// Check if text needs any escaping.
-fn needs_escaping(text: &str, mode: EscapeMode) -> bool {
-    // Check for characters that need escaping
-    for (i, ch) in text.chars().enumerate() {
-        match ch {
-            '\\' | '-' | '\'' => return true,
-            '.' if i == 0 || text.as_bytes().get(i.saturating_sub(1)) == Some(&b'\n') => {
-                return true;
-            }
-            '\t' if mode == EscapeMode::Preserve => return true,
-            _ => {}
-        }
-    }
-
-    // Check for special Unicode characters
-    if text.contains('\u{2014}')
-        || text.contains('\u{2013}')
-        || text.contains('\u{2018}')
-        || text.contains('\u{2019}')
-        || text.contains('\u{201C}')
-        || text.contains('\u{201D}')
-        || text.contains('\u{2026}')
-        || text.contains('\u{00A9}')
-        || text.contains('\u{00AE}')
-        || text.contains('\u{2122}')
-        || text.contains('\u{00B0}')
-        || text.contains('\u{00A0}')
-        || text.contains('\u{2022}')
-        || text.contains('\u{2192}')
-        || text.contains('\u{2190}')
-        || text.contains('\u{21D2}')
-        || text.contains('\u{21D0}')
-        || text.contains('\u{2009}')
-        || text.contains('\u{200B}')
-    {
-        return true;
-    }
-
-    // Check for whitespace normalization needs
-    match mode {
-        EscapeMode::Normalize => text.contains('\n'),
-        EscapeMode::Collapse => text.contains('\n') || text.contains("  ") || text.contains('\t'),
-        EscapeMode::Preserve => false,
-    }
-}
-
-/// Strip wrapped-line indentation without changing authored inline spacing.
-fn normalize_wrapped_lines(text: &str) -> String {
-    let mut result = String::with_capacity(text.len());
-    let mut at_line_start = false;
-
-    for ch in text.chars() {
-        if ch == '\n' {
-            result.truncate(result.trim_end_matches([' ', '\t']).len());
-            result.push(ch);
-            at_line_start = true;
-        } else if !at_line_start || !matches!(ch, ' ' | '\t') {
-            result.push(ch);
-            at_line_start = false;
-        }
-    }
-
-    result
-}
-
-/// Collapse all whitespace including newlines.
-fn collapse_all_whitespace(text: &str) -> String {
-    let mut result = String::with_capacity(text.len());
-    let mut prev_whitespace = false;
-
-    for ch in text.chars() {
-        if ch.is_ascii_whitespace() {
-            if !prev_whitespace {
-                result.push(' ');
-                prev_whitespace = true;
-            }
-        } else {
-            result.push(ch);
-            prev_whitespace = false;
-        }
-    }
-
-    result
-}
-
-/// Replace special Unicode characters with roff escape sequences.
-fn replace_special_chars(text: &str) -> String {
-    text
-        // Dashes
-        .replace('\u{2014}', "\\(em") // Em dash
-        .replace('\u{2013}', "\\(en") // En dash
-        // Quotes
-        .replace('\u{2018}', "\\(oq") // Left single quote
-        .replace('\u{2019}', "\\(cq") // Right single quote / apostrophe
-        .replace('\u{201C}', "\\(lq") // Left double quote
-        .replace('\u{201D}', "\\(rq") // Right double quote
-        // Ellipsis
-        .replace('\u{2026}', ".\\|.\\|.") // Ellipsis (dots with thin-space separators)
-        // Symbols
-        .replace('\u{00A9}', "\\(co") // Copyright
-        .replace('\u{00AE}', "\\(rg") // Registered
-        .replace('\u{2122}', "\\(tm") // Trademark
-        .replace('\u{00B0}', "\\(de") // Degree
-        .replace('\u{00A0}', "\\ ") // Non-breaking space
-        .replace('\u{2022}', "\\(bu") // Bullet
-        // Arrows
-        .replace('\u{2192}', "\\(->") // Right arrow
-        .replace('\u{2190}', "\\(<-") // Left arrow
-        .replace('\u{21D2}', "\\(rA") // Double right arrow
-        .replace('\u{21D0}', "\\(lA") // Double left arrow
-        // Spacing
-        .replace('\u{2009}', "\\|") // Thin space
-        .replace('\u{200B}', "\\&") // Zero-width space
+fn roff_glyph(ch: char) -> Option<&'static str> {
+    Some(match ch {
+        '—' => "\\(em",
+        '–' => "\\(en",
+        '‘' => "\\(oq",
+        '’' => "\\(cq",
+        '“' => "\\(lq",
+        '”' => "\\(rq",
+        '…' => ".\\|.\\|.",
+        '©' => "\\(co",
+        '®' => "\\(rg",
+        '™' => "\\(tm",
+        '°' => "\\(de",
+        '\u{00a0}' => "\\ ",
+        '•' => "\\(bu",
+        '→' => "\\(->",
+        '←' => "\\(<-",
+        '⇒' => "\\(rA",
+        '⇐' => "\\(lA",
+        '\u{2009}' => "\\|",
+        '\u{200b}' => "\\&",
+        _ => return None,
+    })
 }
 
 /// Escape text for use in double-quoted strings.
@@ -254,7 +200,10 @@ pub(crate) fn escape_quoted(text: &str) -> Cow<'_, str> {
 #[must_use]
 pub(crate) fn escape_roff_macro_argument(text: &str) -> String {
     let rendered = manify(text, EscapeMode::Collapse);
-    escape_rendered_roff_macro_argument(&rendered).into_owned()
+    match escape_rendered_roff_macro_argument(&rendered) {
+        Cow::Borrowed(_) => rendered.into_owned(),
+        Cow::Owned(escaped) => escaped,
+    }
 }
 
 /// Keep converter-produced roff escapes while making a quoted argument atomic.
@@ -375,6 +324,61 @@ mod tests {
     #[test]
     fn test_manify_preserve_whitespace() {
         assert_eq!(manify("a\tb", EscapeMode::Preserve), "a        b");
+    }
+
+    #[test]
+    fn unchanged_text_stays_borrowed() {
+        for mode in [
+            EscapeMode::Normalize,
+            EscapeMode::Preserve,
+            EscapeMode::Collapse,
+        ] {
+            for source in ["", "the quick brown fox", "naïve 東京."] {
+                assert!(matches!(manify(source, mode), Cow::Borrowed(_)));
+            }
+        }
+    }
+
+    #[test]
+    fn protect_requests_after_non_ascii_text_and_wrapped_indentation() {
+        assert_eq!(manify("é\n.SH", EscapeMode::Preserve), "é\n\\&.SH");
+        assert_eq!(manify("é\n \t.SH", EscapeMode::Normalize), "é\n\\&.SH");
+        assert_eq!(manify("é\n \t.SH", EscapeMode::Collapse), "é .SH");
+        assert_eq!(manify("é\n \t.SH", EscapeMode::Preserve), "é\n         .SH");
+    }
+
+    #[test]
+    fn adjacent_escapes_preserve_authored_spacing() {
+        let text = "a\u{a0} \t\n\t…--→\\'\n  .b";
+        assert_eq!(
+            manify(text, EscapeMode::Normalize),
+            "a\\ \n\\&.\\|.\\|.\\-\\-\\(->\\e\\(aq\n\\&.b"
+        );
+        assert_eq!(
+            manify(text, EscapeMode::Collapse),
+            "a\\  .\\|.\\|.\\-\\-\\(->\\e\\(aq .b"
+        );
+    }
+
+    #[test]
+    fn ascii_prefix_keeps_utf8_and_line_boundaries() {
+        for len in [0, 1, 30, 31, 32, 33, 63, 64, 65] {
+            let prefix = "a".repeat(len);
+            for (input, escaped) in [
+                ("é→", "é\\(->"),
+                ("--", "\\-\\-"),
+                ("\\'", "\\e\\(aq"),
+                ("\n.SH", "\n\\&.SH"),
+                ("\n…", "\n\\&.\\|.\\|."),
+            ] {
+                for mode in [EscapeMode::Normalize, EscapeMode::Preserve] {
+                    assert_eq!(
+                        manify(&format!("{prefix}{input}"), mode),
+                        format!("{prefix}{escaped}")
+                    );
+                }
+            }
+        }
     }
 
     #[test]

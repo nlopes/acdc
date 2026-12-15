@@ -70,7 +70,7 @@ impl serde::Serialize for StoredItem<'_> {
             &item.principal(),
             PackedBlocks {
                 store: self.0,
-                rows: self.1.attached,
+                rows: self.1.attached(self.0),
             }
             .nonempty(),
         )
@@ -221,7 +221,7 @@ impl<'doc> ListItemRef<'doc> {
         match self.node {
             ItemSource::Stored(node) => ContentRef::new(node.principal.inlines()),
             ItemSource::Packed(store, node) => store.item_tokens(node).map_or_else(
-                || ContentRef::packed(store, node.principal),
+                || ContentRef::packed(store, node.principal(store)),
                 ContentRef::short,
             ),
         }
@@ -234,7 +234,7 @@ impl<'doc> ListItemRef<'doc> {
                 &[],
                 Some(PackedBlocks {
                     store,
-                    rows: item.attached,
+                    rows: item.attached(store),
                 }),
             ),
         }
